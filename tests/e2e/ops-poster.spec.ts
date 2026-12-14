@@ -1,3 +1,4 @@
+import { randomBytes, randomInt } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
 import { codeFor, codeWentStale, enrolOwner, sql } from './ops-helpers';
@@ -121,13 +122,32 @@ test.describe('with the switch on', () => {
     await expect(
       main.getByRole('region', { name: 'Audit log', exact: true }),
     ).toBeVisible();
-    // A page not yet redesigned: today's page, on the card, on the base scene.
-    await page.goto('/ops/giving');
+    // A page not drawn as a poster: today's page, on the card, on the base scene. Giving is a
+    // poster since plan 2026-12-14-ops-poster-giving: the admin's own missing page stands in.
+    await page.goto('/ops/no-such-page');
     await expect(main).not.toHaveAttribute('data-scene');
     await expect(
       main
         .locator('.ops-dps-page')
-        .getByRole('heading', { name: 'Giving', level: 1 }),
+        .getByRole('heading', { name: 'Not found', level: 1 }),
+    ).toBeVisible();
+    await expect(
+      main.locator('.ops-dps-page').getByText('There’s no admin page here'),
+    ).toBeVisible();
+    // A changelog entry isn't drawn either: today's page with today's heading, on the card, on
+    // the scene of Changelog, which it sits under (lilac).
+    const number = randomInt(100_000, 2_000_000_000);
+    await sql(
+      `INSERT INTO changelog_entries (pr_number, merge_sha, merged_at, pr_title, staff_text, user_text, audience)
+       VALUES ($1, $2, now() + interval '1 year', 'Undrawn check', 'Undrawn check', 'You can pin a note.', 'everyone')`,
+      [number, randomBytes(20).toString('hex')],
+    );
+    await page.goto(`/ops/changelog/${number}`);
+    await expect(main).toHaveAttribute('data-scene', 'lilac');
+    await expect(
+      main
+        .locator('.ops-dps-page')
+        .getByRole('heading', { name: `#${number} Undrawn check`, level: 1 }),
     ).toBeVisible();
     // A page not drawn in the reference keeps today's content on the card, on the scene of the
     // page it sits under: the provider test confirm page under Providers (ink). Your access is a
