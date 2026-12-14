@@ -1521,6 +1521,37 @@ export function givingQueueHi(filter: OpsGivingQueueRow['state']): string {
     : 'Waiting on the organisation:';
 }
 
+/**
+ * The Giving landing's head: the organisations sent and waiting for staff (today's `waiting`, the
+ * same as Verifications' "Sent, waiting for staff"), in that page's own words. Today's
+ * `pending` also counts those that haven't sent their details, so it is a stamp, not the giant.
+ */
+export function givingLandingHead(overview: { waiting: number } | null): {
+  hi: string;
+  count: number | null;
+} {
+  return { hi: givingQueueHi('submitted'), count: overview?.waiting ?? null };
+}
+
+/**
+ * The queue row whose sheet is open: none once the list failed to read (no Verify live against
+ * it), unless a send is in flight, whose answer is said in that sheet.
+ */
+export function givingQueueOpened<Row extends { verificationId: string }>({
+  rows,
+  openedId,
+  failed,
+  busy,
+}: {
+  rows: readonly Row[] | null;
+  openedId: string | null;
+  failed: boolean;
+  busy: boolean;
+}): Row | null {
+  if (failed && !busy) return null;
+  return rows?.find((row) => row.verificationId === openedId) ?? null;
+}
+
 /** One queue row: Organisation, Address on TipMe, Sent (the Lagos day). */
 export function givingQueueRow(
   row: Pick<OpsGivingQueueRow, 'name' | 'slug' | 'submittedAt'>,

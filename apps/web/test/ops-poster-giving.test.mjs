@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  givingLandingHead,
   givingOrgRow,
   givingQueueHi,
+  givingQueueOpened,
   givingQueueRow,
   givingStatusTag,
   givingStatusWord,
@@ -273,4 +275,32 @@ test('the default route: today’s checks and body', () => {
   assert.deepEqual(defaultRouteCheck('direct', 'collect', ' x '), {
     body: { route: 'direct', reason: 'x' },
   });
+});
+
+test('the landing’s giant counts what its words say: sent and waiting for staff, as Verifications', () => {
+  const overview = { pending: 5, verified: 3, suspended: 1, waiting: 2 };
+  assert.deepEqual(givingLandingHead(overview), {
+    hi: givingQueueHi('submitted'),
+    count: 2,
+  });
+  assert.deepEqual(givingLandingHead(null), {
+    hi: 'Sent, waiting for staff:',
+    count: null,
+  });
+});
+
+test('a queue row’s sheet closes when the list failed to read, but never mid-send', () => {
+  const rows = [{ verificationId: 'v1' }, { verificationId: 'v2' }];
+  const base = { rows, openedId: 'v2', failed: false, busy: false };
+  assert.equal(givingQueueOpened(base), rows[1]);
+  assert.equal(givingQueueOpened({ ...base, openedId: null }), null);
+  assert.equal(givingQueueOpened({ ...base, openedId: 'gone' }), null);
+  assert.equal(givingQueueOpened({ ...base, rows: null }), null);
+  // A failed re-read: nothing live against a list that failed.
+  assert.equal(givingQueueOpened({ ...base, failed: true }), null);
+  // Mid-send the sheet stays (its answer is said in it); it closes once the send is back.
+  assert.equal(
+    givingQueueOpened({ ...base, failed: true, busy: true }),
+    rows[1],
+  );
 });

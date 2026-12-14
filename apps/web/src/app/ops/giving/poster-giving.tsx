@@ -16,7 +16,12 @@ import {
   OPS_GIVING_VERIFICATION_WORDS,
 } from '@/lib/giving/ops-api';
 import { when } from '@/lib/ops-client';
-import { givingOrgRow, listCount, opsTagClass } from '@/lib/ops-poster';
+import {
+  givingLandingHead,
+  givingOrgRow,
+  listCount,
+  opsTagClass,
+} from '@/lib/ops-poster';
 import { FactRow, GivingLoadFailed, GivingPills } from './giving-poster-parts';
 import { useGivingOrganisations } from './use-giving-organisations';
 
@@ -25,23 +30,21 @@ import { useGivingOrganisations } from './use-giving-organisations';
 // the list is Businesses' (.ot, a row opens its sheet). Presentation only: the counts and the list
 // are today's reads (use-giving-organisations.ts); every change is on the organisation's own page.
 
-const HI = 'Waiting to be verified:';
-
 export function PosterGiving() {
   const { overview, status, setStatus, search, setSearch, rows, failed } =
     useGivingOrganisations();
   const [opened, setOpened] = useState<OpsGivingOrganisationRow | null>(null);
   const filter = OPS_GIVING_FILTERS.find((f) => f.value === status);
+  // The giant counts what its words say: sent and waiting for staff (Verifications' own words).
+  const { hi, count } = givingLandingHead(overview);
 
   return (
     <div className="dp ops-now ops-giving-poster">
       <PosterHead
         title="Giving"
         chip="Giving"
-        hi={HI}
-        big={
-          <GiantCount value={listCount(overview?.pending ?? null)} label={HI} />
-        }
+        hi={hi}
+        big={<GiantCount value={listCount(count)} label={hi} />}
         say={{
           text: 'Contacts are hidden. Open an organisation to reveal them, with a reason.',
           highlight: 'reveal them, with a reason',
@@ -51,15 +54,16 @@ export function PosterGiving() {
         <p className="ops-since dp-rl">
           Churches, mosques and charities taking gifts on TipMe.
         </p>
-        {/* Today's tiles, as stamps: the waiting one opens the verifications, as today's does. */}
+        {/* Today's tiles, as stamps (its sent-and-waiting line is the giant): the waiting one opens
+            the verifications, as today's does. */}
         {overview && (
           <div className="dp-stamps dp-rl" data-testid="giving-overview">
             <Link
               className="dp-stamp ops-lstamp"
               href="/ops/giving/verifications"
             >
-              <span>Sent, waiting for staff</span>
-              <b className="dp-num">{overview.waiting}</b>
+              <span>Waiting to be verified</span>
+              <b className="dp-num">{overview.pending}</b>
               <small>tap to open</small>
             </Link>
             <div className="dp-stamp">
