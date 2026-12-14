@@ -327,7 +327,9 @@ test.describe('with the switch on', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enrolOwner(page, testInfo);
     await sql(
-      `UPDATE feature_switches SET enabled = false, source = 'staff' WHERE key = 'live_payments'`,
+      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+         VALUES ('live_payments', false, 'staff', now(), 'e2e: the hold')
+         ON CONFLICT (key) DO UPDATE SET enabled = false, source = 'staff'`,
     );
     try {
       const reliability = page.getByRole('region', { name: 'Reliability' });
@@ -341,7 +343,9 @@ test.describe('with the switch on', () => {
       await expectAccessible(page);
     } finally {
       await sql(
-        `UPDATE feature_switches SET enabled = true, source = 'staff' WHERE key = 'live_payments'`,
+        `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+         VALUES ('live_payments', true, 'staff', now(), 'e2e: the hold')
+         ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
       );
     }
   });

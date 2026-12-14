@@ -484,7 +484,9 @@ test.describe('with the switch on', () => {
       await expectAccessible(page);
     } finally {
       await sql(
-        `UPDATE feature_switches SET enabled = true, source = 'staff' WHERE key = 'live_payments'`,
+        `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+         VALUES ('live_payments', true, 'staff', now(), 'e2e: the hold')
+         ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
       );
     }
   });
