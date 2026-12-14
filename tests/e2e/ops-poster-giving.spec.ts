@@ -16,6 +16,8 @@ import { API_ORIGIN } from './stack';
 // verify needs nobody else on staff. Serial in one worker: the switch-off test first, then the
 // rest with it on.
 test.describe.configure({ mode: 'serial' });
+// Each test walks several pages with an accessibility scan on each.
+test.setTimeout(120_000);
 
 const REASON = 'Checked the registered name and number today';
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -159,7 +161,9 @@ test.describe('with the switch on', () => {
     await expect(
       top.getByText('Waiting to be verified:', { exact: true }),
     ).toBeVisible();
-    await expect(top.locator('.ops-big')).toHaveText(/^\d+$/);
+    await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
+      /^\d+$/,
+    );
     await expect(top.getByTestId('giving-overview')).toContainText('Verified');
     await expect(
       top.getByRole('link', { name: /Sent, waiting for staff/ }),
@@ -197,6 +201,8 @@ test.describe('with the switch on', () => {
       new RegExp(`/ops/giving/organisations/${org.organisationId}$`),
     );
     await expect(poster(page)).toHaveAttribute('data-scene', 'lilac');
+    // Next keeps the list mounted, hidden: its sheet must not stay open as a modal over this page.
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
     const orgHead = head(page, name);
     await expect(orgHead.getByTestId('giving-organisation-word')).toHaveText(
       'Verified.',
@@ -254,7 +260,9 @@ test.describe('with the switch on', () => {
       await expect(
         top.getByText('Sent, waiting for staff:', { exact: true }),
       ).toBeVisible();
-      await expect(top.locator('.ops-big')).toHaveText(/^\d+\+?$/);
+      await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
+        /^\d+\+?$/,
+      );
       const table = poster(page).getByRole('table', { name: 'Verifications' });
       const row = table.locator('tbody tr').filter({ hasText: org.name });
       await expect(row).toContainText('Sent, waiting for staff');
@@ -456,7 +464,9 @@ test.describe('with the switch on', () => {
 
     await page.goto('/ops/giving/gifts');
     const top = head(page, 'Gift lookup');
-    await expect(top.locator('.ops-big')).toHaveText('—');
+    await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
+      '—',
+    );
     const find = poster(page).getByRole('region', { name: 'Find a gift' });
     await find.getByLabel('Gift reference').fill('TMG-1234');
     await find.getByRole('button', { name: 'Find gift' }).click();
