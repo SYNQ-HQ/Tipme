@@ -217,22 +217,24 @@ test('@alone tests are never in a sharded run, and have a run of their own', () 
   for (const line of listed([])) assert.doesNotMatch(line, /@alone/);
 });
 
-test('CI gives @alone its own job in the matrix, not behind a shard', () => {
+test('CI gives @alone jobs of their own in the matrix, not behind a shard', () => {
   const total = numberedShards().length;
-  // Ten numbered shards dealt by recorded time (Dec 2026): with alone, studio and the eight other
-  // first-wave jobs that is the account's 20 concurrent jobs at most. The matrix comes from the
-  // changes job (scripts/ci-studio.mjs): studio joins it only when needed.
+  // Ten numbered shards dealt by recorded time (Dec 2026). The matrix comes from the changes job
+  // (scripts/ci-studio.mjs): the @alone jobs (scripts/ci-alone.mjs, 1 to 4) follow them, and
+  // studio joins only when needed.
   assert.equal(total, 10);
   assert.match(
     job('e2e'),
     /\n {8}shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.e2e_shards\) \}\}\n/,
   );
-  assert.deepEqual(e2eShards(true), [
-    ...Array.from({ length: total }, (_, i) => i + 1),
-    'alone',
+  const numbered = Array.from({ length: total }, (_, i) => i + 1);
+  assert.deepEqual(e2eShards(true, 2), [
+    ...numbered,
+    'alone-1',
+    'alone-2',
     'studio',
   ]);
-  assert.deepEqual(e2eShards(false), e2eShards(true).slice(0, -1));
+  assert.deepEqual(e2eShards(false, 1), [...numbered, 'alone-1']);
   // The Page Studio render property (~4 minutes, @studio-lab) has a shard of its own, so it never
   // lands in a numbered shard's 20 minutes.
   assert.match(
@@ -242,7 +244,17 @@ test('CI gives @alone its own job in the matrix, not behind a shard', () => {
   assert.match(job('e2e'), /timeout-minutes: 20\n/);
   assert.match(
     job('e2e'),
-    /matrix\.shard != 'alone' && matrix\.shard != 'studio'/,
+    /!startsWith\(matrix\.shard, 'alone-'\) && matrix\.shard != 'studio'/,
+  );
+  // Each @alone job runs its share of the @alone tests, k of N, N from the changes job.
+  assert.match(job('e2e'), /if: startsWith\(matrix\.shard, 'alone-'\)\n/);
+  assert.match(
+    job('e2e'),
+    /ALONE_SHARDS: \$\{\{ needs\.changes\.outputs\.alone_shards \}\}/,
+  );
+  assert.match(
+    job('e2e'),
+    /run: pnpm test:e2e --alone --shard="\$\{SHARD#alone-\}\/\$ALONE_SHARDS"\n/,
   );
   assert.match(
     job('e2e'),
@@ -256,7 +268,33 @@ test('CI gives @alone its own job in the matrix, not behind a shard', () => {
   );
   assert.match(job('integration'), /timeout-minutes: 15\n/);
   assert.match(ci, /fail-fast: false/);
-  assert.match(ci, /test:e2e --alone/);
+});
+
+test('each @alone job runs its share of whole files, one test at a time: every @alone test exactly once, a serial file whole', () => {
+  const shards = 3;
+  const whole = listed([], { E2E_ALONE: '1' });
+  const parts = Array.from({ length: shards }, (_, i) =>
+    listed([`--shard=${i + 1}/${shards}`], { E2E_ALONE: '1' }),
+  );
+  const together = parts.flat();
+  assert.equal(new Set(together).size, together.length, 'a test in two jobs');
+  assert.deepEqual([...together].sort(), [...whole].sort());
+  // Whole files only (the reporter never splits an @alone file), so a serial file stays whole.
+  const fileOf = (line) => /^\[[^\]]+\] › (\S+) › /.exec(line)?.[1];
+  const where = new Map();
+  parts.forEach((part, i) =>
+    part.forEach((line) => {
+      if (!where.has(fileOf(line))) where.set(fileOf(line), new Set());
+      where.get(fileOf(line)).add(i);
+    }),
+  );
+  for (const [file, jobs] of where)
+    assert.equal(jobs.size, 1, `${file} is split over @alone jobs`);
+  const config = readFileSync(join(root, 'playwright.config.ts'), 'utf8');
+  assert.match(
+    config,
+    /name: 'desktop-alone',\n\s+grep: \/@alone\/,\n\s+fullyParallel: false,\n\s+workers: 1,/,
+  );
 });
 
 test('no CI e2e command replaces the shard reporter or filters after the split', () => {
