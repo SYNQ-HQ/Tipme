@@ -462,7 +462,8 @@ function actedAloneNote(payload: Record<string, unknown>): string {
       ? payload.action
       : 'unknown';
   const staff = idOf(payload.requestedBy) ?? 'unknown';
-  // A switch closed by one person (live payments): which, when and the Why, from the change itself.
+  // A switch closed by one person (live payments): which and when. Never the free-text Why: everyone
+  // who reads issues sees this; the Why stays in the audit log and the owners' email.
   const closed =
     typeof payload.closedAlone === 'string' &&
     /^[a-z_]{1,60}$/.test(payload.closedAlone)
@@ -473,9 +474,7 @@ function actedAloneNote(payload: Record<string, unknown>): string {
       typeof payload.at === 'string' && !Number.isNaN(Date.parse(payload.at))
         ? new Date(payload.at).toISOString()
         : 'unknown';
-    const why =
-      typeof payload.why === 'string' ? payload.why.slice(0, 500) : 'unknown';
-    return `Switch: ${closed} turned off by one person (closing needs no second person). Staff member: ${staff}. When: ${at}. Why: ${why}. Someone else must close this; if nobody does, it closes itself after 30 days.`;
+    return `Switch: ${closed} turned off by one person (closing needs no second person). Staff member: ${staff}. When: ${at}. The audit log has the reason. Someone else must close this; if nobody does, it closes itself after 30 days.`;
   }
   return `Action: ${action}. Staff member: ${staff}. The audit log has the reason. Someone else must close this; if nobody does, it closes itself after 30 days.`;
 }

@@ -581,7 +581,10 @@ test('live payments: off runs at once for one person; on waits for a second pers
     `event.test.${alert.aggregate_id}`,
   ]);
   assert.match(opened.summary, /live_payments turned off/);
-  assert.match(opened.summary, /Partner is charging cards twice/);
+  // Every staff member who reads issues sees this: the free-text Why stays in the audit log and the
+  // owners' email only (re-review minor 2).
+  assert.doesNotMatch(opened.summary, /Partner is charging cards twice/);
+  assert.match(opened.summary, /The audit log has the reason/);
 
   // On again: the serious action, with a second person.
   const on = await opsCall(asker, 'POST', '/v1/ops/switches/live_payments', {
