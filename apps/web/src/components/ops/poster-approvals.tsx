@@ -22,7 +22,7 @@ import { OpsRope } from '@/components/ops/ops-rope';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { STALE_WORDS } from '@/lib/ops-answers';
-import { approvalDecision, approvalsHead } from '@/lib/ops-poster';
+import { approvalDecision, approvalsHead, NOBODY_ELSE } from '@/lib/ops-poster';
 import { actionWords } from '@/lib/ops-staff-api';
 
 // The admin Approvals in the poster style (plan 2026-12-14-ops-poster-now; reference/admin.html
@@ -305,8 +305,7 @@ function WaitingNote({
       <p>Expires {when(row.expiresAt)}</p>
       {row.mine && row.nobodyElseQualified && (
         <p className="ops-note-say">
-          Nobody else can decide this now. Cancel it, then do it again: it will
-          run straight away, and the log will say you acted alone.
+          <b>{NOBODY_ELSE.title}.</b> {NOBODY_ELSE.body}
         </p>
       )}
       {!row.mine && !row.canDecide && (

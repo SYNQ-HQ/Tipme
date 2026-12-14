@@ -583,3 +583,39 @@ export function ropeRow({
       : 0,
   };
 }
+
+/** Today's words for a request nobody else can decide (app/ops/approvals), in full. */
+export const NOBODY_ELSE = {
+  title: 'Nobody else can decide this now',
+  body: 'The other people who could have approved it have gone. Cancel it, then do it again: it will run straight away, and the log will say you acted alone.',
+} as const;
+
+/** Reads where only the newest answer counts: an older one landing late is dropped. */
+export function createLatestReads() {
+  let asked = 0;
+  return {
+    start: (): number => ++asked,
+    land: (ticket: number): boolean => ticket === asked,
+  };
+}
+
+/**
+ * Whether an issue's reload says the outcome before it closed the issue: only the first reload
+ * after `arm()` (an outcome) counts, and only open → resolved. A later reload that finds it
+ * resolved (someone else closed it) never reads as this outcome's close.
+ */
+export function createCloseWatch() {
+  let last: string | null = null;
+  let armed = false;
+  return {
+    arm(): void {
+      armed = true;
+    },
+    land(status: string): boolean {
+      const closed = armed && last === 'open' && status === 'resolved';
+      armed = false;
+      last = status;
+      return closed;
+    },
+  };
+}

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { opsMenuGroups } from '../src/lib/ops-menu.ts';
+import { readFileSync } from 'node:fs';
 import {
   approvalDecision,
+  createCloseWatch,
+  createLatestReads,
+  NOBODY_ELSE,
   approvalsHead,
   issueCounts,
   issueKindToggle,
@@ -471,5 +475,64 @@ test('a rope (reference drawRopes): sags under its cards, each hangs a clip belo
   assert.equal(
     ropeRow({ index: 40, width: 1200, phone: false, cards: [] }),
     null,
+  );
+});
+
+test("the poster note keeps today's nobody-else words in full, title first", () => {
+  const flat = (text) => text.replace(/\s+/g, ' ');
+  const today = flat(
+    readFileSync(
+      new URL('../src/app/ops/approvals/page.tsx', import.meta.url),
+      'utf8',
+    ),
+  );
+  assert.equal(NOBODY_ELSE.title, 'Nobody else can decide this now');
+  assert.ok(today.includes(`title="${NOBODY_ELSE.title}"`));
+  assert.ok(
+    NOBODY_ELSE.body.startsWith(
+      'The other people who could have approved it have gone. Cancel it, then do it again',
+    ),
+  );
+  assert.ok(today.includes(NOBODY_ELSE.body), 'the same words as today');
+  const poster = readFileSync(
+    new URL('../src/components/ops/poster-approvals.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    poster.includes('NOBODY_ELSE.title') && poster.includes('NOBODY_ELSE.body'),
+  );
+});
+
+test('count reads: only the newest answer lands, an older one is dropped', () => {
+  const reads = createLatestReads();
+  const first = reads.start();
+  const second = reads.start();
+  assert.equal(reads.land(first), false, 'older answer landing late');
+  assert.equal(reads.land(second), true);
+  const third = reads.start();
+  assert.equal(reads.land(third), true);
+  assert.equal(reads.land(third), true, 'the newest stays newest');
+});
+
+test('close watch: only the reload after an outcome can say it closed the issue', () => {
+  const watch = createCloseWatch();
+  assert.equal(watch.land('open'), false);
+  watch.arm();
+  assert.equal(watch.land('resolved'), true, 'this outcome closed it');
+
+  const later = createCloseWatch();
+  later.land('open');
+  later.arm();
+  assert.equal(later.land('open'), false, 'the outcome left it open');
+  // A later reload (someone else resolved it) is not this outcome's close.
+  assert.equal(later.land('resolved'), false);
+
+  const already = createCloseWatch();
+  already.land('resolved');
+  already.arm();
+  assert.equal(
+    already.land('resolved'),
+    false,
+    'resolved before is not closed now',
   );
 });
