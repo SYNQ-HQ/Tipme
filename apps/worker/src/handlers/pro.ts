@@ -1,9 +1,12 @@
-import type { LiveMessage } from '@tipme/contracts';
+import type { FeatureSwitch, LiveMessage } from '@tipme/contracts';
 import {
   expireDuePeriods,
+  livePaymentsHolds,
+  renewProAutomatically,
   sendProReminders,
   type Database,
   type MailSealing,
+  type ProAutoRenewProvider,
 } from '@tipme/database';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -111,4 +114,58 @@ export async function handleProReminders(deps: {
   });
   deps.log?.({ event: 'pro.reminders_sent', queued });
   return 'reminded';
+}
+
+/** How far back a hold's kept-back renewals are caught up: a month and its grace, with room. */
+const HOLD_CATCH_UP_MS = 35 * 86_400_000;
+
+/**
+ * The `pro.renew` job, every 15 minutes (plan Task 10): charges only while `pro_auto_renew` is on.
+ * The live payments hold (spec 2026-12-14): while `live_payments` is off, no new renewal starts (the
+ * months due wait; lost answers are still asked again with their key); once it is on, the months
+ * whose last day fell in a hold in the last 35 days are renewed. A failed switch read keeps the last
+ * value read, else off: held.
+ */
+export async function handleProRenew(deps: {
+  db: Database;
+  sealing: MailSealing;
+  now: () => Date;
+  providers: Iterable<[string, ProAutoRenewProvider]>;
+  switchOn: (key: FeatureSwitch) => Promise<boolean>;
+  log?: (entry: Record<string, unknown>) => void;
+  /** For tests. */
+  renew?: typeof renewProAutomatically;
+  holds?: typeof livePaymentsHolds;
+}): Promise<'skipped' | 'held' | 'renewed'> {
+  // Switched off (or queued before it went off): nothing is charged.
+  if (!(await deps.switchOn('pro_auto_renew'))) return 'skipped';
+  const held = !(await deps.switchOn('live_payments'));
+  const now = deps.now();
+  const holds = held
+    ? []
+    : await (deps.holds ?? livePaymentsHolds)(deps.db, {
+        since: new Date(now.getTime() - HOLD_CATCH_UP_MS),
+        now,
+      });
+  const totals = { charged: 0, retried: 0 };
+  for (const [providerName, provider] of deps.providers) {
+    if (!provider.chargeSavedCard) continue;
+    const result = await (deps.renew ?? renewProAutomatically)(deps.db, {
+      provider,
+      providerName,
+      now,
+      sealing: deps.sealing,
+      held,
+      holds,
+    });
+    totals.charged += result.charged;
+    totals.retried += result.retried;
+  }
+  deps.log?.({
+    event: 'pro.renew_swept',
+    ...totals,
+    held,
+    holds: holds.length,
+  });
+  return held ? 'held' : 'renewed';
 }

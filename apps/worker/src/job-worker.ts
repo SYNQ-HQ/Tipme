@@ -53,7 +53,6 @@ import {
   reconcileProPurchases,
   reconcileProCollections,
   runShareTransfers,
-  renewProAutomatically,
   sendProRefunds,
   sendTipRefunds,
   runIssueDetectors,
@@ -153,7 +152,11 @@ import {
   ANNOUNCEMENTS_TICK_MS,
   handleAnnouncements,
 } from './handlers/announcements.js';
-import { handleProExpire, handleProReminders } from './handlers/pro.js';
+import {
+  handleProExpire,
+  handleProReminders,
+  handleProRenew,
+} from './handlers/pro.js';
 import { workerGivingRevalidator, workerRevalidator } from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
@@ -1137,24 +1140,17 @@ export async function startJobWorker(
             return outcome;
           }
           if (job.name === PRO_RENEW_JOB) {
-            // Switched off (or queued before it went off): nothing is charged.
-            if (!(await featureOn(database.db, 'pro_auto_renew')))
-              return 'skipped';
-            const totals = { charged: 0, retried: 0 };
-            for (const [providerName, provider] of providers) {
-              if (!provider.chargeSavedCard) continue;
-              const result = await renewProAutomatically(database.db, {
-                provider,
-                providerName,
-                now: new Date(),
-                sealing,
-              });
-              totals.charged += result.charged;
-              totals.retried += result.retried;
-            }
-            logger.info({ event: 'pro.renew_swept', ...totals, ...fields });
-            processed.add(1, { outcome: 'renewed' });
-            return 'renewed';
+            // Off: nothing charged. Live payments held: the months due wait (spec 2026-12-14).
+            const outcome = await handleProRenew({
+              db: database.db,
+              sealing,
+              now: () => new Date(),
+              providers,
+              switchOn: (key) => featureOn(database.db, key),
+              log: (entry) => logger.info({ ...entry, ...fields }),
+            });
+            if (outcome !== 'skipped') processed.add(1, { outcome });
+            return outcome;
           }
           if (job.name === PRO_REMINDERS_JOB) {
             const outcome = await handleProReminders({

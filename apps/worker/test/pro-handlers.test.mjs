@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { handleProExpire, handleProReminders } from '../dist/handlers/pro.js';
+import {
+  handleProExpire,
+  handleProReminders,
+  handleProRenew,
+} from '../dist/handlers/pro.js';
 
 // Paid Pro (ADR-0015): the expiry sweep every minute and the reminders every 15 minutes. The sweep
 // itself has its own integration tests (pro-periods.test.mjs); these test the job around it.
@@ -190,4 +194,77 @@ test('the giving revalidator posts the organisation slug as the web route takes 
       body: { giving: 'grace-assembly', secret: 'test-secret' },
     },
   ]);
+});
+
+// Live payments hold (spec 2026-12-14): the renewal sweep starts no charge while held, and catches
+// up the months a hold kept back once it is on again. Lost answers are asked again either way.
+function renewDeps(overrides = {}) {
+  const calls = [];
+  const asked = [];
+  const deps = {
+    db: {},
+    sealing,
+    now: () => new Date('2026-12-14T12:00:00Z'),
+    providers: [
+      ['bachs', { chargeSavedCard: async () => ({}) }],
+      ['mock', {}],
+    ],
+    switchOn: async (key) => key !== 'live_payments' || !overrides.held,
+    holds: async (_db, input) => {
+      asked.push(input);
+      return overrides.holds ?? [];
+    },
+    renew: async (_db, input) => {
+      calls.push(input);
+      return { charged: 1, retried: 2 };
+    },
+    log: () => {},
+    ...overrides.deps,
+  };
+  return { deps, calls, asked };
+}
+
+test('pro.renew: off, nothing is charged or asked', async () => {
+  const { deps, calls } = renewDeps({
+    deps: { switchOn: async (key) => key !== 'pro_auto_renew' },
+  });
+  assert.equal(await handleProRenew(deps), 'skipped');
+  assert.equal(calls.length, 0);
+});
+
+test('pro.renew: live payments held, no new charge (held), lost answers still asked; no catch-up read', async () => {
+  const { deps, calls, asked } = renewDeps({ held: true });
+  assert.equal(await handleProRenew(deps), 'held');
+  assert.equal(calls.length, 1, 'only providers that charge saved cards');
+  assert.equal(calls[0].held, true);
+  assert.deepEqual(calls[0].holds, []);
+  assert.equal(calls[0].providerName, 'bachs');
+  assert.equal(asked.length, 0);
+});
+
+test('pro.renew: live payments on, the last 35 days of holds are caught up', async () => {
+  const hold = {
+    from: new Date('2026-12-10T00:00:00Z'),
+    to: new Date('2026-12-12T00:00:00Z'),
+  };
+  const { deps, calls, asked } = renewDeps({ holds: [hold] });
+  assert.equal(await handleProRenew(deps), 'renewed');
+  assert.deepEqual(asked, [
+    {
+      since: new Date('2026-11-09T12:00:00Z'),
+      now: new Date('2026-12-14T12:00:00Z'),
+    },
+  ]);
+  assert.equal(calls[0].held, false);
+  assert.deepEqual(calls[0].holds, [hold]);
+});
+
+test('pro.renew: a failed read of the hold reads closed, so nothing new is charged', async () => {
+  const source = readFileSync(
+    new URL('../src/job-worker.ts', import.meta.url),
+    'utf8',
+  );
+  // The job reads the switch through featureOn: unreadable with nothing kept, it is off (held).
+  assert.match(source, /handleProRenew\(\{/);
+  assert.match(source, /switchOn: \(key\) => featureOn\(database\.db, key\)/);
 });
