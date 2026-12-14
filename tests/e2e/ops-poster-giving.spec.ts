@@ -83,6 +83,53 @@ const leaveQueue = (organisationId: string) =>
     [organisationId],
   );
 
+/**
+ * Holds every verify and request-more POST until released, then refuses it as the server does when
+ * the organisation stopped waiting: nothing changes, and the count says how many were sent.
+ */
+async function holdRefused(page: Page) {
+  const asked = { verify: 0, 'request-more': 0 };
+  const gates: Record<keyof typeof asked, (() => void)[]> = {
+    verify: [],
+    'request-more': [],
+  };
+  for (const kind of ['verify', 'request-more'] as const)
+    await page.route(
+      `**/v1/ops/giving/organisations/*/${kind}`,
+      async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        asked[kind] += 1;
+        await new Promise<void>((go) => gates[kind].push(go));
+        await route.fulfill({
+          status: 409,
+          json: {
+            error: { code: 'GIVING_NOT_WAITING', message: 'Not waiting' },
+          },
+        });
+      },
+    );
+  return {
+    asked: (kind: keyof typeof asked) => asked[kind],
+    release: (kind: keyof typeof asked) => {
+      for (const go of gates[kind].splice(0)) go();
+    },
+  };
+}
+
+/** Mid-send: Escape, Cancel and Close; the sheet stays and neither button can be pressed. */
+async function triesToLeave(
+  page: Page,
+  sheet: ReturnType<Page['getByTestId']>,
+) {
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: 'Close' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Cancel' }).click({ force: true });
+  await sheet.getByRole('button', { name: 'Close' }).click({ force: true });
+  await expect(sheet).toBeVisible();
+}
+
 const giftReference = () => {
   const part = () =>
     Array.from({ length: 4 }, () => CROCKFORD[randomInt(32)]).join('');
@@ -155,18 +202,30 @@ test.describe('with the switch on', () => {
     const name = `Grace ${randomUUID().slice(0, 6)}`;
     const org = await seedOrganisation({ owner: await seedOwner(), name });
 
+    // The giant counts what its words say, as Verifications' own count of the same list.
+    const sent = await sentOrganisation();
+    await page.goto('/ops/giving/verifications');
+    const queued = head(page, 'Verifications').locator(
+      '.ops-big span[aria-hidden="true"]',
+    );
+    await expect(queued).toHaveText(/^\d+$/);
+    const waiting = await queued.innerText();
+    expect(Number(waiting)).toBeGreaterThan(0);
+
     await page.goto('/ops/giving');
     await expect(poster(page)).toHaveAttribute('data-scene', 'lilac');
     const top = head(page, 'Giving');
     await expect(
-      top.getByText('Waiting to be verified:', { exact: true }),
+      top.getByText('Sent, waiting for staff:', { exact: true }),
     ).toBeVisible();
     await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
-      /^\d+$/,
+      waiting,
     );
+    await leaveQueue(sent.organisationId);
     await expect(top.getByTestId('giving-overview')).toContainText('Verified');
+    // Today's "Waiting to be verified" tile (details sent or not) is the stamp that opens the queue.
     await expect(
-      top.getByRole('link', { name: /Sent, waiting for staff/ }),
+      top.getByRole('link', { name: /Waiting to be verified/ }),
     ).toHaveAttribute('href', '/ops/giving/verifications');
     // Today's tabs as pills, the one open marked.
     const pills = poster(page).getByRole('navigation', { name: 'Giving' });
@@ -559,6 +618,98 @@ test.describe('with the switch on', () => {
         name: 'Hold to ask for this change: Giving Pro',
       }),
     ).toBeVisible();
+  });
+
+  test('@alone mid-send, Verify and Ask for more keep their sheet: Escape, Cancel and Close do nothing, one request, and its refusal is said', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    const org = await sentOrganisation();
+    const held = await holdRefused(page);
+    try {
+      // The organisation's page: Ask for more's own sheet.
+      await page.goto(`/ops/giving/organisations/${org.organisationId}`);
+      const orgHead = head(page, org.name);
+      await orgHead.getByRole('button', { name: 'Ask for more…' }).click();
+      const more = page.getByTestId('giving-ask-more');
+      await more
+        .getByLabel('What should the organisation send or change?')
+        .fill('Send the registration certificate again.');
+      await more.getByLabel('Why are you asking?').fill(REASON);
+      await more.getByRole('button', { name: 'Send the request' }).click();
+      await expect.poll(() => held.asked('request-more')).toBe(1);
+      await triesToLeave(page, more);
+      held.release('request-more');
+      await expect(more).toContainText('isn’t waiting on staff any more');
+      expect(held.asked('request-more')).toBe(1);
+      await more.getByRole('button', { name: 'Cancel' }).click();
+      await expect(more).toBeHidden();
+
+      // Verify's Why, in the Are you sure? sheet.
+      const pill = orgHead.getByRole('button', {
+        name: `Hold to verify ${org.name}`,
+      });
+      await pill.focus();
+      await page.keyboard.press('Enter');
+      const confirm = page.getByTestId('giving-organisation-confirm');
+      await confirm.getByLabel('What did you check?').fill(REASON);
+      await confirm
+        .getByRole('button', { name: 'Verify this organisation' })
+        .click();
+      await expect.poll(() => held.asked('verify')).toBe(1);
+      await triesToLeave(page, confirm);
+      held.release('verify');
+      await expect(confirm).toContainText('isn’t waiting on staff any more');
+      expect(held.asked('verify')).toBe(1);
+      await confirm.getByRole('button', { name: 'Cancel' }).click();
+      await expect(confirm).toBeHidden();
+
+      // Verifications: the row's sheet, Ask for more inside it, then Verify.
+      await page.goto('/ops/giving/verifications');
+      await poster(page)
+        .getByRole('table', { name: 'Verifications' })
+        .locator('tbody tr')
+        .filter({ hasText: org.name })
+        .getByRole('button', { name: `${org.name}. Open` })
+        .click();
+      const sheet = page.getByTestId('giving-verification-sheet');
+      await sheet
+        .getByRole('button', { name: `Ask ${org.name} for more…` })
+        .click();
+      await sheet
+        .getByLabel('What should the organisation send or change?')
+        .fill('Send the registration certificate again.');
+      await sheet.getByLabel('Why are you asking?').fill(REASON);
+      await sheet.getByRole('button', { name: 'Send the request' }).click();
+      await expect.poll(() => held.asked('request-more')).toBe(2);
+      await triesToLeave(page, sheet);
+      // A held Verify mid-send opens nothing.
+      await sheet
+        .getByRole('button', { name: `Hold to verify ${org.name}` })
+        .focus();
+      await page.keyboard.press('Enter');
+      await expect(sheet.getByLabel('What did you check?')).toHaveCount(0);
+      held.release('request-more');
+      await expect(sheet).toContainText('isn’t waiting on staff any more');
+      expect(held.asked('request-more')).toBe(2);
+
+      await sheet
+        .getByRole('button', { name: `Hold to verify ${org.name}` })
+        .focus();
+      await page.keyboard.press('Enter');
+      await sheet.getByLabel('What did you check?').fill(REASON);
+      await sheet
+        .getByRole('button', { name: 'Verify this organisation' })
+        .click();
+      await expect.poll(() => held.asked('verify')).toBe(2);
+      await triesToLeave(page, sheet);
+      held.release('verify');
+      await expect(sheet).toContainText('isn’t waiting on staff any more');
+      expect(held.asked('verify')).toBe(2);
+    } finally {
+      await leaveQueue(org.organisationId);
+    }
   });
 
   test('@alone a role without the Giving permissions sees no way to verify, pause, change a fee, a limit or a setting', async ({
