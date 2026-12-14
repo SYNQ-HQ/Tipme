@@ -23,3 +23,5 @@ through conflicts in generated files.
 3. Create the train branch from the latest `dev`; merge each PR's branch in order.
 4. Regenerate OpenAPI / access-control docs once, run their `--check`, and commit.
 5. Open the train PR into `dev`; it must pass every CI job (including `e2e-burn-in`) before merging.
+   On a `release/*` branch the burn-in covers only specs changed by the branch's own commits, not by
+   its merge commits, so merge only PRs whose own CI (burn-in included) passed.
