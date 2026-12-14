@@ -139,7 +139,8 @@ export function PosterOverview() {
     mayAudit,
   );
   const health = useOpsRead<OpsMetricsEnvelope<OpsHealth>>(
-    '/v1/ops/metrics/health',
+    // As today's Overview: this web knows the live payments hold's `held` state (#481).
+    '/v1/ops/metrics/health?states=held',
     mayRead,
   );
   const [openedAt] = useState(() => Date.now());

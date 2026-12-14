@@ -318,6 +318,34 @@ test.describe('with the switch on', () => {
     await sql(`UPDATE withdrawals_switch SET paused = false`);
   });
 
+  // The live payments hold (#481): the poster Overview asks with ?states=held, as today's /ops does,
+  // so a hold reads "held", never "closed". Closed directly (the API keeps the switch 15 s).
+  test('@alone Overview: with live payments held, Reliability says checkout is held', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    await sql(
+      `UPDATE feature_switches SET enabled = false, source = 'staff' WHERE key = 'live_payments'`,
+    );
+    try {
+      const reliability = page.getByRole('region', { name: 'Reliability' });
+      await expect(async () => {
+        await page.goto('/ops');
+        await expect(reliability.getByTestId('live-now')).toHaveText(
+          'Live payments: held. Checkout closed for everyone.',
+          { timeout: 3_000 },
+        );
+      }).toPass({ timeout: 60_000 });
+      await expectAccessible(page);
+    } finally {
+      await sql(
+        `UPDATE feature_switches SET enabled = true, source = 'staff' WHERE key = 'live_payments'`,
+      );
+    }
+  });
+
   test('@alone phone: the tab bar with the raised Approvals, nothing sideways, lite and reduced motion', async ({
     page,
   }, testInfo) => {
