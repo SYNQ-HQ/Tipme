@@ -1212,6 +1212,9 @@
   outline: 3px solid #7a32f9;
   outline-offset: 4px;
 }
+.dps .ops-card-hint {
+  margin: -6px 0 12px;
+}
 .dps .ops-grid-tight {
   row-gap: 12px;
 }
