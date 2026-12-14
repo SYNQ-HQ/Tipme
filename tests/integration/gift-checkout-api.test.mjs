@@ -416,19 +416,25 @@ test('paying the pretend checkout: back to the receipt, successful by bank trans
   assert.equal(firsts.length, 1);
 });
 
-// Live payments hold (spec 2026-12-14): off, no gift starts (nothing stored, the partner never asked);
-// a gift started before still finishes through its webhook read-back; on, gifts start again.
-test('with live payments held, a gift start is 409 GIVING_NOT_TAKING_GIFTS; one started before still finishes', async (t) => {
+// Live payments hold (spec 2026-12-14): off, no new gift starts (nothing stored, the partner never
+// asked), in words that don't blame the organisation; a retry of a gift started before (its key)
+// gets the same gift and checkout back, and it still finishes; on, gifts start again.
+test('with live payments held, a new gift is 409 GIVING_NOT_OPEN; a retry by its key gets the started gift, which still finishes', async (t) => {
   t.after(() => setSwitch(database.pool, 'live_payments', true));
-  const started = await give(body());
+  const first = body();
+  const started = await give(first);
   assert.equal(started.status, 201, started.text);
   const reference = referenceOf(started.body.data.checkoutUrl);
   const before = (await giftsTo(org.organisationId)).length;
 
   await setSwitch(database.pool, 'live_payments', false);
+  const retried = await give(first);
+  assert.equal(retried.status, 201, retried.text);
+  assert.equal(retried.body.data.giftId, started.body.data.giftId);
+  assert.equal(retried.body.data.checkoutUrl, started.body.data.checkoutUrl);
   const refused = await give(body());
   assert.equal(refused.status, 409, refused.text);
-  assert.equal(refused.body.error.code, 'GIVING_NOT_TAKING_GIFTS');
+  assert.equal(refused.body.error.code, 'GIVING_NOT_OPEN');
   assert.doesNotMatch(refused.text, /bachs/i);
   assert.equal((await giftsTo(org.organisationId)).length, before);
   // The gift started before the hold: its webhook and read-back still settle it.

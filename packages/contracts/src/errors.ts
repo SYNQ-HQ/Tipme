@@ -243,6 +243,8 @@ export const apiErrorCodes = [
   // Task 18: starting a gift (G-R16). Not taking gifts: unverified or suspended (409); the amount
   // outside the platform minimum or the staff maximum (400); no real money flow chosen yet (503, O1).
   'GIVING_NOT_TAKING_GIFTS',
+  // The live payments hold (spec 2026-12-14): no new gift starts, in words that blame nobody (409).
+  'GIVING_NOT_OPEN',
   'GIVING_AMOUNT_TOO_SMALL',
   'GIVING_AMOUNT_TOO_LARGE',
   'GIVING_COLLECTION_NOT_CHOSEN',

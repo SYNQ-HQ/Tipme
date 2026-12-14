@@ -90,6 +90,9 @@ export function giveRefusal(
       return copy.giveRateLimited;
     case 'GIVING_NOT_TAKING_GIFTS':
       return GIVING_COPY.notTakingGifts(organisation);
+    // The live payments hold: general words; the organisation did nothing wrong.
+    case 'GIVING_NOT_OPEN':
+      return copy.giveNotOpen;
     case 'GIVING_AMOUNT_TOO_SMALL':
       return copy.belowMinimum(formatNaira(page.minMinor));
     case 'GIVING_AMOUNT_TOO_LARGE':

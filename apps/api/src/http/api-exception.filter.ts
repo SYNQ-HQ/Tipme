@@ -73,6 +73,8 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_PRO_NOT_FOR_SALE: GIVING_COPY.errors.proNotForSale,
   // Task 18: starting a gift.
   GIVING_NOT_TAKING_GIFTS: GIVING_COPY.errors.notTakingGifts,
+  // The live payments hold: the general "opens soon" words, never the organisation's state.
+  GIVING_NOT_OPEN: `${GIVING_COPY.page.giveNotOpen} Nothing was charged.`,
   GIVING_AMOUNT_TOO_SMALL: GIVING_COPY.errors.amountTooSmall(
     wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
   ),
