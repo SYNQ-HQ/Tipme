@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { PLAN_FEE_MAX_BPS, PLAN_FEE_MIN_BPS } from '@tipme/contracts';
 import { planFeesCheck } from '../src/lib/plan-fees-check.ts';
 
 // The plan fee form's checks, lifted out of the Fees page unchanged (plan
@@ -27,6 +28,27 @@ test('a fee that is not a percentage is refused with the limits', () => {
 test('each fee must be within the limits', () => {
   assert.equal(check({ free: '11' }).error, 'Each fee must be from 2% to 10%.');
   assert.equal(check({ pro: '1.5' }).error, 'Each fee must be from 2% to 10%.');
+});
+
+test('the limits here are the real ones: 2% to 10%, both ends allowed', () => {
+  assert.deepEqual(limits, {
+    minBps: PLAN_FEE_MIN_BPS,
+    maxBps: PLAN_FEE_MAX_BPS,
+  });
+  assert.deepEqual(check({ free: '10', pro: '2', confirmBig: true }).body, {
+    freeBps: '1000',
+    proBps: '200',
+    reason: REASON,
+    confirmLargeChange: true,
+  });
+  assert.equal(
+    check({ pro: '1.99' }).error,
+    'Each fee must be from 2% to 10%.',
+  );
+  assert.equal(
+    check({ free: '10.01' }).error,
+    'Each fee must be from 2% to 10%.',
+  );
 });
 
 test('Pro’s fee is never higher than Free’s', () => {
