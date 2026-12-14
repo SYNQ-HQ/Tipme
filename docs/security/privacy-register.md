@@ -86,3 +86,22 @@ those people can try the new dashboard while it is being built. Provisional unti
 | Preview cookie `tipme_dashboard_preview` | The website's server can't read the API's session cookie, so it carries a ticket to ask the API, on each dashboard page load, which dashboard to show | The listed person's browser only, set by the website's own route `/api/dashboard-preview` (HttpOnly, Secure, SameSite=Lax), so scripts can't read it: a sealed ticket (AES-256-GCM, key derived from `AUTH_CODE_SECRET`) holding the user id, the list entry and when it was issued, none of it readable; the server keeps no copy | Nobody: the browser sends it to the website, whose server passes it to the API                                                                                    | 30 days from its last renewal (each dashboard visit while listed and choosing the new one renews it). Cleared on sign-out in the dashboard, and when the person turns the new dashboard off. Taken off the list: the ticket stops working at once, and the cookie itself stays until it expires or the person signs out (or is cleared on their next dashboard visit if the server drew the new dashboard for them) |
 
 - **Not an approval.** D-07 stays open and no lawyer has reviewed these periods. This register is not legal advice.
+
+## Payout banks
+
+The bank account holder's name (owner, 13 Dec 2026). Nothing here describes a rule as lawful or approved; retention
+is provisional until D-07 and a legal check.
+
+| Data                     | Why                                                                                                                                       | Where                                                                                                                                                 | Who sees it                                                                                                                                                | Kept                                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bank account holder name | Shown to the person on their own Withdraw and Settings screens ("Chidi Okeke · GTBank •••• 4821"), so they can see the money goes to them | `payout_destinations.account_name_sealed`, sealed (AES-256-GCM) under its own key derived from the mail sealing key; a person's current bank row only | The person who owns the bank, on `GET /v1/me/payout-destination` and `GET /v1/me/collect`. Never staff, business, organisation or public reads; never logs | While the bank is the person's current bank. Wiped (database CHECK) when the bank is replaced, refused by staff or taken by an account reset, and when the account is deleted |
+
+- **Where it comes from.** The bank's own answer to an account lookup at the moment the person adds or changes the
+  bank, never a name typed in the browser. Banks saved before 13 Dec 2026 are filled by a backfill run by hand
+  (`docs/runbooks/bank-name-check.md`, "Holder names for older banks"), which looks up the full account number held
+  in the payment partner's record of the bank (never the record's own name), skips deleted accounts, and writes
+  nothing in a dry run.
+- **Not the bank-name check.** You collect's check still keeps only the legal name's digest (`name_digest`) and, while
+  a staff review is open, the bank's name sealed in `collect_bank_name_reviews` under a different key, wiped at the
+  decision. The holder name above is separate and never feeds the check.
+- **Logs, error reports and analytics** carry no holder name: log lines name events, error types and counts only.

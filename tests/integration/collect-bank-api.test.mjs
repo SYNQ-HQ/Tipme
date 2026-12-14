@@ -497,13 +497,15 @@ test('names match: verified, held tips start moving oldest first, the page unpau
   );
   assert.equal(mail.length, 1);
 
-  // GET /v1/me/collect: the status plus the bank, never the number or the name.
+  // GET /v1/me/collect: the status plus the bank and the bank's holder name (theirs to see, owner
+  // 13 Dec 2026), never the number or the typed legal name.
   const view = await controller.status({ userId: TOBI.userId });
   assert.equal(view.data.verified, true);
   assert.equal(view.data.paused, false);
   assert.deepEqual(view.data.bank, {
     state: 'verified',
     last4: number.slice(-4),
+    accountName: 'TOBI ADEYEMI',
     bankName: 'Pretend Guaranty Bank',
     nameCheckPassed: true,
   });
@@ -536,6 +538,7 @@ test('some words match: manual review, and a later usable status verifies', asyn
     {
       state: 'manual_review',
       last4: accountNumber(1).slice(-4),
+      accountName: 'TOBI ADEYEMI',
       bankName: 'Pretend Guaranty Bank',
       // TipMe's own check matched; it is our payment partner's team that reviews here.
       nameCheckPassed: true,
@@ -2364,6 +2367,7 @@ test('a confirm inside the window is refused instead', async () => {
       status: 'usable',
       bankName: 'Pretend Guaranty Bank',
       last4: accountNumber(2).slice(-4),
+      accountName: 'TOBI ADEYEMI',
     },
   });
   assert.deepEqual(

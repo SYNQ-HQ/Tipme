@@ -1815,6 +1815,13 @@ export const payoutDestinations = pgTable(
     // How many times the one-off backfill failed to read this bank (a partner error, or nothing to
     // check by). At 5 it goes to staff as unavailable. Not a person's tries.
     nameCheckTries: smallint('name_check_tries').notNull().default(0),
+    // The bank account holder's name as the bank gives it (owner, 13 Dec 2026), sealed with its own
+    // key (bank-account-names.ts), shown only to the person who owns the bank. A person's current
+    // row only: replacing the bank or deleting the account wipes it (CHECKs below). Null until
+    // known (older rows wait for the backfill; a direct page's resolve may answer nothing).
+    accountNameSealed: text('account_name_sealed'),
+    // Failed backfill reads of this row's holder name; at 5 the backfill leaves it alone.
+    accountNameTries: smallint('account_name_tries').notNull().default(0),
     createdAt: createdAt(),
     replacedAt: timestamp('replaced_at', { withTimezone: true }),
   },
@@ -1831,6 +1838,20 @@ export const payoutDestinations = pgTable(
       sql`name_check IS NULL OR name_check IN ('matched', 'review', 'approved')`,
     ),
     check('payout_destinations_name_check_tries', sql`name_check_tries >= 0`),
+    // Every write that sets replaced_at spreads replacedBankRow() (operations/bank-rows.ts), which
+    // clears the holder name; a writer that forgets fails here rather than keeping it.
+    check(
+      'payout_destinations_account_name_current',
+      sql`replaced_at IS NULL OR account_name_sealed IS NULL`,
+    ),
+    check(
+      'payout_destinations_account_name_person',
+      sql`account_name_sealed IS NULL OR profile_id IS NOT NULL`,
+    ),
+    check(
+      'payout_destinations_account_name_tries',
+      sql`account_name_tries >= 0`,
+    ),
     check('payout_destinations_last4', sql`account_last4 ~ '^[0-9]{4}$'`),
     check('payout_destinations_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
     uniqueIndex('payout_destinations_active')

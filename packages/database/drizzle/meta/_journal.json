@@ -1128,6 +1128,13 @@
       "when": 1797170420488,
       "tag": "0160_poster_qr_look",
       "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1797168722178,
+      "tag": "0161_bank_account_name",
+      "breakpoints": true
     }
   ]
 }

@@ -323,6 +323,7 @@ test("changing bank registers it at every connected provider in the owner's set"
     status: 'usable',
     bankName: 'Pretend Guaranty Bank',
     last4: '6781',
+    accountName: 'PRETEND ACCOUNT HOLDER',
   });
   assert.deepEqual(await activeBanks(), [
     { provider: 'bachs', bank_code: '058', account_last4: '6781' },

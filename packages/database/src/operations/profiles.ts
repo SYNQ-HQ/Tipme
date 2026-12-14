@@ -92,6 +92,7 @@ import { legacySocials } from './legacy-socials.js';
 import { proStatusOf, setStaffPro } from './pro-periods.js';
 import { coverWidthsOf, removeObjects } from './page-images.js';
 import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
+import { wipeAccountNamesIn } from './bank-account-names.js';
 
 import type { MailSealing } from './mail-queue.js';
 import type { PhotoStore } from '../photo-store.js';
@@ -1215,6 +1216,9 @@ export function deleteAccount(
         photoKeys.push(
           ...(await erasePageContent(tx, { profileId: row.id, now })),
         );
+        // The bank holder's name is the person's own: it goes with the account. The bank rows stay
+        // for the payouts that name them.
+        await wipeAccountNamesIn(tx, row.id);
         await tx
           .update(profiles)
           .set({
