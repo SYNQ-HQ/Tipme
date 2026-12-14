@@ -1092,6 +1092,151 @@
   margin: 0 0 30px;
 }
 
+/* ---------- The Money group (plan 2026-12-14-ops-poster-money) ---------- */
+
+/* The giant amount's ₦ (.lbig .cur, html.ltype) and the fees' plan units (.lunit, html.ltype). */
+.dps .ops-big .ops-cur {
+  margin-right: 0.08em;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.46em;
+  letter-spacing: 0;
+  vertical-align: 0.7em;
+}
+.dps .ops-fees-big {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.18em;
+}
+.dps .ops-fee {
+  white-space: nowrap;
+}
+.dps .ops-unit {
+  margin-left: 0.22em;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 0.26em;
+  letter-spacing: -0.03em;
+}
+/* The head's pills (.lacts .pill): 60px, and the outline pill in the scene's ink (.pill.gw). */
+.dps .ops-lacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dps .ops-lacts .dp-pill {
+  height: 60px;
+  padding: 0 30px;
+  font-size: 16px;
+}
+.dps:not([data-scene='purple']) .ops-lacts .dp-pill-outline {
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+/* Fields on the calm card (.field, .inp, textarea.inp). */
+.dps .ops-fields {
+  display: grid;
+  gap: 12px;
+}
+.dps .ops-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.dps .ops-field > label,
+.dps .ops-field .ops-lab {
+  margin: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dps .ops-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 13px;
+}
+.dps .ops-field .ops-inp {
+  width: 100%;
+  height: 50px;
+  box-sizing: border-box;
+}
+.dps .ops-field textarea.ops-inp {
+  height: auto;
+  min-height: 96px;
+  padding: 14px 16px;
+  line-height: 1.45;
+  resize: vertical;
+}
+/* Today's ₦500 stepper, in the reference's field. */
+.dps .ops-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dps .ops-stepper .dp-pill {
+  flex: 0 0 auto;
+  min-width: 44px;
+  font-size: 20px;
+}
+.dps .ops-stepper .dp-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dps .ops-field .ops-out {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+/* A fee box at the end of its row (.row input, 80px wide). */
+.dps .ops-dps-row .ops-inp.ops-pct {
+  width: 80px;
+  flex: 0 0 80px;
+  box-sizing: border-box;
+}
+.dps .ops-note,
+.dps .ops-error {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dps .ops-error strong {
+  color: var(--bad);
+}
+.dps .ops-confirm-error {
+  color: var(--text-primary);
+}
+.dps .ops-card .ops-holdpill {
+  width: 100%;
+  height: 62px;
+  margin-top: 2px;
+  font-size: 16px;
+}
+.dps .ops-card .ops-dps-row:first-of-type {
+  border-top: 0;
+}
+.dps .ops-after {
+  margin: 22px 0 30px;
+}
+.dps .ops-money-poster .ops-card {
+  height: auto;
+}
+.dps .ops-money-poster .ops-grid {
+  margin: 0 0 10px;
+}
+.dps .ops-money-poster > .ops-card,
+.dps .ops-money-poster > .ops-today {
+  margin-bottom: 30px;
+}
+@media (max-width: 600px) {
+  .dps .ops-lacts .dp-pill {
+    flex: 1 1 auto;
+    height: 56px;
+    padding: 0 18px;
+  }
+}
+
 @media (max-width: 860px) {
   .dps .ops-lhd .dp-stk {
     width: 52px;

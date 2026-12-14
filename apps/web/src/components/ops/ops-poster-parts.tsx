@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { PosterSheet } from '@/app/dashboard/poster-more';
 import { useHold } from '@/app/dashboard/use-hold';
 import { Chip } from '@/components/dashboard-poster';
 import { shake, sparks } from '@/components/dashboard-poster/effects';
@@ -14,7 +15,12 @@ import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { playSound } from '@/components/dashboard-poster/sound-toggle';
 import type { StickerKind } from '@/components/landing/sticker';
 import { readDashboardLite } from '@/lib/dashboard-lite';
-import { slamMotion, type PosterSay } from '@/lib/ops-poster';
+import {
+  feeHead,
+  giantNaira,
+  slamMotion,
+  type PosterSay,
+} from '@/lib/ops-poster';
 
 // The admin poster's shared parts (plans 2026-12-14-ops-poster-shell and -now; reference/admin.html
 // lhd, ocard, otbl and oslam): every admin poster screen is built from these.
@@ -236,5 +242,120 @@ export function HoldPill({
     >
       {label}
     </button>
+  );
+}
+
+/**
+ * The giant amount (reference .lbig with its .cur, html.ltype): the ₦ sign smaller and raised,
+ * the digits from minor units as formatNaira writes them. Before it is read, a dash.
+ */
+export function GiantNaira({
+  minor,
+  label,
+}: {
+  minor: string | null;
+  label: string;
+}) {
+  if (minor === null)
+    return (
+      <div className="ops-big dp-num dp-rl">
+        <span aria-hidden="true">—</span>
+        <span className="dp-sr">{label} not read yet</span>
+      </div>
+    );
+  const { minus, digits } = giantNaira(minor);
+  return (
+    <div className="ops-big dp-num dp-rl">
+      <span className="dp-amt">
+        {minus}
+        <span className="ops-cur">₦</span>
+        {digits}
+      </span>
+    </div>
+  );
+}
+
+/** Fees' giant answer (reference SCREENS.fees): each plan's fee with its plan as a unit (.lunit). */
+export function GiantFees({
+  freeBps,
+  proBps,
+}: {
+  freeBps: number;
+  proBps: number;
+}) {
+  return (
+    <div className="ops-big ops-fees-big dp-num dp-rl">
+      {feeHead(freeBps, proBps).map((fee) => (
+        <span key={fee.unit} className="ops-fee">
+          {fee.value}
+          <span className="ops-unit">{fee.unit}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The reference's "Are you sure?" sheet, after a hold (or Enter) on a serious pill: what will
+ * happen, then "Yes" or Cancel. Busy while the request is out: it stays open and nothing in it
+ * can be pressed twice. A refusal is said inside it, and nothing has changed.
+ */
+export function ConfirmSheet({
+  open,
+  what,
+  yes,
+  busy,
+  error,
+  testId,
+  onYes,
+  onClose,
+}: {
+  open: boolean;
+  what: ReactNode;
+  yes: string;
+  busy: boolean;
+  error: string;
+  testId?: string;
+  onYes: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <PosterSheet
+      open={open}
+      onClose={onClose}
+      title="Are you sure?"
+      testId={testId}
+      busy={busy}
+    >
+      {open && (
+        <div className="ops-dps-page ops-confirm">
+          <p>{what}</p>
+          {error && (
+            <p role="alert" className="ops-confirm-error">
+              <strong>Not done.</strong> {error}
+            </p>
+          )}
+          <div className="ops-acts">
+            <button
+              type="button"
+              className="dp-pill dp-pill-purple"
+              disabled={busy}
+              aria-busy={busy}
+              onClick={onYes}
+            >
+              {yes}
+            </button>
+            <button
+              type="button"
+              className="dp-pill ops-pill-chip"
+              disabled={busy}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </PosterSheet>
   );
 }
