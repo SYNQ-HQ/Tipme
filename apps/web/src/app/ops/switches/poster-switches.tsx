@@ -33,6 +33,10 @@ export function PosterSwitches() {
   // One "Are you sure?" for the page: the held switch, as it was when held, and its row's change.
   const [asking, setAsking] = useState<Ask | null>(null);
   const [sending, setSending] = useState(false);
+  // Today's form is keyed by the switch's state and a failed read replaces the page: so here, a
+  // read that changed the held switch (or failed) closes the sheet rather than offer a stale change.
+  if (asking && askIsStale(asking.item, failed, state?.switches))
+    setAsking(null);
   const confirmBox = useRef<HTMLDivElement>(null);
   // The sheet opens after this renders: put the cursor in the Why box once it is shown.
   useEffect(() => {
@@ -183,6 +187,21 @@ function SwitchedOn({ on, total }: { on: string; total: number | null }) {
         {total !== null ? ` of ${total}` : ''}
       </span>
     </div>
+  );
+}
+
+/** Whether the latest read no longer shows the switch as it was when held. */
+function askIsStale(
+  held: OpsFeatureSwitch,
+  failed: boolean,
+  switches: OpsFeatureSwitch[] | undefined,
+): boolean {
+  const live = switches?.find((item) => item.key === held.key);
+  return (
+    failed ||
+    !live ||
+    live.on !== held.on ||
+    live.waitingRequestId !== held.waitingRequestId
   );
 }
 

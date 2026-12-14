@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
-import { enrolOwner, sql, takeGrantedOwners } from './ops-helpers';
+import { codeFor, enrolOwner, sql, takeGrantedOwners } from './ops-helpers';
 import { API_ORIGIN } from './stack';
 
 // The admin's Platform group in the poster style behind the dashboard_poster switch (plan
@@ -115,9 +115,13 @@ async function holdSwitches(page: Page) {
 
 const NOW = new Date().toISOString();
 
-/** Email providers in the server's shapes: one active, one tested and ready to be made active. */
-async function holdProviders(page: Page) {
+/**
+ * Email providers in the server's shapes: one active, one tested and ready to be made active. A
+ * change waits for a second person, or with `lost`, goes through but its answer never arrives.
+ */
+async function holdProviders(page: Page, { lost = false } = {}) {
   const asked: unknown[] = [];
+  let live = 'zeptomail';
   const card = (name: string, label: string, active: boolean) => ({
     name,
     label,
@@ -141,7 +145,12 @@ async function holdProviders(page: Page) {
   await page.route('**/v1/ops/providers/mail**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/providers/mail/active')) {
-      asked.push(route.request().postDataJSON());
+      const body = route.request().postDataJSON() as { provider: string };
+      asked.push(body);
+      if (lost) {
+        live = body.provider;
+        return route.abort('connectionreset');
+      }
       return route.fulfill({
         status: 202,
         json: { data: { requestId: randomUUID() } },
@@ -152,8 +161,8 @@ async function holdProviders(page: Page) {
         json: {
           data: {
             providers: [
-              card('zeptomail', 'ZeptoMail', true),
-              card('brevo', 'Brevo', false),
+              card('zeptomail', 'ZeptoMail', live === 'zeptomail'),
+              card('brevo', 'Brevo', live === 'brevo'),
             ],
             overrides: [],
             changedAt: null,
@@ -161,8 +170,8 @@ async function holdProviders(page: Page) {
             failover: {
               configured: true,
               fixed: false,
-              live: 'zeptomail',
-              backup: 'brevo',
+              live,
+              backup: live === 'zeptomail' ? 'brevo' : 'zeptomail',
             },
           },
         },
@@ -320,6 +329,102 @@ test.describe('with the switch on', () => {
       wasOn ? 'Off' : 'On',
     );
     await expect(sheet).toContainText('setting.');
+  });
+
+  test('@alone Switches: a lost answer that went through, or a failed re-read, closes the sheet; a fresh code goes through the same sheet', async ({
+    page,
+  }, testInfo) => {
+    // The real read once, then held here. Each POST does what `next` says; a GET answers `reads`.
+    const asked: { key: string; body: { on: boolean } }[] = [];
+    let held: Switches | null = null;
+    let next: 'lost' | 'fresh' | 'done' = 'lost';
+    let reads: 'ok' | 'fail' = 'ok';
+    await page.route('**/v1/ops/switches**', async (route) => {
+      if (!held) {
+        const real = await route.fetch({ method: 'GET' });
+        held = ((await real.json()) as { data: Switches }).data;
+      }
+      const data = held;
+      if (route.request().method() === 'POST') {
+        const key = new URL(route.request().url()).pathname.split('/').pop()!;
+        const body = route.request().postDataJSON() as { on: boolean };
+        asked.push({ key, body });
+        if (next === 'fresh') {
+          next = 'done';
+          return route.fulfill({
+            status: 403,
+            json: {
+              error: {
+                code: 'FRESH_CODE_REQUIRED',
+                message: 'Enter a code from your authenticator to do this.',
+              },
+            },
+          });
+        }
+        data.switches.find((s) => s.key === key)!.on = body.on;
+        // It went through, but the answer never arrives.
+        if (next === 'lost') return route.abort('connectionreset');
+        return route.fulfill({ json: { data } });
+      }
+      if (reads === 'fail')
+        return route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL', message: 'e2e: unread' } },
+        });
+      return route.fulfill({ json: { data } });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const owner = await enrolOwner(page, testInfo);
+    await page.goto('/ops/switches');
+    const card = poster(page).getByRole('region', { name: 'Every switch' });
+    const confirm = page.getByTestId('switch-confirm');
+    const studio = card.getByRole('switch', { name: 'Page Studio' });
+    const turn = async (to: boolean) => {
+      await hold(page, studio);
+      await expect(confirm).toBeVisible();
+      await confirm.getByRole('textbox').fill(REASON);
+      await confirm
+        .getByRole('button', { name: `Turn ${to ? 'on' : 'off'}`, exact: true })
+        .click();
+    };
+
+    // A: the answer is lost; the re-read shows it changed. The sheet can't send it again.
+    const wasOn = (await studio.getAttribute('aria-checked')) === 'true';
+    await turn(!wasOn);
+    await expect(studio).toHaveAttribute('aria-checked', String(!wasOn));
+    await expect(confirm).toBeHidden();
+    await page.waitForTimeout(500);
+    expect(asked).toEqual([
+      { key: 'page_studio', body: { on: !wasOn, reason: REASON } },
+    ]);
+
+    // B: the answer is lost and the re-read fails: only the error shows, and the sheet goes.
+    reads = 'fail';
+    await turn(wasOn);
+    await expect(
+      poster(page).getByText('Couldn’t load the switches'),
+    ).toBeVisible();
+    await expect(confirm).toBeHidden();
+    expect(asked).toHaveLength(2);
+
+    // A refusal asking for a fresh code: today's prompt, then the same sheet's change sent once more.
+    reads = 'ok';
+    await poster(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(card).toBeVisible();
+    const now = (await studio.getAttribute('aria-checked')) === 'true';
+    next = 'fresh';
+    await turn(!now);
+    const prompt = page.getByRole('dialog', { name: 'Enter a fresh code' });
+    await expect(prompt).toBeVisible();
+    await prompt.getByLabel('Authenticator code').fill(await codeFor(owner));
+    await prompt.getByRole('button', { name: 'Continue' }).click();
+    await expect(confirm).toBeHidden();
+    await expect(page.locator('.ops-slam')).toHaveText(now ? 'OFF' : 'ON');
+    await expect(studio).toHaveAttribute('aria-checked', String(!now));
+    expect(asked.slice(2)).toEqual([
+      { key: 'page_studio', body: { on: !now, reason: REASON } },
+      { key: 'page_studio', body: { on: !now, reason: REASON } },
+    ]);
   });
 
   test('@alone Providers: where mail goes now, the table, and a provider held to make active, sent for approval', async ({
