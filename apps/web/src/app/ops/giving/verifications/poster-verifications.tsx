@@ -347,7 +347,9 @@ export function PosterVerifications() {
 function StaleNote({ words }: { words: string }) {
   const here = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    here.current?.focus();
+    // After the frame: the sheet closing in the same commit hands focus back to its opener.
+    const frame = requestAnimationFrame(() => here.current?.focus());
+    return () => cancelAnimationFrame(frame);
   }, [words]);
   return (
     <p
