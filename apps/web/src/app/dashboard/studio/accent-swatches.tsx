@@ -1,7 +1,7 @@
 'use client';
 import {
   CLASSIC_PURPLE,
-  STUDIO_ACCENTS,
+  fixedAccent,
   type StudioAccentId,
   type StudioStyleId,
 } from '@tipme/contracts';
@@ -66,7 +66,7 @@ export function AccentSwatches({
                         ? CLASSIC_PURPLE.light.label
                         : choice.value === 'photo'
                           ? '#ffffff'
-                          : STUDIO_ACCENTS[choice.value].light.label,
+                          : fixedAccent(choice.value).light.label,
                   }
                 : undefined
             }

@@ -61,7 +61,9 @@ test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() 
   );
 });
 
-test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip and My QR, ink on Earnings, Campaigns, New campaign and a month, cream elsewhere', () => {
+test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, My QR and Page Studio, ink on Earnings, Campaigns, New campaign and a month, cream elsewhere', () => {
+  assert.equal(sceneFor('/dashboard/studio'), 'lilac');
+  assert.equal(sceneFor('/dashboard/studio/x'), null);
   assert.equal(sceneFor('/dashboard'), 'purple');
   assert.equal(sceneFor('/dashboard/withdraw'), 'purple');
   assert.equal(sceneFor('/dashboard/tips'), 'lilac');
@@ -92,8 +94,9 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/@ada', '/@ada'), false);
 });
 
-test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, Help, Pro, Settings and the reports take the dark theme; every other page stays light (review C2)", () => {
+test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, Help, Pro, Settings, Page Studio and the reports take the dark theme; every other page stays light (review C2)", () => {
   for (const page of [
+    '/dashboard/studio',
     '/dashboard',
     '/dashboard/withdraw',
     '/dashboard/tips',

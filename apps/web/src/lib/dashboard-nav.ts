@@ -157,6 +157,9 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
   ];
 }
 
+/** Page Studio (SCREENS §9: L2, lilac). */
+const STUDIO = '/dashboard/studio';
+
 /** A page of the tip list: Tips itself, or one tip's link (/dashboard/tips/<id>). */
 const isTips = (pathname: string) =>
   pathname === '/dashboard/tips' || pathname.startsWith('/dashboard/tips/');
@@ -191,6 +194,7 @@ const isDarkReady = (pathname: string) =>
   pathname === '/dashboard/help' ||
   pathname === '/dashboard/settings' ||
   pathname === PRO ||
+  pathname === STUDIO ||
   isTips(pathname) ||
   isQr(pathname) ||
   isEarnings(pathname) ||
@@ -208,9 +212,9 @@ export function themeFor(
 
 /**
  * The frame's scene per page: Home, Withdraw, What's new, Pro and a weekly report are purple posters,
- * Tips (and a tip's link) and My QR lilac, Earnings, Campaigns and a monthly recap ink (DESIGN §5
- * scene table; the reference's scene map, week purple and month ink); every other page keeps the
- * cream, Settings included (its base scene, SCREENS.md §8).
+ * Tips (and a tip's link), My QR and Page Studio lilac (reference `studio: 'lilac'`), Earnings,
+ * Campaigns and a monthly recap ink (DESIGN §5 scene table; the reference's scene map, week purple
+ * and month ink); every other page keeps the cream, Settings included (its base scene, SCREENS.md §8).
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   if (isCampaigns(pathname)) return 'ink';
@@ -223,5 +227,7 @@ export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   )
     return 'purple';
   if (isEarnings(pathname) || isMonthRecap(pathname)) return 'ink';
-  return isTips(pathname) || isQr(pathname) ? 'lilac' : null;
+  return isTips(pathname) || isQr(pathname) || pathname === STUDIO
+    ? 'lilac'
+    : null;
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  STUDIO_ACCENT_IDS,
+  STUDIO_CURATED_ACCENT_IDS,
   STUDIO_STYLE_IDS,
   type StudioAccentId,
   type StudioStyleId,
@@ -237,7 +237,8 @@ export interface GivingOrganisationDetail {
 export const givingLookUpdateSchema = z
   .object({
     style: z.enum(STUDIO_STYLE_IDS),
-    accent: z.enum(STUDIO_ACCENT_IDS).exclude(['photo']).nullable(),
+    // Today's eight: the poster Studio's page colours are for tip pages only.
+    accent: z.enum(STUDIO_CURATED_ACCENT_IDS).nullable(),
   })
   .strict();
 export type GivingLookUpdate = z.infer<typeof givingLookUpdateSchema>;

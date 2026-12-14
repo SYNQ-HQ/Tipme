@@ -152,6 +152,9 @@ const EXEMPT_SHEETS = [
   // The poster Reports, under the same override of 12 Dec 2026 (its 12.5 px stamp labels and the
   // card sheet's 13 px switch line).
   /^components\/dashboard-poster\/dashboard-poster-reports\.css$/,
+  // The poster Page Studio, under the same override of 12 Dec 2026 (its 12.5 px lock chip and
+  // 10.5 px cover names, 12 px phone small print).
+  /^components\/dashboard-poster\/dashboard-poster-studio\.css$/,
 ];
 const enforced = all.filter(
   (r) =>
