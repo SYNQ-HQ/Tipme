@@ -1,4 +1,4 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Controller, Get, Inject, Query } from '@nestjs/common';
 import type {
   ApiDataResponse,
   OpsHealth,
@@ -30,6 +30,8 @@ export class OpsMetricsController {
   @OpsPermission('analytics.view')
   async health(
     @CurrentOps() ops: OpsContext,
+    /** States this client knows beyond the first ones: `held` (the live payments hold). */
+    @Query('states') states?: string,
   ): Promise<ApiDataResponse<OpsMetricsEnvelope<OpsHealth>>> {
     await this.audit(ops, 'health');
     return {
@@ -39,14 +41,19 @@ export class OpsMetricsController {
           ...(await healthMetrics(this.database.db, { now: new Date() })),
           liveNow: this.liveNow(
             await featureOn(this.database.db, 'live_payments'),
+            typeof states === 'string' && states.split(',').includes('held'),
           ),
         },
       },
     };
   }
 
-  /** `livePayments`: the hold switch (spec 2026-12-14); off, checkout is held whatever the config. */
-  private liveNow(livePayments: boolean): OpsLiveNow {
+  /**
+   * `livePayments`: the hold switch (spec 2026-12-14); off, checkout is held whatever the config. An
+   * older web throws on a state it doesn't know, so `held` goes only to a client that asks for it
+   * (`?states=held`); any other reads `closed`, which is true and which it knows.
+   */
+  private liveNow(livePayments: boolean, knowsHeld: boolean): OpsLiveNow {
     const { PAYMENT_PROVIDER, PAYMENTS_LIVE_ENABLED, LIVE_CHECKOUT_HANDLES } =
       this.config;
     const base = {
@@ -54,7 +61,8 @@ export class OpsMetricsController {
       provider: PAYMENT_PROVIDER,
       handles: [] as string[],
     };
-    if (!livePayments) return { ...base, checkout: 'held' };
+    if (!livePayments)
+      return { ...base, checkout: knowsHeld ? 'held' : 'closed' };
     if (!isLiveProvider(PAYMENT_PROVIDER)) return { ...base, checkout: 'test' };
     if (!PAYMENTS_LIVE_ENABLED) return { ...base, checkout: 'closed' };
     if (LIVE_CHECKOUT_HANDLES === '*') return { ...base, checkout: 'everyone' };

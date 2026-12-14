@@ -108,7 +108,9 @@ lone admin can still turn it on alone, with the same owner alert, as for every m
   Once it is back on, a month whose last day fell in the hold is renewed once only if it is still in its grace at
   that moment and `pro_auto_renew` is on then (and it hasn't been renewed or replaced since). A month whose grace
   ended during the hold lapses as it would have, and is never charged later;
-- the Overview says "Live payments: held. Checkout closed for everyone."
+- the Overview says "Live payments: held. Checkout closed for everyone." The API sends the `held` state only to a web
+  that asks for it (`/v1/ops/metrics/health?states=held`); an older web, which doesn't know it, is sent `closed`
+  ("Live payments: off. Checkout closed."), so web and API can deploy in either order.
 
 Never touched: webhooks, read-backs and confirmations for payments already started, refunds, withdrawals and ledger
 entries. A failed switch read keeps the last value read, else closed.
