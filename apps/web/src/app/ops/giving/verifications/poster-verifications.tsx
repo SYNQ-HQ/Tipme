@@ -307,6 +307,7 @@ export function PosterVerifications() {
                   </p>
                   <ReasonAction
                     startOpen
+                    holdMidSend
                     open={`Verify ${asking.name}…`}
                     field="What did you check?"
                     submit="Verify this organisation"

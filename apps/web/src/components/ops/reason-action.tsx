@@ -16,6 +16,7 @@ export function ReasonAction({
   errorTitle = 'Not done',
   startOpen = false,
   onCancel,
+  holdMidSend = false,
 }: {
   open: string;
   field: string;
@@ -30,6 +31,11 @@ export function ReasonAction({
   startOpen?: boolean;
   /** Told when the form closes without sending, so whoever opened it can close it too. */
   onCancel?: () => void;
+  /**
+   * A poster sheet's form: Cancel waits for the answer, so it is always said. Off by default, so
+   * every page that doesn't ask keeps today's live Cancel.
+   */
+  holdMidSend?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(startOpen);
@@ -90,9 +96,7 @@ export function ReasonAction({
         </Button>
         <Button
           variant="quiet"
-          // A poster sheet's form (onCancel): no Cancel mid-send, so its answer is always said.
-          // Today's pages (no onCancel) keep today's live Cancel.
-          disabled={onCancel ? busy : undefined}
+          disabled={holdMidSend ? busy : undefined}
           onClick={() => {
             setOpen(false);
             onCancel?.();

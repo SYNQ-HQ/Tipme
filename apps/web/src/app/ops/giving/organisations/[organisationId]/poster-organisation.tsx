@@ -277,6 +277,7 @@ export function PosterOrganisation() {
             </p>
             <ReasonAction
               startOpen
+              holdMidSend
               open="Verify…"
               field="What did you check?"
               submit="Verify this organisation"
@@ -301,6 +302,7 @@ export function PosterOrganisation() {
             </p>
             <ReasonAction
               startOpen
+              holdMidSend
               open="Pause this organisation…"
               field="Why pause it?"
               submit="Pause this organisation"
@@ -316,6 +318,7 @@ export function PosterOrganisation() {
             <p>Restoring lets its giving page take gifts again.</p>
             <ReasonAction
               startOpen
+              holdMidSend
               open="Restore this organisation…"
               field="Why restore it?"
               submit="Restore this organisation"
