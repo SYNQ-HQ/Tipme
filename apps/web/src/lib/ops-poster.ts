@@ -827,53 +827,60 @@ export function feeExample(bps: number): {
 }
 
 /**
- * One recipient TipMe holds money for, as the reference's You collect table (Recipient, Held,
- * Since, State), in the Held page's words: a name being checked first, then a pause, then whether
- * they are verified.
+ * One held recipient as the reference's table (Recipient, Held, Since, State). State is every
+ * badge today's Held page shows, in its order: verified or not, a name being checked, a pause.
  */
 export function heldRow(row: OpsCollectHeldRecipient): {
   recipient: string;
   heldMinor: string;
   since: string;
-  state: string;
-  tone: OpsTagTone;
+  states: { label: string; tone: OpsTagTone }[];
 } {
-  const [state, tone]: [string, OpsTagTone] = row.nameRecheckSince
-    ? ['Name being checked', 'warn']
-    : row.pausedReason
-      ? ['Paused', 'bad']
-      : row.verified
-        ? ['Verified', 'ok']
-        : ['Not verified', 'warn'];
+  const states: { label: string; tone: OpsTagTone }[] = [
+    row.verified
+      ? { label: 'Verified', tone: 'ok' }
+      : { label: 'Not verified', tone: 'warn' },
+  ];
+  if (row.nameRecheckSince)
+    states.push({ label: 'Name being checked', tone: 'warn' });
+  if (row.pausedReason) states.push({ label: 'Paused', tone: 'bad' });
   return {
     recipient: row.handle ? `@${row.handle}` : 'No page',
     heldMinor: row.heldMinor,
     since: row.oldestTipAt ? shortDay(row.oldestTipAt) : '—',
-    state,
-    tone,
+    states,
   };
 }
 
 /**
- * Payment providers as the reference writes them, "Partner A", "Partner B"…, never by name: every
- * provider in these owners' rows, in the order of their ids, so the same providers always get the
- * same letters.
+ * Payment providers as the reference writes them, "Partner A", "Partner B"…, never by name. A
+ * letter once given never changes: `given` is the map so far (Show more, a read again), and only
+ * providers new to it take the next letters, in the order of their ids. Returns `given` itself
+ * when nothing is new.
  */
 export function partnerLetters(
   items: readonly Pick<OpsSplitAccount, 'providers'>[],
-): Map<string, string> {
-  const ids = [
+  given: ReadonlyMap<string, string> = new Map(),
+): ReadonlyMap<string, string> {
+  const fresh = [
     ...new Set(items.flatMap((item) => item.providers.map((p) => p.provider))),
-  ].sort();
-  return new Map(
-    ids.map((id, i) => [id, `Partner ${String.fromCharCode(65 + i)}`]),
-  );
+  ]
+    .filter((id) => !given.has(id))
+    .sort();
+  if (fresh.length === 0) return given;
+  return new Map([
+    ...given,
+    ...fresh.map(
+      (id, i) =>
+        [id, `Partner ${String.fromCharCode(65 + given.size + i)}`] as const,
+    ),
+  ]);
 }
 
 /** One split account as the reference's table: who, the ledger, and what is queued per partner. */
 export function splitRow(
   item: Pick<OpsSplitAccount, 'owner' | 'ledgerMinor' | 'providers'>,
-  letters: Map<string, string>,
+  letters: ReadonlyMap<string, string>,
 ): {
   who: string;
   business: boolean;

@@ -163,9 +163,7 @@ export function PosterCollect() {
                     cells.recipient,
                     <Money key="h" minor={cells.heldMinor} />,
                     cells.since,
-                    <span key="s" className={`ops-tag ops-${cells.tone}`}>
-                      {cells.state}
-                    </span>,
+                    <HeldStates key="s" states={cells.states} />,
                   ],
                   onOpen: () => setOpened(row),
                   openLabel: `${cells.recipient}. Open`,
@@ -195,6 +193,23 @@ export function PosterCollect() {
   );
 }
 
+/** Every badge today's Held page shows for a recipient, side by side. */
+function HeldStates({
+  states,
+}: {
+  states: ReturnType<typeof heldRow>['states'];
+}) {
+  return (
+    <span className="ops-tags">
+      {states.map((state) => (
+        <span key={state.label} className={`ops-tag ops-${state.tone}`}>
+          {state.label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** A held recipient in its sheet: the Held page's facts for them. */
 function HeldFacts({ row }: { row: OpsCollectHeldRecipient }) {
   const cells = heldRow(row);
@@ -208,7 +223,7 @@ function HeldFacts({ row }: { row: OpsCollectHeldRecipient }) {
   return (
     <div className="ops-dps-page">
       <p>
-        <span className={`ops-tag ops-${cells.tone}`}>{cells.state}</span>
+        <HeldStates states={cells.states} />
       </p>
       {facts.map(([label, value]) => (
         <div key={label} className="ops-dps-row">

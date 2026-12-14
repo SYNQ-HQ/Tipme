@@ -1234,6 +1234,12 @@
 .dps .ops-confirm-error {
   color: var(--text-primary);
 }
+/* Several tags in one cell (a held recipient paused while their name is checked). */
+.dps .ops-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .dps .ops-card .ops-holdpill {
   width: 100%;
   height: 62px;

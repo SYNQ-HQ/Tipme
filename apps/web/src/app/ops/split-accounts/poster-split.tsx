@@ -28,7 +28,12 @@ const HI = 'Held in more than one place:';
 export function PosterSplit() {
   const { items, cursor, failed, load, more } = useSplitAccounts();
   const [opened, setOpened] = useState<OpsSplitAccount | null>(null);
-  const letters = partnerLetters(items ?? []);
+  // A letter once given never changes (Show more, a read again): new providers take the next.
+  const [given, setGiven] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const letters = partnerLetters(items ?? [], given);
+  if (letters !== given) setGiven(letters);
 
   return (
     <div className="dp ops-now ops-money-poster">
@@ -154,7 +159,7 @@ function SplitFacts({
   letters,
 }: {
   item: OpsSplitAccount;
-  letters: Map<string, string>;
+  letters: ReadonlyMap<string, string>;
 }) {
   const { reading, read, now } = useSplitRead(item);
   const row = splitRow(item, letters);

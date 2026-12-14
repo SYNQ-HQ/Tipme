@@ -822,33 +822,40 @@ const held = (over = {}) => ({
   ...over,
 });
 
-test('heldRow: a held recipient as the reference table, in today’s words', () => {
+test('heldRow: a held recipient as the reference table, every badge today’s Held page shows', () => {
   assert.deepEqual(heldRow(held()), {
     recipient: '@zee.makeup',
     heldMinor: '4800000',
     since: '9 Dec',
-    state: 'Not verified',
-    tone: 'warn',
+    states: [{ label: 'Not verified', tone: 'warn' }],
   });
   assert.equal(heldRow(held({ handle: null })).recipient, 'No page');
   assert.equal(heldRow(held({ oldestTipAt: null })).since, '—');
+  assert.deepEqual(heldRow(held({ verified: true })).states, [
+    { label: 'Verified', tone: 'ok' },
+  ]);
   assert.deepEqual(
+    heldRow(held({ verified: true, paused: true, pausedReason: 'days' }))
+      .states,
     [
-      heldRow(held({ verified: true })).state,
-      heldRow(held({ verified: true })).tone,
+      { label: 'Verified', tone: 'ok' },
+      { label: 'Paused', tone: 'bad' },
     ],
-    ['Verified', 'ok'],
   );
-  const paused = heldRow(
-    held({ verified: true, paused: true, pausedReason: 'days' }),
-  );
-  assert.deepEqual([paused.state, paused.tone], ['Paused', 'bad']);
-  const checking = heldRow(
-    held({ verified: true, nameRecheckSince: '2026-12-10T10:00:00.000Z' }),
-  );
+  // Paused and a name being checked: both, as today's badges and Page column say.
   assert.deepEqual(
-    [checking.state, checking.tone],
-    ['Name being checked', 'warn'],
+    heldRow(
+      held({
+        paused: true,
+        pausedReason: 'days',
+        nameRecheckSince: '2026-12-10T10:00:00.000Z',
+      }),
+    ).states,
+    [
+      { label: 'Not verified', tone: 'warn' },
+      { label: 'Name being checked', tone: 'warn' },
+      { label: 'Paused', tone: 'bad' },
+    ],
   );
 });
 
@@ -895,6 +902,51 @@ test('partnerLetters: each payment provider as Partner A, B…, never by name, i
     [...partnerLetters([...items].reverse()).entries()],
     [...letters.entries()],
   );
+});
+
+test('partnerLetters: a letter once given never changes as more rows load', () => {
+  const first = partnerLetters([
+    split('a', [
+      ['alpha', '1'],
+      ['zeta', '2'],
+    ]),
+  ]);
+  assert.deepEqual(
+    [...first.entries()],
+    [
+      ['alpha', 'Partner A'],
+      ['zeta', 'Partner B'],
+    ],
+  );
+  // Show more brings "mid", which sorts between the two: it takes the next letter, the others keep theirs.
+  const more = partnerLetters(
+    [
+      split('a', [
+        ['alpha', '1'],
+        ['zeta', '2'],
+      ]),
+      split('b', [
+        ['mid', '3'],
+        ['alpha', '4'],
+      ]),
+    ],
+    first,
+  );
+  assert.deepEqual(
+    [...more.entries()],
+    [
+      ['alpha', 'Partner A'],
+      ['zeta', 'Partner B'],
+      ['mid', 'Partner C'],
+    ],
+  );
+  // Rows read again without a provider: its letter stays given.
+  assert.deepEqual(
+    [...partnerLetters([split('c', [['mid', '5']])], more).entries()],
+    [...more.entries()],
+  );
+  // Nothing new: the same map, so a page can tell nothing changed.
+  assert.equal(partnerLetters([split('a', [['alpha', '1']])], more), more);
 });
 
 test('splitRow: the owner and what is queued at each partner, in the letters’ order', () => {
