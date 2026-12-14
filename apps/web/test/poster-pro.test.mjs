@@ -9,6 +9,7 @@ import {
   priceView,
   proStatus,
   proUnlocks,
+  savingsLine,
   turnedPro,
 } from '../src/lib/poster-pro.ts';
 
@@ -40,6 +41,56 @@ test('priceView: loading, unconfirmed (none or failed) and a price, from the pri
     amountMinor: '300000',
     canBuy: true,
   });
+});
+
+test('priceView: no struck price on this screen, even when staff set an old price', () => {
+  // The reference's #/pro shows the price alone; the old price belongs to Settings > Plan's Pro tile.
+  assert.deepEqual(
+    priceView(
+      {
+        kind: 'price',
+        price: {
+          amountMinor: '300000',
+          billingOn: true,
+          oldAmountMinor: '500000',
+        },
+      },
+      null,
+    ),
+    { kind: 'price', amountMinor: '300000', canBuy: true },
+  );
+});
+
+test('savingsLine: the server’s number, Pro or Free words, nothing when missing or zero', () => {
+  const savings = (amountMinor) => ({
+    amountMinor,
+    currency: 'NGN',
+    from: '2026-09-21',
+    to: '2026-12-13',
+    counted: 4,
+    leftOut: 0,
+  });
+  assert.deepEqual(savingsLine({ plan: 'pro', savings: savings('1618500') }), {
+    before: 'Pro has kept ',
+    amount: '₦16,185 more',
+    after: ' for you in the last 12 weeks.',
+  });
+  assert.deepEqual(savingsLine({ plan: 'free', savings: savings('469100') }), {
+    before: 'On Pro you’d have kept ',
+    amount: '₦4,691 more',
+    after: ' in the last 12 weeks.',
+  });
+  // Kobo are shown as they are, never rounded up.
+  assert.equal(
+    savingsLine({ plan: 'free', savings: savings('4691') }).amount,
+    '₦46.91 more',
+  );
+  assert.equal(savingsLine(null), null);
+  assert.equal(savingsLine({ plan: 'pro', savings: null }), null);
+  assert.equal(savingsLine({ plan: 'pro', savings: undefined }), null);
+  assert.equal(savingsLine({ plan: 'pro', savings: savings('0') }), null);
+  assert.equal(savingsLine({ plan: 'pro', savings: savings('-5') }), null);
+  assert.equal(savingsLine({ plan: 'pro', savings: savings('1e3') }), null);
 });
 
 test('priceView: buying needs both the public switch and this page’s own', () => {

@@ -3890,6 +3890,9 @@ export const proPrices = pgTable(
   {
     id: uuid('id').primaryKey(),
     amountMinor: minor('amount_minor').notNull(),
+    // An old price staff chose to show struck through next to this one ("was ₦5,000"), above it;
+    // null for none (owner, 13 Dec 2026). Set with the price, never seeded.
+    oldAmountMinor: minor('old_amount_minor'),
     currency: currency(),
     effectiveFrom: timestamp('effective_from', {
       withTimezone: true,
@@ -3910,6 +3913,10 @@ export const proPrices = pgTable(
       sql`${table.plan} IN ('personal', 'business', 'giving')`,
     ),
     check('pro_prices_amount_positive', sql`${table.amountMinor} > 0`),
+    check(
+      'pro_prices_old_above',
+      sql`${table.oldAmountMinor} IS NULL OR ${table.oldAmountMinor} > ${table.amountMinor}`,
+    ),
     check('pro_prices_currency_ngn', sql`${table.currency} = 'NGN'`),
     check('pro_prices_reason', sql`char_length(${table.reason}) > 0`),
   ],

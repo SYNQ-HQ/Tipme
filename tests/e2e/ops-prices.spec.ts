@@ -104,12 +104,26 @@ test('Prices shows Personal Pro and Business Pro side by side; asking for a busi
   await expect(business.getByTestId('business-pro-price-new')).toHaveText(
     '₦7,500',
   );
+  // The optional old price (owner, 13 Dec 2026): one at or under the price is refused here first.
+  const oldPrice = business.getByLabel('Old price (₦, optional)');
+  await oldPrice.fill('7,000');
   await business.getByLabel('Reason for this change').fill(REASON);
+  await business.getByRole('button', { name: 'Ask for approval' }).click();
+  await expect(business.getByText('Not done', { exact: true })).toBeVisible();
+  await expect(business).toContainText(
+    'The old price must be more than the new price.',
+  );
+  expect(asked).toBeNull();
+  await oldPrice.fill('10,000');
   await business.getByRole('button', { name: 'Ask for approval' }).click();
   await expect(
     business.getByText('Waiting for a second person', { exact: true }),
   ).toBeVisible();
-  expect(asked).toEqual({ amountMinor: '750000', reason: REASON });
+  expect(asked).toEqual({
+    amountMinor: '750000',
+    oldAmountMinor: '1000000',
+    reason: REASON,
+  });
   // The personal card is untouched, and the business price hasn't changed yet.
   await expect(
     personal.getByText('Waiting for a second person', { exact: true }),

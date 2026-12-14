@@ -42,6 +42,18 @@ async function answerPrice(
   });
 }
 
+/** What GET /v1/me/pro says Pro kept, or would have kept, in the last 12 weeks. */
+const savings = (amountMinor: string) => ({
+  savings: {
+    amountMinor,
+    currency: 'NGN',
+    from: '2026-09-21',
+    to: '2026-12-13',
+    counted: 7,
+    leftOut: 0,
+  },
+});
+
 /** This page's own plan, as GET /v1/me/pro answers it. */
 async function answerPlan(
   page: Page,
@@ -63,6 +75,7 @@ async function answerPlan(
           methods: ['card'],
           billingOn: true,
           autoRenew: { available: false, on: false },
+          savings: null,
           ...extra,
         },
       }),
@@ -133,11 +146,62 @@ test.describe('with the switch on', () => {
         .getByRole('list', { name: 'What Pro unlocks' })
         .getByRole('listitem'),
     ).toHaveCount(6);
-    // No saving is promised: nothing here can compute it truthfully.
-    await expect(root).not.toContainText(/you.d have kept/i);
+    // No saving from the server: no saving line.
+    await expect(root.getByTestId('pro-savings')).toHaveCount(0);
+    await expect(root).not.toContainText(/have kept/i);
     await expect(root).not.toContainText(PROVIDER);
     const nav = page.getByRole('navigation', { name: 'Dashboard' });
     await expect(nav).toBeVisible();
+  });
+
+  test('@alone free: the server’s saving, the amount in bold', async ({
+    page,
+  }, testInfo) => {
+    await answerPrice(page, { billingOn: true });
+    await answerPlan(page, 'free', savings('469100'));
+    await openPro(page, testInfo);
+    await page.goto('/dashboard/pro');
+    const root = page.locator('.dppro');
+    const line = root.getByTestId('pro-savings');
+    await expect(line).toHaveText(
+      'On Pro you’d have kept ₦4,691 more in the last 12 weeks.',
+    );
+    const amount = line.locator('em');
+    await expect(amount).toHaveText('₦4,691 more');
+    await expect(amount).toHaveCSS('font-weight', '700');
+    // The price alone, as the reference's #/pro: no struck price here.
+    await expect(root.getByTestId('pro-price')).toContainText('₦4,700');
+    await expect(root.getByTestId('pro-price').locator('del')).toHaveCount(0);
+    await expect(root).not.toContainText(PROVIDER);
+  });
+
+  test('@alone pro: "Pro has kept" the server’s saving', async ({
+    page,
+  }, testInfo) => {
+    await answerPrice(page, { billingOn: true });
+    await answerPlan(page, 'pro', savings('1618500'));
+    await openPro(page, testInfo);
+    await page.goto('/dashboard/pro');
+    const root = page.locator('.dppro');
+    await expect(
+      root.getByRole('heading', { level: 1, name: 'You’re Pro.' }),
+    ).toBeVisible();
+    await expect(root.getByTestId('pro-savings')).toHaveText(
+      'Pro has kept ₦16,185 more for you in the last 12 weeks.',
+    );
+    await expect(root.getByTestId('pro-savings').locator('em')).toHaveText(
+      '₦16,185 more',
+    );
+  });
+
+  test('@alone a zero saving shows nothing', async ({ page }, testInfo) => {
+    await answerPrice(page, { billingOn: true });
+    await answerPlan(page, 'free', savings('0'));
+    await openPro(page, testInfo);
+    await page.goto('/dashboard/pro');
+    const root = page.locator('.dppro');
+    await expect(root.getByTestId('pro-price')).toContainText('₦4,700');
+    await expect(root.getByTestId('pro-savings')).toHaveCount(0);
   });
 
   test('@alone checkout: Go Pro opens the sheet, Escape closes it and focus returns', async ({

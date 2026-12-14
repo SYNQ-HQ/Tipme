@@ -9,13 +9,13 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
-  opsProPriceChangeSchema,
+  opsProPriceWithOldChangeSchema,
   PRO_PRICE_MAX_MINOR,
   PRO_PRICE_MIN_MINOR,
   type ApiDataResponse,
   type OpsActedAlone,
   type OpsProPrice,
-  type OpsProPriceChangeRequest,
+  type OpsProPriceWithOldChangeRequest,
   type OpsProPriceRow,
   type OpsSeriousPending,
 } from '@tipme/contracts';
@@ -39,6 +39,8 @@ import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
 export const wireProPrice = (row: ProPriceRow): OpsProPriceRow => ({
   id: row.id,
   amountMinor: String(row.amountMinor),
+  oldAmountMinor:
+    row.oldAmountMinor === null ? null : String(row.oldAmountMinor),
   currency: row.currency,
   effectiveFrom: row.effectiveFrom.toISOString(),
   setBy: row.setBy,
@@ -91,8 +93,8 @@ export class OpsProPriceController {
   @OpsPermission('pro.price')
   async change(
     @CurrentOps() ops: OpsContext,
-    @Body(new ZodValidationPipe(opsProPriceChangeSchema))
-    body: OpsProPriceChangeRequest,
+    @Body(new ZodValidationPipe(opsProPriceWithOldChangeSchema))
+    body: OpsProPriceWithOldChangeRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<
     ApiDataResponse<(OpsProPrice & OpsActedAlone) | OpsSeriousPending>
@@ -100,7 +102,11 @@ export class OpsProPriceController {
     const answer = pendingOr(
       await requestSeriousAction(this.database.db, {
         name: 'pro_price.change',
-        payload: { amountMinor: body.amountMinor },
+        // The old price shown struck through, or none (owner, 13 Dec 2026).
+        payload: {
+          amountMinor: body.amountMinor,
+          oldAmountMinor: body.oldAmountMinor ?? null,
+        },
         actorId: ops.userId,
         grantId: ops.grantId,
         reason: body.reason,

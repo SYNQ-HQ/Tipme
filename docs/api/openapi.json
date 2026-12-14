@@ -16741,6 +16741,17 @@
                   "amountMinor": {
                     "type": "string",
                     "pattern": "^[1-9][0-9]{0,11}$"
+                  },
+                  "oldAmountMinor": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,11}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -24772,6 +24783,17 @@
                   "amountMinor": {
                     "type": "string",
                     "pattern": "^[1-9][0-9]{0,11}$"
+                  },
+                  "oldAmountMinor": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,11}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [

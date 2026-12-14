@@ -96,10 +96,12 @@ import {
 } from './tip-refunds.js';
 import { fromWordsWithYear, untilWordsWithYear } from '@tipme/domain';
 import {
+  checkedOldPrice,
   checkedProPrice,
   currentProPrice,
   nairaOf,
   setProPrice,
+  type ProPriceRow,
 } from './pro-price.js';
 import {
   checkedPlanFeeRates,
@@ -609,7 +611,33 @@ const feeFree = acting<{ profileId: string; count: number }>({
  * Paid Pro (ADR-0015): the monthly price. Pinned on the current price, so a change made while this
  * waited makes it stale. Nobody is its subject: it applies to every new month.
  */
-const proPriceChange = acting<{ amountMinor: string }>({
+/**
+ * A price change in words, with its old price (owner, 13 Dec 2026): shown struck through, or no
+ * longer shown. Without either the words are as before.
+ */
+function priceChangeWords(
+  title: string,
+  from: ProPriceRow | null,
+  to: bigint,
+  old: bigint | null,
+): string {
+  const oldWords =
+    old !== null
+      ? `, with ${nairaOf(old)} shown struck through`
+      : from?.oldAmountMinor != null
+        ? ', with no old price shown'
+        : '';
+  if (from?.amountMinor === to)
+    return old !== null
+      ? `Show ${nairaOf(old)} struck through next to the ${title} price of ${nairaOf(to)} a month, for new months only`
+      : `Stop showing an old price next to the ${title} price of ${nairaOf(to)} a month, for new months only`;
+  return `Change the ${title} price ${from ? `from ${nairaOf(from.amountMinor)} ` : ''}to ${nairaOf(to)} a month${oldWords}, for new months only`;
+}
+
+const proPriceChange = acting<{
+  amountMinor: string;
+  oldAmountMinor?: string | null;
+}>({
   name: 'pro_price.change',
   permission: 'pro.price',
   target: () => 'pro_price',
@@ -619,14 +647,18 @@ const proPriceChange = acting<{ amountMinor: string }>({
       ? { id: price.id, amountMinor: String(price.amountMinor) }
       : null;
   },
-  describe: async (tx, { amountMinor }) => {
+  describe: async (tx, { amountMinor, oldAmountMinor }) => {
     const to = checkedProPrice(amountMinor);
-    const from = await currentProPrice(tx);
-    return `Change the Pro price ${from ? `from ${nairaOf(from.amountMinor)} ` : ''}to ${nairaOf(to)} a month, for new months only`;
+    const old = checkedOldPrice(oldAmountMinor, to);
+    return priceChangeWords('Pro', await currentProPrice(tx), to, old);
   },
-  act: (tx, { amountMinor }, context) =>
+  act: (tx, { amountMinor, oldAmountMinor }, context) =>
     setProPrice(tx, {
       amountMinor: checkedProPrice(amountMinor),
+      oldAmountMinor: checkedOldPrice(
+        oldAmountMinor,
+        checkedProPrice(amountMinor),
+      ),
       staffUserId: context.actorId,
       approvedBy: context.approverId ?? null,
       reason: context.reason,
@@ -1055,7 +1087,10 @@ const collectNameChange = acting<{
  * plan 'business'. Pinned on the current business price only, so a personal change never makes it
  * stale (and the other way round).
  */
-const businessProPriceChange = acting<{ amountMinor: string }>({
+const businessProPriceChange = acting<{
+  amountMinor: string;
+  oldAmountMinor?: string | null;
+}>({
   name: 'business_pro_price.change',
   permission: 'pro.price',
   target: () => 'business_pro_price',
@@ -1065,14 +1100,23 @@ const businessProPriceChange = acting<{ amountMinor: string }>({
       ? { id: price.id, amountMinor: String(price.amountMinor) }
       : null;
   },
-  describe: async (tx, { amountMinor }) => {
+  describe: async (tx, { amountMinor, oldAmountMinor }) => {
     const to = checkedProPrice(amountMinor);
-    const from = await currentProPrice(tx, new Date(), 'business');
-    return `Change the Business Pro price ${from ? `from ${nairaOf(from.amountMinor)} ` : ''}to ${nairaOf(to)} a month, for new months only`;
+    const old = checkedOldPrice(oldAmountMinor, to);
+    return priceChangeWords(
+      'Business Pro',
+      await currentProPrice(tx, new Date(), 'business'),
+      to,
+      old,
+    );
   },
-  act: (tx, { amountMinor }, context) =>
+  act: (tx, { amountMinor, oldAmountMinor }, context) =>
     setProPrice(tx, {
       amountMinor: checkedProPrice(amountMinor),
+      oldAmountMinor: checkedOldPrice(
+        oldAmountMinor,
+        checkedProPrice(amountMinor),
+      ),
       plan: 'business',
       staffUserId: context.actorId,
       approvedBy: context.approverId ?? null,
@@ -1089,7 +1133,10 @@ const businessProPriceChange = acting<{ amountMinor: string }>({
  * on plan 'giving'. There is no launch price (O3), so the first one reads "Set". Pinned on the
  * current giving price only, so a personal or business change never makes it stale.
  */
-const givingProPriceChange = acting<{ amountMinor: string }>({
+const givingProPriceChange = acting<{
+  amountMinor: string;
+  oldAmountMinor?: unknown;
+}>({
   name: 'giving_pro_price.change',
   permission: 'pro.price',
   target: () => 'giving_pro_price',
@@ -1099,8 +1146,10 @@ const givingProPriceChange = acting<{ amountMinor: string }>({
       ? { id: price.id, amountMinor: String(price.amountMinor) }
       : null;
   },
-  describe: async (tx, { amountMinor }) => {
+  describe: async (tx, { amountMinor, oldAmountMinor }) => {
     const to = checkedProPrice(amountMinor);
+    // Giving Pro takes no old price (owner, 13 Dec 2026: personal and Business Pro only).
+    if (oldAmountMinor !== undefined) throw new OperationError('INVALID_INPUT');
     const from = await currentProPrice(tx, new Date(), 'giving');
     return `${from ? `Change the Giving Pro price from ${nairaOf(from.amountMinor)}` : 'Set the Giving Pro price'} to ${nairaOf(to)} a month, for new months only`;
   },

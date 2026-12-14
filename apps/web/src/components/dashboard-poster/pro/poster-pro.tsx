@@ -25,6 +25,7 @@ import {
   priceView,
   proStatus,
   proUnlocks,
+  savingsLine,
 } from '@/lib/poster-pro';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { Banner } from '../banner';
@@ -165,6 +166,8 @@ function ProScreen() {
   };
 
   const keep = live ? keepPercent(live.proPercent) : null;
+  // The server's own number (GET /v1/me/pro), or nothing: never worked out here.
+  const saved = savingsLine(mine);
   const unlocks = proUnlocks(live);
   const stamped = onPro ? 'Unlocked' : 'Unlocks';
 
@@ -196,6 +199,13 @@ function ProScreen() {
             <GiantMoney minor={view.amountMinor} />
             <span className="dppro-unit">a month</span>
           </div>
+        )}
+        {saved && (
+          <p className="dp-say dp-rl" data-testid="pro-savings">
+            {saved.before}
+            <em>{saved.amount}</em>
+            {saved.after}
+          </p>
         )}
         {view.kind === 'loading' && (
           <div className="dppro-price dp-rl" aria-busy="true">

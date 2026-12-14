@@ -137,6 +137,8 @@ The website rolls back with the API (each colour runs both on one version). A ve
 
 **Rolling back past admin roles** weakens access with no warning: the schema stays, but the older code reads only the role. Personal removals stop applying, `issues.view` can again read email content and export it, `payments.recheck` can again run repairs, and serious actions run with one person and no alert. Review who holds what first (`admin-roles.md`), and treat Approvals as stopped: waiting requests just wait, then expire after the next deploy.
 
+**Rolling back past the Pro old price** (migration 0159, `pro_prices.old_amount_minor`): first cancel any waiting `pro_price.change` and `business_pro_price.change` requests in Approvals. Older code ignores the old price, so a request asked with one would, once approved, set the price without the struck price its summary promised; a request for the old price alone would fail. The column stays and older code writes it as empty, which its check allows.
+
 **A stuck lock** ("Another deploy or rollback is running"): check that no Deploy production run and no script is running, then `rm -rf /srv/tipme-production/releases/.deploy.lock`.
 
 ## 8. Evidence: the no-downtime rehearsal

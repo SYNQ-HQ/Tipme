@@ -9,6 +9,14 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
 
+/** The old price shown struck through, only when staff set one (owner, 13 Dec 2026). */
+export const oldPriceOf = (price: {
+  oldAmountMinor: bigint | null;
+}): { oldAmountMinor?: string } =>
+  price.oldAmountMinor === null
+    ? {}
+    : { oldAmountMinor: String(price.oldAmountMinor) };
+
 /**
  * Paid Pro (ADR-0015): what a month of Pro costs today, for anyone. The server is the only source
  * of the price; the web app shows what this says and never a number of its own. `billingOn` is
@@ -29,6 +37,7 @@ export class ProPriceController {
     return {
       data: {
         amountMinor: String(price.amountMinor),
+        ...oldPriceOf(price),
         currency: price.currency,
         interval: 'month',
         billingOn: await featureOn(this.database.db, 'pro_billing'),
@@ -53,6 +62,7 @@ export class ProPriceController {
     return {
       data: {
         amountMinor: String(price.amountMinor),
+        ...oldPriceOf(price),
         currency: price.currency,
         interval: 'month',
       },

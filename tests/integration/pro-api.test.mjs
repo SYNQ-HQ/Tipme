@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
-import { seedDemoProfiles } from '../../packages/database/dist/index.js';
+import {
+  createPaymentIntent,
+  createQuote,
+  markAttemptInitiated,
+  recordProviderEvent,
+  seedDemoProfiles,
+} from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
   WEB,
@@ -154,6 +160,59 @@ test('GET /v1/me/pro shows the server’s price, card only while paying from the
   assert.equal(data.billingOn, true);
   assert.equal(data.plan, 'free');
   assert.equal(data.source, null);
+});
+
+/** One confirmed tip to a demo page, on pretend money. */
+async function confirmedTip(handle, tipMinor) {
+  const quote = await createQuote(database.db, {
+    handle,
+    tipMinor,
+    currency: 'NGN',
+    activeProvider: 'mock',
+    youCollectOn: false,
+  });
+  const intent = await createPaymentIntent(database.db, {
+    quoteId: quote.quoteId,
+    idempotencyKey: randomUUID(),
+  });
+  const reference = `mock_pay_${randomUUID()}`;
+  await markAttemptInitiated(database.db, {
+    attemptId: intent.attemptId,
+    provider: 'mock',
+    providerReference: reference,
+  });
+  await recordProviderEvent(database.db, {
+    provider: 'mock',
+    providerEventId: `evt_${randomUUID()}`,
+    eventType: 'payment.succeeded',
+    attemptId: intent.attemptId,
+    providerReference: reference,
+    amountMinor: tipMinor,
+    currency: 'NGN',
+    providerFeeMinor: quote.breakdown.providerFeeMinor,
+    signatureVerified: true,
+    payload: {},
+    now: new Date(),
+  });
+}
+
+test('GET /v1/me/pro says what Pro would have kept in the last 12 weeks, only once a tip counts', async () => {
+  const { cookie } = await session(TOBI_PHONE);
+  const read = async () =>
+    (await json(await fetch(`${stack.api}/v1/me/pro`, { headers: { cookie } })))
+      .data;
+  // No confirmed tip yet: nothing to say.
+  assert.equal((await read()).savings, null);
+  // ₦10,000 on Free took 5% (₦500); today's Pro 3% would take ₦300.
+  await confirmedTip('tobi', 1_000_000n);
+  const { savings, plan } = await read();
+  assert.equal(plan, 'free');
+  assert.equal(savings.amountMinor, '20000');
+  assert.equal(savings.currency, 'NGN');
+  assert.equal(savings.counted, 1);
+  assert.equal(savings.leftOut, 0);
+  assert.match(savings.from, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(savings.to, /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test('an expected amount other than the price is 409 PRO_PRICE_CHANGED', async () => {
