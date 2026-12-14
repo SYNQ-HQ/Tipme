@@ -67,6 +67,8 @@ import {
   themeFor,
   WHATS_NEW,
 } from '@/lib/dashboard-nav';
+import { Banner } from '@/components/dashboard-poster/banner';
+import { bannerIcon } from '@/lib/poster-banners';
 import { DarkReadyContext } from './dark-ready';
 import { PosterFrame, usePosterTheme } from './poster-frame';
 
@@ -380,6 +382,26 @@ export function DashboardShell({
         ))}
       </section>
     );
+  // The poster frame draws the same reminders as the reference's banners: same items, words and links.
+  const posterAttention = shown &&
+    shown.length > 0 &&
+    pathname !== '/dashboard/welcome' && (
+      <section
+        className="owner-attention dps-banners"
+        aria-label="Needs your attention"
+      >
+        {shown.map((item) => (
+          <Banner
+            key={item.id}
+            icon={bannerIcon(item.id)}
+            title={item.title}
+            action={item.action}
+          >
+            {item.body}
+          </Banner>
+        ))}
+      </section>
+    );
   // The page itself, in today's shell and the poster frame alike.
   const content = signedIn ? (
     <AccountContext.Provider
@@ -492,7 +514,7 @@ export function DashboardShell({
               <>
                 {pilot}
                 {suspendedSlip}
-                {attentionSlips}
+                {posterAttention}
               </>
             }
           >

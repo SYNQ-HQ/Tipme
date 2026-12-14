@@ -180,6 +180,7 @@ const isDarkReady = (pathname: string) =>
   pathname === '/dashboard/withdraw' ||
   pathname === '/dashboard/whats-new' ||
   pathname === '/dashboard/help' ||
+  pathname === '/dashboard/settings' ||
   pathname === PRO ||
   isTips(pathname) ||
   isQr(pathname) ||
@@ -197,7 +198,7 @@ export function themeFor(
 /**
  * The frame's scene per page: Home, Withdraw, What's new and Pro are purple posters, Tips (and a
  * tip's link) and My QR lilac, Earnings and Campaigns ink (DESIGN §5 scene table); every other page
- * keeps the cream.
+ * keeps the cream, Settings included (its base scene, SCREENS.md §8).
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   if (isCampaigns(pathname)) return 'ink';

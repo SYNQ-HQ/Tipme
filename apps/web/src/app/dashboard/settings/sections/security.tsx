@@ -1,5 +1,5 @@
 'use client';
-import { useContext, useEffect, useId, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type {
   PendingEmailRecovery,
@@ -9,6 +9,10 @@ import type {
 } from '@tipme/contracts';
 import { Button, Card, InputField, StandingWarning } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
+import {
+  CodeSheet,
+  usePosterCodes,
+} from '@/components/dashboard-poster/settings/poster-codes';
 import { RecipientContext } from '@/components/account/recipient-context';
 import { AccountContext } from '@/components/account/account-context';
 import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
@@ -104,28 +108,65 @@ export function EmailMoveNotice() {
 /** Taking the way back in away needs the sign-in email too, not just a session. */
 function RemoveRecoveryEmail({ onRemoved }: { onRemoved: () => void }) {
   const id = useId();
+  const poster = usePosterCodes();
   const [asked, setAsked] = useState(false);
   const [signInCode, setSignInCode] = useState('');
   const [note, setNote] = useState('');
+  // The poster's code sheet: open while a code is being typed; closing it keeps the digits.
+  const [sheet, setSheet] = useState(false);
+  const [refused, setRefused] = useState(false);
   const ask = async () => {
     const result = await apiFetch('/v1/me/recovery-email/change-code', {
       method: 'POST',
       body: {},
     });
-    if (result.ok) setAsked(true);
-    else setNote(codeRequestProblem(result.code));
+    if (result.ok) {
+      setAsked(true);
+      setSheet(true);
+    } else setNote(codeRequestProblem(result.code));
   };
   const remove = async () => {
+    // With the sheet closed, the button brings it back (the poster only).
+    if (poster && !sheet) return setSheet(true);
+    setRefused(false);
     const result = await apiFetch('/v1/me/recovery-email/remove', {
       method: 'POST',
       body: { signInCode },
     });
     if (result.ok) onRemoved();
-    else setNote('That code isn’t right or has expired.');
+    else {
+      setNote('That code isn’t right or has expired.');
+      setRefused(true);
+    }
   };
   return (
     <div className="settings-form">
-      {asked && (
+      {poster && (
+        <CodeSheet
+          open={asked && sheet}
+          onClose={() => setSheet(false)}
+          groups={[
+            {
+              id: 'sign-in',
+              label: 'Code sent to your sign-in email',
+              value: signInCode,
+              onChange: setSignInCode,
+            },
+          ]}
+          note={refused ? note : 'We sent a code to your sign-in email.'}
+          problem={refused}
+          busy={false}
+          submitLabel="Confirm removal"
+          onSubmit={() => void remove()}
+          onEdit={() => {
+            if (refused) {
+              setRefused(false);
+              setNote('');
+            }
+          }}
+        />
+      )}
+      {asked && !poster && (
         <CodeField
           id={`${id}-code`}
           label="Code sent to your sign-in email"
@@ -155,6 +196,8 @@ const codeRequestProblem = (code: string | undefined) =>
 /** The way back in if the sign-in email is lost. */
 export function RecoveryEmailCard() {
   const id = useId();
+  // After a removal the button and its sheet unmount: focus goes to the line that says it worked.
+  const noteRef = useRef<HTMLParagraphElement>(null);
   const [status, setStatus] = useState<RecoveryEmailStatus | null>(null);
   const [round, setRound] = useState(0);
   // Changed on another tab or device (live updates): read again. Not on a resync: settings.
@@ -166,7 +209,19 @@ export function RecoveryEmailCard() {
   const [signInCode, setSignInCode] = useState('');
   const [step, setStep] = useState<'idle' | 'code'>('idle');
   const [note, setNote] = useState('');
+  // After a removal, focus goes to the note once the re-read has taken the remove button and its
+  // code sheet away: while that modal sheet is still open, focus can't leave it.
+  const focusNote = useRef(false);
+  useEffect(() => {
+    if (!focusNote.current || status?.confirmed !== false) return;
+    focusNote.current = false;
+    noteRef.current?.focus();
+  }, [status]);
   const [busy, setBusy] = useState(false);
+  // The poster's code sheet: opens when the codes are sent; closing it keeps the digits.
+  const poster = usePosterCodes();
+  const [sheet, setSheet] = useState(false);
+  const [refused, setRefused] = useState(false);
   useEffect(() => {
     void apiFetch<RecoveryEmailStatus>('/v1/me/recovery-email').then(
       (result) => {
@@ -175,11 +230,14 @@ export function RecoveryEmailCard() {
     );
   }, [round]);
   const replacing = Boolean(status?.confirmed);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault();
     if (busy || !status) return;
+    // With the sheet closed, the card's button brings it back (the poster only).
+    if (poster && step === 'code' && !sheet) return setSheet(true);
     setBusy(true);
     setNote('');
+    setRefused(false);
     try {
       if (step === 'idle') {
         const result = await apiFetch('/v1/me/recovery-email/code', {
@@ -201,6 +259,7 @@ export function RecoveryEmailCard() {
           }
         }
         setStep('code');
+        setSheet(true);
         setNote(
           replacing
             ? 'We sent a code to each address.'
@@ -235,6 +294,7 @@ export function RecoveryEmailCard() {
         setStep('idle');
         setNote('Use a different address from your sign-in email.');
       } else {
+        setRefused(true);
         setNote(
           replacing
             ? 'One of those codes isn’t right or has expired. After 5 wrong tries, wait 15 minutes.'
@@ -267,7 +327,7 @@ export function RecoveryEmailCard() {
           onChange={(e) => setAddress(e.target.value)}
           disabled={step === 'code'}
         />
-        {step === 'code' && (
+        {step === 'code' && !poster && (
           <CodeField
             id={`${id}-code`}
             label="Code sent to your recovery email"
@@ -275,12 +335,47 @@ export function RecoveryEmailCard() {
             onChange={setCode}
           />
         )}
-        {step === 'code' && replacing && (
+        {step === 'code' && replacing && !poster && (
           <CodeField
             id={`${id}-sign-in-code`}
             label="Code sent to your sign-in email"
             value={signInCode}
             onChange={setSignInCode}
+          />
+        )}
+        {poster && (
+          <CodeSheet
+            open={step === 'code' && sheet}
+            onClose={() => setSheet(false)}
+            groups={[
+              {
+                id: 'recovery',
+                label: 'Code sent to your recovery email',
+                value: code,
+                onChange: setCode,
+              },
+              ...(replacing
+                ? [
+                    {
+                      id: 'sign-in',
+                      label: 'Code sent to your sign-in email',
+                      value: signInCode,
+                      onChange: setSignInCode,
+                    },
+                  ]
+                : []),
+            ]}
+            note={note}
+            problem={refused}
+            busy={busy}
+            submitLabel="Confirm recovery email"
+            onSubmit={() => void submit()}
+            onEdit={() => {
+              if (refused) {
+                setRefused(false);
+                setNote('');
+              }
+            }}
           />
         )}
         <Button type="submit" variant="secondary" disabled={busy || !status}>
@@ -300,7 +395,7 @@ export function RecoveryEmailCard() {
             Use a different address
           </Button>
         )}
-        <p role="status" className="tm-hint">
+        <p role="status" className="tm-hint" ref={noteRef} tabIndex={-1}>
           {note}
         </p>
       </form>
@@ -310,6 +405,7 @@ export function RecoveryEmailCard() {
             setNote('Your recovery email was removed.');
             setRound((n) => n + 1);
             window.dispatchEvent(new Event(RECOVERY_EMAIL_CHANGED));
+            focusNote.current = true;
           }}
         />
       )}
@@ -333,9 +429,16 @@ export function ContactDetails() {
   const [emailNote, setEmailNote] = useState('');
   const [code, setCode] = useState('');
   const [emailStep, setEmailStep] = useState<'idle' | 'code'>('idle');
+  // The poster's code sheet: opens when the code is sent; closing it keeps the digits.
+  const poster = usePosterCodes();
+  const [sheet, setSheet] = useState(false);
+  const [refused, setRefused] = useState(false);
 
-  const changeEmail = async (event: FormEvent) => {
-    event.preventDefault();
+  const changeEmail = async (event?: FormEvent) => {
+    event?.preventDefault();
+    // With the sheet closed, the card's button brings it back (the poster only).
+    if (poster && emailStep === 'code' && !sheet) return setSheet(true);
+    setRefused(false);
     if (emailStep === 'idle') {
       const result = await apiFetch('/v1/me/email/code', {
         method: 'POST',
@@ -343,6 +446,7 @@ export function ContactDetails() {
       });
       if (result.ok) {
         setEmailStep('code');
+        setSheet(true);
         setEmailNote(`We sent a code to ${email.trim()}.`);
       } else
         setEmailNote(
@@ -374,7 +478,7 @@ export function ContactDetails() {
       if (result.code === 'EMAIL_TAKEN') {
         setEmailStep('idle');
         setCode('');
-      }
+      } else setRefused(true);
       setEmailNote(
         result.code === 'EMAIL_TAKEN'
           ? 'That email belongs to another account. Try a different one.'
@@ -419,7 +523,32 @@ export function ContactDetails() {
           onChange={(e) => setEmail(e.target.value)}
           disabled={emailStep === 'code'}
         />
-        {emailStep === 'code' && (
+        {poster && (
+          <CodeSheet
+            open={emailStep === 'code' && sheet}
+            onClose={() => setSheet(false)}
+            groups={[
+              {
+                id: 'new-email',
+                label: 'Code sent to the new address',
+                value: code,
+                onChange: setCode,
+              },
+            ]}
+            note={emailNote}
+            problem={refused}
+            busy={false}
+            submitLabel="Change email"
+            onSubmit={() => void changeEmail()}
+            onEdit={() => {
+              if (refused) {
+                setRefused(false);
+                setEmailNote('');
+              }
+            }}
+          />
+        )}
+        {emailStep === 'code' && !poster && (
           <CodeField
             id={`${id}-email-code`}
             label="Code sent to the new address"

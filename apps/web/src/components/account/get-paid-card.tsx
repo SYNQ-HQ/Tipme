@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useId, useReducer, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import type {
   PayoutBank,
   PayoutBankResolveResponse,
@@ -35,6 +35,19 @@ function checkMessageFor(code: string): string {
 
 type Step = 'details' | 'code';
 
+/** A saved bank as a card shows it: the bank's name, the last four digits and a word on its state. */
+export type SavedBank = { bankName: string; last4: string; status: string };
+
+/**
+ * How a caller draws the saved bank and its Change action (the poster Settings' bank card row).
+ * `change` is null while the bank can't be changed. Left out, each card draws its own line and
+ * button exactly as before.
+ */
+export type SavedBankRow = (
+  bank: SavedBank,
+  change: (() => void) | null,
+) => ReactNode;
+
 /**
  * The bank account withdrawals go to. Adding or changing one takes a code from the owner's email.
  * A business's Money section (R2-B) reuses it with the business's own destination routes, which
@@ -44,10 +57,12 @@ export function GetPaidCard({
   destinationPath = '/v1/me/payout-destination',
   anchor = 'get-paid',
   intro = 'The bank account your withdrawals go to.',
+  savedRow,
 }: {
   destinationPath?: string;
   anchor?: string;
   intro?: string;
+  savedRow?: SavedBankRow;
 } = {}) {
   const id = useId();
   const [state, setState] = useState<
@@ -248,12 +263,22 @@ export function GetPaidCard({
     <Card id={anchor} className="settings-section">
       <h3>Get paid</h3>
       <p className="tm-hint">{intro}</p>
-      {destination && (
-        <p role="status">
-          {destination.bankName} ••{destination.last4}:{' '}
-          <strong>{STATUS_WORDS[destination.status]}</strong>
-        </p>
-      )}
+      {destination &&
+        (savedRow ? (
+          savedRow(
+            {
+              bankName: destination.bankName,
+              last4: destination.last4,
+              status: STATUS_WORDS[destination.status],
+            },
+            !showForm && !bankChangesFrom ? () => setChanging(true) : null,
+          )
+        ) : (
+          <p role="status">
+            {destination.bankName} ••{destination.last4}:{' '}
+            <strong>{STATUS_WORDS[destination.status]}</strong>
+          </p>
+        ))}
       {destination?.status === 'pending_review' && (
         <p className="tm-hint">
           You can withdraw once it’s confirmed. We’ll keep checking.
@@ -277,7 +302,7 @@ export function GetPaidCard({
             ` Withdrawals keep going to ${destination.bankName} ••${destination.last4}.`}
         </Slip>
       )}
-      {!showForm && !bankChangesFrom && (
+      {!showForm && !bankChangesFrom && !(savedRow && destination) && (
         <Button variant="secondary" onClick={() => setChanging(true)}>
           Change bank account
         </Button>

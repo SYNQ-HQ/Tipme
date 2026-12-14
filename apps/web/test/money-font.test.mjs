@@ -131,7 +131,8 @@ const LANDING_HOME = 'components/landing/';
 // folder, so the rest of the poster and the app stay in the money face.
 // The poster Withdraw's amounts too, under the same override (its giant amount and act number),
 // the poster Tips' (its count and amounts), My QR's, the poster Earnings' (its total, stamps and
-// tiles), the poster Campaigns' (its table amounts) and the poster Pro's (its price).
+// tiles), the poster Campaigns' (its table amounts), the poster Pro's (its price) and the poster
+// Settings'.
 const POSTER_MANROPE = [
   'components/dashboard-poster/lower/',
   'components/dashboard-poster/withdraw/',
@@ -145,6 +146,8 @@ const POSTER_MANROPE = [
   'components/dashboard-poster/help/',
   'components/dashboard-poster/lost/',
   'components/dashboard-poster/pro/',
+  // The poster Settings' close-account sheet ("Withdraw ₦X first"), under the same override.
+  'components/dashboard-poster/settings/',
 ];
 
 /** Every place a page writes an amount as text outside the money face: "file:line text". */

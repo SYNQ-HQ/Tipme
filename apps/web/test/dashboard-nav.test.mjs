@@ -74,10 +74,11 @@ test('sceneFor: purple on Home and Withdraw, lilac on Tips, a tip and My QR, ink
   assert.equal(sceneFor('/dashboard/campaigns/new'), 'ink');
   // A campaign's own page is not remade (the reference has none): today's page on the cream.
   assert.equal(sceneFor('/dashboard/campaigns/abc'), null);
-  assert.equal(sceneFor('/dashboard/settings'), null);
   assert.equal(sceneFor('/dashboard/whats-new'), 'purple');
   assert.equal(sceneFor('/dashboard/help'), null);
   assert.equal(sceneFor('/dashboard/pro'), 'purple');
+  // Settings is L1 on the frame's own base scene (SCREENS.md §8).
+  assert.equal(sceneFor('/dashboard/settings'), null);
 });
 
 test('isCurrent unchanged', () => {
@@ -87,7 +88,7 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/@ada', '/@ada'), false);
 });
 
-test('themeFor: Home, Withdraw, Tips, My QR, Earnings and Campaigns take the dark theme; every other page stays light (review C2)', () => {
+test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, Help, Pro and Settings take the dark theme; every other page stays light (review C2)", () => {
   for (const page of [
     '/dashboard',
     '/dashboard/withdraw',
@@ -100,12 +101,13 @@ test('themeFor: Home, Withdraw, Tips, My QR, Earnings and Campaigns take the dar
     '/dashboard/whats-new',
     '/dashboard/help',
     '/dashboard/pro',
+    '/dashboard/settings',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);
   }
   for (const page of [
-    '/dashboard/settings',
+    '/dashboard/settings/other',
     '/dashboard/qr/print',
     '/dashboard/campaigns/abc',
   ])

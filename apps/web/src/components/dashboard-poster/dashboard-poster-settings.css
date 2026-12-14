@@ -1,0 +1,1093 @@
+/*
+ * The poster Settings (SCREENS.md §8): L1 on the frame's own base scene, light or dark. Values are
+ * ported from the tipme-dashboard skill's reference (every-screen.html #/settings: .setgrid,
+ * .setnav, .setbody, .card, .pill, .field, .inp, .sw, .row, .toast, .banner; poster overrides
+ * 435–440), with the type of 12 Dec 2026 (Manrope; no serif headline). The cards inside are today's
+ * section components, unchanged: this sheet restyles their parts (.settings-section.tm-card, the
+ * @tipme/ui buttons, fields and slips) as the reference's cards, pills and fields. Linked only by
+ * app/dashboard/layout.tsx; every rule sits under .dpst (the root is div.dp.dpst).
+ * Selectors start .dpst.dp where today's dashboard rules (.dashboard-page …) would otherwise win.
+ */
+
+/* Today's components read the @tipme/ui tokens: handed the frame's own, so they follow the theme. */
+.dpst.dp {
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-success: var(--ok);
+  --state-success-soft: var(--okbg);
+  --state-warning: var(--warn);
+  --state-warning-soft: var(--warnbg);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  /* A field's resting edge keeps 3:1 against the card (owner, 11 Dec 2026: field contrast). */
+  --dpst-field: #85817a;
+  --border-field: var(--dpst-field);
+  --border-field-hover: var(--fg);
+  padding-bottom: 60px;
+}
+.dps[data-theme='dark'] .dpst.dp {
+  --dpst-field: #8f8b85;
+}
+
+/* The headline (reference .head + .h1, poster 435–436): Manrope 500, no period. */
+.dpst .dpst-head {
+  position: relative;
+  margin: clamp(14px, 3vw, 40px) 0 clamp(22px, 3vw, 36px);
+}
+.dpst.dp .dpst-h1 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: clamp(46px, 6.4vw, 92px);
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+  color: var(--fg);
+}
+
+/* The grid: the section nav on the left, the cards beside it (reference .setgrid 344). */
+.dpst .dpst-grid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.dpst .dpst-nav {
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* Reference .setnav a: 42px, raised to a 44px target. */
+.dpst .dpst-nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+.dpst .dpst-nav a:hover {
+  color: var(--fg);
+}
+.dpst .dpst-nav a[aria-current] {
+  background: var(--card);
+  color: var(--fg);
+  /* Not by colour alone (review M-4): the current section is also bolder. */
+  font-weight: 700;
+  box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.25);
+}
+.dpst .dpst-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* A visited section stays mounted for its drafts (owner, 13 Dec): its pane adds no box while shown,
+   and is out of the layout and the reading order while another is. */
+.dpst .dpst-pane {
+  display: contents;
+}
+.dpst .dpst-pane[hidden] {
+  display: none;
+}
+
+/* Phones and tablets: one column, the nav a scrolling pill row (reference 352). */
+@media (max-width: 1023px) {
+  .dpst .dpst-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dpst .dpst-nav {
+    position: static;
+    flex-direction: row;
+    margin: 0 -20px;
+    padding: 0 20px 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .dpst .dpst-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .dpst .dpst-nav a {
+    flex: 0 0 auto;
+    min-height: 44px;
+    border-radius: 999px;
+    background: var(--card);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .dpst .dpst-nav a[aria-current] {
+    background: var(--fg);
+    color: var(--bg);
+    box-shadow: none;
+  }
+}
+
+/* A section: its title is the nav's, so it is kept for screen readers only. */
+.dpst.dp .settings-chapters {
+  gap: 12px;
+}
+.dpst.dp .settings-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-margin-top: 20px;
+}
+.dpst.dp .settings-chapter .settings-chapter__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Each part is a card: 32px corners, 26px in, a 20px title and one sentence (reference .card,
+   .setbody .card, .h2, .sub; poster 440). */
+.dpst.dp .settings-section.tm-card,
+.dpst.dp .settings-chapter .settings-section.tm-card,
+.dpst.dp .settings-chapter__title + .settings-section.tm-card,
+.dpst.dp .settings-editor > .settings-section.tm-card:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: none;
+  margin: 0;
+  padding: 26px;
+  border: 0;
+  border-radius: 32px;
+  background: var(--card);
+  box-shadow: none;
+  color: var(--fg);
+  scroll-margin-top: 20px;
+}
+.dpst.dp .settings-section h3 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.dpst.dp .settings-section > h3 + p,
+.dpst.dp .settings-section > h3 + .tm-hint {
+  margin: -8px 0 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.dpst.dp .settings-section p {
+  margin: 0;
+}
+.dpst.dp .settings-section .tm-hint {
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 13px;
+}
+.dpst.dp .settings-section a:not(.tm-button):not(.dpst-pill) {
+  color: var(--hl);
+  font-weight: 700;
+}
+.dpst.dp .settings-form {
+  gap: 16px;
+}
+.dpst.dp .settings-section fieldset legend {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* The editor beside its phone (My page): the editor takes the room, the phone stays in view. */
+.dpst.dp .settings-editor {
+  gap: 12px;
+}
+@media (min-width: 64rem) {
+  .dpst.dp .settings-chapter--editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+    column-gap: 12px;
+  }
+}
+
+/* Live, as the reference's .live: a green line with a pulsing dot. */
+.dpst.dp .settings-section .page-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.dpst.dp .settings-section .page-state--live {
+  color: var(--ok);
+}
+.dpst.dp .settings-section .page-state--live::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dpst-pulse 2s infinite;
+}
+@keyframes dpst-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(31, 157, 85, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(31, 157, 85, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(31, 157, 85, 0);
+  }
+}
+
+/* Pills (reference .pill, .pill.p, .pill.k, .pill.ghost, .pill.danger): 48px, round, Manrope 700.
+   One primary per card is purple; the rest sit on the chip. */
+.dpst.dp .tm-button,
+.dpst.dp .dpst-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  box-shadow: none;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-decoration: none;
+  cursor: pointer;
+  filter: none;
+  transform: none;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+}
+.dpst.dp .tm-button:active,
+.dpst.dp .dpst-pill:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+.dpst.dp .tm-button.tm-button--primary,
+.dpst.dp .tm-card .tm-button.tm-button--primary,
+.dpst.dp .dpst-pill-p {
+  border: 0;
+  background: var(--pbtn);
+  color: #ffffff;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dpst.dp .tm-button.tm-button--primary:hover,
+  .dpst.dp .tm-card .tm-button.tm-button--primary:hover,
+  .dpst.dp .dpst-pill-p:hover {
+    background: var(--pd);
+    box-shadow: none;
+    transform: none;
+  }
+  .dpst.dp .tm-button.tm-button--secondary:hover {
+    background: var(--line);
+    transform: none;
+  }
+}
+.dpst.dp .tm-button.tm-button--secondary {
+  border: 0;
+  background: var(--chip);
+  color: var(--fg);
+  box-shadow: none;
+}
+.dpst.dp .tm-button.tm-button--quiet {
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--hl);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.dpst.dp .tm-button:disabled,
+.dpst.dp .tm-button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+.dpst.dp .dpst-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpst.dp .dpst-pill-danger,
+.dpst.dp .dpst-delete .tm-button {
+  background: var(--badbg);
+  color: var(--bad);
+}
+
+/* Fields (reference .field, .inp): 50px, 16px corners, the card's inner colour. */
+.dpst.dp .tm-field {
+  gap: 7px;
+}
+.dpst.dp .tm-field label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst.dp .tm-input,
+.dpst.dp .tm-input.tm-input[aria-invalid='true'] {
+  min-height: 50px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpst-field);
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpst.dp .tm-input:focus,
+.dpst.dp .tm-input:focus-visible {
+  outline: none;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 2px var(--p);
+}
+.dpst.dp textarea.tm-input {
+  min-height: 96px;
+  line-height: 1.45;
+}
+/* Invalid: a red edge, a red hint, one shake (SCREENS.md §8; reference .shake). */
+.dpst.dp .tm-input.tm-input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2px var(--bad);
+  animation: dpst-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+.dpst.dp .settings-section .tm-field > .tm-field-error,
+.dpst.dp .settings-section .tm-field-error {
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13px;
+}
+@keyframes dpst-shake {
+  20%,
+  60% {
+    transform: translateX(-7px);
+  }
+  40%,
+  80% {
+    transform: translateX(7px);
+  }
+}
+
+/* Switches (reference .sw and .row): every on/off is a 52 × 32 switch at the end of its row. */
+.dpst.dp .tip-remember {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpst.dp .tip-remember:first-child,
+.dpst.dp .settings-section > h3 + .tm-hint + .tip-remember,
+.dpst.dp .settings-form > .tip-remember:first-child {
+  border-top: 0;
+}
+.dpst.dp .tip-remember > span,
+.dpst.dp .tip-remember > label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+.dpst.dp .tip-remember small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpst.dp .tip-remember input[type='checkbox'] {
+  position: relative;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  /* The off track keeps 3:1 against the card, as a field's edge does (review I-1). */
+  box-shadow: inset 0 0 0 1.5px var(--dpst-field);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+/* A 44px target: 6px above and below the 32px track, so a slip of the thumb still lands. */
+.dpst.dp .tip-remember input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.dpst.dp .tip-remember input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.3s var(--spring);
+}
+.dpst.dp .tip-remember input[type='checkbox']:checked {
+  background: var(--p);
+  box-shadow: none;
+}
+.dpst.dp .tip-remember input[type='checkbox']:checked::after {
+  transform: translateX(20px);
+}
+.dpst.dp .tip-remember input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Slips become the reference's banners: paper, a hairline, 22px corners. */
+.dpst.dp .tm-slip {
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+  font-size: 14px;
+}
+.dpst.dp .tm-slip::before {
+  display: none;
+}
+.dpst.dp .tm-slip .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+/* Saved: the reference's toast, at the bottom, gone after a moment (SCREENS.md §8). The line keeps
+   its place in the form for screen readers (role=status); only its look moves. */
+.dpst.dp .settings-saved:not(:empty) {
+  position: fixed;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 100;
+  min-height: 0;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: dpst-toast 2.8s var(--ease) forwards;
+}
+@media (min-width: 1024px) {
+  .dpst.dp .settings-saved:not(:empty) {
+    bottom: 32px;
+  }
+}
+@keyframes dpst-toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 30px);
+  }
+  12%,
+  85% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* What supporters see: today's phone, drawn as the poster's (a black frame, 40px corners), always
+   in the page's own light colours whatever the dashboard's theme. */
+.dpst.dp .settings-preview {
+  margin: 0;
+  padding: 26px 18px;
+  border-radius: 32px;
+  background: var(--card);
+}
+.dpst.dp .settings-preview__caption {
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst.dp .settings-preview__phone {
+  --canvas: #f3f2ee;
+  --surface-base: #ffffff;
+  --surface-raised: #fffefa;
+  --surface-recessed: #eeede8;
+  --surface-subtle: #f7f6f2;
+  --text-primary: #000000;
+  --text-secondary: #46433e;
+  --text-tertiary: #5d5a54;
+  --edge-hairline: rgb(20 18 16 / 9%);
+  border: 10px solid #0b0b0b;
+  border-radius: 40px;
+  box-shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.45);
+  color: #000000;
+}
+
+/* The supporter's receipt (Make it yours): a preview, so it sits on paper. */
+.dpst.dp .miy-receipt {
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 12px var(--paper),
+    0 0 0 13.5px var(--line),
+    0 18px 30px -18px rgba(0, 0, 0, 0.4);
+  margin: 13.5px;
+}
+
+/* A login with no page: today's account Settings in the same frame. */
+.dpst.dp .settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: none;
+}
+.dpst.dp .settings-grid > * {
+  padding-left: 0;
+  border-left: 0;
+}
+.dpst.dp .settings-grid > h1 {
+  margin: clamp(14px, 3vw, 40px) 0 clamp(10px, 2vw, 24px);
+  font-family: inherit;
+  font-weight: 500;
+  font-size: clamp(46px, 6.4vw, 92px);
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+}
+
+/* Close your account: the sheet (the frame's, on theme colours). */
+.dpst .dpst-sheet .dpst-sheet-note {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+.dpst .dpst-hold {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+.dpst .dpst-hold-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--pl);
+  color: var(--hl);
+}
+.dpst .dpst-hold-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dpst .dpst-hold-txt b {
+  display: block;
+}
+.dpst .dpst-hold-txt small {
+  display: block;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 13px;
+}
+.dpst.dp .dpst-sheet .dpst-pill {
+  justify-self: stretch;
+  width: 100%;
+}
+/* Today's delete form inside the sheet: flat, its own title said by the sheet's. */
+.dpst.dp .dpst-delete .settings-section.tm-card {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.dpst.dp .dpst-delete .settings-section > h3 {
+  display: none;
+}
+.dpst.dp .dpst-delete .settings-section > h3 + p {
+  margin: 0;
+}
+
+/* The code sheet (SCREENS.md §8: six-box code entry in a sheet): one group of six single-digit
+   boxes for each code. A box is the reference's code field (.ogate input: 64px, 28px / 800, centred)
+   on a six-column grid, so six fit a 390px phone with 44px or more to tap and no sideways scroll. */
+.dpst .dpst-code-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.dpst .dpst-code-body .dpst-sheet-note:empty {
+  display: none;
+}
+.dpst .dpst-code-body .dpst-code-bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+.dpst .dpst-codes {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpst .dpst-codes-label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst .dpst-codes-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.dpst.dp .dpst-code-box {
+  width: 100%;
+  min-width: 0;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpst-field);
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 28px;
+  text-align: center;
+  transition: box-shadow 0.2s ease;
+}
+.dpst.dp .dpst-code-box:focus,
+.dpst.dp .dpst-code-box:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--p);
+}
+.dpst.dp .dpst-code-box:disabled {
+  opacity: 0.45;
+}
+.dpst.dp .dpst-code-box[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2px var(--bad);
+  animation: dpst-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+
+/* Keyboard focus: the reference's purple ring, 3px, 4px away (white rings stay the frame's). */
+.dpst :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+.dps[data-theme='dark'] .dpst :focus-visible {
+  outline-color: #b58cff;
+}
+
+/* Reduced motion: nothing pulses, shakes, springs or slides; the toast still leaves. */
+@media (prefers-reduced-motion: reduce) {
+  .dpst .dpst-nav a {
+    transition: none;
+  }
+  .dpst.dp .settings-section .page-state--live::before {
+    animation: none;
+  }
+  .dpst.dp .tm-button,
+  .dpst.dp .dpst-pill {
+    transition: none;
+  }
+  .dpst.dp .tm-button:active,
+  .dpst.dp .dpst-pill:active {
+    transform: none;
+  }
+  .dpst.dp .tm-input,
+  .dpst.dp .tm-input.tm-input[aria-invalid='true'] {
+    transition: none;
+  }
+  .dpst.dp .tm-input.tm-input[aria-invalid='true'] {
+    animation: none;
+  }
+  .dpst.dp .dpst-code-box,
+  .dpst.dp .dpst-code-box[aria-invalid='true'] {
+    transition: none;
+  }
+  .dpst.dp .dpst-code-box[aria-invalid='true'] {
+    animation: none;
+  }
+  .dpst.dp .tip-remember input[type='checkbox'] {
+    transition: none;
+  }
+  .dpst.dp .tip-remember input[type='checkbox']::after {
+    transition: none;
+  }
+  .dpst.dp .settings-saved:not(:empty) {
+    animation: dpst-toast-still 2.8s steps(1, end) forwards;
+  }
+}
+/* Plan (reference .plans2, .planx): Free and Pro side by side, the current one black. Prices are
+   the server's; there is never a struck-through "was" price (the product has none). */
+.dpst .dpst-plans2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 700px) {
+  .dpst .dpst-plans2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpst .dpst-planx {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpst .dpst-planx.is-current {
+  background: var(--block);
+  color: var(--blockfg);
+  box-shadow: none;
+}
+.dpst .dpst-planx > b {
+  font-size: 16px;
+}
+.dpst .dpst-planx-pr {
+  font-weight: 600;
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.dpst .dpst-planx-fee {
+  font-weight: 600;
+}
+.dpst .dpst-planx-fee:empty {
+  display: none;
+}
+.dpst .dpst-planx ul {
+  margin: 4px 0 0;
+  padding: 0 0 0 18px;
+  list-style: disc outside;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.dpst .dpst-planx-tag {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 24px;
+  margin-top: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+}
+.dpst.dp .dpst-planx .dpst-planx-go {
+  align-self: flex-start;
+}
+/* What the old Pro card did, on the Pro tile (owner, 13 Dec): paying sits at the foot of the tile,
+   its notes small and in the tile's own colour, so they read on the black current tile too. */
+.dpst .dpst-planx-buy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.dpst .dpst-planx-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpst .dpst-planx-note {
+  margin: 0;
+  color: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.45;
+  opacity: 0.8;
+}
+.dpst .dpst-planx-renew {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.dpst .dpst-planx-problem {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpst .dpst-planx.is-current .dpst-planx-problem,
+.dpst.dp .dpst-planx.is-current .tip-remember small {
+  color: inherit;
+}
+.dpst.dp .dpst-planx .tip-remember {
+  align-self: stretch;
+}
+/* The current tile's tag already takes the free space; what follows it stays with it. */
+.dpst .dpst-planx-tag ~ .dpst-planx-buy {
+  margin-top: 0;
+}
+/* "Not now": the reference's quiet link pill, in the tile's colour. */
+.dpst.dp .dpst-pill-q {
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.dpst.dp .dpst-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+.dpst .dpst-plan-notices {
+  margin-bottom: 4px;
+}
+.dpst.dp .settings-section .dpst-bizprice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.dpst.dp .dpst-bizprice b {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 32px;
+  letter-spacing: -0.04em;
+}
+.dpst.dp .dpst-bizprice span {
+  color: var(--mute);
+  font-weight: 600;
+}
+
+/* Getting paid: the saved bank as the reference's .bankcard row, with Change as its .link. */
+.dpst .dpst-bankcard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpst .dpst-bankcard-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpst .dpst-bankcard-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dpst .dpst-bankcard-txt b {
+  display: block;
+  font-size: 15px;
+}
+.dpst .dpst-bankcard-txt small {
+  display: block;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpst .dpst-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* A Pro-locked group (reference .lock): today's "part of TipMe Pro" line on a Free page, as the
+   purple chip with a lock. The words and the See Plan link are today's. */
+.dpst.dp .miy-thanks .settings-form > .tm-hint:has(> a[href='#plan']) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--hl);
+  font-weight: 800;
+  font-size: 12.5px;
+}
+.dpst.dp .miy-thanks .settings-form > .tm-hint:has(> a[href='#plan'])::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* Card styles (Pro) as the reference's .swatches: 40px rounds, the chosen one ringed in purple. The
+   radio stays in the label for the keyboard and screen readers; only its look moves. */
+.dpst.dp .miy-styles {
+  gap: 14px;
+}
+.dpst.dp .miy-style {
+  position: relative;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font-weight: 700;
+  font-size: 13px;
+}
+.dpst.dp .miy-style input {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 0 -20px;
+  opacity: 0;
+  cursor: pointer;
+}
+.dpst.dp .miy-style__swatch {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpst.dp .miy-style__swatch[data-style='violet'] {
+  background: #7a32f9;
+}
+.dpst.dp .miy-style__swatch[data-style='night'] {
+  background: #0b0b0b;
+}
+.dpst.dp .miy-style input:checked + .miy-style__swatch {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5.5px var(--p);
+}
+.dpst.dp .miy-style input:focus-visible + .miy-style__swatch {
+  outline: 3px solid #7a32f9;
+  outline-offset: 6px;
+}
+.dps[data-theme='dark']
+  .dpst.dp
+  .miy-style
+  input:focus-visible
+  + .miy-style__swatch {
+  outline-color: #b58cff;
+}
+
+/* Forced colours: appearance:none drops the system look, so the switch draws its own in system
+   colours (an edged track, a filled knob, Highlight when on). */
+@media (forced-colors: active) {
+  .dpst.dp .tip-remember input[type='checkbox'] {
+    forced-color-adjust: none;
+    background: Canvas;
+    box-shadow: inset 0 0 0 2px CanvasText;
+  }
+  .dpst.dp .tip-remember input[type='checkbox']::after {
+    background: CanvasText;
+    box-shadow: none;
+  }
+  .dpst.dp .tip-remember input[type='checkbox']:checked {
+    background: Highlight;
+    box-shadow: none;
+  }
+  .dpst.dp .tip-remember input[type='checkbox']:checked::after {
+    background: HighlightText;
+  }
+}
+
+/* Lite (MOTION §9, as Tips and Withdraw): no pulsing live dot, no springing switch. The root
+   carries data-lite when readDashboardLite says so. */
+.dpst.dp[data-lite] .settings-section .page-state--live::before {
+  animation: none;
+}
+.dpst.dp[data-lite] .tip-remember input[type='checkbox']::after {
+  transition: none;
+}
+
+@keyframes dpst-toast-still {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* The section that needs attention (no recovery email yet): the reference's .setnav .dot. */
+.dpst .dpst-nav .dpst-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--p);
+}
+@media (max-width: 1023px) {
+  .dpst .dpst-nav .dpst-dot {
+    margin-left: 0;
+  }
+}
