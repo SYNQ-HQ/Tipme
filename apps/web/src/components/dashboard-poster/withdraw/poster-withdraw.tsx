@@ -31,6 +31,7 @@ import { Pill } from '../pill';
 import { AmountPanel, WithdrawOutcome } from './amount-panel';
 import { burst } from './burst';
 import { ConfirmSheet } from './confirm-sheet';
+import { momentsOnNow } from '../device-prefs';
 import { MoneyAct } from './money-act';
 import { PosterToast } from './toast';
 import { WithdrawLower } from './lower';
@@ -182,7 +183,8 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
       act?.payoutId ?? null,
     );
     seenStates.current = withdrawalStates(rows);
-    if (!released || act?.open || confirming) return;
+    // Money moments turned off (Settings, On this device): the list alone says it moved on.
+    if (!released || act?.open || confirming || !momentsOnNow()) return;
     const amount = BigInt(released.amountMinor);
     told.current = null;
     setAct({

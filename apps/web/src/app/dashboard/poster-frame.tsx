@@ -24,9 +24,13 @@ import {
   SoundToggle,
 } from '@/components/dashboard-poster/sound-toggle';
 import { PosterFooter } from '@/components/dashboard-poster/lower/poster-footer';
-import { readDashboardLite } from '@/lib/dashboard-lite';
 import {
-  heartCursorOn,
+  PosterOnContext,
+  usePosterCursor,
+} from '@/components/dashboard-poster/device-prefs';
+import { readDashboardLite } from '@/lib/dashboard-lite';
+import { effectRuns } from '@/lib/dashboard-prefs';
+import {
   WIPE_EASE,
   WIPE_FADE_MS,
   WIPE_MS,
@@ -180,8 +184,11 @@ export function PosterFrame({
       lite: () => readDashboardLite(window),
     });
   }, []);
-  // The heart pointer (reference 675–678): mouse and pen only, never reduced or lite. Followed
-  // live, so turning reduced motion on takes it away at once.
+  // The heart pointer (reference 675–678): mouse and pen only, never reduced or lite, and only
+  // while the person keeps the Heart cursor (Settings, On this device). On every poster screen,
+  // calm ones like Settings too. Followed live, so turning reduced motion on, or choosing Normal
+  // (in this tab or another), takes it away at once.
+  const [cursor] = usePosterCursor();
   useEffect(() => {
     const root = view.current?.closest('main');
     if (!root) return;
@@ -190,7 +197,9 @@ export function PosterFrame({
     const apply = () =>
       root.classList.toggle(
         'dps-heart',
-        heartCursorOn({
+        effectRuns('heart', {
+          cursor,
+          moments: true,
           fine: fine.matches,
           reduced: reduced.matches,
           lite: readDashboardLite(window),
@@ -204,7 +213,7 @@ export function PosterFrame({
       reduced.removeEventListener('change', apply);
       root.classList.remove('dps-heart');
     };
-  }, []);
+  }, [cursor]);
   // The screen wipe (MOTION §6; reference route() 1648–1659): a click on a link to another
   // dashboard screen floods the next scene's colour from the tap point (430ms), then the screen
   // changes and the colour fades (300ms). Never on the first load, under reduced motion or lite.
@@ -359,7 +368,9 @@ export function PosterFrame({
       )}
       <div ref={view} className="dps-view">
         {banners}
-        {children}
+        <PosterOnContext.Provider value={true}>
+          {children}
+        </PosterOnContext.Provider>
         {/* The poster's own footer line and giant wordmark: the site footer is not shown here. */}
         <PosterFooter />
       </div>

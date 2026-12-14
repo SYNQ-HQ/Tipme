@@ -5,6 +5,7 @@ import type {
   MyTipDetail,
   NotificationPrefsView,
 } from '@tipme/contracts';
+import { momentsOnNow } from '@/components/dashboard-poster/device-prefs';
 import type { LandedTip } from '@/components/dashboard-poster/withdraw/tip-act';
 import { activityStates, landedTip } from '@/lib/money-moments';
 import { popupPrefsFrom } from '@/lib/popup-prefs';
@@ -50,8 +51,15 @@ export function useTipMoment(
     seen.current = activityStates(rows);
     const from = balanceThen.current ?? balanceNow.current ?? BigInt(0);
     balanceThen.current = balanceNow.current;
-    // One moment at a time, and never over another dialog (a sheet the person is using).
-    if (!landed || open.current || document.querySelector('dialog[open]'))
+    // One moment at a time, never over another dialog (a sheet the person is using), and never
+    // once the person turned money moments off (Settings, On this device). What was seen is
+    // still remembered, so turning them on again never replays an old tip.
+    if (
+      !landed ||
+      !momentsOnNow() ||
+      open.current ||
+      document.querySelector('dialog[open]')
+    )
       return;
     void Promise.all([
       apiFetch<MyTipDetail>(`/v1/me/tips/${encodeURIComponent(landed.id)}`),
