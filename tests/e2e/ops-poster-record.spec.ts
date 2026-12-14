@@ -464,14 +464,25 @@ test.describe('with the switch on', () => {
     await expect(confirm.getByLabel('Why send this now?')).toBeFocused();
     // Someone else drops it meanwhile (the same request as today's Cancel): the live signal reads
     // the list again, and the confirm closes rather than ask about a cancelled draft.
-    const answer = await page.request.post(
-      `${API_ORIGIN}/v1/ops/announcements/${row!.id}/cancel`,
-      {
-        headers: { 'x-tipme-csrf': '1' },
-        data: { reason: 'Dropped elsewhere while confirming' },
-      },
+    // From the page, as the app sends it (cookies, CSRF header and origin).
+    const status = await page.evaluate(
+      async ({ api, id }) =>
+        (
+          await fetch(`${api}/v1/ops/announcements/${id}/cancel`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'content-type': 'application/json',
+              'x-tipme-csrf': '1',
+            },
+            body: JSON.stringify({
+              reason: 'Dropped elsewhere while confirming',
+            }),
+          })
+        ).status,
+      { api: API_ORIGIN, id: row!.id },
     );
-    expect(answer.ok()).toBe(true);
+    expect(status).toBe(200);
     await expect(confirm).toBeHidden({ timeout: 35_000 });
     await expect(sheet.getByTestId('announcement-progress')).toHaveText(
       'Cancelled',

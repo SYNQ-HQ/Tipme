@@ -55,6 +55,7 @@ export function PosterAnnouncements() {
   const root = useRef<HTMLDivElement>(null);
   const { fire, stamp } = useSlam(root);
   const asked = useRef<Ask | null>(null);
+  const swapping = useRef(false);
   const a = useAnnouncements((action, kind) => {
     const held = asked.current;
     if (held && held.action === action) fire(stampFor(held, kind));
@@ -203,7 +204,11 @@ export function PosterAnnouncements() {
       )}
       <PosterSheet
         open={editing && asking === null}
-        onClose={() => setEditing(false)}
+        onClose={() => {
+          // The sheet steps aside for the Are you sure? (its dialog closes): it stays open after.
+          if (swapping.current) swapping.current = false;
+          else setEditing(false);
+        }}
         title={open ? open.subject : 'New announcement'}
         testId="announcement-sheet"
       >
@@ -213,6 +218,7 @@ export function PosterAnnouncements() {
             a={a}
             onAsk={(next) => {
               asked.current = next;
+              swapping.current = true;
               setAsking(next);
             }}
           />
