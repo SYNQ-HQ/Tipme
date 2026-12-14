@@ -292,7 +292,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Staff members: Enter opens the Are you sure?, and it closes when a re-read shows the person changed', async ({
+  test('@alone Staff members: Enter opens the Are you sure?; after Remove’s own 503 the list is read again, the person changed, so the confirm closes and its refusal is said in their sheet', async ({
     page,
   }, testInfo) => {
     const roleId = await seedRole(`Stale ${randomUUID().slice(0, 6)}`, [
@@ -330,11 +330,19 @@ test.describe('with the switch on', () => {
       ]);
       await confirm.getByLabel('Why remove them?').fill(REASON);
       await confirm.getByRole('button', { name: 'Remove from staff' }).click();
-      // The re-read shows them changed: the confirm closes rather than ask about who they were.
+      // The 503 could mean it happened, so today's page reads the list again (the only re-read
+      // here); it shows them changed, and the confirm closes rather than ask about who they were.
       await expect(confirm).toBeHidden();
       await expect(page.locator('.ops-slam')).toHaveCount(0);
       await expect(sheet).toBeVisible();
       await expect(sheet.getByRole('article')).toContainText('Owner');
+      // The refusal isn't lost with the confirm: said, and focused, in their sheet.
+      const note = sheet.getByTestId('staff-stale');
+      await expect(note).toContainText('Not done');
+      await expect(note).toContainText(
+        'They changed meanwhile; nothing more was sent.',
+      );
+      await expect(note).toBeFocused();
     } finally {
       await person.done();
     }
@@ -381,6 +389,19 @@ test.describe('with the switch on', () => {
         name: `${name} can analytics.view`,
       });
       await expect(tick).not.toBeChecked();
+      // Nothing is sent by a tick: only Review reads the impact, and only Save role changes it.
+      const sent: string[] = [];
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.pathname.startsWith('/v1/ops/staff/roles/'))
+          sent.push(`${request.method()} ${url.pathname}`);
+      });
+      const saves = () =>
+        sent.filter((r) => /^PATCH \/v1\/ops\/staff\/roles\/[^/]+$/.test(r));
+      const impacts = () =>
+        sent.filter((r) =>
+          /^POST \/v1\/ops\/staff\/roles\/[^/]+\/impact$/.test(r),
+        );
       await tick.click();
       const sheet = page.getByTestId('role-sheet');
       await expect(sheet.getByRole('heading', { name })).toHaveCount(2);
@@ -388,9 +409,14 @@ test.describe('with the switch on', () => {
         sheet.getByRole('checkbox', { name: /^analytics\.view/ }),
       ).toBeChecked();
       await expect(tick).not.toBeChecked();
+      expect(saves()).toEqual([]);
+      expect(impacts()).toEqual([]);
       await sheet
         .getByRole('button', { name: 'Review who is affected' })
         .click();
+      await expect(sheet.getByLabel('Why change this role?')).toBeVisible();
+      expect(impacts()).toHaveLength(1);
+      expect(saves()).toEqual([]);
       await expect(sheet.getByText(email)).toBeVisible();
       await expect(sheet.getByText('Gains: analytics.view')).toBeVisible();
       await sheet.getByLabel('Why change this role?').fill(REASON);
@@ -398,6 +424,8 @@ test.describe('with the switch on', () => {
       await expect(
         sheet.getByText('The role is saved', { exact: true }),
       ).toBeVisible();
+      expect(saves()).toHaveLength(1);
+      expect(impacts()).toHaveLength(1);
       await expect(page.locator('.ops-slam')).toHaveText('SAVED');
       // Focus lands on the outcome inside the open sheet.
       await expect(sheet.getByTestId('action-outcome')).toBeFocused();
