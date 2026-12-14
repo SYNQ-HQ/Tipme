@@ -1484,6 +1484,13 @@ const GIVING_STATUS_TAGS: Record<OpsGivingOrganisationRow['status'], string> = {
   suspended: 'Paused',
 };
 
+/** An organisation's status as the table's tag: today's filter word. */
+export function givingStatusTag(
+  status: OpsGivingOrganisationRow['status'],
+): string {
+  return GIVING_STATUS_TAGS[status];
+}
+
 /** One organisation as the table writes it: Organisation, Address on TipMe, Plan, Status, Since. */
 export function givingOrgRow(
   row: Pick<
@@ -1504,7 +1511,7 @@ export function givingOrgRow(
 export function givingStatusWord(
   status: OpsGivingOrganisationRow['status'],
 ): string {
-  return `${GIVING_STATUS_TAGS[status]}.`;
+  return `${givingStatusTag(status)}.`;
 }
 
 /** The queue's voice line: the filter's own words (OPS_GIVING_QUEUE_FILTERS). */

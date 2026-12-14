@@ -4,6 +4,7 @@ import {
   givingOrgRow,
   givingQueueHi,
   givingQueueRow,
+  givingStatusTag,
   givingStatusWord,
   opsPosterRedesigned,
   opsSceneFor,
@@ -65,6 +66,7 @@ test('an organisation as the table writes it: today’s filter words for its sta
 });
 
 test('an organisation’s giant word is its filter word, with a full stop', () => {
+  assert.equal(givingStatusTag('pending'), 'Waiting');
   assert.equal(givingStatusWord('pending'), 'Waiting.');
   assert.equal(givingStatusWord('verified'), 'Verified.');
   assert.equal(givingStatusWord('suspended'), 'Paused.');
