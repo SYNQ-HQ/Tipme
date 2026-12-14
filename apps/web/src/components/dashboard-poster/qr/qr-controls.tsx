@@ -5,6 +5,7 @@ import { frameCss, QR_STYLES } from '@/lib/qr-render';
 import { artSrc } from '@/lib/qr-art-client';
 import { groupDesigns } from '@/lib/qr-groups';
 import { showsProNote, styleLabel } from '@/lib/poster-qr';
+import { CARD_COLOURS, CODE_COLOURS } from '@/lib/qr-look';
 import { shake } from '../effects';
 import { NavIcon, type NavIconName } from '../nav-icons';
 import type { useQr } from '@/app/dashboard/qr/use-qr';
@@ -40,8 +41,10 @@ function Action({
 /**
  * The controls card (reference SCREENS.qr, right column): the style grid, then Show full screen,
  * the download or share, Print card and Copy link. The styles are today's (the three free ones and
- * the Pro designs), so the code a person picks is the one the page already saves. Which link,
- * colours, card colour and the handle switch are not offered: see the report.
+ * the Pro designs), so the code a person picks is the one the page already saves. Above them is
+ * "Which link?" (the page or one of its campaigns); below, Colours, Card and the lettering switch
+ * (saved on the profile), and "SVG for print" beside the download. The card colour and the
+ * lettering are the paper card's, so they hold for every style.
  */
 export function QrControls({
   model,
@@ -55,6 +58,16 @@ export function QrControls({
   const {
     id,
     profile,
+    targets,
+    target,
+    setTarget,
+    codeColour,
+    paper,
+    lettered,
+    chooseCodeColour,
+    chooseCardColour,
+    setLettering,
+    downloadSvg,
     label,
     designs,
     designsFailed,
@@ -88,6 +101,26 @@ export function QrControls({
 
   return (
     <div className="dpq-controls">
+      <div className="dpq-field">
+        <label className="dpq-lab" htmlFor={`${id}-which`}>
+          Which link?
+        </label>
+        <select
+          id={`${id}-which`}
+          className="dpq-select"
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+        >
+          {targets.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.name}
+            </option>
+          ))}
+        </select>
+        <span className="dpq-hint">
+          Use a campaign to see which place brings in tips.
+        </span>
+      </div>
       <div className="dpq-field">
         <span className="dpq-lab">
           <span id={`${id}-styles`}>Style</span>
@@ -155,6 +188,64 @@ export function QrControls({
           </p>
         )}
       </div>
+      {/* The look (reference Colours, Card and the switch). The card and the lettering are the paper
+          card's, so they hold for a design too. */}
+      <div className="dpq-field">
+        <span className="dpq-lab">Colours</span>
+        <div className="dpq-swatches" role="group" aria-label="Code colours">
+          {CODE_COLOURS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className="dpq-swbtn"
+              // Nothing saved is the reference's default, black with purple corners.
+              aria-pressed={
+                design
+                  ? design.kind !== 'photo' && codeColour === option.id
+                  : (codeColour ?? 'classic') === option.id
+              }
+              aria-label={option.label}
+              disabled={design?.kind === 'photo'}
+              style={{ background: option.swatch }}
+              onClick={() => void chooseCodeColour(option.id)}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="dpq-field">
+        <span className="dpq-lab">Card</span>
+        <div className="dpq-swatches" role="group" aria-label="Card colour">
+          {CARD_COLOURS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className="dpq-swbtn"
+              aria-pressed={paper.card.id === option.id}
+              aria-label={option.label}
+              style={{ background: option.swatch }}
+              onClick={() => void chooseCardColour(option.id)}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="dpq-switchrow">
+        <span id={`${id}-letters`} className="dpq-lab">
+          Show “Scan to tip” and my handle
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={lettered}
+          aria-labelledby={`${id}-letters`}
+          className="dpq-sw"
+          onClick={() => void setLettering(!lettered)}
+        />
+      </div>
+      {design?.kind === 'photo' && (
+        <p className="dpq-hint">
+          The photo mosaic keeps your photo’s own colours.
+        </p>
+      )}
       {previewing && design && (
         <div className="dpq-locked">
           <h2>{design.name}</h2>
@@ -209,6 +300,12 @@ export function QrControls({
           >
             {design ? 'Download image' : 'Share image'}
           </Action>
+          {/* A free style's code is a vector; a design is the server's picture, so has none. */}
+          {!design && (
+            <Action tone="plain" icon="down" onClick={downloadSvg}>
+              SVG for print
+            </Action>
+          )}
           <Action tone="plain" icon="print" onClick={onPrint}>
             Print card
           </Action>

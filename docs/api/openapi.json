@@ -11237,6 +11237,39 @@
                       "geometry",
                       "paper"
                     ]
+                  },
+                  "qrCodeColour": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "classic",
+                          "purple",
+                          "black"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "qrCardColour": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "white",
+                          "black",
+                          "purple"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "qrShowHandle": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -11393,6 +11426,30 @@
                 512,
                 1024,
                 1400
+              ]
+            }
+          },
+          {
+            "name": "campaign",
+            "in": "query",
+            "required": false,
+            "description": "The ending of one of the page's campaigns, running or stopped: the code then leads to that campaign's link. Ignored on a Free page's preview.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$"
+            }
+          },
+          {
+            "name": "colour",
+            "in": "query",
+            "required": false,
+            "description": "A code colour (My QR Colours): the design's modules and corners in it, the shape kept. Ignored by the photo mosaic, which keeps the photo's own colours.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "classic",
+                "purple",
+                "black"
               ]
             }
           }

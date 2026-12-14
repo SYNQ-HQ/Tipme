@@ -9,12 +9,22 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  CAMPAIGN_SLUG_PATTERN,
   QR_ART_SIZES,
   QR_ART_THUMB_SIZE,
+  QR_CODE_COLOUR_INKS,
+  QR_CODE_COLOURS,
+  type QrCodeColour,
   type ApiDataResponse,
   type QrArtCatalogue,
 } from '@tipme/contracts';
-import { getMyProfile, myAvatar, type PhotoStore } from '@tipme/database';
+import {
+  getMyProfile,
+  myAvatar,
+  myProfileId,
+  ownCampaignId,
+  type PhotoStore,
+} from '@tipme/database';
 import type { Response } from 'express';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import {
@@ -70,8 +80,8 @@ export class QrArtController {
     return this.config.NODE_ENV !== 'production';
   }
 
-  private realLink(handle: string) {
-    return `${this.webOrigin}/@${handle}?src=qr`;
+  private realLink(handle: string, campaign?: string) {
+    return `${this.webOrigin}/@${handle}${campaign ? `/${campaign}` : ''}?src=qr`;
   }
 
   @Get()
@@ -143,6 +153,13 @@ export class QrArtController {
     description:
       'One design as a PNG, never cached: a marked preview on a Free page, the real code on a Pro page.',
     size: QR_ART_SIZES,
+    campaign:
+      "The ending of one of the page's campaigns, running or stopped: the code then leads to that campaign's link. Ignored on a Free page's preview.",
+    colour: {
+      values: QR_CODE_COLOURS,
+      description:
+        "A code colour (My QR Colours): the design's modules and corners in it, the shape kept. Ignored by the photo mosaic, which keeps the photo's own colours.",
+    },
     headers: {
       'X-Qr-Preview': 'Present (1) when the picture is a marked preview.',
     },
@@ -152,6 +169,8 @@ export class QrArtController {
     @CurrentUser() auth: AuthContext,
     @Param('file') file: string,
     @Query('size') sizeText: string | undefined,
+    @Query('campaign') campaignText: string | undefined,
+    @Query('colour') colourText: string | undefined,
     @Res() response: Response,
   ): Promise<void> {
     const size = sizeText === undefined ? DEFAULT_SIZE : Number(sizeText);
@@ -160,7 +179,28 @@ export class QrArtController {
       !(QR_ART_SIZES as readonly number[]).includes(size)
     )
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
-    await this.send(auth, file, size, response, 'private, no-store');
+    // One code for one of the page's campaigns (My QR "Which link?"): the ending is checked here,
+    // against the page's own campaigns (running or stopped), never taken on trust from the browser.
+    if (
+      campaignText !== undefined &&
+      (typeof campaignText !== 'string' ||
+        !CAMPAIGN_SLUG_PATTERN.test(campaignText))
+    )
+      throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    if (
+      colourText !== undefined &&
+      !(QR_CODE_COLOURS as readonly unknown[]).includes(colourText)
+    )
+      throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    await this.send(
+      auth,
+      file,
+      size,
+      response,
+      'private, no-store',
+      campaignText,
+      colourText as QrCodeColour | undefined,
+    );
   }
 
   private async send(
@@ -169,11 +209,25 @@ export class QrArtController {
     size: number,
     response: Response,
     cache: string,
+    campaign?: string,
+    colour?: QrCodeColour,
   ): Promise<void> {
     const art = artOf(file);
     if (!art) throw new CodedHttpException(404, 'NOT_FOUND');
     const profile = await getMyProfile(this.database.db, auth.userId);
     const preview = profile.plan !== 'pro';
+    // A preview encodes only the TipMe home page, so there is no campaign to check or carry. A
+    // stopped campaign is still the page's own: its link opens the page, so its code can be drawn.
+    if (
+      campaign &&
+      !preview &&
+      !(await ownCampaignId(
+        this.database.db,
+        await myProfileId(this.database.db, auth.userId),
+        campaign,
+      ))
+    )
+      throw new CodedHttpException(404, 'NOT_FOUND');
     const photo =
       art.kind === 'photo'
         ? ((await myAvatar(
@@ -186,6 +240,10 @@ export class QrArtController {
       id: art.id,
       size,
       ...(photo ? { photo } : {}),
+      // The mosaic keeps the photo's own colours (the renderer refuses a colour for it).
+      ...(colour && art.kind !== 'photo'
+        ? { colour: QR_CODE_COLOUR_INKS[colour] }
+        : {}),
       allowLocalHttp: this.localHttp(),
     };
     let png: Buffer;
@@ -197,7 +255,7 @@ export class QrArtController {
             : {
                 ...options,
                 preview: false,
-                url: this.realLink(profile.handle),
+                url: this.realLink(profile.handle, campaign),
               },
         ),
       );

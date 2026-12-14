@@ -105,6 +105,12 @@ test('every tap target is 44px or more (WCAG 2.2 target size)', () => {
   assert.ok(height('.dpq .dpq-pill', 'height') >= 44);
   assert.ok(height('.dpq .dpq-stylebtn', 'min-height') >= 44);
   assert.ok(height('.dpq .dpq-full-close', 'min-height') >= 44);
+  // The follow-up controls: which link, the swatches, the lettering switch, the print sizes.
+  assert.ok(height('.dpq .dpq-select', 'min-height') >= 44);
+  assert.ok(height('.dpq .dpq-swbtn', 'min-height') >= 44);
+  assert.ok(height('.dpq .dpq-swbtn', 'min-width') >= 44);
+  assert.ok(height('.dpq .dpq-sw', 'min-height') >= 44);
+  assert.ok(height('.dpq .dpq-segbtn', 'min-height') >= 44);
 });
 
 test('reduced motion stops the card, the pills and the pop', () => {

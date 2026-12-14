@@ -1,12 +1,22 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { apiUrl } from './session-client';
+import { artFailure } from './poster-qr';
 
 // The Pro QR designs are drawn by the API and only shown here. Nothing in this file knows how
 // a design looks: it asks for the picture and keeps the last good one while the next loads.
 
-export const artPath = (id: string, size: number) =>
-  `/v1/me/qr-art/${id}.png?size=${size}`;
+/**
+ * `campaign`: a link ending, so the code leads to that campaign's link instead of the page's.
+ * `colour`: a code colour (My QR Colours), drawn by the API over the design's own.
+ */
+export const artPath = (
+  id: string,
+  size: number,
+  campaign?: string,
+  colour?: string,
+) =>
+  `/v1/me/qr-art/${id}.png?size=${size}${campaign ? `&campaign=${encodeURIComponent(campaign)}` : ''}${colour ? `&colour=${encodeURIComponent(colour)}` : ''}`;
 export const artSrc = (path: string) => apiUrl(path);
 
 export type ArtResult =
@@ -18,9 +28,14 @@ export type ArtResult =
   | { error: string; code: string };
 
 /** One design's PNG as a blob, or the API's own plain-words reason it could not be drawn. */
-export async function fetchArt(id: string, size: number): Promise<ArtResult> {
+export async function fetchArt(
+  id: string,
+  size: number,
+  campaign?: string,
+  colour?: string,
+): Promise<ArtResult> {
   try {
-    const response = await fetch(artSrc(artPath(id, size)), {
+    const response = await fetch(artSrc(artPath(id, size, campaign, colour)), {
       credentials: 'include',
       cache: 'no-store',
     });
@@ -32,11 +47,12 @@ export async function fetchArt(id: string, size: number): Promise<ArtResult> {
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string; message?: string };
     } | null;
-    return {
-      error:
-        body?.error?.message ?? 'We couldn’t draw this design. Please retry.',
-      code: body?.error?.code ?? 'INTERNAL_ERROR',
-    };
+    return artFailure(
+      response.status,
+      campaign,
+      body?.error?.message,
+      body?.error?.code,
+    );
   } catch {
     return {
       error: 'We couldn’t reach TipMe. Please check your connection.',
@@ -46,7 +62,7 @@ export async function fetchArt(id: string, size: number): Promise<ArtResult> {
 }
 
 interface ArtState {
-  /** The design the picture and the error belong to. */
+  /** The design (and campaign) the picture and the error belong to. */
   id: string | null;
   url: string | null;
   /** The picture before this one, kept under it while the new one fades in. */
@@ -62,7 +78,18 @@ interface ArtState {
  * shown for its own design.
  */
 /** `refresh`: drawn again when it changes (the plan, so a page that turns Pro loses the watermark). */
-export function useArtImage(id: string | null, size: number, refresh?: string) {
+export function useArtImage(
+  id: string | null,
+  size: number,
+  refresh?: string,
+  campaign?: string,
+  colour?: string,
+) {
+  // A picture belongs to its design, its link and its colour: switching either never shows the old
+  // code as ready.
+  const key = id
+    ? `${id}${campaign ? `@${campaign}` : ''}${colour ? `~${colour}` : ''}`
+    : null;
   const [state, setState] = useState<ArtState>({
     id: null,
     url: null,
@@ -75,12 +102,16 @@ export function useArtImage(id: string | null, size: number, refresh?: string) {
   useEffect(() => {
     if (!id) return;
     let live = true;
-    void fetchArt(id, size).then((result) => {
+    void fetchArt(id, size, campaign, colour).then((result) => {
       if (!live) return;
       if ('error' in result) {
         setState((old) => ({
           ...old,
-          error: { id, message: result.error, code: result.code },
+          error: {
+            id: key as string,
+            message: result.error,
+            code: result.code,
+          },
         }));
         return;
       }
@@ -88,7 +119,7 @@ export function useArtImage(id: string | null, size: number, refresh?: string) {
       const previous = current.current;
       current.current = url;
       setState((old) => ({
-        id,
+        id: key,
         url,
         previous: result.preview ? null : old.url,
         version: old.version + 1,
@@ -100,7 +131,7 @@ export function useArtImage(id: string | null, size: number, refresh?: string) {
     return () => {
       live = false;
     };
-  }, [id, size, refresh]);
+  }, [id, size, refresh, campaign, colour, key]);
   useEffect(
     () => () => {
       if (current.current) URL.revokeObjectURL(current.current);
@@ -111,9 +142,9 @@ export function useArtImage(id: string | null, size: number, refresh?: string) {
     setState((old) => (old.previous ? { ...old, previous: null } : old));
   return {
     ...state,
-    error: state.error && state.error.id === id ? state.error : null,
-    /** True when the picture on hand is this design's. */
-    ready: state.id === id && state.url !== null,
+    error: state.error && state.error.id === key ? state.error : null,
+    /** True when the picture on hand is this design's, for this link. */
+    ready: state.id === key && state.url !== null,
     clearPrevious,
   };
 }

@@ -7,6 +7,10 @@ export interface ImageResponseDoc {
   description: string;
   /** A whole-number query parameter limited to a fixed list. */
   size?: readonly number[];
+  /** An optional query parameter (a link ending) and what it does. */
+  campaign?: string;
+  /** An optional query parameter limited to a fixed list of words, and what it does. */
+  colour?: { values: readonly string[]; description: string };
   /** Response headers worth knowing about, by name. */
   headers?: Record<string, string>;
 }

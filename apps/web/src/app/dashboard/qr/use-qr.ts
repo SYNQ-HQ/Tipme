@@ -2,20 +2,31 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import {
   FREE_QR_STYLES,
+  type CampaignList,
   type MyProfile,
   type QrArtCatalogue,
   type QrArtItem,
 } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { interfaceFont, interfaceFontWhenReady } from '@/lib/brand-font';
-import { enterFullscreen } from '@/lib/poster-qr';
-import { drawQrCard } from '@/lib/qr-card';
+import {
+  enterFullscreen,
+  PAGE_LINK,
+  qrFileName,
+  qrTarget,
+  qrTargets,
+} from '@/lib/poster-qr';
+import { drawPaperCard, drawQrCard } from '@/lib/qr-card';
+import { paperCard, paperCode, paperCodeSvg } from '@/lib/qr-paper';
+import { applyLook, type CardColour, type CodeColour } from '@/lib/qr-look';
+import { qrSvg } from '@/lib/qr-svg';
 import { styleById } from '@/lib/qr-render';
 import { track } from '@/lib/analytics';
 import { apiFetch } from '@/lib/session-client';
@@ -29,8 +40,13 @@ const noSubscription = () => () => undefined;
 export const isFree = (id: string) =>
   (FREE_QR_STYLES as readonly string[]).includes(id);
 
-/** Everything the QR screen shows and does; today's page and the poster only draw it. */
-export function useQr() {
+/**
+ * Everything the QR screen shows and does; today's page and the poster only draw it.
+ * `extras` is the poster's (13 Dec 2026 follow-up): one code per campaign, the saved colours and
+ * lettering switch, and the vector file. Without it the hook is exactly today's, so today's page
+ * ignores a look saved from the poster.
+ */
+export function useQr({ extras = false }: { extras?: boolean } = {}) {
   const id = useId();
   const { profile, setProfile } = useRecipient();
   const origin = useSyncExternalStore(
@@ -38,10 +54,27 @@ export function useQr() {
     () => location.origin,
     () => '',
   );
-  const link = `${origin}/@${profile.handle}`;
+  // Which link the code leads to: the page, or one of its campaigns (poster only).
+  const [which, setWhich] = useState<string>(PAGE_LINK);
+  const [campaigns, setCampaigns] = useState<CampaignList['campaigns'] | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!extras) return;
+    let live = true;
+    void apiFetch<CampaignList>('/v1/me/campaigns').then((result) => {
+      if (live && result.ok) setCampaigns(result.data.campaigns);
+    });
+    return () => {
+      live = false;
+    };
+  }, [extras]);
+  const targets = qrTargets(campaigns);
+  // A campaign that never loaded (or is gone) is the page link: never a dead link on a card. A
+  // stopped one stays a choice: its link still opens the page.
+  const target = targets.some((t) => t.id === which) ? which : PAGE_LINK;
   // The code carries a QR tag so scans can be counted (PR-009); the printed text stays plain.
-  const url = `${link}?src=qr`;
-  const label = link.replace(/^https?:\/\//, '');
+  const { link, url, label } = qrTarget(origin, profile.handle, target);
   // The choice shows at once; the saved profile catches up (and wins back if saving fails).
   const [chosen, setChosen] = useState<string | null>(null);
   const pro = profile.plan === 'pro';
@@ -67,9 +100,60 @@ export function useQr() {
         thumb: '',
         note: null,
       });
-  const style = styleById(isFree(current) ? current : 'purple');
+  // The saved look (colours, lettering) shows at once; the saved profile catches up.
+  const [lookDraft, setLookDraft] = useState<{
+    codeColour?: CodeColour | null;
+    cardColour?: CardColour | null;
+    showHandle?: boolean;
+  }>({});
+  const codeColour = extras
+    ? lookDraft.codeColour !== undefined
+      ? lookDraft.codeColour
+      : (profile.qrCodeColour ?? null)
+    : null;
+  const cardColour = extras
+    ? lookDraft.cardColour !== undefined
+      ? lookDraft.cardColour
+      : (profile.qrCardColour ?? null)
+    : null;
+  const lettered = extras
+    ? lookDraft.showHandle !== undefined
+      ? lookDraft.showHandle
+      : (profile.qrShowHandle ?? true)
+    : true;
+  const style = useMemo(
+    () =>
+      applyLook(styleById(isFree(current) ? current : 'purple'), {
+        codeColour,
+        cardColour,
+      }),
+    [current, codeColour, cardColour],
+  );
+  // The poster's paper card (owner, 13 Dec 2026): the reference's card and code. The card is white,
+  // black or purple (white until one is picked), never the style's frame; the code takes the free
+  // style's shape and the picked colours, black with purple corners until one is picked.
+  const paper = useMemo(() => {
+    const code = paperCode(isFree(current) ? current : 'purple', codeColour);
+    return {
+      code,
+      card: paperCard(cardColour),
+      svg: url ? paperCodeSvg(url, code) : '',
+    };
+  }, [current, codeColour, cardColour, url]);
   // A plan change (staff turning Pro on, a live update) draws it again, without a reload.
-  const art = useArtImage(design ? design.id : null, 1024, profile.plan);
+  // A chosen code colour is drawn into a Pro design by the API (not the photo mosaic: its code is
+  // the photo's own light and dark). Nothing chosen keeps the design's own colours.
+  const artColour =
+    extras && design && design.kind !== 'photo'
+      ? (codeColour ?? undefined)
+      : undefined;
+  const art = useArtImage(
+    design ? design.id : null,
+    1024,
+    profile.plan,
+    target === PAGE_LINK ? undefined : target,
+    artColour,
+  );
   // What the API actually drew wins over what this page last believed about its plan.
   const previewing =
     design !== null && (art.ready ? art.preview : design.locked);
@@ -109,8 +193,18 @@ export function useQr() {
       style,
       size: 720,
       fontFamily: font.family,
+      lettered,
     });
-  }, [origin, url, label, profile.displayName, style, freeView, font]);
+  }, [
+    origin,
+    url,
+    label,
+    profile.displayName,
+    style,
+    freeView,
+    font,
+    lettered,
+  ]);
 
   useEffect(() => {
     let live = true;
@@ -165,7 +259,12 @@ export function useQr() {
 
   const downloadDesign = async () => {
     if (!design) return;
-    const result = await fetchArt(design.id, 1400);
+    const result = await fetchArt(
+      design.id,
+      1400,
+      target === PAGE_LINK ? undefined : target,
+      artColour,
+    );
     if ('error' in result) {
       setSaved(result.error);
       return;
@@ -180,27 +279,53 @@ export function useQr() {
     }
     const download = document.createElement('a');
     download.href = URL.createObjectURL(result.blob);
-    download.download = `tipme-${profile.handle}-${design.id}.png`;
+    download.download =
+      target === PAGE_LINK
+        ? `tipme-${profile.handle}-${design.id}.png`
+        : `tipme-${profile.handle}-${target}-${design.id}.png`;
     download.click();
     track('qr_downloaded', { surface: 'qr' });
     setTimeout(() => URL.revokeObjectURL(download.href), 1000);
   };
 
-  const share = async () => {
+  /** The paper card as a picture, as the poster shows it (Share image, the Print card sheet). */
+  const paperPicture = async (width: number) => {
     const canvas = document.createElement('canvas');
-    drawQrCard(canvas, {
-      url,
+    await drawPaperCard(canvas, {
+      code: { svg: paper.svg },
+      card: paper.card,
+      handle: profile.handle,
       label,
-      name: profile.displayName,
-      style,
-      size: 1080,
+      lettered,
+      width,
       fontFamily: font?.family,
     });
+    return canvas;
+  };
+
+  const share = async () => {
+    let canvas: HTMLCanvasElement;
+    if (extras) canvas = await paperPicture(1080);
+    else {
+      canvas = document.createElement('canvas');
+      drawQrCard(canvas, {
+        url,
+        label,
+        name: profile.displayName,
+        style,
+        size: 1080,
+        fontFamily: font?.family,
+        lettered,
+      });
+    }
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/png'),
     );
     if (!blob) return;
-    const name = `tipme-${profile.handle}.png`;
+    const name =
+      target === PAGE_LINK
+        ? `tipme-${profile.handle}.png`
+        : `tipme-${profile.handle}-${target}.png`;
     const file = new File([blob], name, { type: 'image/png' });
     if (
       typeof navigator.share === 'function' &&
@@ -226,9 +351,79 @@ export function useQr() {
     setTimeout(() => URL.revokeObjectURL(download.href), 1000);
   };
 
+  // "SVG for print" (reference qrsvg): the free styles' code as a vector, in the saved colours.
+  const downloadSvg = () => {
+    if (design) return;
+    // The poster's file is the code its card shows, with the quiet zone print needs.
+    const blob = new Blob(
+      [
+        extras
+          ? paperCodeSvg(url, paper.code, { print: true })
+          : qrSvg(url, style),
+      ],
+      { type: 'image/svg+xml' },
+    );
+    const download = document.createElement('a');
+    download.href = URL.createObjectURL(blob);
+    download.download = qrFileName(profile.handle, target, 'svg');
+    download.click();
+    track('qr_downloaded', { surface: 'qr' });
+    setTimeout(() => URL.revokeObjectURL(download.href), 1000);
+  };
+
+  // The saved look: shown at once, saved to the profile, put back if it is refused.
+  // Each save clears only what it set, and a reply older than the latest save is ignored, so two
+  // quick taps never undo each other.
+  const lookSaves = useRef(0);
+  const saveLook = async (
+    draft: typeof lookDraft,
+    body: Pick<MyProfile, 'qrCodeColour' | 'qrCardColour' | 'qrShowHandle'>,
+    said: string,
+  ) => {
+    const mine = ++lookSaves.current;
+    setLookDraft((now) => ({ ...now, ...draft }));
+    setSaved('');
+    const result = await apiFetch<MyProfile>('/v1/me/profile', {
+      method: 'PATCH',
+      body,
+    });
+    const latest = mine === lookSaves.current;
+    const clear = () =>
+      setLookDraft((now) => {
+        const next = { ...now };
+        for (const key of Object.keys(draft) as (keyof typeof draft)[])
+          delete next[key];
+        return next;
+      });
+    if (result.ok) {
+      if (latest) setProfile(result.data);
+      clear();
+      if (latest) setSaved(said);
+    } else {
+      clear();
+      if (latest) setSaved('We couldn’t save that. Please try again.');
+    }
+  };
+  const chooseCodeColour = (value: CodeColour) =>
+    saveLook({ codeColour: value }, { qrCodeColour: value }, 'Colour saved');
+  const chooseCardColour = (value: CardColour) =>
+    saveLook(
+      { cardColour: value },
+      { qrCardColour: value },
+      'Card colour saved',
+    );
+  const setLettering = (on: boolean) =>
+    saveLook(
+      { showHandle: on },
+      { qrShowHandle: on },
+      on
+        ? 'Name and link shown on the card'
+        : 'Name and link hidden on the card',
+    );
+
   const fullScreen = async () => {
     if (!stage.current || (design && !art.ready)) return;
-    if (!design && big.current)
+    if (!extras && !design && big.current)
       drawQrCard(big.current, {
         url,
         label,
@@ -236,6 +431,7 @@ export function useQr() {
         style,
         size: 1200,
         fontFamily: font?.family,
+        lettered,
       });
     opener.current = document.activeElement as HTMLElement | null;
     setFullOpen(true);
@@ -285,6 +481,18 @@ export function useQr() {
   return {
     id,
     profile,
+    targets,
+    target,
+    setTarget: setWhich,
+    codeColour,
+    cardColour,
+    lettered,
+    chooseCodeColour,
+    chooseCardColour,
+    setLettering,
+    downloadSvg,
+    paper,
+    paperPicture,
     link,
     label,
     pro,
