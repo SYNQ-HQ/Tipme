@@ -381,12 +381,13 @@ export function PosterFrame({
       )}
       <div ref={view} className="dps-view">
         {banners}
+        {/* The one sticker bomb: stickers on a fixed layer; "+ Sticker" in the top row's slot, or
+            here, at the top of the flow, on narrow phones. Up here it only ever scrolls away from
+            the phone's fixed tab bar, so it never covers a control (lower down it slid under More). */}
+        {stickers && <StickerBomb fromFrame />}
         <PosterOnContext.Provider value={true}>
           {children}
         </PosterOnContext.Provider>
-        {/* The one sticker bomb (stickers on a fixed layer; "+ Sticker" in the top row's slot, or
-            here in the flow on narrow phones), above the footer so it never covers a control. */}
-        {stickers && <StickerBomb fromFrame />}
         {/* The poster's own footer line and giant wordmark: the site footer is not shown here. */}
         <PosterFooter />
       </div>
