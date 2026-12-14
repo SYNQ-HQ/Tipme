@@ -20,7 +20,7 @@ export function Pill({
   tone: PosterPillTone;
   href?: string;
   onClick?: () => void;
-  icon?: 'withdraw' | 'share' | 'qr';
+  icon?: 'withdraw' | 'share' | 'qr' | 'plus';
   disabled?: boolean;
   /** Why it is disabled: read with the label, and shown on hover. */
   reason?: string;

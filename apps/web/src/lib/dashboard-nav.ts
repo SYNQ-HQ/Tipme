@@ -148,6 +148,11 @@ const isQr = (pathname: string) =>
 /** Earnings, the page itself. */
 const isEarnings = (pathname: string) =>
   pathname === '/dashboard/earnings' || pathname === '/dashboard/earnings/';
+/** The list of campaigns, or the New campaign sheet over it (/dashboard/campaigns/new). A campaign's
+ * own page (/dashboard/campaigns/<id>) is not in the reference and stays today's page. */
+const isCampaigns = (pathname: string) =>
+  pathname === '/dashboard/campaigns' ||
+  pathname === '/dashboard/campaigns/new';
 
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
@@ -156,7 +161,8 @@ const isDarkReady = (pathname: string) =>
   pathname === '/dashboard/withdraw' ||
   isTips(pathname) ||
   isQr(pathname) ||
-  isEarnings(pathname);
+  isEarnings(pathname) ||
+  isCampaigns(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
@@ -168,9 +174,10 @@ export function themeFor(
 
 /**
  * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) and My QR
- * lilac, Earnings ink (DESIGN §5 scene table); every other page keeps the cream.
+ * lilac, Earnings and Campaigns ink (DESIGN §5 scene table); every other page keeps the cream.
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
+  if (isCampaigns(pathname)) return 'ink';
   if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
     return 'purple';
   if (isEarnings(pathname)) return 'ink';

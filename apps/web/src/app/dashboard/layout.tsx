@@ -30,6 +30,9 @@ import '@/components/dashboard-poster/dashboard-poster-qr.css';
 // The poster Earnings' sheet (head, chart, tape, stamps, period card), the same way: all under
 // .dpe, linked here only (dashboard-poster-earnings-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-earnings.css';
+// The poster Campaigns' sheet (head, tape, table and the New campaign sheet), the same way: all
+// under .dpc, linked here only (dashboard-poster-campaigns-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-campaigns.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

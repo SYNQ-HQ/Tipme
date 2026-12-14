@@ -36,6 +36,7 @@ const PATHS = {
   soundOff: 'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6',
   // Not in the reference's map: drawn in its style for the banners (Task 4).
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.5v.1',
+  plus: 'M12 5v14M5 12h14',
   pause: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 9v6M14 9v6',
   // The reference's phone, down arrow and printer (My QR's actions).
   phone: 'M7 3h10v18H7zM11 18h2',
