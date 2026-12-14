@@ -49,8 +49,12 @@ export function PosterWaivers() {
       return {
         key: rule.id,
         cells: [
-          who,
+          // Giving's rules are stored and nothing reads them yet: the row says so, as today's.
+          rule.kind === 'giving' && rule.scope === 'kind'
+            ? `${who} ${C.notLive}`
+            : who,
           C.fees[rule.fee],
+          payerWords(rule),
           ...(upcoming ? [when(rule.startsAt)] : []),
           endWords(rule),
           setByWords(rule),
@@ -74,8 +78,9 @@ export function PosterWaivers() {
           />
         }
         say={{
-          text: 'Every rule: who it is for, when it ends, who set and approved it.',
-          highlight: 'who set and approved it',
+          // The count is today's In force: every rule, waivers and opt-outs alike.
+          text: 'Every rule in force, a waiver or not: who it is for, who pays, when it ends.',
+          highlight: 'a waiver or not',
         }}
         sticker={{ kind: 'coin', tilt: 12, symbol: '₦' }}
       >
@@ -150,6 +155,7 @@ export function PosterWaivers() {
                 head={[
                   cols.who,
                   cols.fee,
+                  cols.payer,
                   cols.ends,
                   cols.setBy,
                   cols.approvedBy,
@@ -169,6 +175,7 @@ export function PosterWaivers() {
                 head={[
                   cols.who,
                   cols.fee,
+                  cols.payer,
                   cols.starts,
                   cols.ends,
                   cols.setBy,

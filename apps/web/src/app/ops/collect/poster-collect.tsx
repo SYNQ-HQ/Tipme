@@ -64,6 +64,12 @@ export function PosterCollect() {
         }}
         sticker={{ kind: 'coin', tilt: 12, symbol: '₦' }}
       >
+        {/* The total is the ledger's own sum; the table below lists people only. */}
+        {state && (
+          <p className="ops-since dp-rl">
+            From the ledger: people, businesses and organisations together.
+          </p>
+        )}
         {state && (
           <div className="dp-stamps dp-rl">
             <Link className="dp-stamp ops-lstamp" href="/ops/collect/held">
