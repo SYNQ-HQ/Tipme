@@ -422,6 +422,127 @@ test.describe('with the switch on', () => {
     await second.context.close();
   });
 
+  test('@alone Fees: a change that applies at once shows the new fees in the head and the boxes; a failed read after shows only the error', async ({
+    page,
+  }, testInfo) => {
+    // The fees in the server's shapes: today's read first, then what a lone admin's change leaves.
+    let fees: {
+      current: {
+        freeBps: number;
+        proBps: number;
+        effectiveFrom: string | null;
+      };
+    } | null = null;
+    let failRead = false;
+    const asked: unknown[] = [];
+    await page.route('**/v1/ops/plan-fees', async (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() as {
+          freeBps: string;
+          proBps: string;
+        };
+        asked.push(body);
+        fees!.current = {
+          ...fees!.current,
+          freeBps: Number(body.freeBps),
+          proBps: Number(body.proBps),
+          effectiveFrom: new Date().toISOString(),
+        };
+        return route.fulfill({ json: { data: { ...fees, actedAlone: true } } });
+      }
+      if (failRead)
+        return route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL_ERROR' } },
+        });
+      if (!fees) {
+        const response = await route.fetch();
+        fees = ((await response.json()) as { data: typeof fees }).data;
+      }
+      return route.fulfill({ json: { data: fees } });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    await page.goto('/ops/plan-fees');
+    const top = head(page, 'Fees');
+    await expect(top.locator('.ops-big')).toHaveText('5%Free3%Pro');
+    const change = poster(page).getByRole('region', { name: 'Change a fee' });
+    const pill = change.getByRole('button', {
+      name: 'Hold to ask for this change: the plan fees',
+    });
+    const confirm = page.getByTestId('plan-fees-confirm');
+    const why = change.getByLabel('Why? This goes in the audit log.');
+
+    await change.getByLabel('Free plan').fill('4.5');
+    await why.fill(REASON);
+    await hold(page, pill);
+    await confirm.getByRole('button', { name: 'Yes, ask for it' }).click();
+    await expect(confirm).toBeHidden();
+    expect(asked).toEqual([{ freeBps: '450', proBps: '300', reason: REASON }]);
+    // Applied at once: the head and both boxes show the fees now in use, the Why is cleared.
+    await expect(top.locator('.ops-big')).toHaveText('4.5%Free3%Pro');
+    await expect(change.getByLabel('Free plan')).toHaveValue('4.5');
+    await expect(change.getByLabel('Pro plan')).toHaveValue('3');
+    await expect(why).toHaveValue('');
+
+    // The read after the next change fails: only the error, as today's page, never the old form.
+    failRead = true;
+    await change.getByLabel('Free plan').fill('4');
+    await why.fill(REASON);
+    await hold(page, pill);
+    await confirm.getByRole('button', { name: 'Yes, ask for it' }).click();
+    await expect(
+      poster(page).getByText('Couldn’t load the fees'),
+    ).toBeVisible();
+    await expect(change).toHaveCount(0);
+    await expect(
+      poster(page).getByRole('region', { name: 'Plan fee history' }),
+    ).toHaveCount(0);
+    await expect(top.locator('.ops-big')).not.toContainText('%');
+  });
+
+  test('@alone Prices: a failed read after a change shows only the error', async ({
+    page,
+  }, testInfo) => {
+    let failRead = false;
+    await page.route('**/v1/ops/pro-price', async (route) => {
+      if (route.request().method() === 'POST') {
+        failRead = true;
+        return route.fulfill({ json: { data: { actedAlone: true } } });
+      }
+      if (failRead)
+        return route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL_ERROR' } },
+        });
+      return route.fallback();
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    await page.goto('/ops/pro-price');
+    const top = head(page, 'Prices');
+    await expect(top.locator('.ops-big')).toHaveText(/^₦[\d,]+$/);
+    const card = poster(page).getByRole('region', { name: 'Personal Pro' });
+    await card.getByRole('button', { name: '₦500 more' }).click();
+    await card.getByLabel('Why? This goes in the audit log.').fill(REASON);
+    await hold(
+      page,
+      card.getByRole('button', {
+        name: 'Hold to ask for this change: Personal Pro',
+      }),
+    );
+    const confirm = page.getByTestId('pro-price-confirm');
+    await confirm.getByRole('button', { name: 'Yes, ask for it' }).click();
+    await expect(
+      poster(page).getByText('Couldn’t load the prices'),
+    ).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await expect(
+      poster(page).getByRole('table', { name: 'Price history' }),
+    ).toHaveCount(0);
+    await expect(top.locator('.ops-big')).not.toContainText('₦');
+  });
+
   test('@alone Fee waivers: the rules in force, and a row opens its rule', async ({
     page,
   }, testInfo) => {
@@ -451,6 +572,47 @@ test.describe('with the switch on', () => {
         reason: REASON,
         cost: { incomeGivenUpMinor: '0', cashPaidMinor: '5000' },
       });
+      // An account that opted out (normal rules), and Giving, waived but not live: today's rows.
+      body.data.inForce.push(
+        {
+          id: randomUUID(),
+          scope: 'account',
+          kind: 'individual',
+          profileId: randomUUID(),
+          businessId: null,
+          organisationId: null,
+          handle: `${handle}x`,
+          businessName: null,
+          organisationName: null,
+          fee: 'tip',
+          payer: 'account',
+          startsAt: '2026-12-01T00:00:00.000Z',
+          endsAt: null,
+          setBy: '00000000-0000-4000-8000-00000000a1b2',
+          approvedBy: '00000000-0000-4000-8000-00000000c3d4',
+          reason: REASON,
+          cost: { incomeGivenUpMinor: '0', cashPaidMinor: '0' },
+        },
+        {
+          id: randomUUID(),
+          scope: 'kind',
+          kind: 'giving',
+          profileId: null,
+          businessId: null,
+          organisationId: null,
+          handle: null,
+          businessName: null,
+          organisationName: null,
+          fee: 'withdrawal',
+          payer: 'tipme',
+          startsAt: '2026-12-01T00:00:00.000Z',
+          endsAt: null,
+          setBy: '00000000-0000-4000-8000-00000000a1b2',
+          approvedBy: '00000000-0000-4000-8000-00000000c3d4',
+          reason: REASON,
+          cost: { incomeGivenUpMinor: '0', cashPaidMinor: '0' },
+        },
+      );
       return route.fulfill({ response, json: body });
     });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -468,9 +630,26 @@ test.describe('with the switch on', () => {
     const table = poster(page).getByRole('table', {
       name: 'In force: every rule',
     });
-    const row = table.getByRole('row').filter({ hasText: `@${handle}` });
+    // The count says what it counts: every rule in force, a waiver or not, as today's In force.
+    await expect(top).toContainText('a waiver or not');
+    // Who pays, as today's column: an opt-out never reads like TipMe paying.
+    await expect(
+      table.getByRole('columnheader', { name: 'Who pays' }),
+    ).toBeVisible();
+    const row = table
+      .getByRole('row')
+      .filter({ hasText: `@${handle}` })
+      .filter({ hasNotText: `@${handle}x` });
+    await expect(row).toContainText('TipMe pays');
     await expect(row).toContainText('staff …00a1b2');
     await expect(row).toContainText('staff …00c3d4');
+    await expect(
+      table.getByRole('row').filter({ hasText: `@${handle}x` }),
+    ).toContainText('Normal rules (opted out)');
+    // Giving is not live: the row says so, as today's does.
+    await expect(
+      table.getByRole('row').filter({ hasText: 'All Giving accounts' }),
+    ).toContainText('All Giving accounts (not live)');
     await expectAccessible(page);
     await row
       .getByRole('button', { name: new RegExp(`^@${handle}, `) })
@@ -496,6 +675,12 @@ test.describe('with the switch on', () => {
       top.getByText('You collect · needs a fresh code'),
     ).toBeVisible();
     await expect(top.locator('.ops-big')).toHaveText('₦19,000');
+    // The total is the ledger's, businesses and organisations too; the table lists people.
+    await expect(
+      top.getByText(
+        'From the ledger: people, businesses and organisations together.',
+      ),
+    ).toBeVisible();
     await expect(
       top.getByRole('link', { name: /Transfers in review/ }),
     ).toHaveAttribute('href', '/ops/collect/transfers?status=review');
