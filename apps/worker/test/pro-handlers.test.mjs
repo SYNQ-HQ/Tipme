@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { featureOn, resetFeatureSwitchMemory } from '@tipme/database';
 import {
   handleProExpire,
   handleProReminders,
@@ -261,12 +262,25 @@ test('pro.renew: live payments on, the last week of holds is read for catching u
   assert.deepEqual(calls[0].holds, [hold]);
 });
 
+// Review item 7: the behaviour, not the source. The switch read the job uses (featureOn) against a
+// database that throws, with nothing read before, reads closed: the job is held and charges nothing new.
 test('pro.renew: a failed read of the hold reads closed, so nothing new is charged', async () => {
-  const source = readFileSync(
-    new URL('../src/job-worker.ts', import.meta.url),
-    'utf8',
-  );
-  // The job reads the switch through featureOn: unreadable with nothing kept, it is off (held).
-  assert.match(source, /handleProRenew\(\{/);
-  assert.match(source, /switchOn: \(key\) => featureOn\(database\.db, key\)/);
+  resetFeatureSwitchMemory();
+  const down = {
+    select: () => ({
+      from: () => Promise.reject(new Error('connection refused')),
+    }),
+  };
+  assert.equal(await featureOn(down, 'live_payments'), false);
+  const { deps, calls, asked } = renewDeps({
+    deps: {
+      // Auto-renew kept on, so only the hold's read decides.
+      switchOn: async (key) =>
+        key === 'pro_auto_renew' ? true : featureOn(down, key),
+    },
+  });
+  assert.equal(await handleProRenew(deps), 'held');
+  assert.equal(calls[0].held, true);
+  assert.equal(asked.length, 0);
+  resetFeatureSwitchMemory();
 });
