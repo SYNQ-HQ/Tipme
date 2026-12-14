@@ -672,6 +672,18 @@ export function peopleSay(livePages: number | null): PosterSay {
   return { text: `${live} ${rest}`, highlight: live };
 }
 
+/**
+ * Live pages from the Overview's health read. Its answer is a metrics envelope, so the count is
+ * under `metrics`; any other shape is unknown (null), never zero.
+ */
+export function livePagesOf(answer: unknown): number | null {
+  const metrics = (
+    answer as { metrics?: { recipients?: { livePages?: unknown } } } | null
+  )?.metrics;
+  const live = metrics?.recipients?.livePages;
+  return typeof live === 'number' ? live : null;
+}
+
 /** A giant count: "—" before it is read, "200+" when more match than were sent. */
 export function listCount(n: number | null, more = false): string {
   if (n === null) return '—';
@@ -712,11 +724,14 @@ export function businessRow(
   };
 }
 
-/** Pages' sentence, with the smallest tip from the fee policy. */
+/**
+ * Pages' sentence, with the smallest tip from the fee policy. Staff change only a page's plan
+ * here, so it doesn't promise amounts or a minimum as the reference does.
+ */
 export function pagesSay(minimum: string): PosterSay {
   const never = `Never below ${minimum}.`;
   return {
-    text: `Find a page to change its plan, amounts or minimum. ${never}`,
+    text: `Find a page to change its plan. ${never}`,
     highlight: never,
   };
 }

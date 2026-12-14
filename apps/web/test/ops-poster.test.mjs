@@ -32,6 +32,7 @@ import {
   businessRow,
   brmRow,
   listCount,
+  livePagesOf,
   opsTagClass,
   opsTagTone,
   pageTags,
@@ -604,7 +605,8 @@ test('a short day is the Lagos day and month, as the reference writes it', () =>
 });
 
 test('a business row reads as the reference table: name, address, locations, status, applied', () => {
-  const row = businessRow({
+  /** @type {import('@tipme/contracts').OpsBusinessRow} */
+  const listed = {
     id: 'b1',
     slug: 'mama-put',
     name: 'Mama Put',
@@ -613,8 +615,8 @@ test('a business row reads as the reference table: name, address, locations, sta
     contactEmailMasked: 'm•••@example.com',
     locations: 2,
     members: 3,
-  });
-  assert.deepEqual(row, {
+  };
+  assert.deepEqual(businessRow(listed), {
     name: 'Mama Put',
     address: '/b/mama-put',
     locations: '2',
@@ -622,30 +624,23 @@ test('a business row reads as the reference table: name, address, locations, sta
     applied: '11 Dec',
   });
   assert.equal(
-    businessRow({
-      ...row,
-      slug: 'x',
-      status: 'verified',
-      createdAt: '2026-11-15T09:00:00Z',
-      locations: 1,
-    }).status,
+    businessRow({ ...listed, status: 'verified' }).status,
     'Verified',
   );
   assert.equal(
-    businessRow({
-      ...row,
-      slug: 'x',
-      status: 'suspended',
-      createdAt: '2026-11-15T09:00:00Z',
-      locations: 1,
-    }).status,
+    businessRow({ ...listed, status: 'suspended' }).status,
     'Paused',
   );
 });
 
-test('Pages says the smallest tip, highlighted', () => {
+test('a paused business has a plain tag, as the reference draws otg("Paused")', () => {
+  assert.equal(opsTagTone('Paused'), 'plain');
+  assert.equal(opsTagClass('Paused'), 'ops-tag ops-plain');
+});
+
+test('Pages says only what staff can change there (the plan) and the smallest tip, highlighted', () => {
   assert.deepEqual(pagesSay('₦2,000'), {
-    text: 'Find a page to change its plan, amounts or minimum. Never below ₦2,000.',
+    text: 'Find a page to change its plan. Never below ₦2,000.',
     highlight: 'Never below ₦2,000.',
   });
 });
@@ -710,4 +705,24 @@ test("a BRM row keeps today's counts: signed up, page live, qualified", () => {
     }),
     { name: 'Blessing', signedUp: '14', pageLive: '11', qualified: '6' },
   );
+});
+
+test('live pages come from the health read’s metrics envelope, never its top level', () => {
+  assert.equal(
+    livePagesOf({
+      collecting: true,
+      metrics: { recipients: { livePages: 67 } },
+    }),
+    67,
+  );
+  assert.equal(
+    livePagesOf({
+      collecting: false,
+      metrics: { recipients: { livePages: 0 } },
+    }),
+    0,
+  );
+  // An answer without the count reads as unknown, not as zero and not as a crash.
+  assert.equal(livePagesOf({ collecting: true, metrics: {} }), null);
+  assert.equal(livePagesOf({ recipients: { livePages: 5 } }), null);
 });

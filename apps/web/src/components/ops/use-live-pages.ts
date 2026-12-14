@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { OpsHealth } from '@tipme/contracts';
+import type { OpsHealth, OpsMetricsEnvelope } from '@tipme/contracts';
+import { livePagesOf } from '@/lib/ops-poster';
 import { opsFetch } from '@/lib/ops-staff-api';
 
 /**
@@ -12,9 +13,11 @@ export function useLivePages(enabled: boolean): number | null {
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    void opsFetch<OpsHealth>('/v1/ops/metrics/health').then((result) => {
-      if (current && result.ok) setLive(result.data.recipients.livePages);
-    });
+    void opsFetch<OpsMetricsEnvelope<OpsHealth>>('/v1/ops/metrics/health').then(
+      (result) => {
+        if (current && result.ok) setLive(livePagesOf(result.data));
+      },
+    );
     return () => {
       current = false;
     };
