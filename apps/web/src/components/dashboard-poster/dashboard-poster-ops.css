@@ -910,6 +910,12 @@
   pointer-events: none;
 }
 
+/* A destructive hold (.pill.bad): the reference red with a white label; the hold fill is unchanged. */
+.dps .dp-pill.ops-pill-bad {
+  background: #c0262d;
+  color: #fff;
+}
+
 /* A small pill (.pill.sm), at a 44px target. */
 .dps .dp-pill.ops-pill-sm {
   height: 44px;

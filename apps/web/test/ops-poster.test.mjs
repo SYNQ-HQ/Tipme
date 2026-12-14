@@ -1751,3 +1751,73 @@ test('roleAskStale: deleting a role nobody holds stays open while nothing about 
     true,
   );
 });
+
+// Owner, 14 Dec 2026: "pills should be red". The reference's .pill.bad is #c0262d with white text;
+// its hold fill stays the shared white 35 % (.pill.hold::before has no bad variant).
+const holdParts = readFileSync(
+  new URL('../src/components/ops/ops-poster-parts.tsx', import.meta.url),
+  'utf8',
+);
+const opsCss = readFileSync(
+  new URL(
+    '../src/components/dashboard-poster/dashboard-poster-ops.css',
+    import.meta.url,
+  ),
+  'utf8',
+);
+
+test('HoldPill takes a tone: purple by default, bad draws the reference red with a data-tone', () => {
+  assert.match(holdParts, /tone\??:\s*'purple'\s*\|\s*'bad'/);
+  assert.match(holdParts, /data-tone=\{tone\}/);
+  assert.match(holdParts, /ops-pill-bad/);
+  const rule = /\.dps \.dp-pill\.ops-pill-bad\s*\{([^}]*)\}/.exec(opsCss);
+  assert.ok(rule, 'the bad tone rule exists');
+  assert.match(rule[1], /background:\s*#c0262d/i);
+  assert.match(rule[1], /color:\s*#fff/i);
+});
+
+test('the bad hold pill keeps the reference hold fill and label contrast of 4.5:1 at least', () => {
+  assert.match(
+    opsCss,
+    /\.dps \.ops-holdpill::before\s*\{[^}]*rgba\(255, 255, 255, 0\.35\)/,
+  );
+  const lum = (hex) => {
+    const c = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = 1.05 / (lum('#c0262d') + 0.05);
+  assert.ok(ratio >= 4.5, `white on #c0262d is ${ratio.toFixed(2)}:1`);
+});
+
+test('destructive hold pills use the bad tone: remove, reset authenticator, delete role, stop sending, cancel', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  for (const [file, label] of [
+    [
+      '../src/app/ops/staff/people/poster-staff.tsx',
+      'Hold to remove from staff',
+    ],
+    [
+      '../src/app/ops/staff/people/poster-staff.tsx',
+      'Hold to reset authenticator',
+    ],
+    ['../src/app/ops/staff/roles/poster-roles.tsx', 'Hold to delete'],
+    [
+      '../src/app/ops/announcements/poster-announcements.tsx',
+      'Hold to stop sending',
+    ],
+  ]) {
+    const src = read(file);
+    const at =
+      src.indexOf(`"${label}"`) >= 0
+        ? src.indexOf(`"${label}"`)
+        : src.indexOf(`'${label}'`);
+    assert.ok(at > 0, label);
+    const open = src.lastIndexOf('<HoldPill', at);
+    assert.match(src.slice(open, at + 400), /tone="bad"/, label);
+  }
+  const ann = read('../src/app/ops/announcements/poster-announcements.tsx');
+  assert.match(ann.slice(ann.lastIndexOf('<HoldPill')), /tone="bad"/);
+});

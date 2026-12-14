@@ -332,6 +332,7 @@ export function PosterStaff() {
               }}
               reset={(send) => (
                 <HoldPill
+                  tone="bad"
                   label="Hold to reset authenticator"
                   name={`Hold to reset the authenticator of ${staffRow(opened).name}`}
                   onDone={() => ask({ action: 'reset', held: opened, send })}
@@ -339,6 +340,7 @@ export function PosterStaff() {
               )}
               remove={(send) => (
                 <HoldPill
+                  tone="bad"
                   label="Hold to remove from staff"
                   name={`Hold to remove ${staffRow(opened).name} from staff`}
                   onDone={() => ask({ action: 'remove', held: opened, send })}
