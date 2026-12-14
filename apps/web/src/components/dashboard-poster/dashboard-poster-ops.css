@@ -968,6 +968,107 @@
   margin: 0;
 }
 
+/* The People group (plan 2026-12-14-ops-poster-people): the filter row's fields (reference .inp in
+   .ofil), the People grid as clipped paper (.paper.rcard.doc in .c3), and today's pager. */
+.dps .ops-inp {
+  width: auto;
+  min-width: 0;
+  height: 46px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dps .ops-inp::placeholder {
+  color: var(--mute);
+}
+.dps .ops-inp:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--p);
+}
+.dps .ops-inp:focus-visible {
+  outline: 2px solid var(--p);
+  outline-offset: 2px;
+}
+.dps .ops-fil .ops-fil-end {
+  margin-left: auto;
+}
+.dps .ops-fil form {
+  display: contents;
+}
+.dps .ops-pgrid {
+  margin: 0 0 30px;
+  padding: 14px 0 0;
+  list-style: none;
+}
+.dps .ops-pgrid > li {
+  grid-column: span 3;
+}
+.dps .ops-pcard {
+  width: 100%;
+  margin-top: 14px;
+  align-items: flex-start;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.dps .ops-pcard .dp-av {
+  margin-bottom: 4px;
+}
+.dps .ops-pcard p {
+  margin: 0;
+  color: #45423d;
+  font-size: 14px;
+}
+.dps .ops-pcard small {
+  color: #45423d;
+  font-weight: var(--weight-quiet);
+  font-size: 13px;
+}
+.dps .ops-pcard:focus-visible {
+  outline: 3px solid var(--p);
+  outline-offset: 3px;
+}
+.dps .ops-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dps .ops-who .dp-av {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+.dps .ops-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 30px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dps .ops-pager > p {
+  margin: 0 auto 0 0;
+}
+.dps .ops-pager [aria-disabled='true'] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.dps .dp-pill.ops-pill-chip {
+  background: var(--chip);
+  color: var(--fg);
+}
+.dps .ops-today {
+  margin: 0 0 30px;
+}
+
 @media (max-width: 860px) {
   .dps .ops-lhd .dp-stk {
     width: 52px;
@@ -977,7 +1078,18 @@
     margin-bottom: 64px;
   }
 }
+@media (max-width: 1023px) {
+  .dps .ops-pgrid > li {
+    grid-column: span 6;
+  }
+}
 @media (max-width: 600px) {
+  .dps .ops-fil .ops-inp {
+    flex: 1 1 140px;
+  }
+  .dps .ops-fil .ops-fil-end {
+    margin-left: 0;
+  }
   .dps .ops-big {
     font-size: clamp(64px, 19vw, 250px);
   }
@@ -991,6 +1103,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dps .ops-inp,
   .dps .ops-seg button,
   .dps .ops-kstamp {
     transition: none;
