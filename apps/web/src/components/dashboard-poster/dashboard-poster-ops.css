@@ -1495,3 +1495,7 @@
 .dps .ops-focus-quiet:focus {
   outline: none;
 }
+/* Roles' outcome and waiting requests: no empty card when there is neither. */
+.dps .ops-staff-extras:not(:has(section, [data-testid='action-outcome'])) {
+  display: none;
+}

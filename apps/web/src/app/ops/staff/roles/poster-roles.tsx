@@ -142,7 +142,8 @@ export function PosterRoles() {
         </div>
       </PosterHead>
       {stamp}
-      <div className="ops-dps-page ops-today">
+      {/* Hidden while it holds nothing: no outcome yet, and nothing waiting (which says nothing). */}
+      <div className="ops-dps-page ops-today ops-staff-extras">
         {/* While a sheet is open the outcome is said, and focused, inside it instead. */}
         <div ref={saidAt}>{outcome && <ActionOutcome outcome={outcome} />}</div>
         <WaitingRequests
