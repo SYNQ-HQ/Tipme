@@ -1499,3 +1499,52 @@
 .dps .ops-staff-extras:not(:has(section, [data-testid='action-outcome'])) {
   display: none;
 }
+
+/* ---------- Giving (plan 2026-12-14-ops-poster-giving) ---------- */
+
+.dps .ops-giving-poster .ops-card {
+  height: auto;
+}
+.dps .ops-giving-poster .ops-grid {
+  margin: 0 0 10px;
+}
+.dps .ops-giving-poster > .ops-card,
+.dps .ops-giving-poster > .ops-today {
+  margin-bottom: 30px;
+}
+/* Today's headings on the calm card: the card head's size (.cardhead .h2), not the poster's. */
+.dps .ops-giving-poster .ops-today h2 {
+  margin: 18px 0 6px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.dps .ops-giving-poster .ops-today h3 {
+  margin: 14px 0 6px;
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+/* The default route's two choices: a radio beside its words, the whole row a 44px target. */
+.dps .ops-routes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dps .ops-route {
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.dps .ops-route input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--p, #7a32f9);
+}
+/* An organisation's long name as the voice line: it wraps, never pushes the page sideways. */
+.dps .ops-giving-poster .dp-hi {
+  overflow-wrap: anywhere;
+}
