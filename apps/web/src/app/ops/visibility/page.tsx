@@ -1,32 +1,22 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import type { OpsMetricsEnvelope, OpsVisibility } from '@tipme/contracts';
 import { Card, Skeleton, Slip } from '@tipme/ui';
 import { BarChart, LineChart, Tile } from '@/components/ops/charts';
-import { opsFetch } from '@/lib/ops-staff-api';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import { PosterVisibility } from './poster-visibility';
+import { useVisibility } from './use-visibility';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { CHANNELS, SHARING, shortDate } from '@/lib/ops-visibility-words';
 
 /** How people find recipients: arrivals, sharing and celebrations, over 28 days. */
 export default function VisibilityPage() {
-  const [data, setData] = useState<OpsMetricsEnvelope<OpsVisibility> | null>(
-    null,
-  );
-  const [failed, setFailed] = useState(false);
-  const read = useCallback(
-    () =>
-      opsFetch<OpsMetricsEnvelope<OpsVisibility>>(
-        '/v1/ops/metrics/visibility',
-      ).then((result) => {
-        if (!result.ok) return setFailed(true);
-        setFailed(false);
-        setData(result.data);
-      }),
-    [],
-  );
-  useEffect(() => {
-    void read();
-  }, [read]);
+  // The dashboard_poster switch on: the poster Visibility (plan 2026-12-14-ops-poster-platform),
+  // with the same read.
+  if (useOpsPosterOn()) return <PosterVisibility />;
+  return <TodaysVisibility />;
+}
+
+function TodaysVisibility() {
+  const { data, failed, read } = useVisibility();
   if (failed)
     return (
       <LoadFailed dense title="Couldn’t load visibility" onRetry={read}>
