@@ -45,6 +45,9 @@ import '@/components/dashboard-poster/dashboard-poster-pro.css';
 // The poster Settings, the same way: all under .dpst, linked here only
 // (dashboard-poster-settings-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-settings.css';
+// The poster Reports (weekly report and monthly recap, and their card sheet), the same way: all
+// under .dpr, linked here only (dashboard-poster-reports-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-reports.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

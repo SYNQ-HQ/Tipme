@@ -25,7 +25,7 @@ import { reducedMotion } from '../effects';
 import { Pill } from '../pill';
 import { useShareLink } from '../use-share-link';
 import { HEART_PATH } from '../lower/icons';
-import { TipCard } from './tip-card';
+import { TipCard, type CardTip } from './tip-card';
 import { OFFLINE_REASON } from './tips-bar';
 import { useRopeMode } from './use-rope-mode';
 
@@ -45,15 +45,16 @@ const UNMEASURED = 1000;
 /**
  * Tips on ropes: rows of 2 (phone) or 3 to 5 cards on funicular ropes, each card a damped pendulum.
  * Laid out after mount and on resize; one rAF loop swings them. The loop does not run in reduced
- * motion or lite, while the page is hidden or the ropes are off screen, or after unmount.
+ * motion or lite, while the page is hidden or the ropes are off screen, or after unmount. The
+ * poster Reports hang a week's notes on the same ropes (inside a .dpt wrapper, for these classes).
  */
-function Ropes({
+export function Ropes({
   items,
   now,
   lite,
   onOpen,
 }: {
-  items: MyTipRow[];
+  items: CardTip[];
   now: number;
   lite: boolean;
   onOpen: (tipId: string, from?: HTMLElement) => void;
@@ -219,7 +220,7 @@ function Ropes({
     };
   }, [lite, reduced]);
 
-  const rows: MyTipRow[][] = [];
+  const rows: CardTip[][] = [];
   for (let at = 0; at < items.length; at += columns)
     rows.push(items.slice(at, at + columns));
   return (

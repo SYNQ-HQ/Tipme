@@ -23,10 +23,14 @@ export function drawWeekCard(
   ctx.font = `600 ${Math.round(size * 0.04)}px Arial, sans-serif`;
   ctx.fillText(`tipme ♥ · ${week.week}`, x, size * 0.14);
   ctx.font = `700 ${Math.round(size * 0.11)}px Arial, sans-serif`;
-  ctx.fillText(week.total, x, size * 0.34);
+  const tips = `${week.tipCount} ${week.tipCount === 1 ? 'tip' : 'tips'}`;
+  // With the total switched off, the tip count takes its place (as the month card does).
+  ctx.fillText(week.total ?? tips, x, size * 0.34);
   ctx.font = `400 ${Math.round(size * 0.045)}px Arial, sans-serif`;
   ctx.fillText(
-    `${week.tipCount} ${week.tipCount === 1 ? 'tip' : 'tips'}${week.changeText ? ` · ${week.changeText}` : ''}`,
+    week.total
+      ? `${tips}${week.changeText ? ` · ${week.changeText}` : ''}`
+      : 'of appreciation',
     x,
     size * 0.43,
   );

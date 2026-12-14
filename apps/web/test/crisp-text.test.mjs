@@ -149,6 +149,9 @@ const EXEMPT_SHEETS = [
   // The poster Settings, under the same override of 12 Dec 2026 (its 13 px hints and switch notes,
   // the reference's .mute and .row small).
   /^components\/dashboard-poster\/dashboard-poster-settings\.css$/,
+  // The poster Reports, under the same override of 12 Dec 2026 (its 12.5 px stamp labels and the
+  // card sheet's 13 px switch line).
+  /^components\/dashboard-poster\/dashboard-poster-reports\.css$/,
 ];
 const enforced = all.filter(
   (r) =>

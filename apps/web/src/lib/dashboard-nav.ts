@@ -173,6 +173,15 @@ const isCampaigns = (pathname: string) =>
   pathname === '/dashboard/campaigns' ||
   pathname === '/dashboard/campaigns/new';
 
+/** A monthly recap (/dashboard/reports/month/<month>). */
+const isMonthRecap = (pathname: string) =>
+  /^\/dashboard\/reports\/month\/[^/]+\/?$/.test(pathname);
+
+/** A weekly report (/dashboard/reports/<week>); "month" is the recaps' own segment. */
+const isWeekReport = (pathname: string) =>
+  /^\/dashboard\/reports\/[^/]+\/?$/.test(pathname) &&
+  !/^\/dashboard\/reports\/month\/?$/.test(pathname);
+
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
 const isDarkReady = (pathname: string) =>
@@ -185,7 +194,9 @@ const isDarkReady = (pathname: string) =>
   isTips(pathname) ||
   isQr(pathname) ||
   isEarnings(pathname) ||
-  isCampaigns(pathname);
+  isCampaigns(pathname) ||
+  isWeekReport(pathname) ||
+  isMonthRecap(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
@@ -196,9 +207,10 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home, Withdraw, What's new and Pro are purple posters, Tips (and a
- * tip's link) and My QR lilac, Earnings and Campaigns ink (DESIGN §5 scene table); every other page
- * keeps the cream, Settings included (its base scene, SCREENS.md §8).
+ * The frame's scene per page: Home, Withdraw, What's new, Pro and a weekly report are purple posters,
+ * Tips (and a tip's link) and My QR lilac, Earnings, Campaigns and a monthly recap ink (DESIGN §5
+ * scene table; the reference's scene map, week purple and month ink); every other page keeps the
+ * cream, Settings included (its base scene, SCREENS.md §8).
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   if (isCampaigns(pathname)) return 'ink';
@@ -206,9 +218,10 @@ export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
     pathname === '/dashboard' ||
     pathname === '/dashboard/withdraw' ||
     pathname === '/dashboard/whats-new' ||
-    pathname === PRO
+    pathname === PRO ||
+    isWeekReport(pathname)
   )
     return 'purple';
-  if (isEarnings(pathname)) return 'ink';
+  if (isEarnings(pathname) || isMonthRecap(pathname)) return 'ink';
   return isTips(pathname) || isQr(pathname) ? 'lilac' : null;
 }

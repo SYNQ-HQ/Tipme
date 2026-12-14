@@ -61,7 +61,7 @@ test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() 
   );
 });
 
-test('sceneFor: purple on Home and Withdraw, lilac on Tips, a tip and My QR, ink on Earnings, Campaigns and New campaign, cream elsewhere', () => {
+test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip and My QR, ink on Earnings, Campaigns, New campaign and a month, cream elsewhere', () => {
   assert.equal(sceneFor('/dashboard'), 'purple');
   assert.equal(sceneFor('/dashboard/withdraw'), 'purple');
   assert.equal(sceneFor('/dashboard/tips'), 'lilac');
@@ -79,6 +79,10 @@ test('sceneFor: purple on Home and Withdraw, lilac on Tips, a tip and My QR, ink
   assert.equal(sceneFor('/dashboard/pro'), 'purple');
   // Settings is L1 on the frame's own base scene (SCREENS.md §8).
   assert.equal(sceneFor('/dashboard/settings'), null);
+  assert.equal(sceneFor('/dashboard/reports/2026-W49'), 'purple');
+  assert.equal(sceneFor('/dashboard/reports/month/2026-11'), 'ink');
+  assert.equal(sceneFor('/dashboard/reports/month'), null);
+  assert.equal(sceneFor('/dashboard/reports'), null);
 });
 
 test('isCurrent unchanged', () => {
@@ -88,7 +92,7 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/@ada', '/@ada'), false);
 });
 
-test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, Help, Pro and Settings take the dark theme; every other page stays light (review C2)", () => {
+test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, Help, Pro, Settings and the reports take the dark theme; every other page stays light (review C2)", () => {
   for (const page of [
     '/dashboard',
     '/dashboard/withdraw',
@@ -102,6 +106,8 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/help',
     '/dashboard/pro',
     '/dashboard/settings',
+    '/dashboard/reports/2026-W49',
+    '/dashboard/reports/month/2026-11',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);

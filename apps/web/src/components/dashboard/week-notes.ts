@@ -47,14 +47,15 @@ async function readNotes(tips: MyTipRow[]): Promise<WeekNote[]> {
 }
 
 /**
- * The notes supporters left in one week. The report holds only a count, so this reads the
- * recipient's paid tips with a note (newest first, as the list gives them), keeps those of that
- * week, and then reads each one. A note the recipient hid comes back without its text and is skipped.
- * Reading fails quietly: with no notes, the stack is simply not shown.
+ * The notes supporters left between `range.start` and `range.end` (ms). A report holds only a count,
+ * so this reads the recipient's paid tips with a note (newest first, as the list gives them), keeps
+ * those in the range, and then reads each one. A note the recipient hid comes back without its text
+ * and is skipped. Reading fails quietly: with no notes, the stack is simply not shown.
  */
-export async function loadWeekNotes(week: string): Promise<WeekNote[]> {
-  const range = isoWeekRange(week);
-  if (!range) return [];
+export async function loadNotesIn(range: {
+  start: number;
+  end: number;
+}): Promise<WeekNote[]> {
   const withNote: MyTipRow[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MOST_PAGES; page += 1) {
@@ -77,6 +78,47 @@ export async function loadWeekNotes(week: string): Promise<WeekNote[]> {
     if (reachedOlder || !cursor || withNote.length >= MOST_NOTES) break;
   }
   return readNotes(withNote.slice(0, MOST_NOTES));
+}
+
+/** The notes supporters left in one ISO week (loadNotesIn over the week's Lagos range). */
+export async function loadWeekNotes(week: string): Promise<WeekNote[]> {
+  const range = isoWeekRange(week);
+  if (!range) return [];
+  return loadNotesIn(range);
+}
+
+/**
+ * The notes of any range, keyed by `key` (an ISO week or a month), as useWeekNotes: null while they
+ * load, [] when none or the read failed. `range` null reads nothing ([]).
+ */
+export function useNotesIn(
+  key: string,
+  range: { start: number; end: number } | null,
+): WeekNote[] | null {
+  const [state, setState] = useState<{
+    key: string;
+    notes: WeekNote[];
+  } | null>(null);
+  const start = range?.start ?? null;
+  const end = range?.end ?? null;
+  useEffect(() => {
+    let current = true;
+    const read =
+      start === null || end === null
+        ? Promise.resolve([])
+        : loadNotesIn({ start, end });
+    read
+      .then((notes) => {
+        if (current) setState({ key, notes });
+      })
+      .catch(() => {
+        if (current) setState({ key, notes: [] });
+      });
+    return () => {
+      current = false;
+    };
+  }, [key, start, end]);
+  return state?.key === key ? state.notes : null;
 }
 
 export function useWeekNotes(week: string): WeekNote[] | null {
