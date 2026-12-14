@@ -19,7 +19,7 @@ import {
   STATUSES,
   typeLabel,
 } from '@/lib/ops-email-words';
-import { emailHi, mailRow, opsTagClass } from '@/lib/ops-poster';
+import { emailHi, emailTape, mailRow, opsTagClass } from '@/lib/ops-poster';
 import { MessageDetails, useEmailConsole } from './email-console';
 
 // The admin Email in the poster style (plan 2026-12-14-ops-poster-platform; reference/admin.html
@@ -100,14 +100,7 @@ export function PosterEmail() {
           })}
         </div>
       </PosterHead>
-      <Tape
-        items={(rows ?? []).map((row) => ({
-          id: row.id,
-          content: mailRow(row).to,
-        }))}
-        tone="black"
-        angle={-2.2}
-      />
+      <Tape items={emailTape(rows ?? [])} tone="black" angle={-2.2} />
       <div className="ops-fil dp-rv">
         <select
           className="ops-inp"

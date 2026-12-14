@@ -1046,6 +1046,21 @@ export function mailRow(row: Pick<OpsMailRow, 'toHint' | 'type' | 'status'>): {
   };
 }
 
+/**
+ * Email's tape: each kind of email in the list once, in its order. Never the masked address the
+ * reference's tape scrolls: who an email went to stays in the table and its sheet.
+ */
+export function emailTape(
+  rows: readonly Pick<OpsMailRow, 'type'>[],
+): { id: string; content: string }[] {
+  const seen = new Set<string>();
+  return rows.flatMap((row) => {
+    if (seen.has(row.type)) return [];
+    seen.add(row.type);
+    return [{ id: row.type, content: typeLabel(row.type) }];
+  });
+}
+
 /** Visibility's chip: the window today's read covers. */
 export function visibilityChip(days: number): string {
   return `Visibility · ${days} days`;

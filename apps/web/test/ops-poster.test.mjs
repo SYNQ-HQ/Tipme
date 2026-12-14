@@ -49,6 +49,7 @@ import {
   splitRow,
   channelRows,
   emailHi,
+  emailTape,
   mailRow,
   marketRow,
   providerRow,
@@ -1198,6 +1199,24 @@ test("mailRow: To, Kind and State in today's words", () => {
     mailRow({ toHint: 'x', type: 'otp', status: 'failed' }).state,
     'Failed',
   );
+});
+
+test('emailTape: each kind of email once, in the list’s order, never who it went to', () => {
+  const rows = [
+    { toHint: 'a•••@example.com', type: 'new_tip', status: 'sent' },
+    { toHint: 't•••@example.com', type: 'otp', status: 'failed' },
+    { toHint: 'z•••@example.com', type: 'new_tip', status: 'sent' },
+  ];
+  assert.deepEqual(
+    emailTape(rows).map((item) => item.content),
+    ['New tip', 'Otp'],
+  );
+  assert.deepEqual(
+    emailTape(rows).map((item) => item.id),
+    ['new_tip', 'otp'],
+  );
+  for (const item of emailTape(rows)) assert.doesNotMatch(item.content, /@|•/);
+  assert.deepEqual(emailTape([]), []);
 });
 
 test('visibilityChip and channelRows: the period, and each channel’s share of the visits', () => {
