@@ -86,7 +86,8 @@ test.describe('with the switch on', () => {
     const nav = page.getByRole('navigation', { name: 'Admin' }).first();
     await expect(nav.getByRole('link')).toHaveText([
       'Overview',
-      'Approvals',
+      // Pending approvals left by other specs add the badge's sr-only words.
+      /^Approvals( \(needs your attention\))?$/,
       'Issues',
       'People',
       'Money',
