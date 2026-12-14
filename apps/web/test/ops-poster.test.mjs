@@ -117,7 +117,10 @@ test('scenes follow the reference’s OSC map, pages under a route take its scen
   // The map leaves these out: the base scene.
   assert.equal(opsSceneFor('/ops/audit'), null);
   assert.equal(opsSceneFor('/ops/usernames'), null);
-  assert.equal(opsSceneFor('/ops/giving'), null);
+  // Giving isn't in the map: lilac, beside Businesses (plan 2026-12-14-ops-poster-giving).
+  assert.equal(opsSceneFor('/ops/giving'), 'lilac');
+  assert.equal(opsSceneFor('/ops/giving/fees'), 'lilac');
+  assert.equal(opsSceneFor('/ops/giving/organisations/abc'), 'lilac');
 });
 
 test('the All screens sheet groups today’s menu as SCREENS.md: Now, People, Money, Platform, Record, Staff', () => {
@@ -201,7 +204,7 @@ test('the top row is the reference’s seven, Money opening the first money page
 test('only the Overview is redesigned in this PR', () => {
   assert.equal(opsPosterRedesigned('/ops'), true);
   assert.equal(opsPosterRedesigned('/ops/'), true);
-  assert.equal(opsPosterRedesigned('/ops/giving'), false);
+  assert.equal(opsPosterRedesigned('/ops/changelog/123'), false);
   assert.equal(opsPosterRedesigned('/ops/approvals'), true);
   assert.equal(opsPosterRedesigned('/ops/issues'), true);
   assert.equal(opsPosterRedesigned('/ops/search'), true);

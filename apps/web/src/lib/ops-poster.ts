@@ -16,6 +16,8 @@ import type {
   OpsBrmSummary,
   OpsBusinessRow,
   OpsCollectHeldRecipient,
+  OpsGivingOrganisationRow,
+  OpsGivingQueueRow,
   OpsPage,
   OpsReservation,
   OpsRole,
@@ -71,6 +73,9 @@ const SCENES: Record<string, OpsScene> = {
   '/ops/staff/people': 'ink',
   '/ops/staff/roles': 'purple',
   '/ops/staff': 'lilac',
+  // Not in the map: Giving sits beside Businesses (lilac) in the People group, and its pages are
+  // one menu entry's tabs, so all take one scene (plan 2026-12-14-ops-poster-giving).
+  '/ops/giving': 'lilac',
 };
 
 /** The longest listed route that is this page or holds it (an issue sits under Issues). */
@@ -252,10 +257,23 @@ const REDESIGNED = new Set([
   '/ops/staff',
   '/ops/staff/people',
   '/ops/staff/roles',
+  // Giving (plan 2026-12-14-ops-poster-giving), not drawn in the reference: each page is built from
+  // the nearest drawn screen. An organisation's page is drawn too (below).
+  '/ops/giving',
+  '/ops/giving/verifications',
+  '/ops/giving/gifts',
+  '/ops/giving/settings',
+  '/ops/giving/fees',
+  '/ops/giving/limits',
+  '/ops/giving/pro-price',
 ]);
 
+/** One organisation's page: drawn as Businesses' sheet is, as a page. */
+const GIVING_ORGANISATION = /^\/ops\/giving\/organisations\/[^/]+$/;
+
 export function opsPosterRedesigned(pathname: string): boolean {
-  return REDESIGNED.has(pathname.replace(/\/+$/, '') || '/');
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return REDESIGNED.has(path) || GIVING_ORGANISATION.test(path);
 }
 
 export type WithdrawalsWord = 'on' | 'off' | 'unknown';
@@ -1454,5 +1472,88 @@ export function roleAskStale(
     !live ||
     live.people !== held.people ||
     !sameList(live.permissions, held.permissions)
+  );
+}
+
+// ---- Giving (plan 2026-12-14-ops-poster-giving) --------------------------------------------------
+
+/** Today's list filter words for an organisation's status (OPS_GIVING_FILTERS). */
+const GIVING_STATUS_TAGS: Record<OpsGivingOrganisationRow['status'], string> = {
+  pending: 'Waiting',
+  verified: 'Verified',
+  suspended: 'Paused',
+};
+
+/** One organisation as the table writes it: Organisation, Address on TipMe, Plan, Status, Since. */
+export function givingOrgRow(
+  row: Pick<
+    OpsGivingOrganisationRow,
+    'name' | 'slug' | 'status' | 'plan' | 'createdAt'
+  >,
+) {
+  return {
+    name: row.name,
+    address: `/give/${row.slug}`,
+    plan: row.plan === 'pro' ? 'Giving Pro' : 'Free',
+    status: GIVING_STATUS_TAGS[row.status],
+    since: shortDay(row.createdAt),
+  };
+}
+
+/** An organisation page's giant word: its filter word, said as an answer. */
+export function givingStatusWord(
+  status: OpsGivingOrganisationRow['status'],
+): string {
+  return `${GIVING_STATUS_TAGS[status]}.`;
+}
+
+/** The queue's voice line: the filter's own words (OPS_GIVING_QUEUE_FILTERS). */
+export function givingQueueHi(filter: OpsGivingQueueRow['state']): string {
+  return filter === 'submitted'
+    ? 'Sent, waiting for staff:'
+    : 'Waiting on the organisation:';
+}
+
+/** One queue row: Organisation, Address on TipMe, Sent (the Lagos day). */
+export function givingQueueRow(
+  row: Pick<OpsGivingQueueRow, 'name' | 'slug' | 'submittedAt'>,
+) {
+  return {
+    name: row.name,
+    address: `/give/${row.slug}`,
+    sent: row.submittedAt ? shortDay(row.submittedAt) : '—',
+  };
+}
+
+/**
+ * Whether the queue's latest read no longer shows the held row as it was: gone, sent back, changed
+ * here, or the read failed. The verify confirm then closes rather than act on a stale row.
+ */
+export function verifyAskStale(
+  held: Pick<OpsGivingQueueRow, 'verificationId' | 'state'>,
+  failed: boolean,
+  rows:
+    | readonly (Pick<OpsGivingQueueRow, 'verificationId' | 'state'> & {
+        changed?: unknown;
+      })[]
+    | null,
+): boolean {
+  const live = rows?.find((row) => row.verificationId === held.verificationId);
+  return (
+    failed || !live || live.changed !== undefined || live.state !== held.state
+  );
+}
+
+/** As verifyAskStale, for an organisation's page: another status or verification, or a failed read. */
+export function orgAskStale(
+  held: { status: string; state: string },
+  failed: boolean,
+  org: { status: string; verification: { state: string } | null } | null,
+): boolean {
+  return (
+    failed ||
+    !org ||
+    org.status !== held.status ||
+    (org.verification?.state ?? 'not_started') !== held.state
   );
 }
