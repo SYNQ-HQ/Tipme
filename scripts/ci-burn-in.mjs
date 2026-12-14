@@ -5,7 +5,9 @@
 //   node scripts/ci-burn-in.mjs plan    prints count, shards, suite_shards, alone_shards for GITHUB_OUTPUT
 //   node scripts/ci-burn-in.mjs files   prints every changed spec file, one per line, after checking each
 //   node scripts/ci-burn-in.mjs changed prints the changed spec files to burn in, one per line: SPECS
-//                                       less those whose edit since BASE is only comments or whitespace
+//                                       less those whose edit since BASE is only comments or whitespace,
+//                                       and, on a release/* branch into dev, less those only its merge
+//                                       commits brought in (HEAD_REF, BASE_REF, HEAD_SHA)
 //
 // Both read the space-separated changed spec files from SPECS. `plan` also reads BASE_REF, the
 // pull request's target branch: a release PR into main plans 0 entries, as every spec in it was
@@ -46,6 +48,10 @@ const FALLBACK_ALONE_SECONDS = 20;
 /** The summary line for a release PR into main. */
 export const RELEASE_SKIP_NOTE =
   'Release PR into main: burn-in skipped; specs were burnt in on dev';
+
+/** The summary line for a release branch into dev, before the specs it leaves out. */
+export const RELEASE_MERGED_NOTE =
+  'Release branch into dev: not burnt in (brought in by merge commits, burnt in on their own PRs):';
 
 /** A changed file name that may reach Playwright's command line. */
 const SPEC = /^tests\/e2e\/(?:[\w-]+\/)*[\w.-]+\.spec\.ts$/;
@@ -343,6 +349,52 @@ export function changedSpecs({ base, specs, git }) {
   return { burn, skipped };
 }
 
+/**
+ * A release branch into dev (head `release/...`, base `dev`): it combines pull requests that each
+ * passed the burn-in on their own, merged in with merge commits (owner decision, 14 Dec 2026, after
+ * #486's burn-in of 18 such PRs ran out of time). Every other PR is burnt in as before.
+ */
+export function isReleaseIntoDev(headRef, baseRef) {
+  return (
+    typeof headRef === 'string' &&
+    /^release\/./.test(headRef) &&
+    baseRef === 'dev'
+  );
+}
+
+/**
+ * On a release branch into dev, splits the changed spec files into those the branch's own commits
+ * touched (`git log --first-parent --no-merges base..head`: burnt in) and those only its merge
+ * commits brought in (left out). `head` must be the pull request's head commit, not CI's merge
+ * commit. When git fails (an unknown commit, no history) every spec is burnt in.
+ */
+export function releaseOwnSpecs({ base, head, specs, git }) {
+  let own;
+  try {
+    own = new Set(
+      git(
+        'log',
+        '--first-parent',
+        '--no-merges',
+        '--name-only',
+        '--format=',
+        `${base}..${head}`,
+        '--',
+        'tests/e2e/*.spec.ts',
+      )
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    );
+  } catch {
+    return { burn: [...specs], skipped: [] };
+  }
+  const burn = [];
+  const skipped = [];
+  for (const spec of specs) (own.has(spec) ? burn : skipped).push(spec);
+  return { burn, skipped };
+}
+
 function specs() {
   return (process.env.SPECS ?? '').split(/\s+/).filter(Boolean);
 }
@@ -386,19 +438,27 @@ function main([command]) {
     return 0;
   }
   if (command === 'changed') {
-    const list = specs();
+    let list = specs();
     const base = process.env.BASE ?? '';
+    const git = (...args) =>
+      execFileSync('git', args, {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        maxBuffer: 16 * 1024 * 1024,
+      });
+    // Without the PR's head commit (CI checks out a merge commit) the narrowing is unsure: skipped.
+    const head = process.env.HEAD_SHA ?? '';
+    if (
+      base &&
+      head &&
+      isReleaseIntoDev(process.env.HEAD_REF, process.env.BASE_REF)
+    ) {
+      const own = releaseOwnSpecs({ base, head, specs: list, git });
+      summarise(`${RELEASE_MERGED_NOTE} ${own.skipped.join(' ') || '(none)'}`);
+      list = own.burn;
+    }
     const { burn, skipped } = base
-      ? changedSpecs({
-          base,
-          specs: list,
-          git: (...args) =>
-            execFileSync('git', args, {
-              encoding: 'utf8',
-              stdio: ['ignore', 'pipe', 'ignore'],
-              maxBuffer: 16 * 1024 * 1024,
-            }),
-        })
+      ? changedSpecs({ base, specs: list, git })
       : { burn: list, skipped: [] };
     if (skipped.length)
       summarise(

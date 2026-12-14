@@ -143,11 +143,31 @@ file's code tokens outside comments are unchanged (strings, templates and regula
 tokens, so a space dropped inside one is a change). A comment added after code on the same line, a new
 file and a renamed file are burnt in. The plan job's summary names the files it left out.
 
+## Release branches into dev burn in only their own commits
+
+A pull request whose head branch starts with `release/` and whose base is `dev` combines pull requests
+that each passed the burn-in on their own (owner decision, 14 Dec 2026: #486 merged 18 such dashboard
+PRs and its `alone-1`/`alone-2` entries hit the 40-minute limit in run 49378550607 with no test failed).
+On such a PR, `changed` first keeps only the specs the release branch's own commits touched:
+`git log --first-parent --no-merges <merge-base>..<PR head> -- 'tests/e2e/*.spec.ts'`. Specs that came
+in only through merge commits are left out and named in the plan job's summary. A spec a merged PR
+changed and a release-branch commit changed again is burnt in. The comment-only check then runs on what
+is left. When nothing is left, the plan has 0 entries and `e2e-burn-in` passes, as for a PR with no
+spec change. The plan job passes the PR's head commit (`HEAD_SHA`), because CI checks out GitHub's merge
+commit; without it, or when git fails, every changed spec is burnt in.
+
+Two limits: anything merged in with a merge commit is left out, including a local branch that never ran
+CI on its own (merge those as plain commits, or cherry-pick them, to have them burnt in), and edits made
+while resolving a merge conflict are not counted as the release branch's own. Every other PR, a
+release PR into `main` included, is planned as before.
+
 ## Rolling back
 
 - **Even-weight split, all checks kept:** commit `{ "files": {} }` as `scripts/timings/e2e.json` and
   `scripts/timings/integration.json`. Every test or file then weighs the same.
 - **Burn-in only:** revert `scripts/ci-burn-in.mjs`, its test and its `ci.yml` hunk.
+- **Release-branch narrowing only:** drop the `HEAD_REF`, `BASE_REF` and `HEAD_SHA` lines from the
+  plan job's `specs` step; `changed` then burns in every changed spec again.
 - **Everything:** revert, newest first, every pull request that built this: the later fixes to these
   files, then #395 (burn-in planning, this page), then #391 (the time-dealt shards, ledgers and timings).
   This lists their merges:
