@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { OPS_GIVING_TABS } from '@/lib/giving/ops-api';
 import { can, useOpsAccess } from '@/lib/ops-client';
 
@@ -16,6 +17,10 @@ export default function GivingOpsLayout({
 }) {
   const access = useOpsAccess();
   const pathname = usePathname();
+  const poster = useOpsPosterOn();
+  // The posters (plan 2026-12-14-ops-poster-giving) draw these tabs themselves, as pills under each
+  // head (GivingPills).
+  if (poster) return <>{children}</>;
   const tabs = OPS_GIVING_TABS.filter((tab) => can(access, tab.needs));
   // An organisation's page sits under the Organisations tab.
   const current = (href: string) =>
