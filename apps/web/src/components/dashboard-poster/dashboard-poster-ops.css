@@ -1,0 +1,622 @@
+/*
+ * The admin in the poster style (plan 2026-12-14-ops-poster-shell), behind the dashboard_poster
+ * switch. Values are the tipme-dashboard reference's (reference/admin.html lines 795–846 and the
+ * shared .lhd, .sech, .card, .row, .tag rules), with the type of 12 Dec 2026 (html.ltype). Every
+ * rule sits under .dps (the frame's <main>), so with the switch off nothing here applies. Text the
+ * reference sets below 13px (11px table heads, 12–12.5px labels) is raised to 13px: the crisp-text
+ * rule holds here.
+ */
+
+/* The thin black strip above the nav (.ostrip). */
+.dps .ops-dps-strip {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.dps .ops-dps-strip strong {
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #7a32f9;
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .dps .ops-dps-strip span {
+    display: none;
+  }
+}
+
+/* "All 25": the last tab, a button that opens the All screens sheet. */
+.dps .dps-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.3s var(--spring);
+}
+.dps .dps-tabs > button:hover {
+  color: var(--fg);
+  transform: translateY(-3px) rotate(-3deg);
+}
+
+/* The approvals bell's dot (the reference's .badge). */
+.dps .ops-dps-badge {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b58cff;
+  box-shadow: 0 0 0 2px var(--chip);
+}
+
+/* The All screens sheet (.omore): a heading per group, the open page on a chip. */
+.dps .dps-omore h3 {
+  margin: 14px 4px 6px;
+  color: var(--mute);
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.dps .dps-omore a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 16px;
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: none;
+}
+.dps .dps-omore a:hover,
+.dps .dps-omore a[aria-current='page'] {
+  background: var(--chip);
+}
+
+/* A page not yet drawn as a poster: today's page as it is, on the reference's calm card, in the
+   site's own light colours whatever the scene, so it reads as it does today. */
+.dps .ops-dps-page {
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --card: #ffffff;
+  --hl: #7a32f9;
+  margin: 0 0 24px;
+  padding: 26px;
+  border-radius: 32px;
+  background: #ffffff;
+  color: var(--text-primary);
+}
+.dps .ops-dps-page :focus-visible {
+  outline-color: #7a32f9;
+}
+@media (max-width: 600px) {
+  .dps .ops-dps-page {
+    padding: 20px 16px;
+    border-radius: 24px;
+  }
+}
+
+/* ---------- The Overview (SCREENS.ops) ---------- */
+
+/* The poster sits on the page's scene (ink), not on Home's purple. */
+.dps .ops-ov {
+  padding-bottom: 30px;
+}
+
+/* The poster head (.lhd.o): the stage at the right, the answer on the left. */
+.dps .ops-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  min-height: min(64vh, 620px);
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+}
+.dps .ops-head > *:not(.ops-stage) {
+  position: relative;
+  z-index: 1;
+}
+.dps .ops-stage {
+  position: absolute;
+  top: -10px;
+  right: -3%;
+  z-index: 0;
+  width: min(48%, 600px);
+}
+.dps .ops-stage .dp-stage {
+  height: min(60vh, 540px);
+}
+.dps .ops-word {
+  display: inline-block;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: clamp(64px, 15vw, 230px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+/* The giant word is held to switch (.ohold): an underline fills while it is held. */
+.dps .ops-word.ops-hold {
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.dps .ops-word.ops-hold::after {
+  content: '';
+  position: absolute;
+  right: 0.06em;
+  bottom: -0.1em;
+  left: 0.03em;
+  height: 0.07em;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0;
+  transform: scaleX(var(--h, 0));
+  transform-origin: left;
+}
+.dps .ops-word.ops-hold.ops-on::after {
+  opacity: 1;
+}
+.dps .ops-word.ops-hold:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 6px;
+}
+.dps .ops-head .dp-say {
+  max-width: 30ch;
+}
+.dps .ops-holdtip {
+  font-weight: 700;
+  font-size: 13px;
+  opacity: 0.8;
+}
+.dps .ops-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dps .ops-head .dp-stamps {
+  margin-top: 12px;
+}
+.dps .ops-since {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+/* On ink the black stamps and the tape turn purple (reference lines 575–577). */
+.dps[data-scene='ink'] .dp-stamp:not(:nth-child(even)) {
+  background: #7a32f9;
+}
+.dps[data-scene='ink'] .dp-tape {
+  background: #7a32f9;
+}
+.dps[data-scene='ink'] .dp-tape b,
+.dps[data-scene='ink'] .dp-tape i {
+  color: #0b0b0b;
+}
+/* The tape under the head (.ltape.gap). */
+.dps .ops-ov .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* Section heads (.sech) and the grid. */
+.dps .ops-sech {
+  margin: clamp(56px, 7vw, 96px) 0 22px;
+  font-weight: 500;
+  font-size: clamp(32px, 4vw, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+.dps .ops-sech.ops-sech-first {
+  margin-top: 0;
+}
+.dps .ops-sech em {
+  font-style: normal;
+  color: var(--hl);
+}
+.dps .ops-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+}
+.dps .ops-c7 {
+  grid-column: span 7;
+}
+.dps .ops-c6 {
+  grid-column: span 6;
+}
+.dps .ops-c5 {
+  grid-column: span 5;
+}
+.dps .ops-c4 {
+  grid-column: span 4;
+}
+.dps .ops-c12 {
+  grid-column: span 12;
+}
+
+/* The calm card (.card) and its head. */
+.dps .ops-card {
+  height: 100%;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+  box-sizing: border-box;
+}
+.dps .ops-cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.dps .ops-cardhead h3 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dps .ops-mute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dps .ops-foot {
+  margin: 10px 0 0;
+}
+
+/* Rows (.row). */
+.dps .ops-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.dps .ops-row .ops-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dps .ops-row .ops-txt b {
+  display: block;
+  font-size: 15px;
+}
+.dps .ops-row .ops-txt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dps .ops-row > b {
+  margin-left: auto;
+  text-align: right;
+}
+
+/* Tags (.tag). */
+.dps .ops-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--sub);
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dps .ops-tag.ops-ok {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.dps .ops-tag.ops-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dps .ops-tag.ops-bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+
+/* The tipping funnel (.ofun). */
+.dps .ops-fun {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-height: 210px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dps .ops-fun li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 13px;
+}
+.dps .ops-fun b {
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+.dps .ops-fun i {
+  display: block;
+  min-height: 8px;
+  border-radius: 16px 16px 6px 6px;
+  background: var(--p);
+  transform-origin: bottom;
+  animation: ops-grow 0.9s var(--spring) both;
+}
+.dps .ops-fun li:last-child i {
+  background: var(--fg);
+}
+@keyframes ops-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Page speed (.okpi, .ometer). */
+.dps .ops-kpi b {
+  display: block;
+  margin: 6px 0 0;
+  font-weight: 600;
+  font-size: clamp(34px, 3.4vw, 50px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+.dps .ops-meter {
+  position: relative;
+  height: 12px;
+  margin: 10px 0 6px;
+  border-radius: 99px;
+  background: var(--chip);
+}
+.dps .ops-meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 99px;
+  background: var(--ok);
+}
+.dps .ops-meter.ops-over i {
+  background: var(--bad);
+}
+.dps .ops-meter u {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: 55%;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--fg);
+}
+
+/* Dense data (.ot): the only calm part of the page. */
+.dps .ops-ot {
+  margin: 0 -26px -26px;
+  overflow: auto;
+  border-radius: 0 0 32px 32px;
+}
+.dps .ops-ot table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.dps .ops-ot th {
+  padding: 10px 26px;
+  color: var(--mute);
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dps .ops-ot td {
+  padding: 12px 26px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dps .ops-ot tbody tr {
+  transition: background-color 0.2s ease;
+}
+.dps .ops-ot tbody tr:hover {
+  background: var(--card2);
+}
+
+/* Approval requests as clipped paper (.rcard.doc). */
+.dps .ops-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px 18px;
+  margin: 0;
+  padding: 40px 0 0;
+  list-style: none;
+}
+.dps .ops-note {
+  position: relative;
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 380px;
+  padding: 30px 20px 18px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(-1.5deg);
+  box-shadow: 0 18px 30px -18px rgba(0, 0, 0, 0.5);
+}
+.dps .ops-note:nth-child(even) {
+  transform: rotate(1.5deg);
+}
+.dps .ops-note h3 {
+  margin: 0;
+  font-family: var(--font-dm-serif);
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.1;
+}
+.dps .ops-note p {
+  margin: 0;
+  color: #45423d;
+  font-weight: 500;
+  font-size: 14px;
+}
+.dps .ops-note small {
+  color: #7a32f9;
+  font-weight: 800;
+  font-size: 13px;
+}
+.dps .ops-note b {
+  font-size: 15px;
+}
+.dps .ops-notes-foot {
+  margin: 22px 0 0;
+}
+.dps .ops-notes-foot a,
+.dps .ops-card a {
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+/* The notices of today's Overview, in the reference's banner look. */
+.dps .ops-banners {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 24px;
+}
+.dps .ops-banners .dp-banner {
+  margin: 0;
+}
+
+/* The confirm sheet: today's Why box in the poster sheet. */
+.dps .ops-confirm {
+  display: grid;
+  gap: 14px;
+}
+.dps .ops-confirm p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+}
+.dps .ops-confirm .ops-reason {
+  color: var(--text-primary);
+}
+
+/* The slammed stamp (.oslam): ON, OFF. */
+.dps .ops-slam {
+  position: fixed;
+  top: 42%;
+  left: 50%;
+  z-index: 140;
+  padding: 0.08em 0.22em 0.12em;
+  border: 0.09em solid currentColor;
+  border-radius: 0.18em;
+  background: rgba(122, 50, 249, 0.94);
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(40px, 9vw, 128px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: ops-slam 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+@keyframes ops-slam {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-13deg) scale(3.4);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-13deg) scale(1);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-13deg) scale(1.03);
+  }
+}
+
+@media (max-width: 860px) {
+  .dps .ops-head {
+    min-height: 0;
+  }
+  .dps .ops-stage {
+    position: relative;
+    top: auto;
+    right: auto;
+    order: -1;
+    width: 100%;
+    margin: -10px 0 -30px;
+  }
+  .dps .ops-stage .dp-stage {
+    height: 230px;
+    min-height: 0;
+  }
+  .dps .ops-acts .dp-pill {
+    flex: 1 1 auto;
+    height: 56px;
+    padding: 0 18px;
+  }
+  .dps .ops-ov .dp-tape {
+    margin-bottom: 64px;
+  }
+  .dps :is(.ops-c7, .ops-c6, .ops-c5, .ops-c4) {
+    grid-column: span 12;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dps .ops-fun i,
+  .dps .dps-tabs > button {
+    animation: none;
+    transition: none;
+  }
+  /* The stamp shows its end state, still, until it is taken away. */
+  .dps .ops-slam {
+    animation: none;
+    transform: translate(-50%, -50%) rotate(-13deg);
+  }
+  .dps .ops-ot tbody tr {
+    transition: none;
+  }
+}
