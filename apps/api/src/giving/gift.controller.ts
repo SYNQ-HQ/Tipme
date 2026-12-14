@@ -17,6 +17,7 @@ import {
 } from '@tipme/contracts';
 import {
   currentGiftTotalOf,
+  featureOn,
   OperationError,
   PersistenceError,
   startGift,
@@ -68,6 +69,10 @@ export class GiftController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<ApiDataResponse<GiftStarted>> {
     response.setHeader('Cache-Control', 'no-store');
+    // The live payments hold (spec 2026-12-14): no gift starts, before anything is stored or the
+    // partner is asked. The giver reads the organisation's "not taking gifts" words.
+    if (!(await featureOn(this.database.db, 'live_payments')))
+      throw new OperationError('GIVING_NOT_TAKING_GIFTS');
     await this.limits.consume({
       device,
       ip: request.ip,

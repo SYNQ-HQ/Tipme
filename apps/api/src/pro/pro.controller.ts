@@ -87,9 +87,13 @@ export class ProController {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
   }
 
-  /** Whether this copy lets this page buy: the switch, and live money's own gates. */
+  /**
+   * Whether this copy lets this page buy: the switch, and live money's own gates. The live payments
+   * hold (spec 2026-12-14) closes it for every copy and every way to pay, card and balance alike.
+   */
   private async billingOpenFor(handle: string | null): Promise<boolean> {
     if (!(await this.switchOn('pro_billing'))) return false;
+    if (!(await this.switchOn('live_payments'))) return false;
     if (!this.checkout.live) return true;
     return handle !== null && liveCheckoutOpenFor(this.config, handle);
   }

@@ -117,6 +117,49 @@ test('with the pro_billing switch off, buying is 404 PRO_BILLING_OFF and GET say
   }
 });
 
+// Live payments hold (spec 2026-12-14): off, no Pro checkout or charge starts (card or balance), and
+// the page is told buying isn't open; on, buying works as before.
+test('with live payments held, buying Pro by card or balance is 404 PRO_BILLING_OFF; on again, it opens', async (t) => {
+  const { cookie } = await session(TOBI_PHONE);
+  t.after(async () => {
+    await setSwitch(database.pool, 'live_payments', true);
+    await setSwitch(database.pool, 'pro_pay_from_balance', false);
+  });
+  await setSwitch(database.pool, 'pro_pay_from_balance', true);
+  await setSwitch(database.pool, 'live_payments', false);
+  const purchasesBefore = await q(
+    'SELECT count(*)::int AS n FROM pro_purchases',
+  );
+  for (const body of [
+    { expectedAmountMinor: '500000' },
+    { expectedAmountMinor: '500000', autoRenew: true },
+    { expectedAmountMinor: '500000', method: 'balance' },
+  ]) {
+    const response = await buy(stack.api, cookie, body);
+    assert.equal(response.status, 404, JSON.stringify(body));
+    assert.equal((await json(response)).error.code, 'PRO_BILLING_OFF');
+  }
+  assert.deepEqual(
+    await q('SELECT count(*)::int AS n FROM pro_purchases'),
+    purchasesBefore,
+    'nothing was opened',
+  );
+  const mine = await json(
+    await fetch(`${stack.api}/v1/me/pro`, { headers: { cookie } }),
+  );
+  assert.equal(mine.data.billingOn, false);
+
+  await setSwitch(database.pool, 'live_payments', true);
+  const open = await json(
+    await fetch(`${stack.api}/v1/me/pro`, { headers: { cookie } }),
+  );
+  assert.equal(open.data.billingOn, true);
+  // Past the gate: the price check answers now (a stale amount, so no purchase is left open).
+  const past = await buy(stack.api, cookie, { expectedAmountMinor: '1' });
+  assert.equal(past.status, 409);
+  assert.equal((await json(past)).error.code, 'PRO_PRICE_CHANGED');
+});
+
 test('GET /v1/pro/price tells a signed-out visitor whether buying is open on this copy', async () => {
   // The /pro page shows "Get Pro" or "coming soon to buy" before anyone signs in.
   for (const open of [true, false]) {

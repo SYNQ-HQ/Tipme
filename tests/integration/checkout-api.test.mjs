@@ -11,7 +11,7 @@ import {
 import { CheckoutService } from '../../apps/api/dist/checkout/checkout.service.js';
 import { BachsWebhookController } from '../../apps/api/dist/webhooks/bachs-webhook.controller.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
-import { startStack } from './helpers.mjs';
+import { setSwitch, startStack } from './helpers.mjs';
 
 startTelemetry({
   serviceName: 'tipme-integration',
@@ -693,4 +693,47 @@ test('webhooks are still verified and recorded with payments off', async () => {
     [eventId],
   );
   assert.deepEqual(rows, [{ provider: 'bachs' }]);
+});
+
+// Live payments hold (spec 2026-12-14): off, a tip can't start (the closed state tip pages show);
+// a tip already started still finishes; on, everything is as before. Pretend provider only.
+test('live payments held: quotes and intents refuse as closed; a tip already started still finishes', async (t) => {
+  t.after(() => setSwitch(database.pool, 'live_payments', true));
+  const started = await tipFor(stack.api);
+  const { body: earlier } = await quote(stack.api);
+  const tipsBefore = (
+    await database.pool.query('SELECT count(*)::int AS n FROM tips')
+  ).rows[0].n;
+
+  await setSwitch(database.pool, 'live_payments', false);
+  const refusedQuote = await quote(stack.api);
+  assert.equal(refusedQuote.status, 409);
+  assert.equal(refusedQuote.body.error.code, 'TIPPING_NOT_OPEN');
+  const refusedIntent = await intent(stack.api, {
+    quoteId: earlier.data.quoteId,
+  });
+  assert.equal(refusedIntent.status, 409);
+  assert.equal(refusedIntent.body.error.code, 'TIPPING_NOT_OPEN');
+  assert.doesNotMatch(JSON.stringify(refusedIntent.body), /bachs/i);
+  assert.equal(
+    (await database.pool.query('SELECT count(*)::int AS n FROM tips')).rows[0]
+      .n,
+    tipsBefore,
+    'nothing was written',
+  );
+  // The payment started before the hold is confirmed as usual.
+  const paid = await pretend(stack.api, started.reference, 'succeed');
+  assert.equal(paid.status, 201);
+  assert.equal(
+    await stateOf(stack.api, started.tipId, started.statusToken),
+    'paid',
+  );
+
+  await setSwitch(database.pool, 'live_payments', true);
+  const reopened = await quote(stack.api);
+  assert.equal(reopened.status, 201);
+  const created = await intent(stack.api, {
+    quoteId: reopened.body.data.quoteId,
+  });
+  assert.equal(created.status, 201);
 });

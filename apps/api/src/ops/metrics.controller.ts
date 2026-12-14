@@ -37,13 +37,16 @@ export class OpsMetricsController {
         collecting: await featureOn(this.database.db, 'analytics'),
         metrics: {
           ...(await healthMetrics(this.database.db, { now: new Date() })),
-          liveNow: this.liveNow(),
+          liveNow: this.liveNow(
+            await featureOn(this.database.db, 'live_payments'),
+          ),
         },
       },
     };
   }
 
-  private liveNow(): OpsLiveNow {
+  /** `livePayments`: the hold switch (spec 2026-12-14); off, checkout is held whatever the config. */
+  private liveNow(livePayments: boolean): OpsLiveNow {
     const { PAYMENT_PROVIDER, PAYMENTS_LIVE_ENABLED, LIVE_CHECKOUT_HANDLES } =
       this.config;
     const base = {
@@ -51,6 +54,7 @@ export class OpsMetricsController {
       provider: PAYMENT_PROVIDER,
       handles: [] as string[],
     };
+    if (!livePayments) return { ...base, checkout: 'held' };
     if (!isLiveProvider(PAYMENT_PROVIDER)) return { ...base, checkout: 'test' };
     if (!PAYMENTS_LIVE_ENABLED) return { ...base, checkout: 'closed' };
     if (LIVE_CHECKOUT_HANDLES === '*') return { ...base, checkout: 'everyone' };

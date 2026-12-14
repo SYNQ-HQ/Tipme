@@ -133,10 +133,14 @@ export class CheckoutService {
    * pages (LIVE_CHECKOUT_HANDLES). Quotes and new tips are refused before any database write or
    * provider call. Webhooks and status checks for earlier activity are unaffected. mock and
    * bachs-sandbox never refuse for this reason. Unknown pages get the same answer as closed ones.
+   * The live payments hold (the `live_payments` switch, spec 2026-12-14) closes every copy, test
+   * providers included, with the same answer; on, it changes nothing here.
    */
   private async refuseWhileClosed(
     currentHandle: () => Promise<string | null>,
   ): Promise<void> {
+    if (!(await featureOn(this.database.db, 'live_payments')))
+      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
     const { PAYMENT_PROVIDER, PAYMENTS_LIVE_ENABLED, LIVE_CHECKOUT_HANDLES } =
       this.config;
     if (!isLiveProvider(PAYMENT_PROVIDER)) return;
