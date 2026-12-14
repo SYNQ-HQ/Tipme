@@ -1310,3 +1310,80 @@
     transition: none;
   }
 }
+
+/* ---------- The Platform group (plan 2026-12-14-ops-poster-platform) ---------- */
+
+/* A switch's row (.row): its name opens the switch's sheet, at a 44px target. */
+.dps .ops-swtxt {
+  display: block;
+  min-height: 44px;
+}
+.dps .ops-swtxt .ops-tag {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+/* The switch (.sw), held to flip: its 52×32 track drawn inside a 44px target. */
+.dps .ops-sw {
+  position: relative;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dps .ops-sw::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--chip);
+  transition: background-color 0.25s ease;
+}
+.dps .ops-sw::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.3s var(--spring);
+}
+.dps .ops-sw[aria-checked='true']::before {
+  background: var(--p);
+}
+.dps .ops-sw[aria-checked='true']::after {
+  transform: translateX(20px);
+}
+.dps .ops-sw:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.dps .ops-sw:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dps .ops-sw::before,
+  .dps .ops-sw::after {
+    transition: none;
+  }
+}
+.dps .ops-platform-poster .ops-card {
+  height: auto;
+}
+.dps .ops-platform-poster > .ops-card,
+.dps .ops-platform-poster > .ops-today {
+  margin-bottom: 30px;
+}
