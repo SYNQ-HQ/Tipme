@@ -17,7 +17,7 @@ const initialsFor = (name: string) =>
     .toUpperCase();
 
 /** When a paid Pro month ends, for the card's plan line; null for Free, staff Pro or no answer. */
-function usePaidUntil(pro: boolean): string | null {
+export function usePaidUntil(pro: boolean): string | null {
   const [until, setUntil] = useState<string | null>(null);
   useEffect(() => {
     if (!pro) {

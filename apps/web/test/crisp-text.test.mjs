@@ -113,7 +113,21 @@ const key = (r) => `${r.file} | ${r.selector}`;
 // own weights (owner 11 Dec: home follows reference/index.html exactly). Everything else, the
 // rest of the site included, stays under the 8 Dec rule above.
 const LANDING_HOME = /^components\/landing\//;
-const enforced = all.filter((r) => !LANDING_HOME.test(r.file));
+// Sheets outside the 8 Dec rule, one entry each, each with its reason.
+const EXEMPT_SHEETS = [
+  // The poster dashboard's frame and Home, behind the dashboard_poster switch: the owner's override
+  // of 12 Dec 2026 ("The reference and the dashboard skill wins") keeps the tipme-dashboard
+  // reference's own sizes and weights there (its 11 px tab bar, 12 px tags, 12.5 px labels).
+  // Named one sheet at a time, never the whole folder.
+  /^components\/dashboard-poster\/dashboard-poster\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-shell\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-lower\.css$/,
+];
+const enforced = all.filter(
+  (r) =>
+    !LANDING_HOME.test(r.file) &&
+    !EXEMPT_SHEETS.some((sheet) => sheet.test(r.file)),
+);
 
 // Text below 13 px that stays: drawings and marks, where a bigger letter would break the picture.
 const MINIATURES = new Map([

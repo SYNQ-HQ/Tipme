@@ -1,5 +1,9 @@
 import { Controller, Get, Header, Inject } from '@nestjs/common';
-import type { ApiDataResponse, PublicProPrice } from '@tipme/contracts';
+import type {
+  ApiDataResponse,
+  ProPrice,
+  PublicProPrice,
+} from '@tipme/contracts';
 import { currentProPrice, featureOn } from '@tipme/database';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException } from '../http/coded.exception.js';
@@ -28,6 +32,29 @@ export class ProPriceController {
         currency: price.currency,
         interval: 'month',
         billingOn: await featureOn(this.database.db, 'pro_billing'),
+      },
+    };
+  }
+
+  /**
+   * What a month of Business Pro costs today, for anyone: the dashboard Home's business band says
+   * it (plan 2026-12-12-dashboard-home-fidelity, Task 9). Same shape as the personal price, without
+   * the buying switch, which the band does not need.
+   */
+  @Get('business-price')
+  @Header('Cache-Control', 'public, max-age=60')
+  async businessPrice(): Promise<ApiDataResponse<ProPrice>> {
+    const price = await currentProPrice(
+      this.database.db,
+      new Date(),
+      'business',
+    );
+    if (!price) throw new CodedHttpException(404, 'BUSINESS_PRO_PRICE_NOT_SET');
+    return {
+      data: {
+        amountMinor: String(price.amountMinor),
+        currency: price.currency,
+        interval: 'month',
       },
     };
   }

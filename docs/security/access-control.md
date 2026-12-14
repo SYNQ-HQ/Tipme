@@ -147,6 +147,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/mock-provider/checkout/{reference}` | n/a (read) | – | yes |
 | POST | `/v1/mock-provider/checkout/{reference}` | – | – | yes |
 | GET | `/v1/plan-fees` | n/a (read) | `plan_fees` | – |
+| GET | `/v1/pro/business-price` | n/a (read) | – | – |
 | GET | `/v1/pro/price` | n/a (read) | – | – |
 | GET | `/v1/profiles/{handle}` | n/a (read) | – | – |
 | GET | `/v1/profiles/{handle}/campaigns/{slug}` | n/a (read) | – | – |
@@ -330,6 +331,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/handle/take-back/{id}/seen` | yes | – | – |
 | PUT | `/v1/me/links` | yes | – | – |
 | GET | `/v1/me/moments` | n/a (read) | – | – |
+| DELETE | `/v1/me/moments/{id}/share` | yes | – | – |
 | POST | `/v1/me/moments/{id}/share` | yes | – | – |
 | GET | `/v1/me/notification-preferences` | n/a (read) | – | – |
 | PUT | `/v1/me/notification-preferences` | yes | – | – |

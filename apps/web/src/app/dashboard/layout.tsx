@@ -4,8 +4,18 @@ import { Container, Skeleton } from '@tipme/ui';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { ReleaseFlagsScope } from '@/components/release-flags-slot';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { DashboardShell } from './dashboard-shell';
 import './dashboard.css';
+// The poster Home's rules (all under .dp), linked here rather than by PosterHome: imported by the
+// page, /dashboard linked it with its route and the nav's Home link prefetch preloaded it, unused,
+// on every other dashboard page (preload-warnings e2e, route-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster.css';
+// The poster frame's rules (all under .dps), linked here for the same reason.
+import '@/components/dashboard-poster/dashboard-poster-shell.css';
+// The poster Home's lower half (coin pit, numbers, tips, moments, business band, footer), the
+// same way: all under .dp (the footer under .dps), linked here only.
+import '@/components/dashboard-poster/dashboard-poster-lower.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
@@ -30,14 +40,25 @@ export default function DashboardLayout({
         </main>
       }
     >
-      <PaymentModeScope>
-        {/* Business sign-up: the flags for the shell (account-only mode, the switcher). */}
-        <ReleaseFlagsScope>
-          <DashboardShell pilotNotice={<PilotNotice />}>
-            {children}
-          </DashboardShell>
-        </ReleaseFlagsScope>
-      </PaymentModeScope>
+      <DashboardFrame>{children}</DashboardFrame>
     </Suspense>
+  );
+}
+
+/**
+ * The shell, with the dashboard_poster switch read on the server for this request (a failed read
+ * is off: today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
+ */
+async function DashboardFrame({ children }: { children: React.ReactNode }) {
+  const poster = await getDashboardPosterOn();
+  return (
+    <PaymentModeScope>
+      {/* Business sign-up: the flags for the shell (account-only mode, the switcher). */}
+      <ReleaseFlagsScope>
+        <DashboardShell pilotNotice={<PilotNotice />} poster={poster}>
+          {children}
+        </DashboardShell>
+      </ReleaseFlagsScope>
+    </PaymentModeScope>
   );
 }

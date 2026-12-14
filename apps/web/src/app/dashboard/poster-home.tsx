@@ -1,0 +1,723 @@
+'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type {
+  ActivityRow,
+  DashboardSummary,
+  WeeklyReportData,
+} from '@tipme/contracts';
+import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
+import { useRecipient } from '@/components/account/recipient-context';
+import {
+  CollectHeldNotes,
+  useCollectStatus,
+  withAmount,
+} from '@/components/dashboard/collect-status';
+import { usePanel } from '@/components/dashboard/use-panel';
+import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
+import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
+import { useLatestNotes } from '@/components/dashboard/week-notes';
+import { WhatsNewSlip } from '@/components/dashboard/whats-new-slip';
+import {
+  Banner,
+  Chip,
+  GiantMoney,
+  NotePaper,
+  Pill,
+  Stamp,
+  Tape,
+} from '@/components/dashboard-poster';
+import type { TapeItem } from '@/components/dashboard-poster/tape';
+import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { PosterStage } from '@/components/dashboard-poster/poster-stage';
+import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
+import { PosterHomeLower } from '@/components/dashboard-poster/lower';
+import { useOnline } from '@/components/use-online';
+import { useWithdrawalInFlight } from '@/components/live/live-provider';
+import { useArrivals } from '@/components/live/use-live-merge';
+import { recipientReturned, track } from '@/lib/analytics';
+import { formatNaira } from '@/lib/demo-amount';
+import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
+import { weekTeaserLabel } from '@/lib/iso-week';
+import { resolveContext, type Special } from '@/lib/landing/context';
+import { updatedLabel } from '@/lib/live-merge';
+import { change } from '@/lib/money';
+import { homeReminders } from '@/lib/owner-attention';
+import { bannerIcon } from '@/lib/poster-banners';
+import {
+  chipLine,
+  emptyHint,
+  greeting,
+  HIDE_BALANCE_KEY,
+  keepLine,
+  moneyActions,
+  notesPile,
+  pendingLine,
+  posterCopyState,
+  posterHomeState,
+  shownBalanceMinor,
+  NEW_TAPE,
+  NOTE_SPOTS,
+  noteWhen,
+  tapeItems,
+  todaySentence,
+  todayTipCount,
+} from '@/lib/poster-home';
+import { withdrawalInFlight } from '@/lib/quote-merge';
+import { usePlanFees } from '@/lib/use-plan-fees';
+import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
+import { useHold } from './use-hold';
+
+const WITHDRAW = '/dashboard/withdraw';
+const BANK_SETTINGS = '/dashboard/settings#get-paid';
+
+/** Minor units as the API sends them: a whole number, maybe negative. */
+const isMinor = (value: unknown): value is string =>
+  typeof value === 'string' && /^-?\d+$/.test(value);
+
+/**
+ * The amounts Home turns into numbers. One that isn't a whole number of kobo would throw, so the
+ * summary is then treated as a failed read rather than crashing Home or showing a wrong ₦0.
+ */
+const summaryReadable = (summary: DashboardSummary) =>
+  [
+    summary.availableMinor,
+    summary.confirmingMinor,
+    summary.keptMinor,
+    summary.onItsWayMinor,
+    summary.refundHeldMinor,
+    summary.today,
+    summary.yesterday,
+    summary.thisWeek,
+    summary.lastWeek,
+  ].every(isMinor);
+
+/** The eye's choice, kept in this browser under HIDE_BALANCE_KEY ('1' when hidden). */
+const hideListeners = new Set<() => void>();
+function subscribeHidden(listener: () => void) {
+  hideListeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    hideListeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+function readHidden(): boolean {
+  try {
+    return localStorage.getItem(HIDE_BALANCE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeHidden(hidden: boolean) {
+  try {
+    if (hidden) localStorage.setItem(HIDE_BALANCE_KEY, '1');
+    else localStorage.removeItem(HIDE_BALANCE_KEY);
+  } catch {
+    // Storage refused (private mode): the choice lasts until the page is left.
+  }
+  hideListeners.forEach((listener) => listener());
+}
+
+/**
+ * The visitor's context as the landing page reads it (lib/landing/context.ts): today's special
+ * date (festive season, Valentine's Day, Independence Day) and their local currency's symbol for
+ * the coin sticker. The browser's clock and `?date=`/`?cur=` for previews. Read after hydration
+ * (null on the server and in the first paint), so the two never differ.
+ */
+const noSubscribe = () => () => undefined;
+const contextKey = (now: Date) => {
+  const c = resolveContext({
+    now,
+    search: location.search,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    language: navigator.language,
+  });
+  return `${c.special ?? ''}|${c.sym}`;
+};
+function usePosterContext(now: Date): { special: Special; sym: string } {
+  const key = useSyncExternalStore(
+    noSubscribe,
+    () => contextKey(now),
+    () => '|₦',
+  );
+  const [special, sym] = key.split('|');
+  return { special: (special || null) as Special, sym: sym || '₦' };
+}
+
+/** A hero sticker's place (the reference's stk() styles) and tilt. */
+const stickerSpot = (
+  top: string | undefined,
+  at: { left?: string; right?: string; bottom?: string },
+  tilt: number,
+) => ({ top, ...at, '--sr': `${tilt}deg` }) as React.CSSProperties;
+
+/** The reference's eye: struck through ("eyeoff") while the amount shows, open while it is hidden. */
+function EyeIcon({ hidden }: { hidden: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {hidden ? (
+        <>
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+        </>
+      ) : (
+        <path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+      )}
+    </svg>
+  );
+}
+
+/** The sentence under the number, with its one highlighted word or words. */
+function Sentence({
+  text,
+  highlight,
+}: {
+  text: string;
+  highlight: string | null;
+}) {
+  const at = highlight ? text.indexOf(highlight) : -1;
+  if (!highlight || at === -1) return <p className="dp-say dp-rl">{text}</p>;
+  return (
+    <p className="dp-say dp-rl">
+      {text.slice(0, at)}
+      <em>{highlight}</em>
+      {text.slice(at + highlight.length)}
+    </p>
+  );
+}
+
+/**
+ * The dashboard Home in the poster style (plan 2026-12-12-dashboard-poster-home, SCREENS.md §1),
+ * without the 3D stage. It reads the same panels as today's Home (home-view.tsx) and says the same
+ * money notices, and the hold on the balance only opens Withdraw: it never sends money.
+ */
+export default function PosterHome() {
+  const { profile, attention } = useRecipient();
+  const router = useRouter();
+  const balance = usePanel<DashboardSummary>('/v1/me/dashboard', {
+    live: ['tips.changed', 'withdrawals.changed'],
+  });
+  const quote = useWithdrawalQuote(['withdrawals.changed']);
+  const recent = usePanel<ActivityRow[]>('/v1/me/activity', {
+    live: ['tips.changed', 'withdrawals.changed'],
+  });
+  useWithdrawalInFlight(() =>
+    withdrawalInFlight(recent.data?.filter((row) => row.kind === 'withdrawal')),
+  );
+  const week = usePanel<{ week: string; data: WeeklyReportData }[]>(
+    '/v1/me/reports',
+    { live: ['reports.changed'] },
+  );
+  const activity = recent.data;
+  const { arriving, highlighted } = useArrivals(activity);
+  const { collect, known: collectKnown } = useCollectStatus();
+  const fees = usePlanFees();
+  const notes = useLatestNotes(NOTE_SPOTS.length);
+  const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
+  const [openedAt] = useState(() => new Date());
+  const [shared, setShared] = useState('');
+  const { special, sym: currencySymbol } = usePosterContext(openedAt);
+  const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
+  const latestWeek = week.data?.[0] ?? null;
+  // By its dates, and gone once it is more than a week old (UI-12), from when Home opened.
+  const weekLabel = latestWeek
+    ? weekTeaserLabel(latestWeek.week, openedAt.getTime())
+    : null;
+
+  // A recipient coming back counts once per Lagos day per browser, with no handle or id.
+  useEffect(recipientReturned, []);
+
+  const readable = balance.data ? summaryReadable(balance.data) : true;
+  // Home waits for both reads, so a new account never flashes the stamps of a returning one.
+  const summary = readable && activity ? balance.data : null;
+  const failed =
+    balance.error === 'load' || recent.error === 'load' || !readable;
+
+  // The same inputs today's Home and Withdraw give, so the three never disagree.
+  const quoteNow = quote.data && !quote.error ? quote.data : null;
+  const withdrawalsAvailable = summary?.withdrawalsAvailable ?? false;
+  const withdraw = withdrawState({
+    withdrawalsAvailable,
+    quote: quoteNow,
+    needsCheck: quote.needsCheck,
+  });
+  const withdrawable =
+    summary && quoteNow
+      ? withdrawableNow({
+          availableMinor: summary.availableMinor,
+          withdrawalsAvailable,
+          quote: quoteNow,
+          needsCheck: quote.needsCheck,
+        })
+      : BigInt(0);
+  const activityCount = activity ? activity.length : null;
+  // The number, its notes, the sentence and the stamps: as soon as the summary and activity are read.
+  const story = posterCopyState({ summary, activityCount });
+  // The pills and the hold: only once the quote answered or failed, as today's Home decides its
+  // Withdraw button, so no pill flashes Withdraw and then "Add a bank account to withdraw".
+  const state = posterHomeState({
+    summary,
+    failed,
+    activityCount,
+    hasBank: withdraw.kind !== 'no_destination',
+    needsCheck: withdraw.kind === 'needs_check',
+    quoteSettled:
+      quote.data !== null || quote.error !== null || quote.needsCheck,
+    withdrawable,
+  });
+  const settled = state !== 'loading';
+  const online = useOnline();
+  // Offline: the hold is off and Withdraw waits, saying why (SCREENS §1 offline).
+  const { holdable, withdrawReason } = moneyActions({
+    online,
+    state,
+    withdrawable,
+  });
+  const { attach, holding, handlers } = useHold(
+    () => router.push(WITHDRAW),
+    holdable,
+  );
+
+  if (state === 'failed')
+    return (
+      <div className="dp">
+        {/* SCREENS §1 failed: a black scene block, one white pill and a way to tell us. */}
+        <section className="dp-failed" aria-labelledby="dp-failed">
+          <h1 id="dp-failed">That didn’t load.</h1>
+          <div className="dp-failed-acts">
+            <Pill
+              tone="white"
+              onClick={() =>
+                void Promise.all([balance.reload(), recent.reload()])
+              }
+            >
+              Try again
+            </Pill>
+            <Link className="dp-failed-link" href="/dashboard/help">
+              Tell us
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+
+  const share = async () => {
+    const url = `${location.origin}/@${profile.handle}`;
+    track('recipient_shared_link', { surface: 'dashboard' });
+    try {
+      if (navigator.share)
+        await navigator.share({ title: `Tip ${firstName} on TipMe`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setShared('Link copied');
+      }
+    } catch {
+      // The supporter closed the share sheet.
+    }
+  };
+
+  const offline = attention?.find((item) => item.id === 'page_offline');
+  const rates =
+    fees.state === 'read'
+      ? {
+          freeBps: Math.round(fees.fees.freePercent * 100),
+          proBps: Math.round(fees.fees.proPercent * 100),
+        }
+      : null;
+  // Fee waivers (spec 2026-11-23 §7, W17): said only while a new tip would be waived.
+  const tipsCovered = summary ? tipsCoveredLine(summary.tipFeeWaiver) : null;
+  const chip = chipLine({
+    offline: Boolean(offline),
+    special,
+    waiverOn: tipsCovered !== null,
+    keep: keepLine(profile.plan ?? 'free', rates),
+  });
+  const isNew = state === 'new';
+  const shownMinor = summary ? shownBalanceMinor(summary) : '0';
+  const pending = summary ? pendingLine(summary.confirmingMinor) : null;
+  const sentence =
+    summary && story !== 'loading'
+      ? todaySentence(story, {
+          todayMinor: summary.today,
+          weekMinor: summary.thisWeek,
+          tipsToday: todayTipCount(activity ?? [], openedAt),
+          latestNote:
+            notes?.state === 'read' ? (notes.notes[0]?.note ?? null) : null,
+        })
+      : null;
+  const hint = summary ? emptyHint(story) : null;
+  const pile = story === 'loading' ? 'nothing' : notesPile(story, notes);
+  const reminders = homeReminders(attention);
+  // When the figures on screen were last read: the older of the two that failed to refresh.
+  const lastRead = [balance, recent]
+    .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
+    .map((panel) => panel.updatedAt as Date)
+    .sort((a, b) => a.getTime() - b.getTime())[0];
+  // The tapes: the newest paid tips, or (none yet, once read) the reference's share lines.
+  const recentTips = tapeItems(activity ?? []);
+  const tape: TapeItem[] = !summary
+    ? []
+    : recentTips.length > 0
+      ? recentTips.map((tip) => ({
+          id: tip.id,
+          content: (
+            <>
+              <b>{tip.amount}</b> from {tip.who}
+            </>
+          ),
+        }))
+      : NEW_TAPE.map((line) => ({
+          id: line,
+          content: line.startsWith('A little tip') ? (
+            <>
+              <b>A little tip</b>
+              {line.slice('A little tip'.length)}
+            </>
+          ) : (
+            line
+          ),
+        }));
+
+  // The hold's name carries the amount (or that it is hidden), since a name replaces the content.
+  const balanceName = hidden
+    ? 'Your balance, amount hidden'
+    : `Your balance, ${formatNaira(shownMinor)}`;
+
+  const sharePill = (tone: 'white' | 'black') => (
+    <Pill tone={tone} icon="share" onClick={() => void share()}>
+      Share link
+    </Pill>
+  );
+  const offlinePill = offline && (
+    <Pill
+      tone={isNew ? 'white' : 'black'}
+      href={offline.action?.href ?? '/dashboard/settings#page'}
+    >
+      Put my page back online
+    </Pill>
+  );
+  const pills = isNew ? (
+    (offlinePill ?? sharePill('white'))
+  ) : (
+    <>
+      {state === 'no_bank' ? (
+        <Pill tone="white" href={withdraw.notice.href ?? BANK_SETTINGS}>
+          Add a bank account to withdraw
+        </Pill>
+      ) : withdrawReason ? (
+        <Pill tone="white" icon="withdraw" disabled>
+          {withdrawReason}
+        </Pill>
+      ) : (
+        <Pill tone="white" icon="withdraw" href={WITHDRAW}>
+          Withdraw
+        </Pill>
+      )}
+      {offlinePill || sharePill('black')}
+      <Pill tone="outline" icon="qr" href="/dashboard/qr">
+        Show QR
+      </Pill>
+    </>
+  );
+  const stampChange = (current: string, previous: string, versus: string) => {
+    const delta = change(current, previous);
+    return {
+      text: `${delta.text} ${versus}`,
+      tone: delta.tone === 'flat' ? '' : delta.tone,
+    };
+  };
+
+  // Today's Home's money notices (home-view.tsx), word for word, as the reference's banners, most
+  // blocking first. All of them show: hiding a money notice would leave something untrue on screen.
+  const collectPaused = collect?.paused ? (
+    <Banner
+      icon="pause"
+      title={COLLECT_COPY.pausedRecipient}
+      testId="collect-paused"
+      // Bank details already being checked: Withdraw says so; there is nothing to add.
+      action={
+        collect.bank
+          ? undefined
+          : { label: COLLECT_COPY.withdrawNoBank, href: WITHDRAW }
+      }
+    />
+  ) : null;
+  const checkNotice = state === 'check' && (
+    // Withdraw's own notice and action for it: re-read the full quote ("Check again").
+    <Banner
+      icon={bannerIcon('withdraw-check')}
+      title={withdraw.notice.title}
+      testId="withdraw-check"
+      action={{ label: 'Check again', onClick: () => void quote.reload() }}
+    >
+      {withdraw.notice.body}
+    </Banner>
+  );
+  const collectNoBank = collect &&
+    !collect.paused &&
+    !collect.verified &&
+    !collect.bank && (
+      <Banner
+        icon="info"
+        title={COLLECT_COPY.dashboardNoBank}
+        action={{ label: COLLECT_COPY.withdrawNoBank, href: WITHDRAW }}
+      />
+    );
+  // A dispute on one of their tips holds part of their balance (spec §6.2, §10), while it does.
+  const disputeNotice = collect && collect.disputeHeldMinor !== '0' && (
+    <Banner
+      icon="clock"
+      title={withAmount(COLLECT_COPY.disputeHold, collect.disputeHeldMinor)}
+    />
+  );
+  const feeWaiverNotice = tipsCovered && (
+    <Banner icon="info" title={tipsCovered} testId="tip-fee-waiver" />
+  );
+  const offlineNotice = !online && (
+    <Banner
+      icon="info"
+      title="You’re offline. Showing what we last had."
+      testId="offline"
+    />
+  );
+  const attentionShown =
+    !online ||
+    Boolean(collectPaused) ||
+    Boolean(checkNotice) ||
+    Boolean(collectNoBank) ||
+    Boolean(disputeNotice) ||
+    Boolean(feeWaiverNotice) ||
+    reminders.length > 0;
+
+  return (
+    <>
+      <div className="dp">
+        {/* Above the poster: the take-back notice's clock starts only once it is on screen. */}
+        {summary && activity && (
+          <>
+            <UsernameTakeBackBanner />
+            <WhatsNewSlip />
+          </>
+        )}
+        <section className="dp-loud" aria-labelledby="dp-greeting">
+          <div className="dp-top">
+            {chip && (
+              <div className="dp-row dp-rl">
+                <Chip>{chip}</Chip>
+              </div>
+            )}
+            <h1 id="dp-greeting" className="dp-hi dp-rl">
+              {greeting(firstName, openedAt)}
+            </h1>
+          </div>
+          <PosterStage />
+          <PosterSticker
+            kind="heart"
+            style={stickerSpot('2%', { left: '47%' }, -14)}
+          />
+          <PosterSticker
+            kind="coin"
+            symbol={currencySymbol}
+            style={stickerSpot(undefined, { left: '40%', bottom: '2%' }, 10)}
+          />
+          <PosterSticker
+            kind="bell"
+            style={stickerSpot(undefined, { right: '-1%', bottom: '30%' }, 8)}
+          />
+          <div className="dp-bal dp-rl">
+            <div className="dp-bal-label">
+              <span id="dp-balance-label">Your balance</span>
+              <button
+                type="button"
+                className="dp-eye"
+                aria-label="Hide balance"
+                aria-pressed={hidden}
+                onClick={() => writeHidden(!hidden)}
+              >
+                <EyeIcon hidden={hidden} />
+              </button>
+              {holdable && (
+                <span className="dp-holdtip">Hold the number to withdraw</span>
+              )}
+            </div>
+            {
+              // One element whatever the state, so the number never mounts (and counts up) twice.
+              <div
+                ref={attach}
+                className={
+                  holdable ? `dp-hold${holding ? ' dp-on' : ''}` : undefined
+                }
+                role={holdable ? 'button' : 'group'}
+                tabIndex={holdable ? 0 : undefined}
+                aria-label={
+                  holdable
+                    ? `${balanceName}. Withdraw: hold for a moment, or press Enter`
+                    : undefined
+                }
+                aria-labelledby={holdable ? undefined : 'dp-balance-label'}
+                data-testid="balance"
+                {...handlers}
+              >
+                {/* Loading: the ₦ alone, then the number counts up when the summary arrives. */}
+                <GiantMoney
+                  minor={summary ? shownMinor : null}
+                  hidden={hidden}
+                  countUp
+                />
+              </div>
+            }
+            {hint && <p className="dp-holdhint">{hint}</p>}
+            {pending && (
+              <p className="dp-pend">
+                <NavIcon name="clock" />
+                <span>{pending}</span>
+              </p>
+            )}
+            {summary && (
+              // The refund-held part is not in the balance, so it is said on its own below (R5-M2).
+              // "0" for everyone not on You collect, so it says nothing for them.
+              <CollectHeldNotes
+                summary={summary}
+                className="dp-pend"
+                refundHeld={false}
+              />
+            )}
+            {/* What the quote allows now, as today's Home says it (withdrawableNow). */}
+            {summary && withdrawable > BigInt(0) && (
+              <p className="dp-pend" data-testid="ready">
+                Ready to withdraw{' '}
+                <span className="money">{formatNaira(withdrawable)}</span>
+              </p>
+            )}
+            {summary && summary.refundHeldMinor !== '0' && (
+              <p className="dp-pend" data-testid="refund-held-note">
+                {withAmount(
+                  COLLECT_HELD_NOTE.refundHeld,
+                  summary.refundHeldMinor,
+                )}
+              </p>
+            )}
+            {/* A refresh failed: the figures above are from this read, not now (today's refreshNote). */}
+            {summary && lastRead && (
+              <p className="dp-pend" data-testid="refresh-note">
+                {updatedLabel(lastRead)}
+              </p>
+            )}
+          </div>
+          {summary && sentence && (
+            <div className="dp-copy">
+              <Sentence text={sentence.text} highlight={sentence.highlight} />
+              {settled && (
+                <nav className="dp-acts dp-rl" aria-label="Actions">
+                  {pills}
+                </nav>
+              )}
+              <p role="status" className="dp-holdtip">
+                {shared}
+              </p>
+              {story !== 'new' && (
+                <div className="dp-stamps dp-rv">
+                  <Stamp
+                    label="Today"
+                    value={formatNaira(summary.today)}
+                    change={stampChange(
+                      summary.today,
+                      summary.yesterday,
+                      'vs yesterday',
+                    )}
+                  />
+                  <Stamp
+                    label="This week"
+                    value={formatNaira(summary.thisWeek)}
+                    change={stampChange(
+                      summary.thisWeek,
+                      summary.lastWeek,
+                      'vs last week',
+                    )}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          {summary && pile !== 'nothing' && (
+            <div
+              className="dp-pile dp-rv"
+              role="group"
+              aria-label="Latest notes. You can drag them around."
+            >
+              {pile === 'notes' && notes?.state === 'read' ? (
+                notes.notes.map((note, i) => (
+                  <NotePaper
+                    key={note.tipId}
+                    amount={
+                      isMinor(note.grossMinor)
+                        ? formatNaira(note.grossMinor)
+                        : undefined
+                    }
+                    text={note.note}
+                    name={note.who}
+                    when={noteWhen(note.at, openedAt)}
+                    href={`/dashboard/tips/${encodeURIComponent(note.tipId)}`}
+                    spot={NOTE_SPOTS[i] ?? NOTE_SPOTS[0]}
+                  />
+                ))
+              ) : (
+                <NotePaper
+                  text="Your first note will land here."
+                  spot={{ x: '10%', y: '20px', r: -4 }}
+                />
+              )}
+            </div>
+          )}
+        </section>
+        <Tape items={tape} tone="black" angle={-2.2} />
+        <Tape items={tape} tone="white" angle={2.6} />
+        {attentionShown && (
+          <section className="dp-banners" aria-label="Reminders">
+            {offlineNotice}
+            {collectPaused}
+            {checkNotice}
+            {collectNoBank}
+            {disputeNotice}
+            {feeWaiverNotice}
+            {reminders.map((item) => (
+              <Banner
+                key={item.id}
+                icon={bannerIcon(item.id)}
+                title={item.title}
+                action={item.action}
+              >
+                {item.body}
+              </Banner>
+            ))}
+          </section>
+        )}
+      </div>
+      {summary && activity && (
+        <PosterHomeLower
+          summary={summary}
+          activity={activity}
+          arriving={arriving}
+          highlighted={highlighted}
+          collect={collect}
+          collectKnown={collectKnown}
+          latestWeek={latestWeek}
+          weekLabel={weekLabel}
+          notes={notes?.state === 'read' ? notes.notes : []}
+          hidden={hidden}
+        />
+      )}
+    </>
+  );
+}

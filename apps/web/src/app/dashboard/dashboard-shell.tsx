@@ -52,83 +52,17 @@ import { WORK_CHANGED } from '@/lib/business/members-api';
 import { GIVING_ROLES_CHANGED, loadGivingRoles } from '@/lib/giving/setup-api';
 import { hasNewUpdates } from '@/lib/whats-new';
 import { useReferralConfig } from '@/lib/referral-client';
-
-const WHATS_NEW = '/dashboard/whats-new';
-const REFERRALS = '/dashboard/referrals';
-
-/**
- * The dashboard's navigation: a segmented control on a desktop, the fixed four-item tab bar on a
- * phone (My QR is not in the bar: Show QR sits beside Withdraw on Home; What's new is a small link
- * beside the bell instead, owner's answer of 6 Nov 2026).
- */
-const links = (
-  handle: string | null,
-  business: {
-    business: boolean;
-    work: boolean;
-    giving?: boolean;
-    referrals?: boolean;
-  } = {
-    business: false,
-    work: false,
-  },
-) =>
-  [
-    { href: '/dashboard', label: 'Home', phone: true },
-    { href: '/dashboard/tips', label: 'Tips', phone: true },
-    // Pro insights: earnings for everyone (the basics on Free), and campaign links.
-    { href: '/dashboard/earnings', label: 'Earnings', phone: false },
-    { href: '/dashboard/campaigns', label: 'Campaigns', phone: false },
-    ...(handle ? [{ href: `/@${handle}`, label: 'My page', phone: true }] : []),
-    { href: '/dashboard/qr', label: 'My QR', phone: false },
-    // Referral links (spec 2026-12-08 §8): every account, only while the referrals switch is on.
-    ...(business.referrals
-      ? [{ href: REFERRALS, label: 'Referrals', phone: false }]
-      : []),
-    // TipMe for businesses: only for someone who manages one, or works at or is invited to one.
-    // Never in the phone's four-item bar.
-    ...(business.business
-      ? [{ href: '/dashboard/business', label: 'Business', phone: false }]
-      : []),
-    ...(business.work
-      ? [{ href: '/dashboard/work', label: 'Work', phone: false }]
-      : []),
-    // TipMe Giving (Task 10): only for someone who helps run an organisation, with the switch on.
-    ...(business.giving
-      ? [{ href: '/dashboard/giving', label: 'Giving', phone: false }]
-      : []),
-    { href: WHATS_NEW, label: 'What’s new', phone: false },
-    { href: '/dashboard/settings', label: 'Settings', phone: true },
-    { href: '/dashboard/help', label: 'Get help', phone: false },
-  ] as const;
-
-/**
- * Business sign-up, Task D4: the nav for a login with a business and no page. The personal links
- * are hidden, not greyed; Business (and Referrals, while that switch is on) take places in the
- * phone's bar.
- */
-const accountOnlyLinks = (business: {
-  business: boolean;
-  work: boolean;
-  referrals?: boolean;
-}) =>
-  [
-    ...(business.business
-      ? [{ href: '/dashboard/business', label: 'Business', phone: true }]
-      : []),
-    ...(business.work
-      ? [{ href: '/dashboard/work', label: 'Work', phone: true }]
-      : []),
-    // The link belongs to the login, so a login with no page has it too. It takes a place in the
-    // phone's bar: with no page there is no Home and so no More links to reach it from. Business,
-    // Work, Referrals and Settings still fit the bar's four places.
-    ...(business.referrals
-      ? [{ href: REFERRALS, label: 'Referrals', phone: true }]
-      : []),
-    { href: WHATS_NEW, label: 'What’s new', phone: false },
-    { href: '/dashboard/settings', label: 'Settings', phone: true },
-    { href: '/dashboard/help', label: 'Get help', phone: false },
-  ] as const;
+import {
+  accountOnlyLinks,
+  isCurrent,
+  links,
+  moreLinks,
+  posterTabs,
+  sceneFor,
+  themeFor,
+  WHATS_NEW,
+} from '@/lib/dashboard-nav';
+import { PosterFrame, usePosterTheme } from './poster-frame';
 
 /** The dot after an update goes live, with words for screen readers. */
 const newUpdatesDot = (
@@ -137,12 +71,6 @@ const newUpdatesDot = (
   </span>
 );
 
-const isCurrent = (pathname: string, href: string) =>
-  href === '/dashboard'
-    ? pathname === href
-    : !href.startsWith('/@') &&
-      (pathname === href || pathname.startsWith(`${href}/`));
-
 /**
  * Loads the signed-in recipient's page. Signed out → sign in (and come back here); signed in
  * without a page → choose a handle; a read that failed → the error slip with Try again.
@@ -150,10 +78,16 @@ const isCurrent = (pathname: string, href: string) =>
 export function DashboardShell({
   children,
   pilotNotice,
+  poster,
 }: {
   children: React.ReactNode;
   /** The pilot notice, rendered on the server (null outside live mode). */
   pilotNotice?: ReactNode;
+  /**
+   * The dashboard_poster switch, read on the server: the poster frame (plan
+   * 2026-12-12-dashboard-home-fidelity) in place of today's bar. Off (or absent) is today's shell.
+   */
+  poster?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -343,6 +277,202 @@ export function DashboardShell({
     [router, pathname],
   );
 
+  const navLinks =
+    accountOnly && !profile
+      ? accountOnlyLinks({ ...business, referrals })
+      : links(profile?.handle ?? null, {
+          ...business,
+          giving: (giving?.organisations.length ?? 0) > 0,
+          referrals,
+        });
+  const badge = copy.dashboardBadge && (
+    <TestModePill
+      label={copy.dashboardBadge}
+      detail={copy.dashboardBadgeDetail}
+      sentence={copy.withdrawNotice}
+    />
+  );
+  // The account menu, or Sign out: in today's bar and the poster frame's top row.
+  const accountSlot = (signOutClass?: string) =>
+    signedIn && account && flags?.businessSignup ? (
+      <HatSwitcher
+        account={account}
+        roles={roles}
+        giving={giving}
+        personName={profile?.displayName ?? null}
+        personAvatarPath={profile?.avatarPath ?? null}
+        onSignOut={() => void signOut()}
+      />
+    ) : (
+      profile && (
+        <Button
+          variant="quiet"
+          className={signOutClass}
+          onClick={() => void signOut()}
+        >
+          Sign out
+        </Button>
+      )
+    );
+  const pilot =
+    pathname !== '/dashboard/welcome' &&
+    pathname !== '/dashboard/withdraw' &&
+    pilotNotice;
+  const suspendedSlip = profile?.suspended && (
+    <Slip tone="neutral" title="TipMe has paused your page">
+      Visitors see “This page isn’t available right now” and nobody can start a
+      new tip. Tips already on their way still reach you, and you can still
+      withdraw your balance.
+      {profile.suspendedReason && (
+        <>
+          {' '}
+          Reason: <q>{profile.suspendedReason}</q>
+        </>
+      )}{' '}
+      Questions? Reply to any TipMe email or contact support.
+    </Slip>
+  );
+  const attentionSlips = shown &&
+    shown.length > 0 &&
+    pathname !== '/dashboard/welcome' && (
+      <section className="owner-attention" aria-label="Needs your attention">
+        {shown.map((item) => (
+          <Slip key={item.id} tone="neutral" title={item.title}>
+            {item.body}
+            {item.action && (
+              <>
+                {' '}
+                <Link
+                  className="tm-button tm-button--primary owner-attention__action"
+                  href={item.action.href}
+                >
+                  {item.action.label}
+                </Link>
+              </>
+            )}
+          </Slip>
+        ))}
+      </section>
+    );
+  // The page itself, in today's shell and the poster frame alike.
+  const content = signedIn ? (
+    <AccountContext.Provider
+      value={{
+        account,
+        roles,
+        flags,
+        accountOnly: !profile && Boolean(accountOnly),
+        refreshAccount: () => setAccountRead((n) => n + 1),
+      }}
+    >
+      <WhatsNewContext.Provider value={whatsNew}>
+        {profile ? (
+          <RecipientContext.Provider
+            value={{
+              profile,
+              setProfile,
+              attention,
+              refreshAttention,
+              paymentsNeedSetup:
+                payments === undefined ? null : Boolean(payments?.enabled),
+            }}
+          >
+            {children}
+          </RecipientContext.Provider>
+        ) : accountOnlyRoute(pathname, {
+            manages: (roles?.manages.length ?? 1) > 0,
+          }) ? (
+          // On its way to the business: never draw a page that needs a page.
+          <div className="dashboard-loading">
+            <Skeleton label="Loading your dashboard" />
+          </div>
+        ) : (
+          children
+        )}
+      </WhatsNewContext.Provider>
+    </AccountContext.Provider>
+  ) : loadFailed ? (
+    <LoadFailed
+      title="We couldn’t load your dashboard"
+      onRetry={() =>
+        new Promise<void>((resolve) => {
+          settleRetry.current = resolve;
+          setAccountRead((n) => n + 1);
+        })
+      }
+    >
+      {dashboardLoadFailedBody(loadFailed)}
+    </LoadFailed>
+  ) : (
+    <div className="dashboard-loading">
+      <Skeleton label="Loading your dashboard" />
+    </div>
+  );
+  // The poster frame: the switch is on, and this login has a page (a login with only a business
+  // keeps today's shell).
+  const posterOn = poster === true && !(accountOnly && !profile);
+  const [theme, toggleTheme] = usePosterTheme();
+
+  const live = (frame: ReactNode) => (
+    // Around the bar too: the bell is live. It connects once the profile has loaded.
+    <LiveProvider
+      stream="me"
+      enabled={liveProviderEnabled({ profile, liveUpdates })}
+      onSignedOut={signedOutElsewhere}
+    >
+      <LiveShellSync
+        onProfile={readProfile}
+        onPayments={readPayments}
+        onAccount={() => setAccountRound((n) => n + 1)}
+      />
+      {frame}
+    </LiveProvider>
+  );
+
+  if (posterOn)
+    return (
+      <main
+        id="main"
+        tabIndex={-1}
+        className="dashboard-page dps"
+        data-area="recipient"
+        data-scene={sceneFor(pathname) ?? undefined}
+        data-theme={themeFor(pathname, theme)}
+      >
+        {live(
+          <PosterFrame
+            pathname={pathname}
+            tabs={posterTabs(navLinks)}
+            more={moreLinks(navLinks)}
+            needsFix={needsFix}
+            newUpdates={newUpdates}
+            who={
+              profile && {
+                name: profile.displayName,
+                handle: profile.handle,
+                pro: profile.plan === 'pro',
+                avatarPath: profile.avatarPath ?? null,
+              }
+            }
+            theme={theme}
+            onTheme={toggleTheme}
+            badge={badge}
+            bell={signedIn && <NotificationBell />}
+            account={accountSlot('dps-signout')}
+            banners={
+              <>
+                {pilot}
+                {suspendedSlip}
+                {attentionSlips}
+              </>
+            }
+          >
+            {content}
+          </PosterFrame>,
+        )}
+      </main>
+    );
+
   return (
     <main
       id="main"
@@ -350,30 +480,13 @@ export function DashboardShell({
       className="dashboard-page"
       data-area="recipient"
     >
-      {/* Around the bar too: the bell is live. It connects once the profile has loaded. */}
-      <LiveProvider
-        stream="me"
-        enabled={liveProviderEnabled({ profile, liveUpdates })}
-        onSignedOut={signedOutElsewhere}
-      >
-        <LiveShellSync
-          onProfile={readProfile}
-          onPayments={readPayments}
-          onAccount={() => setAccountRound((n) => n + 1)}
-        />
+      {live(
         <Container>
           {/* The welcome is a moment of its own: no dashboard toolbar around it. */}
           {pathname !== '/dashboard/welcome' && (
             <div className="dashboard-bar">
               <nav aria-label="Dashboard" className="dashboard-nav">
-                {(accountOnly && !profile
-                  ? accountOnlyLinks({ ...business, referrals })
-                  : links(profile?.handle ?? null, {
-                      ...business,
-                      giving: (giving?.organisations.length ?? 0) > 0,
-                      referrals,
-                    })
-                ).map((link) => (
+                {navLinks.map((link) => (
                   <Link
                     key={link.href}
                     href={link.href}
@@ -392,13 +505,7 @@ export function DashboardShell({
                   </Link>
                 ))}
               </nav>
-              {copy.dashboardBadge && (
-                <TestModePill
-                  label={copy.dashboardBadge}
-                  detail={copy.dashboardBadgeDetail}
-                  sentence={copy.withdrawNotice}
-                />
-              )}
+              {badge}
               {/* Phones only: the tab bar stays four items, so What's new sits beside the bell. */}
               {signedIn && (
                 <Link
@@ -416,123 +523,17 @@ export function DashboardShell({
                   owner or manager who refers, or a BRM) sees its referral notices too. */}
               {signedIn && <NotificationBell />}
               {/* Business sign-up (Task D6): the account menu takes Sign out's place. */}
-              {signedIn && account && flags?.businessSignup ? (
-                <HatSwitcher
-                  account={account}
-                  roles={roles}
-                  giving={giving}
-                  personName={profile?.displayName ?? null}
-                  personAvatarPath={profile?.avatarPath ?? null}
-                  onSignOut={() => void signOut()}
-                />
-              ) : (
-                profile && (
-                  <Button variant="quiet" onClick={() => void signOut()}>
-                    Sign out
-                  </Button>
-                )
-              )}
+              {accountSlot()}
             </div>
           )}
           {/* Withdraw carries its own beside the Withdraw action. */}
-          {pathname !== '/dashboard/welcome' &&
-            pathname !== '/dashboard/withdraw' &&
-            pilotNotice}
-          {profile?.suspended && (
-            <Slip tone="neutral" title="TipMe has paused your page">
-              Visitors see “This page isn’t available right now” and nobody can
-              start a new tip. Tips already on their way still reach you, and
-              you can still withdraw your balance.
-              {profile.suspendedReason && (
-                <>
-                  {' '}
-                  Reason: <q>{profile.suspendedReason}</q>
-                </>
-              )}{' '}
-              Questions? Reply to any TipMe email or contact support.
-            </Slip>
-          )}
+          {pilot}
+          {suspendedSlip}
           {/* Not on the welcome, which walks through the same steps itself. */}
-          {shown && shown.length > 0 && pathname !== '/dashboard/welcome' && (
-            <section
-              className="owner-attention"
-              aria-label="Needs your attention"
-            >
-              {shown.map((item) => (
-                <Slip key={item.id} tone="neutral" title={item.title}>
-                  {item.body}
-                  {item.action && (
-                    <>
-                      {' '}
-                      <Link
-                        className="tm-button tm-button--primary owner-attention__action"
-                        href={item.action.href}
-                      >
-                        {item.action.label}
-                      </Link>
-                    </>
-                  )}
-                </Slip>
-              ))}
-            </section>
-          )}
-          {signedIn ? (
-            <AccountContext.Provider
-              value={{
-                account,
-                roles,
-                flags,
-                accountOnly: !profile && Boolean(accountOnly),
-                refreshAccount: () => setAccountRead((n) => n + 1),
-              }}
-            >
-              <WhatsNewContext.Provider value={whatsNew}>
-                {profile ? (
-                  <RecipientContext.Provider
-                    value={{
-                      profile,
-                      setProfile,
-                      attention,
-                      refreshAttention,
-                      paymentsNeedSetup:
-                        payments === undefined
-                          ? null
-                          : Boolean(payments?.enabled),
-                    }}
-                  >
-                    {children}
-                  </RecipientContext.Provider>
-                ) : accountOnlyRoute(pathname, {
-                    manages: (roles?.manages.length ?? 1) > 0,
-                  }) ? (
-                  // On its way to the business: never draw a page that needs a page.
-                  <div className="dashboard-loading">
-                    <Skeleton label="Loading your dashboard" />
-                  </div>
-                ) : (
-                  children
-                )}
-              </WhatsNewContext.Provider>
-            </AccountContext.Provider>
-          ) : loadFailed ? (
-            <LoadFailed
-              title="We couldn’t load your dashboard"
-              onRetry={() =>
-                new Promise<void>((resolve) => {
-                  settleRetry.current = resolve;
-                  setAccountRead((n) => n + 1);
-                })
-              }
-            >
-              {dashboardLoadFailedBody(loadFailed)}
-            </LoadFailed>
-          ) : (
-            <div className="dashboard-loading">
-              <Skeleton label="Loading your dashboard" />
-            </div>
-          )}
-        </Container>
-      </LiveProvider>
+          {attentionSlips}
+          {content}
+        </Container>,
+      )}
     </main>
   );
 }

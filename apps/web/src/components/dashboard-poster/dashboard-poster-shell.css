@@ -1,0 +1,817 @@
+/*
+ * The poster dashboard's frame (plan 2026-12-12-dashboard-home-fidelity, Task 1), behind the
+ * dashboard_poster switch. Values are the tipme-dashboard skill's (COMPONENTS.md §1 tokens and
+ * scenes, §2 shell and navigation; reference/every-screen.html lines 414–434). Every rule sits
+ * under .dps, the frame's <main>, so with the switch off nothing here applies; the only document
+ * rules are the guarded ones that hide the site header and footer and paint the page behind a
+ * purple scene (test/shown-page.test.mjs). Raised from the reference for 44px targets: the tabs
+ * (38px) and the icon and account buttons (42px).
+ */
+
+/* Tokens: the base scene, light theme (COMPONENTS §1 :root). */
+.dps {
+  --bg: #f4f2ee;
+  --dps-page-bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --block: #0b0b0b;
+  --blockfg: #ffffff;
+  --blocksub: #c9c6c0;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --p: #7a32f9;
+  --pd: #5a22cc;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --ok: #1f9d55;
+  --okbg: #e3f5ea;
+  --warn: #b45309;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  --bar: #d6c2ff;
+  --pbtn: #7a32f9;
+  --ex: #7a32f9;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-manrope);
+  transition:
+    background-color 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+    color 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* The frame draws its own top row: none of today's page padding around it. */
+.dps.dashboard-page {
+  padding: 0;
+}
+
+/* The dark theme (COMPONENTS §1 html[data-theme="dark"]), set on the frame by the theme button.
+   Before the scenes, so a scene's own tokens win: scenes look the same in both themes. */
+.dps[data-theme='dark'] {
+  --bg: #0b0b0b;
+  --dps-page-bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --card: #171717;
+  --card2: #121212;
+  --block: #1d1d1d;
+  --blockfg: #ffffff;
+  --blocksub: #c9c6c0;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  --paper: #1f1d1a;
+  --bar: #3d2b63;
+}
+
+/* The purple scene (Home), and the dark set inside its cards and blocks. */
+.dps[data-scene='purple'] {
+  --bg: #7a32f9;
+  --fg: #ffffff;
+  --sub: rgba(255, 255, 255, 0.86);
+  --mute: rgba(255, 255, 255, 0.9);
+  --card: #0b0b0b;
+  --card2: #171717;
+  --block: #0b0b0b;
+  --line: rgba(255, 255, 255, 0.3);
+  --chip: rgba(255, 255, 255, 0.18);
+  --hl: #0b0b0b;
+  --pbtn: #0b0b0b;
+  --pl: rgba(255, 255, 255, 0.16);
+  --paper: #fffdf9;
+  --ex: #0b0b0b;
+}
+
+.dps[data-scene='purple'] :is(.dp-card, .dp-block) {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --pbtn: #7a32f9;
+  --pl: #2a1a48;
+  --card2: #121212;
+  --bar: #3d2b63;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+}
+
+/* The frame owns the page: the site header and footer step aside while it is shown. */
+html:has(
+    .dps:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  :is(.site-header, .site-footer) {
+  display: none;
+}
+
+/* Overscroll past a purple page shows purple, not the site's cream. */
+html:has(
+  .dps[data-scene='purple']:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #7a32f9;
+}
+
+/* The top row (COMPONENTS §2). */
+.dps .dps-wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.dps .dps-nav {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 20px 0;
+}
+
+.dps .dps-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: auto;
+  padding: 0;
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.dps .dps-logo span {
+  color: var(--hl);
+}
+
+.dps .dps-tabs {
+  display: flex;
+  gap: 2px;
+  margin-right: auto;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+
+.dps .dps-tabs a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+.dps .dps-tabs a:hover {
+  color: var(--fg);
+  transform: translateY(-3px) rotate(-3deg);
+}
+
+.dps .dps-tabs a[aria-current='page'] {
+  background: var(--card);
+  color: var(--fg);
+}
+
+.dps .dps-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hl);
+}
+
+/* Icon buttons (sound, theme, notifications): round chips. */
+.dps .dps-icon,
+.dps .bell > .tm-button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--fg);
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.dps .dps-icon:hover,
+.dps .bell > .tm-button:hover {
+  background: var(--line);
+}
+
+.dps .dps-icon svg,
+.dps .bell .bell__icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The reference's unread dot on the notifications button. */
+.dps .bell .bell__count {
+  top: 8px;
+  right: 9px;
+  box-shadow: 0 0 0 2px var(--chip);
+}
+
+/* Test mode: the reference's .proto chip (warn colours, 800 12.5px, one line), raised to 44px.
+   Its detail stays out of the row (the open chip's sentence says it). */
+.dps .test-pill summary {
+  min-height: 44px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--warnbg);
+  color: var(--warn);
+  font-weight: 800;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.dps .test-pill__detail {
+  display: none;
+}
+
+/* Icons (the reference's svg.i). */
+.dps .dps-i {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The avatar (the reference's .av.sm). */
+.dps .dps-av {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--p);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.dps .dps-av img,
+.dps .dps-av .avatar--initials {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dps .dps-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--pl);
+  color: var(--hl);
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* The account chip (COMPONENTS §2 .mebtn), raised to 44px. It opens More. */
+.dps .dps-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* The phone tab bar: hidden on a desktop (shown in the phone block below). */
+.dps .dps-tabbar {
+  display: none;
+}
+
+/* The More sheet (COMPONENTS §15): from the right on a desktop. A native modal dialog. */
+.dps .dps-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 90;
+  display: none;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: -30px 0 60px -30px rgba(0, 0, 0, 0.4);
+  transition: transform 0.45s var(--ease);
+}
+
+.dps .dps-sheet[open] {
+  display: flex;
+}
+@starting-style {
+  .dps .dps-sheet[open] {
+    transform: translateX(104%);
+  }
+}
+
+.dps .dps-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.dps .dps-sheet .dps-sh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 8px;
+}
+
+.dps .dps-sheet h2 {
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.dps .dps-sheet .dps-sb {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 22px 28px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dps .dps-grab {
+  display: none;
+}
+
+.dps .dps-morelist a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 15px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.dps .dps-morelist a:last-child {
+  border-bottom: 0;
+}
+
+.dps .dps-morelist .dps-dot {
+  margin-left: auto;
+}
+
+.dps .dps-ic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--card);
+}
+
+/* Who is signed in (the reference's card at the foot of More). */
+.dps .dps-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 22px;
+  border-radius: 28px;
+  background: var(--card);
+}
+
+.dps .dps-who > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.dps .dps-who b {
+  display: block;
+}
+
+.dps .dps-mute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* Sign out: a black pill. */
+.dps .dps-signout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.dps[data-theme='dark'] .dps-signout {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+
+/* The shell's notices (paused page, attention, pilot) in the reference's banner look. */
+.dps .dps-view > .tm-slip,
+.dps .dps-view > .owner-attention .tm-slip {
+  margin: 0 0 14px;
+  padding: 14px 14px 14px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+
+/* On a purple scene: white with dark words (reference line 507). */
+.dps[data-scene='purple'] .dps-view > .tm-slip,
+.dps[data-scene='purple'] .dps-view > .owner-attention .tm-slip {
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --line: rgba(11, 11, 11, 0.12);
+  background: #ffffff;
+  color: #0b0b0b;
+}
+
+/* The page under the top row (the reference's .view). */
+.dps .dps-view {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px 60px;
+}
+
+/* The tabs hide at 1100px (the reference) and the tab bar takes over at the same width, so no width
+   is left with neither (the reference's bar starts at 1023px, which left 1024–1100px with no nav). */
+@media (max-width: 1100px) {
+  .dps .dps-tabs {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .dps.dashboard-page {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+
+  .dps .dps-nav {
+    padding: 14px 0;
+  }
+
+  .dps .dps-me {
+    display: none;
+  }
+
+  /* The floating tab bar (COMPONENTS §2): Home, Tips, the raised QR, Withdraw, More. */
+  .dps .dps-tabbar {
+    position: fixed;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 12px;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: end;
+    height: 68px;
+    padding: 0 6px 8px;
+    border-radius: 26px;
+    background: var(--block);
+    color: var(--blockfg);
+    box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.55);
+  }
+
+  .dps[data-theme='dark'] .dps-tabbar {
+    background: #1d1d1d;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 20px 40px -20px rgba(0, 0, 0, 0.8);
+  }
+
+  /* Raised to a 44px target: the reference's items are only as tall as icon and label. */
+  .dps .dps-tabbar a,
+  .dps .dps-tabbar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: rgba(255, 255, 255, 0.6);
+    font: inherit;
+    font-weight: 700;
+    font-size: 11px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .dps .dps-tabbar [aria-current='page'] {
+    color: #ffffff;
+  }
+
+  .dps .dps-tabbar [aria-current='page'] svg {
+    stroke: #b58cff;
+  }
+
+  .dps .dps-qrb {
+    position: relative;
+    top: -14px;
+    justify-content: center;
+    width: 62px;
+    height: 62px;
+    margin: 0 auto;
+    border-radius: 22px;
+  }
+
+  /* Paint sits at the tab bar link reset's specificity (0,2,1), or the reset's background: none wins.
+     The reference's tab bar is outside its scene, so the 5px ring is the page colour, not the scene's. */
+  .dps .dps-tabbar .dps-qrb {
+    justify-content: center;
+    background: var(--p);
+    color: #ffffff;
+    box-shadow:
+      0 14px 26px -10px rgba(122, 50, 249, 0.8),
+      0 0 0 5px var(--dps-page-bg);
+  }
+
+  .dps .dps-qrb svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .dps .dps-view {
+    padding: 0 16px 20px;
+  }
+}
+@media (max-width: 700px) {
+  .dps .dps-sheet {
+    inset: auto 0 0;
+    width: 100%;
+    height: auto;
+    max-height: 92vh;
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -30px 60px -30px rgba(0, 0, 0, 0.4);
+  }
+  @starting-style {
+    .dps .dps-sheet[open] {
+      transform: translateY(104%);
+    }
+  }
+
+  .dps .dps-grab {
+    display: block;
+    width: 42px;
+    height: 5px;
+    margin: 10px auto 0;
+    border-radius: 99px;
+    background: var(--line);
+  }
+
+  .dps .dps-sheet .dps-sb {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .dps .dps-sheet__top {
+    touch-action: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dps,
+  .dps .dps-tabs a,
+  .dps .dps-icon,
+  .dps .bell > .tm-button,
+  .dps .dps-sheet {
+    transition: none;
+  }
+
+  .dps .dps-tabs a:hover {
+    transform: none;
+  }
+}
+
+/* Keyboard focus: the app's ring is brand purple, the purple scene's own colour, so on the purple
+   scene and on the dark theme the top row, the tab bar and the sticker button ring in white
+   (review I3; the reference's ring is var(--p), which it never puts on purple). */
+.dps[data-scene='purple'] .dps-nav :focus-visible,
+.dps[data-scene='purple'] .dps-tabbar :focus-visible,
+.dps[data-scene='purple'] .dp-stkfab:focus-visible,
+.dps[data-theme='dark'] .dps-nav :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+/* The sticker bomb (COMPONENTS §8): a fixed layer of stickers the person slapped on. The frame
+   draws it on every poster screen but Withdraw (owner, 13 Dec 2026), so its rules sit here, under
+   .dps, not with Home's under .dp. */
+.dps .dp-stklayer {
+  position: fixed;
+  inset: 0;
+  /* Below the phone tab bar (40) and the More sheet, above the page. */
+  z-index: 30;
+  pointer-events: none;
+}
+.dps .dp-sbx {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.35));
+  user-select: none;
+  -webkit-user-select: none;
+  transform: rotate(var(--sr2, 0deg));
+}
+.dps .dp-sbx.dp-in {
+  animation: dp-slap 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes dp-slap {
+  from {
+    transform: rotate(var(--sr2, 0deg)) scale(2.4);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(var(--sr2, 0deg)) scale(1);
+    opacity: 1;
+  }
+}
+.dps .dp-sbx .stk {
+  display: block;
+  width: 84px;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+}
+.dps .dp-sbx .stk svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dps .dp-sbx-word {
+  padding: 8px 14px 10px;
+  border: 4px solid #0b0b0b;
+  border-radius: 14px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 800;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.dps .dp-sbx-word.dp-sbx-p {
+  border-color: #fff;
+  background: #7a32f9;
+  color: #fff;
+}
+.dps .dp-sbx-word.dp-sbx-k {
+  border-color: #fff;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dps .dp-stkfab {
+  position: fixed;
+  bottom: 18px;
+  left: 16px;
+  z-index: 61;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 20px;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  transform: rotate(-4deg);
+  box-shadow: 0 16px 30px -12px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring);
+}
+.dps .dp-stkfab:hover {
+  transform: rotate(3deg) scale(1.08);
+}
+@media (max-width: 1100px) {
+  /* Above the tab bar (shown up to 1100px); 44px tall (the reference's 40px raised to a 44px target). */
+  .dps .dp-stkfab {
+    right: 12px;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    left: auto;
+    height: 44px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+}
+
+/* Shake (MOTION §2): a slapped sticker. */
+.dps .dp-shk {
+  animation: dp-shk 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes dp-shk {
+  10% {
+    transform: translate(-9px, 5px) rotate(-0.6deg);
+  }
+  25% {
+    transform: translate(8px, -6px) rotate(0.5deg);
+  }
+  40% {
+    transform: translate(-7px, -4px);
+  }
+  55% {
+    transform: translate(6px, 5px) rotate(-0.3deg);
+  }
+  70% {
+    transform: translate(-4px, 2px);
+  }
+  85% {
+    transform: translate(3px, -2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dps .dp-sbx.dp-in,
+  .dps .dp-shk {
+    animation: none;
+  }
+  .dps .dp-stkfab {
+    transition: none;
+  }
+}

@@ -127,6 +127,32 @@ test('a first tip becomes a private moment the recipient can share, and supporte
     ).rows[0].celebration_moment_id,
     null,
   );
+  // Unsharing takes it off the page again (dashboard Home's moments switch, 12 Dec 2026); only its
+  // owner can, and unsharing twice is harmless.
+  const stranger = await signIn(stack.api, '+2348031260002');
+  const theirs = await fetch(
+    `${stack.api}/v1/me/moments/${moments[0].id}/share`,
+    { method: 'DELETE', headers: browserHeaders(stranger.cookie) },
+  );
+  assert.equal(theirs.status, 404);
+  for (let i = 0; i < 2; i += 1) {
+    const unshare = await fetch(
+      `${stack.api}/v1/me/moments/${moments[0].id}/share`,
+      { method: 'DELETE', headers: browserHeaders(cookie) },
+    );
+    assert.equal(unshare.status, 204);
+  }
+  assert.equal(
+    (await (await fetch(`${stack.api}/v1/profiles/celebrant`)).json()).data
+      .celebration,
+    undefined,
+  );
+  const after = (
+    await (
+      await fetch(`${stack.api}/v1/me/moments`, { headers: { cookie } })
+    ).json()
+  ).data;
+  assert.equal(after[0].sharedAt, null);
 });
 
 test('quotes say when a tip is fee-free', async () => {
