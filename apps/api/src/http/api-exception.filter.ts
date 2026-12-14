@@ -433,6 +433,9 @@ const operationErrors: Partial<
   >
 > = {
   IDEMPOTENCY_CONFLICT: { status: 409, code: 'IDEMPOTENCY_CONFLICT' },
+  // Live payments hold (spec 2026-12-14): each caller answers its own closed code; this is the
+  // fallback so a missed one still reads as closed, never as an internal error.
+  LIVE_PAYMENTS_HELD: { status: 409, code: 'TIPPING_NOT_OPEN' },
   STUDIO_DRAFT_STALE: { status: 409, code: 'STUDIO_DRAFT_STALE' },
   STUDIO_DRAFT_INVALID: {
     status: 400,

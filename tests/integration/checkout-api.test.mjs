@@ -737,3 +737,25 @@ test('live payments held: quotes and intents refuse as closed; a tip already sta
   });
   assert.equal(created.status, 201);
 });
+
+// Review item 1: the hold closes new attempts only. A retry with the same key gets back the tip and
+// checkout link it already has, so a payment started before the hold can finish.
+test('live payments held: a retry with the same key replays the started tip and its checkout link', async (t) => {
+  t.after(() => setSwitch(database.pool, 'live_payments', true));
+  const { body: q } = await quote(stack.api);
+  const key = randomUUID();
+  const body = { quoteId: q.data.quoteId };
+  const first = await intent(stack.api, body, key);
+  assert.equal(first.status, 201);
+
+  await setSwitch(database.pool, 'live_payments', false);
+  const again = await intent(stack.api, body, key);
+  assert.equal(again.status, 201);
+  assert.equal(again.body.data.tipId, first.body.data.tipId);
+  assert.equal(again.body.data.statusToken, first.body.data.statusToken);
+  assert.equal(again.body.data.checkoutUrl, first.body.data.checkoutUrl);
+  // A different key is a new attempt: still closed.
+  const fresh = await intent(stack.api, body, randomUUID());
+  assert.equal(fresh.status, 409);
+  assert.equal(fresh.body.error.code, 'TIPPING_NOT_OPEN');
+});
