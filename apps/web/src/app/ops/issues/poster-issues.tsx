@@ -1,6 +1,6 @@
 'use client';
-import { useCallback, useRef, useState } from 'react';
-import type { OpsIssue } from '@tipme/contracts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LiveEventType, OpsIssue } from '@tipme/contracts';
 import { PosterSheet } from '@/app/dashboard/poster-more';
 import { Banner, Tape } from '@/components/dashboard-poster';
 import {
@@ -21,7 +21,9 @@ import {
 } from '@/components/ops/use-issues-list';
 import type { LiveRead } from '@/lib/live-refetch';
 import { age, ISSUE_KIND_LABELS, SEVERITY_LABELS } from '@/lib/ops-client';
+import { useLiveEvents } from '@/components/live/live-provider';
 import {
+  createLatestReads,
   issueCounts,
   issueKindToggle,
   issuesCardTitle,
@@ -39,6 +41,8 @@ import { IssueDetail } from './issue-detail';
 /** The inbox reads 50 issues a page (the API's limit): one more page means "50+". */
 const PAGE = 50;
 const KINDS: IssueSeverity[] = ['money', 'account', 'info'];
+const ISSUES_CHANGED: readonly LiveEventType[] = ['ops.issues.changed'];
+const NO_SIGNALS: readonly LiveEventType[] = [];
 const STATUSES: { value: string; label: string }[] = [
   { value: 'open', label: 'Open' },
   { value: 'resolved', label: 'Resolved' },
@@ -63,23 +67,34 @@ export function PosterIssues() {
     account: null,
     info: null,
   });
-  const readOpen = useCallback((live?: LiveRead) => {
-    void Promise.all(
-      KINDS.map((severity) =>
-        opsFetch<OpsIssue[]>(issuesQuery({ status: 'open', severity }), live),
-      ),
-    ).then(([money, account, info]) =>
-      setOpen({
-        money: money!.ok ? money!.data : null,
-        account: account!.ok ? account!.data : null,
-        info: info!.ok ? info!.data : null,
-      }),
-    );
-  }, []);
-  const { list, now, status, ownTimer, firstPage, loadMore } = useIssuesList(
-    filters,
-    readOpen,
+  // Read on first load, on the issues signal and resync, and after an outcome: not on each filter
+  // change or 30 s tick. Only the newest answer lands (an older one arriving late is dropped).
+  const [countReads] = useState(createLatestReads);
+  const readOpen = useCallback(
+    async (live?: LiveRead) => {
+      const ticket = countReads.start();
+      await Promise.all(
+        KINDS.map((severity) =>
+          opsFetch<OpsIssue[]>(issuesQuery({ status: 'open', severity }), live),
+        ),
+      ).then(([money, account, info]) => {
+        if (!countReads.land(ticket)) return;
+        setOpen({
+          money: money!.ok ? money!.data : null,
+          account: account!.ok ? account!.data : null,
+          info: info!.ok ? info!.data : null,
+        });
+      });
+    },
+    [countReads],
   );
+  useEffect(() => {
+    void readOpen();
+  }, [readOpen]);
+  useLiveEvents(ISSUES_CHANGED, (live) => readOpen(live), { resync: false });
+  useLiveEvents(NO_SIGNALS, (live) => readOpen(live));
+  const { list, now, status, ownTimer, firstPage, loadMore } =
+    useIssuesList(filters);
   const { issues, more, newChanges, failed } = list;
   const [opened, setOpened] = useState<OpsIssue | null>(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
@@ -277,6 +292,7 @@ export function PosterIssues() {
                 setOutcome(next);
                 fire(waits ? 'SENT FOR APPROVAL' : 'RESOLVED');
                 void firstPage('replace');
+                void readOpen();
               }}
             />
           </div>

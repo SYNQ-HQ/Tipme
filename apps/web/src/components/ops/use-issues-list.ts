@@ -31,12 +31,8 @@ export const issuesQuery = (filters: IssueFilters, cursor?: string) => {
 /**
  * Everything that needs a person, newest first. With live updates, the first page reads again on
  * `ops.issues.changed`; without them (or while the stream is off), every 30 seconds while open.
- * `onRead` is also told of every first-page read that runs (the poster's per-kind counts read with it).
  */
-export function useIssuesList(
-  filters: IssueFilters,
-  onRead?: (live?: LiveRead) => void,
-) {
+export function useIssuesList(filters: IssueFilters) {
   // Every answer applies to the list as it is when it lands (src/lib/issues-list.ts): a first
   // page and a "Show more" in flight together never drop or mix each other's rows.
   const [list, dispatch] = useReducer(
@@ -45,10 +41,8 @@ export function useIssuesList(
   );
   const [now, setNow] = useState(0);
   const filtersNow = useRef(filters);
-  const readNow = useRef(onRead);
   useEffect(() => {
     filtersNow.current = filters;
-    readNow.current = onRead;
   });
   const [reads] = useState(createFirstPageReads);
 
@@ -59,7 +53,6 @@ export function useIssuesList(
   const firstPage = useCallback(
     // `live`: the stream started this read (not the person), so it is not staff activity.
     async (mode: FirstPageMode, live?: LiveRead) => {
-      readNow.current?.(live);
       const ticket = reads.start(mode);
       const result = await opsFetch<OpsIssue[]>(
         issuesQuery(filtersNow.current),
