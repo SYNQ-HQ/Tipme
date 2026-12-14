@@ -3,7 +3,12 @@
 // tipme-dashboard skill's reference/admin.html (OSC, ONAV, renderNav, SCREENS.ops) and SCREENS.md's
 // route table. Relative imports only: node --test reads this file.
 import type {
+  MarketEntry,
   OpsApproval,
+  OpsFeatureSwitch,
+  OpsMailProviderCard,
+  OpsMailProviders,
+  OpsMailRow,
   OpsBrmSummary,
   OpsBusinessRow,
   OpsCollectHeldRecipient,
@@ -13,6 +18,9 @@ import type {
   OpsSplitAccount,
 } from '@tipme/contracts';
 import { formatNaira } from './demo-amount.ts';
+import { PERIODS, typeLabel } from './ops-email-words.ts';
+import { CATEGORIES } from './ops-market-words.ts';
+import { CHANNELS } from './ops-visibility-words.ts';
 import { bpsToPercent } from './fee-percent.ts';
 import { APPROVAL_STATUS_WORDS } from './ops-answers.ts';
 import type { OpsMenuGroup, OpsMenuLink } from './ops-menu.ts';
@@ -213,6 +221,13 @@ const REDESIGNED = new Set([
   '/ops/plan-fees/waivers',
   '/ops/collect',
   '/ops/split-accounts',
+  // The Platform group (plan 2026-12-14-ops-poster-platform). The provider test confirm page
+  // isn't drawn in the reference: it keeps today's content on the card.
+  '/ops/switches',
+  '/ops/providers',
+  '/ops/email',
+  '/ops/visibility',
+  '/ops/market',
 ]);
 
 export function opsPosterRedesigned(pathname: string): boolean {
@@ -901,5 +916,167 @@ export function splitRow(
       (id) =>
         item.providers.find((p) => p.provider === id)?.queuedMinor ?? null,
     ),
+  };
+}
+
+// ---- The Platform group (plan 2026-12-14-ops-poster-platform) -------------------------------------
+
+/** Switches' giant answer (SCREENS.switches): how many are on, of how many; "—" before the read. */
+export function switchesOn(
+  switches: readonly Pick<OpsFeatureSwitch, 'on'>[] | null,
+): { on: string; total: number | null } {
+  if (!switches) return { on: '—', total: null };
+  return {
+    on: String(switches.filter((item) => item.on).length),
+    total: switches.length,
+  };
+}
+
+/**
+ * What holding a switch asks for (reference OHOLD.switch), in today's words: the other state, the
+ * Why box's label and the button that sends it. Nothing built behind a switch: it can only ever be
+ * turned off (today's page and the API refuse "on"). The stamp says what the answer was: the new
+ * state when done (a lone admin's money change too), SENT FOR APPROVAL when it waits.
+ */
+export function switchHold(
+  item: Pick<OpsFeatureSwitch, 'label' | 'on' | 'money' | 'notBuilt'>,
+): {
+  to: boolean;
+  canHold: boolean;
+  field: string;
+  submit: string;
+  stamp: (answer: 'done' | 'waiting') => string;
+} {
+  const to = !item.on;
+  const words = to ? 'on' : 'off';
+  return {
+    to,
+    canHold: !(item.notBuilt && to),
+    field: `Why turn ${item.label} ${words}?`,
+    submit: item.money ? 'Ask for approval' : `Turn ${words}`,
+    stamp: (answer) =>
+      answer === 'waiting' ? 'SENT FOR APPROVAL' : to ? 'ON' : 'OFF',
+  };
+}
+
+/**
+ * Providers' head (OT.providers): the giant word is where new mail goes now, by today's label, and
+ * the sentence says what failover really does on this copy, never "automatic" when it isn't.
+ */
+export function providersHead(
+  data: Pick<OpsMailProviders, 'providers' | 'failover'>,
+): { word: string; say: PosterSay } {
+  const live = data.failover.live;
+  const label = data.providers.find((p) => p.name === live)?.label ?? live;
+  const failover = !data.failover.configured
+    ? 'Failover is off on this copy.'
+    : data.failover.fixed
+      ? 'Failover is fixed: nothing switches by itself.'
+      : 'Failover is automatic.';
+  return {
+    word: `${label}.`,
+    say: {
+      text: `A provider must pass a test before it can become active. ${failover}`,
+      highlight: 'pass a test',
+    },
+  };
+}
+
+const LAGOS_WHEN = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'Africa/Lagos',
+});
+
+const TEST_WORDS: Record<
+  NonNullable<OpsMailProviderCard['lastTest']>['status'],
+  string
+> = {
+  pending: 'Waiting',
+  confirmed: 'Confirmed',
+  failed: 'Failed',
+  expired: 'Expired',
+};
+
+/** One email provider as the reference's table: Provider, State, Last test, Sent (last 24 hours). */
+export function providerRow(
+  card: Pick<
+    OpsMailProviderCard,
+    'label' | 'active' | 'health' | 'lastTest' | 'last24h'
+  >,
+): { provider: string; state: string; lastTest: string; sent: string } {
+  const state = card.active
+    ? 'Active'
+    : card.health?.state === 'resting'
+      ? 'Resting'
+      : card.health?.state === 'trial'
+        ? 'On trial'
+        : 'Standby';
+  const test = card.lastTest;
+  const lastTest = test
+    ? `${TEST_WORDS[test.status]} · ${LAGOS_WHEN.format(new Date(test.confirmedAt ?? test.startedAt))}`
+    : 'Not tested yet';
+  return {
+    provider: card.label,
+    state,
+    lastTest,
+    sent: String(card.last24h.sent),
+  };
+}
+
+/** Email's voice line, for the chosen period ("Sent this month:"). */
+export function emailHi(period: string): string {
+  const label = PERIODS[period]?.label;
+  return label ? `Sent ${label.toLowerCase()}:` : 'Sent:';
+}
+
+/** One email as the reference's table: To, Kind, State, in today's words. */
+export function mailRow(row: Pick<OpsMailRow, 'toHint' | 'type' | 'status'>): {
+  to: string;
+  kind: string;
+  state: string;
+} {
+  return {
+    to: row.toHint,
+    kind: typeLabel(row.type),
+    state: typeLabel(row.status),
+  };
+}
+
+/** Visibility's chip: the window today's read covers. */
+export function visibilityChip(days: number): string {
+  return `Visibility · ${days} days`;
+}
+
+const GROUPED = new Intl.NumberFormat('en');
+
+/** How visitors arrive, as the reference's table: Came from, Visits, Share of all visits. */
+export function channelRows(
+  byChannel: readonly { channel: string; visits: number }[],
+  visits: number,
+): { key: string; from: string; visits: string; share: string }[] {
+  return byChannel.map((row) => ({
+    key: row.channel,
+    from: CHANNELS[row.channel] ?? row.channel,
+    visits: GROUPED.format(row.visits),
+    share: visits === 0 ? '—' : `${Math.round((row.visits / visits) * 100)}%`,
+  }));
+}
+
+/** One observation as the reference's table: what was observed, its value, category and day. */
+export function marketRow(
+  entry: Pick<
+    MarketEntry,
+    'name' | 'metric' | 'value' | 'text' | 'category' | 'observedOn'
+  >,
+): { observed: string; value: string; category: string; when: string } {
+  return {
+    observed: `${entry.name} · ${entry.metric}`,
+    value: entry.value !== null ? String(entry.value) : (entry.text ?? '—'),
+    category: CATEGORIES[entry.category],
+    when: shortDay(`${entry.observedOn}T12:00:00Z`),
   };
 }

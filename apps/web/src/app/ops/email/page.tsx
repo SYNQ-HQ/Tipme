@@ -13,51 +13,15 @@ import { ReasonAction } from '@/components/ops/reason-action';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
 import { readFailure } from '@/lib/ops-answers';
 import { opsDownload, opsFetch } from '@/lib/ops-staff-api';
-
-const PERIODS: Record<string, { label: string; versus: string }> = {
-  today: { label: 'Today', versus: 'all of yesterday' },
-  yesterday: { label: 'Yesterday', versus: 'the day before' },
-  this_week: { label: 'This week', versus: 'the same days last week' },
-  last_week: { label: 'Last week', versus: 'the week before' },
-  this_month: { label: 'This month', versus: 'the same days last month' },
-  last_month: { label: 'Last month', versus: 'the month before' },
-};
-const STATUSES = [
-  'queued',
-  'sent',
-  'failed',
-  'bounced',
-  'complained',
-  'suppressed',
-  'skipped',
-  'expired',
-];
-const EVENT_LABELS: Record<string, string> = {
-  queued: 'Queued',
-  sent: 'Sent',
-  send_failed: 'A send attempt failed',
-  delivered: 'Delivered',
-  opened: 'Opened',
-  clicked: 'Clicked',
-  soft_bounce: 'Bounced for now',
-  hard_bounce: 'Bounced permanently',
-  complaint: 'Marked as spam',
-  suppressed: 'Not sent: address blocked',
-  skipped_preference: 'Not sent: turned off by the person',
-  expired: 'Not sent: its code had expired',
-};
-const typeLabel = (type: string) => {
-  const words = type.replace(/_/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-const number = new Intl.NumberFormat('en');
-const rate = (value: number | null) =>
-  value === null ? 'None sent' : `${Math.round(value * 100)}%`;
-
-function change(pct: number | null, versus: string) {
-  if (pct === null) return `Nothing to compare with ${versus}`;
-  return `${pct > 0 ? '+' : ''}${pct}% vs ${versus}`;
-}
+import {
+  change,
+  EVENT_LABELS,
+  number,
+  PERIODS,
+  rate,
+  STATUSES,
+  typeLabel,
+} from '@/lib/ops-email-words';
 
 function MessageDrawer({ row }: { row: OpsMailRow }) {
   const access = useOpsAccess();

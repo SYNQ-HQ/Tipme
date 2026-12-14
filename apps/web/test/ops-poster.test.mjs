@@ -47,6 +47,15 @@ import {
   heldRow,
   partnerLetters,
   splitRow,
+  channelRows,
+  emailHi,
+  mailRow,
+  marketRow,
+  providerRow,
+  providersHead,
+  switchesOn,
+  switchHold,
+  visibilityChip,
 } from '../src/lib/ops-poster.ts';
 
 // The admin in the poster style (plan 2026-12-14-ops-poster-shell): reference/admin.html's OSC,
@@ -974,4 +983,265 @@ test('splitRow: the owner and what is queued at each partner, in the letters’ 
   });
   assert.equal(splitRow(items[2], letters).who, 'No page');
   assert.equal(splitRow(items[3], letters).who, 'A business');
+});
+
+// ---- The Platform group (plan 2026-12-14-ops-poster-platform) ----
+
+test('opsPosterRedesigned: the Platform group, but not the provider test confirm page', () => {
+  for (const path of [
+    '/ops/switches',
+    '/ops/providers',
+    '/ops/email',
+    '/ops/visibility',
+    '/ops/market',
+  ])
+    assert.equal(opsPosterRedesigned(path), true, path);
+  assert.equal(opsPosterRedesigned('/ops/providers/confirm'), false);
+  // Its scene is Providers' (ink), as a page under it.
+  assert.equal(opsSceneFor('/ops/providers/confirm'), 'ink');
+  assert.equal(opsSceneFor('/ops/switches'), 'lilac');
+  assert.equal(opsSceneFor('/ops/visibility'), 'purple');
+});
+
+test('switchesOn: how many switches are on, of how many', () => {
+  assert.deepEqual(switchesOn([{ on: true }, { on: false }, { on: true }]), {
+    on: '2',
+    total: 3,
+  });
+  assert.deepEqual(switchesOn([]), { on: '0', total: 0 });
+  assert.deepEqual(switchesOn(null), { on: '—', total: null });
+});
+
+const sw = (over = {}) => ({
+  label: 'Page Studio',
+  on: false,
+  money: false,
+  notBuilt: false,
+  ...over,
+});
+
+test("switchHold: holding asks for the other state, as today's button does", () => {
+  const off = switchHold(sw());
+  assert.equal(off.to, true);
+  assert.equal(off.canHold, true);
+  assert.equal(off.field, 'Why turn Page Studio on?');
+  assert.equal(off.submit, 'Turn on');
+  assert.equal(off.stamp('done'), 'ON');
+  assert.equal(off.stamp('waiting'), 'SENT FOR APPROVAL');
+  const on = switchHold(sw({ on: true }));
+  assert.equal(on.to, false);
+  assert.equal(on.field, 'Why turn Page Studio off?');
+  assert.equal(on.submit, 'Turn off');
+  assert.equal(on.stamp('done'), 'OFF');
+});
+
+test("switchHold: a money switch asks for approval, in today's words", () => {
+  const money = switchHold(sw({ money: true, label: 'Pro billing', on: true }));
+  assert.equal(money.submit, 'Ask for approval');
+  assert.equal(money.field, 'Why turn Pro billing off?');
+  // A lone admin's change runs at once: it is done, so the stamp says what it is now.
+  assert.equal(money.stamp('done'), 'OFF');
+  assert.equal(money.stamp('waiting'), 'SENT FOR APPROVAL');
+});
+
+test('switchHold: nothing built behind a switch: it can only ever be turned off', () => {
+  assert.equal(switchHold(sw({ notBuilt: true })).canHold, false);
+  const on = switchHold(sw({ notBuilt: true, on: true }));
+  assert.equal(on.canHold, true);
+  assert.equal(on.to, false);
+});
+
+const card = (over = {}) => ({
+  name: 'zeptomail',
+  label: 'ZeptoMail',
+  active: false,
+  sandbox: false,
+  statusDetail: null,
+  lastTest: null,
+  canActivate: false,
+  last24h: { sent: 0, failed: 0, bounced: 0, complained: 0 },
+  health: null,
+  ...over,
+});
+
+test("providersHead: the giant word is where new mail goes now, by today's label", () => {
+  const data = {
+    providers: [
+      card({ active: true }),
+      card({ name: 'brevo', label: 'Brevo' }),
+    ],
+    failover: {
+      configured: true,
+      fixed: false,
+      live: 'brevo',
+      backup: 'brevo',
+    },
+  };
+  const head = providersHead(data);
+  assert.equal(head.word, 'Brevo.');
+  assert.deepEqual(head.say, {
+    text: 'A provider must pass a test before it can become active. Failover is automatic.',
+    highlight: 'pass a test',
+  });
+  // Fixed by staff, or not set up on this copy: the sentence never says it is automatic.
+  assert.equal(
+    providersHead({ ...data, failover: { ...data.failover, fixed: true } }).say
+      .text,
+    'A provider must pass a test before it can become active. Failover is fixed: nothing switches by itself.',
+  );
+  assert.equal(
+    providersHead({
+      ...data,
+      failover: {
+        configured: false,
+        fixed: false,
+        live: 'zeptomail',
+        backup: null,
+      },
+    }).say.text,
+    'A provider must pass a test before it can become active. Failover is off on this copy.',
+  );
+  // A name with no card: the name itself, as today's label() does.
+  assert.equal(
+    providersHead({ ...data, failover: { ...data.failover, live: 'ses' } })
+      .word,
+    'ses.',
+  );
+});
+
+test('providerRow: Provider, State, Last test and the last 24 hours sent', () => {
+  assert.deepEqual(
+    providerRow(
+      card({
+        active: true,
+        last24h: { sent: 412, failed: 0, bounced: 0, complained: 0 },
+      }),
+    ),
+    {
+      provider: 'ZeptoMail',
+      state: 'Active',
+      lastTest: 'Not tested yet',
+      sent: '412',
+    },
+  );
+  assert.equal(providerRow(card()).state, 'Standby');
+  assert.equal(
+    providerRow(
+      card({
+        health: {
+          state: 'resting',
+          kind: 'send',
+          until: null,
+          reason: null,
+          trippedAt: null,
+        },
+      }),
+    ).state,
+    'Resting',
+  );
+  assert.equal(
+    providerRow(
+      card({
+        health: {
+          state: 'trial',
+          kind: 'send',
+          until: null,
+          reason: null,
+          trippedAt: null,
+        },
+      }),
+    ).state,
+    'On trial',
+  );
+  const test = (status, confirmedAt = null) => ({
+    status,
+    startedAt: '2026-12-14T07:00:00.000Z',
+    confirmedAt,
+    targetHint: null,
+    messageStatus: null,
+    failureCode: null,
+  });
+  // Lagos time (UTC+1).
+  assert.equal(
+    providerRow(
+      card({ lastTest: test('confirmed', '2026-12-14T07:05:00.000Z') }),
+    ).lastTest,
+    'Confirmed · 14 Dec, 08:05',
+  );
+  assert.equal(
+    providerRow(card({ lastTest: test('pending') })).lastTest,
+    'Waiting · 14 Dec, 08:00',
+  );
+  assert.equal(
+    providerRow(card({ lastTest: test('failed') })).lastTest,
+    'Failed · 14 Dec, 08:00',
+  );
+  assert.equal(
+    providerRow(card({ lastTest: test('expired') })).lastTest,
+    'Expired · 14 Dec, 08:00',
+  );
+});
+
+test('emailHi: the voice line follows the chosen period', () => {
+  assert.equal(emailHi('this_month'), 'Sent this month:');
+  assert.equal(emailHi('today'), 'Sent today:');
+  assert.equal(emailHi('last_week'), 'Sent last week:');
+  assert.equal(emailHi('nonsense'), 'Sent:');
+});
+
+test("mailRow: To, Kind and State in today's words", () => {
+  assert.deepEqual(
+    mailRow({ toHint: 'a•••@example.com', type: 'new_tip', status: 'sent' }),
+    { to: 'a•••@example.com', kind: 'New tip', state: 'Sent' },
+  );
+  assert.equal(
+    mailRow({ toHint: 'x', type: 'otp', status: 'failed' }).state,
+    'Failed',
+  );
+});
+
+test('visibilityChip and channelRows: the period, and each channel’s share of the visits', () => {
+  assert.equal(visibilityChip(28), 'Visibility · 28 days');
+  assert.deepEqual(
+    channelRows(
+      [
+        { channel: 'direct', visits: 1820 },
+        { channel: 'instagram', visits: 760 },
+        { channel: 'mystery', visits: 1 },
+      ],
+      3450,
+    ),
+    [
+      { key: 'direct', from: 'Direct', visits: '1,820', share: '53%' },
+      { key: 'instagram', from: 'Instagram', visits: '760', share: '22%' },
+      { key: 'mystery', from: 'mystery', visits: '1', share: '0%' },
+    ],
+  );
+  assert.equal(channelRows([{ channel: 'qr', visits: 0 }], 0)[0].share, '—');
+});
+
+test('marketRow: what was observed, its value, category and day', () => {
+  const entry = {
+    id: 'm1',
+    observedOn: '2026-12-08',
+    category: 'competitor',
+    name: 'Acme',
+    metric: 'Fee %',
+    value: 6,
+    text: null,
+    sourceUrl: 'https://example.com',
+    note: null,
+    createdAt: '2026-12-08T10:00:00.000Z',
+  };
+  assert.deepEqual(marketRow(entry), {
+    observed: 'Acme · Fee %',
+    value: '6',
+    category: 'Competitor',
+    when: '8 Dec',
+  });
+  assert.equal(
+    marketRow({ ...entry, value: null, text: 'Raised it' }).value,
+    'Raised it',
+  );
+  assert.equal(marketRow({ ...entry, value: null }).value, '—');
 });

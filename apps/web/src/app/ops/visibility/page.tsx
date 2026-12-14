@@ -5,30 +5,7 @@ import { Card, Skeleton, Slip } from '@tipme/ui';
 import { BarChart, LineChart, Tile } from '@/components/ops/charts';
 import { opsFetch } from '@/lib/ops-staff-api';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-
-const CHANNELS: Record<string, string> = {
-  qr: 'QR code',
-  link: 'Shared link',
-  instagram: 'Instagram',
-  x: 'X',
-  facebook: 'Facebook',
-  whatsapp: 'WhatsApp',
-  search: 'Search',
-  direct: 'Direct',
-  other: 'Other',
-};
-const SHARING: Record<string, string> = {
-  qr_scanned: 'QR codes scanned',
-  qr_downloaded: 'QR images saved',
-  qr_printed: 'QR cards printed',
-  recipient_shared_link: 'Links shared by recipients',
-  report_shared: 'Weekly reports shared',
-  moment_shared: 'Moments shared',
-};
-const shortDate = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(
-    new Date(`${iso}T12:00:00Z`),
-  );
+import { CHANNELS, SHARING, shortDate } from '@/lib/ops-visibility-words';
 
 /** How people find recipients: arrivals, sharing and celebrations, over 28 days. */
 export default function VisibilityPage() {

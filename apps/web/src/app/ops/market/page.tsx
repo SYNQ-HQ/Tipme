@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import type { MarketCategory, MarketEntry } from '@tipme/contracts';
+import type { MarketEntry } from '@tipme/contracts';
 import {
   Button,
   Card,
@@ -13,17 +13,7 @@ import {
 import { LineChart } from '@/components/ops/charts';
 import { can, useOpsAccess } from '@/lib/ops-client';
 import { opsFetch } from '@/lib/ops-staff-api';
-
-const CATEGORIES: Record<MarketCategory, string> = {
-  competitor: 'Competitor',
-  social: 'Social mention',
-  app_store: 'App store',
-  press: 'Press',
-  other: 'Other',
-};
-type Point = { observedOn: string; value: number };
-const seriesKey = (e: { name: string; metric: string }) =>
-  `${e.name} · ${e.metric}`;
+import { CATEGORIES, seriesKey, type Point } from '@/lib/ops-market-words';
 
 function AddObservation({ onSaved }: { onSaved: () => void }) {
   const id = useId();
