@@ -87,3 +87,21 @@ export function wireTapFx(
   root.addEventListener('pointerdown', onDown, true);
   return () => root.removeEventListener('pointerdown', onDown, true);
 }
+
+/** Whether the person asked for reduced motion (no shakes, no buzz). */
+export function reducedMotion(): boolean {
+  return (
+    typeof matchMedia === 'function' &&
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/** A haptic tick (MOTION §10), never under reduced motion; ignored where there is no vibration. */
+export function buzz(pattern: number | number[]): void {
+  if (reducedMotion()) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    // Some browsers throw when vibration is blocked: a buzz is never needed.
+  }
+}

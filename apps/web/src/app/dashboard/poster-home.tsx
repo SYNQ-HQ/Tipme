@@ -32,11 +32,12 @@ import type { TapeItem } from '@/components/dashboard-poster/tape';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
+import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { PosterHomeLower } from '@/components/dashboard-poster/lower';
 import { useOnline } from '@/components/use-online';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useArrivals } from '@/components/live/use-live-merge';
-import { recipientReturned, track } from '@/lib/analytics';
+import { recipientReturned } from '@/lib/analytics';
 import { formatNaira } from '@/lib/demo-amount';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { weekTeaserLabel } from '@/lib/iso-week';
@@ -226,7 +227,7 @@ export default function PosterHome() {
   const notes = useLatestNotes(NOTE_SPOTS.length);
   const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
   const [openedAt] = useState(() => new Date());
-  const [shared, setShared] = useState('');
+  const { share, shared } = useShareLink();
   const { special, sym: currencySymbol } = usePosterContext(openedAt);
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const latestWeek = week.data?.[0] ?? null;
@@ -311,21 +312,6 @@ export default function PosterHome() {
         </section>
       </div>
     );
-
-  const share = async () => {
-    const url = `${location.origin}/@${profile.handle}`;
-    track('recipient_shared_link', { surface: 'dashboard' });
-    try {
-      if (navigator.share)
-        await navigator.share({ title: `Tip ${firstName} on TipMe`, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        setShared('Link copied');
-      }
-    } catch {
-      // The supporter closed the share sheet.
-    }
-  };
 
   const offline = attention?.find((item) => item.id === 'page_offline');
   const rates =

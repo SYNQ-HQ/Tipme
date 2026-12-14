@@ -5,7 +5,7 @@
 
 export const SOUND_KEY = 'tm-dp-sound';
 
-export type SoundName = 'tap' | 'coin' | 'whoosh';
+export type SoundName = 'tap' | 'coin' | 'whoosh' | 'thud' | 'kaching';
 
 type Tone = {
   /** Frequency in Hz; `spread` adds up to that many more at random (the coin's chime). */
@@ -33,6 +33,20 @@ export const SOUND_RECIPES: Record<
     ],
   },
   whoosh: { tones: [], noise: { dur: 0.32, vol: 0.1, f0: 300, f1: 2400 } },
+  // A withdrawal that didn't go through.
+  thud: { tones: [{ f: 120, to: 42, dur: 0.22, type: 'sine', vol: 0.3 }] },
+  // Money landed: the thud, four rising triangles 70 ms apart, a ring and a short high noise.
+  kaching: {
+    tones: [
+      { f: 120, to: 40, dur: 0.25, type: 'sine', vol: 0.32 },
+      { f: 1047, dur: 0.16, type: 'triangle', vol: 0.07, at: 0.05 },
+      { f: 1319, dur: 0.16, type: 'triangle', vol: 0.07, at: 0.12 },
+      { f: 1568, dur: 0.16, type: 'triangle', vol: 0.07, at: 0.19 },
+      { f: 2093, dur: 0.16, type: 'triangle', vol: 0.07, at: 0.26 },
+      { f: 2637, dur: 0.5, type: 'sine', vol: 0.06, at: 0.36 },
+    ],
+    noise: { dur: 0.18, vol: 0.05, f0: 5000, f1: 9000 },
+  },
 };
 
 const COIN_GAP_MS = 70;

@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { accountOf, seedBusiness } from './business-fixtures';
 import { fitsViewport, signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
+import { setPosterSwitch } from './poster-switch';
 import { API_ORIGIN } from './stack';
 
 // The poster Home behind the dashboard_poster switch (plan 2026-12-12-dashboard-poster-home,
@@ -12,32 +13,6 @@ import { API_ORIGIN } from './stack';
 // these tests (dashboard*.spec.ts expects today's Home). The file runs in order in one worker: the
 // switch-off test first, then the rest with the switch on.
 test.describe.configure({ mode: 'serial' });
-
-/**
- * Sets the switch as staff would (written directly), then waits until the API answers with it: the
- * API keeps switches for up to 15 seconds. Off is the lane's seed (no DASHBOARD_POSTER_ENABLED in
- * playwright.config.ts), so off removes the row.
- */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster Home')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 /** The signed-in page's first name, as the account chip shows it (its text, not the initial). */
 async function signedInName(page: Page) {
@@ -481,19 +456,21 @@ test.describe('with the switch on', () => {
 
   test.describe('with a dark system theme', () => {
     test.use({ colorScheme: 'dark' });
-    test('@alone theme: only Home turns dark; other pages stay light and have no toggle', async ({
+    test('@alone theme: Home and Withdraw turn dark; other pages stay light and have no toggle', async ({
       page,
     }, testInfo) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await signUpRecipient(page, testInfo);
-      await page.goto('/dashboard');
-      await expect(page.locator('main.dps')).toHaveAttribute(
-        'data-theme',
-        'dark',
-      );
-      await expect(
-        page.getByRole('button', { name: /^Switch to .* theme$/ }),
-      ).toBeVisible();
+      for (const path of ['/dashboard', '/dashboard/withdraw']) {
+        await page.goto(path);
+        await expect(page.locator('main.dps')).toHaveAttribute(
+          'data-theme',
+          'dark',
+        );
+        await expect(
+          page.getByRole('button', { name: /^Switch to .* theme$/ }),
+        ).toBeVisible();
+      }
       await page.goto('/dashboard/tips');
       await expect(page.locator('main.dps')).toHaveAttribute(
         'data-theme',

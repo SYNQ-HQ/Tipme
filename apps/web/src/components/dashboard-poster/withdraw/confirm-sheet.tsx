@@ -1,0 +1,163 @@
+'use client';
+import { useEffect, useRef } from 'react';
+import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
+import { useHold } from '@/app/dashboard/use-hold';
+import type {
+  SendResult,
+  WithdrawModel,
+} from '@/app/dashboard/withdraw/use-withdraw';
+import { Money } from '@/components/money';
+import { formatNaira } from '@/lib/demo-amount';
+import {
+  confirmRows,
+  WITHDRAW_HOLD_MS,
+  WITHDRAW_TIMING,
+} from '@/lib/poster-withdraw';
+import { OFFLINE_WITHDRAW } from '@/lib/poster-home';
+import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
+import { bankLabel } from '@/lib/withdrawal-bank';
+import { buzz } from '../effects';
+import { PosterSheet } from '../poster-sheet';
+import { playSound } from '../sound-toggle';
+
+/**
+ * "Check and confirm" (reference withdrawReview, COMPONENTS §15): what is withdrawn, where it goes,
+ * when, the fee and what is left, then a 1.1 s hold. One completed hold calls useWithdraw().send()
+ * once (a `sending` ref blocks a second); a retry after "Not confirmed" reuses today's key, which
+ * the hook keeps. A refusal with words stays in the sheet; everything else closes it.
+ */
+export function ConfirmSheet({
+  open,
+  onClose,
+  model,
+  online,
+  onSent,
+  onBlocked,
+}: {
+  open: boolean;
+  onClose: () => void;
+  model: WithdrawModel;
+  online: boolean;
+  onSent: (result: Extract<SendResult, { kind: 'sent' }>) => void;
+  /** Nothing could be sent (empty or too small): the sheet closes and the field takes focus. */
+  onBlocked: () => void;
+}) {
+  const { derived, busy, error } = model;
+  // One completed hold, one send: a second completion while the first is on its way does nothing.
+  const sending = useRef(false);
+  useEffect(() => {
+    if (!open) sending.current = false;
+  }, [open]);
+
+  const canHold =
+    open &&
+    online &&
+    !busy &&
+    derived !== null &&
+    derived.state.canWithdraw &&
+    derived.figures !== null;
+
+  const finish = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    buzz([14, 40, 22]);
+    playSound('whoosh');
+    const result = await model.send();
+    sending.current = false;
+    if (result.kind === 'sent') {
+      onSent(result);
+      onClose();
+      return;
+    }
+    // Refused with words (useWithdraw set them as today's field error): said here, the bar reset.
+    if (result.kind === 'refused' && result.message) return;
+    onClose();
+    if (result.kind === 'blocked') onBlocked();
+  };
+
+  const { attach, handlers } = useHold(() => void finish(), canHold, {
+    ms: WITHDRAW_HOLD_MS,
+    keys: 'hold',
+  });
+
+  if (!derived || derived.chosen === null || derived.figures === null)
+    return null;
+  const { chosen, figures, ready, available, firstNote, smallest, state } =
+    derived;
+  const rows = confirmRows({
+    bank: ready ? (bankLabel(ready.destination) ?? '') : '',
+    arrives: firstNote ?? WITHDRAW_TIMING,
+    feeMinor: figures.feeMinor,
+    feePaidBy: figures.feePaidBy,
+    receiveMinor: figures.receiveMinor,
+    leftMinor: available - chosen,
+  }).filter((row) => !('text' in row.value) || row.value.text !== '');
+  const parts = state.partsFor(chosen);
+
+  return (
+    <PosterSheet
+      open={open}
+      onClose={onClose}
+      title="Check and confirm"
+      className="dpw-sheet"
+    >
+      <div className="dpw-sum">
+        <span className="dpw-mute">You’re withdrawing</span>
+        <div className="dpw-sum-amt">
+          <Money minor={chosen} />
+        </div>
+      </div>
+      <dl className="dpw-kv">
+        {rows.map((row) => (
+          <div className="dpw-kv-row" key={row.label}>
+            <dt>{row.label}</dt>
+            <dd>
+              {'minor' in row.value ? (
+                <Money minor={row.value.minor} />
+              ) : (
+                row.value.text
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {parts > 1 && (
+        <p className="dpw-note" data-testid="withdraw-split-hint">
+          {WITHDRAW_SPLIT_COPY.mayArrive(parts)}
+        </p>
+      )}
+      {firstNote && (
+        <p className="dpw-note" data-testid="first-withdrawal-note">
+          {firstNote}
+        </p>
+      )}
+      {error && (
+        <p className="dpw-alert" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        ref={attach}
+        type="button"
+        className="dpw-hold"
+        aria-label={`Press and hold to withdraw ${formatNaira(chosen)}${
+          online ? '' : `. ${OFFLINE_WITHDRAW}`
+        }`}
+        title={online ? undefined : OFFLINE_WITHDRAW}
+        aria-busy={busy || undefined}
+        disabled={!canHold}
+        {...handlers}
+      >
+        <span>Hold to withdraw</span>
+      </button>
+      {figures.feePaidBy === 'user' && (
+        <p className="dpw-note">{FEE_DIFFERENCE_NOTE}</p>
+      )}
+      <p className="dpw-note">
+        Once sent, a withdrawal can’t be cancelled. The smallest withdrawal is{' '}
+        <span className="money">{smallest}</span>, or your whole balance if it’s
+        less.
+      </p>
+    </PosterSheet>
+  );
+}

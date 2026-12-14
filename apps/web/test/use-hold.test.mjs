@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   HOLD_SLOP_PX,
+  holdKeyAction,
   holdProgress,
   movedOffHold,
 } from '../src/app/dashboard/use-hold.ts';
@@ -36,4 +37,17 @@ test('a pointer that moves more than 10 px drops the hold (a scroll or a drag, n
   assert.equal(movedOffHold(at, { x: 106, y: 208 }), false); // exactly 10 px
   assert.equal(movedOffHold(at, { x: 100, y: 211 }), true);
   assert.equal(movedOffHold(at, { x: 89, y: 200 }), true);
+});
+
+// The poster Withdraw's hold bar (plan 2026-12-12-dashboard-withdraw-fidelity, Task 3): Space or
+// Enter is held like a pointer. Home keeps its instant keys.
+test('holdKeyAction: instant keys finish at once; hold keys start a hold, repeats ignored', () => {
+  assert.equal(holdKeyAction('Enter', false, 'instant'), 'done');
+  assert.equal(holdKeyAction(' ', false, 'instant'), 'done');
+  assert.equal(holdKeyAction('Enter', true, 'instant'), null);
+  assert.equal(holdKeyAction('a', false, 'instant'), null);
+  assert.equal(holdKeyAction(' ', false, 'hold'), 'start');
+  assert.equal(holdKeyAction('Enter', false, 'hold'), 'start');
+  assert.equal(holdKeyAction(' ', true, 'hold'), null);
+  assert.equal(holdKeyAction('Tab', false, 'hold'), null);
 });
