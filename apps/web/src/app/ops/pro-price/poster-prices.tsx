@@ -53,11 +53,11 @@ export function PosterPrices() {
         chip="Prices · needs a fresh code"
         hi={HI}
         big={
-          loaded && personal && !personal.current ? (
+          loaded && !failed && personal && !personal.current ? (
             <div className="ops-big dp-rl">Not set</div>
           ) : (
             <GiantNaira
-              minor={personal?.current?.amountMinor ?? null}
+              minor={failed ? null : (personal?.current?.amountMinor ?? null)}
               label={HI}
             />
           )
@@ -88,12 +88,13 @@ export function PosterPrices() {
           Loading the prices
         </p>
       )}
-      {outcome && (
+      {outcome && !failed && (
         <div className="ops-dps-page ops-outcome">
           <ActionOutcome outcome={outcome} />
         </div>
       )}
-      {loaded && personal && (
+      {/* After a good read, a failed one shows only the error, as today's page does. */}
+      {loaded && !failed && personal && (
         <>
           <div className="ops-grid">
             <PriceCard

@@ -57,7 +57,7 @@ export function PosterFees() {
         chip="Fees · needs a fresh code"
         hi={HI}
         big={
-          state ? (
+          state && !failed ? (
             <GiantFees
               freeBps={state.current.freeBps}
               proBps={state.current.proBps}
@@ -101,7 +101,8 @@ export function PosterFees() {
           Loading the fees
         </p>
       )}
-      {state && <FeesBody state={state} load={load} onSlam={fire} />}
+      {/* After a good read, a failed one shows only the error, as today's page does. */}
+      {state && !failed && <FeesBody state={state} load={load} onSlam={fire} />}
     </div>
   );
 }
@@ -134,6 +135,17 @@ function FeesBody({
     ['Free', current.freeBps],
     ['Pro', current.proBps],
   ] as const;
+
+  // The fees read again (a change applied at once): the boxes show the fees now in use, never the
+  // ones from before the change.
+  const feesKey = `${current.effectiveFrom}|${current.freeBps}|${current.proBps}`;
+  const [shownFor, setShownFor] = useState(feesKey);
+  if (shownFor !== feesKey) {
+    setShownFor(feesKey);
+    setFree(typedPercent(current.freeBps));
+    setPro(typedPercent(current.proBps));
+    setTyped({ free: false, pro: false });
+  }
 
   const reset = () => {
     setFree(typedPercent(current.freeBps));
