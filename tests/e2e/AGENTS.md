@@ -26,9 +26,9 @@ failed beside other tests.
 
 On a pull request, the `e2e-burn-in` job runs every spec file the PR adds or changes five times, with no
 retries (`--repeat-each=5 --retries=0`). A file whose edit is only comments or whitespace is left out (the
-plan's summary names it); a comment after code on the same line still counts as a change. On a `release/*`
-branch into `dev`, only the specs the branch's own (non-merge) commits changed are burnt in: specs that came
-in through merge commits were burnt in on their own PRs (`docs/runbooks/ci-shard-timings.md`). One failure in those runs fails the PR. The runs are spread over a
+plan's summary names it); a comment after code on the same line still counts as a change. A `release/*`
+branch into `dev` is not burnt in at all, like a release PR into `main`: the PRs it gathers were burnt in on
+their own (`docs/runbooks/ci-shard-timings.md`). One failure in those runs fails the PR. The runs are spread over a
 few jobs by recorded time (`scripts/ci-burn-in.mjs`): a heavy file's tests can land in different jobs, but
 each test's five repeats always run together in one job, on one database. A file's `@alone` tests run in
 their own `alone-N` jobs, one at a time as in the ordinary run; a serial file stays whole. Do the same
