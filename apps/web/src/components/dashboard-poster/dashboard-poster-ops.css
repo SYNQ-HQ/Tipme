@@ -968,6 +968,21 @@
   margin: 0;
 }
 
+/* The base (cream) scene for an admin poster the reference's OSC leaves out (Usernames): the page
+   root (.dp) sets the purple scene's tokens on itself, so it takes the frame's base tokens back. */
+.dps.ops-dps:not([data-scene]) .dp {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --hl: #7a32f9;
+  --pbtn: #7a32f9;
+  --pl: #efe6ff;
+}
 /* The People group (plan 2026-12-14-ops-poster-people): the filter row's fields (reference .inp in
    .ofil), the People grid as clipped paper (.paper.rcard.doc in .c3), and today's pager. */
 .dps .ops-inp {
