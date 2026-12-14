@@ -1,6 +1,5 @@
 'use client';
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import type { OpsGivingDefaultRoute } from '@tipme/contracts';
+import { useId, useState, type FormEvent } from 'react';
 import {
   Button,
   Card,
@@ -10,29 +9,13 @@ import {
   TextareaField,
 } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import {
-  changeDefaultRoute,
-  loadDefaultRoute,
-} from '@/lib/giving/giving-route-api';
-import { refusalWords } from '@/lib/ops-answers';
 import { when } from '@/lib/ops-client';
-
-type Route = 'direct' | 'collect';
-
-const ROUTES: { value: Route; label: string; hint: string }[] = [
-  {
-    value: 'collect',
-    label: 'You collect',
-    hint: 'TipMe collects the gifts and pays them out to the organisation.',
-  },
-  {
-    value: 'direct',
-    label: 'Direct',
-    hint: 'Gifts go into the organisation’s own account with the payment partner.',
-  },
-];
-const wordsFor = (route: Route) =>
-  ROUTES.find((r) => r.value === route)?.label ?? route;
+import {
+  ROUTES,
+  routeWords,
+  useDefaultRoute,
+  type Route,
+} from './use-giving-settings';
 
 /**
  * The route a new organisation starts on (P2-2). `giving.route`; a change needs a fresh code and a
@@ -41,24 +24,17 @@ const wordsFor = (route: Route) =>
  */
 export function DefaultRouteCard() {
   const id = useId();
-  const [state, setState] = useState<OpsGivingDefaultRoute | null>(null);
-  const [failed, setFailed] = useState(false);
+  const {
+    state,
+    failed,
+    load,
+    error,
+    busy,
+    saved,
+    round,
+    send: save,
+  } = useDefaultRoute();
   const [choice, setChoice] = useState<Route | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [round, setRound] = useState(0);
-  const load = useCallback(async () => {
-    const result = await loadDefaultRoute();
-    setFailed(!result.ok);
-    if (result.ok) setState(result.data);
-  }, []);
-  useEffect(() => {
-    void loadDefaultRoute().then((result) => {
-      setFailed(!result.ok);
-      if (result.ok) setState(result.data);
-    });
-  }, []);
 
   if (failed)
     return (
@@ -84,34 +60,17 @@ export function DefaultRouteCard() {
 
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSaved(false);
-    if (selected === state.route)
-      return setError('Nothing to save: this is the default in force.');
     const reason = String(
       new FormData(event.currentTarget).get('reason') ?? '',
-    ).trim();
-    if (reason.length < 1) return setError('Please write a reason.');
-    setBusy(true);
-    setError('');
-    const result = await changeDefaultRoute({ route: selected, reason });
-    setBusy(false);
-    if (!result.ok)
-      return setError(
-        result.code === 'VALIDATION_FAILED'
-          ? 'Nothing changed. Check the reason.'
-          : refusalWords(result),
-      );
-    setState(result.data);
-    setChoice(null);
-    setRound((n) => n + 1);
-    setSaved(true);
+    );
+    if (await save(selected, reason)) setChoice(null);
   };
 
   return (
     <Card className="settings-section">
       <h2>Default route for new organisations</h2>
       <p className="tm-hint">
-        In force: <strong>{wordsFor(state.route)}</strong>. Organisations that
+        In force: <strong>{routeWords(state.route)}</strong>. Organisations that
         already exist keep their route.
       </p>
       {!state.collectOn && (
@@ -179,7 +138,7 @@ export function DefaultRouteCard() {
         <ol className="ops-list">
           {state.history.map((row) => (
             <li key={row.at}>
-              <strong>{wordsFor(row.route)}</strong> · {when(row.at)}
+              <strong>{routeWords(row.route)}</strong> · {when(row.at)}
               <br />
               <span className="tm-hint">{row.reason}</span>
             </li>
