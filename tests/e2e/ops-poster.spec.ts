@@ -129,14 +129,19 @@ test.describe('with the switch on', () => {
         .locator('.ops-dps-page')
         .getByRole('heading', { name: 'Giving', level: 1 }),
     ).toBeVisible();
-    // Your access (lilac) is not yet drawn as a poster (Changelog is, since plan
-    // 2026-12-14-ops-poster-record).
-    await page.goto('/ops/staff');
-    await expect(main).toHaveAttribute('data-scene', 'lilac');
+    // A page not drawn in the reference keeps today's content on the card, on the scene of the
+    // page it sits under: the provider test confirm page under Providers (ink). Your access is a
+    // poster since plan 2026-12-14-ops-poster-staff. With no token, it only says the link doesn't
+    // work.
+    await page.goto('/ops/providers/confirm');
+    await expect(main).toHaveAttribute('data-scene', 'ink');
     await expect(
       main
         .locator('.ops-dps-page')
-        .getByRole('heading', { name: 'Your access', level: 1 }),
+        .getByRole('heading', { name: 'Provider test', level: 1 }),
+    ).toBeVisible();
+    await expect(
+      main.locator('.ops-dps-page').getByText('This link doesn’t work'),
     ).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
     await expectAccessible(page);

@@ -349,15 +349,15 @@ export function PosterStaff() {
                 submit="Reset authenticator"
                 onCancel={() => setAsking(null)}
                 onSubmit={async (reason) => {
+                  // Back to the person's sheet, and its outcome, however the confirm closes (a
+                  // reset re-reads the person, and that alone can close it).
+                  focusNext.current = 'sheet';
                   setSending(true);
                   const problem = await asking
                     .send(reason)
                     .finally(() => setSending(false));
-                  if (!problem) {
-                    // Back to the person's sheet, and its outcome.
-                    focusNext.current = 'sheet';
-                    setAsking(null);
-                  }
+                  if (problem) focusNext.current = null;
+                  else setAsking(null);
                   return problem;
                 }}
               />
