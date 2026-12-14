@@ -117,6 +117,37 @@
   --badbg: rgba(248, 113, 113, 0.12);
 }
 
+/* The lilac scene (Tips): the reference's tokens (every-screen.html 420) verbatim, the same in both
+   themes (this block sits after the dark one). Its chip (.spec) is black (578). The page roots
+   (.dp, which sets the purple scene's tokens on itself) take the scene's tokens too, so a lilac
+   page is never painted purple. */
+.dps[data-scene='lilac'],
+.dps[data-scene='lilac'] .dp {
+  --bg: #e9ddff;
+  --fg: #0b0b0b;
+  --sub: #3d2f5c;
+  --mute: #6b5d8a;
+  --card: #ffffff;
+  --card2: #f6f1ff;
+  --block: #0b0b0b;
+  --line: rgba(11, 11, 11, 0.14);
+  --chip: rgba(11, 11, 11, 0.08);
+  --hl: #7a32f9;
+  --pl: #efe6ff;
+  --bar: #d6c2ff;
+  --ok: #1f9d55;
+  --okbg: #e3f5ea;
+  --warn: #b45309;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+}
+
+.dps[data-scene='lilac'] .dp-chip {
+  background: #0b0b0b;
+}
+
 /* The frame owns the page: the site header and footer step aside while it is shown. */
 html:has(
     .dps:not(
@@ -140,6 +171,18 @@ html:has(
     )
 ) {
   background: #7a32f9;
+}
+
+/* The same on the lilac scene. */
+html:has(
+  .dps[data-scene='lilac']:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #e9ddff;
 }
 
 /* The top row (COMPONENTS §2). */

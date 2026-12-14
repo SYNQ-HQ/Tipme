@@ -20,6 +20,10 @@ import '@/components/dashboard-poster/dashboard-poster-lower.css';
 // .dpw, linked here only (dashboard-poster-withdraw-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-withdraw.css';
 import '@/components/dashboard-poster/dashboard-poster-withdraw-lower.css';
+// The poster Tips' two sheets (head, bar and feed; the tip sheet), the same way: all under .dpt,
+// linked here only (dashboard-poster-tips-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-tips.css';
+import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

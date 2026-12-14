@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { sheetRows, tipSteps } from '../src/lib/poster-tip-sheet.ts';
+
+// The poster Tips' tip sheet (plan 2026-12-13-dashboard-tips-fidelity, Task 7): its three steps
+// and its rows, as pure functions over the tip the API reads.
+
+test('tipSteps: a paid tip has three done steps', () => {
+  assert.deepEqual(tipSteps('paid'), [
+    { label: 'Tip sent', small: '', on: true },
+    { label: 'Checked', small: 'Payment confirmed', on: true },
+    { label: 'In your balance', small: 'Ready to withdraw', on: true },
+  ]);
+});
+
+test('tipSteps: a tip being checked has the last two steps off', () => {
+  assert.deepEqual(tipSteps('confirming'), [
+    { label: 'Tip sent', small: '', on: true },
+    { label: 'Being checked', small: 'Usually a few minutes', on: false },
+    { label: 'In your balance', small: 'Once it clears', on: false },
+  ]);
+});
+
+test('tipSteps: a declined or expired tip stops at its own step', () => {
+  assert.deepEqual(tipSteps('failed'), [
+    { label: 'Tip sent', small: '', on: true },
+    { label: 'Declined', small: '', on: false, bad: true },
+  ]);
+  assert.deepEqual(tipSteps('cancelled'), [
+    { label: 'Tip sent', small: '', on: true },
+    { label: 'Expired', small: '', on: false, bad: true },
+  ]);
+});
+
+const tip = {
+  at: '2026-12-11T08:49:00.000Z',
+  netMinor: '485000',
+  campaignName: null,
+  purpose: null,
+  proof: { referenceTail: null },
+};
+const fee = { label: 'TipMe fee (3%, includes processing)', minor: '15000' };
+const now = new Date('2026-12-13T10:00:00.000Z');
+const at = '11 Dec, 09:49';
+
+test('sheetRows: You keep, the fee, When and Came from, in that order', () => {
+  assert.deepEqual(sheetRows(tip, fee, now), [
+    { label: 'You keep', value: '₦4,850', minor: '485000' },
+    {
+      label: 'TipMe fee (3%, includes processing)',
+      value: '−₦150',
+      minor: '15000',
+      minus: true,
+    },
+    { label: 'When', value: at },
+    { label: 'Came from', value: 'Your page' },
+  ]);
+});
+
+test('sheetRows: a campaign tip names the campaign', () => {
+  const rows = sheetRows({ ...tip, campaignName: 'New shoes' }, fee, now);
+  assert.equal(rows.find((r) => r.label === 'Came from').value, 'New shoes');
+});
+
+test('sheetRows: a purpose adds For; none adds nothing', () => {
+  assert.equal(
+    sheetRows(tip, fee, now).some((r) => r.label === 'For'),
+    false,
+  );
+  const rows = sheetRows({ ...tip, purpose: 'great_service' }, fee, now);
+  assert.deepEqual(rows[rows.length - 1], {
+    label: 'For',
+    value: 'Great service',
+  });
+});
+
+test('sheetRows: the reference tail shows with the ellipsis, last', () => {
+  const rows = sheetRows(
+    { ...tip, purpose: 'gift', proof: { referenceTail: 'a1b2c3' } },
+    fee,
+    now,
+  );
+  assert.deepEqual(rows.slice(-2), [
+    { label: 'For', value: 'A gift' },
+    { label: 'Reference', value: '…a1b2c3' },
+  ]);
+});
+
+test('the sheet never writes the payment provider', () => {
+  const sources = [
+    '../src/components/dashboard-poster/tips/tip-sheet.tsx',
+    '../src/lib/poster-tip-sheet.ts',
+  ].map((p) => readFileSync(new URL(p, import.meta.url), 'utf8'));
+  for (const text of sources)
+    assert.doesNotMatch(text, /proof\.provider|\.provider\b/);
+});

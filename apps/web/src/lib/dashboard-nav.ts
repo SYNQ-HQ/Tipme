@@ -138,24 +138,31 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
     : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
 }
 
+/** A page of the tip list: Tips itself, or one tip's link (/dashboard/tips/<id>). */
+const isTips = (pathname: string) =>
+  pathname === '/dashboard/tips' || pathname.startsWith('/dashboard/tips/');
+
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
-const DARK_READY = new Set(['/dashboard', '/dashboard/withdraw']);
+const isDarkReady = (pathname: string) =>
+  pathname === '/dashboard' ||
+  pathname === '/dashboard/withdraw' ||
+  isTips(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
   pathname: string,
   theme: 'light' | 'dark',
 ): 'light' | 'dark' {
-  return DARK_READY.has(pathname) ? theme : 'light';
+  return isDarkReady(pathname) ? theme : 'light';
 }
 
 /**
- * The frame's scene per page: Home and Withdraw are purple posters (DESIGN §5 scene table); every
- * other page keeps the cream.
+ * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) lilac
+ * (DESIGN §5 scene table); every other page keeps the cream.
  */
-export function sceneFor(pathname: string): 'purple' | null {
-  return pathname === '/dashboard' || pathname === '/dashboard/withdraw'
-    ? 'purple'
-    : null;
+export function sceneFor(pathname: string): 'purple' | 'lilac' | null {
+  if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
+    return 'purple';
+  return isTips(pathname) ? 'lilac' : null;
 }

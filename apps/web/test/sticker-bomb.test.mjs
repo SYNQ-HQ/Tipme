@@ -146,6 +146,13 @@ test('the frame draws the sticker bomb once; Home no longer draws its own', () =
   );
 });
 
+test('Tips no longer draws its own sticker bomb; the frame does', () => {
+  assert.doesNotMatch(
+    source('components/dashboard-poster/tips/poster-tips.tsx'),
+    /StickerBomb\b/,
+  );
+});
+
 test('the sticker bomb yields to the frame’s copy and hides while a sheet is open', () => {
   const bomb = source('components/dashboard-poster/sticker-bomb.tsx');
   assert.match(bomb, /stickerBombRenders\(/);
