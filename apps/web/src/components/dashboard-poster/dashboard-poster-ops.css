@@ -239,6 +239,8 @@
 }
 .dps .ops-sech em {
   font-style: normal;
+  font-family: inherit;
+  font-weight: inherit;
   color: var(--hl);
 }
 .dps .ops-grid {
@@ -294,29 +296,29 @@
 }
 
 /* Rows (.row). */
-.dps .ops-row {
+.dps .ops-dps-row {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
 }
-.dps .ops-row .ops-txt {
+.dps .ops-dps-row .ops-dps-txt {
   flex: 1;
   min-width: 0;
 }
-.dps .ops-row .ops-txt b {
+.dps .ops-dps-row .ops-dps-txt b {
   display: block;
   font-size: 15px;
 }
-.dps .ops-row .ops-txt small {
+.dps .ops-dps-row .ops-dps-txt small {
   display: block;
   margin-top: 2px;
   color: var(--mute);
   font-weight: 600;
   font-size: 13px;
 }
-.dps .ops-row > b {
+.dps .ops-dps-row > b {
   margin-left: auto;
   text-align: right;
 }

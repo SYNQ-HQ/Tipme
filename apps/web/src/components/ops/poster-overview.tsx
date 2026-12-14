@@ -708,8 +708,8 @@ function Numbers({ health }: { health: OpsHealth }) {
         </div>
         <div className="ops-c5">
           <Card title="Reliability">
-            <div className="ops-row">
-              <div className="ops-txt">
+            <div className="ops-dps-row">
+              <div className="ops-dps-txt">
                 <b>Declined</b>
                 <small>
                   {percent(reliability.declinedRate.lastWeek)} last week
@@ -719,8 +719,8 @@ function Numbers({ health }: { health: OpsHealth }) {
                 {percent(reliability.declinedRate.thisWeek)}
               </b>
             </div>
-            <div className="ops-row">
-              <div className="ops-txt">
+            <div className="ops-dps-row">
+              <div className="ops-dps-txt">
                 <b>Median time to confirm</b>
                 <small>
                   {duration(reliability.medianConfirmSeconds.lastWeek)} last
@@ -731,8 +731,8 @@ function Numbers({ health }: { health: OpsHealth }) {
                 {duration(reliability.medianConfirmSeconds.thisWeek)}
               </b>
             </div>
-            <div className="ops-row">
-              <div className="ops-txt">
+            <div className="ops-dps-row">
+              <div className="ops-dps-txt">
                 <b>Stuck confirming now</b>
               </div>
               <span
@@ -741,8 +741,8 @@ function Numbers({ health }: { health: OpsHealth }) {
                 {reliability.stuckNow}
               </span>
             </div>
-            <div className="ops-row">
-              <div className="ops-txt">
+            <div className="ops-dps-row">
+              <div className="ops-dps-txt">
                 <b>Open issues</b>
                 <small>
                   {reliability.openIssues.money} money ·{' '}
@@ -754,8 +754,8 @@ function Numbers({ health }: { health: OpsHealth }) {
               <b className="dp-num">{open}</b>
             </div>
             {live.current && (
-              <div className="ops-row">
-                <div className="ops-txt">
+              <div className="ops-dps-row">
+                <div className="ops-dps-txt">
                   <b>Live payments</b>
                   <small data-testid="live-now">{live.current}</small>
                   {live.history && <small>{live.history}</small>}
