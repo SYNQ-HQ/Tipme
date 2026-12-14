@@ -118,6 +118,17 @@ const read = async (what, cookie, { locationId, w = week(), id } = {}) => {
     body: await response.json(),
   };
 };
+const readWeek = async (cookie, { w = week(), id } = {}) => {
+  const response = await fetch(
+    `${stack.api}/v1/me/businesses/${id ?? business.businessId}/week?${new URLSearchParams({ week: w })}`,
+    { headers: cookie ? { cookie } : {} },
+  );
+  return {
+    status: response.status,
+    cache: response.headers.get('cache-control'),
+    body: await response.json(),
+  };
+};
 const share = (cookie, memberId, body, headers) =>
   fetch(`${stack.api}/v1/me/work/${memberId}/share-amounts`, {
     method: 'PATCH',
@@ -128,6 +139,13 @@ const share = (cookie, memberId, body, headers) =>
 test('without a session both reads are 401', async () => {
   for (const what of ['insights', 'notes'])
     assert.equal((await read(what)).status, 401);
+  assert.equal((await readWeek()).status, 401);
+});
+
+test("the business's week: a week that doesn't exist is a 400; someone else is a 404", async () => {
+  const bad = await readWeek(ada.cookie, { w: '2026-W54' });
+  assert.equal(bad.status, 400);
+  assert.equal((await readWeek(tobi.cookie)).status, 404);
 });
 
 test('the owner reads the week: counts, notes, no amounts, never cached', async () => {
@@ -138,6 +156,22 @@ test('the owner reads the week: counts, notes, no amounts, never cached', async 
   assert.equal(insights.body.data.people.length, 1);
   assert.equal(insights.body.data.people[0].shownName, 'Tobi');
   assert.equal(insights.body.data.people[0].amountMinor, undefined);
+  // No place carries naira of its own (owner, 13 Dec 2026).
+  assert.equal('total' in insights.body.data, false);
+  // The business's week: every tip is Tobi's and Tobi doesn't share, so the naira total would be
+  // Tobi's amount.
+  const week = await readWeek(ada.cookie);
+  assert.equal(week.status, 200);
+  assert.equal(week.cache, 'private, no-store');
+  assert.deepEqual(week.body.data.total, { hidden: true });
+  // With the business total withheld, every place's naira is private; counts still show.
+  assert.deepEqual(
+    week.body.data.places.map((place) => [place.tips, place.amount]),
+    business.locations.map((_, i) => [
+      i === 0 ? { n: 3 } : { n: 0 },
+      { hidden: true },
+    ]),
+  );
   const notes = await read('notes', ada.cookie);
   assert.equal(notes.status, 200);
   assert.equal(notes.cache, 'private, no-store');
@@ -239,10 +273,15 @@ test('sharing amounts: the person only, with CSRF; the business then sees their 
   ).rows[0].net;
   const insights = await read('insights', ada.cookie);
   assert.equal(insights.body.data.people[0].amountMinor, net);
+  // Everyone's amount shows, so the business's total (3 tips) shows too: it is only their sum.
+  assert.deepEqual((await readWeek(ada.cookie)).body.data.total, {
+    totalMinor: net,
+  });
   const off = await share(tobi.cookie, tobiMember, { share: false });
   assert.equal((await off.json()).data.shareAmounts, false);
-  assert.equal(
-    (await read('insights', ada.cookie)).body.data.people[0].amountMinor,
-    undefined,
-  );
+  const hidden = (await read('insights', ada.cookie)).body.data;
+  assert.equal(hidden.people[0].amountMinor, undefined);
+  const week = (await readWeek(ada.cookie)).body;
+  assert.deepEqual(week.data.total, { hidden: true });
+  assert.doesNotMatch(JSON.stringify([hidden, week]), new RegExp(`"${net}"`));
 });

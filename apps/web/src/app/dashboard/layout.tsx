@@ -51,6 +51,9 @@ import '@/components/dashboard-poster/dashboard-poster-reports.css';
 // The poster Page Studio, the same way: all under .dpst, linked here only
 // (dashboard-poster-studio-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-studio.css';
+// The poster Business (Create your business and the business home), the same way: all under .dpb,
+// linked here only (dashboard-poster-business-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-business.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

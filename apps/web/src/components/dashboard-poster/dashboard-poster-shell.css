@@ -163,9 +163,10 @@
   background: #0b0b0b;
 }
 
-/* The ink scene (Earnings, Campaigns, a monthly recap): the reference's tokens (every-screen.html
-   416–417 and 419) verbatim, the dark set on #0b0b0b, the same in both themes (this block sits after
-   the dark one). Campaigns' tape is purple (576, 577), set in the Campaigns sheet. */
+/* The ink scene (Earnings, Campaigns, a monthly recap, Business): the reference's tokens
+   (every-screen.html 416–417 and 419) verbatim, the dark set on #0b0b0b, the same in both themes
+   (this block sits after the dark one). Campaigns' tape is purple (576, 577), set in the Campaigns
+   sheet. */
 .dps[data-scene='ink'],
 .dps[data-scene='ink'] .dp {
   --bg: #0b0b0b;

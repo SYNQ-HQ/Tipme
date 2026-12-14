@@ -61,7 +61,7 @@ test('moreLinks: every page the tab bar lacks, as the reference’s moreSheet() 
   );
 });
 
-test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, My QR and Page Studio, ink on Earnings, Campaigns, New campaign and a month, cream elsewhere', () => {
+test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, My QR and Page Studio, ink on Earnings, Campaigns, New campaign, a month and Business, cream elsewhere', () => {
   assert.equal(sceneFor('/dashboard/studio'), 'lilac');
   assert.equal(sceneFor('/dashboard/studio/x'), null);
   assert.equal(sceneFor('/dashboard'), 'purple');
@@ -85,6 +85,9 @@ test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, 
   assert.equal(sceneFor('/dashboard/reports/month/2026-11'), 'ink');
   assert.equal(sceneFor('/dashboard/reports/month'), null);
   assert.equal(sceneFor('/dashboard/reports'), null);
+  assert.equal(sceneFor('/dashboard/business'), 'ink');
+  assert.equal(sceneFor('/dashboard/business/apply'), 'ink');
+  assert.equal(sceneFor('/dashboard/business/codes/print'), null);
 });
 
 test('isCurrent unchanged', () => {
@@ -94,7 +97,7 @@ test('isCurrent unchanged', () => {
   assert.equal(isCurrent('/@ada', '/@ada'), false);
 });
 
-test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, Help, Pro, Settings, Page Studio and the reports take the dark theme; every other page stays light (review C2)", () => {
+test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, Help, Pro, Settings, Page Studio, the reports and Business take the dark theme; every other page stays light (review C2)", () => {
   for (const page of [
     '/dashboard/studio',
     '/dashboard',
@@ -111,6 +114,8 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/settings',
     '/dashboard/reports/2026-W49',
     '/dashboard/reports/month/2026-11',
+    '/dashboard/business',
+    '/dashboard/business/apply',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);
@@ -119,6 +124,7 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/settings/other',
     '/dashboard/qr/print',
     '/dashboard/campaigns/abc',
+    '/dashboard/business/codes/print',
   ])
     assert.equal(themeFor(page, 'dark'), 'light', page);
 });

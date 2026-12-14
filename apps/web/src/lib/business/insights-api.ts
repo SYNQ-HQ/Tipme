@@ -4,6 +4,7 @@ import {
   BUSINESS_NOTE_TAGS,
   type BusinessNoteTag,
   type BusinessNoteView,
+  type BusinessWeek,
   type LocationInsights,
   type MyMembership,
   type NoteReport,
@@ -24,6 +25,16 @@ export function loadInsights(
 ): Promise<SessionResult<LocationInsights>> {
   return apiFetch<LocationInsights>(
     `/v1/me/businesses/${encodeURIComponent(businessId)}/insights?${query(locationId, week)}`,
+  );
+}
+
+/** The business's week in naira across the places this manager sees (owner, 13 Dec 2026). */
+export function loadBusinessWeek(
+  businessId: string,
+  week: string,
+): Promise<SessionResult<BusinessWeek>> {
+  return apiFetch<BusinessWeek>(
+    `/v1/me/businesses/${encodeURIComponent(businessId)}/week?${new URLSearchParams({ week }).toString()}`,
   );
 }
 

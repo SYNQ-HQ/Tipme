@@ -8,13 +8,16 @@ export function Stamp({
   label,
   value,
   change,
+  onClick,
 }: {
   label: string;
   value: ReactNode;
   change?: { text: ReactNode; tone: string };
+  /** A stamp that opens something (the poster Business's places): a button, same look. */
+  onClick?: () => void;
 }) {
-  return (
-    <div className="dp-stamp">
+  const inside = (
+    <>
       <span>{label}</span>
       <b className="dp-num">{value}</b>
       {change ? (
@@ -22,6 +25,13 @@ export function Stamp({
           {change.text}
         </small>
       ) : null}
-    </div>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="dp-stamp" onClick={onClick}>
+      {inside}
+    </button>
+  ) : (
+    <div className="dp-stamp">{inside}</div>
   );
 }

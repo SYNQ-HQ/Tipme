@@ -184,6 +184,9 @@ const isMonthRecap = (pathname: string) =>
 const isWeekReport = (pathname: string) =>
   /^\/dashboard\/reports\/[^/]+\/?$/.test(pathname) &&
   !/^\/dashboard\/reports\/month\/?$/.test(pathname);
+/** Business: the business home and Create your business (not the print page). */
+const isBusiness = (pathname: string) =>
+  /^\/dashboard\/business(\/apply)?\/?$/.test(pathname);
 
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
@@ -200,7 +203,8 @@ const isDarkReady = (pathname: string) =>
   isEarnings(pathname) ||
   isCampaigns(pathname) ||
   isWeekReport(pathname) ||
-  isMonthRecap(pathname);
+  isMonthRecap(pathname) ||
+  isBusiness(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
@@ -213,8 +217,9 @@ export function themeFor(
 /**
  * The frame's scene per page: Home, Withdraw, What's new, Pro and a weekly report are purple posters,
  * Tips (and a tip's link), My QR and Page Studio lilac (reference `studio: 'lilac'`), Earnings,
- * Campaigns and a monthly recap ink (DESIGN §5 scene table; the reference's scene map, week purple
- * and month ink); every other page keeps the cream, Settings included (its base scene, SCREENS.md §8).
+ * Campaigns, a monthly recap and Business ink (DESIGN §5 scene table; the reference's scene map,
+ * week purple, month and business ink); every other page keeps the cream, Settings included (its
+ * base scene, SCREENS.md §8).
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   if (isCampaigns(pathname)) return 'ink';
@@ -226,7 +231,8 @@ export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
     isWeekReport(pathname)
   )
     return 'purple';
-  if (isEarnings(pathname) || isMonthRecap(pathname)) return 'ink';
+  if (isEarnings(pathname) || isMonthRecap(pathname) || isBusiness(pathname))
+    return 'ink';
   return isTips(pathname) || isQr(pathname) || pathname === STUDIO
     ? 'lilac'
     : null;
