@@ -117,9 +117,13 @@ export function stickersShownAt(pathname: string): boolean {
   return pathname !== WITHDRAW && !pathname.startsWith(`${WITHDRAW}/`);
 }
 
-/** An open sheet or dialog: an open <dialog> (the poster sheets), or a modal dialog role. */
+/**
+ * An open sheet or dialog: an open <dialog> (the poster sheets), or a shown modal dialog role. A
+ * hidden one is closed: My QR keeps its full-screen view in the page, hidden, as a role="dialog"
+ * aria-modal element, and it hid "+ Sticker" there while closed (PR #486 review).
+ */
 export const MODAL_OPEN_SELECTOR =
-  'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
+  'dialog[open], [role="dialog"][aria-modal="true"]:not([hidden]), [role="alertdialog"][aria-modal="true"]:not([hidden])';
 
 /** Whether the sticker bomb shows now: at its address, and with no sheet or dialog open. */
 export function stickersShown({

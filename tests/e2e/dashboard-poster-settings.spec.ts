@@ -1021,6 +1021,22 @@ test.describe('poster Settings, this device', () => {
     await expect.poll(() => cursorOf(page)).toContain('data:image/svg+xml');
   });
 
+  // PR #486 review: the switch rows' divider drew a stray short line over each radio.
+  test('@alone cursor: the radios draw no divider lines', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await openSettings(page);
+    const labels = device(page)
+      .getByRole('group', { name: 'Cursor' })
+      .locator('label');
+    await expect(labels).toHaveCount(2);
+    for (const label of await labels.all())
+      expect(
+        await label.evaluate((el) => getComputedStyle(el).borderTopWidth),
+      ).toBe('0px');
+  });
+
   test('@alone calm screens: the heart and the wipe run on Settings', async ({
     page,
   }, testInfo) => {

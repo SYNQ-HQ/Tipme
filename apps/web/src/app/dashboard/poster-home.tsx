@@ -653,6 +653,16 @@ export default function PosterHome() {
               )}
             </div>
           )}
+          {/* The coin pit under the top of Home (owner, 14 Dec 2026, PR #486): right after the
+              sentence and its actions, before the notes; on a desktop the notes stay beside the
+              sentence and the pit sits under the sentence, beside them. */}
+          {summary && activity && (
+            <PosterHomePit
+              summary={summary}
+              activityCount={activity.length}
+              hidden={hidden}
+            />
+          )}
           {summary && pile !== 'nothing' && (
             <div
               className="dp-pile dp-rv"
@@ -684,14 +694,6 @@ export default function PosterHome() {
             </div>
           )}
         </section>
-        {/* The coin pit right under the poster head (owner, 14 Dec 2026), before the tapes. */}
-        {summary && activity && (
-          <PosterHomePit
-            summary={summary}
-            activityCount={activity.length}
-            hidden={hidden}
-          />
-        )}
         {tipMoment.tip && (
           <TipAct
             key={tipMoment.tip.tipId}

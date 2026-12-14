@@ -4,7 +4,7 @@
  * components/dashboard-poster/lower/coin-pit-run.ts imports it, and that file is loaded with
  * import(), so none of this is in Home's first load. Imported by `node --test`: no `@/` imports.
  */
-import { SYMBOLS, radiusFor, type Coin } from './coin-pit.ts';
+import { PIT_MARGIN, SYMBOLS, radiusFor, type Coin } from './coin-pit.ts';
 
 /** `n` coins above the pit, ready to fall in (reference pitInit). */
 export function spawnCoins(n: number, w: number, rnd: () => number): Coin[] {
@@ -12,7 +12,7 @@ export function spawnCoins(n: number, w: number, rnd: () => number): Coin[] {
   const coins: Coin[] = [];
   for (let i = 0; i < n; i += 1)
     coins.push({
-      x: R + rnd() * Math.max(0, w - 2 * R),
+      x: PIT_MARGIN + R + rnd() * Math.max(0, w - 2 * (PIT_MARGIN + R)),
       y: -40 - rnd() * 700,
       vx: (rnd() - 0.5) * 3,
       vy: 0,
@@ -34,11 +34,21 @@ export function refitCoins(coins: Coin[], w: number, h: number): Coin[] {
   return coins;
 }
 
+/** Where a coin's centre may go: PIT_MARGIN inside the box's walls and above its floor. */
+function walls(c: Coin, w: number, h: number) {
+  return {
+    left: PIT_MARGIN + c.r,
+    right: w - PIT_MARGIN - c.r,
+    floor: h - PIT_MARGIN - c.r,
+  };
+}
+
 /** Keeps a coin inside the walls and above the floor. */
 function contain(c: Coin, w: number, h: number) {
-  if (c.x < c.r) c.x = c.r;
-  if (c.x > w - c.r) c.x = w - c.r;
-  if (c.y > h - c.r) c.y = h - c.r;
+  const { left, right, floor } = walls(c, w, h);
+  if (c.x < left) c.x = left;
+  if (c.x > right) c.x = right;
+  if (c.y > floor) c.y = floor;
 }
 
 /**
@@ -61,17 +71,18 @@ export function stepCoins(
       c.x += c.vx * 0.5;
       c.y += c.vy * 0.5;
       c.a += (c.vx * 0.5) / c.r;
-      if (c.x < c.r) {
-        c.x = c.r;
+      const { left, right, floor } = walls(c, w, h);
+      if (c.x < left) {
+        c.x = left;
         c.vx *= -0.45;
       }
-      if (c.x > w - c.r) {
-        c.x = w - c.r;
+      if (c.x > right) {
+        c.x = right;
         c.vx *= -0.45;
       }
-      if (c.y > h - c.r) {
+      if (c.y > floor) {
         if (c.vy > 5) hit = true;
-        c.y = h - c.r;
+        c.y = floor;
         c.vy *= -0.3;
         c.vx *= 0.96;
       }

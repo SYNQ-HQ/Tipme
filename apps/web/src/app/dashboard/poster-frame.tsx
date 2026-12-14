@@ -372,7 +372,11 @@ export function PosterFrame({
                 onClick={openMore}
               >
                 <PosterAvatar who={who} size={34} />
-                {who.name.trim().split(/\s+/)[0]}
+                {/* Its own box, so a long first name ends in "…" rather than push the row past
+                    the page's edge (PR #486 review). */}
+                <span className="dps-me-name">
+                  {who.name.trim().split(/\s+/)[0]}
+                </span>
                 {who.pro && <span className="dps-tag">Pro</span>}
               </button>
             )}

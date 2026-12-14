@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import * as pit from '../src/lib/coin-pit.ts';
 import { spawnCoins, stepCoins } from '../src/lib/coin-pit-physics.ts';
 
-const { COIN_MINOR, MAX_COINS, coinCount, pitCoins, stillPile } = pit;
+const { COIN_MINOR, MAX_COINS, PIT_MARGIN, coinCount, pitCoins, stillPile } =
+  pit;
 
 // The coin pit (plan 2026-12-12-dashboard-home-fidelity, Task 13; MOTION §5): one coin per ₦5,000.
 
@@ -97,7 +98,9 @@ test('stillPile: a still pile whose bottom row rests on the floor', () => {
   const h = 340;
   const pile = stillPile(30, w, h, seeded());
   assert.equal(pile.length, 30);
-  const bottom = pile.filter((coin) => Math.abs(coin.y - (h - coin.r)) <= 1);
+  const bottom = pile.filter(
+    (coin) => Math.abs(coin.y - (h - PIT_MARGIN - coin.r)) <= 1,
+  );
   assert.ok(bottom.length > 0);
   for (const coin of pile) {
     assert.ok(coin.x >= coin.r - 1e-6 && coin.x <= w - coin.r + 1e-6);
@@ -144,16 +147,16 @@ test('stillPile: a small pile sits in the middle of the floor, clear of the roun
 test('refitCoins: a resize keeps the coins where they lay, inside the new walls', async () => {
   const { refitCoins } = await import('../src/lib/coin-pit-physics.ts');
   const coins = [
-    { x: 300, y: 315, vx: 0, vy: 0, r: 25, s: '₦', a: 0, k: false },
-    { x: 1170, y: 315, vx: 0, vy: 0, r: 25, s: '₦', a: 0, k: false },
+    { x: 300, y: 290, vx: 0, vy: 0, r: 25, s: '₦', a: 0, k: false },
+    { x: 1150, y: 290, vx: 0, vy: 0, r: 25, s: '₦', a: 0, k: false },
   ];
   const same = refitCoins(coins, 1200, 340);
   assert.equal(same, coins);
   assert.deepEqual(
     same.map((c) => [c.x, c.y]),
     [
-      [300, 315],
-      [1170, 315],
+      [300, 290],
+      [1150, 290],
     ],
   );
   const narrower = refitCoins(coins, 800, 300);
@@ -179,4 +182,59 @@ test('the live pit refits on a resize instead of spawning the coins again', () =
   assert.ok(resize.length > 0);
   assert.doesNotMatch(resize, /spawnCoins/);
   assert.match(resize, /refitCoins/);
+});
+
+// PR #486 review (14 Dec 2026): coins settled on the pit's very bottom edge, and at 1440 the
+// right-most coin sat half outside the box, over the tape below. They rest inside, with a margin.
+test('the pit keeps a margin: coins rest inside the box, clear of its edges and corners', () => {
+  assert.equal(PIT_MARGIN, 24);
+  const inside = (coins, w, h, what) => {
+    for (const coin of coins) {
+      assert.ok(
+        coin.x - coin.r >= PIT_MARGIN - 1e-6,
+        `${what}: left ${coin.x}`,
+      );
+      assert.ok(
+        coin.x + coin.r <= w - PIT_MARGIN + 1e-6,
+        `${what}: right ${coin.x}`,
+      );
+      assert.ok(
+        coin.y + coin.r <= h - PIT_MARGIN + 1e-6,
+        `${what}: floor ${coin.y}`,
+      );
+    }
+  };
+  // A desktop pit (1200 × 340, 40px corners) and a phone one (358 × 280, 30px corners).
+  for (const [w, h] of [
+    [1200, 340],
+    [358, 280],
+  ]) {
+    const live = spawnCoins(30, w, seeded());
+    for (let i = 0; i < 900; i += 1) stepCoins(live, w, h, null);
+    inside(live, w, h, `live ${w}`);
+    // The pile lands on the raised floor, not the box's edge.
+    assert.ok(
+      live.some((coin) => Math.abs(coin.y + coin.r - (h - PIT_MARGIN)) <= 1),
+      `live ${w}: some coin rests on the floor`,
+    );
+    const still = stillPile(30, w, h, seeded());
+    inside(still, w, h, `still ${w}`);
+    assert.ok(
+      still.some((coin) => Math.abs(coin.y + coin.r - (h - PIT_MARGIN)) <= 1),
+      `still ${w}: the bottom row rests on the floor`,
+    );
+  }
+  // A coin thrown hard at a wall stops at the margin, not the edge.
+  const thrown = {
+    x: 1100,
+    y: 200,
+    vx: 80,
+    vy: 30,
+    r: 25,
+    s: '₦',
+    a: 0,
+    k: false,
+  };
+  stepCoins([thrown], 1200, 340, null);
+  inside([thrown], 1200, 340, 'thrown');
 });

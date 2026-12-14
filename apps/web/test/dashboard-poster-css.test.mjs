@@ -158,11 +158,13 @@ const ruleIn = (at, selector) =>
 const NARROW = /^@media \(max-width: 860px\)$/;
 const unquote = (v) => (v ?? '').replace(/'/g, '"').replace(/\s+/g, ' ');
 
-test('the Home grid is the reference’s', () => {
+// The reference's grid, and one row more: the coin pit under the sentence (owner, 14 Dec 2026,
+// PR #486): before the notes on a phone; under the sentence, beside the notes, on a desktop.
+test('the Home grid is the reference’s, with the coin pit under the sentence', () => {
   const loud = rule('.dp .dp-loud');
   assert.equal(
     unquote(loud.get('grid-template-areas')),
-    '"top stage" "bal bal" "copy pile"',
+    '"top stage" "bal bal" "copy pile" "pit pile"',
   );
   assert.equal(
     loud.get('grid-template-columns'),
@@ -170,7 +172,7 @@ test('the Home grid is the reference’s', () => {
   );
   assert.equal(
     unquote(ruleIn(NARROW, '.dp .dp-loud').get('grid-template-areas')),
-    '"stage" "top" "bal" "copy" "pile"',
+    '"stage" "top" "bal" "copy" "pit" "pile"',
   );
 });
 

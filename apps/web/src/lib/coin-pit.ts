@@ -45,8 +45,14 @@ export const radiusFor = (w: number) => (w < 600 ? 17 : 25);
 const PIT_CORNER = 40;
 
 /**
+ * How far inside the pit's box the coins stay: off its walls and above its floor, so a coin never
+ * sits on the box's edge, in its round corners or over what lies under the pit (PR #486 review).
+ */
+export const PIT_MARGIN = 24;
+
+/**
  * The pile at rest, drawn once when there is no motion (lite or reduced motion): rows from the floor
- * up, each row shifted half a coin, the bottom row on the floor.
+ * up, each row shifted half a coin, the bottom row on the floor (PIT_MARGIN above the box's edge).
  */
 export function stillPile(
   n: number,
@@ -56,7 +62,11 @@ export function stillPile(
 ): Coin[] {
   const R = radiusFor(w);
   // Clear of the pit's 40px round corners (or as much as a narrow pit allows), and centred.
-  const inset = Math.min(PIT_CORNER, Math.max(0, (w - 2 * R) / 2));
+  const inset = Math.min(
+    Math.max(PIT_CORNER, PIT_MARGIN),
+    Math.max(0, (w - 2 * R) / 2),
+  );
+  const floor = h - PIT_MARGIN;
   const room = w - 2 * inset;
   const perRow = Math.max(1, Math.floor(room / (2 * R)));
   const used = Math.min(n, perRow) * 2 * R;
@@ -67,7 +77,7 @@ export function stillPile(
     const col = i % perRow;
     const r = R * (0.82 + rnd() * 0.36);
     const x = left + R + col * 2 * R + (row % 2 ? R : 0) + (rnd() - 0.5) * 4;
-    const y = row === 0 ? h - r : h - R - row * R * 1.7;
+    const y = row === 0 ? floor - r : floor - R - row * R * 1.7;
     coins.push({
       x: Math.min(Math.max(x, inset + r), w - inset - r),
       y,

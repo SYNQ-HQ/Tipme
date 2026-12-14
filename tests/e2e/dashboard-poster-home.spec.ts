@@ -16,13 +16,9 @@ test.describe.configure({ mode: 'serial' });
 
 /** The signed-in page's first name, as the account chip shows it (its text, not the initial). */
 async function signedInName(page: Page) {
-  const firstName = await page.locator('.dps-me').evaluate((el) =>
-    Array.from(el.childNodes)
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.textContent ?? '')
-      .join('')
-      .trim(),
-  );
+  const firstName = (
+    (await page.locator('.dps-me .dps-me-name').textContent()) ?? ''
+  ).trim();
   expect(firstName.length).toBeGreaterThan(0);
   return { firstName };
 }
@@ -231,6 +227,36 @@ test.describe('with the switch on', () => {
     const posterBox = await page.locator('.dp-loud').boundingBox();
     expect(bannerBox && posterBox && bannerBox.y < posterBox.y).toBe(true);
     await seen;
+  });
+
+  // PR #486 review: with "+ Sticker" in it, the top row ran to x≈1358, past the 1320 edge that
+  // Withdraw (no sticker) lines up to.
+  test('@alone header: with + Sticker the top row ends at the page edge, as on Withdraw', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    const rowEnd = () =>
+      page.locator('.dps-nav').evaluate((nav) => {
+        const kids = Array.from(nav.querySelectorAll('*')).filter(
+          (el) => el.getClientRects().length > 0,
+        );
+        return {
+          edge: nav.getBoundingClientRect().right,
+          end: Math.max(...kids.map((el) => el.getBoundingClientRect().right)),
+        };
+      });
+    await page.goto('/dashboard/withdraw');
+    await expect(page.locator('.dps-nav')).toBeVisible();
+    const withdraw = await rowEnd();
+    await posterReady(page);
+    await expect(page.getByRole('button', { name: '+ Sticker' })).toBeVisible();
+    const home = await rowEnd();
+    expect(withdraw.edge).toBe(1320);
+    expect(home.edge).toBe(1320);
+    expect(withdraw.end).toBeLessThanOrEqual(1320.5);
+    expect(home.end).toBeLessThanOrEqual(1320.5);
+    expect(Math.abs(home.end - withdraw.end)).toBeLessThanOrEqual(0.5);
   });
 
   test('@alone stickers: + Sticker adds one that survives a reload', async ({
@@ -1502,21 +1528,28 @@ test.describe('the lower half, with the switch on', () => {
   });
 
   // Fix batch A (owner, 14 Dec 2026): the pit moves up, right after the poster head, so it is
-  // seen early (the reference has it after the tapes and banners, SCREENS §1 item 13).
-  test('@alone pit: comes right after the poster head, before the tapes', async ({
+  // seen early (the reference has it after the tapes and banners, SCREENS §1 item 13). PR #486
+  // review (owner, 14 Dec): higher still, under the top of Home: right after the sentence and its
+  // actions, before the hanging notes (on a phone the notes stack under the sentence); the rest of
+  // Home stays where it is.
+  test('@alone pit: comes right after the poster head, before the notes and the tapes', async ({
     page,
     browser,
   }, testInfo) => {
     test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
     await withOneTip(page, browser, testInfo, {
       amount: '5,000 NGN',
       name: 'Ada M.',
+      message: 'Thanks for the patience.',
     });
     const pit = page.locator('.dp-pit');
     await expect(pit.locator('canvas')).toHaveAttribute('data-coins', '1');
+    await expect(page.locator('.dp-pile .dp-note')).toHaveCount(1);
     const order = await page.evaluate(() => {
-      const loud = document.querySelector('.dp-loud');
+      const copy = document.querySelector('.dp-loud .dp-copy');
       const pit = document.querySelector('.dp-pit');
+      const pile = document.querySelector('.dp-loud .dp-pile');
       const tape = document.querySelector('.dp-tape');
       const lower = document.querySelector('.dp-lower');
       const after = (a: Element | null, b: Element | null) =>
@@ -1525,13 +1558,148 @@ test.describe('the lower half, with the switch on', () => {
           b &&
           a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
         );
+      const top = (el: Element | null) => el?.getBoundingClientRect().top ?? 0;
+      const bottom = (el: Element | null) =>
+        el?.getBoundingClientRect().bottom ?? 0;
       return {
-        next: loud?.nextElementSibling === pit,
+        afterCopy: copy?.nextElementSibling === pit,
+        beforePile: pit?.nextElementSibling === pile,
         beforeTape: after(pit, tape),
         beforeLower: after(pit, lower),
+        shownUnderCopy: top(pit) >= bottom(copy),
+        shownAboveNotes: bottom(pit) <= top(pile),
       };
     });
-    expect(order).toEqual({ next: true, beforeTape: true, beforeLower: true });
+    expect(order).toEqual({
+      afterCopy: true,
+      beforePile: true,
+      beforeTape: true,
+      beforeLower: true,
+      shownUnderCopy: true,
+      shownAboveNotes: true,
+    });
+    // On a desktop the notes hang beside the sentence, where they were: the pit goes under the
+    // sentence, beside the notes, not a screen down after them.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const wide = await page.evaluate(() => {
+      const box = (q: string) =>
+        document.querySelector(q)?.getBoundingClientRect() ?? new DOMRect();
+      const copy = box('.dp-loud .dp-copy');
+      const pit = box('.dp-pit');
+      const pile = box('.dp-loud .dp-pile');
+      return {
+        underCopy: pit.top >= copy.bottom,
+        sameColumn: Math.abs(pit.left - copy.left) <= 1,
+        besideNotes: pit.top < pile.bottom && pit.right <= pile.left,
+      };
+    });
+    expect(wide).toEqual({
+      underCopy: true,
+      sameColumn: true,
+      besideNotes: true,
+    });
+  });
+
+  // PR #486 review: coins sat on the pit's very edge, and a 1440 coin hung over the tape below.
+  test('@alone pit: a still pile rests inside the box, clear of its edges', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await withOneTip(page, browser, testInfo, {
+      amount: '5,000 NGN',
+      name: 'Ada M.',
+    });
+    const canvas = page.locator('.dp-pit canvas');
+    await expect(canvas).toHaveAttribute('data-coins', '1');
+    await canvas.scrollIntoViewIfNeeded();
+    // The test browser is lite: the still pile. Its lit pixels lie inside the box with a margin.
+    const lit = await canvas.evaluate((el) => {
+      const cv = el as HTMLCanvasElement;
+      const ctx = cv.getContext('2d');
+      if (!ctx) return null;
+      const { width: w, height: h } = cv;
+      const px = ctx.getImageData(0, 0, w, h).data;
+      let minX = w;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < h; y += 1)
+        for (let x = 0; x < w; x += 1)
+          if ((px[(y * w + x) * 4 + 3] ?? 0) > 0) {
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+          }
+      const k = w / cv.clientWidth;
+      return {
+        left: minX / k,
+        right: cv.clientWidth - (maxX + 1) / k,
+        bottom: cv.clientHeight - (maxY + 1) / k,
+      };
+    });
+    expect(lit).not.toBeNull();
+    expect(lit!.left).toBeGreaterThanOrEqual(16);
+    expect(lit!.right).toBeGreaterThanOrEqual(16);
+    expect(lit!.bottom).toBeGreaterThanOrEqual(16);
+  });
+
+  // PR #486 review: "Monthly recap · Pro" on the locked tile was grey on near-black (opacity .5).
+  test('@alone all-time: the locked recap line reads at 4.5:1 or more on a phone', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withOneTip(page, browser, testInfo);
+    const line = page.locator('.dp-report.dp-locked small');
+    await expect(line).toHaveText('Monthly recap · Pro', { timeout: 20_000 });
+    const ratio = await line.evaluate((el) => {
+      const rgba = (c: string) => {
+        const m = c.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
+        return [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 1] as const;
+      };
+      // Each layer from the first opaque background up to the text, with every opacity on the way.
+      const chain: Element[] = [];
+      for (let n: Element | null = el; n; n = n.parentElement) chain.unshift(n);
+      let bg: [number, number, number] = [255, 255, 255];
+      let alpha = 1;
+      const over = (
+        under: [number, number, number],
+        top: readonly number[],
+        a: number,
+      ): [number, number, number] => [
+        (top[0] ?? 0) * a + under[0] * (1 - a),
+        (top[1] ?? 0) * a + under[1] * (1 - a),
+        (top[2] ?? 0) * a + under[2] * (1 - a),
+      ];
+      const opacityFrom: number[] = [];
+      for (const n of chain) {
+        const style = getComputedStyle(n);
+        alpha *= Number(style.opacity);
+        opacityFrom.push(alpha);
+      }
+      // The text's own colour, through every opacity, over what lies under it.
+      let under: [number, number, number] = bg;
+      chain.forEach((n, i) => {
+        const c = rgba(getComputedStyle(n).backgroundColor);
+        const groupAlpha = (opacityFrom[i] ?? 1) / (opacityFrom[0] ?? 1);
+        if ((c[3] ?? 0) > 0) under = over(under, c, (c[3] ?? 1) * groupAlpha);
+      });
+      bg = under;
+      const fg = rgba(getComputedStyle(el).color);
+      const text = over(bg, fg, (fg[3] ?? 1) * (opacityFrom.at(-1) ?? 1));
+      const lum = ([r, g, b]: [number, number, number]) => {
+        const f = (v: number) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const [a, b] = [lum(text), lum(bg)].sort((x, y) => y - x);
+      return (a! + 0.05) / (b! + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
   });
 
   // Needs the poster frame (plan Task 1) to render PosterFooter after its children.

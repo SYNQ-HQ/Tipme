@@ -829,9 +829,17 @@
   font-size: 20px;
   letter-spacing: -0.03em;
 }
+/* Locked: dimmed as before (the reference's .locked, opacity .5), but on the tile and its icon only,
+   so "Monthly recap · Pro" reads: the block's muted grey, 4.5:1 or more (PR #486 review). */
 .dp .dp-report.dp-locked {
-  opacity: 0.5;
+  background: rgba(255, 255, 255, 0.04);
   cursor: not-allowed;
+}
+.dp .dp-report.dp-locked .dp-ic {
+  opacity: 0.5;
+}
+.dp .dp-report.dp-locked .dp-txt small {
+  color: var(--mute);
 }
 .dp .dp-shake {
   animation: dp-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
@@ -884,8 +892,9 @@
   font-size: 15px;
 }
 
-/* The coin pit. */
+/* The coin pit: a row of the poster head's grid (.dp-loud), under the sentence (PosterHomePit). */
 .dp .dp-pit {
+  grid-area: pit;
   position: relative;
   margin: 70px 0 10px;
 }

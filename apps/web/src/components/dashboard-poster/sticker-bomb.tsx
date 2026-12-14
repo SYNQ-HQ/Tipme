@@ -81,7 +81,8 @@ const NONE: BombSticker[] = [];
 export const StickerFrame = createContext(false);
 
 // Whether a sheet or dialog is open anywhere on the page: an open <dialog> (the poster sheets use
-// showModal) or a modal dialog role. Watched with a MutationObserver, as sheets open and close.
+// showModal) or a shown modal dialog role. Watched with a MutationObserver, as sheets open and close
+// (and a kept-in-page one, as My QR's full screen, loses or gets `hidden`).
 function modalOpen(): boolean {
   return document.querySelector(MODAL_OPEN_SELECTOR) !== null;
 }
@@ -92,7 +93,7 @@ function subscribeModal(onChange: () => void) {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['open', 'aria-modal', 'role'],
+    attributeFilter: ['open', 'aria-modal', 'role', 'hidden'],
   });
   return () => observer.disconnect();
 }

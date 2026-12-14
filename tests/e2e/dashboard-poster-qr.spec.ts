@@ -198,6 +198,24 @@ test.describe('with the switch on', () => {
     );
   });
 
+  // PR #486 review (14 Dec 2026): My QR showed no "+ Sticker". The closed full-screen view is a
+  // hidden role="dialog" aria-modal element, and it counted as an open dialog.
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ])
+    test(`@alone stickers: + Sticker shows on My QR at ${size.width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(size);
+      await signUpRecipient(page, testInfo);
+      await page.goto('/dashboard/qr');
+      await expect(page.locator('.dpq')).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: '+ Sticker' }),
+      ).toBeVisible();
+    });
+
   test('@alone head: heading, sentence and tape name the handle', async ({
     page,
   }, testInfo) => {

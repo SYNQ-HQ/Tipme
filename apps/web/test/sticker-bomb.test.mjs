@@ -116,11 +116,15 @@ test('stickersShown: never while a sheet or dialog is open', () => {
   );
 });
 
-test('an open sheet or dialog is any open <dialog> or modal dialog role', () => {
+test('an open sheet or dialog is any open <dialog> or shown modal dialog role', () => {
   const parts = MODAL_OPEN_SELECTOR.split(',').map((s) => s.trim());
   assert.ok(parts.includes('dialog[open]'));
-  assert.ok(parts.includes('[role="dialog"][aria-modal="true"]'));
-  assert.ok(parts.includes('[role="alertdialog"][aria-modal="true"]'));
+  // PR #486 review: My QR keeps its closed full-screen view in the page as a hidden
+  // role="dialog" aria-modal element; a hidden one is not open, so "+ Sticker" still shows.
+  assert.ok(parts.includes('[role="dialog"][aria-modal="true"]:not([hidden])'));
+  assert.ok(
+    parts.includes('[role="alertdialog"][aria-modal="true"]:not([hidden])'),
+  );
 });
 
 test('stickerBombRenders: inside the frame, only the frame’s copy draws', () => {

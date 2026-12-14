@@ -420,7 +420,10 @@
 }
 .dpst.dp .tip-remember:first-child,
 .dpst.dp .settings-section > h3 + .tm-hint + .tip-remember,
-.dpst.dp .settings-form > .tip-remember:first-child {
+.dpst.dp .settings-form > .tip-remember:first-child,
+/* The Cursor radios (On this device) sit side by side under their legend: a divider over each drew
+   two stray short lines (PR #486 review). */
+.dpst.dp .settings-device__cursor .tip-remember {
   border-top: 0;
 }
 .dpst.dp .tip-remember > span,

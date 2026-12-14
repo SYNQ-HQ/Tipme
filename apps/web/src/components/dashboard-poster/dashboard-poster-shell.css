@@ -433,11 +433,13 @@ html:has(
   white-space: nowrap;
 }
 
-/* The account chip (COMPONENTS §2 .mebtn), raised to 44px. It opens More. */
+/* The account chip (COMPONENTS §2 .mebtn), raised to 44px. It opens More. The one item in the top
+   row that gives way: a long first name ends in "…", so the row never runs past the page's edge. */
 .dps .dps-me {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   height: 44px;
   padding: 0 14px 0 4px;
   border: 0;
@@ -447,6 +449,28 @@ html:has(
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
+}
+
+.dps .dps-me-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dps .dps-me .dps-tag {
+  flex: 0 0 auto;
+}
+
+/* With "+ Sticker" in the top row there is one button more: the tabs and the row a little tighter
+   (12px a side, 10px apart), so the row still ends at the page's edge (1320 at 1440), as on
+   Withdraw (PR #486 review). */
+@media (min-width: 1101px) {
+  .dps .dps-nav:has(.dps-stkslot .dp-stkfab) {
+    gap: 10px;
+  }
+  .dps .dps-nav:has(.dps-stkslot .dp-stkfab) .dps-tabs a {
+    padding: 0 12px;
+  }
 }
 
 /* The phone tab bar: hidden on a desktop (shown in the phone block below). */
