@@ -190,13 +190,17 @@ function ProviderSheet({
 }) {
   const { activate } = useMakeActive(card, onChange);
   const [asking, setAsking] = useState(false);
+  // As today's card: the confirm exists only while this provider can be made active. A re-read
+  // that made it active (a lost answer that went through) or took that away closes it.
+  const canAsk = !card.active && card.canActivate;
+  if (asking && !canAsk) setAsking(false);
   return (
     <div className="ops-dps-page" data-testid={`provider-${card.name}`}>
       <ProviderStatus card={card} canManage={canManage} onChange={onChange} />
       {canManage && !asking && (
         <div className="ops-acts">
           <SendTest card={card} onChange={onChange} />
-          {!card.active && card.canActivate && (
+          {canAsk && (
             <HoldPill
               label="Hold to make active"
               name={`Hold to make ${card.label} active`}
@@ -208,7 +212,7 @@ function ProviderSheet({
       {canManage && !card.active && !card.canActivate && (
         <p className="ops-hint">{ACTIVATE_FIRST}</p>
       )}
-      {canManage && asking && (
+      {canManage && asking && canAsk && (
         <div className="ops-confirm">
           <p>Are you sure? {card.label} becomes the active provider.</p>
           <ReasonAction

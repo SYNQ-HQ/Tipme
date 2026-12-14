@@ -483,6 +483,33 @@ test.describe('with the switch on', () => {
     expect(asked).toEqual([{ provider: 'brevo', reason: REASON }]);
   });
 
+  test('@alone Providers: a lost answer that made the provider active takes its confirm away', async ({
+    page,
+  }, testInfo) => {
+    const asked = await holdProviders(page, { lost: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    await page.goto('/ops/providers');
+    const table = poster(page).getByRole('table', { name: 'Email providers' });
+    await table.getByRole('button', { name: 'Brevo. Open' }).click();
+    const sheet = page.getByTestId('provider-sheet');
+    await hold(
+      page,
+      sheet.getByRole('button', { name: 'Hold to make Brevo active' }),
+    );
+    await sheet.getByLabel('Why are you switching?').fill(REASON);
+    await sheet.getByRole('button', { name: 'Switch provider' }).click();
+    // The re-read shows Brevo active: no confirm is left to send it again, as today's card.
+    await expect(poster(page).getByTestId('providers-live')).toHaveText(
+      'Brevo.',
+    );
+    await expect(sheet).not.toContainText('Are you sure?');
+    await expect(
+      sheet.getByRole('button', { name: 'Switch provider' }),
+    ).toHaveCount(0);
+    expect(asked).toEqual([{ provider: 'brevo', reason: REASON }]);
+  });
+
   test('@alone the provider test link keeps today’s page on the card', async ({
     page,
   }, testInfo) => {
