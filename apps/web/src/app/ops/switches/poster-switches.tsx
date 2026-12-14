@@ -30,6 +30,15 @@ export function PosterSwitches() {
   const [opened, setOpened] = useState<OpsFeatureSwitch['key'] | null>(null);
   const counts = switchesOn(failed ? null : (state?.switches ?? null));
   const openedItem = state?.switches.find((item) => item.key === opened);
+  // One "Are you sure?" for the page: the held switch, as it was when held, and its row's change.
+  const [asking, setAsking] = useState<Ask | null>(null);
+  const [sending, setSending] = useState(false);
+  const confirmBox = useRef<HTMLDivElement>(null);
+  // The sheet opens after this renders: put the cursor in the Why box once it is shown.
+  useEffect(() => {
+    if (asking) confirmBox.current?.querySelector('textarea')?.focus();
+  }, [asking]);
+  const askWords = asking ? switchHold(asking.item) : null;
 
   return (
     <div ref={root} className="dp ops-now ops-platform-poster">
@@ -77,6 +86,7 @@ export function PosterSwitches() {
                 item={item}
                 onChanged={read}
                 onSlam={fire}
+                onAsk={setAsking}
                 onOpen={() => setOpened(item.key)}
               />
             ))}
@@ -110,6 +120,43 @@ export function PosterSwitches() {
         </>
       )}
       <PosterSheet
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        title="Are you sure?"
+        testId="switch-confirm"
+        busy={sending}
+      >
+        {asking && askWords && (
+          <div className="ops-dps-page ops-confirm" ref={confirmBox}>
+            <p>
+              Turn {asking.item.label} {askWords.to ? 'on' : 'off'}, for
+              everyone.
+            </p>
+            {asking.item.money && (
+              <p className="ops-hint">
+                This moves money, so another qualified person approves. A lone
+                admin changes it alone, with an alert.
+              </p>
+            )}
+            <ReasonAction
+              startOpen
+              open={`Turn ${asking.item.label} ${askWords.to ? 'on' : 'off'}…`}
+              field={askWords.field}
+              submit={askWords.submit}
+              onCancel={() => setAsking(null)}
+              onSubmit={async (reason) => {
+                setSending(true);
+                const problem = await asking
+                  .change(reason)
+                  .finally(() => setSending(false));
+                if (!problem) setAsking(null);
+                return problem;
+              }}
+            />
+          </div>
+        )}
+      </PosterSheet>
+      <PosterSheet
         open={openedItem !== undefined}
         onClose={() => setOpened(null)}
         title={openedItem?.label ?? 'Switch'}
@@ -139,19 +186,26 @@ function SwitchedOn({ on, total }: { on: string; total: number | null }) {
   );
 }
 
+type Ask = {
+  item: OpsFeatureSwitch;
+  change: (reason: string) => Promise<string | null>;
+};
+
 /**
  * One switch as the reference's row: its name, tags and description, and the switch, held 0.9 s
- * (or Enter) to open "Are you sure?" with today's Why. The name opens its facts and history.
+ * (or Enter) to open the page's "Are you sure?" with today's Why. The name opens its facts.
  */
 function SwitchRow({
   item,
   onChanged,
   onSlam,
+  onAsk,
   onOpen,
 }: {
   item: OpsFeatureSwitch;
   onChanged: () => Promise<void>;
   onSlam: (text: string) => void;
+  onAsk: (ask: Ask) => void;
   onOpen: () => void;
 }) {
   const hint = useId();
@@ -159,18 +213,11 @@ function SwitchRow({
   const { outcome, change } = useSwitchChange(item, onChanged, (next) =>
     onSlam(hold.stamp(next.kind === 'waiting' ? 'waiting' : 'done')),
   );
-  const [asking, setAsking] = useState(false);
-  const [sending, setSending] = useState(false);
-  const confirmBox = useRef<HTMLDivElement>(null);
   const { attach, holding, handlers } = useHold(
-    () => setAsking(true),
+    () => onAsk({ item, change }),
     hold.canHold,
   );
   const words = hold.to ? 'on' : 'off';
-  // The sheet opens after this renders: put the cursor in the Why box once it is shown.
-  useEffect(() => {
-    if (asking) confirmBox.current?.querySelector('textarea')?.focus();
-  }, [asking]);
 
   return (
     <>
@@ -223,42 +270,6 @@ function SwitchRow({
           <ActionOutcome outcome={outcome} />
         </div>
       )}
-      <PosterSheet
-        open={asking}
-        onClose={() => setAsking(false)}
-        title="Are you sure?"
-        testId="switch-confirm"
-        busy={sending}
-      >
-        {asking && (
-          <div className="ops-dps-page ops-confirm" ref={confirmBox}>
-            <p>
-              Turn {item.label} {words}, for everyone.
-            </p>
-            {item.money && (
-              <p className="ops-hint">
-                This moves money, so another qualified person approves. A lone
-                admin changes it alone, with an alert.
-              </p>
-            )}
-            <ReasonAction
-              startOpen
-              open={`Turn ${item.label} ${words}…`}
-              field={hold.field}
-              submit={hold.submit}
-              onCancel={() => setAsking(false)}
-              onSubmit={async (reason) => {
-                setSending(true);
-                const problem = await change(reason).finally(() =>
-                  setSending(false),
-                );
-                if (!problem) setAsking(false);
-                return problem;
-              }}
-            />
-          </div>
-        )}
-      </PosterSheet>
     </>
   );
 }
