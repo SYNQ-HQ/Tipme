@@ -54,7 +54,10 @@ export function PosterProviders() {
         chip="Providers"
         hi={HI}
         big={
-          <div className="ops-word dp-rl" data-testid="providers-live">
+          <div
+            className="ops-word ops-word-long dp-rl"
+            data-testid="providers-live"
+          >
             {head?.word ?? '—'}
           </div>
         }

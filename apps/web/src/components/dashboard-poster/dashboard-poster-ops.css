@@ -1387,3 +1387,23 @@
 .dps .ops-platform-poster > .ops-today {
   margin-bottom: 30px;
 }
+/* Today's headings on the calm card: the card head's size (.cardhead .h2), not the poster's. */
+.dps .ops-platform-poster .ops-today h2 {
+  margin: 18px 0 6px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.dps .ops-platform-poster .ops-today h2:first-child {
+  margin-top: 0;
+}
+/* A giant word that may be long (a provider's label): the reference's long word (SCREENS.news
+   "Ropes."): it wraps, at clamp(56px, 11vw, 170px), and never pushes the page sideways. */
+.dps .ops-word.ops-word-long {
+  display: block;
+  max-width: 100%;
+  font-size: clamp(56px, 11vw, 170px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

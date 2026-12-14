@@ -61,7 +61,7 @@ export function PosterMarket() {
         <div className="ops-fil dp-rv">
           <button
             type="button"
-            className="dp-pill ops-pill-chip"
+            className="dp-pill ops-pill-chip ops-pill-sm"
             aria-haspopup="dialog"
             onClick={() => setAdding(true)}
           >
