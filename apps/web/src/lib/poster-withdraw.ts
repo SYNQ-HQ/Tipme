@@ -256,8 +256,27 @@ export function actWords(
     bank: string;
     /** The receipt email really goes to this account (a verified email): the Landed line says so. */
     receiptEmailed?: boolean;
+    /**
+     * The held act (reference holdAct): a withdrawal that was being checked, played when it is
+     * released. "On hold" while checked, "Released" when it moves on; the endings are the same.
+     */
+    held?: boolean;
   },
 ): { title: string; say: string; stamp: 'LANDED' | null; dark: boolean } {
+  if (o.held && beat === 'checking')
+    return {
+      title: 'On hold',
+      say: 'Our payment partner is checking it. Your money is safe.',
+      stamp: null,
+      dark: false,
+    };
+  if (o.held && beat === 'way')
+    return {
+      title: 'Released',
+      say: 'Check passed. It’s on its way to your bank.',
+      stamp: null,
+      dark: false,
+    };
   switch (beat) {
     case 'way':
       return {

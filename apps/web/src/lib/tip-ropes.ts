@@ -195,3 +195,39 @@ export function smoothScroll(prev: number, inst: number, dt: number): number {
 export function nudge(s: SwingState, movementX: number): void {
   s.v += Math.max(-20, Math.min(20, movementX)) * 0.25;
 }
+
+/** A card under a mouse or pen press (the reference's drag, guards-off.html 1893–1897). */
+export interface SwingGrab {
+  x0: number;
+  lastX: number;
+  base: number;
+  moved: boolean;
+  /** The pointer's last speed, in degrees per second: what the card keeps on release. */
+  dv: number;
+}
+
+/** Pressed at `x`: the card's angle now is where the drag starts from. */
+export function grabSwing(s: SwingState, x: number): SwingGrab {
+  return { x0: x, lastX: x, base: s.a, moved: false, dv: 0 };
+}
+
+/** The pointer at `x`: past 6px the card follows it (dx × 0.3°, ±65°) and is held still. */
+export function dragSwing(s: SwingState, grab: SwingGrab, x: number): void {
+  const dx = x - grab.x0;
+  if (Math.abs(dx) > 6) {
+    grab.moved = true;
+    s.held = true;
+  }
+  if (!s.held) return;
+  s.a = Math.max(-65, Math.min(65, grab.base + dx * 0.3));
+  grab.dv = (x - grab.lastX) * 22;
+  grab.lastX = x;
+}
+
+/** Let go: a dragged card swings on at the pointer's last speed (true: suppress the click). */
+export function releaseSwing(s: SwingState, grab: SwingGrab): boolean {
+  if (!s.held) return false;
+  s.held = false;
+  s.v = grab.dv;
+  return grab.moved;
+}

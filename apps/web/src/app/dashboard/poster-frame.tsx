@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -12,18 +13,36 @@ import {
   NavIcon,
   type NavIconName,
 } from '@/components/dashboard-poster/nav-icons';
-import { wireTapFx } from '@/components/dashboard-poster/effects';
+import { Wordmark } from '@/components/brand';
+import {
+  reducedMotion,
+  wireRipple,
+  wireTapFx,
+} from '@/components/dashboard-poster/effects';
 import {
   playSound,
   SoundToggle,
 } from '@/components/dashboard-poster/sound-toggle';
 import { PosterFooter } from '@/components/dashboard-poster/lower/poster-footer';
 import {
+  PosterOnContext,
+  usePosterCursor,
+} from '@/components/dashboard-poster/device-prefs';
+import {
   StickerBomb,
   StickerFrame,
   useModalOpen,
 } from '@/components/dashboard-poster/sticker-bomb';
 import { readDashboardLite } from '@/lib/dashboard-lite';
+import { effectRuns } from '@/lib/dashboard-prefs';
+import {
+  WIPE_EASE,
+  WIPE_FADE_MS,
+  WIPE_MS,
+  WIPE_WAIT_MS,
+  wipeColour,
+  wipeTarget,
+} from '@/lib/dashboard-fx';
 import { stickersShown } from '@/lib/sticker-bomb';
 import {
   isCurrent,
@@ -92,6 +111,23 @@ export function usePosterTheme(): [PosterTheme, () => void] {
   return [theme, toggle];
 }
 
+/** A wipe on screen: its element, the path it is going to, and its give-up timer. */
+type Wiping = { el: HTMLElement; to: string; timer: number };
+
+/** The colour fades off the next screen (reference: 300ms), then is removed. */
+function fadeWipe(wiping: { current: Wiping | null }) {
+  const w = wiping.current;
+  if (!w) return;
+  wiping.current = null;
+  window.clearTimeout(w.timer);
+  const fade = w.el.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: WIPE_FADE_MS,
+    fill: 'forwards',
+  });
+  fade.onfinish = () => w.el.remove();
+  fade.oncancel = () => w.el.remove();
+}
+
 export function PosterFrame({
   pathname,
   tabs,
@@ -152,6 +188,123 @@ export function PosterFrame({
       play: playSound,
     });
   }, []);
+  // The press ripple on every pill (MOTION §1).
+  useEffect(() => {
+    const root = view.current?.closest('main');
+    if (!root) return;
+    return wireRipple(root, {
+      reduced: reducedMotion,
+      lite: () => readDashboardLite(window),
+    });
+  }, []);
+  // The heart pointer (reference 675–678): mouse and pen only, never reduced or lite, and only
+  // while the person keeps the Heart cursor (Settings, On this device). On every poster screen,
+  // calm ones like Settings too. Followed live, so turning reduced motion on, or choosing Normal
+  // (in this tab or another), takes it away at once.
+  const [cursor] = usePosterCursor();
+  useEffect(() => {
+    const root = view.current?.closest('main');
+    if (!root) return;
+    const fine = matchMedia('(hover: hover) and (pointer: fine)');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () =>
+      root.classList.toggle(
+        'dps-heart',
+        effectRuns('heart', {
+          cursor,
+          moments: true,
+          fine: fine.matches,
+          reduced: reduced.matches,
+          lite: readDashboardLite(window),
+        }),
+      );
+    apply();
+    fine.addEventListener('change', apply);
+    reduced.addEventListener('change', apply);
+    return () => {
+      fine.removeEventListener('change', apply);
+      reduced.removeEventListener('change', apply);
+      root.classList.remove('dps-heart');
+    };
+  }, [cursor]);
+  // The screen wipe (MOTION §6; reference route() 1648–1659): a click on a link to another
+  // dashboard screen floods the next scene's colour from the tap point (430ms), then the screen
+  // changes and the colour fades (300ms). Never on the first load, under reduced motion or lite.
+  // The wipe never takes a tap (pointer-events none) and is gone once the next screen is there.
+  const router = useRouter();
+  const themeNow = useRef(theme);
+  useEffect(() => {
+    themeNow.current = theme;
+  });
+  const wiping = useRef<Wiping | null>(null);
+  useEffect(() => {
+    const root = view.current?.closest('main');
+    if (!root) return;
+    let at: [number, number] = [innerWidth / 2, innerHeight / 2];
+    const onDown = (e: PointerEvent) => {
+      at = [e.clientX, e.clientY];
+    };
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || wiping.current) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]');
+      if (!(a instanceof HTMLAnchorElement)) return;
+      const to = wipeTarget({
+        href: a.pathname,
+        origin: location.origin,
+        linkOrigin: a.origin,
+        from: location.pathname,
+        button: e.button,
+        modified: e.metaKey || e.ctrlKey || e.shiftKey || e.altKey,
+        target: a.target,
+        download: a.hasAttribute('download'),
+        reduced: reducedMotion(),
+        lite: readDashboardLite(window),
+      });
+      if (!to) return;
+      // Next's Link sees the click handled and leaves it: the wipe navigates when it has flooded.
+      e.preventDefault();
+      const href = a.pathname + a.search + a.hash;
+      const el = document.createElement('div');
+      el.className = 'dps-wipe';
+      el.setAttribute('aria-hidden', 'true');
+      // Inline, as the sparks: it sits on the body, outside the frame's stylesheet scope.
+      Object.assign(el.style, {
+        position: 'fixed',
+        inset: '0',
+        zIndex: '70',
+        pointerEvents: 'none',
+        background: wipeColour(to, themeFor(to, themeNow.current)),
+      });
+      document.body.appendChild(el);
+      playSound('whoosh');
+      const circle = `${at[0]}px ${at[1]}px`;
+      const flood = el.animate(
+        [
+          { clipPath: `circle(0px at ${circle})` },
+          { clipPath: `circle(150vmax at ${circle})` },
+        ],
+        { duration: WIPE_MS, easing: WIPE_EASE, fill: 'forwards' },
+      );
+      // A slow next screen never keeps the colour up: it fades anyway.
+      const timer = window.setTimeout(
+        () => fadeWipe(wiping),
+        WIPE_MS + WIPE_WAIT_MS,
+      );
+      wiping.current = { el, to, timer };
+      flood.onfinish = () => router.push(href);
+    };
+    root.addEventListener('pointerdown', onDown, true);
+    root.addEventListener('click', onClick, true);
+    return () => {
+      root.removeEventListener('pointerdown', onDown, true);
+      root.removeEventListener('click', onClick, true);
+      fadeWipe(wiping);
+    };
+  }, [router]);
+  // The next screen is there: the colour fades off it.
+  useEffect(() => {
+    if (wiping.current && wiping.current.to === pathname) fadeWipe(wiping);
+  }, [pathname]);
   const tab = (href: string, label: string, icon: NavIconName) => (
     <Link
       href={href}
@@ -173,7 +326,8 @@ export function PosterFrame({
               href="/dashboard"
               aria-label="TipMe dashboard home"
             >
-              tip<span>me</span>
+              {/* The real logo (as the landing and today's dashboard): the link names it. */}
+              <Wordmark label={null} />
             </Link>
             <nav className="dps-tabs" aria-label="Dashboard">
               {tabs.map((link) => (
@@ -194,6 +348,8 @@ export function PosterFrame({
               ))}
             </nav>
             {badge}
+            {/* "+ Sticker" goes here when the page has stickers (sticker-bomb.tsx), never over the page. */}
+            <span className="dps-stkslot" data-sticker-slot="" />
             <SoundToggle />
             {/* Only the remade pages are built for the dark theme so far (themeFor): the button is there only. */}
             {(darkPage || themeFor(pathname, 'dark') === 'dark') && (
@@ -225,7 +381,12 @@ export function PosterFrame({
       )}
       <div ref={view} className="dps-view">
         {banners}
-        {children}
+        <PosterOnContext.Provider value={true}>
+          {children}
+        </PosterOnContext.Provider>
+        {/* The one sticker bomb (stickers on a fixed layer; "+ Sticker" in the top row's slot, or
+            here in the flow on narrow phones), above the footer so it never covers a control. */}
+        {stickers && <StickerBomb fromFrame />}
         {/* The poster's own footer line and giant wordmark: the site footer is not shown here. */}
         <PosterFooter />
       </div>
@@ -266,7 +427,6 @@ export function PosterFrame({
       >
         {account}
       </PosterMore>
-      {stickers && <StickerBomb fromFrame />}
     </StickerFrame.Provider>
   );
 }

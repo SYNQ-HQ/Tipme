@@ -5198,6 +5198,25 @@ html:has(
   gap: var(--space-4);
 }
 
+/* Settings → On this device (poster dashboard): each row is the whole tap target, 44px or more. */
+.settings-device .tip-remember {
+  min-height: 44px;
+  align-items: center;
+}
+
+.settings-device__cursor {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-6);
+}
+
+.settings-device__cursor legend {
+  font-weight: 700;
+  font-size: var(--text-sm);
+  margin-bottom: 0;
+  width: 100%;
+}
+
 /* Page scroll stays put behind it, without the layout shifting. */
 html:has(
   .confirm-dialog[open]:not(

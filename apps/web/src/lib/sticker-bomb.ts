@@ -145,3 +145,44 @@ export function stickerBombRenders({
 }): boolean {
   return !framed || fromFrame;
 }
+
+/** A box on screen in px (a DOMRect's edges). */
+export type ZoneRect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
+/**
+ * Whether a dragged sticker's pointer is over the remove zone ("Drop here to remove", shown only
+ * while dragging). Edges count; a zone that is not on screen (none, or 0 by 0 while hidden) never.
+ */
+export function overRemoveZone(
+  point: { x: number; y: number },
+  zone: ZoneRect | null,
+): boolean {
+  if (!zone || zone.right <= zone.left || zone.bottom <= zone.top) return false;
+  return (
+    point.x >= zone.left &&
+    point.x <= zone.right &&
+    point.y >= zone.top &&
+    point.y <= zone.bottom
+  );
+}
+
+const COIN_NAMES: Record<string, string> = { '₦': 'Naira', $: 'Dollar' };
+
+/** A sticker's accessible name: what it is, and that Delete removes it (it is focusable). */
+export function stickerLabel(kind: string): string {
+  const [base, symbol = ''] = kind.split(':');
+  const what =
+    base === 'word'
+      ? `“${symbol}”`
+      : base === 'coin'
+        ? `${COIN_NAMES[symbol] ?? symbol} coin`
+        : base === 'bell'
+          ? 'Bell'
+          : 'Heart';
+  return `${what} sticker. Press Delete to remove.`;
+}

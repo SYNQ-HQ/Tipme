@@ -35,6 +35,7 @@ const PART_SECTION: Record<string, PosterSettingsSection> = {
   'get-paid': 'paid',
   emails: 'notifications',
   popups: 'notifications',
+  'this-device': 'notifications',
   contact: 'security',
   recovery: 'security',
   pro: 'plan',

@@ -6,11 +6,13 @@ import {
   MAX_STICKERS,
   MODAL_OPEN_SELECTOR,
   moveSticker,
+  overRemoveZone,
   parseStickers,
   peelSticker,
   STICKER_KEY,
   STICKER_KINDS,
   stickerBombRenders,
+  stickerLabel,
   stickersShown,
   stickersShownAt,
 } from '../src/lib/sticker-bomb.ts';
@@ -158,4 +160,48 @@ test('the sticker bomb yields to the frame’s copy and hides while a sheet is o
   assert.match(bomb, /stickerBombRenders\(/);
   assert.match(bomb, /MODAL_OPEN_SELECTOR/);
   assert.match(bomb, /MutationObserver/);
+});
+
+// Fix batch A (owner, 14 Dec 2026): while a sticker is dragged a remove zone shows; dropping the
+// sticker on it peels it off, anywhere else moves it.
+test('overRemoveZone: a point inside the zone, edges included, is over it', () => {
+  const zone = { left: 100, top: 700, right: 300, bottom: 760 };
+  assert.equal(overRemoveZone({ x: 200, y: 730 }, zone), true);
+  assert.equal(overRemoveZone({ x: 100, y: 700 }, zone), true);
+  assert.equal(overRemoveZone({ x: 300, y: 760 }, zone), true);
+  assert.equal(overRemoveZone({ x: 99, y: 730 }, zone), false);
+  assert.equal(overRemoveZone({ x: 200, y: 761 }, zone), false);
+  assert.equal(overRemoveZone({ x: 200, y: 699 }, zone), false);
+});
+
+test('overRemoveZone: no zone on screen is never over it', () => {
+  assert.equal(overRemoveZone({ x: 0, y: 0 }, null), false);
+  // A hidden zone measures 0 by 0.
+  assert.equal(
+    overRemoveZone({ x: 0, y: 0 }, { left: 0, top: 0, right: 0, bottom: 0 }),
+    false,
+  );
+});
+
+// Stickers are focusable so Delete can peel one off; each says what it is and how.
+test('stickerLabel: names each kind and says Delete removes it', () => {
+  assert.equal(stickerLabel('heart'), 'Heart sticker. Press Delete to remove.');
+  assert.equal(
+    stickerLabel('coin:₦'),
+    'Naira coin sticker. Press Delete to remove.',
+  );
+  assert.equal(
+    stickerLabel('coin:$'),
+    'Dollar coin sticker. Press Delete to remove.',
+  );
+  assert.equal(stickerLabel('bell'), 'Bell sticker. Press Delete to remove.');
+  assert.equal(
+    stickerLabel('word:THANK YOU'),
+    '“THANK YOU” sticker. Press Delete to remove.',
+  );
+  for (const kind of STICKER_KINDS)
+    assert.match(
+      stickerLabel(kind),
+      /^\S.* sticker\. Press Delete to remove\.$/,
+    );
 });

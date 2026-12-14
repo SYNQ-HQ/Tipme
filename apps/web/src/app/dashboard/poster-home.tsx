@@ -33,7 +33,10 @@ import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
-import { PosterHomeLower } from '@/components/dashboard-poster/lower';
+import {
+  PosterHomeLower,
+  PosterHomePit,
+} from '@/components/dashboard-poster/lower';
 import { useOnline } from '@/components/use-online';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useArrivals } from '@/components/live/use-live-merge';
@@ -69,6 +72,9 @@ import { withdrawalInFlight } from '@/lib/quote-merge';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
 import { useHold } from './use-hold';
+import { useTipMoment } from './use-tip-moment';
+import { TipAct } from '@/components/dashboard-poster/withdraw/tip-act';
+import { readDashboardLite } from '@/lib/dashboard-lite';
 
 const WITHDRAW = '/dashboard/withdraw';
 const BANK_SETTINGS = '/dashboard/settings#get-paid';
@@ -222,6 +228,17 @@ export default function PosterHome() {
   );
   const activity = recent.data;
   const { arriving, highlighted } = useArrivals(activity);
+  // A tip landing while Home is open plays its moment (MOTION §4, reference tipAct).
+  const shownNow =
+    balance.data && summaryReadable(balance.data)
+      ? BigInt(shownBalanceMinor(balance.data))
+      : null;
+  const tipMoment = useTipMoment(activity, shownNow);
+  const lite = useSyncExternalStore(
+    noSubscribe,
+    () => readDashboardLite(window),
+    () => false,
+  );
   const { collect, known: collectKnown } = useCollectStatus();
   const fees = usePlanFees();
   const notes = useLatestNotes(NOTE_SPOTS.length);
@@ -667,6 +684,23 @@ export default function PosterHome() {
             </div>
           )}
         </section>
+        {/* The coin pit right under the poster head (owner, 14 Dec 2026), before the tapes. */}
+        {summary && activity && (
+          <PosterHomePit
+            summary={summary}
+            activityCount={activity.length}
+            hidden={hidden}
+          />
+        )}
+        {tipMoment.tip && (
+          <TipAct
+            key={tipMoment.tip.tipId}
+            tip={tipMoment.tip}
+            toMinor={shownNow ?? tipMoment.tip.fromMinor}
+            lite={lite}
+            onClose={tipMoment.close}
+          />
+        )}
         <Tape items={tape} tone="black" angle={-2.2} />
         <Tape items={tape} tone="white" angle={2.6} />
         {attentionShown && (
@@ -701,7 +735,6 @@ export default function PosterHome() {
           latestWeek={latestWeek}
           weekLabel={weekLabel}
           notes={notes?.state === 'read' ? notes.notes : []}
-          hidden={hidden}
         />
       )}
     </>

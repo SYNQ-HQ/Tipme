@@ -269,8 +269,12 @@ html:has(
   text-decoration: none;
 }
 
-.dps .dps-logo span {
-  color: var(--hl);
+/* The real logo (components/brand.tsx, owner 14 Dec 2026): ink in the scene's text colour and the
+   heart and "me" in its highlight, as the typed logo was, so it reads on light, ink and purple. */
+.dps .dps-logo .wordmark {
+  --logo-ink: var(--fg);
+  --logo-accent: var(--hl);
+  height: 32px;
 }
 
 .dps .dps-tabs {
@@ -399,7 +403,7 @@ html:has(
   align-items: center;
   justify-content: center;
   width: 34px;
-  height: 34px;
+  height: 32px;
   overflow: hidden;
   border-radius: 50%;
   background: var(--p);
@@ -853,12 +857,85 @@ html:has(
   .dps .dps-tabs a,
   .dps .dps-icon,
   .dps .bell > .tm-button,
-  .dps .dps-sheet {
+  .dps .dps-sheet,
+  .dps .dp-stkfab {
     transition: none;
   }
 
   .dps .dps-tabs a:hover {
     transform: none;
+  }
+}
+
+/* "+ Sticker" (sticker-bomb.tsx) sits in the top row's actions, in the flow, so it can never cover
+   the page's own controls (owner, 14 Dec 2026: the floating button covered the filter pills). Where
+   no frame offers the slot it sits in the page, in the flow too (.dp-stkfab-inline). */
+.dps .dps-stkslot {
+  display: contents;
+}
+.dps .dp-stkfab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  /* "+" and "Sticker" are two flex items: the word's own leading space does not show. */
+  gap: 0.3em;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  white-space: nowrap;
+  transform: rotate(-4deg);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring);
+}
+.dps .dp-stkfab:hover {
+  transform: rotate(3deg) scale(1.08);
+}
+/* In the flow, right-aligned: where no frame offers the slot, and on narrow phones. */
+.dps .dp-stkfab-inline {
+  display: flex;
+  margin: 12px 0 12px auto;
+}
+@media (min-width: 641px) {
+  .dps:has([data-sticker-slot]) .dp-stkfab-inline {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  /* The phone's top row (logo, Test mode, sound, theme, bell) has no room for one more button. */
+  .dps .dps-stkslot .dp-stkfab {
+    display: none;
+  }
+  /* The real logo is wider than the typed one was: a little smaller, and the row a little tighter,
+     so the bell stays on a 390px screen beside Test mode. */
+  .dps .dps-nav {
+    gap: 8px;
+  }
+  .dps .dps-logo .wordmark {
+    height: 26px;
+  }
+}
+@media (max-width: 1100px) {
+  /* A round "+" on phones; " Sticker" stays in its name for screen readers. */
+  .dps .dp-stkfab {
+    width: 44px;
+    padding: 0;
+    font-size: 22px;
+  }
+  .dps .dp-stkfab-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -937,40 +1014,63 @@ html:has(
   background: #0b0b0b;
   color: #fff;
 }
-.dps .dp-stkfab {
+/* "+ Sticker" itself sits in the flow (the rules above, fix batch A), never fixed over the page. */
+.dps .dp-sbx:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 7px #0b0b0b;
+}
+/* Peeled off (dropped on the remove zone, or Delete): it lifts, curls and goes (260ms, PEEL_MS). */
+.dps .dp-sbx.dp-peel {
+  animation: dp-peel 0.26s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  pointer-events: none;
+}
+@keyframes dp-peel {
+  to {
+    transform: rotate(calc(var(--sr2, 0deg) + 28deg)) scale(0.3)
+      translateY(-40px);
+    opacity: 0;
+  }
+}
+/* The remove zone: shown only while a sticker is dragged, bottom centre (above the phone tab bar),
+   lit when the sticker is over it. Black with white words; white with black words when lit (19:1
+   both), so it reads on the purple, lilac and light scenes alike. */
+.dps .dp-stkbin {
   position: fixed;
-  bottom: 18px;
-  left: 16px;
-  z-index: 61;
-  display: inline-flex;
+  bottom: 28px;
+  left: 50%;
+  z-index: 45;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  height: 52px;
-  padding: 0 20px;
-  border: 3px solid #fff;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 26px;
+  border: 3px dashed #fff;
   border-radius: 999px;
   background: #0b0b0b;
   color: #fff;
-  font: inherit;
   font-weight: 800;
-  font-size: 15px;
-  transform: rotate(-4deg);
+  font-size: 16px;
+  white-space: nowrap;
+  transform: translateX(-50%);
   box-shadow: 0 16px 30px -12px rgba(0, 0, 0, 0.6);
-  cursor: pointer;
-  transition: transform 0.3s var(--spring);
+  pointer-events: none;
+  transition:
+    transform 0.2s var(--spring),
+    background-color 0.15s ease;
 }
-.dps .dp-stkfab:hover {
-  transform: rotate(3deg) scale(1.08);
+.dps .dp-stkbin[hidden] {
+  display: none;
+}
+.dps .dp-stkbin[data-over] {
+  border: 3px solid #0b0b0b;
+  background: #fff;
+  color: #0b0b0b;
+  transform: translateX(-50%) scale(1.1);
 }
 @media (max-width: 1100px) {
-  /* Above the tab bar (shown up to 1100px); 44px tall (the reference's 40px raised to a 44px target). */
-  .dps .dp-stkfab {
-    right: 12px;
+  .dps .dp-stkbin {
     bottom: calc(92px + env(safe-area-inset-bottom));
-    left: auto;
-    height: 44px;
-    padding: 0 13px;
-    font-size: 12.5px;
   }
 }
 
@@ -1000,10 +1100,77 @@ html:has(
 }
 @media (prefers-reduced-motion: reduce) {
   .dps .dp-sbx.dp-in,
+  .dps .dp-sbx.dp-peel,
   .dps .dp-shk {
     animation: none;
   }
-  .dps .dp-stkfab {
+  .dps .dp-stkfab,
+  .dps .dp-stkbin {
     transition: none;
+  }
+}
+
+/* The press ripple (reference .ripple 129–130; MOTION §1): from the tap point, 0.6s, on pills and
+   chips (they clip it: position relative, overflow hidden). Added by effects.ts wireRipple. */
+.dps .dps-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0.28;
+  transform: scale(0);
+  z-index: -1;
+  animation: dps-rip 0.6s var(--ease) forwards;
+}
+@keyframes dps-rip {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* The heart pointer (reference 675–678): purple, and black and bigger on anything that acts.
+   Mouse and pen only, never with reduced motion; .dps-heart is set only outside lite mode
+   (poster-frame.tsx), so the media query is a second guard. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .dps.dps-heart {
+    cursor:
+      url('data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2730%27%20height%3D%2730%27%20viewBox%3D%27-2%20-2%2036%2034%27%3E%3Cpath%20d%3D%27M16%2029C6%2021%201%2015%201%209a7.5%207.5%200%200%201%2015-2%207.5%207.5%200%200%201%2015%202c0%206-5%2012-15%2020z%27%20fill%3D%27%237A32F9%27%20stroke%3D%27%23fff%27%20stroke-width%3D%273%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E')
+        15 15,
+      auto;
+  }
+  /* Calm screens too (fix batch C): Settings' switches, choices and the rows that hold them set
+     their own pointer in globals.css, so they are named here. */
+  .dps.dps-heart
+    :is(
+      a,
+      button,
+      [role='button'],
+      label,
+      select,
+      summary,
+      .dpt-rcard,
+      input[type='checkbox'],
+      input[type='radio'],
+      .tip-remember,
+      .tm-choice,
+      .tm-lever__option,
+      .cover-choice,
+      .cover-colour
+    ) {
+    cursor:
+      url('data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2738%27%20height%3D%2738%27%20viewBox%3D%27-2%20-2%2036%2034%27%3E%3Cpath%20d%3D%27M16%2029C6%2021%201%2015%201%209a7.5%207.5%200%200%201%2015-2%207.5%207.5%200%200%201%2015%202c0%206-5%2012-15%2020z%27%20fill%3D%27%230b0b0b%27%20stroke%3D%27%23fff%27%20stroke-width%3D%273%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E')
+        19 19,
+      pointer !important;
+  }
+  .dps.dps-heart :is(input:not([type='checkbox'], [type='radio']), textarea) {
+    cursor: text;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Never added under reduced motion (effects.ts wireRipple); still, nothing moves. */
+  .dps .dps-ripple {
+    animation: none;
   }
 }

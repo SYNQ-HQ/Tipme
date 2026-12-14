@@ -59,6 +59,8 @@ test('sectionForHash: a link to one part opens the section that holds it', () =>
     'get-paid': 'paid',
     emails: 'notifications',
     popups: 'notifications',
+    // On this device (fix batch C), inside Notifications.
+    'this-device': 'notifications',
     contact: 'security',
     recovery: 'security',
     pro: 'plan',

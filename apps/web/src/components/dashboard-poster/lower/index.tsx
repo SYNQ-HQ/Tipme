@@ -55,10 +55,36 @@ function useStudioOn(plan: string | undefined): boolean {
 }
 
 /**
+ * "Your balance, in coins." on Home, right after the poster head (its balance and actions), so it is
+ * seen early. The owner's change, 14 Dec 2026: the reference (SCREENS §1 item 13) has it after the
+ * tapes and banners. Its rules are the same as before: not on a new page (no tips yet; ₦0 with tips
+ * is an empty pit), and coins only for what the eye shows, one per ₦5,000 (none under ₦2,500).
+ */
+export function PosterHomePit({
+  summary,
+  activityCount,
+  hidden,
+}: {
+  summary: DashboardSummary;
+  activityCount: number;
+  /** The eye hid the balance: the coin pit does not show it either. */
+  hidden: boolean;
+}) {
+  if (posterCopyState({ summary, activityCount }) === 'new') return null;
+  return (
+    <CoinPit
+      shownMinor={shownBalanceMinor(summary)}
+      hidden={hidden}
+      onHit={playCoin}
+    />
+  );
+}
+
+/**
  * The poster Home below the tapes and banners (plan 2026-12-12-dashboard-home-fidelity, Tasks
- * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, the coin
- * pit, "Your numbers." and "Your tips." on every Home but the first day, then moments, all-time
- * tips and the business band.
+ * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, "Your
+ * numbers." and "Your tips." on every Home but the first day, then moments, all-time tips and the
+ * business band. The coin pit is not here: it sits right under the poster head (PosterHomePit).
  */
 export function PosterHomeLower({
   summary,
@@ -70,7 +96,6 @@ export function PosterHomeLower({
   latestWeek,
   weekLabel,
   notes,
-  hidden,
 }: {
   summary: DashboardSummary;
   activity: ActivityRow[];
@@ -82,8 +107,6 @@ export function PosterHomeLower({
   weekLabel: string | null;
   /** The latest notes Home read (newest first), for the rows and the paper. */
   notes: readonly LowerNote[];
-  /** The eye hid the balance: the coin pit does not show it either. */
-  hidden: boolean;
 }) {
   const { profile } = useRecipient();
   const studioOn = useStudioOn(profile.plan);
@@ -109,7 +132,7 @@ export function PosterHomeLower({
   };
   const firstDay = activity.length === 0 && summary.availableMinor === '0';
   const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
-  // A new page (no tips yet): no pit, and the moments card's first-tip line.
+  // A new page (no tips yet): the moments card's first-tip line.
   const fresh =
     posterCopyState({ summary, activityCount: activity.length }) === 'new';
   return (
@@ -120,14 +143,6 @@ export function PosterHomeLower({
         collect={collect}
         collectKnown={collectKnown}
       />
-      {/* Not for a new page (reference: no pit while fresh); ₦0 with tips is an empty pit. */}
-      {!fresh && (
-        <CoinPit
-          shownMinor={shownBalanceMinor(summary)}
-          hidden={hidden}
-          onHit={playCoin}
-        />
-      )}
       {showNumbers(setup) && (
         <>
           <Numbers summary={summary} />

@@ -9,6 +9,9 @@ import { playSound } from '../sound-toggle';
 import { burst } from './burst';
 
 const COINS = 12;
+/** The held act's flights (reference holdAct): 10 coins, 1.4s counts. */
+const HELD_COINS = 10;
+const HELD_COUNT_MS = 1400;
 
 /** The sentence with its first figure or bank in bold (reference `<em>`), else as it is. */
 function emphasise(say: string, values: string[]) {
@@ -31,7 +34,7 @@ const COUNT_MS = 1500;
  * A number counting from `from` to `to` in `el` (reference countTo); at once under reduced motion.
  * Returns a stop, so a closed act leaves no frame loop behind.
  */
-function countTo(
+export function countTo(
   el: HTMLElement,
   from: bigint,
   to: bigint,
@@ -57,11 +60,12 @@ function countTo(
 }
 
 /** Coins from one node to another (reference flyCoins, WAAPI), 95 ms apart. */
-function flyCoins(
+export function flyCoins(
   box: HTMLElement,
   from: HTMLElement,
   to: HTMLElement,
   done?: () => void,
+  count: number = COINS,
 ) {
   const A = from.getBoundingClientRect();
   const B = to.getBoundingClientRect();
@@ -69,8 +73,8 @@ function flyCoins(
   const y0 = A.top + A.height / 2;
   const x1 = B.left + B.width / 2;
   const y1 = B.top + B.height / 2;
-  let left = COINS;
-  for (let i = 0; i < COINS; i += 1) {
+  let left = count;
+  for (let i = 0; i < count; i += 1) {
     const coin = document.createElement('i');
     coin.className = 'dpw-mc';
     coin.textContent = '₦';
@@ -130,6 +134,7 @@ export function MoneyAct({
   bank,
   lite,
   receiptEmailed = false,
+  held = false,
   onClose,
   onRetry,
   returnFocus,
@@ -142,6 +147,12 @@ export function MoneyAct({
   lite: boolean;
   /** The receipt email goes to this account: the Landed line says it was sent. */
   receiptEmailed?: boolean;
+  /**
+   * The held act (reference holdAct, MOTION §4 "Held, then released"): it opens "On hold" with
+   * nothing moving; when the real withdrawal is released, "Released", a short buzz, the balance
+   * counts down and 10 coins move; then the normal landing on the real event.
+   */
+  held?: boolean;
   onClose: () => void;
   onRetry: () => void;
   /** Where focus goes when the act closes (the trigger, gone with the sheet). */
@@ -153,6 +164,7 @@ export function MoneyAct({
     receive: formatNaira(receiveMinor),
     bank,
     receiptEmailed,
+    held,
   });
   const box = useRef<HTMLDialogElement>(null);
   // The burst inside the dialog: the page's own canvas is under the top layer.
@@ -177,7 +189,9 @@ export function MoneyAct({
     const dialog = box.current;
     if (dialog && !dialog.open) dialog.showModal();
     done.current?.focus();
+    // Held: nothing leaves until the check passes (the release effect below).
     const timer = window.setTimeout(() => {
+      if (held) return;
       if (srcFigure.current)
         stops.current.push(
           countTo(
@@ -207,6 +221,32 @@ export function MoneyAct({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Held, then released: the balance leaves when the real withdrawal moves on, once.
+  const released = useRef(false);
+  useEffect(() => {
+    if (!held || released.current) return;
+    if (beat !== 'way' && beat !== 'landed') return;
+    released.current = true;
+    buzz([10, 30, 10]);
+    if (srcFigure.current)
+      stops.current.push(
+        countTo(
+          srcFigure.current,
+          beforeMinor,
+          beforeMinor - amountMinor,
+          HELD_COUNT_MS,
+        ),
+      );
+    if (
+      !reducedMotion() &&
+      !lite &&
+      coins.current &&
+      src.current &&
+      mid.current
+    )
+      flyCoins(coins.current, src.current, mid.current, undefined, HELD_COINS);
+  }, [held, beat, beforeMinor, amountMinor, lite]);
+
   // The endings, each once: what the real withdrawal says, never a timer.
   const ended = useRef<ActBeat | null>(null);
   useEffect(() => {
@@ -215,7 +255,12 @@ export function MoneyAct({
       ended.current = beat;
       if (dstFigure.current)
         stops.current.push(
-          countTo(dstFigure.current, BigInt(0), receiveMinor, COUNT_MS),
+          countTo(
+            dstFigure.current,
+            BigInt(0),
+            receiveMinor,
+            held ? HELD_COUNT_MS : COUNT_MS,
+          ),
         );
       // Partly sent: the part that went is shown arriving; no stamp, no burst, no kaching.
       if (beat === 'partial') {
@@ -236,7 +281,13 @@ export function MoneyAct({
         mid.current &&
         dst.current
       )
-        flyCoins(coins.current, mid.current, dst.current, land);
+        flyCoins(
+          coins.current,
+          mid.current,
+          dst.current,
+          land,
+          held ? HELD_COINS : COINS,
+        );
       else land();
     }
     if (beat === 'reversed') {
@@ -258,7 +309,7 @@ export function MoneyAct({
       )
         flyCoins(coins.current, mid.current, src.current);
     }
-  }, [beat, receiveMinor, beforeMinor, lite]);
+  }, [beat, receiveMinor, beforeMinor, lite, held]);
 
   const final = beat === 'failed' || beat === 'reversed' || beat === 'partial';
   const className = [
@@ -318,7 +369,12 @@ export function MoneyAct({
           </div>
         )}
         <p className="dpw-lsay" aria-live="polite">
-          {emphasise(words.say, [formatNaira(receiveMinor), bank])}
+          {emphasise(words.say, [
+            formatNaira(receiveMinor),
+            bank,
+            // The held act's "Released" line (reference: "It's <em>on its way</em>").
+            ...(held ? ['on its way'] : []),
+          ])}
         </p>
         <div className="dpw-acts">
           {final && (
