@@ -29,6 +29,16 @@ import {
   vitalMeter,
   withdrawalsPauses,
   withdrawalsWhy,
+  businessRow,
+  brmRow,
+  listCount,
+  opsTagClass,
+  opsTagTone,
+  pageTags,
+  pagesSay,
+  peopleSay,
+  reservedRow,
+  shortDay,
 } from '../src/lib/ops-poster.ts';
 
 // The admin in the poster style (plan 2026-12-14-ops-poster-shell): reference/admin.html's OSC,
@@ -161,6 +171,17 @@ test('only the Overview is redesigned in this PR', () => {
   assert.equal(opsPosterRedesigned('/ops/approvals'), true);
   assert.equal(opsPosterRedesigned('/ops/issues'), true);
   assert.equal(opsPosterRedesigned('/ops/search'), true);
+  // The People group (plan 2026-12-14-ops-poster-people).
+  for (const path of [
+    '/ops/users',
+    '/ops/businesses',
+    '/ops/pages',
+    '/ops/usernames',
+    '/ops/referrals',
+  ])
+    assert.equal(opsPosterRedesigned(path), true, path);
+  // A business's own page keeps today's content on the card.
+  assert.equal(opsPosterRedesigned('/ops/businesses/b-1'), false);
   // An issue's own page keeps today's content on the card.
   assert.equal(
     opsPosterRedesigned('/ops/issues/00000000-0000-0000-0000-000000000000'),
@@ -534,5 +555,159 @@ test('close watch: only the reload after an outcome can say it closed the issue'
     already.land('resolved'),
     false,
     'resolved before is not closed now',
+  );
+});
+
+// ---- The People group (plan 2026-12-14-ops-poster-people) ----------------------------------------
+
+test('tags take the reference otg colours; a word it leaves out is plain', () => {
+  assert.equal(opsTagTone('Live'), 'ok');
+  assert.equal(opsTagTone('Suspended'), 'bad');
+  assert.equal(opsTagTone('Pro'), 'p');
+  assert.equal(opsTagTone('Set up'), 'ok');
+  assert.equal(opsTagTone('Not set up'), 'warn');
+  assert.equal(opsTagTone('Waiting'), 'warn');
+  assert.equal(opsTagTone('Verified'), 'ok');
+  assert.equal(opsTagTone('Free'), 'plain');
+  assert.equal(opsTagTone('Paused'), 'plain');
+  assert.equal(opsTagTone('Offline'), 'plain');
+  assert.equal(opsTagClass('Live'), 'ops-tag ops-ok');
+  assert.equal(opsTagClass('Free'), 'ops-tag ops-plain');
+});
+
+test('People says how many pages are live only when it was read', () => {
+  assert.deepEqual(peopleSay(67), {
+    text: '67 pages are live. Contacts stay hidden until you give a reason.',
+    highlight: '67 pages are live.',
+  });
+  assert.deepEqual(peopleSay(1), {
+    text: '1 page is live. Contacts stay hidden until you give a reason.',
+    highlight: '1 page is live.',
+  });
+  assert.deepEqual(peopleSay(null), {
+    text: 'Contacts stay hidden until you give a reason.',
+    highlight: '',
+  });
+});
+
+test('a giant count is the number read, "—" before it, and "N+" when more match', () => {
+  assert.equal(listCount(null), '—');
+  assert.equal(listCount(0), '0');
+  assert.equal(listCount(1234), '1234');
+  assert.equal(listCount(200, true), '200+');
+});
+
+test('a short day is the Lagos day and month, as the reference writes it', () => {
+  assert.equal(shortDay('2026-12-03T10:00:00Z'), '3 Dec');
+  // 23:30 UTC is already the next day in Lagos.
+  assert.equal(shortDay('2026-11-30T23:30:00Z'), '1 Dec');
+});
+
+test('a business row reads as the reference table: name, address, locations, status, applied', () => {
+  const row = businessRow({
+    id: 'b1',
+    slug: 'mama-put',
+    name: 'Mama Put',
+    status: 'pending',
+    createdAt: '2026-12-11T09:00:00Z',
+    contactEmailMasked: 'm•••@example.com',
+    locations: 2,
+    members: 3,
+  });
+  assert.deepEqual(row, {
+    name: 'Mama Put',
+    address: '/b/mama-put',
+    locations: '2',
+    status: 'Waiting',
+    applied: '11 Dec',
+  });
+  assert.equal(
+    businessRow({
+      ...row,
+      slug: 'x',
+      status: 'verified',
+      createdAt: '2026-11-15T09:00:00Z',
+      locations: 1,
+    }).status,
+    'Verified',
+  );
+  assert.equal(
+    businessRow({
+      ...row,
+      slug: 'x',
+      status: 'suspended',
+      createdAt: '2026-11-15T09:00:00Z',
+      locations: 1,
+    }).status,
+    'Paused',
+  );
+});
+
+test('Pages says the smallest tip, highlighted', () => {
+  assert.deepEqual(pagesSay('₦2,000'), {
+    text: 'Find a page to change its plan, amounts or minimum. Never below ₦2,000.',
+    highlight: 'Never below ₦2,000.',
+  });
+});
+
+test("a found page's tags are today's state words, and Paused by TipMe when paused", () => {
+  assert.deepEqual(pageTags({ pageState: 'live', suspended: false }), ['Live']);
+  assert.deepEqual(pageTags({ pageState: 'not_live', suspended: false }), [
+    'Not live',
+  ]);
+  assert.deepEqual(pageTags({ pageState: 'live', suspended: true }), [
+    'Live',
+    'Paused by TipMe',
+  ]);
+  assert.deepEqual(pageTags({ pageState: 'deleted', suspended: false }), [
+    'Deleted',
+  ]);
+});
+
+test('a reserved name reads as the reference: name, why, added by, when', () => {
+  assert.deepEqual(
+    reservedRow({
+      id: 'r1',
+      name: 'mtn',
+      source: 'staff',
+      reason: 'Brand, held for them',
+      reservedBy: 'a•••@tipme.test',
+      reservedAt: '2026-11-02T10:00:00Z',
+      takeBackId: null,
+    }),
+    {
+      name: '@mtn',
+      why: 'Brand, held for them',
+      by: 'a•••@tipme.test',
+      when: '2 Nov',
+    },
+  );
+  assert.equal(
+    reservedRow({
+      id: 'r2',
+      name: 'glo',
+      source: 'take_back',
+      reason: 'Taken back',
+      reservedBy: null,
+      reservedAt: '2026-11-02T10:00:00Z',
+      takeBackId: 't1',
+    }).by,
+    'TipMe',
+  );
+});
+
+test("a BRM row keeps today's counts: signed up, page live, qualified", () => {
+  assert.deepEqual(
+    brmRow({
+      accountId: 'a1',
+      displayName: 'Blessing',
+      code: 'BLESS',
+      codeId: 'c1',
+      codeActive: true,
+      startsOn: '2026-11-01',
+      endsOn: null,
+      counts: { signedUp: 14, pageLive: 11, qualified: 6 },
+    }),
+    { name: 'Blessing', signedUp: '14', pageLive: '11', qualified: '6' },
   );
 });

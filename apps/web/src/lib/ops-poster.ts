@@ -2,7 +2,14 @@
 // switch: the frame's scenes, menu groups and top row, and the Overview's words, from the
 // tipme-dashboard skill's reference/admin.html (OSC, ONAV, renderNav, SCREENS.ops) and SCREENS.md's
 // route table. Relative imports only: node --test reads this file.
-import type { OpsApproval, OpsSearchResult } from '@tipme/contracts';
+import type {
+  OpsApproval,
+  OpsBrmSummary,
+  OpsBusinessRow,
+  OpsPage,
+  OpsReservation,
+  OpsSearchResult,
+} from '@tipme/contracts';
 import { APPROVAL_STATUS_WORDS } from './ops-answers.ts';
 import type { OpsMenuGroup, OpsMenuLink } from './ops-menu.ts';
 
@@ -189,6 +196,12 @@ const REDESIGNED = new Set([
   '/ops/approvals',
   '/ops/issues',
   '/ops/search',
+  // The People group (plan 2026-12-14-ops-poster-people).
+  '/ops/users',
+  '/ops/businesses',
+  '/ops/pages',
+  '/ops/usernames',
+  '/ops/referrals',
 ]);
 
 export function opsPosterRedesigned(pathname: string): boolean {
@@ -617,5 +630,129 @@ export function createCloseWatch() {
       last = status;
       return closed;
     },
+  };
+}
+
+// ---- The People group (plan 2026-12-14-ops-poster-people) ----------------------------------------
+
+export type OpsTagTone = 'ok' | 'warn' | 'bad' | 'p' | 'plain';
+
+/** The reference's otg colours; a word it leaves out is a plain tag. */
+const TAG_TONES: Record<string, OpsTagTone> = {
+  Open: 'warn',
+  Money: 'bad',
+  Account: 'p',
+  Live: 'ok',
+  Suspended: 'bad',
+  Pro: 'p',
+  'Set up': 'ok',
+  'Not set up': 'warn',
+  Verified: 'ok',
+  Waiting: 'warn',
+  Active: 'ok',
+  Sent: 'ok',
+  Failed: 'bad',
+  Published: 'ok',
+};
+
+export function opsTagTone(word: string): OpsTagTone {
+  return TAG_TONES[word] ?? 'plain';
+}
+
+export function opsTagClass(word: string): string {
+  return `ops-tag ops-${opsTagTone(word)}`;
+}
+
+/** People's sentence: how many pages are live, only when that was read. */
+export function peopleSay(livePages: number | null): PosterSay {
+  const rest = 'Contacts stay hidden until you give a reason.';
+  if (livePages === null) return { text: rest, highlight: '' };
+  const live =
+    livePages === 1 ? '1 page is live.' : `${livePages} pages are live.`;
+  return { text: `${live} ${rest}`, highlight: live };
+}
+
+/** A giant count: "—" before it is read, "200+" when more match than were sent. */
+export function listCount(n: number | null, more = false): string {
+  if (n === null) return '—';
+  return `${n}${more ? '+' : ''}`;
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Africa/Lagos',
+});
+
+/** "3 Dec", the Lagos day, as the reference's tables write dates. */
+export function shortDay(iso: string): string {
+  return SHORT_DAY.format(new Date(iso));
+}
+
+/** Today's filter words for a business's status (OPS_BUSINESS_FILTERS). */
+const BUSINESS_STATUS_TAGS: Record<OpsBusinessRow['status'], string> = {
+  pending: 'Waiting',
+  verified: 'Verified',
+  suspended: 'Paused',
+};
+
+/** One business as the reference's table: Business, Address on TipMe, Locations, Status, Applied. */
+export function businessRow(
+  row: Pick<
+    OpsBusinessRow,
+    'name' | 'slug' | 'status' | 'createdAt' | 'locations'
+  >,
+) {
+  return {
+    name: row.name,
+    address: `/b/${row.slug}`,
+    locations: String(row.locations),
+    status: BUSINESS_STATUS_TAGS[row.status],
+    applied: shortDay(row.createdAt),
+  };
+}
+
+/** Pages' sentence, with the smallest tip from the fee policy. */
+export function pagesSay(minimum: string): PosterSay {
+  const never = `Never below ${minimum}.`;
+  return {
+    text: `Find a page to change its plan, amounts or minimum. ${never}`,
+    highlight: never,
+  };
+}
+
+const PAGE_STATE_WORDS: Record<OpsPage['pageState'], string> = {
+  live: 'Live',
+  not_live: 'Not live',
+  deleted: 'Deleted',
+};
+
+/** A found page's tags, in today's Pages words. */
+export function pageTags(
+  page: Pick<OpsPage, 'pageState' | 'suspended'>,
+): string[] {
+  return [
+    PAGE_STATE_WORDS[page.pageState],
+    ...(page.suspended ? ['Paused by TipMe'] : []),
+  ];
+}
+
+/** One reserved name as the reference's table: Name, Why, Added by, When. */
+export function reservedRow(row: OpsReservation) {
+  return {
+    name: `@${row.name}`,
+    why: row.reason,
+    by: row.reservedBy ?? 'TipMe',
+    when: shortDay(row.reservedAt),
+  };
+}
+
+/** One BRM's counts, today's three stages. */
+export function brmRow(row: OpsBrmSummary) {
+  return {
+    name: row.displayName,
+    signedUp: String(row.counts.signedUp),
+    pageLive: String(row.counts.pageLive),
+    qualified: String(row.counts.qualified),
   };
 }
