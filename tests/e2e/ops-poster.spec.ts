@@ -212,6 +212,76 @@ test.describe('with the switch on', () => {
     expect(Number(rows[0]?.n)).toBeGreaterThanOrEqual(2);
   });
 
+  test('@alone Overview: an unread switch only switches off; a held Enter types nothing; a send in flight keeps the sheet', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    // Today's read fails: the word says so, and holding it can only switch withdrawals off.
+    await page.route('**/v1/ops/withdrawals-switch', (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              error: { code: 'INTERNAL', message: 'e2e: unread' },
+            }),
+          })
+        : route.fallback(),
+    );
+    const sent: unknown[] = [];
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route('**/v1/ops/withdrawals-switch', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent.push(route.request().postDataJSON());
+      await held;
+      await route.continue();
+    });
+    await page.goto('/ops');
+    const head = page.getByTestId('withdrawals-switch');
+    const word = page.getByTestId('withdrawals-word');
+    await expect(word).toHaveText('Unknown.');
+    await expect(
+      head.getByText('Hold the word to switch off all withdrawals'),
+    ).toBeVisible();
+    const confirm = page.getByRole('dialog', { name: 'Are you sure?' });
+    const why = confirm.getByLabel('Why stop all withdrawals?');
+
+    // The hold opens the confirm, asking today's switch-off question.
+    const box = (await word.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(why).toBeVisible({ timeout: 4000 });
+    await page.mouse.up();
+    await expect(
+      confirm.getByRole('button', { name: 'Switch off' }),
+    ).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm).toBeHidden();
+
+    // Enter held down: its repeats land in the sheet but type nothing into the Why box.
+    await word.focus();
+    await page.keyboard.down('Enter');
+    await expect(why).toBeFocused();
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect(why).toHaveValue('');
+
+    // While the send is in flight, Escape and the backdrop leave the sheet open.
+    await why.fill(REASON);
+    await confirm.getByRole('button', { name: 'Switch off' }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
+    await expect(confirm).toBeVisible();
+    release();
+    await expect(confirm).toBeHidden();
+    expect(sent).toEqual([{ paused: true, reason: REASON }]);
+    await expect(word).toHaveText('Off.');
+  });
+
   test('@alone phone: the tab bar with the raised Approvals, nothing sideways, lite and reduced motion', async ({
     page,
   }, testInfo) => {

@@ -28,7 +28,9 @@ import {
   funnelHeight,
   funnelShare,
   overviewHead,
+  slamMotion,
   vitalMeter,
+  withdrawalsPauses,
   withdrawalsWhy,
   type WithdrawalsWord,
 } from '@/lib/ops-poster';
@@ -166,10 +168,12 @@ function useSlam(root: React.RefObject<HTMLDivElement | null>) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setSlam(null), 1200);
     playSound('thud');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (root.current) shake(root.current);
-    if (!readDashboardLite(window))
-      sparks(window.innerWidth / 2, window.innerHeight * 0.42);
+    const motion = slamMotion({
+      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      lite: readDashboardLite(window),
+    });
+    if (motion.shake && root.current) shake(root.current);
+    if (motion.sparks) sparks(window.innerWidth / 2, window.innerHeight * 0.42);
   };
   const stamp = slam && (
     <div key={slam.n} className="ops-slam" aria-hidden="true">
@@ -396,11 +400,19 @@ function SwitchHead({
   const { state, change: changeSwitch } = useWithdrawalsSwitch();
   const [openedAt] = useState(() => Date.now());
   const [asking, setAsking] = useState(false);
+  const [sending, setSending] = useState(false);
   const [said, setSaid] = useState('');
+  const confirmBox = useRef<HTMLDivElement>(null);
   const word = wordOf(state);
-  const paused = state !== null && state !== 'unknown' && state.paused;
+  // What holding sends: off only when read as off; on or unread, it stops them (today's safe-off).
+  const pause = word ? withdrawalsPauses(word) : true;
+  const paused = !pause;
   const head = word ? overviewHead(word, waiting) : null;
   const why = withdrawalsWhy(paused);
+  // The sheet opens after this renders: put the cursor in the Why box once it is shown.
+  useEffect(() => {
+    if (asking) confirmBox.current?.querySelector('textarea')?.focus();
+  }, [asking]);
   return (
     <section
       className="ops-head"
@@ -442,9 +454,10 @@ function SwitchHead({
         onClose={() => setAsking(false)}
         title="Are you sure?"
         testId="withdrawals-confirm"
+        busy={sending}
       >
         {asking && head && (
-          <div className="ops-dps-page ops-confirm">
+          <div className="ops-dps-page ops-confirm" ref={confirmBox}>
             <p>{head.label}</p>
             <ReasonAction
               startOpen
@@ -458,7 +471,10 @@ function SwitchHead({
               errorTitle="Check what happened"
               onCancel={() => setAsking(false)}
               onSubmit={async (reason) => {
-                const problem = await changeSwitch(!paused, reason);
+                setSending(true);
+                const problem = await changeSwitch(pause, reason).finally(() =>
+                  setSending(false),
+                );
                 if (!problem) {
                   setAsking(false);
                   setSaid(

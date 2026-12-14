@@ -44,27 +44,40 @@ const SWIPE_CLOSE = 110;
  * The reference's sheet (COMPONENTS §15): from the right on a desktop, from the foot on a phone,
  * with the handle, a title and a close button. A native modal dialog. The More sheet, and the
  * admin's confirm sheet, are this.
+ *
+ * `busy` (a send in flight) keeps it open: Escape, the backdrop, the close button and the swipe do
+ * nothing until the answer is back. A key still held from before it opened (the Enter that opened
+ * it) presses nothing inside it: its repeats are dropped until a key is let go.
  */
 export function PosterSheet({
   open,
   onClose,
   title,
   testId,
+  busy = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   testId?: string;
+  busy?: boolean;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const heldFromBefore = useRef(false);
+  const close = () => {
+    if (!busy) onClose();
+  };
 
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      heldFromBefore.current = true;
+      el.showModal();
+    }
     if (!open && el.open) el.close();
   }, [open]);
 
@@ -86,7 +99,7 @@ export function PosterSheet({
     const dy = e.clientY - drag.current.y;
     drag.current = null;
     el.style.transform = '';
-    if (dy > SWIPE_CLOSE) onClose();
+    if (dy > SWIPE_CLOSE) close();
   };
 
   return (
@@ -97,9 +110,19 @@ export function PosterSheet({
       data-testid={testId}
       // Escape (and the browser's own close) end here: keep the state in step.
       onClose={onClose}
+      // Escape while a send is in flight: stay open.
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
       // A click on the backdrop lands on the dialog itself.
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) close();
+      }}
+      onKeyDownCapture={(e) => {
+        if (heldFromBefore.current && e.repeat) e.preventDefault();
+      }}
+      onKeyUpCapture={() => {
+        heldFromBefore.current = false;
       }}
     >
       <div
@@ -116,7 +139,8 @@ export function PosterSheet({
             type="button"
             className="dps-icon"
             aria-label="Close"
-            onClick={onClose}
+            disabled={busy}
+            onClick={close}
           >
             <NavIcon name="x" />
           </button>
