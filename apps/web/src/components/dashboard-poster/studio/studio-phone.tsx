@@ -163,7 +163,7 @@ export function StudioPhone({
   const desktop = wide && device === 'desktop';
   const frame = desktop ? 'desktop' : 'phone';
   return (
-    <div ref={wrap} className="dpst-phwrap" data-device={frame}>
+    <div ref={wrap} className="dpsd-phwrap" data-device={frame}>
       <p
         className="pst-preview-pro"
         role="status"
@@ -176,9 +176,9 @@ export function StudioPhone({
           </>
         )}
       </p>
-      <div className="dpst-ph" data-device={frame}>
-        <div className="dpst-phs">
-          {!desktop && <span className="dpst-island" aria-hidden="true" />}
+      <div className="dpsd-ph" data-device={frame}>
+        <div className="dpsd-phs">
+          {!desktop && <span className="dpsd-island" aria-hidden="true" />}
           <StudioPreview
             draft={draft}
             images={studio.images}
@@ -197,16 +197,16 @@ export function StudioPhone({
           {wipe > 0 && (
             <span
               key={wipe}
-              className="dpst-wipe"
+              className="dpsd-wipe"
               aria-hidden="true"
               onAnimationEnd={() => setWipe(0)}
             />
           )}
         </div>
       </div>
-      <p className="dpst-live-line">{LIVE_LINE}</p>
+      <p className="dpsd-live-line">{LIVE_LINE}</p>
       {Boolean(profile.bio) && !profile.bioPublic && (
-        <p className="dpst-mute dpst-hidden-bio">
+        <p className="dpsd-mute dpsd-hidden-bio">
           Your bio is hidden on your page.{' '}
           <Link href="/dashboard/settings#page">Show it in Settings</Link>
         </p>

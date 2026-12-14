@@ -73,7 +73,7 @@ const NOT_SAVED = 'We couldn’t save. Please try again.';
 /** The reference's lock chip ("🔒 Pro"), on a part that is Pro-only today. */
 export function ProLock() {
   return (
-    <span className="dpst-lock">
+    <span className="dpsd-lock">
       {ICONS.lock}
       Pro
     </span>
@@ -93,8 +93,8 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="dpst-card" aria-labelledby={titleId}>
-      <h2 className="dpst-h2">
+    <section className="dpsd-card" aria-labelledby={titleId}>
+      <h2 className="dpsd-h2">
         <span id={titleId}>{title}</span>
         {extra}
       </h2>
@@ -106,9 +106,9 @@ function Card({
 /** Shakes the pressed element (reference .shake), not under reduced motion. */
 function shake(el: HTMLElement) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  el.classList.remove('dpst-shake');
+  el.classList.remove('dpsd-shake');
   void el.offsetWidth;
-  el.classList.add('dpst-shake');
+  el.classList.add('dpsd-shake');
 }
 
 /** A pick's thumbnail: the cover itself, drawn still. */
@@ -270,14 +270,14 @@ export function CoverCard({
           value={selected}
           readOnly={readOnly}
           onChange={choose}
-          className="dpst-covers"
-          itemClassName="dpst-cv"
+          className="dpsd-covers"
+          itemClassName="dpsd-cv"
           render={(item) => {
             const pick = picks.find((p) => p.key === item.value);
             return (
               <>
                 <span
-                  className="dpst-cv-art"
+                  className="dpsd-cv-art"
                   data-cover={pick ? pick.kind : item.value}
                   style={pick ? undefined : artStyle(item.value)}
                   aria-hidden="true"
@@ -288,7 +288,7 @@ export function CoverCard({
                     <ProfileCover cover={liveCover} />
                   ) : null}
                 </span>
-                <span className="dpst-cv-name" aria-hidden="true">
+                <span className="dpsd-cv-name" aria-hidden="true">
                   {pick?.locked && ICONS.lock}
                   {item.label}
                 </span>
@@ -304,8 +304,8 @@ export function CoverCard({
           readOnly={readOnly}
         />
       )}
-      {notice && <span className="dpst-mute">{notice.message}</span>}
-      <p className="dpst-serif">
+      {notice && <span className="dpsd-mute">{notice.message}</span>}
+      <p className="dpsd-serif">
         TipMe checks every change, so your page stays readable on every phone.
       </p>
     </Card>
@@ -356,13 +356,13 @@ export function ColourCard({
           value={selectedAccent(draft)}
           readOnly={readOnly}
           onChange={(accent) => studio.change(withAccent(draft, accent))}
-          className="dpst-swatches"
-          itemClassName="dpst-sw"
+          className="dpsd-swatches"
+          itemClassName="dpsd-sw"
           render={(item, checked) => {
             const c = choices.find((x) => x.value === item.value)!;
             return (
               <span
-                className="dpst-sw-dot"
+                className="dpsd-sw-dot"
                 data-photo={c.fill === null || undefined}
                 style={
                   c.fill
@@ -390,15 +390,15 @@ export function ColourCard({
         />
       </div>
       {note && (
-        <span id={`${id}-note`} className="dpst-mute">
+        <span id={`${id}-note`} className="dpsd-mute">
           {note}
         </span>
       )}
-      <div role="status" className="dpst-unreadable">
+      <div role="status" className="dpsd-unreadable">
         {unreadable.map((issue) => (
           <p
             key={`${issue.rule}-${issue.message}`}
-            className="dpst-hint"
+            className="dpsd-hint"
             data-bad
           >
             {issue.message}
@@ -509,11 +509,11 @@ export function ThanksCard({
 
   return (
     <Card title="Your thank-you" titleId={`${id}-ty`}>
-      <div className="dpst-field">
+      <div className="dpsd-field">
         <label htmlFor={`${id}-line`}>Your thank-you line</label>
         <input
           id={`${id}-line`}
-          className="dpst-inp"
+          className="dpsd-inp"
           maxLength={THANKS_LINE_LIMIT}
           value={line}
           aria-invalid={error ? true : undefined}
@@ -533,7 +533,7 @@ export function ThanksCard({
         />
         <span
           id={`${id}-hint`}
-          className="dpst-hint"
+          className="dpsd-hint"
           data-bad={error ? true : undefined}
           role={error ? 'alert' : undefined}
         >
@@ -559,8 +559,8 @@ export function ThanksCard({
           }))}
           value={style}
           onChange={(value) => void save({ style: value })}
-          className="dpst-seg"
-          itemClassName="dpst-segb"
+          className="dpsd-seg"
+          itemClassName="dpsd-segb"
           render={(item) => (
             <>
               {STYLE_NAMES[item.value]}
@@ -570,7 +570,7 @@ export function ThanksCard({
         />
       </div>
       {pro && (
-        <label className="dpst-check" htmlFor={`${id}-signed`}>
+        <label className="dpsd-check" htmlFor={`${id}-signed`}>
           <input
             id={`${id}-signed`}
             type="checkbox"
@@ -580,39 +580,39 @@ export function ThanksCard({
           <span>Sign it “{firstNameOf(profile.displayName)}”</span>
         </label>
       )}
-      <div className="dpst-papers">
-        <div className="dpst-paperc">
-          <span className="dpst-mute">What supporters see after tipping</span>
+      <div className="dpsd-papers">
+        <div className="dpsd-paperc">
+          <span className="dpsd-mute">What supporters see after tipping</span>
           <div
-            className="dp-paper dpst-tycard"
+            className="dp-paper dpsd-tycard"
             data-style={slip?.style ?? 'paper'}
           >
             <small>{profile.displayName} got your tip.</small>
             {slip ? (
               <q>{slip.line}</q>
             ) : (
-              <span className="dpst-tyempty">
+              <span className="dpsd-tyempty">
                 Without a line, the receipt shows only this heading.
               </span>
             )}
             {slip?.signature && <small>— {slip.signature}</small>}
           </div>
         </div>
-        <div className="dpst-paperc">
-          <span className="dpst-mute">Their receipt</span>
-          <div className="dp-paper dpst-rcpt">
+        <div className="dpsd-paperc">
+          <span className="dpsd-mute">Their receipt</span>
+          <div className="dp-paper dpsd-rcpt">
             <div>
               <span>TipMe receipt</span>
               <span>{receiptDate()}</span>
             </div>
-            <b className="dpst-money">{shownMinor ? naira(shownMinor) : ''}</b>
+            <b className="dpsd-money">{shownMinor ? naira(shownMinor) : ''}</b>
             <div>
               <span>To</span>
               <span>@{profile.handle}</span>
             </div>
             <div>
               <span>You paid</span>
-              <span className="dpst-money">
+              <span className="dpsd-money">
                 {shownMinor ? naira(shownMinor) : ''}
               </span>
             </div>

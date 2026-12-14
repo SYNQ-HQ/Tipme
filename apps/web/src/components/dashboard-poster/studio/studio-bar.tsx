@@ -49,18 +49,18 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
   } = editor;
   return (
     <>
-      <div className="dpst-bar">
-        <p className="dpst-status" role="status">
+      <div className="dpsd-bar">
+        <p className="dpsd-status" role="status">
           {saveWords(studio.save, published, studio.previewing)}
         </p>
-        <span id="dpst-undo-covers" className="sr-only">
+        <span id="dpsd-undo-covers" className="sr-only">
           {UNDO_COVERS}
         </span>
-        <div className="dpst-acts">
+        <div className="dpsd-acts">
           {studio.save === 'failed' && !readOnly && (
             <button
               type="button"
-              className="dpst-pill dpst-pill-ghost"
+              className="dpsd-pill dpsd-pill-ghost"
               onClick={studio.retry}
             >
               Try saving again
@@ -69,9 +69,9 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
           {/* aria-disabled, never disabled: focus stays on it after the last undo. */}
           <button
             type="button"
-            className="dpst-pill dpst-pill-ghost"
+            className="dpsd-pill dpsd-pill-ghost"
             aria-label={canUndo ? undoButtonName(studio.undoLabel) : undefined}
-            aria-describedby="dpst-undo-covers"
+            aria-describedby="dpsd-undo-covers"
             aria-disabled={!canUndo || undefined}
             onClick={() => {
               if (canUndo) studio.undo();
@@ -81,7 +81,7 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
           </button>
           <button
             type="button"
-            className="dpst-pill dpst-pill-ghost"
+            className="dpsd-pill dpsd-pill-ghost"
             aria-haspopup="dialog"
             aria-disabled={bar.discardOff || undefined}
             onClick={() => {
@@ -95,7 +95,7 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
           <button
             ref={publishRef}
             type="button"
-            className="dpst-pill dpst-pill-k"
+            className="dpsd-pill dpsd-pill-k"
             aria-disabled={bar.publishOff || undefined}
             aria-haspopup="dialog"
             onClick={() => {
@@ -158,19 +158,19 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
       )}
       {/* R4: an undo the server refused on Free. Always rendered, so the sentence is announced. */}
       <p
-        className="dpst-notice"
+        className="dpsd-notice"
         role="status"
         data-shown={studio.notice ? true : undefined}
       >
         {studio.notice}
       </p>
       {lapse && (
-        <p className="dpst-banner">
+        <p className="dpsd-banner">
           {lapse} <Link href="/pro">See Pro</Link>
         </p>
       )}
       {readOnly && (
-        <div ref={bannerRef} tabIndex={-1} className="dpst-banner">
+        <div ref={bannerRef} tabIndex={-1} className="dpsd-banner">
           <b>
             {studio.stale
               ? 'This draft changed in another tab'
@@ -187,13 +187,13 @@ export function StudioBar({ editor }: { editor: StudioEditorModel }) {
           <button
             ref={showLatestRef}
             type="button"
-            className="dpst-pill dpst-pill-k"
+            className="dpsd-pill dpsd-pill-k"
             onClick={() => void showLatest(false)}
           >
             Show the latest
           </button>
           {reloadFailed && (
-            <span className="dpst-hint" data-bad role="alert">
+            <span className="dpsd-hint" data-bad role="alert">
               {RELOAD_FAILED}
             </span>
           )}

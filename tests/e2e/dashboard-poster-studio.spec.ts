@@ -42,13 +42,13 @@ async function savedDraft(page: Page) {
 
 async function openStudio(page: Page) {
   await page.goto('/dashboard/studio');
-  await expect(page.locator('.dpst')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.dpsd')).toBeVisible({ timeout: 20_000 });
   await expect(
     page.getByRole('radiogroup', { name: 'Cover', exact: true }),
   ).toBeVisible({ timeout: 20_000 });
 }
 
-const toast = (page: Page) => page.locator('.dpst .dpw-toast');
+const toast = (page: Page) => page.locator('.dpsd .dpw-toast');
 
 type Box = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Box, b: Box) =>
@@ -84,7 +84,7 @@ test("@alone with the switch off, Page Studio is today's editor", async ({
     page.getByRole('heading', { name: 'Page Studio', level: 1 }),
   ).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.pst')).toBeVisible();
-  await expect(page.locator('.dpst')).toHaveCount(0);
+  await expect(page.locator('.dpsd')).toHaveCount(0);
 });
 
 test.describe('with the switch on', () => {
@@ -103,11 +103,11 @@ test.describe('with the switch on', () => {
     await signUpRecipient(page, testInfo);
     await openStudio(page);
     await expect(page.locator('main.dps[data-scene="lilac"]')).toBeVisible();
-    await expect(page.locator('.dpst')).toHaveCSS(
+    await expect(page.locator('.dpsd')).toHaveCSS(
       'background-color',
       'rgb(233, 221, 255)',
     );
-    await expect(page.locator('.dpst')).toHaveCSS('color', 'rgb(11, 11, 11)');
+    await expect(page.locator('.dpsd')).toHaveCSS('color', 'rgb(11, 11, 11)');
     const heading = page.getByRole('heading', {
       name: 'Make it yours.',
       level: 1,
@@ -118,12 +118,12 @@ test.describe('with the switch on', () => {
       'rgb(255, 255, 255)',
     );
     // Page Studio is free today (its free styles): the chip says Page Studio on every plan.
-    await expect(page.locator('.dpst .dp-chip')).toHaveText('Page Studio');
+    await expect(page.locator('.dpsd .dp-chip')).toHaveText('Page Studio');
     // One phone, and the line under it says what goes live at once.
     await expect(
       page.locator('iframe[title="Preview of your page"]'),
     ).toHaveCount(1);
-    await expect(page.locator('.dpst .dpst-live-line')).toHaveText(
+    await expect(page.locator('.dpsd .dpsd-live-line')).toHaveText(
       'Name, bio, amounts and your thank-you go live as soon as you save them.',
     );
     // A real phone (owner, 13 Dec): the page drawn at the screen's own size, never scaled (sharp
@@ -144,7 +144,7 @@ test.describe('with the switch on', () => {
     expect(
       Math.abs(drawn.shownHeight / drawn.shownWidth - 19.5 / 9),
     ).toBeLessThan(0.01);
-    await expect(page.locator('.dpst .dpst-island')).toBeVisible();
+    await expect(page.locator('.dpsd .dpsd-island')).toBeVisible();
     const tip = phone(page).locator('form button[type="submit"]').first();
     await tip.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const tipBox = await boxOf(tip);
@@ -154,7 +154,7 @@ test.describe('with the switch on', () => {
     // The phone as drawn, kept beside the run's results to check its sharpness by eye.
     await testInfo.attach('phone', {
       body: await page
-        .locator('.dpst .dpst-ph')
+        .locator('.dpsd .dpsd-ph')
         .screenshot({ path: testInfo.outputPath('phone.png') }),
       contentType: 'image/png',
     });
@@ -316,7 +316,7 @@ test.describe('with the switch on', () => {
 
     await setPlan(handle, 'pro');
     await page.reload();
-    await expect(page.locator('.dpst .dp-chip')).toHaveText('Page Studio');
+    await expect(page.locator('.dpsd .dp-chip')).toHaveText('Page Studio');
     const frame = phone(page);
     await frame.getByRole('button', { name: /^Suggested amount 3: / }).click();
     const third = frame.getByRole('textbox', { name: 'Suggested amount 3' });
@@ -489,7 +489,7 @@ test.describe('with the switch on', () => {
     await expect
       .poll(async () => (await myProfile(page)).thanks?.line)
       .toBe('Thank you. You made my day.');
-    await expect(page.locator('.dpst .dpst-tycard q')).toHaveText(
+    await expect(page.locator('.dpsd .dpsd-tycard q')).toHaveText(
       'Thank you. You made my day.',
     );
     const styles = page.getByRole('radiogroup', { name: 'Card style' });
@@ -525,6 +525,6 @@ test.describe('with the switch on', () => {
       .getByRole('link', { name: 'Tips' })
       .click();
     await expect(page).toHaveURL(/\/dashboard\/tips$/);
-    await expect(page.locator('.dpst')).toHaveCount(0);
+    await expect(page.locator('.dpsd')).toHaveCount(0);
   });
 });

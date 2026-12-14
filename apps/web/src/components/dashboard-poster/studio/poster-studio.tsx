@@ -31,7 +31,7 @@ import { StudioMore } from './studio-more';
 import { StudioPhone } from './studio-phone';
 // Today's editor sheet: the parts the poster keeps (style cards, templates, blocks, the check, the
 // cover picker, the dialogs) are today's components and keep today's rules from it. The poster's
-// own look is its .dpst sheet, linked by the dashboard layout.
+// own look is its .dpsd sheet, linked by the dashboard layout.
 import '@/app/dashboard/studio/studio-editor.css';
 
 const MY_PAGE = '/dashboard/settings#page';
@@ -50,7 +50,7 @@ function StudioHead({
 }) {
   const say = headSentence(plan);
   return (
-    <section className="dpst-hd" aria-labelledby="dpst-hi">
+    <section className="dpsd-hd" aria-labelledby="dpsd-hi">
       <PosterSticker
         kind="heart"
         style={{ top: '6%', right: '5%', '--sr': '12deg' } as CSSProperties}
@@ -58,7 +58,7 @@ function StudioHead({
       <div className="dp-rl">
         <Chip>{studioChip()}</Chip>
       </div>
-      <h1 id="dpst-hi" className="dp-hi dp-rl" tabIndex={-1}>
+      <h1 id="dpsd-hi" className="dp-hi dp-rl" tabIndex={-1}>
         Make it yours.
       </h1>
       {ready && (
@@ -95,16 +95,16 @@ function PosterStudioOn() {
   const { profile } = useRecipient();
   const { answer, read } = useStudioRead();
   return (
-    <div className="dp dpst">
+    <div className="dp dpsd">
       <StudioHead plan={profile.plan} ready={answer.state === 'ready'} />
       {answer.state === 'loading' ? (
-        <p className="dpst-wait" role="status">
+        <p className="dpsd-wait" role="status">
           Loading Page Studio
         </p>
       ) : answer.state === 'failed' ? (
         // SCREENS §16 failed, as Tips': a black scene block, one white pill and a way to tell us.
-        <section className="dp-failed" aria-labelledby="dpst-failed">
-          <h2 id="dpst-failed">That didn’t load.</h2>
+        <section className="dp-failed" aria-labelledby="dpsd-failed">
+          <h2 id="dpsd-failed">That didn’t load.</h2>
           <div className="dp-failed-acts">
             <Pill tone="white" onClick={() => void read()}>
               Try again
@@ -112,11 +112,11 @@ function PosterStudioOn() {
           </div>
         </section>
       ) : answer.state === 'off' ? (
-        <section className="dpst-card dpst-off" aria-labelledby="dpst-off">
-          <h2 id="dpst-off" className="dpst-h2">
+        <section className="dpsd-card dpsd-off" aria-labelledby="dpsd-off">
+          <h2 id="dpsd-off" className="dpsd-h2">
             Page Studio isn’t open yet
           </h2>
-          <p className="dpst-mute">Your page stays as it is for now.</p>
+          <p className="dpsd-mute">Your page stays as it is for now.</p>
           <div>
             <Pill tone="black" href={MY_PAGE}>
               Back to My page
@@ -157,9 +157,9 @@ function PosterStudioEditor({ initial }: { initial: MyStudio }) {
     <>
       <style>{editorFontFaces()}</style>
       <StudioBar editor={editor} />
-      <div className="dpst-grid">
+      <div className="dpsd-grid">
         <div
-          className="dpst-c5 dpst-phcol dp-rs"
+          className="dpsd-c5 dpsd-phcol dp-rs"
           data-device={wide ? device : 'phone'}
         >
           {wide && (
@@ -171,8 +171,8 @@ function PosterStudioEditor({ initial }: { initial: MyStudio }) {
               }))}
               value={device}
               onChange={setDevice}
-              className="dpst-seg"
-              itemClassName="dpst-segb"
+              className="dpsd-seg"
+              itemClassName="dpsd-segb"
               render={(item) => (item.value === 'phone' ? 'Phone' : 'Desktop')}
             />
           )}
@@ -183,7 +183,7 @@ function PosterStudioEditor({ initial }: { initial: MyStudio }) {
             pressed={pressed}
           />
         </div>
-        <div className="dpst-c7 dpst-col dp-rr">
+        <div className="dpsd-c7 dpsd-col dp-rr">
           <CoverCard
             editor={editor}
             say={say}

@@ -67,9 +67,9 @@ export function StudioMore({ editor }: { editor: StudioEditorModel }) {
       ?.focus();
 
   return (
-    <section className="dpst-more" aria-label="Style, blocks and check">
-      <div className="dpst-card dpst-tabcard">
-        <div role="tablist" aria-label="Page Studio" className="dpst-tabs">
+    <section className="dpsd-more" aria-label="Style, blocks and check">
+      <div className="dpsd-card dpsd-tabcard">
+        <div role="tablist" aria-label="Page Studio" className="dpsd-tabs">
           {TABS.map((t, index) => (
             <button
               key={t.key}
@@ -88,7 +88,7 @@ export function StudioMore({ editor }: { editor: StudioEditorModel }) {
               {t.label}
               {t.key === 'check' && (
                 <span
-                  className="dpst-badge"
+                  className="dpsd-badge"
                   data-pass={count === 0 || undefined}
                 >
                   {checkBadge(count)}
@@ -104,7 +104,7 @@ export function StudioMore({ editor }: { editor: StudioEditorModel }) {
             id={`${id}-${t.key}-panel`}
             aria-labelledby={`${id}-${t.key}-tab`}
             hidden={tab !== t.key}
-            className="dpst-panel"
+            className="dpsd-panel"
           >
             {tab === t.key &&
               (t.key === 'style' ? (

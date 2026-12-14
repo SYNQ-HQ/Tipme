@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 // The poster Page Studio's stylesheet (reference every-screen.html #/studio). The dashboard layout
 // links it on every dashboard page (route-css.test.mjs: no unused preload), so every rule sits
-// under .dpst and today's Page Studio and every other page stay unchanged.
+// under .dpsd and today's Page Studio and every other page stay unchanged.
 
 const SHEETS = ['dashboard-poster-studio.css'];
 
@@ -64,7 +64,7 @@ const rule = (selector) =>
     b.head.split(',').some((s) => s.trim() === selector),
   );
 
-test('every rule in the studio sheet is scoped to .dpst (or the dark frame around it)', () => {
+test('every rule in the studio sheet is scoped to .dpsd (or the dark frame around it)', () => {
   const found = blocks(read(SHEETS[0]));
   assert.ok(found.length > 0, 'the sheet has its rules');
   for (const { head, parents } of found) {
@@ -73,8 +73,8 @@ test('every rule in the studio sheet is scoped to .dpst (or the dark frame aroun
     for (const selector of head.split(',').map((s) => s.trim()))
       assert.match(
         selector,
-        /^(\.dps\[data-theme='dark'\] )?\.dpst(?![\w-])/,
-        `"${selector}" is not under .dpst`,
+        /^(\.dps\[data-theme='dark'\] )?\.dpsd(?![\w-])/,
+        `"${selector}" is not under .dpsd`,
       );
   }
 });
@@ -119,14 +119,14 @@ test('reduced motion stops every animation and transition in the studio sheet', 
   }
 });
 
-test('every .dpst control is at least 44px tall', () => {
+test('every .dpsd control is at least 44px tall', () => {
   for (const cls of [
-    '.dpst .dpst-pill',
-    '.dpst .dpst-seg button',
-    '.dpst .dpst-swatches button',
-    '.dpst .dpst-covers button',
-    '.dpst .dpst-tabs button',
-    '.dpst .dpst-inp',
+    '.dpsd .dpsd-pill',
+    '.dpsd .dpsd-seg button',
+    '.dpsd .dpsd-swatches button',
+    '.dpsd .dpsd-covers button',
+    '.dpsd .dpsd-tabs button',
+    '.dpsd .dpsd-inp',
   ]) {
     const heights = all()
       .filter((b) => b.head.split(',').some((s) => s.trim() === cls))
@@ -143,8 +143,8 @@ test('every .dpst control is at least 44px tall', () => {
 });
 
 test('the phone is the reference .ph: 54px corners, 12px black bezel, tilted -2deg', () => {
-  const ph = rule('.dpst .dpst-ph');
-  assert.ok(ph, 'a .dpst-ph rule');
+  const ph = rule('.dpsd .dpsd-ph');
+  assert.ok(ph, 'a .dpsd-ph rule');
   assert.match(ph.body, /border-radius:\s*54px/);
   assert.match(ph.body, /padding:\s*12px/);
   assert.match(ph.body, /background:\s*#0b0b0b/);
@@ -152,33 +152,33 @@ test('the phone is the reference .ph: 54px corners, 12px black bezel, tilted -2d
 });
 
 test('the thank-you card has the reference’s three looks: paper, violet, night', () => {
-  assert.match(rule('.dpst .dpst-tycard').body, /background:\s*#fffdf9/i);
+  assert.match(rule('.dpsd .dpsd-tycard').body, /background:\s*#fffdf9/i);
   assert.match(
-    rule(".dpst .dpst-tycard[data-style='violet']").body,
+    rule(".dpsd .dpsd-tycard[data-style='violet']").body,
     /background:\s*#7a32f9/i,
   );
   assert.match(
-    rule(".dpst .dpst-tycard[data-style='night']").body,
+    rule(".dpsd .dpsd-tycard[data-style='night']").body,
     /background:\s*#0b0b0b/i,
   );
 });
 
 test('keyboard focus is a 3px purple ring, 4px away', () => {
-  const focus = rule('.dpst :focus-visible');
-  assert.ok(focus, 'one .dpst :focus-visible rule');
+  const focus = rule('.dpsd :focus-visible');
+  assert.ok(focus, 'one .dpsd :focus-visible rule');
   assert.match(focus.body, /outline:\s*3px solid #7a32f9/i);
   assert.match(focus.body, /outline-offset:\s*4px/);
 });
 
 test('a Publish wipes the phone in purple, and not under reduced motion', () => {
   const found = blocks(read(SHEETS[0]));
-  const w = rule('.dpst .dpst-wipe');
-  assert.ok(w, 'a .dpst-wipe rule');
-  assert.match(w.body, /animation:\s*dpst-wipe/);
+  const w = rule('.dpsd .dpsd-wipe');
+  assert.ok(w, 'a .dpsd-wipe rule');
+  assert.match(w.body, /animation:\s*dpsd-wipe/);
   assert.ok(
     found.some(
       (b) =>
-        b.parents.some((p) => p === '@keyframes dpst-wipe') &&
+        b.parents.some((p) => p === '@keyframes dpsd-wipe') &&
         /clip-path/.test(b.body),
     ),
     'the wipe keyframes move a clip-path',
@@ -186,7 +186,7 @@ test('a Publish wipes the phone in purple, and not under reduced motion', () => 
   assert.ok(
     found.some(
       (b) =>
-        b.head === '.dpst .dpst-wipe' &&
+        b.head === '.dpsd .dpsd-wipe' &&
         b.parents.some((p) => p.includes('prefers-reduced-motion')) &&
         /display:\s*none/.test(b.body),
     ),
@@ -196,20 +196,20 @@ test('a Publish wipes the phone in purple, and not under reduced motion', () => 
 
 test('the check line is serif, the live line sits under the phone, cover names sit on a dark pill', () => {
   assert.match(
-    rule('.dpst .dpst-serif')?.body ?? '',
+    rule('.dpsd .dpsd-serif')?.body ?? '',
     /font-family:\s*var\(--font-dm-serif\)/,
   );
-  assert.ok(rule('.dpst .dpst-live-line'), 'a .dpst-live-line rule');
+  assert.ok(rule('.dpsd .dpsd-live-line'), 'a .dpsd-live-line rule');
   assert.match(
-    rule('.dpst .dpst-cv-name').body,
+    rule('.dpsd .dpsd-cv-name').body,
     /background:\s*rgba\(0, 0, 0, 0\.6\d?\)/,
   );
 });
 
 test('the hand-drawn phone is gone: the real preview sits in the frame', () => {
-  assert.doesNotMatch(read(SHEETS[0]), /\.dpst-pch|\.dpst-pcard|\.dpst-pgo/);
+  assert.doesNotMatch(read(SHEETS[0]), /\.dpsd-pch|\.dpsd-pcard|\.dpsd-pgo/);
   assert.match(
-    rule('.dpst .dpst-phs .pst-frame__screen')?.body ?? '',
+    rule('.dpsd .dpsd-phs .pst-frame__screen')?.body ?? '',
     /box-shadow:\s*none/,
   );
 });
@@ -218,23 +218,23 @@ test('the hand-drawn phone is gone: the real preview sits in the frame', () => {
 // the frame adds the dynamic island and the side buttons, keeping the black bezel, 54px corners
 // and -2deg tilt. Desktop is a laptop: its screen on a base.
 test('the phone has a dynamic island and side buttons; desktop is a laptop on a base', () => {
-  const island = rule('.dpst .dpst-island');
-  assert.ok(island, 'a .dpst-island rule');
+  const island = rule('.dpsd .dpsd-island');
+  assert.ok(island, 'a .dpsd-island rule');
   assert.match(island.body, /position:\s*absolute/);
   assert.match(island.body, /border-radius:\s*999px/);
   assert.match(island.body, /background:\s*#0b0b0b/);
   assert.match(island.body, /pointer-events:\s*none/);
-  const ph = rule('.dpst .dpst-ph');
+  const ph = rule('.dpsd .dpsd-ph');
   assert.match(ph.body, /position:\s*relative/);
   assert.match(ph.body, /border-radius:\s*54px/);
   assert.match(ph.body, /rotate\(-2deg\)/);
-  for (const side of ['.dpst .dpst-ph::before', '.dpst .dpst-ph::after']) {
+  for (const side of ['.dpsd .dpsd-ph::before', '.dpsd .dpsd-ph::after']) {
     const b = rule(side);
     assert.ok(b, side);
     assert.match(b.body, /position:\s*absolute/);
   }
-  const laptop = rule(".dpst .dpst-ph[data-device='desktop']::after");
+  const laptop = rule(".dpsd .dpsd-ph[data-device='desktop']::after");
   assert.ok(laptop, 'the laptop base');
   // The wrapper takes the column's width, so the phone can measure the room it has.
-  assert.match(rule('.dpst .dpst-phwrap').body, /align-self:\s*stretch/);
+  assert.match(rule('.dpsd .dpsd-phwrap').body, /align-self:\s*stretch/);
 });
