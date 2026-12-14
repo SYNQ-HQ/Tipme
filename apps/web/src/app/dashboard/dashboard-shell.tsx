@@ -21,6 +21,11 @@ import { Button, Container, Skeleton, Slip } from '@tipme/ui';
 import { RecipientContext } from '@/components/account/recipient-context';
 import { AccountContext } from '@/components/account/account-context';
 import { HatSwitcher } from '@/components/dashboard/hat-switcher';
+import {
+  DashboardPreviewToggle,
+  keepPreviewTicket,
+  useDashboardPreview,
+} from '@/components/dashboard/dashboard-preview-toggle';
 import { accountOnlyRoute } from '@/lib/account-only';
 import { loadAccountOnly } from '@/lib/account-only-api';
 import { useReleaseFlags } from '@/components/release-flags-context';
@@ -198,6 +203,17 @@ export function DashboardShell({
       }
     : accountOnly;
   const signedIn = Boolean(profile || accountOnly);
+  // Preview emails (owner, 13 Dec 2026): a listed person flips between the two dashboards while the
+  // switch is off. Only with a page (a login with only a business keeps today's shell either way).
+  const preview = useDashboardPreview(signedIn, poster === true);
+  const previewToggle = (className?: string) => (
+    <DashboardPreviewToggle
+      preview={preview.preview}
+      hasProfile={Boolean(profile)}
+      choose={preview.choose}
+      className={className}
+    />
+  );
 
   // Read on every page change too, so a finished setup clears its notice on the next click.
   const [payments, setPayments] = useState<
@@ -268,14 +284,16 @@ export function DashboardShell({
 
   const signOut = async () => {
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
+    // The new dashboard's preview ticket names this person: never left for the next one.
+    await keepPreviewTicket(null);
     router.replace('/sign-in');
   };
 
   // A session ended elsewhere (sign out other devices): the same redirect as a signed-out load.
-  const signedOutElsewhere = useCallback(
-    () => router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`),
-    [router, pathname],
-  );
+  const signedOutElsewhere = useCallback(() => {
+    void keepPreviewTicket(null);
+    router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
+  }, [router, pathname]);
 
   const navLinks =
     accountOnly && !profile
@@ -292,8 +310,15 @@ export function DashboardShell({
       sentence={copy.withdrawNotice}
     />
   );
-  // The account menu, or Sign out: in today's bar and the poster frame's top row.
-  const accountSlot = (signOutClass?: string) =>
+  // The account menu, or Sign out: in today's bar, and in the poster frame's More sheet, where the
+  // preview toggle sits above it (today's shell shows that toggle under its bar instead).
+  const accountSlot = (signOutClass?: string) => (
+    <>
+      {signOutClass && previewToggle('dps-preview')}
+      {accountMenu(signOutClass)}
+    </>
+  );
+  const accountMenu = (signOutClass?: string) =>
     signedIn && account && flags?.businessSignup ? (
       <HatSwitcher
         account={account}
@@ -526,6 +551,7 @@ export function DashboardShell({
               {accountSlot()}
             </div>
           )}
+          {pathname !== '/dashboard/welcome' && previewToggle()}
           {/* Withdraw carries its own beside the Withdraw action. */}
           {pilot}
           {suspendedSlip}

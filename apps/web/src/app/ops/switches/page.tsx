@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import type {
+  OpsDashboardPreviewEmail,
   OpsDisplaySetting,
   OpsFeatureSwitch,
   OpsFeatureSwitchChange,
@@ -20,6 +21,7 @@ import {
   outcomeOf,
   type ActionOutcomeState,
 } from '@/components/ops/action-outcome';
+import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-emails';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
@@ -43,9 +45,12 @@ function who(change: OpsFeatureSwitchChange): string {
 
 function SwitchCard({
   item,
+  previewEmails,
   onChanged,
 }: {
   item: OpsFeatureSwitch;
+  /** Only for dashboard_poster: its preview emails (owner, 13 Dec 2026). */
+  previewEmails?: OpsDashboardPreviewEmail[];
   onChanged: () => Promise<void>;
 }) {
   const id = useId();
@@ -152,6 +157,13 @@ function SwitchCard({
             ))}
           </ol>
         </details>
+      )}
+      {previewEmails && (
+        <DashboardPreviewEmails
+          items={previewEmails}
+          switchOn={item.on}
+          onChanged={onChanged}
+        />
       )}
     </section>
   );
@@ -406,7 +418,16 @@ export default function SwitchesPage() {
       </p>
       <div className="ops-paper ops-switch-list">
         {state.switches.map((item) => (
-          <SwitchCard key={item.key} item={item} onChanged={read} />
+          <SwitchCard
+            key={item.key}
+            item={item}
+            previewEmails={
+              item.key === 'dashboard_poster'
+                ? (state.dashboardPreview ?? [])
+                : undefined
+            }
+            onChanged={read}
+          />
         ))}
       </div>
       <h2>What the web app shows</h2>

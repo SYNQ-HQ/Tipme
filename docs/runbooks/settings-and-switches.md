@@ -157,6 +157,25 @@ provisional until D-07 and a legal check.
 - **Settings** (tips, total, window) are changed in Ops → Referrals with `referrals.manage`. Excluding a referral or
   changing its referrer is a serious action (a second person when one exists).
 
+### New dashboard: preview emails
+
+The `dashboard_poster` switch has a list of preview emails under it on Ops → Switches (owner, 13 Dec 2026), so a few
+people can try the new dashboard on staging while it is being built. Adding or removing one needs `switches.manage` (as
+the switch), a reason and a fresh code, and is audited (`dashboard_preview.email_added` / `.email_removed`). Not money.
+Emails show masked, as everywhere in Ops.
+
+- **Switch off:** a person whose verified sign-in email is listed sees "Try the new dashboard (preview)" in today's
+  dashboard (under the top bar) and in the new one's More sheet. They start on the new dashboard and can switch back and
+  forth; the choice is kept per person. Everyone else sees today's dashboard and never the toggle.
+- **Switch on:** everyone sees the new dashboard, as before, and nobody is offered the toggle.
+- **Removing an email** takes effect on that person's next page load.
+- `/health/release` still carries only the switch, never the list. The website asks `GET /v1/dashboard-preview` with a
+  sealed ticket from its own HttpOnly cookie (`tipme_dashboard_preview`), since it can't read the API's session. A ticket
+  lasts 30 days, is renewed on each visit, and stops working once its email is removed, even if the email is added
+  again. On staging the website sends its preview key with it.
+- Write the reason without the email: the reason is shown in full and kept in the audit log. Adding an address that is
+  already listed is refused, so a guess at a masked address can be confirmed by staff who manage the list (accepted).
+
 ### Giving: turning it on and off
 
 `giving` is a money switch (plan `2026-11-26-tipme-giving-phase1`). It is off by default, **staging only, never on in
