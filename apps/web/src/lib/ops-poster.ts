@@ -340,16 +340,17 @@ export function approvalsHead(waiting: number | null): PosterSay | null {
 }
 
 /**
- * A decided request's Decision cell (the reference's "Approved by Ada"): who approved or rejected
- * it when the answer names them, else today's status words.
+ * A decided request's Decision cell (the reference's "Approved by Ada"): who approved or declined
+ * it when the answer names them, else today's status words. The poster says "Decline" where today's
+ * page says "Reject" (the reference's word); the request and its audit record are the same.
  */
 export function approvalDecision(
   row: Pick<OpsApproval, 'status' | 'decidedByHint'>,
 ): string {
   if (row.status === 'approved' && row.decidedByHint)
     return `Approved by ${row.decidedByHint}`;
-  if (row.status === 'rejected' && row.decidedByHint)
-    return `Rejected by ${row.decidedByHint}`;
+  if (row.status === 'rejected')
+    return row.decidedByHint ? `Declined by ${row.decidedByHint}` : 'Declined';
   return APPROVAL_STATUS_WORDS[row.status] ?? row.status;
 }
 

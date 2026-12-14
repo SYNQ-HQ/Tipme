@@ -257,8 +257,9 @@ test('a decided request reads as the reference History row: who decided, or what
   const row = (status, decidedByHint = null) => ({ status, decidedByHint });
   assert.equal(approvalDecision(row('approved', 'Ada')), 'Approved by Ada');
   assert.equal(approvalDecision(row('approved')), 'Approved and done');
-  assert.equal(approvalDecision(row('rejected', 'Tunde')), 'Rejected by Tunde');
-  assert.equal(approvalDecision(row('rejected')), 'Rejected');
+  // The reference's word: Decline (today's page says Reject; the same request either way).
+  assert.equal(approvalDecision(row('rejected', 'Tunde')), 'Declined by Tunde');
+  assert.equal(approvalDecision(row('rejected')), 'Declined');
   assert.equal(
     approvalDecision(row('cancelled', 'Ada')),
     'Cancelled by the person who asked',
