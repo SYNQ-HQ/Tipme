@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { OpsStaffPerson } from '@tipme/contracts';
+import { Slip } from '@tipme/ui';
 import { PosterSheet } from '@/app/dashboard/poster-more';
 import { Banner, Tape } from '@/components/dashboard-poster';
 import {
@@ -76,14 +77,45 @@ export function PosterStaff() {
   const [sending, setSending] = useState(false);
   // A person stays open across re-reads (their sheet shows the latest), and closes once gone.
   const opened = people?.find((person) => person.userId === openedId) ?? null;
+  // What the open confirm's last request was refused with, shown under its Why as today's form does.
+  const [refused, setRefused] = useState<string | null>(null);
+  // Said where the person is (their sheet, or the page once they are gone) when a re-read closes a
+  // confirm whose request was refused: they never just vanish with no word.
+  const [staleNote, setStaleNote] = useState<string | null>(null);
   // A read that changed the held person (or failed) closes the "Are you sure?" rather than act on
   // a stale one.
   if (
     asking &&
     !sending &&
     staffAskStale(asking.held, problem !== null, people)
-  )
+  ) {
     setAsking(null);
+    if (refused !== null) {
+      setStaleNote(staleWords(refused));
+      setRefused(null);
+    }
+  }
+  const ask = (next: Ask) => {
+    setStaleNote(null);
+    setRefused(null);
+    setAsking(next);
+  };
+  // The confirm's request: its refusal is kept before the confirm can be closed by a re-read.
+  const sendAsk = async (held: Ask, reason: string) => {
+    setSending(true);
+    let problem: string | null = null;
+    try {
+      problem = await held.send(reason);
+    } finally {
+      setRefused(problem);
+      setSending(false);
+    }
+    return problem;
+  };
+  const closeAsk = () => {
+    setRefused(null);
+    setAsking(null);
+  };
 
   const confirmBox = useRef<HTMLDivElement>(null);
   // The confirm shows after this renders: put the cursor in the Why box once it is shown.
@@ -98,6 +130,13 @@ export function PosterStaff() {
   const saidAt = useRef<HTMLDivElement>(null);
   const focusNext = useRef<'sheet' | 'page' | null>(null);
   const personOpen = opened !== null && asking === null;
+  // A note from a confirm a re-read closed takes focus where it is shown.
+  useEffect(() => {
+    if (!staleNote) return;
+    (personOpen ? sheetBox : saidAt).current
+      ?.querySelector<HTMLElement>('[data-testid="staff-stale"]')
+      ?.focus();
+  }, [staleNote, personOpen]);
   useEffect(() => {
     if (asking !== null || adding) return;
     if (focusNext.current === 'sheet' && personOpen) {
@@ -169,7 +208,10 @@ export function PosterStaff() {
       <div className="ops-dps-page ops-today">
         <p>You can’t give what you don’t hold, or change your own access.</p>
         {/* While a sheet is open the outcome is said, and focused, inside it instead. */}
-        <div ref={saidAt}>{outcome && <ActionOutcome outcome={outcome} />}</div>
+        <div ref={saidAt}>
+          {outcome && <ActionOutcome outcome={outcome} />}
+          {staleNote && !opened && <StaleNote text={staleNote} />}
+        </div>
         <WaitingRequests
           title="Staff changes waiting"
           permission="staff.manage"
@@ -272,6 +314,7 @@ export function PosterStaff() {
       >
         {opened && (
           <div className="ops-dps-page" ref={sheetBox}>
+            {staleNote && <StaleNote text={staleNote} />}
             <Person
               key={opened.userId}
               person={opened}
@@ -291,18 +334,14 @@ export function PosterStaff() {
                 <HoldPill
                   label="Hold to reset authenticator"
                   name={`Hold to reset the authenticator of ${staffRow(opened).name}`}
-                  onDone={() =>
-                    setAsking({ action: 'reset', held: opened, send })
-                  }
+                  onDone={() => ask({ action: 'reset', held: opened, send })}
                 />
               )}
               remove={(send) => (
                 <HoldPill
                   label="Hold to remove from staff"
                   name={`Hold to remove ${staffRow(opened).name} from staff`}
-                  onDone={() =>
-                    setAsking({ action: 'remove', held: opened, send })
-                  }
+                  onDone={() => ask({ action: 'remove', held: opened, send })}
                 />
               )}
             />
@@ -311,7 +350,7 @@ export function PosterStaff() {
       </PosterSheet>
       <PosterSheet
         open={asking !== null}
-        onClose={() => setAsking(null)}
+        onClose={closeAsk}
         title="Are you sure?"
         testId="staff-confirm"
         busy={sending}
@@ -330,12 +369,9 @@ export function PosterStaff() {
                 field="Why remove them?"
                 hint="Takes effect at once and ends their admin sessions. The audit trail stays."
                 submit="Remove from staff"
-                onCancel={() => setAsking(null)}
+                onCancel={closeAsk}
                 onSubmit={async (reason) => {
-                  setSending(true);
-                  const problem = await asking
-                    .send(reason)
-                    .finally(() => setSending(false));
+                  const problem = await sendAsk(asking, reason);
                   if (!problem) setAsking(null);
                   return problem;
                 }}
@@ -347,15 +383,12 @@ export function PosterStaff() {
                 field="Why reset their authenticator?"
                 hint="For a lost phone. They get a new link by email. Recorded in the audit log."
                 submit="Reset authenticator"
-                onCancel={() => setAsking(null)}
+                onCancel={closeAsk}
                 onSubmit={async (reason) => {
                   // Back to the person's sheet, and its outcome, however the confirm closes (a
                   // reset re-reads the person, and that alone can close it).
                   focusNext.current = 'sheet';
-                  setSending(true);
-                  const problem = await asking
-                    .send(reason)
-                    .finally(() => setSending(false));
+                  const problem = await sendAsk(asking, reason);
                   if (problem) focusNext.current = null;
                   else setAsking(null);
                   return problem;
@@ -365,6 +398,21 @@ export function PosterStaff() {
           </div>
         )}
       </PosterSheet>
+    </div>
+  );
+}
+
+/** Today's refusal words, and that nothing more was sent once the person changed. */
+function staleWords(refused: string): string {
+  return `${refused} They changed meanwhile; nothing more was sent.`;
+}
+
+function StaleNote({ text }: { text: string }) {
+  return (
+    <div tabIndex={-1} data-testid="staff-stale">
+      <Slip dense tone="error" title="Not done">
+        {text}
+      </Slip>
     </div>
   );
 }
