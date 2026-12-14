@@ -81,6 +81,29 @@ API refuses turning one on with `409 SWITCH_NOT_BUILT`, before any approval is a
 itself (an approval asked earlier can't turn it on either). Turning one off always works. The PR that builds the
 feature removes its `notBuilt` mark.
 
+### Live payments hold (spec 2026-12-14)
+
+`live_payments` ("Live payments") is an emergency stop for all new money in. It is a product control, not a
+regulatory approval. It replaced no variable: it is seeded **on** at the first start (and reads on while it has no
+row), so shipping it changed nothing. It can only close: `PAYMENTS_LIVE_ENABLED` and `LIVE_CHECKOUT_HANDLES` still
+decide whether and for which pages real money is taken (see the safety gates below).
+
+**Who turns it:** off is one person at once (`switches.manage`, a fresh code and a Why; audited with no approver and
+a note). On is the serious action `feature_switch.set`, a second person, like every money switch.
+
+**While it is off** (every copy, test providers included):
+
+- tip quotes and intents answer `409 TIPPING_NOT_OPEN`, so tip pages show their "Tipping opens soon" state;
+- Pro purchases (card and balance) and Giving Pro purchases answer `404 PRO_BILLING_OFF`, and `billingOn` is false;
+- gift starts answer `409 GIVING_NOT_TAKING_GIFTS`;
+- the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still asked again with its key.
+  Once it is back on, months whose last day fell in a hold (in the last 35 days) are renewed once, in their grace or
+  after it, unless renewed or replaced since;
+- the Overview says "Live payments: held. Checkout closed for everyone."
+
+Never touched: webhooks, read-backs and confirmations for payments already started, refunds, withdrawals and ledger
+entries. A failed switch read keeps the last value read, else closed.
+
 ### You collect: turning it on and off
 
 `you_collect` is a money switch (spec §12, ADR-0016 **PROPOSED**). It is off by default and off in every environment
