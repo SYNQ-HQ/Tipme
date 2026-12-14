@@ -33,12 +33,15 @@ export function AmountPanel({
   model,
   pilotNotice,
   online,
+  holder,
   onContinue,
   fieldRef,
 }: {
   model: WithdrawModel;
   pilotNotice?: ReactNode;
   online: boolean;
+  /** The account holder's name, when one is stored (under the bank). */
+  holder?: string | null;
   onContinue: () => void;
   /** The amount input, so the page can give it focus back (a blocked send, Try again). */
   fieldRef?: React.Ref<HTMLInputElement>;
@@ -191,7 +194,7 @@ export function AmountPanel({
         onAmount={(minor) => (minor > BigInt(0) ? choose(minor) : type(''))}
         onSend={tryContinue}
       />
-      {bank && <BankCard line={bank} />}
+      {bank && <BankCard line={bank} name={holder} />}
       {pilotNotice}
       <button
         type="button"

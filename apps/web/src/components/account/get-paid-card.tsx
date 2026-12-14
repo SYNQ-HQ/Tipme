@@ -4,6 +4,8 @@ import type { FormEvent, ReactNode } from 'react';
 import type {
   PayoutBank,
   PayoutBankResolveResponse,
+  OwnPayoutDestinationState,
+  OwnPayoutDestinationView,
   PayoutDestinationState,
   PayoutDestinationView,
 } from '@tipme/contracts';
@@ -36,7 +38,13 @@ function checkMessageFor(code: string): string {
 type Step = 'details' | 'code';
 
 /** A saved bank as a card shows it: the bank's name, the last four digits and a word on its state. */
-export type SavedBank = { bankName: string; last4: string; status: string };
+export type SavedBank = {
+  bankName: string;
+  last4: string;
+  status: string;
+  /** The account holder's name, when the owner's own read has one (the poster Settings only). */
+  accountName?: string | null;
+};
 
 /**
  * How a caller draws the saved bank and its Change action (the poster Settings' bank card row).
@@ -70,7 +78,8 @@ export function GetPaidCard({
     | { kind: 'failed' }
     | {
         kind: 'ready';
-        destination: PayoutDestinationView | null;
+        destination:
+          (PayoutDestinationView & Partial<OwnPayoutDestinationView>) | null;
         bankChangesFrom: string | null;
         banks: PayoutBank[];
       }
@@ -89,7 +98,9 @@ export function GetPaidCard({
 
   const load = useCallback(async () => {
     const [destination, banks] = await Promise.all([
-      apiFetch<PayoutDestinationState>(destinationPath),
+      apiFetch<PayoutDestinationState | OwnPayoutDestinationState>(
+        destinationPath,
+      ),
       apiFetch<PayoutBank[]>('/v1/payout-banks'),
     ]);
     setState(
@@ -270,6 +281,7 @@ export function GetPaidCard({
               bankName: destination.bankName,
               last4: destination.last4,
               status: STATUS_WORDS[destination.status],
+              accountName: destination.accountName,
             },
             !showForm && !bankChangesFrom ? () => setChanging(true) : null,
           )

@@ -128,7 +128,13 @@ export function StatePanel({
             {line}
           </p>
         ))}
-        {onItsWay.bank && <BankCard line={onItsWay.bank} href={GET_PAID} />}
+        {onItsWay.bank && (
+          <BankCard
+            line={onItsWay.bank}
+            name={collect?.bank?.accountName}
+            href={GET_PAID}
+          />
+        )}
         {pilotNotice}
       </div>
     );

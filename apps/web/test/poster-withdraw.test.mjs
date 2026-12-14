@@ -417,3 +417,27 @@ test('beatOf: a split request with a failed part is partly sent, never landed', 
   assert.equal(words.dark, true);
   assert.doesNotMatch(words.say, /in your bank\.|back in your balance|₦/i);
 });
+
+// Owner, 13 Dec 2026: the reference's "Name on account" row, under "To", only when a name is stored.
+test('confirmRows: a stored holder name adds "Name on account" under "To"; none leaves the rows as they were', () => {
+  const base = {
+    bank: 'GTBank ••6789',
+    arrives: WITHDRAW_TIMING,
+    feeMinor: 5_000n,
+    feePaidBy: 'user',
+    receiveMinor: 995_000n,
+    leftMinor: 50_000n,
+  };
+  const without = confirmRows(base);
+  assert.deepEqual(confirmRows({ ...base, holder: null }), without);
+  assert.deepEqual(confirmRows({ ...base, holder: '' }), without);
+  const named = confirmRows({ ...base, holder: 'Chidi Okeke' });
+  assert.deepEqual(
+    named.map((r) => r.label),
+    ['To', 'Name on account', ...without.slice(1).map((r) => r.label)],
+  );
+  assert.deepEqual(named[1], {
+    label: 'Name on account',
+    value: { text: 'Chidi Okeke' },
+  });
+});

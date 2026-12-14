@@ -1,11 +1,12 @@
 'use client';
 import { GettingPaidSection } from '@/app/dashboard/settings/sections/getting-paid';
 import type { SavedBankRow } from '@/components/account/get-paid-card';
+import { holderStatusLine } from '@/lib/bank-holder-name';
 import { NavIcon } from '../nav-icons';
 
 /**
  * The saved bank as the reference's .bankcard row (#/settings/paid): the bank's icon, its name and
- * last four digits, a word on its state, and Change. Change is today's: it opens the same card's
+ * last four digits, the account holder's name when one is stored and a word on its state, and Change. Change is today's: it opens the same card's
  * change form. Nothing here is read or decided: the card passes what it already shows.
  */
 const bankCardRow: SavedBankRow = (bank, change) => (
@@ -17,7 +18,9 @@ const bankCardRow: SavedBankRow = (bank, change) => (
       <b>
         {bank.bankName} ••{bank.last4}
       </b>
-      {bank.status && <small>{bank.status}</small>}
+      {holderStatusLine(bank.accountName, bank.status) && (
+        <small>{holderStatusLine(bank.accountName, bank.status)}</small>
+      )}
     </span>
     {change && (
       <button type="button" className="dpst-link" onClick={change}>

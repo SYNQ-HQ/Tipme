@@ -286,6 +286,47 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpst .settings-plan')).toHaveCount(0);
   });
 
+  /** The owner's bank as GET /v1/me/payout-destination answers it, with or without a name. */
+  async function bankSays(page: Page, accountName?: string) {
+    await page.route('**/v1/me/payout-destination', (route) =>
+      route.request().method() !== 'GET'
+        ? route.continue()
+        : route.fulfill({
+            json: {
+              data: {
+                destination: {
+                  status: 'usable',
+                  bankName: 'GTBank',
+                  last4: '4821',
+                  ...(accountName ? { accountName } : {}),
+                },
+                bankChangesFrom: null,
+              },
+            },
+          }),
+    );
+  }
+
+  test('@alone getting paid: the bank row shows the account holder with its state', async ({
+    page,
+  }, testInfo) => {
+    await bankSays(page, 'Chidi Okeke');
+    await openPoster(page, testInfo, '/dashboard/settings#paid');
+    const card = page.locator('.dpst .dpst-bankcard');
+    await expect(card.locator('b')).toHaveText('GTBank ••4821');
+    await expect(card.locator('small')).toHaveText(/^Chidi Okeke · \S/);
+  });
+
+  test('@alone getting paid: with no name stored the bank row is as it was', async ({
+    page,
+  }, testInfo) => {
+    await bankSays(page);
+    await openPoster(page, testInfo, '/dashboard/settings#paid');
+    const card = page.locator('.dpst .dpst-bankcard');
+    await expect(card.locator('b')).toHaveText('GTBank ••4821');
+    await expect(card.locator('small')).toHaveText(/^[^·]+$/);
+  });
+
   test('@alone plan: Go Pro and every notice live on the tiles (mocked plan)', async ({
     page,
   }, testInfo) => {

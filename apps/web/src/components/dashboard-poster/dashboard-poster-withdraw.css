@@ -270,6 +270,20 @@
   min-width: 0;
   font-weight: 700;
 }
+.dpw .dpw-bank-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dpw .dpw-bank-txt .dpw-bank-line {
+  display: block;
+}
+/* The account holder (reference .mute: 13px, 600) on the black card in the purple scene. */
+.dpw .dpw-bank-name {
+  display: block;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+  font-size: 13px;
+}
 .dpw .dpw-link {
   display: inline-flex;
   align-items: center;

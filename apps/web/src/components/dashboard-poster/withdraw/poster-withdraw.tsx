@@ -34,6 +34,7 @@ import { MoneyAct } from './money-act';
 import { PosterToast } from './toast';
 import { WithdrawLower } from './lower';
 import { StatePanel } from './state-panel';
+import { useBankHolder } from './use-bank-holder';
 
 /** A withdrawal just asked for, as the money act follows it. */
 type Act = {
@@ -103,6 +104,7 @@ function useMoneyAct(rows: WithdrawalRow[] | null) {
  */
 export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const model = useWithdraw();
+  const holder = useBankHolder(model.collect);
   const online = useOnline();
   const [confirming, setConfirming] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -224,6 +226,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
               model={model}
               pilotNotice={pilotNotice}
               online={online}
+              holder={holder}
               onContinue={() => {
                 const ready = derived?.ready;
                 confirmed.current = {
@@ -248,6 +251,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
             onClose={() => setConfirming(false)}
             model={model}
             online={online}
+            holder={holder}
             onSent={(r) => {
               // Reaching an ending after a close means it was already told.
               told.current = null;

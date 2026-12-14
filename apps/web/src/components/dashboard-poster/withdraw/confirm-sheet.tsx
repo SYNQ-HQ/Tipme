@@ -31,6 +31,7 @@ export function ConfirmSheet({
   onClose,
   model,
   online,
+  holder,
   onSent,
   onBlocked,
 }: {
@@ -38,6 +39,8 @@ export function ConfirmSheet({
   onClose: () => void;
   model: WithdrawModel;
   online: boolean;
+  /** The account holder's name, when one is stored (a "Name on account" row). */
+  holder?: string | null;
   onSent: (result: Extract<SendResult, { kind: 'sent' }>) => void;
   /** Nothing could be sent (empty or too small): the sheet closes and the field takes focus. */
   onBlocked: () => void;
@@ -86,6 +89,7 @@ export function ConfirmSheet({
     derived;
   const rows = confirmRows({
     bank: ready ? (bankLabel(ready.destination) ?? '') : '',
+    holder,
     arrives: firstNote ?? WITHDRAW_TIMING,
     feeMinor: figures.feeMinor,
     feePaidBy: figures.feePaidBy,
