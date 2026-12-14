@@ -60,7 +60,7 @@ test('the first start wrote every switch, the old variable included, and logged 
   const rows = await q(
     `SELECT key, enabled, source FROM feature_switches ORDER BY key`,
   );
-  assert.equal(rows.length, 23);
+  assert.equal(rows.length, 24);
   assert.deepEqual(
     rows.find((r) => r.key === 'business'),
     {
@@ -103,8 +103,8 @@ test('an owner reads every switch with its state, default and history', async ()
   const response = await opsCall(session, 'GET', '/v1/ops/switches');
   assert.equal(response.status, 200);
   const { switches } = (await response.json()).data;
-  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; built in plan Task 20, off). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). referrals and referral_device_match (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1; built in plan Task 7, off) makes 23.
-  assert.equal(switches.length, 23);
+  // 12 from #216, business_pro, business_signup, business_owners, campaign_pages (train 2), tip_refunds (#221), you_collect (19 Nov 2026; built 22 Nov 2026, off), and giving (26 Nov 2026; built in plan Task 20, off). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). referrals and referral_device_match (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1; built in plan Task 7, off) makes 23, and the live payments hold's `live_payments` (spec 2026-12-14) makes 24.
+  assert.equal(switches.length, 24);
   for (const key of ['referrals', 'referral_device_match']) {
     const entry = switches.find((s) => s.key === key);
     assert.equal(entry.on, false, key);
@@ -476,6 +476,146 @@ test('a money switch waits for a second person; approved, it changes and Pro bil
   assert.ok(change.changed_by && change.approved_by);
   assert.notEqual(change.changed_by, change.approved_by);
   await setSwitch(database.pool, 'pro_billing', false);
+});
+
+// Live payments hold (spec 2026-12-14, owner's answers): off is one person at once, with a Why and a
+// fresh code, audited with no approver; on keeps the second person. Every other switch is unchanged.
+test('live payments: off runs at once for one person; on waits for a second person', async () => {
+  const asker = await opsSignIn(stack.api, database.db, phone());
+  const approver = await opsSignIn(stack.api, database.db, phone());
+  const listed = async () =>
+    (
+      await (await opsCall(asker, 'GET', '/v1/ops/switches')).json()
+    ).data.switches.find((s) => s.key === 'live_payments');
+  const before = await listed();
+  assert.equal(before.label, 'Live payments');
+  assert.equal(before.money, true);
+  assert.equal(before.on, true, 'seeded on at the first start');
+  assert.equal(before.source, 'default');
+  assert.equal(before.closesAlone, true);
+  assert.equal(before.envName, null);
+  const requests = () =>
+    q(
+      `SELECT count(*)::int AS n FROM approval_requests WHERE action = 'feature_switch.set'`,
+    );
+  const asked = await requests();
+
+  assert.equal(
+    (
+      await opsCall(asker, 'POST', '/v1/ops/switches/live_payments', {
+        on: false,
+        reason: 'short',
+      })
+    ).status,
+    400,
+    'the Why is still required',
+  );
+  const off = await opsCall(asker, 'POST', '/v1/ops/switches/live_payments', {
+    on: false,
+    reason: 'Partner is charging cards twice',
+  });
+  assert.equal(off.status, 200, await off.clone().text());
+  const offBody = (await off.json()).data;
+  assert.equal(
+    offBody.switches.find((s) => s.key === 'live_payments').on,
+    false,
+  );
+  assert.equal(offBody.actedAlone, undefined, 'not the lone-admin path');
+  assert.equal(await ops.featureOn(database.db, 'live_payments'), false);
+  assert.deepEqual(await requests(), asked, 'no second person was asked');
+  const [change] = await q(
+    `SELECT changed_by, approved_by, reason FROM feature_switch_changes
+      WHERE key = 'live_payments' AND source = 'staff' ORDER BY created_at DESC LIMIT 1`,
+  );
+  assert.ok(change.changed_by);
+  assert.equal(change.approved_by, null);
+  assert.equal(change.reason, 'Partner is charging cards twice');
+  const [audit] = await q(
+    `SELECT staff_user_id, permission, reason FROM audit_events
+      WHERE action = 'feature_switch.set' AND subject_id = 'live_payments'
+      ORDER BY created_at DESC LIMIT 1`,
+  );
+  assert.equal(audit.staff_user_id, change.changed_by);
+  assert.equal(audit.permission, 'switches.manage');
+  assert.match(audit.reason, /^Partner is charging cards twice \[change:/);
+  assert.match(audit.reason, /"approvedBy":null/);
+  assert.match(audit.reason, /one person/);
+
+  // On again: the serious action, with a second person.
+  const on = await opsCall(asker, 'POST', '/v1/ops/switches/live_payments', {
+    on: true,
+    reason: 'Partner fixed the double charges',
+  });
+  assert.equal(on.status, 202, await on.clone().text());
+  const { requestId } = (await on.json()).data;
+  assert.equal(await ops.featureOn(database.db, 'live_payments'), false);
+  assert.equal((await listed()).waitingRequestId, requestId);
+  const [request] = await q(
+    `SELECT permission, summary FROM approval_requests WHERE id = $1`,
+    [requestId],
+  );
+  assert.deepEqual(request, {
+    permission: 'switches.manage',
+    summary: 'Turn Live payments on',
+  });
+  const own = await opsCall(
+    asker,
+    'POST',
+    `/v1/ops/approvals/${requestId}/approve`,
+    { code: await asker.nextCode() },
+  );
+  assert.notEqual(own.status, 200, 'the asker can’t approve it');
+  assert.equal(await ops.featureOn(database.db, 'live_payments'), false);
+  const approved = await opsCall(
+    approver,
+    'POST',
+    `/v1/ops/approvals/${requestId}/approve`,
+    { code: await approver.nextCode() },
+  );
+  assert.equal(approved.status, 200, await approved.clone().text());
+  assert.equal(await ops.featureOn(database.db, 'live_payments'), true);
+  const [onChange] = await q(
+    `SELECT changed_by, approved_by FROM feature_switch_changes
+      WHERE key = 'live_payments' AND source = 'staff' AND enabled`,
+  );
+  assert.ok(onChange.changed_by && onChange.approved_by);
+  assert.notEqual(onChange.changed_by, onChange.approved_by);
+});
+
+test('live payments: turning it off without switches.manage is refused', async () => {
+  const number = phone();
+  const session = await opsSignIn(stack.api, database.db, number);
+  const role = `role_${randomUUID().slice(0, 8)}`;
+  await q(`INSERT INTO roles (id, name) VALUES ($1, $1)`, [role]);
+  await q(
+    `INSERT INTO role_permissions (role_id, permission)
+     SELECT $1, permission FROM role_permissions WHERE role_id = 'owner' AND permission <> 'switches.manage'`,
+    [role],
+  );
+  await q(
+    `UPDATE staff SET role_id = $1 WHERE user_id = (SELECT id FROM users WHERE phone_e164 = $2)`,
+    [role, number],
+  );
+  const refused = await opsCall(
+    session,
+    'POST',
+    '/v1/ops/switches/live_payments',
+    { on: false, reason: 'Partner is charging cards twice' },
+  );
+  assert.equal(refused.status, 403);
+  assert.equal(await ops.featureOn(database.db, 'live_payments'), true);
+});
+
+test('every other money switch still waits for a second person to turn off', async () => {
+  const asker = await opsSignIn(stack.api, database.db, phone());
+  await setSwitch(database.pool, 'pro_auto_renew', true);
+  const off = await opsCall(asker, 'POST', '/v1/ops/switches/pro_auto_renew', {
+    on: false,
+    reason: REASON,
+  });
+  assert.equal(off.status, 202, await off.clone().text());
+  assert.equal(await ops.featureOn(database.db, 'pro_auto_renew'), true);
+  await setSwitch(database.pool, 'pro_auto_renew', false);
 });
 
 test('every moved switch still gates its feature', async (t) => {
