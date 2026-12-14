@@ -97,14 +97,14 @@ export function PosterPrices() {
       {loaded && !failed && personal && (
         <>
           <div className="ops-grid">
-            <PriceCard
+            <PosterPriceCard
               words={PLANS.personal}
               state={personal}
               onChanged={load}
               onOutcome={told}
             />
             {states.business && (
-              <PriceCard
+              <PosterPriceCard
                 words={PLANS.business}
                 state={states.business}
                 onChanged={load}
@@ -157,8 +157,9 @@ export function PosterPrices() {
 /**
  * One price as the reference's card: what it is now, the new price in today's ₦500 steps, a
  * required Why, and "Hold to ask for this change" (or Enter) → Are you sure? → today's request.
+ * Giving Pro's price (plan 2026-12-14-ops-poster-giving) draws it too.
  */
-function PriceCard({
+export function PosterPriceCard({
   words,
   state,
   onChanged,
