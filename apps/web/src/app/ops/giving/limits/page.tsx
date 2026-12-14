@@ -1,6 +1,5 @@
 'use client';
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import type { GivingLimitSettings } from '@tipme/contracts';
+import { useId, type FormEvent } from 'react';
 import {
   Button,
   Card,
@@ -10,53 +9,20 @@ import {
   Slip,
   TextareaField,
 } from '@tipme/ui';
-import {
-  ActionOutcome,
-  outcomeOf,
-  type ActionOutcomeState,
-} from '@/components/ops/action-outcome';
+import { ActionOutcome } from '@/components/ops/action-outcome';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import {
+  GIVING_LIMIT_FIELDS as FIELDS,
+  minorToNaira,
+  type GivingLimitName,
+} from '@/lib/giving/ops-giving-checks';
 import { waitWords } from '@/lib/giving/settlement-ops';
-import { refusalWords } from '@/lib/ops-answers';
-import { staffWord, when } from '@/lib/ops-client';
-import { opsAct, opsFetch } from '@/lib/ops-staff-api';
-
-const PATH = '/v1/ops/giving/limits';
-
-/** The four limits, in screen order; the bounds are the server's, said in each hint. */
-const FIELDS = [
-  {
-    name: 'dailyLimitMinor',
-    label: 'Daily withdrawal limit (₦)',
-    hint: '₦10,000 to ₦50,000,000 a day, per organisation.',
-    money: true,
-  },
-  {
-    name: 'firstWithdrawalCapMinor',
-    label: 'First withdrawal limit (₦)',
-    hint: 'From the minimum withdrawal up to the daily limit.',
-    money: true,
-  },
-  {
-    name: 'allowanceMinor',
-    label: 'Allowance with no wait (₦)',
-    hint: 'The first gifts an organisation gets arrive with no wait. 0 turns it off.',
-    money: true,
-  },
-  {
-    name: 'delayHours',
-    label: 'Release wait (hours)',
-    hint: '0 to 168. It halves for each clean day an organisation has.',
-  },
-] as const;
-
-/** Whole naira typed by staff, as minor units; null when it isn't a whole amount. */
-const nairaToMinor = (text: string): string | null => {
-  const clean = text.replace(/[₦,\s]/g, '');
-  return /^(0|[1-9][0-9]{0,9})$/.test(clean) ? `${clean}00` : null;
-};
-const minorToNaira = (minor: string) => String(BigInt(minor) / BigInt(100));
+import { when } from '@/lib/ops-client';
+import { settingWho } from '../giving-who';
+import { PosterGivingLimits } from './poster-giving-limits';
+import { useGivingLimitChange, useGivingLimits } from './use-giving-limits';
 
 /**
  * The limits on an organisation's gifts (Giving slice 3a, Task 4), like You collect's settings:
@@ -65,23 +31,16 @@ const minorToNaira = (minor: string) => String(BigInt(minor) / BigInt(100));
  * that settle after it.
  */
 export default function GivingLimitsPage() {
+  // The dashboard_poster switch on: the poster Giving limits (plan 2026-12-14-ops-poster-giving),
+  // with the same read, checks and request.
+  if (useOpsPosterOn()) return <PosterGivingLimits />;
+  return <TodaysGivingLimits />;
+}
+
+function TodaysGivingLimits() {
   const id = useId();
-  const [state, setState] = useState<GivingLimitSettings | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
-  const load = useCallback(async () => {
-    const result = await opsFetch<GivingLimitSettings>(PATH);
-    setFailed(!result.ok);
-    if (result.ok) setState(result.data);
-  }, []);
-  useEffect(() => {
-    void opsFetch<GivingLimitSettings>(PATH).then((result) => {
-      setFailed(!result.ok);
-      if (result.ok) setState(result.data);
-    });
-  }, []);
+  const { state, failed, load } = useGivingLimits();
+  const { error, busy, outcome, send: change } = useGivingLimitChange(load);
 
   if (failed)
     return (
@@ -104,45 +63,13 @@ export default function GivingLimitsPage() {
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const body: Record<string, unknown> = {};
-    for (const field of FIELDS) {
-      const text = String(data.get(field.name) ?? '').trim();
-      if ('money' in field) {
-        const minor = nairaToMinor(text);
-        if (minor === null)
-          return setError(`${field.label}: write a whole amount in naira.`);
-        body[field.name] = minor;
-      } else {
-        if (!/^[0-9]{1,3}$/.test(text))
-          return setError(`${field.label}: write a whole number.`);
-        body[field.name] = Number(text);
-      }
-    }
-    const reason = String(data.get('reason') ?? '').trim();
-    if (reason.length < 10)
-      return setError('Please write a reason of at least 10 characters.');
-    body['reason'] = reason;
-    setBusy(true);
-    setError('');
-    const answer = await opsAct<GivingLimitSettings>(PATH, {
-      method: 'POST',
-      body,
-    });
-    setBusy(false);
-    if (answer.kind === 'refused')
-      return setError(
-        answer.code === 'VALIDATION_FAILED' || answer.code === 'INVALID_INPUT'
-          ? 'Check the values against their limits, and that they differ from the ones in force.'
-          : refusalWords(answer),
-      );
-    setOutcome(
-      outcomeOf(
-        answer,
-        'The new limits are in force now, for gifts that settle from here on.',
-        'The limits in force stay the same until then.',
-      ),
-    );
-    await load();
+    const values = { reason: String(data.get('reason') ?? '') } as Record<
+      GivingLimitName | 'reason',
+      string
+    >;
+    for (const field of FIELDS)
+      values[field.name] = String(data.get(field.name) ?? '');
+    await change(values);
   };
 
   return (
@@ -241,9 +168,7 @@ export default function GivingLimitsPage() {
                   {waitWords(row.delayHours).toLowerCase()}
                 </strong>{' '}
                 · {when(row.effectiveFrom)} ·{' '}
-                {row.setBy
-                  ? `${staffWord(row.setBy)}${row.approvedBy ? `, approved by ${staffWord(row.approvedBy)}` : ', alone'}`
-                  : 'Starting limits'}
+                {settingWho(row, 'Starting limits')}
                 <br />
                 <span className="tm-hint">{row.reason}</span>
               </li>
