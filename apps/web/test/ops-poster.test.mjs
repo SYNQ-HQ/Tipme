@@ -1064,6 +1064,29 @@ test("switchHold: a money switch asks for approval, in today's words", () => {
   assert.equal(money.stamp('waiting'), 'SENT FOR APPROVAL');
 });
 
+test("switchHold: the hint is today's, none for a plain switch and the approval one for money", () => {
+  assert.equal(switchHold(sw()).hint, null);
+  assert.equal(
+    switchHold(sw({ money: true, on: true })).hint,
+    'This moves money, so another qualified person approves. A lone admin changes it alone, with an alert.',
+  );
+});
+
+test("switchHold: live payments closes alone, in today's words (switchApprovalWords)", () => {
+  const live = sw({ label: 'Live payments', money: true, closesAlone: true });
+  const HINT =
+    'Turning this off closes checkout at once. Turning it back on asks a second person when one is available.';
+  const open = switchHold({ ...live, on: true });
+  assert.equal(open.submit, 'Turn off now');
+  assert.equal(open.hint, HINT);
+  assert.equal(open.field, 'Why turn Live payments off?');
+  assert.equal(open.stamp('done'), 'OFF');
+  const held = switchHold({ ...live, on: false });
+  assert.equal(held.submit, 'Ask for approval');
+  assert.equal(held.hint, HINT);
+  assert.equal(held.stamp('waiting'), 'SENT FOR APPROVAL');
+});
+
 test('switchHold: nothing built behind a switch: it can only ever be turned off', () => {
   assert.equal(switchHold(sw({ notBuilt: true })).canHold, false);
   const on = switchHold(sw({ notBuilt: true, on: true }));

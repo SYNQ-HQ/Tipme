@@ -39,6 +39,7 @@ import {
   stateWords,
 } from './ops-announcement-words.ts';
 import { CHANNELS } from './ops-visibility-words.ts';
+import { switchApprovalWords } from './switch-approval-words.ts';
 import { bpsToPercent } from './fee-percent.ts';
 import { APPROVAL_STATUS_WORDS } from './ops-answers.ts';
 import type { OpsMenuGroup, OpsMenuLink } from './ops-menu.ts';
@@ -978,24 +979,31 @@ export function switchesOn(
  * What holding a switch asks for (reference OHOLD.switch), in today's words: the other state, the
  * Why box's label and the button that sends it. Nothing built behind a switch: it can only ever be
  * turned off (today's page and the API refuse "on"). The stamp says what the answer was: the new
- * state when done (a lone admin's money change too), SENT FOR APPROVAL when it waits.
+ * state when done (a lone admin's money change too), SENT FOR APPROVAL when it waits. The button
+ * and hint are today's Switches page's (switchApprovalWords): live payments turns off at once.
  */
 export function switchHold(
-  item: Pick<OpsFeatureSwitch, 'label' | 'on' | 'money' | 'notBuilt'>,
+  item: Pick<
+    OpsFeatureSwitch,
+    'label' | 'on' | 'money' | 'notBuilt' | 'closesAlone'
+  >,
 ): {
   to: boolean;
   canHold: boolean;
   field: string;
   submit: string;
+  hint: string | null;
   stamp: (answer: 'done' | 'waiting') => string;
 } {
   const to = !item.on;
   const words = to ? 'on' : 'off';
+  const approval = switchApprovalWords(item, to);
   return {
     to,
     canHold: !(item.notBuilt && to),
     field: `Why turn ${item.label} ${words}?`,
-    submit: item.money ? 'Ask for approval' : `Turn ${words}`,
+    submit: approval.submit,
+    hint: approval.hint,
     stamp: (answer) =>
       answer === 'waiting' ? 'SENT FOR APPROVAL' : to ? 'ON' : 'OFF',
   };

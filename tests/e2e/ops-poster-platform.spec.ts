@@ -427,6 +427,68 @@ test.describe('with the switch on', () => {
     ]);
   });
 
+  // The live payments hold (#481): the row says what today's Switches card says. Off is real (it
+  // closes alone, at once); on is only opened and cancelled. Reopened directly in finally.
+  test('@alone Switches: Live payments turns off at once, then asks for approval to turn on, and replaces no setting', async ({
+    page,
+  }, testInfo) => {
+    const HINT =
+      'Turning this off closes checkout at once. Turning it back on asks a second person when one is available.';
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    try {
+      await page.goto('/ops/switches');
+      const card = poster(page).getByRole('region', { name: 'Every switch' });
+      const live = card.getByRole('switch', { name: 'Live payments' });
+      const confirm = page.getByTestId('switch-confirm');
+      await expect(live).toHaveAttribute('aria-checked', 'true');
+
+      // Its facts: no "Replaces the null setting" (it replaced no variable).
+      await card.getByRole('button', { name: /^Live payments/ }).click();
+      const sheet = page.getByTestId('switch-sheet');
+      await expect(sheet.getByTestId('switch-state')).toHaveText('On');
+      await expect(sheet.getByText(/Replaces the/)).toHaveCount(0);
+      await expect(sheet.getByText('Setting it replaces')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+
+      // Off: "Turn off now", with today's hint, done by this one person.
+      await hold(page, live);
+      await expect(confirm).toBeVisible();
+      await expect(confirm.getByText(HINT)).toBeVisible();
+      await expect(confirm).not.toContainText('another qualified person');
+      await confirm
+        .getByLabel('Why turn Live payments off?')
+        .fill('Partner is charging cards twice');
+      await confirm
+        .getByRole('button', { name: 'Turn off now', exact: true })
+        .click();
+      await expect(confirm).toBeHidden();
+      await expect(page.locator('.ops-slam')).toHaveText('OFF');
+      await expect(live).toHaveAttribute('aria-checked', 'false');
+      await expect(card.getByText('Waiting for a second person')).toHaveCount(
+        0,
+      );
+
+      // Held: turning on asks for approval, with the same hint. Cancel sends nothing.
+      await page.reload();
+      await expect(live).toHaveAttribute('aria-checked', 'false');
+      await hold(page, live);
+      await expect(confirm).toBeVisible();
+      await expect(confirm.getByText(HINT)).toBeVisible();
+      await expect(
+        confirm.getByRole('button', { name: 'Ask for approval' }),
+      ).toBeVisible();
+      await confirm.getByRole('button', { name: 'Cancel' }).click();
+      await expect(confirm).toBeHidden();
+      await expectAccessible(page);
+    } finally {
+      await sql(
+        `UPDATE feature_switches SET enabled = true, source = 'staff' WHERE key = 'live_payments'`,
+      );
+    }
+  });
+
   test('@alone Providers: where mail goes now, the table, and a provider held to make active, sent for approval', async ({
     page,
   }, testInfo) => {

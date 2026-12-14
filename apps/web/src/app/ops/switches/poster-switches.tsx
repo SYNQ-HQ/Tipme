@@ -136,10 +136,9 @@ export function PosterSwitches() {
               Turn {asking.item.label} {askWords.to ? 'on' : 'off'}, for
               everyone.
             </p>
-            {asking.item.money && (
-              <p className="ops-hint">
-                This moves money, so another qualified person approves. A lone
-                admin changes it alone, with an alert.
+            {askWords.hint && (
+              <p className="ops-hint" data-testid="switch-approval-hint">
+                {askWords.hint}
               </p>
             )}
             <ReasonAction
@@ -313,14 +312,17 @@ function SwitchFacts({ item }: { item: OpsFeatureSwitch }) {
         </div>
         <b data-testid="switch-state">{item.on ? 'On' : 'Off'}</b>
       </div>
-      <div className="ops-dps-row">
-        <div className="ops-dps-txt">
-          <b>Setting it replaces</b>
-          <small>
-            Replaces the <code>{item.envName}</code> setting.
-          </small>
+      {/* As today's card: a switch that replaced no variable (live payments) says nothing here. */}
+      {item.envName && (
+        <div className="ops-dps-row">
+          <div className="ops-dps-txt">
+            <b>Setting it replaces</b>
+            <small>
+              Replaces the <code>{item.envName}</code> setting.
+            </small>
+          </div>
         </div>
-      </div>
+      )}
       {item.history.length === 0 ? (
         <p className="ops-mute">No changes yet.</p>
       ) : (
