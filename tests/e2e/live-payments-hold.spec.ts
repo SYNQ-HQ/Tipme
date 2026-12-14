@@ -12,7 +12,10 @@ const card = (page: Page) =>
 /** A supporter on @ada taps Tip: the server decides whether checkout opens or the form closes. */
 async function tapTip(page: Page) {
   await page.goto('/@ada');
-  await page.getByRole('radio', { name: '5,000 NGN' }).click();
+  // Short waits, so a page still cached closed fails this try and the next one reloads it.
+  await page
+    .getByRole('radio', { name: '5,000 NGN' })
+    .click({ timeout: 3_000 });
   await page.getByRole('button', { name: /^Tip ₦/ }).click({ timeout: 3_000 });
 }
 const closed = (page: Page) =>
@@ -23,7 +26,7 @@ test('@alone live payments: one person holds them, the tip page closes, a second
   page,
   browser,
 }, testInfo) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   await enrolOwner(page, testInfo);
   const second = await secondOwner(browser, testInfo);
   const supporter = await (
@@ -60,11 +63,12 @@ test('@alone live payments: one person holds them, the tip page closes, a second
       'Live payments: held. Checkout closed for everyone.',
     );
 
-    // A supporter sees the closed state, with no pay button.
+    // A supporter sees the closed state up front, with no pay button (review item 2: the page reads
+    // tippingOpen false, on a test copy too). The web's page cache refreshes within about 30 s.
     await expect(async () => {
-      await tapTip(supporter);
+      await supporter.goto('/@ada');
       await expect(closed(supporter)).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: 30_000 });
+    }).toPass({ timeout: 70_000 });
     await expect(supporter.getByRole('button', { name: /^Tip ₦/ })).toHaveCount(
       0,
     );
@@ -99,7 +103,7 @@ test('@alone live payments: one person holds them, the tip page closes, a second
       await supporter.waitForURL(/\/mock-checkout\/mock_pay_/, {
         timeout: 5_000,
       });
-    }).toPass({ timeout: 40_000 });
+    }).toPass({ timeout: 70_000 });
   } finally {
     await sql(
       `UPDATE feature_switches SET enabled = true, source = 'staff' WHERE key = 'live_payments'`,
