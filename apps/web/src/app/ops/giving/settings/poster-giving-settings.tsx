@@ -33,6 +33,8 @@ import {
 // (use-giving-settings.ts). Neither setting moves money: each is in force at once, as today.
 
 const HI = 'The largest gift is';
+/** Today's field label: a label, not an amount, so it isn't set in the money face. */
+const LARGEST_LABEL = 'Largest gift (₦)';
 
 export function PosterGivingSettings() {
   const root = useRef<HTMLDivElement>(null);
@@ -154,7 +156,7 @@ function SettingsBody({
                 </p>
               </div>
               <div className="ops-field">
-                <label htmlFor={`${id}-max`}>Largest gift (₦)</label>
+                <label htmlFor={`${id}-max`}>{LARGEST_LABEL}</label>
                 <input
                   id={`${id}-max`}
                   className="ops-inp dp-num"
