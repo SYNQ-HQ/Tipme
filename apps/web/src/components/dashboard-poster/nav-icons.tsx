@@ -37,6 +37,10 @@ const PATHS = {
   // Not in the reference's map: drawn in its style for the banners (Task 4).
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.5v.1',
   pause: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 9v6M14 9v6',
+  // The reference's phone, down arrow and printer (My QR's actions).
+  phone: 'M7 3h10v18H7zM11 18h2',
+  down: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
 } as const;
 
 export type NavIconName = keyof typeof PATHS;

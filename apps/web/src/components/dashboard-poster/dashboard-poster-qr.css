@@ -1,0 +1,485 @@
+/*
+ * The poster My QR (plan 2026-12-13-dashboard-qr-fidelity). Values are ported from the
+ * tipme-dashboard skill's reference (every-screen.html #/qr, with html.ltype): the head, the tilted
+ * paper card on the lilac stage, the controls card, the full screen and the print sheet. Linked only
+ * by app/dashboard/layout.tsx; every rule sits under .dpq (the root is div.dp.dpq, so the .dp
+ * tokens and shared pieces apply unchanged on the lilac scene).
+ */
+
+/* The heading block (reference .lhd, 565-569). */
+.dpq .dpq-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpq {
+  --pbtn: #7a32f9;
+  --pd: #5a22cc;
+}
+
+/* "Scan me." (reference .lword 572, html.ltype 804): Manrope 500, no extrusion. */
+.dpq .dpq-word {
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: clamp(64px, 15vw, 230px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+.dpq .dpq-hd .dp-say {
+  max-width: 30ch;
+}
+
+/* The tape sits 34px below the head and 84px above the grid (reference .ltape.gap 579, 659). */
+.dpq .dpq-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* The stage (reference .qrstage 303 and 485): the card tilted on the scene, no box of its own. */
+.dpq .dpq-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 50px 10px 30px;
+  border-radius: 32px;
+}
+.dpq .dpq-card {
+  width: min(320px, 100%);
+  padding: 10px;
+  border-radius: 4px;
+  background: #fff;
+  color: #0b0b0b;
+  transform: rotate(-3deg);
+  transition: transform 0.6s var(--spring);
+}
+.dpq .dpq-card:hover {
+  transform: rotate(0deg) scale(1.02);
+}
+.dpq .dpq-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+}
+.dpq .dpq-plate {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #fff;
+}
+.dpq .dpq-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dpq .dpq-image-under {
+  position: absolute;
+  inset: 0;
+}
+.dpq .dpq-image-fade {
+  position: relative;
+  animation: dpq-in 0.42s var(--ease);
+}
+@keyframes dpq-in {
+  from {
+    opacity: 0;
+  }
+}
+.dpq .dpq-plate-note {
+  margin: 0;
+  padding: 24px;
+  color: #45423d;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpq .dpq-plate-note a {
+  color: #7a32f9;
+  font-weight: 700;
+}
+
+/* The controls card (reference .card 110 and 440: white, 32px radius, 26px padding). */
+.dpq .dpq-card-controls {
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+}
+.dpq .dpq-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dpq .dpq-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+/* The label row (reference .field .lab 144) with the "More styles on Pro" note (.lock 357). */
+.dpq .dpq-lab {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpq .dpq-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--hl);
+}
+.dpq .dpq-lock svg {
+  width: 14px;
+  height: 14px;
+}
+.dpq .dpq-hint {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mute);
+}
+
+/* The style grid (reference .styles 314-320): five to a row, a white tile each, 44px at least. */
+.dpq .dpq-styles {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.dpq .dpq-stylebtn {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  aspect-ratio: 1 / 1;
+  padding: 8px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+  transition: box-shadow 0.2s ease;
+}
+.dps[data-theme='dark'] .dpq .dpq-stylebtn {
+  background: #f4f2ee;
+}
+.dpq .dpq-stylebtn[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--p);
+}
+.dpq .dpq-swatch,
+.dpq .dpq-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+.dpq .dpq-thumb {
+  object-fit: contain;
+}
+.dpq .dpq-swatch-blank {
+  background: var(--pl);
+}
+.dpq .dpq-lk {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpq .dpq-lk svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+
+/* A Pro design looked at on a Free page: its preview and the way to Pro. */
+.dpq .dpq-locked {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--pl);
+}
+.dpq .dpq-locked h2 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpq .dpq-locked p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+.dpq .dpq-status {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpq .dpq-link {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  color: var(--sub);
+}
+
+/* The pills (reference .pill 118-129, 734-735), 48px. */
+.dpq .dpq-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpq .dpq-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease;
+}
+.dpq .dpq-pill:hover {
+  transform: scale(1.07) rotate(-2deg);
+}
+.dpq .dpq-pill:active {
+  transform: scale(0.96);
+}
+.dpq .dpq-pill svg {
+  width: 18px;
+  height: 18px;
+}
+.dpq .dpq-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpq .dpq-pill-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpq .dpq-pill-p:hover {
+  background: var(--pd);
+}
+.dpq .dpq-pill-ghost {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpq .dpq-pill[disabled] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* The full screen (reference .qfull 749-753): black, the code large on white, a tap closes. Shown
+   only while the browser has the element full screen, or as an overlay where it has none. */
+.dpq .dpq-full {
+  display: none;
+}
+.dpq .dpq-full:fullscreen,
+.dpq .dpq-full[data-open='true'] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: #0b0b0b;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+/* Where the browser has no full screen (iPhone Safari) the same view covers the page. */
+.dpq .dpq-full[data-open='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.dpq .dpq-full-title {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+.dpq .dpq-full-q {
+  width: min(80vw, 60vh);
+  padding: 16px;
+  border-radius: 30px;
+  background: #fff;
+  animation: dpq-pop 0.5s var(--spring);
+}
+.dpq .dpq-full-q canvas,
+.dpq .dpq-full-q img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@keyframes dpq-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.dpq .dpq-full-handle {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.dpq .dpq-full small {
+  font-weight: 700;
+  opacity: 0.75;
+}
+.dpq .dpq-full-close {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #fff;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* The print sheet (reference .tent 754-757): the card on paper with the dashed line to cut. */
+
+/* The light sheet sits on the page's root tokens, not the lilac scene's. */
+.dpq .dpq-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --card: #ffffff;
+  --p: #7a32f9;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --ok: #1f9d55;
+  --okbg: #e3f5ea;
+  --warn: #b45309;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+}
+
+/* In the dark theme the sheet turns black; the lilac page behind it looks the same. */
+.dps[data-theme='dark'] .dpq .dpq-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+  --card: #171717;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+}
+
+/* Keyboard focus on the sheet: brand purple on the light sheet, white on the black one. */
+.dpq .dpq-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+.dps[data-theme='dark'] .dpq .dpq-sheet :focus-visible {
+  outline-color: #ffffff;
+}
+
+.dpq .dpq-tent {
+  position: relative;
+  width: min(280px, 100%);
+  margin: 44px auto 0;
+  padding: 20px 20px 16px;
+  border-radius: 3px;
+  background: #fff;
+  color: #0b0b0b;
+  outline: 1.5px dashed rgba(11, 11, 11, 0.35);
+  outline-offset: 10px;
+}
+.dpq .dpq-tent img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dpq .dpq-cut {
+  margin: 14px 0 0;
+  color: var(--mute);
+  text-align: center;
+}
+.dpq .dpq-sheet-act {
+  align-self: center;
+  margin-top: 8px;
+}
+
+/* Keyboard focus: the reference's brand purple ring (line 44), on lilac, paper and white. */
+.dpq .dpq-hd :focus-visible,
+.dpq .dpq-grid :focus-visible {
+  outline: 2.5px solid #7a32f9;
+  outline-offset: 3px;
+}
+.dpq .dpq-full :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+@media (max-width: 860px) {
+  .dpq .dpq-stage {
+    padding-top: 40px;
+  }
+}
+
+/* Reduced motion: the card hangs still, the pills do not leap, nothing pops or fades in. */
+@media (prefers-reduced-motion: reduce) {
+  .dpq .dpq-card,
+  .dpq .dpq-pill,
+  .dpq .dpq-stylebtn {
+    transition: none;
+  }
+  .dpq .dpq-card:hover {
+    transform: rotate(-3deg);
+  }
+  .dpq .dpq-pill:hover,
+  .dpq .dpq-pill:active {
+    transform: none;
+  }
+  .dpq .dpq-full-q,
+  .dpq .dpq-image-fade {
+    animation: none;
+  }
+}

@@ -130,6 +130,8 @@ const EXEMPT_SHEETS = [
   // bylines).
   /^components\/dashboard-poster\/dashboard-poster-tips\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-tips-sheet\.css$/,
+  // The poster My QR, under the same override (its 12.5 px notes and 11 px lock mark).
+  /^components\/dashboard-poster\/dashboard-poster-qr\.css$/,
 ];
 const enforced = all.filter(
   (r) =>
