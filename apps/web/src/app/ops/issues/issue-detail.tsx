@@ -48,6 +48,7 @@ import {
   SAME_BANK_CLEAR_POINTER,
 } from '@/lib/ops-answers';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
+import { createCloseWatch } from '@/lib/ops-poster';
 import { Money } from '@/components/money';
 
 // Bachs IDs are opaque (no fixed prefix); whitespace, ':' and '/' are refused. The browser
@@ -420,14 +421,21 @@ export function IssueDetail({
   useEffect(() => {
     told.current = onOutcome;
   });
-  const status = evidence?.issue.status;
-  const wasOpen = useRef<boolean | null>(null);
+  // Each outcome arms the watch; only the reload that lands next can say it closed the issue, so
+  // a later reload (someone else resolved it) never fakes this outcome's RESOLVED.
+  const [watch] = useState(createCloseWatch);
+  const said = useRef(outcome);
   useEffect(() => {
-    if (!status) return;
-    const closedNow = wasOpen.current === true && status === 'resolved';
-    wasOpen.current = status === 'open';
-    if (outcome) told.current?.(outcome, closedNow);
-  }, [outcome, status]);
+    if (!outcome || said.current === outcome) return;
+    said.current = outcome;
+    watch.arm();
+    told.current?.(outcome, false);
+  }, [outcome, watch]);
+  useEffect(() => {
+    if (!evidence) return;
+    if (watch.land(evidence.issue.status) && said.current)
+      told.current?.(said.current, true);
+  }, [evidence, watch]);
 
   const act = async (
     path: string,
