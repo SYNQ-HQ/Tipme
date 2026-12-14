@@ -28,12 +28,18 @@ export function PosterHidden({
   const [asking, setAsking] = useState(false);
   if (revealed !== undefined)
     return (
-      <div className="ops-dps-row">
-        <div className="ops-dps-txt">
-          <b>{label}</b>
-          <small>{revealed}</small>
+      <>
+        <div className="ops-dps-row">
+          <div className="ops-dps-txt">
+            <b>{label}</b>
+            <small>{revealed}</small>
+          </div>
         </div>
-      </div>
+        {/* As the business sheet says after its reveal. */}
+        <p className="tm-hint">
+          Shown because you gave a reason. It is in the audit log.
+        </p>
+      </>
     );
   return (
     <div className="ops-hidden">
