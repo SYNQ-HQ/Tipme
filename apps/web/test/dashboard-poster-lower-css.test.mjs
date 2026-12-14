@@ -35,16 +35,29 @@ function rule(selector) {
   );
 }
 
-test("the wordmark is the reference's", () => {
-  const mega = rule('.dps .dps-mega');
-  assert.equal(mega['font-size'], 'clamp(120px, 31vw, 460px)');
-  assert.equal(mega.height, '0.56em');
-  assert.equal(mega.overflow, 'hidden');
-  assert.equal(mega['font-weight'], '800');
-  assert.equal(mega['letter-spacing'], '-0.07em');
-  assert.equal(mega['line-height'], '0.74');
-  assert.equal(mega['margin-top'], 'clamp(40px, 7vw, 90px)');
-  assert.equal(rule('.dps .dps-mega span').color, 'var(--hl)');
+// Fix batch A (owner, 14 Dec 2026): the footer word is the landing's band (components/landing/
+// wordmark.tsx), whole, not the reference's word cut at the baseline.
+const wordmarkCss = readFileSync(
+  new URL('../src/components/landing/styles/wordmark.css', import.meta.url),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, '');
+
+test("the footer word is the landing's band, whole, and the old cut word is gone", () => {
+  assert.doesNotMatch(css, /\.dps-mega/);
+  for (const selector of [
+    ':is(.lp, .dps) .mega',
+    ':is(.lp, .dps) .mrow',
+    ':is(.lp, .dps) .mword',
+  ])
+    assert.ok(wordmarkCss.includes(`${selector} {`), selector);
+  const word = wordmarkCss.slice(
+    wordmarkCss.indexOf(':is(.lp, .dps) .mword {'),
+  );
+  const body = word.slice(0, word.indexOf('}'));
+  assert.doesNotMatch(body, /(^|[\s;{])(max-)?height:|overflow/);
+  assert.match(wordmarkCss, /overflow-x: clip/);
+  // "me" in the scene's own highlight on the poster (purple would vanish on the purple scene).
+  assert.match(css, /--mega-accent: var\(--hl\)/);
 });
 
 test("the footer line is the reference's quiet line, its links 44px to tap", () => {

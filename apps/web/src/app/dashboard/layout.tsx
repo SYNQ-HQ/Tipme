@@ -16,6 +16,8 @@ import '@/components/dashboard-poster/dashboard-poster-shell.css';
 // The poster Home's lower half (coin pit, numbers, tips, moments, business band, footer), the
 // same way: all under .dp (the footer under .dps), linked here only.
 import '@/components/dashboard-poster/dashboard-poster-lower.css';
+// The landing's wordmark band, which the poster footer reuses (its rules sit under .lp or .dps).
+import '@/components/landing/styles/wordmark.css';
 // The poster Withdraw's two sheets (top half; states and lower half), the same way: all under
 // .dpw, linked here only (dashboard-poster-withdraw-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-withdraw.css';
