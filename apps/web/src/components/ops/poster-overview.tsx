@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   OpsApproval,
   OpsHealth,
@@ -12,13 +12,16 @@ import type {
 import { PosterSheet } from '@/app/dashboard/poster-more';
 import { useHold } from '@/app/dashboard/use-hold';
 import { Banner, Chip, Pill, Stamp, Tape } from '@/components/dashboard-poster';
-import { shake, sparks } from '@/components/dashboard-poster/effects';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
-import { playSound } from '@/components/dashboard-poster/sound-toggle';
 import type { TapeItem } from '@/components/dashboard-poster/tape';
+import {
+  OpsCard as Card,
+  OpsTable as Table,
+  Say,
+  useSlam,
+} from '@/components/ops/ops-poster-parts';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { useWithdrawalsSwitch } from '@/components/ops/withdrawals-switch';
-import { readDashboardLite } from '@/lib/dashboard-lite';
 import { formatNaira } from '@/lib/demo-amount';
 import { liveSwitchView } from '@/lib/live-switch-view';
 import { change } from '@/lib/money';
@@ -28,7 +31,6 @@ import {
   funnelHeight,
   funnelShare,
   overviewHead,
-  slamMotion,
   vitalMeter,
   withdrawalsPauses,
   withdrawalsWhy,
@@ -85,102 +87,6 @@ function useOpsRead<T>(path: string, enabled: boolean) {
     };
   }, [path, enabled]);
   return { data, failed };
-}
-
-/** The sentence under the giant thing, with its one highlighted part. */
-function Say({ text, highlight }: { text: string; highlight: string }) {
-  const at = highlight ? text.indexOf(highlight) : -1;
-  if (at === -1) return <p className="dp-say dp-rl">{text}</p>;
-  return (
-    <p className="dp-say dp-rl">
-      {text.slice(0, at)}
-      <em>{highlight}</em>
-      {text.slice(at + highlight.length)}
-    </p>
-  );
-}
-
-function Card({
-  title,
-  right,
-  children,
-}: {
-  title: string;
-  right?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="ops-card dp-rv" aria-label={title}>
-      <div className="ops-cardhead">
-        <h3>{title}</h3>
-        {right}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Table({
-  label,
-  head,
-  rows,
-}: {
-  label: string;
-  head: string[];
-  rows: { key: string; cells: ReactNode[] }[];
-}) {
-  return (
-    <div className="ops-ot">
-      <table aria-label={label}>
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              {row.cells.map((cell, i) => (
-                <td key={i}>{cell}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/**
- * The slammed stamp (MOTION; reference oslam): the word lands, the poster shakes, sparks fly and
- * the thud plays (sound on only). Reduced motion: the stamp shows still, nothing shakes or flies.
- */
-function useSlam(root: React.RefObject<HTMLDivElement | null>) {
-  const [slam, setSlam] = useState<{ text: string; n: number } | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const fire = (text: string) => {
-    setSlam((was) => ({ text, n: (was?.n ?? 0) + 1 }));
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setSlam(null), 1200);
-    playSound('thud');
-    const motion = slamMotion({
-      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-      lite: readDashboardLite(window),
-    });
-    if (motion.shake && root.current) shake(root.current);
-    if (motion.sparks) sparks(window.innerWidth / 2, window.innerHeight * 0.42);
-  };
-  const stamp = slam && (
-    <div key={slam.n} className="ops-slam" aria-hidden="true">
-      {slam.text}
-    </div>
-  );
-  return { fire, stamp };
 }
 
 /** The giant word, held 1.4 s (or Enter) to open the confirm sheet with today's Why box. */

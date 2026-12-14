@@ -622,3 +622,380 @@
     transition: none;
   }
 }
+
+/* ---------- Approvals, Issues and Search (plan 2026-12-14-ops-poster-now) ---------- */
+
+.dps .ops-now {
+  padding-bottom: 30px;
+}
+
+/* The poster head (.lhd): a sticker in the corner, the answer on the left. */
+.dps .ops-lhd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+}
+.dps .ops-lhd .dp-say {
+  max-width: 30ch;
+}
+.dps .ops-lhd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+
+/* The giant number (.lbig, html.ltype): Manrope 600, no extrusion. */
+.dps .ops-big {
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 600;
+  font-size: clamp(64px, 16.5vw, 250px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+
+/* The tape under the head (.ltape.gap). */
+.dps .ops-now .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* Kind stamps that filter (.hstamps .lstamp, aria-pressed). */
+.dps .ops-hstamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 14px 0 0;
+}
+.dps .ops-kstamp {
+  min-width: 170px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dps .ops-kstamp[aria-pressed='true'] {
+  background: #7a32f9;
+  color: #fff;
+  transform: rotate(0deg) scale(1.08);
+}
+.dps .ops-kstamp:focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
+/* The filter row (.ofil) and its segment (.seg), buttons raised from 36px to a 44px target. */
+.dps .ops-fil {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.dps .ops-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dps .ops-seg button {
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dps .ops-seg button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.3);
+}
+
+/* On the purple scene the calm card is black, with the dark set (as .dp-card). */
+.dps[data-scene='purple'] .ops-card {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --pl: #2a1a48;
+  --card2: #121212;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+}
+.dps .ops-now .ops-card {
+  height: auto;
+}
+
+/* A row that opens its sheet: the whole row is a target, its first cell the button. */
+.dps .ops-ot tr.ops-open {
+  cursor: pointer;
+}
+.dps .ops-rowbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dps .ops-rowbtn:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.dps .ops-ot td .ops-wrap {
+  display: block;
+  min-width: 240px;
+  max-width: 46ch;
+  white-space: normal;
+}
+.dps .ops-tag.ops-p {
+  background: var(--pl);
+  color: var(--hl);
+}
+.dps .ops-tag.ops-plain {
+  background: none;
+  color: var(--fg);
+}
+.dps .ops-tag-after {
+  margin-left: 8px;
+}
+.dps .ops-more {
+  margin: 34px 0 0;
+}
+.dps .ops-link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.dps .ops-said:focus {
+  outline: none;
+}
+.dps .ops-outcome {
+  margin: 0 0 24px;
+}
+
+/* Requests clipped to a rope (.ropes, .rrow, .ropesvg, .rcard.doc). */
+.dps .ops-ropes {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 40px;
+}
+.dps .ops-rrow {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding: 0 4px;
+}
+.dps .ops-ropesvg {
+  position: absolute;
+  top: 0;
+  left: -60px;
+  z-index: 0;
+  width: calc(100% + 120px);
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.28));
+}
+.dps .ops-ropesvg.ops-front {
+  z-index: 6;
+  filter: none;
+}
+.dps .ops-rfill {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dps .ops-rcard {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 30px 20px 18px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  text-align: left;
+  transform: rotate(var(--r, 0deg));
+  transform-origin: 50% -28px;
+}
+.dps .ops-rcard:hover {
+  z-index: 5 !important;
+}
+.dps .ops-rcard h3 {
+  margin: 0;
+  font-family: var(--font-dm-serif);
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.1;
+}
+.dps .ops-rcard p {
+  margin: 0;
+  color: #45423d;
+  font-weight: 500;
+  font-size: 14px;
+}
+.dps .ops-rcard small {
+  color: #7a32f9;
+  font-weight: 800;
+  font-size: 13px;
+}
+.dps .ops-rcard b {
+  font-size: 15px;
+}
+.dps .ops-rcard .ops-note-say {
+  color: #0b0b0b;
+  font-weight: 600;
+}
+.dps .ops-note-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+/* The note's pills (.rcard.doc .pill), raised from 42px to a 44px target. */
+.dps .ops-rcard .dp-pill {
+  flex: 0 0 auto;
+  width: auto;
+  height: 44px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+.dps .ops-rcard .dp-pill:focus-visible {
+  outline-color: #7a32f9;
+}
+.dps .dp-pill.ops-pill-paper {
+  background: #e8e5df;
+  color: #0b0b0b;
+}
+
+/* Hold the pill (.pill.hold): it fills while held. */
+.dps .ops-holdpill {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dps .ops-holdpill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(255, 255, 255, 0.35);
+  transform: scaleX(var(--h, 0));
+  transform-origin: left;
+  pointer-events: none;
+}
+
+/* A small pill (.pill.sm), at a 44px target. */
+.dps .dp-pill.ops-pill-sm {
+  height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* Search (.osearch): the round input and the black Search pill. */
+.dps .ops-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+.dps .ops-search input {
+  flex: 1;
+  min-width: 220px;
+  height: 74px;
+  padding: 0 30px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font: inherit;
+  font-weight: 600;
+  font-size: clamp(18px, 2vw, 26px);
+}
+.dps .ops-search input::placeholder {
+  color: #6b6760;
+}
+.dps .ops-search input:focus-visible {
+  outline: 3px solid #0b0b0b;
+  outline-offset: 3px;
+}
+.dps .ops-search .dp-pill {
+  height: 74px;
+  padding: 0 34px;
+  font-size: 17px;
+}
+.dps .ops-search-error {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* Hidden contacts as dots (.ohid), and the reason asked for in place. */
+.dps .ops-hid {
+  letter-spacing: 0.14em;
+}
+.dps .ops-hidden .ops-reason {
+  padding: 10px 0;
+}
+
+/* Today's issue, in the sheet, on the calm card. */
+.dps .ops-issue-sheet {
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .dps .ops-lhd .dp-stk {
+    width: 52px;
+  }
+  .dps .ops-now .dp-tape {
+    margin-top: 6px;
+    margin-bottom: 64px;
+  }
+}
+@media (max-width: 600px) {
+  .dps .ops-big {
+    font-size: clamp(64px, 19vw, 250px);
+  }
+  .dps .ops-search .dp-pill {
+    flex: 1 1 auto;
+  }
+  .dps .ops-kstamp {
+    min-width: 0;
+    flex: 1 1 100px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dps .ops-seg button,
+  .dps .ops-kstamp {
+    transition: none;
+  }
+}
