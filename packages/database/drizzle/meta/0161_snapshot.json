@@ -1,6 +1,6 @@
 {
   "id": "3345d559-15a6-47dc-842c-68f1b6373250",
-  "prevId": "3d3e0bfd-974f-4013-9029-7bf09900cfc4",
+  "prevId": "3f7e4726-21ed-46eb-b9d5-5ae2bd22b224",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4020,6 +4020,157 @@
         "collect_transfers_refused": {
           "name": "collect_transfers_refused",
           "value": "refused_at IS NULL OR status IN ('review', 'cancelled')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.dashboard_preview_choices": {
+      "name": "dashboard_preview_choices",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "use_new": {
+          "name": "use_new",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dashboard_preview_choices_user_id_users_id_fk": {
+          "name": "dashboard_preview_choices_user_id_users_id_fk",
+          "tableFrom": "dashboard_preview_choices",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dashboard_preview_emails": {
+      "name": "dashboard_preview_emails",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_at": {
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "remove_reason": {
+          "name": "remove_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "dashboard_preview_emails_listed": {
+          "name": "dashboard_preview_emails_listed",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "removed_at IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dashboard_preview_emails_added_by_users_id_fk": {
+          "name": "dashboard_preview_emails_added_by_users_id_fk",
+          "tableFrom": "dashboard_preview_emails",
+          "tableTo": "users",
+          "columnsFrom": ["added_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dashboard_preview_emails_removed_by_users_id_fk": {
+          "name": "dashboard_preview_emails_removed_by_users_id_fk",
+          "tableFrom": "dashboard_preview_emails",
+          "tableTo": "users",
+          "columnsFrom": ["removed_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "dashboard_preview_emails_lower": {
+          "name": "dashboard_preview_emails_lower",
+          "value": "\"dashboard_preview_emails\".\"email\" = lower(\"dashboard_preview_emails\".\"email\")"
+        },
+        "dashboard_preview_emails_reason": {
+          "name": "dashboard_preview_emails_reason",
+          "value": "char_length(\"dashboard_preview_emails\".\"reason\") > 0"
+        },
+        "dashboard_preview_emails_removed": {
+          "name": "dashboard_preview_emails_removed",
+          "value": "\"dashboard_preview_emails\".\"removed_at\" IS NULL OR (\"dashboard_preview_emails\".\"removed_by\" IS NOT NULL AND \"dashboard_preview_emails\".\"remove_reason\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -11794,19 +11945,6 @@
           "notNull": true,
           "default": 0
         },
-        "account_name_sealed": {
-          "name": "account_name_sealed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_name_tries": {
-          "name": "account_name_tries",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -11819,6 +11957,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "account_name_sealed": {
+          "name": "account_name_sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_name_tries": {
+          "name": "account_name_tries",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -11975,18 +12126,6 @@
           "name": "payout_destinations_name_check_tries",
           "value": "name_check_tries >= 0"
         },
-        "payout_destinations_account_name_current": {
-          "name": "payout_destinations_account_name_current",
-          "value": "replaced_at IS NULL OR account_name_sealed IS NULL"
-        },
-        "payout_destinations_account_name_person": {
-          "name": "payout_destinations_account_name_person",
-          "value": "account_name_sealed IS NULL OR profile_id IS NOT NULL"
-        },
-        "payout_destinations_account_name_tries": {
-          "name": "payout_destinations_account_name_tries",
-          "value": "account_name_tries >= 0"
-        },
         "payout_destinations_last4": {
           "name": "payout_destinations_last4",
           "value": "account_last4 ~ '^[0-9]{4}$'"
@@ -12002,6 +12141,18 @@
         "payout_destinations_account_owner": {
           "name": "payout_destinations_account_owner",
           "value": "payment_account_id IS NULL OR organisation_id IS NOT NULL"
+        },
+        "payout_destinations_account_name_current": {
+          "name": "payout_destinations_account_name_current",
+          "value": "replaced_at IS NULL OR account_name_sealed IS NULL"
+        },
+        "payout_destinations_account_name_tries": {
+          "name": "payout_destinations_account_name_tries",
+          "value": "account_name_tries >= 0"
+        },
+        "payout_destinations_account_name_person": {
+          "name": "payout_destinations_account_name_person",
+          "value": "account_name_sealed IS NULL OR profile_id IS NOT NULL"
         }
       },
       "isRLSEnabled": false
@@ -13171,6 +13322,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "old_amount_minor": {
+          "name": "old_amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "currency": {
           "name": "currency",
           "type": "char(3)",
@@ -13285,6 +13442,10 @@
         "pro_prices_amount_positive": {
           "name": "pro_prices_amount_positive",
           "value": "\"pro_prices\".\"amount_minor\" > 0"
+        },
+        "pro_prices_old_above": {
+          "name": "pro_prices_old_above",
+          "value": "\"pro_prices\".\"old_amount_minor\" IS NULL OR \"pro_prices\".\"old_amount_minor\" > \"pro_prices\".\"amount_minor\""
         },
         "pro_prices_currency_ngn": {
           "name": "pro_prices_currency_ngn",
@@ -14461,6 +14622,25 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "qr_card_colour": {
+          "name": "qr_card_colour",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qr_show_handle": {
+          "name": "qr_show_handle",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "qr_code_colour": {
+          "name": "qr_code_colour",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -14558,6 +14738,14 @@
         "profiles_thanks_style": {
           "name": "profiles_thanks_style",
           "value": "thanks_style IS NULL OR thanks_style IN ('paper', 'violet', 'night')"
+        },
+        "profiles_qr_code_colour": {
+          "name": "profiles_qr_code_colour",
+          "value": "qr_code_colour IN ('classic', 'purple', 'black')"
+        },
+        "profiles_qr_card_colour": {
+          "name": "profiles_qr_card_colour",
+          "value": "qr_card_colour IN ('white', 'black', 'purple')"
         }
       },
       "isRLSEnabled": false

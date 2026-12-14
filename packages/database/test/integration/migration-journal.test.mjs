@@ -27,3 +27,21 @@ test('the journal lists each migration once, in order, with its file', () => {
     assert.ok(existsSync(new URL(`${entry.tag}.sql`, drizzle)), entry.tag);
   });
 });
+
+// Two branches that each add a migration on the same parent leave two snapshots pointing back at
+// it; once renumbered, each snapshot must point at the one just before it, and the last must hold
+// every change (drizzle-kit diffs the schema against the latest snapshot only).
+test('each migration snapshot points back at the one before it', () => {
+  let prevId;
+  entries.forEach((entry, i) => {
+    const file = new URL(
+      `meta/${String(i).padStart(4, '0')}_snapshot.json`,
+      drizzle,
+    );
+    if (!existsSync(file)) return;
+    const snapshot = JSON.parse(readFileSync(file, 'utf8'));
+    if (prevId !== undefined)
+      assert.equal(snapshot.prevId, prevId, `${entry.tag} prevId`);
+    prevId = snapshot.id;
+  });
+});
