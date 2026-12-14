@@ -38,9 +38,7 @@ type Decode = (
 ) => { data: string } | null;
 const jsQR = createRequire(resolve('apps/web/package.json'))('jsqr') as Decode;
 // sharp is the API's dependency (resolved from there), as in business-codes.spec.ts.
-const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
-  input: Buffer,
-) => {
+type RawImage = {
   ensureAlpha(): {
     raw(): {
       toBuffer(o: { resolveWithObject: true }): Promise<{
@@ -50,10 +48,24 @@ const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
     };
   };
 };
+const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+) => RawImage & {
+  metadata(): Promise<{ width?: number; height?: number }>;
+  resize(w: number, h: number, o: { kernel: 'nearest' }): RawImage;
+};
 
-/** What a phone's scanner reads from a drawn code on screen: its text, or null. */
+/**
+ * What a phone's scanner reads from a drawn code on screen: its text, or null.
+ * A phone camera sees the code with far more pixels than this 195px frame, so the frame
+ * is doubled (nearest-neighbour, no new detail) first: at 1x jsQR misses the dot-style
+ * modules round the heart for some per-run slugs, every frame alike.
+ */
 async function scan(code: Locator): Promise<string | null> {
-  const { data, info } = await sharp(await code.screenshot())
+  const shot = sharp(await code.screenshot());
+  const { width = 0, height = 0 } = await shot.metadata();
+  const { data, info } = await shot
+    .resize(width * 2, height * 2, { kernel: 'nearest' })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
