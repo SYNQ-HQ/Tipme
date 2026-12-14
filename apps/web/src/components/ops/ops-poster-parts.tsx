@@ -225,18 +225,22 @@ export function HoldPill({
   label,
   name,
   onDone,
+  tone = 'purple',
 }: {
   label: string;
   /** What holding does, in full ("Hold to approve: Change a page’s fee"). */
   name: string;
   onDone: () => void;
+  /** 'bad' for a destructive hold (reference .pill.bad: #c0262d, white label); the fill is the same. */
+  tone?: 'purple' | 'bad';
 }) {
   const { attach, holding, handlers } = useHold(onDone, true);
   return (
     <button
       type="button"
       ref={attach}
-      className={`dp-pill dp-pill-purple ops-holdpill${holding ? ' ops-on' : ''}`}
+      className={`dp-pill ${tone === 'bad' ? 'ops-pill-bad' : 'dp-pill-purple'} ops-holdpill${holding ? ' ops-on' : ''}`}
+      data-tone={tone}
       aria-label={name}
       {...handlers}
     >

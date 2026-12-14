@@ -360,6 +360,7 @@ function Editor({
             </p>
             <div className="ops-acts">
               <HoldPill
+                tone="bad"
                 label={
                   open.state === 'sending'
                     ? 'Hold to stop sending'

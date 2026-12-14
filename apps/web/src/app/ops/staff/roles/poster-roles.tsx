@@ -271,6 +271,7 @@ export function PosterRoles() {
               onOutcome={(next) => fire(stampOf(next, 'SAVED'))}
               remove={(send) => (
                 <HoldPill
+                  tone="bad"
                   label="Hold to delete"
                   name={`Hold to delete the role ${openedRole.name}`}
                   onDone={() => setAsking({ held: openedRole, send })}
