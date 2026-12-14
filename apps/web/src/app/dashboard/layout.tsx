@@ -27,6 +27,9 @@ import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
 // The poster My QR's sheet (head, tilted card, controls, full screen, print sheet), the same way:
 // all under .dpq, linked here only (dashboard-poster-qr-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-qr.css';
+// The poster Earnings' sheet (head, chart, tape, stamps, period card), the same way: all under
+// .dpe, linked here only (dashboard-poster-earnings-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-earnings.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

@@ -132,6 +132,9 @@ const EXEMPT_SHEETS = [
   /^components\/dashboard-poster\/dashboard-poster-tips-sheet\.css$/,
   // The poster My QR, under the same override (its 12.5 px notes and 11 px lock mark).
   /^components\/dashboard-poster\/dashboard-poster-qr\.css$/,
+  // The poster Earnings, under the same override of 12 Dec 2026 (its 12.5 px example tag and
+  // 13 px tile labels).
+  /^components\/dashboard-poster\/dashboard-poster-earnings\.css$/,
 ];
 const enforced = all.filter(
   (r) =>

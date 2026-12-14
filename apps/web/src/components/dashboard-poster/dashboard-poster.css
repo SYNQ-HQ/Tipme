@@ -388,6 +388,11 @@
   background: #0b0b0b;
   color: #fff;
 }
+/* The reference's .pill.p where --pbtn is purple (ink scene and cards, line 416). */
+.dp .dp-pill-purple {
+  background: #7a32f9;
+  color: #fff;
+}
 .dp .dp-pill-outline {
   background: transparent;
   color: #fff;

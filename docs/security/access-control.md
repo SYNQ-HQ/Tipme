@@ -274,6 +274,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/dashboard-preview` | n/a (read) | – | – |
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
 | GET | `/v1/me/earnings` | n/a (read) | – | – |
+| GET | `/v1/me/earnings/figures` | n/a (read) | – | – |
 | GET | `/v1/me/earnings/period` | n/a (read) | – | – |
 | GET | `/v1/me/earnings/trend` | n/a (read) | – | – |
 | POST | `/v1/me/email` | yes | `auth_code` | – |
