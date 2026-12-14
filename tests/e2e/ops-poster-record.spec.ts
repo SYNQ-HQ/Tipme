@@ -365,6 +365,11 @@ test.describe('with the switch on', () => {
       await expect(
         poster(page).getByRole('button', { name: 'Approve…' }),
       ).toBeVisible();
+      // Next keeps the list mounted, hidden: its sheet closed with it, so this page takes clicks.
+      await expect(page.locator('dialog[open]')).toHaveCount(0);
+      await poster(page)
+        .getByRole('button', { name: 'Approve…' })
+        .click({ trial: true, timeout: 5000 });
     } finally {
       await sql('DELETE FROM changelog_entries WHERE pr_number = ANY($1)', [
         [draft, staffOnly],

@@ -743,6 +743,20 @@ test.describe('with the switch on', () => {
         name: 'You collect',
       }),
     ).toBeVisible();
+
+    // The sheet's own link: Next keeps the list mounted, hidden, so the sheet must close with it,
+    // or its modal leaves the next page taking no clicks.
+    await page.goto('/ops/collect');
+    await row.getByRole('button', { name: `@${handle}. Open` }).click();
+    await sheet.getByRole('link', { name: 'See all held money' }).click();
+    await expect(page).toHaveURL(/\/ops\/collect\/held$/);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await page
+      .locator('.ops-dps-page')
+      .getByRole('navigation', { name: 'You collect' })
+      .getByRole('link')
+      .first()
+      .click({ trial: true, timeout: 5000 });
   });
 
   test('@alone Split accounts: the count, partners never named, and a row’s sheet reads the balances now', async ({

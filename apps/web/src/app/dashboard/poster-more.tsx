@@ -1,6 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from 'react';
 import { AvatarImage } from '@/components/avatar';
 import { iconFor, NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { hasAvatar } from '@/lib/avatar-source';
@@ -81,6 +87,16 @@ export function PosterSheet({
     if (!open && el.open) el.close();
   }, [open]);
 
+  // Hidden or gone with its page (a link inside it followed; Next keeps the old page mounted,
+  // hidden), an open modal would leave the next page taking no clicks: close it. Its close event
+  // then ends in onClose. A dialog open again by then (React's dev double run) keeps its state.
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    return () => {
+      if (el?.open) el.close();
+    };
+  }, []);
+
   // Swipe down on the handle or title to close (phones).
   const drag = useRef<{ y: number; id: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
@@ -109,7 +125,9 @@ export function PosterSheet({
       aria-labelledby={titleId}
       data-testid={testId}
       // Escape (and the browser's own close) end here: keep the state in step.
-      onClose={onClose}
+      onClose={() => {
+        if (!dialog.current?.open) onClose();
+      }}
       // Escape while a send is in flight: stay open.
       onCancel={(e) => {
         if (busy) e.preventDefault();

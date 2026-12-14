@@ -261,11 +261,7 @@ export function PosterVerifications() {
               {opened.submittedAt ? when(opened.submittedAt) : null}
             </FactRow>
             <p>
-              {/* Next keeps this page mounted, hidden, after a move: close the modal sheet first. */}
-              <Link
-                href={`/ops/giving/organisations/${opened.organisationId}`}
-                onClick={() => setOpenedId(null)}
-              >
+              <Link href={`/ops/giving/organisations/${opened.organisationId}`}>
                 Open the organisation
               </Link>
             </p>
