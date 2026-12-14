@@ -38,7 +38,7 @@ test('@alone live payments: one person holds them, the tip page closes, a second
     await expect(hold.getByText('Money', { exact: true })).toBeVisible();
     await expect(hold.getByTestId('switch-state')).toContainText('On');
     await expect(hold.getByTestId('switch-approval-hint')).toHaveText(
-      'Turning this off closes checkout at once, with no second person. Turning it back on needs another qualified person to approve.',
+      'Turning this off closes checkout at once. Turning it back on asks a second person when one is available.',
     );
     await expect(hold.getByText(/^Replaces the /)).toHaveCount(0);
 

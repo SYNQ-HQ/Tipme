@@ -35,7 +35,7 @@ test('any other switch turns on or off at once, with no hint', () => {
 test('live payments: off is at once, on asks for approval; the hint says both', () => {
   const item = { money: true, closesAlone: true };
   const hint =
-    'Turning this off closes checkout at once, with no second person. Turning it back on needs another qualified person to approve.';
+    'Turning this off closes checkout at once. Turning it back on asks a second person when one is available.';
   assert.deepEqual(switchApprovalWords(item, false), {
     submit: 'Turn off now',
     hint,

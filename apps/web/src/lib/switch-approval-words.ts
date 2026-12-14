@@ -2,8 +2,8 @@ import type { OpsFeatureSwitch } from '@tipme/contracts';
 
 /**
  * Admin Switches page: the change button's words and the hint beside it. A money switch waits for a
- * second person; one that only closes (live payments, spec 2026-12-14) turns off at once and needs a
- * second person only to turn back on.
+ * second person; one that only closes (live payments, spec 2026-12-14) turns off at once and asks a
+ * second person, when one is available, only to turn back on.
  */
 export function switchApprovalWords(
   item: Pick<OpsFeatureSwitch, 'money' | 'closesAlone'>,
@@ -12,7 +12,8 @@ export function switchApprovalWords(
   if (item.money && item.closesAlone)
     return {
       submit: to ? 'Ask for approval' : 'Turn off now',
-      hint: 'Turning this off closes checkout at once, with no second person. Turning it back on needs another qualified person to approve.',
+      // A lone admin can still turn it back on alone, with the owners' alert (pendingOr).
+      hint: 'Turning this off closes checkout at once. Turning it back on asks a second person when one is available.',
     };
   if (item.money)
     return {
