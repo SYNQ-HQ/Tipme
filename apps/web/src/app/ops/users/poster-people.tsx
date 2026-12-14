@@ -308,10 +308,11 @@ export function PosterPeople() {
                         onClick={() => setOpened(person)}
                       >
                         <Avatar person={person} />
-                        <h3>{nameOf(person)}</h3>
-                        <p>
+                        {/* Spans: a button holds phrasing content only, no heading or paragraph. */}
+                        <span className="ops-pcard-name">{nameOf(person)}</span>
+                        <span className="ops-pcard-handle">
                           {person.handle ? `@${person.handle}` : 'No page yet'}
-                        </p>
+                        </span>
                         <small>
                           {PLAN_WORDS[person.plan]} ·{' '}
                           {PAGE_STATUS_WORDS[person.pageStatus]}
