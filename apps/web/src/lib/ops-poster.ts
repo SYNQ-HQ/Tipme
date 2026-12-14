@@ -6,10 +6,14 @@ import type {
   OpsApproval,
   OpsBrmSummary,
   OpsBusinessRow,
+  OpsCollectHeldRecipient,
   OpsPage,
   OpsReservation,
   OpsSearchResult,
+  OpsSplitAccount,
 } from '@tipme/contracts';
+import { formatNaira } from './demo-amount.ts';
+import { bpsToPercent } from './fee-percent.ts';
 import { APPROVAL_STATUS_WORDS } from './ops-answers.ts';
 import type { OpsMenuGroup, OpsMenuLink } from './ops-menu.ts';
 
@@ -202,6 +206,13 @@ const REDESIGNED = new Set([
   '/ops/pages',
   '/ops/usernames',
   '/ops/referrals',
+  // The Money group (plan 2026-12-14-ops-poster-money). You collect's sub-pages aren't drawn in
+  // the reference: they keep today's content on the card.
+  '/ops/pro-price',
+  '/ops/plan-fees',
+  '/ops/plan-fees/waivers',
+  '/ops/collect',
+  '/ops/split-accounts',
 ]);
 
 export function opsPosterRedesigned(pathname: string): boolean {
@@ -769,5 +780,119 @@ export function brmRow(row: OpsBrmSummary) {
     signedUp: String(row.counts.signedUp),
     pageLive: String(row.counts.pageLive),
     qualified: String(row.counts.qualified),
+  };
+}
+
+// ---- The Money group (plan 2026-12-14-ops-poster-money) -------------------------------------------
+
+/**
+ * The head's amount (reference .lbig with its .cur): `formatNaira` split so the ₦ sign can be
+ * styled apart from the grouped digits. Minor units in, nothing rounded.
+ */
+export function giantNaira(minor: string | bigint): {
+  minus: string;
+  digits: string;
+} {
+  const text = formatNaira(minor);
+  const at = text.indexOf('₦');
+  return { minus: text.slice(0, at), digits: text.slice(at + 1) };
+}
+
+/** Fees' giant answer: "5% Free 3% Pro", each fee as staff read it (bpsToPercent). */
+export function feeHead(
+  freeBps: number,
+  proBps: number,
+): { value: string; unit: 'Free' | 'Pro' }[] {
+  return [
+    { value: bpsToPercent(freeBps), unit: 'Free' },
+    { value: bpsToPercent(proBps), unit: 'Pro' },
+  ];
+}
+
+/** The reference's example tip: ₦10,000, in kobo. */
+export const FEE_EXAMPLE_MINOR = '1000000';
+
+/**
+ * What a ₦10,000 tip comes to at a plan fee (reference "What a ₦10,000 tip looks like"): TipMe
+ * keeps the fee, payment processing included, and the recipient gets the rest. In BigInt kobo;
+ * ₦10,000 × any whole basis point is a whole kobo, so nothing is rounded.
+ */
+export function feeExample(bps: number): {
+  keepsMinor: string;
+  getsMinor: string;
+} {
+  const tip = BigInt(FEE_EXAMPLE_MINOR);
+  const keeps = (tip * BigInt(bps)) / BigInt(10000);
+  return { keepsMinor: String(keeps), getsMinor: String(tip - keeps) };
+}
+
+/**
+ * One recipient TipMe holds money for, as the reference's You collect table (Recipient, Held,
+ * Since, State), in the Held page's words: a name being checked first, then a pause, then whether
+ * they are verified.
+ */
+export function heldRow(row: OpsCollectHeldRecipient): {
+  recipient: string;
+  heldMinor: string;
+  since: string;
+  state: string;
+  tone: OpsTagTone;
+} {
+  const [state, tone]: [string, OpsTagTone] = row.nameRecheckSince
+    ? ['Name being checked', 'warn']
+    : row.pausedReason
+      ? ['Paused', 'bad']
+      : row.verified
+        ? ['Verified', 'ok']
+        : ['Not verified', 'warn'];
+  return {
+    recipient: row.handle ? `@${row.handle}` : 'No page',
+    heldMinor: row.heldMinor,
+    since: row.oldestTipAt ? shortDay(row.oldestTipAt) : '—',
+    state,
+    tone,
+  };
+}
+
+/**
+ * Payment providers as the reference writes them, "Partner A", "Partner B"…, never by name: every
+ * provider in these owners' rows, in the order of their ids, so the same providers always get the
+ * same letters.
+ */
+export function partnerLetters(
+  items: readonly Pick<OpsSplitAccount, 'providers'>[],
+): Map<string, string> {
+  const ids = [
+    ...new Set(items.flatMap((item) => item.providers.map((p) => p.provider))),
+  ].sort();
+  return new Map(
+    ids.map((id, i) => [id, `Partner ${String.fromCharCode(65 + i)}`]),
+  );
+}
+
+/** One split account as the reference's table: who, the ledger, and what is queued per partner. */
+export function splitRow(
+  item: Pick<OpsSplitAccount, 'owner' | 'ledgerMinor' | 'providers'>,
+  letters: Map<string, string>,
+): {
+  who: string;
+  business: boolean;
+  ledgerMinor: string;
+  queued: (string | null)[];
+} {
+  const business = Boolean(item.owner.businessId);
+  const who = item.owner.handle
+    ? `${business ? '' : '@'}${item.owner.handle}`
+    : business
+      ? 'A business'
+      : 'No page';
+  return {
+    who,
+    business,
+    ledgerMinor: item.ledgerMinor,
+    queued: [...letters.keys()].map(
+      (id) =>
+        item.providers.find((p) => p.provider === id)?.queuedMinor ?? null,
+    ),
   };
 }

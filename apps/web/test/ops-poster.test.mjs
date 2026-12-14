@@ -40,6 +40,13 @@ import {
   peopleSay,
   reservedRow,
   shortDay,
+  FEE_EXAMPLE_MINOR,
+  feeExample,
+  feeHead,
+  giantNaira,
+  heldRow,
+  partnerLetters,
+  splitRow,
 } from '../src/lib/ops-poster.ts';
 
 // The admin in the poster style (plan 2026-12-14-ops-poster-shell): reference/admin.html's OSC,
@@ -183,6 +190,26 @@ test('only the Overview is redesigned in this PR', () => {
     assert.equal(opsPosterRedesigned(path), true, path);
   // A business's own page keeps today's content on the card.
   assert.equal(opsPosterRedesigned('/ops/businesses/b-1'), false);
+  // The Money group (plan 2026-12-14-ops-poster-money).
+  for (const path of [
+    '/ops/pro-price',
+    '/ops/plan-fees',
+    '/ops/plan-fees/waivers',
+    '/ops/collect',
+    '/ops/split-accounts',
+  ])
+    assert.equal(opsPosterRedesigned(path), true, path);
+  // You collect's sub-pages aren't drawn in the reference: today's content on the card.
+  for (const sub of [
+    'held',
+    'transfers',
+    'disputes',
+    'reserve',
+    'unclaimed',
+    'settings',
+    'bank-names',
+  ])
+    assert.equal(opsPosterRedesigned(`/ops/collect/${sub}`), false, sub);
   // An issue's own page keeps today's content on the card.
   assert.equal(
     opsPosterRedesigned('/ops/issues/00000000-0000-0000-0000-000000000000'),
@@ -725,4 +752,174 @@ test('live pages come from the health read’s metrics envelope, never its top l
   // An answer without the count reads as unknown, not as zero and not as a crash.
   assert.equal(livePagesOf({ collecting: true, metrics: {} }), null);
   assert.equal(livePagesOf({ recipients: { livePages: 5 } }), null);
+});
+
+// ---- The Money group (plan 2026-12-14-ops-poster-money) ----
+
+test('giantNaira: the head amount from minor units, the sign apart from the grouped digits', () => {
+  assert.deepEqual(giantNaira('18640000'), { minus: '', digits: '186,400' });
+  assert.deepEqual(giantNaira('500000'), { minus: '', digits: '5,000' });
+  // Kobo are kept, never rounded away.
+  assert.deepEqual(giantNaira('12345'), { minus: '', digits: '123.45' });
+  assert.deepEqual(giantNaira('0'), { minus: '', digits: '0' });
+  // A very large amount loses no digit.
+  assert.deepEqual(giantNaira('900719925474099300'), {
+    minus: '',
+    digits: '9,007,199,254,740,993',
+  });
+  assert.deepEqual(giantNaira(BigInt(-250)), { minus: '−', digits: '2.50' });
+});
+
+test('feeHead: the plan fees as the head writes them, in basis points', () => {
+  assert.deepEqual(feeHead(500, 300), [
+    { value: '5%', unit: 'Free' },
+    { value: '3%', unit: 'Pro' },
+  ]);
+  assert.deepEqual(feeHead(450, 275), [
+    { value: '4.5%', unit: 'Free' },
+    { value: '2.75%', unit: 'Pro' },
+  ]);
+});
+
+test('feeExample: a ₦10,000 tip at a plan fee, exact in minor units', () => {
+  assert.equal(FEE_EXAMPLE_MINOR, '1000000');
+  assert.deepEqual(feeExample(500), {
+    keepsMinor: '50000',
+    getsMinor: '950000',
+  });
+  assert.deepEqual(feeExample(300), {
+    keepsMinor: '30000',
+    getsMinor: '970000',
+  });
+  assert.deepEqual(feeExample(275), {
+    keepsMinor: '27500',
+    getsMinor: '972500',
+  });
+  assert.deepEqual(feeExample(1000), {
+    keepsMinor: '100000',
+    getsMinor: '900000',
+  });
+  // Every basis point from 0 to 100% is a whole kobo: nothing to round.
+  for (let bps = 0; bps <= 10000; bps += 1) {
+    const { keepsMinor, getsMinor } = feeExample(bps);
+    assert.equal(BigInt(keepsMinor) + BigInt(getsMinor), BigInt(1000000));
+    assert.equal(BigInt(keepsMinor), BigInt(bps) * BigInt(100));
+  }
+});
+
+const held = (over = {}) => ({
+  profileId: 'p-1',
+  handle: 'zee.makeup',
+  heldMinor: '4800000',
+  currency: 'NGN',
+  verified: false,
+  oldestTipAt: '2026-12-09T10:00:00.000Z',
+  daysLeft: 20,
+  remindersSent: 1,
+  paused: false,
+  pausedReason: null,
+  nameRecheckSince: null,
+  ...over,
+});
+
+test('heldRow: a held recipient as the reference table, in today’s words', () => {
+  assert.deepEqual(heldRow(held()), {
+    recipient: '@zee.makeup',
+    heldMinor: '4800000',
+    since: '9 Dec',
+    state: 'Not verified',
+    tone: 'warn',
+  });
+  assert.equal(heldRow(held({ handle: null })).recipient, 'No page');
+  assert.equal(heldRow(held({ oldestTipAt: null })).since, '—');
+  assert.deepEqual(
+    [
+      heldRow(held({ verified: true })).state,
+      heldRow(held({ verified: true })).tone,
+    ],
+    ['Verified', 'ok'],
+  );
+  const paused = heldRow(
+    held({ verified: true, paused: true, pausedReason: 'days' }),
+  );
+  assert.deepEqual([paused.state, paused.tone], ['Paused', 'bad']);
+  const checking = heldRow(
+    held({ verified: true, nameRecheckSince: '2026-12-10T10:00:00.000Z' }),
+  );
+  assert.deepEqual(
+    [checking.state, checking.tone],
+    ['Name being checked', 'warn'],
+  );
+});
+
+const split = (handle, providers, business = false) => ({
+  owner: business
+    ? { businessId: `b-${handle}`, handle }
+    : { profileId: `p-${handle}`, handle },
+  ledgerMinor: '1650000',
+  providers: providers.map(([provider, queuedMinor, role = 'active']) => ({
+    provider,
+    role,
+    queuedMinor,
+  })),
+  lastCheck: null,
+  openIssueId: null,
+});
+
+test('partnerLetters: each payment provider as Partner A, B…, never by name, in a stable order', () => {
+  const items = [
+    split('amaka_cuts', [
+      ['zeta', '450000', 'withdraw_only'],
+      ['alpha', '1200000'],
+    ]),
+    split(
+      'cutz',
+      [
+        ['alpha', '6000000'],
+        ['mid', '800000'],
+      ],
+      true,
+    ),
+  ];
+  const letters = partnerLetters(items);
+  assert.deepEqual(
+    [...letters.entries()],
+    [
+      ['alpha', 'Partner A'],
+      ['mid', 'Partner B'],
+      ['zeta', 'Partner C'],
+    ],
+  );
+  // The same providers in another order: the same letters.
+  assert.deepEqual(
+    [...partnerLetters([...items].reverse()).entries()],
+    [...letters.entries()],
+  );
+});
+
+test('splitRow: the owner and what is queued at each partner, in the letters’ order', () => {
+  const items = [
+    split('amaka_cuts', [
+      ['zeta', '450000', 'withdraw_only'],
+      ['alpha', '1200000'],
+    ]),
+    split('cutz', [['alpha', '6000000']], true),
+    split(null, [['alpha', '1']]),
+    split(null, [['alpha', '1']], true),
+  ];
+  const letters = partnerLetters(items);
+  assert.deepEqual(splitRow(items[0], letters), {
+    who: '@amaka_cuts',
+    business: false,
+    ledgerMinor: '1650000',
+    queued: ['1200000', '450000'],
+  });
+  assert.deepEqual(splitRow(items[1], letters), {
+    who: 'cutz',
+    business: true,
+    ledgerMinor: '1650000',
+    queued: ['6000000', null],
+  });
+  assert.equal(splitRow(items[2], letters).who, 'No page');
+  assert.equal(splitRow(items[3], letters).who, 'A business');
 });
