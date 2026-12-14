@@ -163,6 +163,8 @@ test('planTiles: Free is current on a Free page; Pro offers today’s purchase a
     id: 'free',
     current: true,
     priceMinor: '0',
+    oldPriceMinor: null,
+    priceDrop: false,
     feePercent: 5,
     until: null,
     movesToFree: null,
@@ -172,6 +174,8 @@ test('planTiles: Free is current on a Free page; Pro offers today’s purchase a
     id: 'pro',
     current: false,
     priceMinor: '300000',
+    oldPriceMinor: null,
+    priceDrop: false,
     feePercent: 3,
     until: null,
     movesToFree: null,
@@ -179,19 +183,44 @@ test('planTiles: Free is current on a Free page; Pro offers today’s purchase a
   });
 });
 
-test('planTiles: no "was" price anywhere, only the price the server sent', () => {
-  for (const tile of planTiles(freePage))
-    assert.deepEqual(Object.keys(tile).sort(), [
-      'action',
-      'current',
-      'feePercent',
-      'id',
-      'movesToFree',
-      'priceMinor',
-      'until',
-    ]);
+test('planTiles: with no old price stored, nothing is struck and there is no tag', () => {
+  for (const input of [
+    freePage,
+    { ...freePage, oldPriceMinor: null },
+    { ...freePage, oldPriceMinor: undefined },
+  ]) {
+    const [free, pro] = planTiles(input);
+    assert.equal(free.oldPriceMinor, null);
+    assert.equal(pro.oldPriceMinor, null);
+    assert.equal(pro.priceDrop, false);
+  }
   const [, pro] = planTiles({ ...freePage, priceMinor: null, canBuy: false });
   assert.equal(pro.priceMinor, null);
+});
+
+test('planTiles: an old price above the live price is struck on the Pro tile with the Price drop tag', () => {
+  const [free, pro] = planTiles({ ...freePage, oldPriceMinor: '500000' });
+  assert.equal(pro.priceMinor, '300000');
+  assert.equal(pro.oldPriceMinor, '500000');
+  assert.equal(pro.priceDrop, true);
+  assert.equal(free.oldPriceMinor, null);
+  assert.equal(free.priceDrop, false);
+});
+
+test('planTiles: an old price that is not higher than the live price, or is not a number, shows nothing', () => {
+  for (const old of ['300000', '299999', '0', '', 'abc', '5e5', '-1']) {
+    const [, pro] = planTiles({ ...freePage, oldPriceMinor: old });
+    assert.equal(pro.oldPriceMinor, null, old);
+    assert.equal(pro.priceDrop, false, old);
+  }
+  // No live price read: nothing to compare with, nothing struck.
+  const [, none] = planTiles({
+    ...freePage,
+    priceMinor: null,
+    oldPriceMinor: '500000',
+  });
+  assert.equal(none.oldPriceMinor, null);
+  assert.equal(none.priceDrop, false);
 });
 
 test('planTiles: on Pro, Pro is current with its paid-until date; a paid month offers the next one', () => {

@@ -771,7 +771,8 @@
   }
 }
 /* Plan (reference .plans2, .planx): Free and Pro side by side, the current one black. Prices are
-   the server's; there is never a struck-through "was" price (the product has none). */
+   the server's; the struck old price and "Price drop" show only when staff stored an old price above
+   the live one (reference .planx del, owner 13 Dec 2026). */
 .dpst .dpst-plans2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -803,6 +804,30 @@
   font-size: 40px;
   line-height: 1;
   letter-spacing: -0.05em;
+}
+.dpst .dpst-planx-pr del {
+  opacity: 0.5;
+  font-weight: 600;
+  font-size: 18px;
+  margin-left: 6px;
+  letter-spacing: -0.02em;
+}
+.dpst .dpst-planx > b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dpst .dpst-planx-drop {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .dpst .dpst-planx-fee {
   font-weight: 600;
@@ -907,6 +932,9 @@
   font-weight: 700;
   font-size: 32px;
   letter-spacing: -0.04em;
+}
+.dpst.dp .dpst-bizprice del {
+  color: var(--mute);
 }
 .dpst.dp .dpst-bizprice span {
   color: var(--mute);

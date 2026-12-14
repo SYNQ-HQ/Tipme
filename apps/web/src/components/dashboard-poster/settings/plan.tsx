@@ -18,6 +18,7 @@ import {
   planIncludes,
   planNotices,
   planTiles,
+  struckOldPrice,
   type PlanNotice,
 } from '@/lib/poster-settings';
 import { ASK_FOR_PRO } from '@/lib/pro-buy';
@@ -233,7 +234,7 @@ function BuyPro({ plan, next }: { plan: Plan; next: boolean }) {
 /**
  * The reference's Free and Pro tiles (#/settings/plan .plans2): the current plan black, what each
  * includes as bullets, with today's prices and fees from the server only (/v1/me/pro,
- * /v1/plan-fees). No "was" price: the product has none. The old Pro card is gone (owner, 13 Dec):
+ * /v1/plan-fees). The stored old price is struck through only while above the price. The old Pro card is gone (owner, 13 Dec):
  * its notices are banners above the tiles, and paying, renewing and asking sit on the Pro tile.
  */
 function PlanTiles() {
@@ -245,6 +246,7 @@ function PlanTiles() {
   const tiles = planTiles({
     onPro: plan.onPro,
     priceMinor: plan.price?.amountMinor ?? null,
+    oldPriceMinor: plan.price?.oldAmountMinor ?? null,
     paidUntil: plan.grace
       ? null
       : (pro?.next?.endsAt ?? pro?.current?.endsAt ?? null),
@@ -285,10 +287,20 @@ function PlanTiles() {
             id={tile.id === 'pro' ? 'pro' : undefined}
             className={`dpst-planx${tile.current ? ' is-current' : ''}`}
           >
-            <b>{tile.id === 'free' ? 'Free' : 'Pro'}</b>
+            <b>
+              {tile.id === 'free' ? 'Free' : 'Pro'}
+              {tile.priceDrop && (
+                <span className="dpst-planx-drop">Price drop</span>
+              )}
+            </b>
             {tile.priceMinor !== null && (
               <div className="dpst-planx-pr">
                 <Money minor={tile.priceMinor} />
+                {tile.oldPriceMinor !== null && (
+                  <del>
+                    <Money minor={tile.oldPriceMinor} />
+                  </del>
+                )}
               </div>
             )}
             <span className="dpst-planx-fee">
@@ -380,13 +392,17 @@ function PlanTiles() {
 function BusinessCard() {
   const [roles, setRoles] = useState<MyBusinessRoles | null>(null);
   const [priceMinor, setPriceMinor] = useState<string | null>(null);
+  const [oldMinor, setOldMinor] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
     void loadBusinessRoles().then((read) => {
       if (current) setRoles(read);
     });
     void businessProPrice().then((result) => {
-      if (current && result.ok) setPriceMinor(result.data.amountMinor);
+      if (current && result.ok) {
+        setPriceMinor(result.data.amountMinor);
+        setOldMinor(result.data.oldAmountMinor ?? null);
+      }
     });
     return () => {
       current = false;
@@ -394,6 +410,8 @@ function BusinessCard() {
   }, []);
   const action = businessCardAction(roles);
   if (!action) return null;
+  // The stored old price, struck only while above the live one (the Home band reads the same).
+  const was = struckOldPrice(priceMinor, oldMinor);
   return (
     <Card className="settings-section">
       <h3>Business</h3>
@@ -403,6 +421,13 @@ function BusinessCard() {
           <b>
             <Money minor={priceMinor} />
           </b>{' '}
+          {was !== null && (
+            <>
+              <del>
+                <Money minor={was} />
+              </del>{' '}
+            </>
+          )}
           <span>a month</span>
         </p>
       )}

@@ -161,6 +161,13 @@ export type PlanTile = {
   current: boolean;
   /** Decimal minor units: Free is 0; Pro is the server's price, or null when none was sent. */
   priceMinor: string | null;
+  /**
+   * The old price staff stored, struck through next to the price (owner, 13 Dec 2026); null unless
+   * it is a number above the live price. Pro only.
+   */
+  oldPriceMinor: string | null;
+  /** The reference's "Price drop" tag: shown exactly when the old price is. */
+  priceDrop: boolean;
   /** TipMe's share of each tip as staff set it; null until read (never a guess). */
   feePercent: number | null;
   /** On Pro: the ISO date the paid month runs to, when there is one. */
@@ -177,9 +184,21 @@ export type PlanTile = {
   action: 'buy' | 'next' | 'ask' | null;
 };
 
+/** The old price to strike: a whole number of minor units strictly above a read live price, else null. */
+export function struckOldPrice(
+  priceMinor: string | null,
+  oldMinor: string | null | undefined,
+): string | null {
+  if (priceMinor === null || oldMinor == null) return null;
+  if (!/^[0-9]{1,15}$/.test(priceMinor) || !/^[0-9]{1,15}$/.test(oldMinor))
+    return null;
+  return BigInt(oldMinor) > BigInt(priceMinor) ? oldMinor : null;
+}
+
 /**
- * The reference's Free and Pro tiles from today's reads (/v1/me/pro, /v1/plan-fees). There is no
- * "was" price: the product has none, so nothing is struck through. Free has no action (the product
+ * The reference's Free and Pro tiles from today's reads (/v1/me/pro, /v1/plan-fees). The Pro tile
+ * strikes the stored old price (and carries "Price drop") only while it is above the live price;
+ * otherwise nothing is struck through. Free has no action (the product
  * has no switch to Free). Pro offers today's purchase when it is for sale and no payment is being
  * confirmed or already started ("Pay for next month" after a paid month, as the old Pro card
  * did), asking for Pro while buying is closed, and nothing while the plan is still being read.
@@ -187,6 +206,8 @@ export type PlanTile = {
 export function planTiles(input: {
   onPro: boolean;
   priceMinor: string | null;
+  /** The stored old price from the same read; absent when staff set none. */
+  oldPriceMinor?: string | null;
   paidUntil: string | null;
   canBuy: boolean;
   billingOn: boolean | null;
@@ -203,12 +224,15 @@ export function planTiles(input: {
   fees: FeeRead;
 }): [PlanTile, PlanTile] {
   const fees = input.fees.state === 'read' ? input.fees.fees : null;
+  const old = struckOldPrice(input.priceMinor, input.oldPriceMinor);
   const buying = input.canBuy && !input.following && !input.openPending;
   return [
     {
       id: 'free',
       current: !input.onPro,
       priceMinor: '0',
+      oldPriceMinor: null,
+      priceDrop: false,
       feePercent: fees?.freePercent ?? null,
       until: null,
       movesToFree: null,
@@ -218,6 +242,8 @@ export function planTiles(input: {
       id: 'pro',
       current: input.onPro,
       priceMinor: input.priceMinor,
+      oldPriceMinor: old,
+      priceDrop: old !== null,
       feePercent: fees?.proPercent ?? null,
       until: input.onPro ? input.paidUntil : null,
       movesToFree:

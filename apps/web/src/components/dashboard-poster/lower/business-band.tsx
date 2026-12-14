@@ -4,39 +4,38 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
 import { businessProPrice } from '@/lib/api-client';
 import { formatNaira } from '@/lib/demo-amount';
-import { PRICES } from '@/lib/landing/copy';
+import { struckOldPrice } from '@/lib/poster-settings';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
-
-/** The landing page's struck price, in kobo (owner-approved there; owner override 12 Dec 2026). */
-const WAS_MINOR = BigInt(PRICES.business.was) * BigInt(100);
 
 /**
  * The business band (reference `.biz`): for people who could add a business. Only while TipMe for
  * businesses answers (the roles read is 404 while BUSINESS_ENABLED is off) and the person manages
- * none yet, as today's "Add your business" link. The price comes from the API only; without it the
- * line is left out.
+ * none yet, as today's "Add your business" link. The price, and the old price struck through next to
+ * it, come from the API only (the same stored value as Settings' Business card; owner, 13 Dec
+ * 2026); without a price the line is left out.
  */
 export function BusinessBand() {
   const [show, setShow] = useState(false);
   const [priceMinor, setPriceMinor] = useState<string | null>(null);
+  const [oldMinor, setOldMinor] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
     void loadBusinessRoles().then((roles) => {
       if (current) setShow(Boolean(roles && roles.manages.length === 0));
     });
     void businessProPrice().then((result) => {
-      if (current && result.ok) setPriceMinor(result.data.amountMinor);
+      if (current && result.ok) {
+        setPriceMinor(result.data.amountMinor);
+        setOldMinor(result.data.oldAmountMinor ?? null);
+      }
     });
     return () => {
       current = false;
     };
   }, []);
   if (!show) return null;
-  // The struck price only while it is above today's, as the landing page shows it.
-  const struck =
-    priceMinor !== null &&
-    /^\d+$/.test(priceMinor) &&
-    BigInt(priceMinor) < WAS_MINOR;
+  // The stored old price, struck only while it is above today's.
+  const was = struckOldPrice(priceMinor, oldMinor);
   return (
     <section className="dp-biz dp-rs" aria-labelledby="dp-biz">
       <PosterSticker
@@ -54,9 +53,9 @@ export function BusinessBand() {
         {priceMinor !== null && (
           <div className="dp-bizline">
             Business is now{' '}
-            {struck && (
+            {was !== null && (
               <>
-                <del>{formatNaira(WAS_MINOR)}</del>{' '}
+                <del>{formatNaira(was)}</del>{' '}
               </>
             )}
             <span className="dp-num">{formatNaira(priceMinor)}</span> a month.
