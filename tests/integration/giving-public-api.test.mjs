@@ -10,6 +10,7 @@ import {
   WEB,
   browserHeaders,
   opsSignIn,
+  setSwitch,
   signIn,
   startStack,
 } from './helpers.mjs';
@@ -137,6 +138,22 @@ test('a signed-out reader gets the page, no-store, and the picker', async () => 
     ['ikeja'],
   );
   assert.equal(page.body.data.canonicalPath, '/give/grace');
+});
+
+// Review item 2: during the live payments hold the page says it isn't open, without blaming the
+// organisation: takingGifts false and paymentsHeld, so the web shows the general "opens soon" words.
+test('with live payments held, the page reads not taking gifts, marked as the hold', async () => {
+  await setSwitch(database.pool, 'live_payments', false);
+  try {
+    const held = (await get('/v1/give/grace')).body.data.organisation;
+    assert.equal(held.takingGifts, false);
+    assert.equal(held.paymentsHeld, true);
+  } finally {
+    await setSwitch(database.pool, 'live_payments', true);
+  }
+  const open = (await get('/v1/give/grace')).body.data.organisation;
+  assert.equal(open.takingGifts, true);
+  assert.equal('paymentsHeld' in open, false);
 });
 
 test('one and two path parts resolve, and a wrong order falls back', async () => {

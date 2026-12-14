@@ -76,6 +76,22 @@ export function giveDeviceKey(
   }
 }
 
+/**
+ * A page that can't take gifts: the organisation's own words (waiting to be verified, or paused), or
+ * during the live payments hold (spec 2026-12-14) general "opens soon" words that blame nobody.
+ */
+export function givingClosedWords(organisation: {
+  name: string;
+  paymentsHeld?: true;
+}): { title: string; lead: string } {
+  return {
+    title: organisation.paymentsHeld
+      ? GIVING_COPY.page.giveNotOpen
+      : GIVING_COPY.notTakingGifts(organisation.name),
+    lead: GIVING_COPY.page.unavailableHelp,
+  };
+}
+
 /** What the giver reads when a gift didn't start, by the API's code. Never the partner's name. */
 export function giveRefusal(
   code: string,
