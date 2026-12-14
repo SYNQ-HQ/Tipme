@@ -11,7 +11,9 @@ import {
   opsSceneFor,
   opsTabCurrent,
   overviewHead,
+  slamMotion,
   vitalMeter,
+  withdrawalsPauses,
   withdrawalsWhy,
 } from '../src/lib/ops-poster.ts';
 
@@ -175,6 +177,36 @@ test('the Why box asks today’s questions', () => {
   });
   assert.equal(withdrawalsWhy(true).submit, 'Switch on');
   assert.equal(withdrawalsWhy(true).stamp, 'ON');
+});
+
+test('an unread switch only ever switches off, as today’s safe-off', () => {
+  // The held word sends paused: true when on or unknown, paused: false only when read as off.
+  assert.equal(withdrawalsPauses('on'), true);
+  assert.equal(withdrawalsPauses('unknown'), true);
+  assert.equal(withdrawalsPauses('off'), false);
+  assert.equal(
+    overviewHead('unknown', 0).holdTip,
+    'Hold the word to switch off all withdrawals',
+  );
+  assert.equal(
+    withdrawalsWhy(withdrawalsPauses('unknown') === false).submit,
+    'Switch off',
+  );
+});
+
+test('the slam: lite and reduced motion keep the poster still', () => {
+  assert.deepEqual(slamMotion({ reduced: false, lite: false }), {
+    shake: true,
+    sparks: true,
+  });
+  assert.deepEqual(slamMotion({ reduced: false, lite: true }), {
+    shake: false,
+    sparks: false,
+  });
+  assert.deepEqual(slamMotion({ reduced: true, lite: false }), {
+    shake: false,
+    sparks: false,
+  });
 });
 
 test('meters and the funnel follow the reference’s arithmetic', () => {

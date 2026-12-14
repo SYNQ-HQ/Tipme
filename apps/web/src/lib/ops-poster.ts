@@ -292,3 +292,23 @@ export function funnelShare(value: number, before: number | null): string {
   if (before === null || before <= 0) return '';
   return `${Math.round((value / before) * 100)}% of the step before`;
 }
+
+/**
+ * What the held word sends as `paused`. Today's switch offers only "Switch off" when its state
+ * could not be read, so an unknown read always stops withdrawals and never starts them.
+ */
+export function withdrawalsPauses(state: WithdrawalsWord): boolean {
+  return state !== 'off';
+}
+
+/** The slam's motion: still under reduced motion and in lite mode (the stamp itself still shows). */
+export function slamMotion({
+  reduced,
+  lite,
+}: {
+  reduced: boolean;
+  lite: boolean;
+}): { shake: boolean; sparks: boolean } {
+  const moves = !reduced && !lite;
+  return { shake: moves, sparks: moves };
+}
