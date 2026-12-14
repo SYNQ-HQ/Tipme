@@ -1253,20 +1253,22 @@ export function announcementsBig(
 }
 
 /**
- * Whether the latest read no longer shows the announcement as it was when held: gone, another
- * state or revision, or the read failed. The confirm then closes rather than ask about a stale one.
+ * Whether the announcement the sheet has open (kept in step with each read of the list) is no
+ * longer the one held, as it was when held: another one, gone, another state or revision, or the
+ * read failed. The confirm then closes rather than ask about a stale one. A draft saved a moment
+ * ago and not yet in the list is still the open one, so it is not stale.
  */
 export function announcementAskStale(
   held: Pick<OpsAnnouncement, 'id' | 'state' | 'revision'>,
   failed: boolean,
-  rows: readonly Pick<OpsAnnouncement, 'id' | 'state' | 'revision'>[] | null,
+  open: Pick<OpsAnnouncement, 'id' | 'state' | 'revision'> | null,
 ): boolean {
-  const live = rows?.find((row) => row.id === held.id);
   return (
     failed ||
-    !live ||
-    live.state !== held.state ||
-    live.revision !== held.revision
+    !open ||
+    open.id !== held.id ||
+    open.state !== held.state ||
+    open.revision !== held.revision
   );
 }
 

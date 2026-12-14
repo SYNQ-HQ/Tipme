@@ -51,7 +51,7 @@ export function PosterChangelog() {
       )}
       {allowed && (
         <>
-          {!failed && (
+          {list && (
             <Tape
               items={(list?.rows ?? []).map((row) => ({
                 id: String(row.number),
@@ -75,7 +75,7 @@ export function PosterChangelog() {
               ))}
             </div>
           </div>
-          {/* A failed read shows only today's words, never rows read before it. */}
+          {/* As today: a failed Show older keeps the rows and pager under the words. */}
           {failed && (
             <div className="ops-dps-page ops-today">
               <Slip tone="error" title="Couldn’t load the changelog" dense>
@@ -88,7 +88,7 @@ export function PosterChangelog() {
               Loading the changelog
             </p>
           )}
-          {list && !failed && (
+          {list && (
             <OpsCard title="Newest first">
               <p className="ops-hint ops-card-hint">
                 Every pull request merged into dev, newest first. Users read an
@@ -136,7 +136,7 @@ export function PosterChangelog() {
               )}
             </OpsCard>
           )}
-          {list?.nextBefore && !failed && (
+          {list?.nextBefore && (
             <div className="ops-pager">
               <button
                 type="button"

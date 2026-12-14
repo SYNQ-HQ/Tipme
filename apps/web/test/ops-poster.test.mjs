@@ -1488,24 +1488,25 @@ test('announcementsBig: who the newest announcement goes to, — with none or no
   assert.equal(announcementsBig([{ ...ANN, audienceCount: null }]), '—');
 });
 
-test('announcementAskStale: a confirm closes when a re-read changed its announcement or failed', () => {
-  const rows = [ANN];
-  assert.equal(announcementAskStale(ANN, false, rows), false);
-  assert.equal(announcementAskStale(ANN, true, rows), true);
-  assert.equal(announcementAskStale(ANN, false, []), true);
+test('announcementAskStale: a confirm closes when the open announcement changed, went, or the read failed', () => {
+  // Read against the announcement the sheet has open (kept in step with each read of the list).
+  assert.equal(announcementAskStale(ANN, false, ANN), false);
+  assert.equal(announcementAskStale(ANN, true, ANN), true);
+  assert.equal(announcementAskStale(ANN, false, null), true);
+  // Never another announcement than the one held.
+  assert.equal(announcementAskStale(ANN, false, { ...ANN, id: 'a2' }), true);
   assert.equal(
-    announcementAskStale(ANN, false, [{ ...ANN, state: 'waiting' }]),
+    announcementAskStale(ANN, false, { ...ANN, state: 'waiting' }),
     true,
   );
-  assert.equal(
-    announcementAskStale(ANN, false, [{ ...ANN, revision: 2 }]),
-    true,
-  );
+  assert.equal(announcementAskStale(ANN, false, { ...ANN, revision: 2 }), true);
   // A count moving (a sending one) is not a change to what was asked.
   assert.equal(
-    announcementAskStale({ ...ANN, state: 'sending' }, false, [
-      { ...ANN, state: 'sending', queuedCount: 9 },
-    ]),
+    announcementAskStale({ ...ANN, state: 'sending' }, false, {
+      ...ANN,
+      state: 'sending',
+      queuedCount: 9,
+    }),
     false,
   );
 });
