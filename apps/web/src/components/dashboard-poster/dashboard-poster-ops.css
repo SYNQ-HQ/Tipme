@@ -1411,7 +1411,7 @@
 /* ---------- The Record group (plan 2026-12-14-ops-poster-record) ---------- */
 
 /* The smaller line under a table cell: a changelog entry's notes, an announcement's kind. */
-.dps .ops-ot .ops-note {
+.dps .ops-ot .ops-subline {
   display: block;
   margin-top: 4px;
   color: var(--mute);

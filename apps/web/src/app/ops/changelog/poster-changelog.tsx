@@ -121,7 +121,7 @@ export function PosterChangelog() {
                             {cells.state}
                           </span>
                           {cells.notes.map((note) => (
-                            <small key={note} className="ops-note">
+                            <small key={note} className="ops-subline">
                               {note}
                             </small>
                           ))}

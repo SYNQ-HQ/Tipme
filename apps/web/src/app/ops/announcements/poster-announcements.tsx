@@ -182,7 +182,7 @@ export function PosterAnnouncements() {
                   cells: [
                     <span key="s" className="ops-wrap">
                       {cells.subject}
-                      <small className="ops-note">{cells.kind}</small>
+                      <small className="ops-subline">{cells.kind}</small>
                     </span>,
                     cells.to,
                     <span
