@@ -280,6 +280,8 @@ test.describe('with the switch on', () => {
     await expect(confirm).toBeHidden();
     expect(sent).toEqual([{ paused: true, reason: REASON }]);
     await expect(word).toHaveText('Off.');
+    // Back on for the tests after this one, as afterAll does.
+    await sql(`UPDATE withdrawals_switch SET paused = false`);
   });
 
   test('@alone phone: the tab bar with the raised Approvals, nothing sideways, lite and reduced motion', async ({
