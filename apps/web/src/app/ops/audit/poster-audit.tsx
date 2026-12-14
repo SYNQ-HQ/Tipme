@@ -36,7 +36,7 @@ export function PosterAudit() {
         }}
         sticker={{ kind: 'heart', tilt: -12 }}
       />
-      {!failed && (
+      {rows && (
         <Tape
           items={auditTape(rows ?? []).map((item) => ({
             id: item.id,
@@ -50,7 +50,8 @@ export function PosterAudit() {
           angle={-2.2}
         />
       )}
-      {/* A failed read shows only today's notice, never rows read before it. */}
+      {/* As today: a failed Show older keeps the rows and pager under the notice; its retry is
+          today's (the newest page again). */}
       {failed && (
         <div className="ops-dps-page ops-today">
           <ReadFailureNotice
@@ -65,7 +66,7 @@ export function PosterAudit() {
           Loading the audit log
         </p>
       )}
-      {rows && !failed && (
+      {rows && (
         <OpsCard title="Newest first">
           {rows.length === 0 ? (
             <p className="ops-mute">
@@ -96,7 +97,7 @@ export function PosterAudit() {
           )}
         </OpsCard>
       )}
-      {rows && !failed && more && (
+      {rows && more && (
         <div className="ops-pager">
           <button
             type="button"
