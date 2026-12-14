@@ -163,7 +163,9 @@ export function PosterGiving() {
         title={opened?.name ?? 'Organisation'}
         testId="giving-organisation-sheet"
       >
-        {opened && <OrganisationSheet row={opened} />}
+        {opened && (
+          <OrganisationSheet row={opened} onLeave={() => setOpened(null)} />
+        )}
       </PosterSheet>
     </div>
   );
@@ -173,7 +175,14 @@ export function PosterGiving() {
  * An organisation in the list's sheet (Businesses' obiz): what today's list row says, then its own
  * page, where staff reveal its contact, verify, pause or restore it and see its route and money.
  */
-function OrganisationSheet({ row }: { row: OpsGivingOrganisationRow }) {
+function OrganisationSheet({
+  row,
+  onLeave,
+}: {
+  row: OpsGivingOrganisationRow;
+  /** Next keeps this page mounted, hidden, after a move: an open modal sheet would make the next page inert. */
+  onLeave: () => void;
+}) {
   const cells = givingOrgRow(row);
   return (
     <div className="ops-dps-page">
@@ -194,6 +203,7 @@ function OrganisationSheet({ row }: { row: OpsGivingOrganisationRow }) {
         <Link
           className="dp-pill dp-pill-purple"
           href={`/ops/giving/organisations/${row.id}`}
+          onClick={onLeave}
         >
           Open the organisation
         </Link>
