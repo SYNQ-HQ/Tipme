@@ -639,9 +639,6 @@
   min-width: 0;
   padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
 }
-.dps .ops-lhd .dp-say {
-  max-width: 30ch;
-}
 .dps .ops-lhd .dp-stk {
   width: clamp(58px, 7vw, 96px);
 }
