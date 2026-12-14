@@ -1204,6 +1204,17 @@
 .dps .ops-error strong {
   color: var(--bad);
 }
+.dps .ops-lstamp {
+  min-width: 170px;
+  text-decoration: none;
+}
+.dps .ops-lstamp:focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+.dps .ops-grid-tight {
+  row-gap: 12px;
+}
 .dps .ops-tick {
   display: flex;
   align-items: center;
