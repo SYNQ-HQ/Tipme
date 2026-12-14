@@ -1,0 +1,147 @@
+/*
+ * The poster notifications sheet (plan 2026-12-13-dashboard-small-screens-1, Task 5; Builder B).
+ * Linked only by app/dashboard/layout.tsx; every rule sits under .dpnt (light root tokens on
+ * .dpnt .dpnt-sheet, the dark ones under .dps[data-theme='dark'] .dpnt .dpnt-sheet). Reference:
+ * every-screen.html .nitem 368–375, .iconbtn .badge 75, .sheet 256–266, dark 37.
+ */
+
+/* The bell's dot (.iconbtn .badge): shown only while something is unread. */
+.dpnt .dpnt-dot {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--p);
+  box-shadow: 0 0 0 2px var(--chip);
+}
+
+/* The light sheet sits on the page's root tokens, not the scene's. */
+.dpnt .dpnt-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --card: #ffffff;
+  --p: #7a32f9;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+}
+
+/* In the dark theme the sheet turns black. */
+.dps[data-theme='dark'] .dpnt .dpnt-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+  --card: #171717;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+}
+
+.dpnt .dpnt-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 2px;
+}
+.dps[data-theme='dark'] .dpnt .dpnt-sheet :focus-visible {
+  outline-color: #ffffff;
+}
+
+.dpnt .dpnt-sheet .dpnt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: .nitem. 44px or more in height, whole row a link when it has a next step. */
+.dpnt .dpnt-item {
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px;
+  border-radius: 18px;
+  color: inherit;
+  text-decoration: none;
+}
+.dpnt a.dpnt-item:hover {
+  background: var(--chip);
+}
+.dpnt .dpnt-item[data-unread] {
+  background: var(--pl);
+}
+
+.dpnt .dpnt-ico {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpnt .dpnt-ico svg {
+  width: 18px;
+  height: 18px;
+}
+
+.dpnt .dpnt-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dpnt .dpnt-txt b {
+  display: block;
+  font-weight: 700;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.dpnt .dpnt-txt small {
+  display: block;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.dpnt .dpnt-empty {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+}
+
+/* The recovery-email hint, at the top of the sheet. */
+.dpnt .dpnt-hint {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--chip);
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpnt .dpnt-hint a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hl);
+  font-weight: 700;
+}
+
+/* Where a tap goes (owner, 13 Dec 2026): a row with a link says so, in the sheet's link colour
+   (the reference's .link, --hl: purple on light, lilac on dark). */
+.dpnt .dpnt-txt .dpnt-go {
+  margin-top: 4px;
+  color: var(--hl);
+  font-weight: 700;
+  font-size: 12.5px;
+}

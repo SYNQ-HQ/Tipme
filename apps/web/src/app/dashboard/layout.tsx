@@ -33,6 +33,12 @@ import '@/components/dashboard-poster/dashboard-poster-earnings.css';
 // The poster Campaigns' sheet (head, tape, table and the New campaign sheet), the same way: all
 // under .dpc, linked here only (dashboard-poster-campaigns-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-campaigns.css';
+// The poster notifications sheet: .dpnt, linked here only (dashboard-poster-notifs-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-notifs.css';
+// The poster What's new, Get help and 404: .dpn, .dph, .dpl, linked here only.
+import '@/components/dashboard-poster/dashboard-poster-news.css';
+import '@/components/dashboard-poster/dashboard-poster-help.css';
+import '@/components/dashboard-poster/dashboard-poster-lost.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

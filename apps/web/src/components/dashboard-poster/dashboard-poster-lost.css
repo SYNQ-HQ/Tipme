@@ -1,0 +1,83 @@
+/*
+ * The poster lost (plan 2026-12-13-dashboard-small-screens-1). Linked only by app/dashboard/layout.tsx;
+ * every rule sits under .dpl (dark ones under .dps[data-theme='dark'] .dpl).
+ */
+
+/* The heading block (reference .lhd 565–569). */
+.dpl .dpl-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpl .dpl-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+
+/* The giant word (reference .lword 572 with ltype 804: Manrope 500, no extrusion). */
+.dpl .dpl-word {
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: clamp(64px, 15vw, 230px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+.dpl .dpl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Go home: a purple 60px pill; My tips: a black ghost pill (reference .lacts 526–528). */
+.dpl .dpl-go,
+.dpl .dpl-tips {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 60px;
+  padding: 0 30px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+.dpl .dpl-go {
+  background: #7a32f9;
+  color: #fff;
+}
+.dpl .dpl-go:hover {
+  background: #5a22cc;
+}
+.dpl .dpl-tips {
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpl .dpl-tips:hover {
+  background: #262626;
+}
+.dps[data-theme='dark'] .dpl .dpl-tips {
+  background: #262626;
+}
+
+@media (max-width: 600px) {
+  .dpl .dpl-go,
+  .dpl .dpl-tips {
+    flex: 1 1 auto;
+    height: 56px;
+    padding: 0 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpl .dpl-go,
+  .dpl .dpl-tips {
+    transition: none;
+  }
+}

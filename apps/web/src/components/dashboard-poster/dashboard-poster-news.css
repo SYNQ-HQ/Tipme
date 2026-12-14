@@ -1,0 +1,129 @@
+/*
+ * The poster news (plan 2026-12-13-dashboard-small-screens-1). Linked only by app/dashboard/layout.tsx;
+ * every rule sits under .dpn (dark ones under .dps[data-theme='dark'] .dpn).
+ */
+
+/* The heading block (reference .lhd, 565–569, with ltype 803–811: no giant word, flag S1). */
+.dpn .dpn-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpn .dpn-hd .dp-say {
+  max-width: 30ch;
+}
+.dpn .dpn-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+
+/* The tape sits 34px below the head and 84px above the ropes (reference .ltape.gap). */
+.dpn .dpn-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* The ropes (reference .ropes/.rrow/.rcard 664–669): laid out by script (lib/tip-ropes.ts). */
+.dpn .dpn-ropes {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 40px;
+}
+.dpn .dpn-rrow {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding: 0 4px;
+}
+.dpn .dpn-ropesvg {
+  position: absolute;
+  left: -60px;
+  top: 0;
+  width: calc(100% + 120px);
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.28));
+}
+.dpn .dpn-ropesvg.front {
+  z-index: 6;
+  filter: none;
+}
+.dpn .dpn-rcard {
+  min-width: 0;
+  width: auto;
+  transform-origin: 50% -28px;
+  transform: rotate(calc(var(--r, 0deg) + var(--a, 0deg)));
+  transition: none;
+  animation: none;
+  will-change: transform;
+}
+.dpn .dpn-rcard:hover {
+  z-index: 5 !important;
+}
+.dpn .dpn-rfill {
+  flex: 1 1 0;
+}
+
+/* The card on paper (reference .rcard.doc 793–796): serif title, the tag in brand purple. */
+.dpn .dpn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 30px 20px 18px;
+  border: 0;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  text-align: left;
+}
+.dpn .dpn-card h3 {
+  margin: 0;
+  font-family: var(--font-dm-serif), serif;
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.dpn .dpn-card small {
+  color: #7a32f9;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+/* Nothing new yet (reference .empty 231). */
+.dpn .dpn-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+.dpn .dpn-empty b {
+  font-size: 17px;
+}
+.dpn .dpn-empty span {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* Under reduced motion the cards hang without swinging (news-rope.tsx stops the swing) and no
+   animation or transition in the sheet runs. */
+@media (prefers-reduced-motion: reduce) {
+  .dpn,
+  .dpn *,
+  .dpn *::before,
+  .dpn *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .dpn .dpn-rcard {
+    will-change: auto;
+  }
+}

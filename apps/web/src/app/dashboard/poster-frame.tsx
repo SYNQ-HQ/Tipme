@@ -100,6 +100,7 @@ export function PosterFrame({
   newUpdates,
   who,
   theme,
+  darkPage = false,
   onTheme,
   badge,
   bell,
@@ -118,6 +119,8 @@ export function PosterFrame({
   /** The signed-in page, for the account chip and More; null until it has loaded. */
   who: PosterWho | null;
   theme: PosterTheme;
+  /** The page says it is built for dark though its path is not in DARK_READY (the 404). */
+  darkPage?: boolean;
   onTheme: () => void;
   badge: ReactNode;
   bell: ReactNode;
@@ -193,7 +196,7 @@ export function PosterFrame({
             {badge}
             <SoundToggle />
             {/* Only the remade pages are built for the dark theme so far (themeFor): the button is there only. */}
-            {themeFor(pathname, 'dark') === 'dark' && (
+            {(darkPage || themeFor(pathname, 'dark') === 'dark') && (
               <button
                 type="button"
                 className="dps-icon"

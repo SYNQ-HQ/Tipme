@@ -74,6 +74,8 @@ test('sceneFor: purple on Home and Withdraw, lilac on Tips, a tip and My QR, ink
   // A campaign's own page is not remade (the reference has none): today's page on the cream.
   assert.equal(sceneFor('/dashboard/campaigns/abc'), null);
   assert.equal(sceneFor('/dashboard/settings'), null);
+  assert.equal(sceneFor('/dashboard/whats-new'), 'purple');
+  assert.equal(sceneFor('/dashboard/help'), null);
 });
 
 test('isCurrent unchanged', () => {
@@ -93,6 +95,8 @@ test('themeFor: Home, Withdraw, Tips, My QR, Earnings and Campaigns take the dar
     '/dashboard/earnings',
     '/dashboard/campaigns',
     '/dashboard/campaigns/new',
+    '/dashboard/whats-new',
+    '/dashboard/help',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);

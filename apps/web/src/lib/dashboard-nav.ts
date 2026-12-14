@@ -159,6 +159,8 @@ const isCampaigns = (pathname: string) =>
 const isDarkReady = (pathname: string) =>
   pathname === '/dashboard' ||
   pathname === '/dashboard/withdraw' ||
+  pathname === '/dashboard/whats-new' ||
+  pathname === '/dashboard/help' ||
   isTips(pathname) ||
   isQr(pathname) ||
   isEarnings(pathname) ||
@@ -173,12 +175,17 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home and Withdraw are purple posters, Tips (and a tip's link) and My QR
- * lilac, Earnings and Campaigns ink (DESIGN §5 scene table); every other page keeps the cream.
+ * The frame's scene per page: Home, Withdraw and What's new are purple posters, Tips (and a tip's
+ * link) and My QR lilac, Earnings and Campaigns ink (DESIGN §5 scene table); every other page keeps
+ * the cream.
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   if (isCampaigns(pathname)) return 'ink';
-  if (pathname === '/dashboard' || pathname === '/dashboard/withdraw')
+  if (
+    pathname === '/dashboard' ||
+    pathname === '/dashboard/withdraw' ||
+    pathname === '/dashboard/whats-new'
+  )
     return 'purple';
   if (isEarnings(pathname)) return 'ink';
   return isTips(pathname) || isQr(pathname) ? 'lilac' : null;
