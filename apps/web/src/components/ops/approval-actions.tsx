@@ -78,6 +78,7 @@ export function ApproveForm({
   onDecided,
   startOpen = false,
   onBack,
+  onBusy,
 }: {
   id: string;
   onSaid: (said: Said, how?: { keepFocus: boolean }) => void;
@@ -85,6 +86,8 @@ export function ApproveForm({
   startOpen?: boolean;
   /** Told when the form closes without sending, so whoever opened it can close it too. */
   onBack?: () => void;
+  /** Told while the approval is being sent (the poster's sheet stays open meanwhile). */
+  onBusy?: (busy: boolean) => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(startOpen);
@@ -95,6 +98,7 @@ export function ApproveForm({
     const data = new FormData(form);
     const note = String(data.get('note') ?? '').trim();
     setBusy(true);
+    onBusy?.(true);
     const result = await opsFetch(`/v1/ops/approvals/${requestId}/approve`, {
       method: 'POST',
       body: {
@@ -103,6 +107,7 @@ export function ApproveForm({
       },
     });
     setBusy(false);
+    onBusy?.(false);
     if (result.ok) {
       onSaid({
         tone: 'success',

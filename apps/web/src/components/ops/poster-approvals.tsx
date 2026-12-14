@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { OpsApproval } from '@tipme/contracts';
 import { PosterSheet } from '@/app/dashboard/poster-more';
 import { Banner } from '@/components/dashboard-poster';
@@ -43,8 +43,18 @@ export function PosterApprovals() {
   const [declining, setDeclining] = useState<OpsApproval | null>(null);
   const [sheetSaid, setSheetSaid] = useState<Said | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  // A send in flight keeps its sheet open (PosterSheet busy).
+  const [sending, setSending] = useState(false);
   const [opened, setOpened] = useState<OpsApproval | null>(null);
   const waiting = pending ? pending.length : null;
+  // The sheet opens after this renders (showModal): then the cursor goes to its first field, the
+  // approval's code or the Why box, as the Overview's confirm sheet does.
+  const sheetBox = useRef<HTMLDivElement>(null);
+  const asking = approving?.id ?? declining?.id ?? null;
+  useEffect(() => {
+    if (asking)
+      sheetBox.current?.querySelector<HTMLElement>('input, textarea')?.focus();
+  }, [asking]);
 
   const say = (next: Said) => {
     setSaid(next);
@@ -184,9 +194,10 @@ export function PosterApprovals() {
         onClose={closeSheets}
         title="Are you sure?"
         testId="approve-confirm"
+        busy={sending}
       >
         {approving && (
-          <div className="ops-dps-page ops-confirm">
+          <div className="ops-dps-page ops-confirm" ref={sheetBox}>
             <p>
               Approve: {actionWords(approving.action)}. {approving.summary}
             </p>
@@ -199,6 +210,7 @@ export function PosterApprovals() {
               id={approving.id}
               startOpen
               onBack={closeSheets}
+              onBusy={setSending}
               onSaid={(next, how) => {
                 // A wrong or old code: the form stays, with what happened, to try again.
                 if (how?.keepFocus) {
@@ -220,9 +232,10 @@ export function PosterApprovals() {
         onClose={closeSheets}
         title="Decline this request?"
         testId="decline-confirm"
+        busy={sending}
       >
         {declining && (
-          <div className="ops-dps-page ops-confirm">
+          <div className="ops-dps-page ops-confirm" ref={sheetBox}>
             <p>
               {actionWords(declining.action)}. {declining.summary}
             </p>
@@ -233,7 +246,11 @@ export function PosterApprovals() {
               submit="Decline request"
               onCancel={closeSheets}
               onSubmit={async (reason) => {
-                const refused = await rejectApproval(declining.id, reason);
+                setSending(true);
+                const refused = await rejectApproval(
+                  declining.id,
+                  reason,
+                ).finally(() => setSending(false));
                 if (refused) return refused;
                 closeSheets();
                 say({
