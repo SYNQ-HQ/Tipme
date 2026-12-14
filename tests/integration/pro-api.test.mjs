@@ -124,8 +124,11 @@ test('with live payments held, buying Pro by card or balance is 404 PRO_BILLING_
   t.after(async () => {
     await setSwitch(database.pool, 'live_payments', true);
     await setSwitch(database.pool, 'pro_pay_from_balance', false);
+    await setSwitch(database.pool, 'pro_auto_renew', false);
   });
   await setSwitch(database.pool, 'pro_pay_from_balance', true);
+  // Auto-renew on, so its body passes its own check and meets the hold (no partner customer made).
+  await setSwitch(database.pool, 'pro_auto_renew', true);
   await setSwitch(database.pool, 'live_payments', false);
   const purchasesBefore = await q(
     'SELECT count(*)::int AS n FROM pro_purchases',
@@ -223,6 +226,21 @@ test('pretend money end to end: open, a redirect changes nothing, pay on the pre
   // The same key again: the same purchase.
   const again = await json(await buy(stack.api, cookie, undefined, key));
   assert.equal(again.data.purchaseId, purchase.purchaseId);
+  // Live payments held (review item 1): the same key still gets this purchase and its checkout, so
+  // a payment started before the hold can finish; a new purchase is refused as not open.
+  await setSwitch(database.pool, 'live_payments', false);
+  try {
+    const held = await buy(stack.api, cookie, undefined, key);
+    assert.equal(held.status, 201);
+    const heldBody = await json(held);
+    assert.equal(heldBody.data.purchaseId, purchase.purchaseId);
+    assert.equal(heldBody.data.checkoutUrl, purchase.checkoutUrl);
+    const fresh = await buy(stack.api, cookie);
+    assert.equal(fresh.status, 404);
+    assert.equal((await json(fresh)).error.code, 'PRO_BILLING_OFF');
+  } finally {
+    await setSwitch(database.pool, 'live_payments', true);
+  }
   // A second purchase while this one is open is refused.
   const second = await buy(stack.api, cookie);
   assert.equal(second.status, 409);
