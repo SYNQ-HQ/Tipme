@@ -153,6 +153,8 @@ test.describe('with the switch on', () => {
     const top = head(page, 'People');
     await expect(top.getByText('Accounts that match: 2')).toBeAttached();
     await expect(top.getByText(/Contacts stay hidden/)).toBeVisible();
+    // The Owner holds analytics.view: the Overview's health read says how many pages are live.
+    await expect(top.getByText(/^\d+ pages? (are|is) live\.$/)).toBeVisible();
 
     const row = page
       .getByTestId('ops-people')
@@ -171,6 +173,11 @@ test.describe('with the switch on', () => {
     await sheet.getByLabel('Why do you need it?').fill(REASON);
     await sheet.getByRole('button', { name: 'Reveal for this visit' }).click();
     await expect(sheet.getByText(`${token}0@example.com`)).toBeVisible();
+    await expect(
+      sheet.getByText(
+        'Shown because you gave a reason. It is in the audit log.',
+      ),
+    ).toBeVisible();
     const [audit] = await sql<{ reason: string }>(
       `SELECT reason FROM audit_events WHERE action = 'people.email_revealed'
         ORDER BY created_at DESC LIMIT 1`,
@@ -189,6 +196,10 @@ test.describe('with the switch on', () => {
       .getByTestId('ops-people')
       .getByRole('listitem')
       .filter({ hasText: `@${token}1` });
+    // A card is one button; a heading inside a button is not allowed.
+    await expect(card.locator('button h1, button h2, button h3')).toHaveCount(
+      0,
+    );
     await card.getByRole('button').click();
     await expect(page.getByTestId('person-sheet')).toContainText(`@${token}1`);
   });
@@ -290,6 +301,10 @@ test.describe('with the switch on', () => {
     await check.getByLabel('Why reserve this username?').fill(REASON);
     await check.getByRole('button', { name: 'Reserve this username' }).click();
     await expect(check.getByText('Reserved.')).toBeVisible();
+    // Focus goes to what happened, inside the sheet that is still open, not behind it.
+    await expect(page.locator(':focus')).toContainText(
+      `Nobody can claim @${name}`,
+    );
     await page.keyboard.press('Escape');
 
     await poster(page).getByLabel('Starts with').fill(name);
@@ -311,6 +326,8 @@ test.describe('with the switch on', () => {
     await expect(
       poster(page).getByText('Released', { exact: true }),
     ).toBeVisible();
+    // The sheet closed first, so focus is on the outcome on the page.
+    await expect(page.locator(':focus')).toContainText('Released');
   });
 
   test('@alone Referrals: the BRM head and table, and Make someone a BRM opens its sheet', async ({
@@ -340,5 +357,75 @@ test.describe('with the switch on', () => {
     await make.getByRole('button', { name: 'Cancel' }).click();
     await expect(make).toBeHidden();
     await expectAccessible(page);
+  });
+
+  test('@alone a role without businesses.manage, referrals.manage or private.view sees no way to verify, make a BRM or reveal', async ({
+    page,
+  }, testInfo) => {
+    const token = `pl${randomUUID().slice(0, 6)}`;
+    await seedPeople(token);
+    const name = `Limited ${randomUUID().slice(0, 6)}`;
+    const { slug } = await seedBusiness({
+      owner: await ownerAccount(),
+      status: 'pending',
+      name,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const person = await enrolOwner(page, testInfo);
+    const [role] = await sql<{ id: string }>(
+      `INSERT INTO roles (id, name, description) VALUES ($1, $1, '') RETURNING id`,
+      [`pp-${randomUUID().slice(0, 8)}`],
+    );
+    for (const permission of ['search.view', 'referrals.view'])
+      await sql(
+        'INSERT INTO role_permissions (role_id, permission) VALUES ($1, $2)',
+        [role!.id, permission],
+      );
+    await sql(
+      `UPDATE staff SET role_id = $1
+        WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower($2))`,
+      [role!.id, person.email],
+    );
+
+    await page.goto(`/ops/users?q=${token}`);
+    const row = page
+      .getByTestId('ops-people')
+      .getByRole('row')
+      .filter({ hasText: `@${token}0` });
+    await row.getByRole('button', { name: /Open$/ }).click();
+    const sheet = page.getByTestId('person-sheet');
+    await expect(sheet).toContainText('•••@example.com');
+    await expect(sheet.getByRole('button', { name: 'Reveal…' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await page.goto('/ops/businesses');
+    await page.getByLabel('Name or web address').fill(slug);
+    await poster(page)
+      .getByRole('row')
+      .filter({ hasText: name })
+      .getByRole('button', { name: `${name}. Open` })
+      .click();
+    const business = page.getByTestId('business-sheet');
+    await expect(business.getByText('Address on TipMe')).toBeVisible();
+    await expect(
+      business.getByRole('button', { name: /Hold to verify/ }),
+    ).toHaveCount(0);
+    await expect(business.getByRole('button', { name: 'Reveal…' })).toHaveCount(
+      0,
+    );
+    await page.keyboard.press('Escape');
+
+    await page.goto('/ops/referrals');
+    await expect(
+      head(page, 'Referrals').getByText('Brand relationship managers:', {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      poster(page).getByRole('region', { name: 'BRMs' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /Make someone a BRM/ }),
+    ).toHaveCount(0);
   });
 });
