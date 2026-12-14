@@ -4,6 +4,10 @@
 // route table. Relative imports only: node --test reads this file.
 import type {
   MarketEntry,
+  OpsAnnouncement,
+  OpsAuditEntry,
+  OpsChangelogList,
+  OpsChangelogRow,
   OpsApproval,
   OpsFeatureSwitch,
   OpsMailProviderCard,
@@ -20,6 +24,16 @@ import type {
 import { formatNaira } from './demo-amount.ts';
 import { PERIODS, typeLabel } from './ops-email-words.ts';
 import { CATEGORIES } from './ops-market-words.ts';
+import {
+  changelogNotes,
+  changelogStamp,
+  firstLine,
+} from './changelog-words.ts';
+import {
+  announcementKind,
+  announcementTo,
+  stateWords,
+} from './ops-announcement-words.ts';
 import { CHANNELS } from './ops-visibility-words.ts';
 import { bpsToPercent } from './fee-percent.ts';
 import { APPROVAL_STATUS_WORDS } from './ops-answers.ts';
@@ -228,6 +242,10 @@ const REDESIGNED = new Set([
   '/ops/email',
   '/ops/visibility',
   '/ops/market',
+  // The Record group (plan 2026-12-14-ops-poster-record); a changelog entry's page is not drawn.
+  '/ops/audit',
+  '/ops/changelog',
+  '/ops/announcements',
 ]);
 
 export function opsPosterRedesigned(pathname: string): boolean {
@@ -1094,4 +1112,154 @@ export function marketRow(
     category: CATEGORIES[entry.category],
     when: shortDay(`${entry.observedOn}T12:00:00Z`),
   };
+}
+
+// ---- The Record group (plan 2026-12-14-ops-poster-record) ----------------------------------------
+
+/** One audit entry's Who and What, in today's words (app/ops/audit): ids as their last six only. */
+export function auditRow(
+  entry: Pick<OpsAuditEntry, 'staffUserId' | 'subjectType' | 'subjectId'>,
+): { who: string; what: string } {
+  return {
+    who: entry.staffUserId ? `Staff …${entry.staffUserId.slice(-6)}` : 'System',
+    what: entry.subjectType
+      ? `${entry.subjectType} …${(entry.subjectId ?? '').slice(-6)}`
+      : '—',
+  };
+}
+
+/**
+ * The Audit log's tape (reference: "<b>Did</b> What"): each entry's action and the kind of thing it
+ * was done to. Never an id, a person or a reason: those stay in the table and its sheet.
+ */
+export function auditTape(
+  rows: readonly Pick<OpsAuditEntry, 'seq' | 'action' | 'subjectType'>[],
+): { id: string; did: string; what: string }[] {
+  return rows.map((row) => ({
+    id: String(row.seq),
+    did: row.action,
+    what: row.subjectType ?? '',
+  }));
+}
+
+/** Who reads an entry, as today's entry page words it; staff only is the reference's dash. */
+const CHANGELOG_AUDIENCE: Record<string, string> = {
+  everyone: 'Everyone',
+  pro: 'Pro pages',
+  early_access: 'Pro pages with early access',
+};
+
+/**
+ * One changelog entry as the reference's table: Change (today's list line, the staff text's first
+ * line), For users (who sees it: the list read carries no user text), State (today's stamp; Live is
+ * the reference's Published, the good tone), Merged, and today's notes.
+ */
+export function changelogRow(
+  row: Pick<
+    OpsChangelogRow,
+    | 'staffText'
+    | 'audience'
+    | 'state'
+    | 'stagingAt'
+    | 'liveAt'
+    | 'mergedAt'
+    | 'unapprovedEdit'
+    | 'waitingRequestId'
+    | 'editedSinceAsking'
+  >,
+): {
+  change: string;
+  forUsers: string;
+  state: string;
+  tone: OpsTagTone;
+  merged: string;
+  notes: string[];
+} {
+  return {
+    change: firstLine(row.staffText),
+    forUsers: CHANGELOG_AUDIENCE[row.audience] ?? '—',
+    state: changelogStamp(row),
+    tone: row.state === 'live' ? 'ok' : 'plain',
+    merged: shortDay(row.mergedAt),
+    notes: changelogNotes(row),
+  };
+}
+
+/** The Changelog's giant count: today's Drafts read, "50+" past its first page. */
+export function draftsCount(list: OpsChangelogList | null): string {
+  if (!list) return '—';
+  return listCount(list.rows.length, list.nextBefore !== null);
+}
+
+const ANNOUNCEMENT_TONES: Record<OpsAnnouncement['state'], OpsTagTone> = {
+  draft: 'plain',
+  waiting: 'warn',
+  sending: 'p',
+  sent: 'ok',
+  cancelled: 'plain',
+};
+
+/**
+ * One announcement as the reference's table: Subject, To (a service notice goes to everyone),
+ * State in today's words and its tone, When (the day sending started; — before).
+ */
+export function announcementRow(
+  row: Pick<
+    OpsAnnouncement,
+    | 'subject'
+    | 'kind'
+    | 'audience'
+    | 'state'
+    | 'queuedCount'
+    | 'recipientCount'
+    | 'sendStartedAt'
+  >,
+  paused: boolean,
+): {
+  subject: string;
+  kind: string;
+  to: string;
+  state: string;
+  tone: OpsTagTone;
+  when: string;
+} {
+  return {
+    subject: row.subject,
+    kind: announcementKind(row.kind),
+    to: announcementTo(row),
+    state: stateWords(row, paused),
+    tone: ANNOUNCEMENT_TONES[row.state],
+    when: row.sendStartedAt ? shortDay(row.sendStartedAt) : '—',
+  };
+}
+
+/**
+ * Announcements' giant count ("One email to 78"): who the newest announcement goes to, counted now
+ * for a draft, or at approval once sending started. "—" with none, or none counted.
+ */
+export function announcementsBig(
+  rows:
+    readonly Pick<OpsAnnouncement, 'audienceCount' | 'recipientCount'>[] | null,
+): string {
+  const newest = rows?.[0];
+  const n = newest ? (newest.recipientCount ?? newest.audienceCount) : null;
+  return n === null || n === undefined ? '—' : n.toLocaleString('en-NG');
+}
+
+/**
+ * Whether the latest read no longer shows the announcement as it was when held: gone, another
+ * state or revision, or the read failed. The confirm then closes rather than ask about a stale one.
+ */
+export function announcementAskStale(
+  held: Pick<OpsAnnouncement, 'id' | 'state' | 'revision'>,
+  failed: boolean,
+  rows: readonly Pick<OpsAnnouncement, 'id' | 'state' | 'revision'>[] | null,
+): boolean {
+  const live = rows?.find((row) => row.id === held.id);
+  return (
+    failed ||
+    !live ||
+    live.state !== held.state ||
+    live.revision !== held.revision
+  );
 }

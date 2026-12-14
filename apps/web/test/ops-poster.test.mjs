@@ -57,7 +57,15 @@ import {
   switchesOn,
   switchHold,
   visibilityChip,
+  announcementAskStale,
+  announcementRow,
+  announcementsBig,
+  auditRow,
+  auditTape,
+  changelogRow,
+  draftsCount,
 } from '../src/lib/ops-poster.ts';
+import { peopleCount, stateWords } from '../src/lib/ops-announcement-words.ts';
 
 // The admin in the poster style (plan 2026-12-14-ops-poster-shell): reference/admin.html's OSC,
 // ONAV and renderNav on the real routes, and the Overview's words.
@@ -185,7 +193,7 @@ test('the top row is the reference’s seven, Money opening the first money page
 test('only the Overview is redesigned in this PR', () => {
   assert.equal(opsPosterRedesigned('/ops'), true);
   assert.equal(opsPosterRedesigned('/ops/'), true);
-  assert.equal(opsPosterRedesigned('/ops/audit'), false);
+  assert.equal(opsPosterRedesigned('/ops/giving'), false);
   assert.equal(opsPosterRedesigned('/ops/approvals'), true);
   assert.equal(opsPosterRedesigned('/ops/issues'), true);
   assert.equal(opsPosterRedesigned('/ops/search'), true);
@@ -1263,4 +1271,233 @@ test('marketRow: what was observed, its value, category and day', () => {
     'Raised it',
   );
   assert.equal(marketRow({ ...entry, value: null }).value, '—');
+});
+
+// ---- The Record group (plan 2026-12-14-ops-poster-record) ----------------------------------------
+
+test('opsPosterRedesigned: the Record group, but not a changelog entry’s page', () => {
+  for (const path of ['/ops/audit', '/ops/changelog', '/ops/announcements'])
+    assert.equal(opsPosterRedesigned(path), true, path);
+  assert.equal(opsPosterRedesigned('/ops/changelog/412'), false);
+  // The entry keeps the Changelog's scene (lilac); the Audit log is the base scene.
+  assert.equal(opsSceneFor('/ops/changelog/412'), 'lilac');
+  assert.equal(opsSceneFor('/ops/audit'), null);
+  assert.equal(opsSceneFor('/ops/announcements'), 'purple');
+});
+
+const AUDIT = {
+  seq: 7,
+  staffUserId: '0b6c5d1e-1111-2222-3333-444455a1b2c3',
+  action: 'feature_switch.set',
+  permission: 'switches.flip',
+  subjectType: 'feature_switch',
+  subjectId: 'withdrawals_paused',
+  reason: 'Launch.',
+  traceId: null,
+  createdAt: '2026-12-01T21:09:00.000Z',
+};
+
+test("auditRow: Who and What in today's words, ids only as their last six", () => {
+  assert.deepEqual(auditRow(AUDIT), {
+    who: 'Staff …a1b2c3',
+    what: 'feature_switch …paused',
+  });
+  assert.deepEqual(
+    auditRow({ ...AUDIT, staffUserId: null, subjectType: null }),
+    { who: 'System', what: '—' },
+  );
+  assert.equal(
+    auditRow({ ...AUDIT, subjectId: null }).what,
+    'feature_switch …',
+  );
+});
+
+test('auditTape: each entry as its action and subject kind, never an id or a reason', () => {
+  assert.deepEqual(
+    auditTape([
+      AUDIT,
+      { ...AUDIT, seq: 8, action: 'user.view', subjectType: null },
+    ]),
+    [
+      { id: '7', did: 'feature_switch.set', what: 'feature_switch' },
+      { id: '8', did: 'user.view', what: '' },
+    ],
+  );
+  for (const item of auditTape([AUDIT]))
+    assert.ok(!JSON.stringify(item).match(/a1b2c3|Launch/));
+});
+
+const CL = {
+  number: 412,
+  title: 'feat: hold the balance',
+  staffText: 'Hold your balance to withdraw\nMore for staff.',
+  state: 'draft',
+  unapprovedEdit: false,
+  audience: 'everyone',
+  publishedAudience: null,
+  mergedAt: '2026-12-12T09:00:00.000Z',
+  stagingAt: null,
+  liveAt: null,
+  waitingRequestId: null,
+};
+
+test("changelogRow: the staff text's first line, who sees it, today's stamp and the merged day", () => {
+  assert.deepEqual(changelogRow(CL), {
+    change: 'Hold your balance to withdraw',
+    forUsers: 'Everyone',
+    state: 'Draft',
+    tone: 'plain',
+    merged: '12 Dec',
+    notes: [],
+  });
+  // Staff only: nothing for users, as the reference's dash.
+  assert.equal(changelogRow({ ...CL, audience: 'staff' }).forUsers, '—');
+  assert.equal(changelogRow({ ...CL, audience: 'pro' }).forUsers, 'Pro pages');
+  // Live is the reference's Published: the good tone.
+  const live = changelogRow({
+    ...CL,
+    state: 'live',
+    liveAt: '2026-12-13T09:00:00.000Z',
+  });
+  assert.equal(live.state, 'Live 13 Dec');
+  assert.equal(live.tone, 'ok');
+  assert.deepEqual(changelogRow({ ...CL, waitingRequestId: 'r1' }).notes, [
+    'Waiting in Approvals',
+  ]);
+});
+
+test('draftsCount: the Drafts read as the giant count, 50+ past a page, — before or failed', () => {
+  assert.equal(draftsCount(null), '—');
+  assert.equal(draftsCount({ rows: [CL, CL], nextBefore: null }), '2');
+  assert.equal(draftsCount({ rows: [], nextBefore: null }), '0');
+  assert.equal(draftsCount({ rows: Array(50).fill(CL), nextBefore: 1 }), '50+');
+});
+
+const ANN = {
+  id: 'a1',
+  subject: 'Pro is now ₦3,000',
+  preheader: '',
+  text: 'Hello',
+  buttonLabel: null,
+  buttonUrl: null,
+  audience: 'everyone',
+  kind: 'news',
+  state: 'draft',
+  revision: 1,
+  audienceCount: 78,
+  recipientCount: null,
+  queuedCount: 0,
+  createdAt: '2026-12-10T09:00:00.000Z',
+  updatedAt: '2026-12-10T09:00:00.000Z',
+  sendStartedAt: null,
+  finishedAt: null,
+  cancelledAt: null,
+  waitingRequestId: null,
+};
+
+test("stateWords and peopleCount: today's words, moved unchanged", () => {
+  assert.equal(stateWords(ANN), 'Draft');
+  assert.equal(
+    stateWords({ ...ANN, state: 'waiting' }),
+    'Waiting for approval',
+  );
+  const sending = {
+    ...ANN,
+    state: 'sending',
+    recipientCount: 1200,
+    queuedCount: 40,
+  };
+  assert.equal(stateWords(sending), 'Sending: 40 of 1,200');
+  assert.equal(
+    stateWords(sending, true),
+    'Paused for the daily limit: 40 of 1,200',
+  );
+  assert.equal(
+    stateWords({ ...sending, state: 'sent', queuedCount: 1200 }),
+    'Sent: 1,200 of 1,200 queued',
+  );
+  assert.equal(stateWords({ ...ANN, state: 'cancelled' }), 'Cancelled');
+  assert.equal(
+    stateWords({
+      ...sending,
+      state: 'cancelled',
+      sendStartedAt: ANN.createdAt,
+    }),
+    'Cancelled after 40 of 1,200',
+  );
+  assert.equal(peopleCount(1), '1 person');
+  assert.equal(peopleCount(1200), '1,200 people');
+});
+
+test('announcementRow: Subject, To, State and When (sending started, or —)', () => {
+  assert.deepEqual(announcementRow(ANN, false), {
+    subject: 'Pro is now ₦3,000',
+    kind: 'News',
+    to: 'Everyone with a confirmed email',
+    state: 'Draft',
+    tone: 'plain',
+    when: '—',
+  });
+  // A service notice goes to everyone, whatever the audience says.
+  assert.equal(
+    announcementRow({ ...ANN, kind: 'service', audience: 'pro' }, false).to,
+    'Everyone with a confirmed email',
+  );
+  assert.equal(
+    announcementRow({ ...ANN, audience: 'business_owners' }, false).to,
+    'Business owners only',
+  );
+  const sent = announcementRow(
+    {
+      ...ANN,
+      state: 'sent',
+      recipientCount: 5,
+      queuedCount: 5,
+      sendStartedAt: '2026-11-15T10:00:00.000Z',
+    },
+    false,
+  );
+  assert.equal(sent.state, 'Sent: 5 of 5 queued');
+  assert.equal(sent.tone, 'ok');
+  assert.equal(sent.when, '15 Nov');
+  assert.equal(
+    announcementRow({ ...ANN, state: 'waiting' }, false).tone,
+    'warn',
+  );
+});
+
+test('announcementsBig: who the newest announcement goes to, — with none or not counted', () => {
+  assert.equal(announcementsBig(null), '—');
+  assert.equal(announcementsBig([]), '—');
+  assert.equal(announcementsBig([ANN, { ...ANN, audienceCount: 3 }]), '78');
+  // Once sending started, the count taken at approval.
+  assert.equal(
+    announcementsBig([
+      { ...ANN, state: 'sending', audienceCount: null, recipientCount: 1200 },
+    ]),
+    '1,200',
+  );
+  assert.equal(announcementsBig([{ ...ANN, audienceCount: null }]), '—');
+});
+
+test('announcementAskStale: a confirm closes when a re-read changed its announcement or failed', () => {
+  const rows = [ANN];
+  assert.equal(announcementAskStale(ANN, false, rows), false);
+  assert.equal(announcementAskStale(ANN, true, rows), true);
+  assert.equal(announcementAskStale(ANN, false, []), true);
+  assert.equal(
+    announcementAskStale(ANN, false, [{ ...ANN, state: 'waiting' }]),
+    true,
+  );
+  assert.equal(
+    announcementAskStale(ANN, false, [{ ...ANN, revision: 2 }]),
+    true,
+  );
+  // A count moving (a sending one) is not a change to what was asked.
+  assert.equal(
+    announcementAskStale({ ...ANN, state: 'sending' }, false, [
+      { ...ANN, state: 'sending', queuedCount: 9 },
+    ]),
+    false,
+  );
 });
