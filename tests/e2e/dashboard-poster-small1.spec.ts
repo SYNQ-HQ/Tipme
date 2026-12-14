@@ -248,7 +248,7 @@ test('@alone lost: the missing page says Lost., its two links go home and to tip
 
 test.describe('with a dark system theme', () => {
   test.use({ colorScheme: 'dark' });
-  test('@alone theme: What’s new, Get help and the 404 turn dark; Settings stays light', async ({
+  test('@alone theme: What’s new, Get help and the 404 turn dark; a page not remade stays light', async ({
     page,
   }, testInfo) => {
     await setPosterSwitch(true);
@@ -265,7 +265,8 @@ test.describe('with a dark system theme', () => {
         'dark',
       );
     }
-    await page.goto('/dashboard/settings');
+    // Settings is remade now (#463) and takes the dark theme; My QR's print page is still today's.
+    await page.goto('/dashboard/qr/print');
     await expect(page.locator('main.dps')).toHaveAttribute(
       'data-theme',
       'light',

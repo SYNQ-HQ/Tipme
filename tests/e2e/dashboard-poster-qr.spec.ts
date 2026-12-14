@@ -108,9 +108,20 @@ async function newCampaign(page: Page, name: string, ending: string) {
   await page.goto('/dashboard/campaigns/new');
   const main = page.getByRole('main');
   await main.getByLabel('Name').fill(name);
-  await main.getByLabel('Link').fill(ending);
+  // Exact: the poster Campaigns page (#460) also has a "Copy link for your page" button.
+  await main.getByLabel('Link', { exact: true }).fill(ending);
   await main.getByRole('button', { name: 'Create campaign' }).click();
-  await page.waitForURL(/\/dashboard\/campaigns\/[0-9a-f-]{36}$/);
+  // Today's Campaign Studio opens the new campaign's page; the poster New campaign sheet (#460)
+  // closes back to the list, whose row links to that page.
+  await page.waitForURL(/\/dashboard\/campaigns(\/[0-9a-f-]{36})?$/);
+  if (page.url().endsWith('/dashboard/campaigns')) {
+    await page
+      .getByTestId('campaign-row')
+      .filter({ hasText: name })
+      .getByRole('link', { name: `QR code for ${name}` })
+      .click();
+    await page.waitForURL(/\/dashboard\/campaigns\/[0-9a-f-]{36}$/);
+  }
 }
 
 /** The events stream is answered with 204, so no request is held open on the lane. */
