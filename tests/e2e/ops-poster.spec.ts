@@ -117,19 +117,26 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
     await sheet.getByRole('link', { name: 'Audit log' }).click();
     await expect(page).toHaveURL(/\/ops\/audit$/);
+    // The Audit log is a poster since plan 2026-12-14-ops-poster-record.
+    await expect(
+      main.getByRole('region', { name: 'Audit log', exact: true }),
+    ).toBeVisible();
     // A page not yet redesigned: today's page, on the card, on the base scene.
+    await page.goto('/ops/giving');
     await expect(main).not.toHaveAttribute('data-scene');
     await expect(
       main
         .locator('.ops-dps-page')
-        .getByRole('heading', { name: 'Audit log', level: 1 }),
+        .getByRole('heading', { name: 'Giving', level: 1 }),
     ).toBeVisible();
-    // Changelog (lilac) is not yet drawn as a poster (Switches is, since plan
-    // 2026-12-14-ops-poster-platform).
-    await page.goto('/ops/changelog');
+    // Your access (lilac) is not yet drawn as a poster (Changelog is, since plan
+    // 2026-12-14-ops-poster-record).
+    await page.goto('/ops/staff');
     await expect(main).toHaveAttribute('data-scene', 'lilac');
     await expect(
-      main.locator('.ops-dps-page').getByRole('heading', { level: 1 }),
+      main
+        .locator('.ops-dps-page')
+        .getByRole('heading', { name: 'Your access', level: 1 }),
     ).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
     await expectAccessible(page);
