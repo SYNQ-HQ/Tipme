@@ -90,6 +90,8 @@ export function PosterSheet({
   // Hidden or gone with its page (a link inside it followed; Next keeps the old page mounted,
   // hidden), an open modal would leave the next page taking no clicks: close it. Its close event
   // then ends in onClose. A dialog open again by then (React's dev double run) keeps its state.
+  // Mid-send too, on purpose: `busy` holds the sheet against Escape, the backdrop and Close, not
+  // against leaving the page; a refusal that lands after the page is gone is not said.
   useLayoutEffect(() => {
     const el = dialog.current;
     return () => {
