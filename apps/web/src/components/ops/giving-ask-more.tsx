@@ -13,14 +13,20 @@ import { givingRefusal } from '@/lib/giving/ops-refusal';
 export function GivingAskMore({
   organisationId,
   open: openLabel = 'Ask for more…',
+  startOpen = false,
+  onCancel,
   onDone,
 }: {
   organisationId: string;
   open?: string;
+  /** Opens on its form (a poster sheet that already asked); default off: today's button first. */
+  startOpen?: boolean;
+  /** Cancel also tells this (the poster's sheet closes). */
+  onCancel?: () => void;
   onDone: (detail: OpsGivingOrganisationDetail) => void;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -79,7 +85,13 @@ export function GivingAskMore({
         >
           Send the request
         </Button>
-        <Button variant="quiet" onClick={() => setOpen(false)}>
+        <Button
+          variant="quiet"
+          onClick={() => {
+            setOpen(false);
+            onCancel?.();
+          }}
+        >
           Cancel
         </Button>
       </div>
