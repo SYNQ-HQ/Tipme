@@ -242,7 +242,9 @@ test('pro.renew: live payments held, no new charge (held), lost answers still as
   assert.equal(asked.length, 0);
 });
 
-test('pro.renew: live payments on, the last 35 days of holds are caught up', async () => {
+// Coordinator ruling (review item 3): only a month still in its grace is caught up, so the holds read
+// reach back a week: a page's grace (3 days, PRO_GRACE_DAYS) and its last day, with room.
+test('pro.renew: live payments on, the last week of holds is read for catching up', async () => {
   const hold = {
     from: new Date('2026-12-10T00:00:00Z'),
     to: new Date('2026-12-12T00:00:00Z'),
@@ -251,7 +253,7 @@ test('pro.renew: live payments on, the last 35 days of holds are caught up', asy
   assert.equal(await handleProRenew(deps), 'renewed');
   assert.deepEqual(asked, [
     {
-      since: new Date('2026-11-09T12:00:00Z'),
+      since: new Date('2026-12-07T12:00:00Z'),
       now: new Date('2026-12-14T12:00:00Z'),
     },
   ]);

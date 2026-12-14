@@ -339,8 +339,9 @@ async function chargeOnce(
  *
  * The live payments hold (spec 2026-12-14): while `held`, no new renewal starts; lost answers are
  * still asked again (a payment already started). Once it is back on, `holds` (livePaymentsHolds)
- * catches up every month whose last day overlapped a hold, in its grace or after it, as long as it
- * is still the page's latest month and nothing has renewed it: never failed, never lost, charged once.
+ * catches up a month whose last day overlapped a hold only while it is still in its grace, is the
+ * page's latest month and nothing has renewed it: charged once. A month whose grace ended during the
+ * hold lapses as it would have, and is never charged later (coordinator ruling, 14 Dec 2026).
  */
 export async function renewProAutomatically(
   db: Database,
@@ -357,7 +358,8 @@ export async function renewProAutomatically(
   },
 ): Promise<{ charged: number; retried: number }> {
   const { now } = input;
-  // Due now: in its last day. Kept back by a hold: its last day overlapped one, and it has ended.
+  // Due now: in its last day. Kept back by a hold: its last day overlapped one, it has ended, and
+  // its grace is still running now.
   const inLastDay = and(
     eq(proPeriods.status, 'ACTIVE'),
     gt(proPeriods.endsAt, now),
@@ -365,8 +367,9 @@ export async function renewProAutomatically(
   );
   const keptBack = (input.holds ?? []).map((hold) =>
     and(
-      inArray(proPeriods.status, ['ACTIVE', 'GRACE', 'ENDED']),
+      inArray(proPeriods.status, ['ACTIVE', 'GRACE']),
       lte(proPeriods.endsAt, now),
+      gt(proPeriods.graceEndsAt, now),
       gt(proPeriods.endsAt, hold.from),
       lt(proPeriods.endsAt, new Date(hold.to.getTime() + RENEW_LEAD_MS)),
       // Still the page's latest month: one bought by hand since replaces it.

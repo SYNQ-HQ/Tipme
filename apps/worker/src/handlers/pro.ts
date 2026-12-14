@@ -116,15 +116,19 @@ export async function handleProReminders(deps: {
   return 'reminded';
 }
 
-/** How far back a hold's kept-back renewals are caught up: a month and its grace, with room. */
-const HOLD_CATCH_UP_MS = 35 * 86_400_000;
+/**
+ * How far back holds are read for catching up: only a month still in its grace is renewed (the query
+ * checks that), so a week covers a page's grace (3 days, PRO_GRACE_DAYS) and its last day, with room.
+ */
+const HOLD_CATCH_UP_MS = 7 * 86_400_000;
 
 /**
  * The `pro.renew` job, every 15 minutes (plan Task 10): charges only while `pro_auto_renew` is on.
  * The live payments hold (spec 2026-12-14): while `live_payments` is off, no new renewal starts (the
- * months due wait; lost answers are still asked again with their key); once it is on, the months
- * whose last day fell in a hold in the last 35 days are renewed. A failed switch read keeps the last
- * value read, else off: held.
+ * months due wait; lost answers are still asked again with their key); once it is on, a month whose
+ * last day fell in a hold is renewed only if its grace is still running and auto-renew is on now; a
+ * month whose grace ended during the hold lapses as today. A failed switch read keeps the last value
+ * read, else off: held.
  */
 export async function handleProRenew(deps: {
   db: Database;

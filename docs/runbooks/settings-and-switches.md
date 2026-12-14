@@ -93,12 +93,18 @@ a note). On is the serious action `feature_switch.set`, a second person, like ev
 
 **While it is off** (every copy, test providers included):
 
-- tip quotes and intents answer `409 TIPPING_NOT_OPEN`, so tip pages show their "Tipping opens soon" state;
-- Pro purchases (card and balance) and Giving Pro purchases answer `404 PRO_BILLING_OFF`, and `billingOn` is false;
-- gift starts answer `409 GIVING_NOT_TAKING_GIFTS`;
+- tip quotes and new intents answer `409 TIPPING_NOT_OPEN`; tip and business staff pages read `tippingOpen: false`
+  and show their "Tipping opens soon" state;
+- new Pro purchases (card and balance) and Giving Pro purchases answer `404 PRO_BILLING_OFF`, and `billingOn` is
+  false;
+- new gift starts answer `409 GIVING_NOT_OPEN`, and the public giving page reads `takingGifts: false` with
+  `paymentsHeld: true`, so it says "Paying online opens here soon." (never that the organisation isn't taking gifts);
+- a retry with the same idempotency key still gets back the tip, purchase or gift it already started, with its
+  checkout link, so a payment started before the hold can finish. Only a new attempt or a new partner call is refused;
 - the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still asked again with its key.
-  Once it is back on, months whose last day fell in a hold (in the last 35 days) are renewed once, in their grace or
-  after it, unless renewed or replaced since;
+  Once it is back on, a month whose last day fell in the hold is renewed once only if it is still in its grace at
+  that moment and `pro_auto_renew` is on then (and it hasn't been renewed or replaced since). A month whose grace
+  ended during the hold lapses as it would have, and is never charged later;
 - the Overview says "Live payments: held. Checkout closed for everyone."
 
 Never touched: webhooks, read-backs and confirmations for payments already started, refunds, withdrawals and ledger
