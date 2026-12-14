@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { opsMenuGroups } from '../src/lib/ops-menu.ts';
 import {
+  approvalDecision,
+  approvalsHead,
+  issueCounts,
+  issueKindToggle,
+  issuesCardTitle,
+  issuesHead,
+  ropeRow,
+  ropeSeed,
+  searchRows,
+  searchTitle,
   funnelHeight,
   funnelShare,
   opsPhoneTabs,
@@ -144,7 +154,14 @@ test('only the Overview is redesigned in this PR', () => {
   assert.equal(opsPosterRedesigned('/ops'), true);
   assert.equal(opsPosterRedesigned('/ops/'), true);
   assert.equal(opsPosterRedesigned('/ops/audit'), false);
-  assert.equal(opsPosterRedesigned('/ops/approvals'), false);
+  assert.equal(opsPosterRedesigned('/ops/approvals'), true);
+  assert.equal(opsPosterRedesigned('/ops/issues'), true);
+  assert.equal(opsPosterRedesigned('/ops/search'), true);
+  // An issue's own page keeps today's content on the card.
+  assert.equal(
+    opsPosterRedesigned('/ops/issues/00000000-0000-0000-0000-000000000000'),
+    false,
+  );
 });
 
 test('the Overview head answers with the real switch, as the reference words it', () => {
@@ -220,4 +237,238 @@ test('meters and the funnel follow the reference’s arithmetic', () => {
   assert.equal(funnelShare(118, 640), '18% of the step before');
   assert.equal(funnelShare(5, null), '');
   assert.equal(funnelShare(5, 0), '');
+});
+
+// ---- Batch 2 (plan 2026-12-14-ops-poster-now): Approvals, Issues and Search ----
+
+test('the Approvals head says what waits, as SCREENS.approvals words it', () => {
+  assert.equal(approvalsHead(null), null);
+  assert.deepEqual(approvalsHead(2), {
+    text: 'Serious actions wait here until someone who holds the same permission decides.',
+    highlight: 'the same permission',
+  });
+  assert.deepEqual(approvalsHead(0), {
+    text: 'Nothing is waiting. When nobody else can approve, an action runs at once and the log says so.',
+    highlight: 'Nothing is waiting.',
+  });
+});
+
+test('a decided request reads as the reference History row: who decided, or what became of it', () => {
+  const row = (status, decidedByHint = null) => ({ status, decidedByHint });
+  assert.equal(approvalDecision(row('approved', 'Ada')), 'Approved by Ada');
+  assert.equal(approvalDecision(row('approved')), 'Approved and done');
+  assert.equal(approvalDecision(row('rejected', 'Tunde')), 'Rejected by Tunde');
+  assert.equal(approvalDecision(row('rejected')), 'Rejected');
+  assert.equal(
+    approvalDecision(row('cancelled', 'Ada')),
+    'Cancelled by the person who asked',
+  );
+  assert.equal(
+    approvalDecision(row('expired')),
+    'Expired: nobody decided in 24 hours',
+  );
+  assert.equal(approvalDecision(row('stale')), 'Stopped without running');
+  assert.equal(approvalDecision(row('something_new')), 'something_new');
+});
+
+test('issue counts come from one read per kind, and a full page says "50+"', () => {
+  assert.deepEqual(issueCounts({ money: 3, account: 2, info: 4 }, 50), {
+    money: '3',
+    account: '2',
+    info: '4',
+    total: '9',
+    exact: 9,
+  });
+  assert.deepEqual(issueCounts({ money: 50, account: 1, info: 0 }, 50), {
+    money: '50+',
+    account: '1',
+    info: '0',
+    total: '51+',
+    exact: null,
+  });
+  // A kind that couldn't be read: no total, rather than a wrong one.
+  assert.deepEqual(issueCounts({ money: 3, account: null, info: 0 }, 50), {
+    money: '3',
+    account: null,
+    info: '0',
+    total: null,
+    exact: null,
+  });
+});
+
+test('the Issues head puts money first, as SCREENS.issues words it', () => {
+  assert.equal(
+    issuesHead(issueCounts({ money: 1, account: null, info: 0 }, 50)),
+    null,
+  );
+  assert.deepEqual(
+    issuesHead(issueCounts({ money: 3, account: 3, info: 3 }, 50)),
+    {
+      text: '3 about money. Those come first.',
+      highlight: '3 about money.',
+    },
+  );
+  assert.deepEqual(
+    issuesHead(issueCounts({ money: 50, account: 0, info: 0 }, 50)),
+    {
+      text: '50+ about money. Those come first.',
+      highlight: '50+ about money.',
+    },
+  );
+  assert.deepEqual(
+    issuesHead(issueCounts({ money: 0, account: 2, info: 0 }, 50)),
+    {
+      text: 'Nothing about money.',
+      highlight: 'Nothing about money.',
+    },
+  );
+  assert.deepEqual(
+    issuesHead(issueCounts({ money: 0, account: 0, info: 0 }, 50)),
+    {
+      text: 'Nothing needs you.',
+      highlight: 'Nothing needs you.',
+    },
+  );
+});
+
+test('a kind stamp filters, and pressing it again shows every kind', () => {
+  assert.equal(issueKindToggle('', 'money'), 'money');
+  assert.equal(issueKindToggle('money', 'money'), '');
+  assert.equal(issueKindToggle('money', 'info'), 'info');
+});
+
+test('the issues card is titled by what it shows', () => {
+  assert.equal(issuesCardTitle('open', ''), 'Everything open');
+  assert.equal(issuesCardTitle('resolved', ''), 'Everything resolved');
+  assert.equal(issuesCardTitle('', ''), 'Everything');
+  assert.equal(issuesCardTitle('open', 'money'), 'Money');
+  assert.equal(issuesCardTitle('resolved', 'account'), 'Account · resolved');
+  assert.equal(issuesCardTitle('', 'info'), 'Info · open and resolved');
+});
+
+test('search results become one table: kind, the match, the detail', () => {
+  const naira = (minor) => `₦${Number(minor) / 100}`;
+  const rows = searchRows(
+    {
+      pages: [
+        {
+          profileId: 'p1',
+          userId: 'u1',
+          handle: 'amaka_cuts',
+          displayName: 'Amaka O.',
+          plan: 'pro',
+          pageState: 'live',
+          suspended: false,
+        },
+        {
+          profileId: 'p2',
+          userId: null,
+          handle: 'big_sola',
+          displayName: 'Sola',
+          plan: 'free',
+          pageState: 'not_live',
+          suspended: true,
+        },
+      ],
+      tips: [
+        {
+          tipId: 'aaaaaaaa-0000-0000-0000-0000000f4f2a',
+          handle: 'amaka_cuts',
+          status: 'SUCCEEDED',
+          grossMinor: '500000',
+          currency: 'NGN',
+          at: '2026-12-01T10:00:00Z',
+        },
+      ],
+      payouts: [
+        {
+          payoutId: 'bbbbbbbb-0000-0000-0000-0000000091c0',
+          handle: null,
+          status: 'PAID',
+          amountMinor: '4800000',
+          currency: 'NGN',
+          at: '2026-12-01T10:00:00Z',
+        },
+      ],
+      ledgerTransactions: [
+        {
+          transactionId: 'cccccccc-0000-0000-0000-00000000beef',
+          operationType: 'tip_settled',
+          tipId: null,
+          payoutId: null,
+          at: '2026-12-01T10:00:00Z',
+        },
+      ],
+    },
+    naira,
+  );
+  assert.deepEqual(
+    rows.map(({ key, kind, match, detail }) => [key, kind, match, detail]),
+    [
+      ['page:p1', 'Page', '@amaka_cuts', 'Amaka O. · Pro · Live'],
+      ['page:p2', 'Page', '@big_sola', 'Sola · Free · Paused'],
+      [
+        'tip:aaaaaaaa-0000-0000-0000-0000000f4f2a',
+        'Tip',
+        '…4f2a',
+        '₦5000 to @amaka_cuts · succeeded',
+      ],
+      [
+        'payout:bbbbbbbb-0000-0000-0000-0000000091c0',
+        'Withdrawal',
+        '…91c0',
+        '₦48000 for a deleted page · paid',
+      ],
+      [
+        'ledger:cccccccc-0000-0000-0000-00000000beef',
+        'Ledger entry',
+        '…beef',
+        'tip_settled',
+      ],
+    ],
+  );
+  assert.equal(searchRows(null, naira).length, 0);
+});
+
+test('the search card says how many were found, and for what', () => {
+  assert.equal(searchTitle(3, 'amaka'), '3 results for “amaka”');
+  assert.equal(searchTitle(1, 'amaka'), '1 result for “amaka”');
+  assert.equal(searchTitle(0, '4f2a'), 'Nothing found for “4f2a”');
+});
+
+test('a rope (reference drawRopes): sags under its cards, each hangs a clip below it and leans with it', () => {
+  // The reference's seeded random: the same answer every time, between 0 and 1.
+  assert.equal(ropeSeed(40, 9), ropeSeed(40, 9));
+  assert.ok(ropeSeed(40, 9) >= 0 && ropeSeed(40, 9) < 1);
+  const row = ropeRow({
+    index: 40,
+    width: 1200,
+    phone: false,
+    cards: [
+      { i: 400, x: 300, w: 600, h: 220 },
+      { i: 401, x: 900, w: 600, h: 220 },
+    ],
+  });
+  assert.match(row.back, /^M0 \d/);
+  assert.equal(row.cards.length, 2);
+  assert.equal(row.clips.length, 2);
+  // Every row tucks up under what is above it (the reference seeds rows from 40).
+  assert.ok(row.marginTop <= -30 && row.marginTop >= -76, `${row.marginTop}`);
+  for (const card of row.cards) {
+    // Below the anchors (10 to 44 px) by the sag, plus the 28 px grip.
+    assert.ok(card.top > 28 + 10, `card top ${card.top}`);
+    assert.ok(Math.abs(card.lean) < 10, `lean ${card.lean}`);
+  }
+  const phone = ropeRow({
+    index: 41,
+    width: 360,
+    phone: true,
+    cards: [{ i: 401, x: 180, w: 360, h: 260 }],
+  });
+  assert.ok(phone.marginTop < 0);
+  assert.ok(phone.marginTop >= -40);
+  assert.equal(
+    ropeRow({ index: 40, width: 1200, phone: false, cards: [] }),
+    null,
+  );
 });

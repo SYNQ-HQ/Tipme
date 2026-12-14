@@ -2,6 +2,8 @@
 // switch: the frame's scenes, menu groups and top row, and the Overview's words, from the
 // tipme-dashboard skill's reference/admin.html (OSC, ONAV, renderNav, SCREENS.ops) and SCREENS.md's
 // route table. Relative imports only: node --test reads this file.
+import type { OpsApproval, OpsSearchResult } from '@tipme/contracts';
+import { APPROVAL_STATUS_WORDS } from './ops-answers.ts';
 import type { OpsMenuGroup, OpsMenuLink } from './ops-menu.ts';
 
 export type OpsScene = 'ink' | 'purple' | 'lilac';
@@ -182,7 +184,12 @@ export function opsPhoneTabs(groups: readonly OpsPosterGroup[]): {
 }
 
 /** Pages already drawn as posters; every other page keeps today's content, on a card. */
-const REDESIGNED = new Set(['/ops']);
+const REDESIGNED = new Set([
+  '/ops',
+  '/ops/approvals',
+  '/ops/issues',
+  '/ops/search',
+]);
 
 export function opsPosterRedesigned(pathname: string): boolean {
   return REDESIGNED.has(pathname.replace(/\/+$/, '') || '/');
@@ -311,4 +318,267 @@ export function slamMotion({
 }): { shake: boolean; sparks: boolean } {
   const moves = !reduced && !lite;
   return { shake: moves, sparks: moves };
+}
+
+// ---- Batch 2 (plan 2026-12-14-ops-poster-now): Approvals, Issues and Search ----
+
+/** The sentence under the poster head's giant thing, with its one highlighted part. */
+export type PosterSay = { text: string; highlight: string };
+
+/** SCREENS.approvals' sentence under "Waiting for a second person: N" (null: not read yet). */
+export function approvalsHead(waiting: number | null): PosterSay | null {
+  if (waiting === null) return null;
+  return waiting === 0
+    ? {
+        text: 'Nothing is waiting. When nobody else can approve, an action runs at once and the log says so.',
+        highlight: 'Nothing is waiting.',
+      }
+    : {
+        text: 'Serious actions wait here until someone who holds the same permission decides.',
+        highlight: 'the same permission',
+      };
+}
+
+/**
+ * A decided request's Decision cell (the reference's "Approved by Ada"): who approved or rejected
+ * it when the answer names them, else today's status words.
+ */
+export function approvalDecision(
+  row: Pick<OpsApproval, 'status' | 'decidedByHint'>,
+): string {
+  if (row.status === 'approved' && row.decidedByHint)
+    return `Approved by ${row.decidedByHint}`;
+  if (row.status === 'rejected' && row.decidedByHint)
+    return `Rejected by ${row.decidedByHint}`;
+  return APPROVAL_STATUS_WORDS[row.status] ?? row.status;
+}
+
+export type IssueSeverity = 'money' | 'account' | 'info';
+export type IssueCounts = {
+  money: string | null;
+  account: string | null;
+  info: string | null;
+  /** Every open issue, or null when a kind could not be read. "51+" past a full page. */
+  total: string | null;
+  /** The total as a number when every kind fit on one page (for the count-up), else null. */
+  exact: number | null;
+};
+
+/**
+ * The open issues per kind, from one first-page read per kind (the inbox reads 50 at a time and
+ * has no count): a full page says "50+", and a kind that could not be read leaves no total.
+ */
+export function issueCounts(
+  open: Record<IssueSeverity, number | null>,
+  limit: number,
+): IssueCounts {
+  const label = (n: number | null) =>
+    n === null ? null : n >= limit ? `${limit}+` : String(n);
+  const values = [open.money, open.account, open.info];
+  const read = values.every((n) => n !== null);
+  const sum = values.reduce<number>((a, n) => a + (n ?? 0), 0);
+  const full = values.some((n) => n !== null && n >= limit);
+  return {
+    money: label(open.money),
+    account: label(open.account),
+    info: label(open.info),
+    total: read ? (full ? `${sum}+` : String(sum)) : null,
+    exact: read && !full ? sum : null,
+  };
+}
+
+/** SCREENS.issues' sentence under "Open right now: N": money first (null until every kind is read). */
+export function issuesHead(counts: IssueCounts): PosterSay | null {
+  if (counts.total === null) return null;
+  if (counts.total === '0')
+    return { text: 'Nothing needs you.', highlight: 'Nothing needs you.' };
+  if (counts.money === '0')
+    return { text: 'Nothing about money.', highlight: 'Nothing about money.' };
+  return {
+    text: `${counts.money} about money. Those come first.`,
+    highlight: `${counts.money} about money.`,
+  };
+}
+
+/** A kind stamp filters the inbox; pressing the pressed one shows every kind (reference oik). */
+export function issueKindToggle(current: string, kind: string): string {
+  return current === kind ? '' : kind;
+}
+
+const KIND_WORDS: Record<string, string> = {
+  money: 'Money',
+  account: 'Account',
+  info: 'Info',
+};
+
+/** The inbox card's title: the reference's "Everything open", or the kind, with today's Status. */
+export function issuesCardTitle(status: string, severity: string): string {
+  const kind = KIND_WORDS[severity];
+  if (!kind)
+    return status === 'open'
+      ? 'Everything open'
+      : status === 'resolved'
+        ? 'Everything resolved'
+        : 'Everything';
+  return status === 'open'
+    ? kind
+    : status === 'resolved'
+      ? `${kind} · resolved`
+      : `${kind} · open and resolved`;
+}
+
+export type SearchRow = {
+  key: string;
+  kind: 'Page' | 'Tip' | 'Withdrawal' | 'Ledger entry';
+  match: string;
+  detail: string;
+};
+
+const tail = (id: string) => `…${id.slice(-4)}`;
+
+/**
+ * Admin search's answer as the reference's one table (SCREENS.find, osearch): Kind, Match (the
+ * handle, or the end of the reference), Detail. Today's words: Pro/Free, Paused/Live/Not live, the
+ * status as the server sends it. The key says which result a row's sheet shows.
+ */
+export function searchRows(
+  result: OpsSearchResult | null,
+  money: (minor: string) => string,
+): SearchRow[] {
+  if (!result) return [];
+  const who = (handle: string | null) =>
+    handle ? `@${handle}` : 'a deleted page';
+  return [
+    ...result.pages.map((p) => ({
+      key: `page:${p.profileId}`,
+      kind: 'Page' as const,
+      match: `@${p.handle}`,
+      detail: `${p.displayName} · ${p.plan === 'pro' ? 'Pro' : 'Free'} · ${
+        p.suspended ? 'Paused' : p.pageState === 'live' ? 'Live' : 'Not live'
+      }`,
+    })),
+    ...result.tips.map((t) => ({
+      key: `tip:${t.tipId}`,
+      kind: 'Tip' as const,
+      match: tail(t.tipId),
+      detail: `${money(t.grossMinor)} to ${who(t.handle)} · ${t.status.toLowerCase()}`,
+    })),
+    ...result.payouts.map((o) => ({
+      key: `payout:${o.payoutId}`,
+      kind: 'Withdrawal' as const,
+      match: tail(o.payoutId),
+      detail: `${money(o.amountMinor)} for ${who(o.handle)} · ${o.status.toLowerCase()}`,
+    })),
+    ...result.ledgerTransactions.map((l) => ({
+      key: `ledger:${l.transactionId}`,
+      kind: 'Ledger entry' as const,
+      match: tail(l.transactionId),
+      detail: l.operationType,
+    })),
+  ];
+}
+
+/** The results card's title (the reference's "3 results for “amaka”"). */
+export function searchTitle(total: number, query: string): string {
+  if (total === 0) return `Nothing found for “${query}”`;
+  return `${total} ${total === 1 ? 'result' : 'results'} for “${query}”`;
+}
+
+/** The reference's seeded random (rr): the same rope every time for the same row and card. */
+export function ropeSeed(i: number, k: number): number {
+  const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** How far a clipped card hangs below the rope (the reference's GRIP). */
+const GRIP = 28;
+/** The rope runs this far past the row on each side. */
+const ROPE_OFF = 60;
+
+export type RopeRow = {
+  /** The rope behind the cards, in the row's own coordinates shifted by 60 px. */
+  back: string;
+  /** In front of each clip: the short piece of rope through its handle, then its wire. */
+  clips: { through: string; wire: string }[];
+  /** Each card's drop from the row's top, and its lean in degrees. */
+  cards: { top: number; lean: number }[];
+  /** Each row tucks up under what is above it. */
+  marginTop: number;
+};
+
+/**
+ * One rope of clipped paper (the reference's drawRopes, still): anchors at slightly different
+ * heights, a sag from the cards' weight (bigger cards are heavier), each card one clip below the
+ * rope and leaning a little with it. `x` is each card's centre in the row; `index` the row's seed
+ * (the reference's data-r) and `i` each card's. No swing: the reference's pendulum is left out.
+ */
+export function ropeRow({
+  index,
+  width,
+  phone,
+  cards,
+}: {
+  index: number;
+  width: number;
+  phone: boolean;
+  cards: { i: number; x: number; w: number; h: number }[];
+}): RopeRow | null {
+  if (cards.length === 0) return null;
+  const L = width + ROPE_OFF * 2;
+  const P = cards.map((c) => ({
+    i: c.i,
+    x: c.x + ROPE_OFF,
+    w: (c.w * c.h) / 10000,
+    y: 0,
+  }));
+  const yL = 10 + ropeSeed(index, 9) * (phone ? 18 : 34);
+  const yR = 10 + ropeSeed(index, 10) * (phone ? 18 : 34);
+  const RA = P.reduce((s, p) => s + (p.w * (L - p.x)) / L, 0);
+  const M = (x: number) =>
+    RA * x - P.reduce((s, p) => s + (p.x < x ? p.w * (x - p.x) : 0), 0);
+  const maxM = Math.max(...P.map((p) => M(p.x)));
+  const sagMax = (phone ? 22 : 40) * (0.75 + ropeSeed(index, 11) * 0.6);
+  const H = maxM > 0 ? maxM / sagMax : 1;
+  for (const p of P) p.y = yL + ((yR - yL) * p.x) / L + M(p.x) / H;
+  const pts: [number, number][] = [
+    [0, yL],
+    ...P.map((p): [number, number] => [p.x, p.y]),
+    [L, yR],
+  ];
+  const f = (n: number) => n.toFixed(1);
+  let back = `M0 ${f(yL)}`;
+  for (let k = 1; k < pts.length; k++) {
+    const [ax, ay] = pts[k - 1]!;
+    const [bx, by] = pts[k]!;
+    const own = (bx - ax) * 0.018;
+    back += ` Q${f((ax + bx) / 2)} ${f((ay + by) / 2 + own)} ${f(bx)} ${f(by)}`;
+  }
+  const clips: RopeRow['clips'] = [];
+  const placed: RopeRow['cards'] = [];
+  P.forEach((p, k) => {
+    const prev = pts[k]!;
+    const next = pts[k + 2]!;
+    const sl = (p.y - prev[1]) / (p.x - prev[0]);
+    const sr = (next[1] - p.y) / (next[0] - p.x);
+    const { x, y } = p;
+    clips.push({
+      through: `M${f(x - 9)} ${f(y - 9 * sl)} L${f(x)} ${f(y)} L${f(x + 9)} ${f(y + 9 * sr)}`,
+      wire: `M${f(x - 12)} ${f(y + 15)} L${f(x - 10)} ${f(y - 3)} Q${f(x - 10)} ${f(y - 7)} ${f(x - 6)} ${f(y - 7)} L${f(x + 6)} ${f(y - 7)} Q${f(x + 10)} ${f(y - 7)} ${f(x + 10)} ${f(y - 3)} L${f(x + 12)} ${f(y + 15)}`,
+    });
+    placed.push({
+      top: y + GRIP,
+      lean:
+        ((Math.atan((sl + sr) / 2) * 180) / Math.PI) * 0.5 +
+        (ropeSeed(p.i, 3) - 0.5) * 1.6,
+    });
+  });
+  return {
+    back,
+    clips,
+    cards: placed,
+    // The reference's rows are seeded from 40, so every row, the first too, tucks up.
+    marginTop: index
+      ? -Math.round((phone ? 14 : 30) + ropeSeed(index, 2) * (phone ? 26 : 46))
+      : 0,
+  };
 }
