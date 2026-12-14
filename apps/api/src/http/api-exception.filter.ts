@@ -73,6 +73,8 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_PRO_NOT_FOR_SALE: GIVING_COPY.errors.proNotForSale,
   // Task 18: starting a gift.
   GIVING_NOT_TAKING_GIFTS: GIVING_COPY.errors.notTakingGifts,
+  // The live payments hold: the general "opens soon" words, never the organisation's state.
+  GIVING_NOT_OPEN: `${GIVING_COPY.page.giveNotOpen} Nothing was charged.`,
   GIVING_AMOUNT_TOO_SMALL: GIVING_COPY.errors.amountTooSmall(
     wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
   ),
@@ -434,6 +436,9 @@ const operationErrors: Partial<
   >
 > = {
   IDEMPOTENCY_CONFLICT: { status: 409, code: 'IDEMPOTENCY_CONFLICT' },
+  // Live payments hold (spec 2026-12-14): each caller answers its own closed code; this is the
+  // fallback so a missed one still reads as closed, never as an internal error.
+  LIVE_PAYMENTS_HELD: { status: 409, code: 'TIPPING_NOT_OPEN' },
   STUDIO_DRAFT_STALE: { status: 409, code: 'STUDIO_DRAFT_STALE' },
   STUDIO_DRAFT_INVALID: {
     status: 400,

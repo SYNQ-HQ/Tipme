@@ -1623,3 +1623,36 @@ test('the organisation withdrawal outcome mails: one wording, no invented digits
       id,
     );
 });
+
+// Live payments hold (review item 4): one person closing live payments tells every owner who, when
+// and why, through the lone-admin alert; the wording says closing needs no second person.
+test('the acted-alone email for a switch closed by one person says who, when and why', () => {
+  const out = renderMail(
+    'staff_acted_alone',
+    {
+      personHint: 'a•••@example.com',
+      action: 'Turn a money switch on or off',
+      closedAlone: 'Live payments',
+      why: 'Partner is charging cards twice',
+      at: '2026-12-14T09:05:00.000Z',
+    },
+    ctx,
+  );
+  assert.match(
+    out.text,
+    /a•••@example\.com turned off Live payments on their own/,
+  );
+  assert.match(out.text, /Who: a•••@example\.com/);
+  assert.match(out.text, /When: 14 Dec 2026, 10:05/);
+  assert.match(out.text, /Why: Partner is charging cards twice/);
+  assert.doesNotMatch(out.text, /nobody else was available/);
+  // The preview line names nobody.
+  assert.doesNotMatch(preheaderOf(out.html), /example\.com|Partner/);
+  // Without the new fields the email reads as before.
+  const plain = renderMail(
+    'staff_acted_alone',
+    { personHint: 'a•••@example.com', action: 'Change a page’s fee' },
+    ctx,
+  );
+  assert.match(plain.text, /because nobody else was available to approve it/);
+});

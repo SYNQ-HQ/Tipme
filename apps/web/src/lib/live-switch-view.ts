@@ -11,6 +11,8 @@ const WHEN = new Intl.DateTimeFormat('en-GB', {
 
 const CHECKOUT: Record<OpsLiveNow['checkout'], (handles: string[]) => string> =
   {
+    // The live payments hold (spec 2026-12-14): the switch, whatever this API's settings say.
+    held: () => 'Live payments: held. Checkout closed for everyone.',
     test: () => 'Live payments: off. Test money only.',
     closed: () => 'Live payments: off. Checkout closed.',
     nobody: () => 'Live payments: on. Checkout open to nobody yet.',
@@ -34,11 +36,14 @@ export function liveSwitchView(
   latest: OpsLiveSwitch | null | undefined,
 ): LiveSwitchView {
   return {
-    current: now ? CHECKOUT[now.checkout](now.handles) : null,
+    // An unknown state (a newer API) shows no line rather than a wrong one.
+    current: now ? (CHECKOUT[now.checkout]?.(now.handles) ?? null) : null,
     history: latest
       ? `Last recorded change: ${latest.live ? 'on' : 'off'}, ${WHEN.format(new Date(latest.switchedAt))}, by ${latest.version.slice(0, 7)}`
       : null,
     disagrees: now ? now.live !== (latest?.live ?? false) : false,
-    testMoney: now?.checkout === 'test',
+    testMoney:
+      now?.checkout === 'test' ||
+      (now?.checkout === 'held' && now.provider !== 'bachs-live'),
   };
 }

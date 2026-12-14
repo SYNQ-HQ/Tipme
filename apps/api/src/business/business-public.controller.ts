@@ -130,10 +130,12 @@ export class BusinessPublicController {
         ...page,
         profile: {
           ...page.profile,
-          tippingOpen: liveCheckoutOpenFor(
-            this.config,
-            page.profile.handle.toLowerCase(),
-          ),
+          // Closed during the live payments hold (spec 2026-12-14), as checkout is, on every copy.
+          tippingOpen:
+            liveCheckoutOpenFor(
+              this.config,
+              page.profile.handle.toLowerCase(),
+            ) && (await featureOn(this.database.db, 'live_payments')),
         },
       },
     };

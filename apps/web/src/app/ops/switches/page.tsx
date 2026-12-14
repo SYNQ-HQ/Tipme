@@ -5,6 +5,7 @@ import { Badge, Lamp, Skeleton, Slip } from '@tipme/ui';
 import { ActionOutcome } from '@/components/ops/action-outcome';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
+import { switchApprovalWords } from '@/lib/switch-approval-words';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { DisplayCard, useSwitchChange, useSwitches, who } from './switch-parts';
@@ -21,6 +22,7 @@ function SwitchCard({
   const { outcome, change } = useSwitchChange(item, onChanged);
   const to = !item.on;
   const words = to ? 'on' : 'off';
+  const approval = switchApprovalWords(item, to);
 
   const last = item.history[0];
   // A hairline row in one paper (OpsShell board `.switch`): the words on the left, the action on
@@ -54,9 +56,11 @@ function SwitchCard({
             {last.reason}
           </p>
         )}
-        <p className="tm-hint">
-          Replaces the <code>{item.envName}</code> setting.
-        </p>
+        {item.envName && (
+          <p className="tm-hint">
+            Replaces the <code>{item.envName}</code> setting.
+          </p>
+        )}
       </div>
       <div className="ops-switch-row__act">
         {outcome && <ActionOutcome outcome={outcome} />}
@@ -75,14 +79,13 @@ function SwitchCard({
             key={String(item.on)}
             open={`Turn ${item.label} ${words}…`}
             field={`Why turn ${item.label} ${words}?`}
-            submit={item.money ? 'Ask for approval' : `Turn ${words}`}
+            submit={approval.submit}
             onSubmit={change}
           />
         )}
-        {item.money && !(item.notBuilt && to) && (
-          <p className="tm-hint">
-            This moves money, so another qualified person approves. A lone admin
-            changes it alone, with an alert.
+        {approval.hint && !(item.notBuilt && to) && (
+          <p className="tm-hint" data-testid="switch-approval-hint">
+            {approval.hint}
           </p>
         )}
       </div>

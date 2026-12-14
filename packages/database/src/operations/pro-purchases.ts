@@ -200,6 +200,8 @@ export function requestProPurchase(
     expectedAmountMinor: bigint;
     idempotencyKey: string;
     now: Date;
+    /** The live payments hold is on: a replay by this key still answers; a new purchase is refused. */
+    held?: boolean;
     /** The first status: PENDING for a checkout, COLLECTING for money moved by TipMe. */
     status?: 'PENDING' | 'COLLECTING';
     /** Columns this way of paying records (the account, the opt-in, the month renewed). */
@@ -290,6 +292,7 @@ export function requestProPurchase(
           throw new OperationError('IDEMPOTENCY_CONFLICT');
         return { purchase: existing, replayed: true };
       }
+      if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
       const price = await currentProPrice(
         tx,
         input.now,
@@ -437,6 +440,8 @@ export async function buyProByCheckout(
     cancelUrl: string;
     /** Auto-renew opt-in (plan Task 10): save the card on this customer while paying. */
     saveCard?: { customerReference: string };
+    /** The live payments hold (spec 2026-12-14): only a replay by this key answers. */
+    held?: boolean;
     now: Date;
   },
 ): Promise<ProPurchaseView & { replayed: boolean }> {
@@ -446,6 +451,7 @@ export async function buyProByCheckout(
     expectedAmountMinor: input.expectedAmountMinor,
     idempotencyKey: input.idempotencyKey,
     now: input.now,
+    ...(input.held ? { held: true } : {}),
     ...(input.saveCard ? { extra: { saveCard: true } } : {}),
   });
   if (replayed) return { ...view(purchase), replayed: true };

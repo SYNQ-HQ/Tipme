@@ -739,8 +739,11 @@ export interface OpsWithdrawalsSwitch {
 export interface OpsLiveNow {
   live: boolean;
   provider: string;
-  /** test: a test provider. closed: live provider, switched off. Else who may take real tips. */
-  checkout: 'test' | 'closed' | 'nobody' | 'named' | 'everyone';
+  /**
+   * held: the `live_payments` switch is off, so checkout is closed for everyone, whatever the rest says.
+   * test: a test provider. closed: live provider, switched off. Else who may take real tips.
+   */
+  checkout: 'held' | 'test' | 'closed' | 'nobody' | 'named' | 'everyone';
   handles: string[];
 }
 

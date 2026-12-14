@@ -5,6 +5,7 @@ import {
   giftStartBody,
   giveDeviceKey,
   giveRefusal,
+  givingClosedWords,
   refusalStep,
 } from '../src/lib/giving/give-api.ts';
 
@@ -137,6 +138,7 @@ test('every refusal reads in the giver’s words, never the partner’s name', (
     'NETWORK',
     'RATE_LIMITED',
     'GIVING_NOT_TAKING_GIFTS',
+    'GIVING_NOT_OPEN',
     'GIVING_AMOUNT_TOO_SMALL',
     'GIVING_AMOUNT_TOO_LARGE',
     'GIVING_COLLECTION_NOT_CHOSEN',
@@ -154,6 +156,11 @@ test('every refusal reads in the giver’s words, never the partner’s name', (
   assert.match(
     giveRefusal('GIVING_NOT_TAKING_GIFTS', name, page()),
     /Grace Assembly/,
+  );
+  // The live payments hold blames nobody: general words, never the organisation's name.
+  assert.equal(
+    giveRefusal('GIVING_NOT_OPEN', name, page()),
+    'Paying online opens here soon.',
   );
   assert.equal(
     giveRefusal('GIVING_TOTAL_CHANGED', name, page()),
@@ -214,4 +221,17 @@ test('refusals that a retry can’t fix say what to do instead', () => {
   }
   for (const code of ['NETWORK', 'INTERNAL_ERROR', 'GIVING_TOTAL_CHANGED'])
     assert.equal(refusalStep(code), null, code);
+});
+
+// Review item 2: a page closed by the live payments hold blames nobody: the general "opens soon"
+// words, never "<organisation> isn't taking gifts", which stays for the organisation's own state.
+test('a page closed by the hold reads opens soon; one closed for the organisation keeps its words', () => {
+  const name = 'Grace Assembly';
+  assert.deepEqual(givingClosedWords({ name, paymentsHeld: true }), {
+    title: 'Paying online opens here soon.',
+    lead: 'Please check back here later.',
+  });
+  const own = givingClosedWords({ name });
+  assert.match(own.title, /Grace Assembly/);
+  assert.equal(own.lead, 'Please check back here later.');
 });

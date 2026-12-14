@@ -82,6 +82,40 @@ API refuses turning one on with `409 SWITCH_NOT_BUILT`, before any approval is a
 itself (an approval asked earlier can't turn it on either). Turning one off always works. The PR that builds the
 feature removes its `notBuilt` mark.
 
+### Live payments hold (spec 2026-12-14)
+
+`live_payments` ("Live payments") is an emergency stop for all new money in. It is a product control, not a
+regulatory approval. It replaced no variable: it is seeded **on** at the first start (and reads on while it has no
+row), so shipping it changed nothing. It can only close: `PAYMENTS_LIVE_ENABLED` and `LIVE_CHECKOUT_HANDLES` still
+decide whether and for which pages real money is taken (see the safety gates below).
+
+**Who turns it:** off is one person at once (`switches.manage`, a fresh code and a Why; audited with no approver and
+a note). Every owner is told at once through the lone-admin alert (`ops.acted_alone`, as when one admin changes rates
+alone): an email saying who turned it off, when (Lagos time) and their Why, and a "Serious action without a second
+person" issue with who and when (not the Why, which every staff member who reads issues would see). On is the serious action `feature_switch.set`: a second person when one is available; a
+lone admin can still turn it on alone, with the same owner alert, as for every money switch.
+
+**While it is off** (every copy, test providers included):
+
+- tip quotes and new intents answer `409 TIPPING_NOT_OPEN`; tip and business staff pages read `tippingOpen: false`
+  and show their "Tipping opens soon" state;
+- new Pro purchases (card and balance) and Giving Pro purchases answer `404 PRO_BILLING_OFF`, and `billingOn` is
+  false;
+- new gift starts answer `409 GIVING_NOT_OPEN`, and the public giving page reads `takingGifts: false` with
+  `paymentsHeld: true`, so it says "Paying online opens here soon." (never that the organisation isn't taking gifts);
+- a retry with the same idempotency key still gets back the tip, purchase or gift it already started, with its
+  checkout link, so a payment started before the hold can finish. Only a new attempt or a new partner call is refused;
+- the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still asked again with its key.
+  Once it is back on, a month whose last day fell in the hold is renewed once only if it is still in its grace at
+  that moment and `pro_auto_renew` is on then (and it hasn't been renewed or replaced since). A month whose grace
+  ended during the hold lapses as it would have, and is never charged later;
+- the Overview says "Live payments: held. Checkout closed for everyone." The API sends the `held` state only to a web
+  that asks for it (`/v1/ops/metrics/health?states=held`); an older web, which doesn't know it, is sent `closed`
+  ("Live payments: off. Checkout closed."), so web and API can deploy in either order.
+
+Never touched: webhooks, read-backs and confirmations for payments already started, refunds, withdrawals and ledger
+entries. A failed switch read keeps the last value read, else closed.
+
 ### You collect: turning it on and off
 
 `you_collect` is a money switch (spec §12, ADR-0016 **PROPOSED**). It is off by default and off in every environment

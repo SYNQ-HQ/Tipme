@@ -99,9 +99,10 @@ function Numbers() {
   // When the page opened, for "read 12 min ago" (the data is fetched right after).
   const [openedAt] = useState(() => Date.now());
   useEffect(() => {
-    void opsFetch<OpsMetricsEnvelope<OpsHealth>>('/v1/ops/metrics/health').then(
-      (result) => (result.ok ? setHealth(result.data) : setFailed(true)),
-    );
+    void opsFetch<OpsMetricsEnvelope<OpsHealth>>(
+      // This web knows the live payments hold's `held` state; an older one is sent `closed`.
+      '/v1/ops/metrics/health?states=held',
+    ).then((result) => (result.ok ? setHealth(result.data) : setFailed(true)));
   }, []);
   if (failed)
     return (
