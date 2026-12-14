@@ -55,7 +55,6 @@ export function PosterAnnouncements() {
   const root = useRef<HTMLDivElement>(null);
   const { fire, stamp } = useSlam(root);
   const asked = useRef<Ask | null>(null);
-  const swapping = useRef(false);
   const a = useAnnouncements((action, kind) => {
     const held = asked.current;
     if (held && held.action === action) fire(stampFor(held, kind));
@@ -66,7 +65,7 @@ export function PosterAnnouncements() {
   const [sending, setSending] = useState(false);
   // A read that changed the held announcement (or failed) closes the "Are you sure?" rather than
   // ask about a stale one.
-  if (asking && !sending && announcementAskStale(asking.held, failed, list))
+  if (asking && !sending && announcementAskStale(asking.held, failed, open))
     setAsking(null);
   const confirmBox = useRef<HTMLDivElement>(null);
   // The confirm shows after this renders: put the cursor in the Why box once it is shown.
@@ -205,9 +204,8 @@ export function PosterAnnouncements() {
       <PosterSheet
         open={editing && asking === null}
         onClose={() => {
-          // The sheet steps aside for the Are you sure? (its dialog closes): it stays open after.
-          if (swapping.current) swapping.current = false;
-          else setEditing(false);
+          // Closed while an Are you sure? is asking: the sheet only stepped aside for it.
+          if (asking === null) setEditing(false);
         }}
         title={open ? open.subject : 'New announcement'}
         testId="announcement-sheet"
@@ -218,7 +216,6 @@ export function PosterAnnouncements() {
             a={a}
             onAsk={(next) => {
               asked.current = next;
-              swapping.current = true;
               setAsking(next);
             }}
           />
@@ -262,6 +259,11 @@ export function PosterAnnouncements() {
               }
               onCancel={() => setAsking(null)}
               onSubmit={async (reason) => {
+                // Only ever the announcement that was held: never another one opened meanwhile.
+                if (announcementAskStale(asking.held, failed, a.open)) {
+                  setAsking(null);
+                  return null;
+                }
                 setSending(true);
                 const act = asking.action === 'ask' ? a.ask : a.cancel;
                 const problem = await act(reason).finally(() =>
