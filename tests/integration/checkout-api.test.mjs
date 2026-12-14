@@ -759,3 +759,31 @@ test('live payments held: a retry with the same key replays the started tip and 
   assert.equal(fresh.status, 409);
   assert.equal(fresh.body.error.code, 'TIPPING_NOT_OPEN');
 });
+
+// Re-review minor 1: the PAYMENTS_LIVE gate stays as today, before the replay. A same-key retry on a
+// copy with live payments off (or a page not on the list) is refused; only the hold lets it replay.
+test('with PAYMENTS_LIVE off, a same-key retry of a tip that has its checkout is refused as not open', async () => {
+  const { body: q } = await quote(stack.api);
+  const key = randomUUID();
+  const first = await intent(stack.api, { quoteId: q.data.quoteId }, key);
+  assert.equal(first.status, 201);
+  assert.ok(first.body.data.checkoutUrl);
+  const live = { name: 'bachs-live', environment: 'live' };
+  const closedCopy = new CheckoutService(
+    livePaymentsOff,
+    { db: database.db },
+    live,
+    null,
+    live,
+    silentLogger,
+  );
+  await assert.rejects(
+    closedCopy.createIntent({ quoteId: q.data.quoteId }, key),
+    notOpenError,
+  );
+  const { service: limited } = limitedStage(['tobi']);
+  await assert.rejects(
+    limited.createIntent({ quoteId: q.data.quoteId }, key),
+    notOpenError,
+  );
+});

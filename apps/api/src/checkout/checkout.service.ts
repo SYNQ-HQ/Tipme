@@ -134,14 +134,23 @@ export class CheckoutService {
    * provider call. Webhooks and status checks for earlier activity are unaffected. mock and
    * bachs-sandbox never close for this reason. Unknown pages get the same answer as closed ones.
    * The live payments hold (the `live_payments` switch, spec 2026-12-14) closes every copy, test
-   * providers included, with the same answer; on, it changes nothing here. Either way a retry of a
-   * tip already started (its idempotency key) still gets its tip and checkout link back, so it can
-   * finish; only a new attempt or a new provider call is refused.
+   * providers included, with the same answer; on, it changes nothing here. The config gate refuses
+   * before anything, a retry by key included (as always); the hold only after the replay, so a tip
+   * already started (its idempotency key) still gets its tip and checkout link back and can finish.
    */
   private async closedNow(
     currentHandle: () => Promise<string | null>,
   ): Promise<boolean> {
-    if (!(await featureOn(this.database.db, 'live_payments'))) return true;
+    return (
+      !(await featureOn(this.database.db, 'live_payments')) ||
+      (await this.closedByConfig(currentHandle))
+    );
+  }
+
+  /** The config gate alone (PAYMENTS_LIVE_ENABLED, LIVE_CHECKOUT_HANDLES), without the hold. */
+  private async closedByConfig(
+    currentHandle: () => Promise<string | null>,
+  ): Promise<boolean> {
     const { PAYMENT_PROVIDER, PAYMENTS_LIVE_ENABLED, LIVE_CHECKOUT_HANDLES } =
       this.config;
     if (!isLiveProvider(PAYMENT_PROVIDER)) return false;
@@ -227,9 +236,15 @@ export class CheckoutService {
     /** The supporter's address, as the rate limit sees it; stored only as a keyed hash. */
     ip?: string,
   ): Promise<TipIntentCreated> {
-    const closed = await this.closedNow(() =>
-      quoteHandleOf(this.database.db, request.quoteId),
-    );
+    // The config gate first, as always: a closed copy or page answers nothing, a replay included.
+    if (
+      await this.closedByConfig(() =>
+        quoteHandleOf(this.database.db, request.quoteId),
+      )
+    )
+      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+    // The hold: only a replay by this key answers.
+    const closed = !(await featureOn(this.database.db, 'live_payments'));
     const { db } = this.database;
     const [recognitionOn, businessOn, sharesOn] = await Promise.all([
       featureOn(db, 'supporter_recognition'),
