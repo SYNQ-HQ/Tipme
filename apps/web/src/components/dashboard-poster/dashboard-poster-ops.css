@@ -1407,3 +1407,37 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* ---------- The Record group (plan 2026-12-14-ops-poster-record) ---------- */
+
+/* The smaller line under a table cell: a changelog entry's notes, an announcement's kind. */
+.dps .ops-ot .ops-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 13px;
+  white-space: normal;
+}
+/* A staff text keeps its own line breaks. */
+.dps .ops-pre {
+  white-space: pre-line;
+}
+/* An announcement's Send and Stop parts, under its form in the sheet. */
+.dps .ops-ann-part {
+  margin: 24px 0 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--line);
+}
+.dps .ops-ann-part h3 {
+  margin: 0 0 8px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dps .ops-ann-part > p {
+  margin: 0 0 12px;
+}
+.dps .ops-record-poster > .ops-today > p:first-child {
+  margin-top: 0;
+}
