@@ -237,6 +237,16 @@ test.describe('with the switch on', () => {
           name: `Hold to reset the authenticator of ${email}`,
         }),
       ).toBeVisible();
+      // Destructive holds are red (owner, 14 Dec: "pills should be red"; reference .pill.bad).
+      for (const name of [
+        `Hold to reset the authenticator of ${email}`,
+        `Hold to remove ${email} from staff`,
+      ]) {
+        const pill = sheet.getByRole('button', { name });
+        await expect(pill).toHaveAttribute('data-tone', 'bad');
+        await expect(pill).toHaveCSS('background-color', 'rgb(192, 38, 45)');
+        await expect(pill).toHaveCSS('color', 'rgb(255, 255, 255)');
+      }
       await expectAccessible(page);
 
       // Reset authenticator, held: today's Why and request; it waits for a second person (answered
@@ -468,6 +478,8 @@ test.describe('with the switch on', () => {
       const del = sheet.getByRole('button', {
         name: `Hold to delete the role ${created}`,
       });
+      await expect(del).toHaveAttribute('data-tone', 'bad');
+      await expect(del).toHaveCSS('background-color', 'rgb(192, 38, 45)');
       await hold(page, del);
       const confirm = page.getByTestId('role-confirm');
       await expect(confirm.getByLabel('Why delete this role?')).toBeFocused();
