@@ -15,6 +15,7 @@ export function GivingAskMore({
   open: openLabel = 'Ask for more…',
   startOpen = false,
   onCancel,
+  onBusy,
   onDone,
 }: {
   organisationId: string;
@@ -23,6 +24,11 @@ export function GivingAskMore({
   startOpen?: boolean;
   /** Cancel also tells this (the poster's sheet closes). */
   onCancel?: () => void;
+  /**
+   * Told when a send starts and ends (a poster sheet stays open meanwhile); given, Cancel waits for
+   * the answer too. Today's pages pass none and keep today's live Cancel.
+   */
+  onBusy?: (busy: boolean) => void;
   onDone: (detail: OpsGivingOrganisationDetail) => void;
 }) {
   const id = useId();
@@ -32,6 +38,8 @@ export function GivingAskMore({
 
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // One request at a time (a poster sheet's form; today's button is disabled meanwhile too).
+    if (busy) return;
     const data = new FormData(event.currentTarget);
     const note = String(data.get('note') ?? '').trim();
     const reason = String(data.get('reason') ?? '').trim();
@@ -40,9 +48,11 @@ export function GivingAskMore({
     if (reason.length < 10)
       return setError('Please write a reason of at least 10 characters.');
     setBusy(true);
+    onBusy?.(true);
     setError('');
     const result = await askForMore(organisationId, { reason, note });
     setBusy(false);
+    onBusy?.(false);
     if (!result.ok) return setError(givingRefusal(result, 'ask it for more'));
     setOpen(false);
     onDone(result.data);
@@ -87,6 +97,7 @@ export function GivingAskMore({
         </Button>
         <Button
           variant="quiet"
+          disabled={onBusy ? busy : undefined}
           onClick={() => {
             setOpen(false);
             onCancel?.();

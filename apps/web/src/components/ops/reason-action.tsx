@@ -90,6 +90,9 @@ export function ReasonAction({
         </Button>
         <Button
           variant="quiet"
+          // A poster sheet's form (onCancel): no Cancel mid-send, so its answer is always said.
+          // Today's pages (no onCancel) keep today's live Cancel.
+          disabled={onCancel ? busy : undefined}
           onClick={() => {
             setOpen(false);
             onCancel?.();

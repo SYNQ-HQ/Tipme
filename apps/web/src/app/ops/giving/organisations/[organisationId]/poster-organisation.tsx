@@ -46,6 +46,8 @@ export function PosterOrganisation() {
   const [asking, setAsking] = useState<Ask | null>(null);
   const [askingMore, setAskingMore] = useState(false);
   const [sending, setSending] = useState(false);
+  // Ask for more in flight (GivingAskMore's own send): its sheet stays until the answer is back.
+  const [askMoreBusy, setAskMoreBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [staleNote, setStaleNote] = useState<string | null>(null);
   // A re-read that changed the organisation (or failed) closes the Are you sure? rather than act
@@ -73,7 +75,8 @@ export function PosterOrganisation() {
   });
 
   const ask = (action: Action) => {
-    if (!org) return;
+    // Nothing new while a request is in flight: its answer is said first.
+    if (!org || sending || askMoreBusy) return;
     setStaleNote(null);
     setRefused(null);
     setAsking({
@@ -211,6 +214,7 @@ export function PosterOrganisation() {
                   className="dp-pill ops-pill-chip"
                   aria-haspopup="dialog"
                   onClick={() => {
+                    if (sending || askMoreBusy) return;
                     setStaleNote(null);
                     setAskingMore(true);
                   }}
@@ -328,6 +332,7 @@ export function PosterOrganisation() {
         onClose={() => setAskingMore(false)}
         title="Ask for more"
         testId="giving-ask-more"
+        busy={askMoreBusy}
       >
         {askingMore && (
           <div className="ops-dps-page ops-confirm">
@@ -340,6 +345,7 @@ export function PosterOrganisation() {
               organisationId={org.id}
               startOpen
               onCancel={() => setAskingMore(false)}
+              onBusy={setAskMoreBusy}
               onDone={(detail) => {
                 focusNext.current = true;
                 setOrg(detail);

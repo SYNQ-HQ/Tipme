@@ -21,6 +21,7 @@ import {
 import { can, useOpsAccess, when } from '@/lib/ops-client';
 import {
   givingQueueHi,
+  givingQueueOpened,
   givingQueueRow,
   givingStatusTag,
   listCount,
@@ -62,11 +63,15 @@ export function PosterVerifications() {
     askedMore,
   } = useGivingQueue();
   const [openedId, setOpenedId] = useState<string | null>(null);
-  // The row stays open across re-reads (its sheet shows the latest) and closes once it is gone.
-  const opened = rows?.find((row) => row.verificationId === openedId) ?? null;
   // Verify asked for, once held (or Enter): the row as it was then.
   const [asking, setAsking] = useState<QueueRow | null>(null);
   const [sending, setSending] = useState(false);
+  // Ask for more in flight (GivingAskMore's own send): the sheet stays until its answer is back.
+  const [askingMore, setAskingMore] = useState(false);
+  const busy = sending || askingMore;
+  // The row stays open across re-reads (its sheet shows the latest) and closes once it is gone,
+  // or once the list failed to read (nothing live against it), never mid-send.
+  const opened = givingQueueOpened({ rows, openedId, failed, busy });
   const [refused, setRefused] = useState<string | null>(null);
   const [staleNote, setStaleNote] = useState<string | null>(null);
   // The row the last outcome was about: said in its sheet while that is open, else on the page.
@@ -80,6 +85,7 @@ export function PosterVerifications() {
       setRefused(null);
     }
   }
+  if (openedId !== null && !opened && !busy) setOpenedId(null);
   const hi = givingQueueHi(filter);
 
   return (
@@ -233,7 +239,7 @@ export function PosterVerifications() {
         }}
         title={opened?.name ?? 'Organisation'}
         testId="giving-verification-sheet"
-        busy={sending}
+        busy={busy}
       >
         {opened && (
           <div className="ops-dps-page">
@@ -274,6 +280,8 @@ export function PosterVerifications() {
                     label="Hold to verify"
                     name={`Hold to verify ${opened.name}`}
                     onDone={() => {
+                      // Nothing new while a request is in flight: its answer is said first.
+                      if (busy) return;
                       setStaleNote(null);
                       setRefused(null);
                       setAsking(opened);
@@ -282,6 +290,7 @@ export function PosterVerifications() {
                   <GivingAskMore
                     organisationId={opened.organisationId}
                     open={`Ask ${opened.name} for more…`}
+                    onBusy={setAskingMore}
                     onDone={(detail) => {
                       setOutcomeFor(opened.verificationId);
                       askedMore(opened, detail);
