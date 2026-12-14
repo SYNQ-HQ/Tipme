@@ -1,42 +1,31 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useState } from 'react';
-import type { OpsBusinessRow } from '@tipme/contracts';
+import { useId } from 'react';
 import { Badge, EmptyWell, Skeleton, Slip } from '@tipme/ui';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import { useBusinessesList } from '@/components/ops/use-businesses-list';
 import {
-  listBusinesses,
   OPS_BUSINESS_FILTERS,
   OPS_BUSINESS_STATUS_WORDS,
 } from '@/lib/business/ops-api';
 import { when } from '@/lib/ops-client';
+import { PosterBusinesses } from './poster-businesses';
 
 /**
  * TipMe for businesses (PR B2): every business, newest first, with its contact masked. Staff open
  * one to verify, pause or restore it; "Waiting" is the default, as those need someone.
  */
 export default function OpsBusinessesPage() {
-  const id = useId();
-  const [status, setStatus] = useState<string>('pending');
-  const [search, setSearch] = useState('');
-  const [rows, setRows] = useState<OpsBusinessRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The dashboard_poster switch on: the poster Businesses (plan 2026-12-14-ops-poster-people), with
+  // the same reads, reveal and changes.
+  if (useOpsPosterOn()) return <PosterBusinesses />;
+  return <TodaysBusinesses />;
+}
 
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(
-      () =>
-        void listBusinesses({ status, q: search }).then((result) => {
-          if (!current) return;
-          setFailed(!result.ok);
-          setRows(result.ok ? result.data : null);
-        }),
-      search ? 250 : 0,
-    );
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [status, search]);
+function TodaysBusinesses() {
+  const id = useId();
+  const { status, setStatus, search, setSearch, rows, failed } =
+    useBusinessesList();
 
   return (
     <section
