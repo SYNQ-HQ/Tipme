@@ -5,14 +5,14 @@
 //   node scripts/ci-burn-in.mjs plan    prints count, shards, suite_shards, alone_shards for GITHUB_OUTPUT
 //   node scripts/ci-burn-in.mjs files   prints every changed spec file, one per line, after checking each
 //   node scripts/ci-burn-in.mjs changed prints the changed spec files to burn in, one per line: SPECS
-//                                       less those whose edit since BASE is only comments or whitespace,
-//                                       and, on a release/* branch into dev, less those only its merge
-//                                       commits brought in (HEAD_REF, BASE_REF, HEAD_SHA)
+//                                       less those whose edit since BASE is only comments or whitespace
 //
 // Both read the space-separated changed spec files from SPECS. `plan` also reads BASE_REF, the
-// pull request's target branch: a release PR into main plans 0 entries, as every spec in it was
-// already burnt in on its way into dev (owner decision, 15 Nov 2026). CI_TIMINGS overrides the
-// timings file (tests only).
+// pull request's target branch, and HEAD_REF, its head branch: a release PR into main plans 0
+// entries, as every spec in it was already burnt in on its way into dev (owner decision, 15 Nov
+// 2026), and so does a release/* branch into dev, which only gathers pull requests that each passed
+// the burn-in on their own (owner decision, 14 Dec 2026: "skip the repeat check for release PRs").
+// CI_TIMINGS overrides the timings file (tests only).
 //
 // Entries are numbered suite shares ("1".."B": pnpm test:e2e <files> --shard=i/B) and @alone
 // shares ("alone-1".."alone-A": pnpm test:e2e --alone <files> --shard=a/A). Every entry gets every
@@ -49,9 +49,9 @@ const FALLBACK_ALONE_SECONDS = 20;
 export const RELEASE_SKIP_NOTE =
   'Release PR into main: burn-in skipped; specs were burnt in on dev';
 
-/** The summary line for a release branch into dev, before the specs it leaves out. */
-export const RELEASE_MERGED_NOTE =
-  'Release branch into dev: not burnt in (brought in by merge commits, burnt in on their own PRs):';
+/** The summary line for a release branch into dev. */
+export const RELEASE_DEV_SKIP_NOTE =
+  'Release branch into dev: burn-in skipped; its pull requests were burnt in on their own';
 
 /** A changed file name that may reach Playwright's command line. */
 const SPEC = /^tests\/e2e\/(?:[\w-]+\/)*[\w.-]+\.spec\.ts$/;
@@ -66,7 +66,7 @@ export function hasAlone(text) {
  * @param {string[]} p.specs changed spec files (repository paths)
  * @param {{files: Record<string, {seconds: number}>}} p.timings
  * @param {(file: string) => string} p.readText
- * @param {boolean} [p.release] a release PR into main
+ * @param {boolean} [p.release] a release PR (into main, or a release/* branch into dev)
  */
 export function planBurnIn({ specs, timings, readText, release = false }) {
   const none = {
@@ -350,9 +350,9 @@ export function changedSpecs({ base, specs, git }) {
 }
 
 /**
- * A release branch into dev (head `release/...`, base `dev`): it combines pull requests that each
- * passed the burn-in on their own, merged in with merge commits (owner decision, 14 Dec 2026, after
- * #486's burn-in of 18 such PRs ran out of time). Every other PR is burnt in as before.
+ * A release branch into dev (head `release/...`, base `dev`): it gathers pull requests that each
+ * passed the burn-in on their own, so it is not burnt in again (owner decision, 14 Dec 2026, after
+ * #486's burn-in ran out of time twice). Every other PR into dev is burnt in as before.
  */
 export function isReleaseIntoDev(headRef, baseRef) {
   return (
@@ -362,37 +362,11 @@ export function isReleaseIntoDev(headRef, baseRef) {
   );
 }
 
-/**
- * On a release branch into dev, splits the changed spec files into those the branch's own commits
- * touched (`git log --first-parent --no-merges base..head`: burnt in) and those only its merge
- * commits brought in (left out). `head` must be the pull request's head commit, not CI's merge
- * commit. When git fails (an unknown commit, no history) every spec is burnt in.
- */
-export function releaseOwnSpecs({ base, head, specs, git }) {
-  let own;
-  try {
-    own = new Set(
-      git(
-        'log',
-        '--first-parent',
-        '--no-merges',
-        '--name-only',
-        '--format=',
-        `${base}..${head}`,
-        '--',
-        'tests/e2e/*.spec.ts',
-      )
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
-    );
-  } catch {
-    return { burn: [...specs], skipped: [] };
-  }
-  const burn = [];
-  const skipped = [];
-  for (const spec of specs) (own.has(spec) ? burn : skipped).push(spec);
-  return { burn, skipped };
+/** The summary line when a release PR skips the burn-in, or null when it is planned. */
+export function releaseSkipNote(headRef, baseRef) {
+  if (baseRef === 'main') return RELEASE_SKIP_NOTE;
+  if (isReleaseIntoDev(headRef, baseRef)) return RELEASE_DEV_SKIP_NOTE;
+  return null;
 }
 
 function specs() {
@@ -407,8 +381,9 @@ function summarise(line) {
 
 function main([command]) {
   if (command === 'plan') {
-    const release = process.env.BASE_REF === 'main';
-    if (release) summarise(RELEASE_SKIP_NOTE);
+    const note = releaseSkipNote(process.env.HEAD_REF, process.env.BASE_REF);
+    const release = note !== null;
+    if (release) summarise(note);
     const timings = JSON.parse(
       readFileSync(
         process.env.CI_TIMINGS || join(root, 'scripts/timings/e2e.json'),
@@ -438,7 +413,7 @@ function main([command]) {
     return 0;
   }
   if (command === 'changed') {
-    let list = specs();
+    const list = specs();
     const base = process.env.BASE ?? '';
     const git = (...args) =>
       execFileSync('git', args, {
@@ -446,17 +421,6 @@ function main([command]) {
         stdio: ['ignore', 'pipe', 'ignore'],
         maxBuffer: 16 * 1024 * 1024,
       });
-    // Without the PR's head commit (CI checks out a merge commit) the narrowing is unsure: skipped.
-    const head = process.env.HEAD_SHA ?? '';
-    if (
-      base &&
-      head &&
-      isReleaseIntoDev(process.env.HEAD_REF, process.env.BASE_REF)
-    ) {
-      const own = releaseOwnSpecs({ base, head, specs: list, git });
-      summarise(`${RELEASE_MERGED_NOTE} ${own.skipped.join(' ') || '(none)'}`);
-      list = own.burn;
-    }
     const { burn, skipped } = base
       ? changedSpecs({ base, specs: list, git })
       : { burn: list, skipped: [] };

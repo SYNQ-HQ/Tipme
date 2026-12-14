@@ -366,20 +366,13 @@ jobs:
       - id: specs
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          # A release/* branch into dev burns in only the specs its own (non-merge, first-parent)
-          # commits changed: the PRs merged into it were burnt in on their own (owner, 14 Dec
-          # 2026). HEAD here is GitHub's merge commit, so the PR's head commit is passed too.
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           base=$(git merge-base "$BASE_SHA" HEAD)
           # Added, changed or renamed; a deleted file has nothing to run. (A pathspec `*` also
           # matches `/`, so this takes spec files in subfolders too.)
           specs=$(git diff --name-only --diff-filter=AMR "$base" HEAD -- 'tests/e2e/*.spec.ts' | tr '\n' ' ')
           # A spec whose edit is only comments or whitespace runs as before: it is left out (and
-          # named in the summary). New, renamed and unsure files are burnt in. On a release/* branch
-          # into dev, specs only its merge commits brought in are left out first (also named).
+          # named in the summary). New, renamed and unsure files are burnt in.
           specs=$(BASE="$base" SPECS="$specs" node scripts/ci-burn-in.mjs changed | tr '\n' ' ')
           echo "files=$specs" >> "$GITHUB_OUTPUT"
           if [ -z "${specs// }" ]; then
@@ -390,7 +383,10 @@ jobs:
       - id: plan
         env:
           SPECS: ${{ steps.specs.outputs.files }}
-          # A release PR into main plans 0 shards: its specs were burnt in on the way into dev.
+          # A release PR plans 0 shards, named in the summary: into main, its specs were burnt in
+          # on the way into dev; a release/* branch into dev only gathers PRs that each passed the
+          # burn-in on their own (owner, 14 Dec 2026: "skip the repeat check for release PRs").
+          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
         run: node scripts/ci-burn-in.mjs plan
 

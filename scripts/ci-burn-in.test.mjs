@@ -10,7 +10,7 @@ import {
   ALONE_BUDGET,
   MAX_SHARDS,
   NORMAL_ENTRIES,
-  RELEASE_MERGED_NOTE,
+  RELEASE_DEV_SKIP_NOTE,
   RELEASE_SKIP_NOTE,
   SUITE_BUDGET,
   TRAIN_BUDGET,
@@ -19,7 +19,6 @@ import {
   hasAlone,
   isReleaseIntoDev,
   planBurnIn,
-  releaseOwnSpecs,
 } from './ci-burn-in.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -769,183 +768,57 @@ test('a release branch into dev is release/* into dev, and nothing else', () => 
     assert.equal(isReleaseIntoDev(head, base), false, `${head} -> ${base}`);
 });
 
-/**
- * A release branch as #486 is built: pull requests merged in with merge commits (already burnt in
- * on their own), plus the release branch's own commits. Returns the repo, the release head and a
- * synthetic merge of it into main, as actions/checkout gives a pull_request run.
- */
-function releaseRepo() {
-  const files = Object.fromEntries(
-    ['merged', 'own', 'both', 'deleted', 'mergedLate'].map((n) => [
-      n,
-      `tests/e2e/${n}.spec.ts`,
-    ]),
+test('a release branch into dev plans 0 entries with a clear summary; every other PR is unchanged', () => {
+  // Owner, 14 Dec 2026: "skip the repeat check for release PRs". A release/* branch into dev only
+  // gathers pull requests that each passed the burn-in on their own.
+  assert.equal(
+    RELEASE_DEV_SKIP_NOTE,
+    'Release branch into dev: burn-in skipped; its pull requests were burnt in on their own',
   );
-  const repo = fixtureRepo({
-    [files.merged]: BASE_SPEC,
-    [files.own]: BASE_SPEC,
-    [files.both]: BASE_SPEC,
-    [files.deleted]: BASE_SPEC,
-    [files.mergedLate]: BASE_SPEC,
+  // A suite spec and an @alone spec.
+  const specs = [spec('ops-collect'), spec('ops-alone')];
+  const none = 'count=0\nshards=[]\nsuite_shards=0\nalone_shards=0\n';
+  for (const head of ['release/dashboard-poster', 'release/x/y']) {
+    const release = cliPlan(specs, { HEAD_REF: head, BASE_REF: 'dev' });
+    assert.equal(release.out, none, head);
+    assert.ok(release.summary.includes(RELEASE_DEV_SKIP_NOTE), release.summary);
+    assert.ok(!release.summary.includes('Burn-in plan:'), release.summary);
+  }
+  // A release PR into main keeps its own note.
+  const main = cliPlan(specs, {
+    HEAD_REF: 'release/dashboard-poster',
+    BASE_REF: 'main',
   });
-  const g = repo.git;
-  // A feature PR, merged into the release branch with a merge commit.
-  g('checkout', '-q', '-b', 'feat/a', repo.base);
-  repo.write(files.merged, editions.code);
-  repo.write(files.both, editions.code);
-  repo.write('tests/e2e/added.spec.ts', BASE_SPEC);
-  repo.commit();
-  g('checkout', '-q', '-b', 'release/x', repo.base);
-  g('merge', '-q', '--no-ff', '-m', 'Merge feat/a', 'feat/a');
-  // The release branch's own fixes: one new spec edit, one on top of a merged spec, a deletion.
-  repo.write(files.own, editions.code);
-  repo.write(files.both, editions.mixed);
-  g('rm', '-q', files.deleted);
-  repo.commit();
-  // A local-only batch branch merged in later, also with a merge commit.
-  g('checkout', '-q', '-b', 'fix/batch', 'release/x');
-  repo.write(files.mergedLate, editions.stringSpace);
-  repo.commit();
-  g('checkout', '-q', 'release/x');
-  g('merge', '-q', '--no-ff', '-m', 'Merge fix/batch', 'fix/batch');
-  const head = g('rev-parse', 'HEAD').trim();
-  // main moves on, then CI's synthetic merge commit (main first, the PR head second).
-  g('checkout', '-q', 'main');
-  repo.write('README.md', 'dev moved on\n');
-  repo.commit();
-  const baseTip = g('rev-parse', 'HEAD').trim();
-  g('checkout', '-q', '--detach', 'main');
-  g('merge', '-q', '--no-ff', '-m', 'Merge head into base', head);
-  const specs = g(
-    'diff',
-    '--name-only',
-    '--diff-filter=AMR',
-    repo.base,
-    'HEAD',
-    '--',
-    'tests/e2e/*.spec.ts',
-  )
-    .trim()
-    .split('\n');
-  return { repo, files, head, baseTip, specs };
-}
-
-test('a release branch burns in only the specs its own non-merge commits changed', () => {
-  const { repo, files, head, specs } = releaseRepo();
-  assert.deepEqual(
-    specs.sort(),
-    [
-      'tests/e2e/added.spec.ts',
-      files.both,
-      files.merged,
-      files.mergedLate,
-      files.own,
-    ].sort(),
-  );
-  const run = (...args) =>
-    execFileSync('git', args, {
-      cwd: repo.dir,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
-  const { burn, skipped } = releaseOwnSpecs({
-    base: repo.base,
-    head,
-    specs,
-    git: run,
-  });
-  assert.deepEqual(burn.sort(), [files.both, files.own].sort());
-  assert.deepEqual(
-    skipped.sort(),
-    ['tests/e2e/added.spec.ts', files.merged, files.mergedLate].sort(),
-  );
-  // git failing, or an unknown head: unsure, so every spec is burnt in.
-  const failing = () => {
-    throw new Error('git broke');
-  };
-  assert.deepEqual(
-    releaseOwnSpecs({ base: repo.base, head, specs, git: failing }),
-    { burn: specs, skipped: [] },
-  );
-  assert.deepEqual(
-    releaseOwnSpecs({ base: repo.base, head: 'f'.repeat(40), specs, git: run }),
-    { burn: specs, skipped: [] },
-  );
-});
-
-test('the CLI narrows a release branch into dev to its own commits; every other PR is unchanged', () => {
-  const { repo, files, head, specs } = releaseRepo();
-  const changed = (env) => {
-    const dir = mkdtempSync(join(tmpdir(), 'burn-in-release-'));
-    const summary = join(dir, 'summary');
-    const clean = { ...process.env };
-    for (const key of ['HEAD_REF', 'BASE_REF', 'HEAD_SHA']) delete clean[key];
-    const out = execFileSync(
-      'node',
-      [join(root, 'scripts/ci-burn-in.mjs'), 'changed'],
-      {
-        cwd: repo.dir,
-        env: {
-          ...clean,
-          BASE: repo.base,
-          SPECS: specs.join(' '),
-          GITHUB_STEP_SUMMARY: summary,
-          ...env,
-        },
-        encoding: 'utf8',
-      },
-    );
-    let text = '';
-    try {
-      text = readFileSync(summary, 'utf8');
-    } catch {}
-    return { out: out.split('\n').filter(Boolean).sort(), summary: text };
-  };
-  const release = changed({
-    HEAD_REF: 'release/x',
-    BASE_REF: 'dev',
-    HEAD_SHA: head,
-  });
-  assert.deepEqual(release.out, [files.both, files.own].sort());
-  assert.ok(release.summary.includes(RELEASE_MERGED_NOTE), release.summary);
-  for (const file of [
-    'tests/e2e/added.spec.ts',
-    files.merged,
-    files.mergedLate,
-  ])
-    assert.ok(release.summary.includes(file), file);
-  // Every other PR: the same list as before this change (here every spec has a code edit).
+  assert.equal(main.out, none);
+  assert.ok(main.summary.includes(RELEASE_SKIP_NOTE));
+  assert.ok(!main.summary.includes(RELEASE_DEV_SKIP_NOTE));
+  // Every other PR is planned as before.
+  const planned = cliPlan(specs, { HEAD_REF: 'feat/x', BASE_REF: 'dev' }).out;
+  assert.notEqual(planned, none);
   for (const env of [
-    { HEAD_REF: 'feat/x', BASE_REF: 'dev', HEAD_SHA: head },
-    { HEAD_REF: 'release/x', BASE_REF: 'main', HEAD_SHA: head },
-    { HEAD_REF: 'release/x', BASE_REF: 'feat/y', HEAD_SHA: head },
+    { HEAD_REF: 'release/x', BASE_REF: 'feat/y' },
+    { HEAD_REF: 'release', BASE_REF: 'dev' },
+    { HEAD_REF: 'feat/release/x', BASE_REF: 'dev' },
+    { BASE_REF: 'dev' },
     {},
   ]) {
-    const other = changed(env);
-    assert.deepEqual(other.out, [...specs].sort(), JSON.stringify(env));
-    assert.ok(!other.summary.includes(RELEASE_MERGED_NOTE));
+    const other = cliPlan(specs, env);
+    assert.equal(other.out, planned, JSON.stringify(env));
+    assert.ok(!other.summary.includes(RELEASE_DEV_SKIP_NOTE));
   }
-  // No head SHA given: the checked-out HEAD (CI's merge commit) has no own commits on its first
-  // parent line, so the narrowing would drop everything; unsure, so it burns in every spec.
-  assert.deepEqual(
-    changed({ HEAD_REF: 'release/x', BASE_REF: 'dev' }).out,
-    [...specs].sort(),
-  );
 });
 
-test('CI passes the head branch, base branch and head commit to the changed-spec filter', () => {
+test('CI passes the head and base branch to the plan step, and nothing else narrows the specs', () => {
   const plan = job('e2e-burn-in-plan');
-  assert.match(plan, /HEAD_REF: \$\{\{ github\.head_ref \}\}/);
-  assert.match(plan, /BASE_REF: \$\{\{ github\.base_ref \}\}/);
-  assert.match(
-    plan,
-    /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/,
-  );
-  // In the specs step, before `changed` runs.
+  const planStep = plan.slice(plan.indexOf('- id: plan'));
+  assert.match(planStep, /HEAD_REF: \$\{\{ github\.head_ref \}\}/);
+  assert.match(planStep, /BASE_REF: \$\{\{ github\.base_ref \}\}/);
+  // The specs step lists every changed spec as before (the plan alone decides to skip).
   const specsStep = plan.slice(
     plan.indexOf('- id: specs'),
     plan.indexOf('- id: plan'),
   );
-  assert.match(specsStep, /HEAD_SHA:/);
-  assert.match(specsStep, /HEAD_REF:/);
+  assert.doesNotMatch(specsStep, /HEAD_SHA|HEAD_REF/);
+  // The final result passes on the plan's 0 entries (the existing COUNT=0 path).
+  assert.match(job('e2e-burn-in'), /if \[ "\$COUNT" = 0 \]; then exit 0; fi/);
 });
