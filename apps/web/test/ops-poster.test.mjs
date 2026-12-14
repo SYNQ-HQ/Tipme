@@ -1611,6 +1611,7 @@ test('rolesMatrix: every permission, alphabetical, by every role; built-in roles
       ROLE({}),
     ],
     ['issues.view', 'audit.view', 'accounts.reset'],
+    ['issues.view', 'audit.view', 'accounts.reset'],
   );
   assert.deepEqual(
     matrix.roles.map((r) => [r.id, r.name, r.editable]),
@@ -1620,13 +1621,47 @@ test('rolesMatrix: every permission, alphabetical, by every role; built-in roles
     ],
   );
   assert.deepEqual(
-    matrix.rows.map((r) => [r.permission, r.held]),
+    matrix.rows.map((r) => [r.permission, r.ticked]),
     [
       ['accounts.reset', [false, false]],
       ['audit.view', [true, false]],
       ['issues.view', [true, true]],
     ],
   );
+});
+
+test('rolesMatrix: the lock is today’s PermissionPicker rule, for a manager who lacks accounts.reset', () => {
+  // A staff manager holding everything shown here but accounts.reset.
+  const held = ['staff.manage', 'issues.view', 'audit.view'];
+  const matrix = rolesMatrix(
+    [
+      ROLE({
+        id: 'owner',
+        name: 'Owner',
+        system: true,
+        permissions: ['accounts.reset', 'audit.view', 'issues.view'],
+      }),
+      ROLE({ permissions: ['issues.view'] }),
+      ROLE({
+        id: 'resetter',
+        name: 'Resetter',
+        permissions: ['accounts.reset'],
+      }),
+    ],
+    ['accounts.reset', 'audit.view', 'issues.view'],
+    held,
+  );
+  const row = (p) => matrix.rows.find((r) => r.permission === p);
+  // Built-in columns are always locked, ticked or not, held or not.
+  for (const r of matrix.rows) assert.equal(r.locked[0], true, r.permission);
+  // An unticked box for a permission they don't hold is locked: nobody gives what they don't hold.
+  assert.equal(row('accounts.reset').locked[1], true);
+  // A ticked one isn't, even unheld: taking one off is always allowed, as the server allows it.
+  assert.equal(row('accounts.reset').locked[2], false);
+  // Held permissions: open whether ticked or not.
+  assert.equal(row('audit.view').locked[1], false);
+  assert.equal(row('issues.view').locked[1], false);
+  assert.equal(row('issues.view').locked[2], false);
 });
 
 test('matrixTicked: the role’s ticks with one changed, as today’s editor starts from', () => {
@@ -1696,6 +1731,23 @@ test('roleAskStale: a confirm closes when a re-read changed the role or failed',
   assert.equal(roleAskStale(role, false, [{ ...role, people: 1 }]), true);
   assert.equal(
     roleAskStale(role, false, [{ ...role, permissions: ['audit.view'] }]),
+    true,
+  );
+});
+
+test('roleAskStale: deleting a role nobody holds stays open while nothing about it changed', () => {
+  const role = ROLE({ people: 0, permissions: ['audit.view', 'issues.view'] });
+  // Other roles changing, or the same lists re-read, leave it open.
+  assert.equal(
+    roleAskStale(role, false, [
+      ROLE({ id: 'other', people: 3 }),
+      { ...role, permissions: ['audit.view', 'issues.view'] },
+    ]),
+    false,
+  );
+  // Someone given the role meanwhile: it can no longer be deleted, so the confirm closes.
+  assert.equal(
+    roleAskStale(role, false, [ROLE({ id: 'other' }), { ...role, people: 2 }]),
     true,
   );
 });

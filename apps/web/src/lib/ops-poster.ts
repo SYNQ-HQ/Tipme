@@ -1339,15 +1339,18 @@ export function staffTape(
 
 /**
  * The reference's "Who can do what" (SCREENS.roles): every permission, alphabetical as the
- * reference lists them, by every role in today's order. A built-in role can't be edited (today's
- * rule), so its column can't be ticked, as the reference's Owner column.
+ * reference lists them, by every role in today's order. Each box is locked by today's rules: a
+ * built-in role can't be edited (as the reference's Owner column), and, as today's
+ * PermissionPicker, nobody ticks a permission they don't hold (`held`), while taking one off is
+ * always allowed.
  */
 export function rolesMatrix(
   roles: readonly Pick<OpsRole, 'id' | 'name' | 'system' | 'permissions'>[],
   permissions: readonly string[],
+  held: readonly string[],
 ): {
   roles: { id: string; name: string; editable: boolean }[];
-  rows: { permission: string; held: boolean[] }[];
+  rows: { permission: string; ticked: boolean[]; locked: boolean[] }[];
 } {
   return {
     roles: roles.map((role) => ({
@@ -1355,10 +1358,17 @@ export function rolesMatrix(
       name: role.name,
       editable: !role.system,
     })),
-    rows: [...permissions].sort().map((permission) => ({
-      permission,
-      held: roles.map((role) => role.permissions.includes(permission)),
-    })),
+    rows: [...permissions].sort().map((permission) => {
+      const ticked = roles.map((role) => role.permissions.includes(permission));
+      return {
+        permission,
+        ticked,
+        locked: roles.map(
+          (role, j) =>
+            role.system || (!ticked[j] && !held.includes(permission)),
+        ),
+      };
+    }),
   };
 }
 

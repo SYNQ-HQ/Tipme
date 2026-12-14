@@ -110,7 +110,9 @@ export function PosterRoles() {
       </div>
     );
 
-  const matrix = roles ? rolesMatrix(roles, OPS_PERMISSIONS) : null;
+  const matrix = roles
+    ? rolesMatrix(roles, OPS_PERMISSIONS, access.permissions)
+    : null;
 
   return (
     <div ref={root} className="dp ops-now ops-platform-poster ops-staff-poster">
@@ -195,12 +197,8 @@ export function PosterRoles() {
                         <code>{row.permission}</code>
                       </th>
                       {roles!.map((role, j) => {
-                        const on = row.held[j]!;
-                        // Today's picker: a built-in role can't be edited, and nobody gives
-                        // what they don't hold (taking one off is always allowed).
-                        const locked =
-                          !matrix.roles[j]!.editable ||
-                          (!on && !access.permissions.includes(row.permission));
+                        const on = row.ticked[j]!;
+                        const locked = row.locked[j]!;
                         return (
                           <td key={role.id}>
                             <label className="ops-tick">
