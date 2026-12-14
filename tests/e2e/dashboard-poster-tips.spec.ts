@@ -1178,3 +1178,46 @@ test.describe('the tip sheet', () => {
     });
   });
 });
+
+// Fix batch B (owner, 14 Dec 2026; gap audit D #25): a hanging card can be grabbed with a mouse,
+// flung, and it swings on (reference 1890–1897).
+test.describe('grab and fling', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  test('@alone ropes: a card dragged and let go swings, and does not open', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await withMixedTips(page, browser, testInfo);
+    await page.goto('/dashboard/tips?lite=0');
+    const card = page.locator('.dpt-rcard').first();
+    await expect(card).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    const angle = () =>
+      card.evaluate((el) =>
+        parseFloat((el as HTMLElement).style.getPropertyValue('--a') || '0'),
+      );
+    const box = (await card.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y, { steps: 6 });
+    await page.mouse.move(x + 120, y, { steps: 6 });
+    // Held: it follows the pointer (120px × 0.3 = 36°, from where it was).
+    await expect.poll(angle).toBeGreaterThan(25);
+    await page.mouse.up();
+    const at = await angle();
+    await page.waitForTimeout(300);
+    expect(Math.abs((await angle()) - at)).toBeGreaterThan(2);
+    // A fling is not a tap: the tip sheet stays shut.
+    await expect(page.getByRole('dialog', { name: 'Tip' })).toHaveCount(0);
+  });
+});

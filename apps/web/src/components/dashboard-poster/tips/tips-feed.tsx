@@ -13,16 +13,21 @@ import { useOnline } from '@/components/use-online';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import type { PosterTipsPhase } from '@/lib/poster-tips';
 import {
+  dragSwing,
+  grabSwing,
   layoutRow,
   nudge,
+  releaseSwing,
   ropeColumns,
   rr,
   smoothScroll,
   stepSwing,
+  type SwingGrab,
   type SwingState,
 } from '@/lib/tip-ropes';
 import { reducedMotion } from '../effects';
 import { Pill } from '../pill';
+import { playSound } from '../sound-toggle';
 import { useShareLink } from '../use-share-link';
 import { HEART_PATH } from '../lower/icons';
 import { TipCard } from './tip-card';
@@ -200,6 +205,36 @@ function Ropes({
       const hit = swing.current.find((c) => c.el === el);
       if (hit) nudge(hit.s, e.movementX || 0);
     };
+    // Grab and fling (reference 1890–1897; MOTION §3 Drag): a mouse or pen press on a card, past
+    // 6px it follows the pointer; let go, it swings on at the pointer's last speed with a whoosh,
+    // and the click that ends the drag does not open the tip. Never on touch (scrolling wins).
+    let grab: { s: SwingState; g: SwingGrab } | null = null;
+    let flung = 0;
+    const onGrab = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      const el = (e.target as Element | null)?.closest?.('.dpt-rcard');
+      const hit = swing.current.find((c) => c.el === el);
+      if (hit) grab = { s: hit.s, g: grabSwing(hit.s, e.clientX) };
+    };
+    const onDrag = (e: PointerEvent) => {
+      if (!grab) return;
+      dragSwing(grab.s, grab.g, e.clientX);
+      if (grab.s.held) start();
+    };
+    const onLetGo = () => {
+      if (!grab) return;
+      if (releaseSwing(grab.s, grab.g)) {
+        playSound('whoosh');
+        flung = performance.now();
+      }
+      grab = null;
+      start();
+    };
+    const onFlungClick = (e: MouseEvent) => {
+      if (performance.now() - flung > 60) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
     const observer = new IntersectionObserver((entries) => {
       visible = entries.some((e) => e.isIntersecting);
       if (visible) start();
@@ -208,6 +243,11 @@ function Ropes({
     window.addEventListener('scroll', onScroll, { passive: true });
     document.addEventListener('visibilitychange', start);
     root.addEventListener('pointermove', onMove, { passive: true });
+    root.addEventListener('pointerdown', onGrab);
+    document.addEventListener('pointermove', onDrag);
+    window.addEventListener('pointerup', onLetGo);
+    window.addEventListener('pointercancel', onLetGo);
+    root.addEventListener('click', onFlungClick, true);
     start();
     return () => {
       kick.current = () => {};
@@ -216,6 +256,12 @@ function Ropes({
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('visibilitychange', start);
       root.removeEventListener('pointermove', onMove);
+      root.removeEventListener('pointerdown', onGrab);
+      document.removeEventListener('pointermove', onDrag);
+      window.removeEventListener('pointerup', onLetGo);
+      window.removeEventListener('pointercancel', onLetGo);
+      root.removeEventListener('click', onFlungClick, true);
+      if (grab) grab.s.held = false;
     };
   }, [lite, reduced]);
 

@@ -853,3 +853,51 @@ html:has(
   outline: 3px solid #fff;
   outline-offset: 4px;
 }
+
+/* The press ripple (reference .ripple 129–130; MOTION §1): from the tap point, 0.6s, on pills and
+   chips (they clip it: position relative, overflow hidden). Added by effects.ts wireRipple. */
+.dps .dps-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0.28;
+  transform: scale(0);
+  z-index: -1;
+  animation: dps-rip 0.6s var(--ease) forwards;
+}
+@keyframes dps-rip {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* The heart pointer (reference 675–678): purple, and black and bigger on anything that acts.
+   Mouse and pen only, never with reduced motion; .dps-heart is set only outside lite mode
+   (poster-frame.tsx), so the media query is a second guard. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .dps.dps-heart {
+    cursor:
+      url('data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2730%27%20height%3D%2730%27%20viewBox%3D%27-2%20-2%2036%2034%27%3E%3Cpath%20d%3D%27M16%2029C6%2021%201%2015%201%209a7.5%207.5%200%200%201%2015-2%207.5%207.5%200%200%201%2015%202c0%206-5%2012-15%2020z%27%20fill%3D%27%237A32F9%27%20stroke%3D%27%23fff%27%20stroke-width%3D%273%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E')
+        15 15,
+      auto;
+  }
+  .dps.dps-heart
+    :is(a, button, [role='button'], label, select, summary, .dpt-rcard) {
+    cursor:
+      url('data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2738%27%20height%3D%2738%27%20viewBox%3D%27-2%20-2%2036%2034%27%3E%3Cpath%20d%3D%27M16%2029C6%2021%201%2015%201%209a7.5%207.5%200%200%201%2015-2%207.5%207.5%200%200%201%2015%202c0%206-5%2012-15%2020z%27%20fill%3D%27%230b0b0b%27%20stroke%3D%27%23fff%27%20stroke-width%3D%273%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E')
+        19 19,
+      pointer !important;
+  }
+  .dps.dps-heart :is(input, textarea) {
+    cursor: text;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Never added under reduced motion (effects.ts wireRipple); still, nothing moves. */
+  .dps .dps-ripple {
+    animation: none;
+  }
+}

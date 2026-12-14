@@ -73,6 +73,9 @@ import { withdrawalInFlight } from '@/lib/quote-merge';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
 import { useHold } from './use-hold';
+import { useTipMoment } from './use-tip-moment';
+import { TipAct } from '@/components/dashboard-poster/withdraw/tip-act';
+import { readDashboardLite } from '@/lib/dashboard-lite';
 
 const WITHDRAW = '/dashboard/withdraw';
 const BANK_SETTINGS = '/dashboard/settings#get-paid';
@@ -226,6 +229,17 @@ export default function PosterHome() {
   );
   const activity = recent.data;
   const { arriving, highlighted } = useArrivals(activity);
+  // A tip landing while Home is open plays its moment (MOTION §4, reference tipAct).
+  const shownNow =
+    balance.data && summaryReadable(balance.data)
+      ? BigInt(shownBalanceMinor(balance.data))
+      : null;
+  const tipMoment = useTipMoment(activity, shownNow);
+  const lite = useSyncExternalStore(
+    noSubscribe,
+    () => readDashboardLite(window),
+    () => false,
+  );
   const { collect, known: collectKnown } = useCollectStatus();
   const fees = usePlanFees();
   const notes = useLatestNotes(NOTE_SPOTS.length);
@@ -681,6 +695,15 @@ export default function PosterHome() {
         )}
         {/* Home only: the stickers people slap on the page. */}
         <StickerBomb />
+        {tipMoment.tip && (
+          <TipAct
+            key={tipMoment.tip.tipId}
+            tip={tipMoment.tip}
+            toMinor={shownNow ?? tipMoment.tip.fromMinor}
+            lite={lite}
+            onClose={tipMoment.close}
+          />
+        )}
         <Tape items={tape} tone="black" angle={-2.2} />
         <Tape items={tape} tone="white" angle={2.6} />
         {attentionShown && (

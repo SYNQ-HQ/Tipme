@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -13,13 +14,26 @@ import {
   type NavIconName,
 } from '@/components/dashboard-poster/nav-icons';
 import { Wordmark } from '@/components/brand';
-import { wireTapFx } from '@/components/dashboard-poster/effects';
+import {
+  reducedMotion,
+  wireRipple,
+  wireTapFx,
+} from '@/components/dashboard-poster/effects';
 import {
   playSound,
   SoundToggle,
 } from '@/components/dashboard-poster/sound-toggle';
 import { PosterFooter } from '@/components/dashboard-poster/lower/poster-footer';
 import { readDashboardLite } from '@/lib/dashboard-lite';
+import {
+  heartCursorOn,
+  WIPE_EASE,
+  WIPE_FADE_MS,
+  WIPE_MS,
+  WIPE_WAIT_MS,
+  wipeColour,
+  wipeTarget,
+} from '@/lib/dashboard-fx';
 import {
   isCurrent,
   TABBAR_HREFS,
@@ -87,6 +101,23 @@ export function usePosterTheme(): [PosterTheme, () => void] {
   return [theme, toggle];
 }
 
+/** A wipe on screen: its element, the path it is going to, and its give-up timer. */
+type Wiping = { el: HTMLElement; to: string; timer: number };
+
+/** The colour fades off the next screen (reference: 300ms), then is removed. */
+function fadeWipe(wiping: { current: Wiping | null }) {
+  const w = wiping.current;
+  if (!w) return;
+  wiping.current = null;
+  window.clearTimeout(w.timer);
+  const fade = w.el.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: WIPE_FADE_MS,
+    fill: 'forwards',
+  });
+  fade.onfinish = () => w.el.remove();
+  fade.oncancel = () => w.el.remove();
+}
+
 export function PosterFrame({
   pathname,
   tabs,
@@ -140,6 +171,118 @@ export function PosterFrame({
       play: playSound,
     });
   }, []);
+  // The press ripple on every pill (MOTION §1).
+  useEffect(() => {
+    const root = view.current?.closest('main');
+    if (!root) return;
+    return wireRipple(root, {
+      reduced: reducedMotion,
+      lite: () => readDashboardLite(window),
+    });
+  }, []);
+  // The heart pointer (reference 675–678): mouse and pen only, never reduced or lite. Followed
+  // live, so turning reduced motion on takes it away at once.
+  useEffect(() => {
+    const root = view.current?.closest('main');
+    if (!root) return;
+    const fine = matchMedia('(hover: hover) and (pointer: fine)');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () =>
+      root.classList.toggle(
+        'dps-heart',
+        heartCursorOn({
+          fine: fine.matches,
+          reduced: reduced.matches,
+          lite: readDashboardLite(window),
+        }),
+      );
+    apply();
+    fine.addEventListener('change', apply);
+    reduced.addEventListener('change', apply);
+    return () => {
+      fine.removeEventListener('change', apply);
+      reduced.removeEventListener('change', apply);
+      root.classList.remove('dps-heart');
+    };
+  }, []);
+  // The screen wipe (MOTION §6; reference route() 1648–1659): a click on a link to another
+  // dashboard screen floods the next scene's colour from the tap point (430ms), then the screen
+  // changes and the colour fades (300ms). Never on the first load, under reduced motion or lite.
+  // The wipe never takes a tap (pointer-events none) and is gone once the next screen is there.
+  const router = useRouter();
+  const themeNow = useRef(theme);
+  useEffect(() => {
+    themeNow.current = theme;
+  });
+  const wiping = useRef<Wiping | null>(null);
+  useEffect(() => {
+    const root = view.current?.closest('main');
+    if (!root) return;
+    let at: [number, number] = [innerWidth / 2, innerHeight / 2];
+    const onDown = (e: PointerEvent) => {
+      at = [e.clientX, e.clientY];
+    };
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || wiping.current) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]');
+      if (!(a instanceof HTMLAnchorElement)) return;
+      const to = wipeTarget({
+        href: a.pathname,
+        origin: location.origin,
+        linkOrigin: a.origin,
+        from: location.pathname,
+        button: e.button,
+        modified: e.metaKey || e.ctrlKey || e.shiftKey || e.altKey,
+        target: a.target,
+        download: a.hasAttribute('download'),
+        reduced: reducedMotion(),
+        lite: readDashboardLite(window),
+      });
+      if (!to) return;
+      // Next's Link sees the click handled and leaves it: the wipe navigates when it has flooded.
+      e.preventDefault();
+      const href = a.pathname + a.search + a.hash;
+      const el = document.createElement('div');
+      el.className = 'dps-wipe';
+      el.setAttribute('aria-hidden', 'true');
+      // Inline, as the sparks: it sits on the body, outside the frame's stylesheet scope.
+      Object.assign(el.style, {
+        position: 'fixed',
+        inset: '0',
+        zIndex: '70',
+        pointerEvents: 'none',
+        background: wipeColour(to, themeFor(to, themeNow.current)),
+      });
+      document.body.appendChild(el);
+      playSound('whoosh');
+      const circle = `${at[0]}px ${at[1]}px`;
+      const flood = el.animate(
+        [
+          { clipPath: `circle(0px at ${circle})` },
+          { clipPath: `circle(150vmax at ${circle})` },
+        ],
+        { duration: WIPE_MS, easing: WIPE_EASE, fill: 'forwards' },
+      );
+      // A slow next screen never keeps the colour up: it fades anyway.
+      const timer = window.setTimeout(
+        () => fadeWipe(wiping),
+        WIPE_MS + WIPE_WAIT_MS,
+      );
+      wiping.current = { el, to, timer };
+      flood.onfinish = () => router.push(href);
+    };
+    root.addEventListener('pointerdown', onDown, true);
+    root.addEventListener('click', onClick, true);
+    return () => {
+      root.removeEventListener('pointerdown', onDown, true);
+      root.removeEventListener('click', onClick, true);
+      fadeWipe(wiping);
+    };
+  }, [router]);
+  // The next screen is there: the colour fades off it.
+  useEffect(() => {
+    if (wiping.current && wiping.current.to === pathname) fadeWipe(wiping);
+  }, [pathname]);
   const tab = (href: string, label: string, icon: NavIconName) => (
     <Link
       href={href}

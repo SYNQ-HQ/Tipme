@@ -23,6 +23,7 @@ import {
 } from '@/lib/poster-withdraw';
 import { apiFetch } from '@/lib/session-client';
 import { bankLabel } from '@/lib/withdrawal-bank';
+import { heldNext, heldReleased, withdrawalStates } from '@/lib/money-moments';
 import { reducedMotion } from '../effects';
 import { Banner } from '../banner';
 import { Chip } from '../chip';
@@ -48,7 +49,15 @@ type Act = {
   shown: ActBeat;
   /** "Leaving TipMe" has had its moment (LEAVING_MS, or at once under reduced motion). */
   settled: boolean;
+  /** The held act: a withdrawal released from its check, followed by heldNext. */
+  held?: boolean;
 };
+
+/**
+ * How long the held act holds each beat before the real one may move it on (reference holdAct:
+ * "Released" at 2.8s, the landing at 6.2s). A timer only delays a beat; it never causes one.
+ */
+const HELD_MS: Partial<Record<ActBeat, number>> = { checking: 2800, way: 3400 };
 
 const FINAL: readonly ActBeat[] = ['landed', 'partial', 'failed', 'reversed'];
 /** Endings where "on its way" is no longer true (review I6). */
@@ -70,23 +79,28 @@ function useMoneyAct(rows: WithdrawalRow[] | null) {
   const real = act ? beatOf(row, act.status) : null;
   const payoutId = act?.payoutId ?? null;
 
-  // The leaving beat's moment, once per act.
+  // The leaving beat's moment, once per act; the held act's, once per beat.
+  const heldBeat = act?.held ? act.shown : null;
   useEffect(() => {
     if (!payoutId) return;
+    const ms = heldBeat ? (HELD_MS[heldBeat] ?? 0) : LEAVING_MS;
     const timer = window.setTimeout(
       () =>
         setAct((a) =>
           a && a.payoutId === payoutId ? { ...a, settled: true } : a,
         ),
-      reducedMotion() ? 0 : LEAVING_MS,
+      reducedMotion() ? 0 : ms,
     );
     return () => window.clearTimeout(timer);
-  }, [payoutId]);
+  }, [payoutId, heldBeat]);
 
   // Moved on during render (React's "adjusting state when a prop changes"), from the real beat only.
   if (act && act.settled && real) {
-    const shown = nextBeat(act.shown, real);
-    if (shown !== act.shown) setAct({ ...act, shown });
+    const shown = act.held
+      ? heldNext(act.shown, real)
+      : nextBeat(act.shown, real);
+    // The held act waits again on each beat it reaches.
+    if (shown !== act.shown) setAct({ ...act, shown, settled: !act.held });
   }
 
   // What reached the bank, from the row once it is listed (review I2), else the request's own figure.
@@ -154,6 +168,39 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
       setToast(actWords(shown, { amount: '', receive: '', bank: '' }).title);
   }, [act, actOpen, shown, lite, setToast, settledMinor]);
   const { balance, collect, collecting, onItsWay, latest, derived } = model;
+
+  // Held, then released (MOTION §4; reference holdAct): a withdrawal seen being checked that the
+  // list then shows moving on plays the held act, unless the act already follows it or another
+  // act or the confirm sheet is open. Never on the first read.
+  const rows = model.history.rows;
+  const seenStates = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!rows) return;
+    const released = heldReleased(
+      seenStates.current,
+      rows,
+      act?.payoutId ?? null,
+    );
+    seenStates.current = withdrawalStates(rows);
+    if (!released || act?.open || confirming) return;
+    const amount = BigInt(released.amountMinor);
+    told.current = null;
+    setAct({
+      payoutId: released.payoutId,
+      status: '',
+      amountMinor: amount,
+      receiveMinor: amount,
+      // The balance as it was with this money still in it, then without it (now).
+      beforeMinor: (derived?.available ?? BigInt(0)) + amount,
+      bank: bankLabel(released.bank) ?? 'Your bank',
+      open: true,
+      shown: 'checking',
+      settled: false,
+      held: true,
+    });
+    // Only a new list read decides it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
   const phase = posterWithdrawPhase({
     balanceFailed: balance.error === 'load',
     collectFailed: model.collectFailed,
@@ -277,6 +324,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
           bank={act.bank}
           lite={lite}
           receiptEmailed={receiptEmailed}
+          held={act.held ?? false}
           returnFocus={() => {
             // Try again: the amount field. Otherwise the trigger (the hold bar) closed with the
             // sheet: Continue, else the heading.

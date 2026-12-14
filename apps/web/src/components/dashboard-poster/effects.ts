@@ -2,6 +2,8 @@
 // sticker or stamp throws seven small hearts from the pointer and plays the tap sound. Never under
 // reduced motion, and no sparks in lite mode.
 
+import { rippleBox } from '@/lib/dashboard-fx';
+
 const HEART =
   'M16 29C6 21 1 15 1 9a7.5 7.5 0 0 1 15-2 7.5 7.5 0 0 1 15 2c0 6-5 12-15 20z';
 const COLOURS = ['#fff', '#0b0b0b', '#b58cff', '#7A32F9'];
@@ -104,4 +106,48 @@ export function buzz(pattern: number | number[]): void {
   } catch {
     // Some browsers throw when vibration is blocked: a buzz is never needed.
   }
+}
+
+/**
+ * Pills ripple from the tap (reference 1719). The reference also ripples `.chipbtn`, which does not
+ * clip it (no position or overflow), so the ripple would spill past the chip: pills only, for now.
+ */
+export const RIPPLE_SELECTOR = '.dp-pill';
+
+/** One ripple in `el` from the click's point (reference ripple), removed after 650ms. */
+export function ripple(
+  el: HTMLElement,
+  e: { clientX: number; clientY: number },
+): void {
+  const { d, left, top } = rippleBox(
+    el.getBoundingClientRect(),
+    e.clientX,
+    e.clientY,
+  );
+  const s = document.createElement('span');
+  s.className = 'dps-ripple';
+  s.setAttribute('aria-hidden', 'true');
+  Object.assign(s.style, {
+    width: `${d}px`,
+    height: `${d}px`,
+    left: `${left}px`,
+    top: `${top}px`,
+  });
+  el.appendChild(s);
+  window.setTimeout(() => s.remove(), 650);
+}
+
+/** The press ripple on every pill inside `root`; never reduced or lite. */
+export function wireRipple(
+  root: HTMLElement,
+  o: { reduced: () => boolean; lite: () => boolean },
+): () => void {
+  const onClick = (e: MouseEvent) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const el = target?.closest<HTMLElement>(RIPPLE_SELECTOR);
+    if (!el || o.reduced() || o.lite()) return;
+    ripple(el, e);
+  };
+  root.addEventListener('click', onClick, true);
+  return () => root.removeEventListener('click', onClick, true);
 }

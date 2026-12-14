@@ -1503,3 +1503,167 @@ test.describe('the lower half, with the switch on', () => {
     expect(await fitsViewport(page)).toBe(true);
   });
 });
+
+// Fix batch B (owner, 14 Dec 2026): the guards-off effects not yet built (gap audit D #19, #26,
+// #27, #32). The automated browser is lite and the lane reduces motion, so the effects that need
+// motion open with ?lite=0 and motion allowed.
+test.describe('batch B effects', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  /** Records whether an element matching `selector` was ever added to the page. */
+  const watchFor = (page: Page, selector: string) =>
+    page.evaluate((sel) => {
+      const w = window as unknown as { __seen: Record<string, boolean> };
+      w.__seen ??= {};
+      w.__seen[sel] = false;
+      new MutationObserver(() => {
+        if (document.querySelector(sel)) w.__seen[sel] = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    }, selector);
+  const seen = (page: Page, selector: string) =>
+    page.evaluate(
+      (sel) =>
+        (window as unknown as { __seen: Record<string, boolean> }).__seen[sel],
+      selector,
+    );
+
+  test('@alone wipe: the next scene’s colour floods on navigation, then is gone', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=0');
+    await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
+      timeout: 20_000,
+    });
+    await watchFor(page, '.dps-wipe');
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .first()
+      .getByRole('link', { name: 'Tips' })
+      .click();
+    // The flood plays first (430ms); a first load still busy with the 3D stage can slow it.
+    await expect(page).toHaveURL(/\/dashboard\/tips$/, { timeout: 15_000 });
+    expect(await seen(page, '.dps-wipe')).toBe(true);
+    await expect(page.locator('.dps-wipe')).toHaveCount(0);
+  });
+
+  test('@alone wipe: none with reduced motion', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=0');
+    await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
+      timeout: 20_000,
+    });
+    await watchFor(page, '.dps-wipe');
+    await page
+      .getByRole('navigation', { name: 'Dashboard' })
+      .first()
+      .getByRole('link', { name: 'Tips' })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard\/tips$/, { timeout: 15_000 });
+    expect(await seen(page, '.dps-wipe')).toBe(false);
+  });
+
+  const cursorOf = (page: Page) =>
+    page.locator('main.dps').evaluate((el) => getComputedStyle(el).cursor);
+
+  test('@alone cursor: the heart pointer on desktop', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=0');
+    await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect.poll(() => cursorOf(page)).toContain('data:image/svg+xml');
+    // Bigger and black on links and buttons.
+    const pill = page.locator('.dp .dp-pill').first();
+    expect(await pill.evaluate((el) => getComputedStyle(el).cursor)).toContain(
+      '0b0b0b',
+    );
+  });
+
+  test('@alone cursor: none with reduced motion', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=0');
+    await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(await cursorOf(page)).not.toContain('data:image');
+  });
+
+  test('@alone cursor: none on touch', async ({ browser }, testInfo) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'no-preference',
+    });
+    const page = await context.newPage();
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=0');
+    await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(await cursorOf(page)).not.toContain('data:image');
+    await context.close();
+  });
+
+  test('@alone ripple: pressing a pill ripples from the tap', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard?lite=0');
+    await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
+      timeout: 20_000,
+    });
+    await watchFor(page, '.dp-pill .dps-ripple');
+    await page.locator('.dp .dp-pill').first().click();
+    expect(await seen(page, '.dp-pill .dps-ripple')).toBe(true);
+    // Gone after its 0.6 s.
+    await expect(page.locator('.dps-ripple')).toHaveCount(0);
+  });
+
+  test('@alone tip arriving: a new tip plays "A tip is landing", then "You got tipped."', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { handle } = await signUpRecipient(page, testInfo);
+    await page.goto('/dashboard');
+    await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
+      timeout: 20_000,
+    });
+    // Nothing plays for what was already there.
+    await expect(page.locator('.dpw-act[open]')).toHaveCount(0);
+    await tipAsVisitor(browser, handle, {
+      name: 'Ada M.',
+      message: 'For the coffee next time.',
+    });
+    // The live signal re-reads Home (the lane reduces motion: the act jumps to its end).
+    const act = page.getByRole('dialog', { name: 'You got tipped.' });
+    await expect(act).toBeVisible({ timeout: 20_000 });
+    await expect(act).toContainText('“For the coffee next time.” Ada M.');
+    await expect(act.locator('.dpw-stampx')).toHaveText('TIPPED');
+    await expect(act).toContainText('Your TipMe balance');
+    await act.getByRole('button', { name: 'Done' }).click();
+    await expect(page.locator('.dpw-act[open]')).toHaveCount(0);
+  });
+});

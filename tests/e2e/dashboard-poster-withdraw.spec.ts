@@ -1206,3 +1206,73 @@ test.describe('access', () => {
       }
     });
 });
+
+// Fix batch B (owner, 14 Dec 2026; gap audit D #20): a withdrawal held for a check plays "On hold"
+// → "Released" when the check passes, then "Landed." when it is sent (reference holdAct).
+test.describe('held, then released', () => {
+  test.beforeAll(async () => {
+    await setPosterSwitch(true);
+  });
+  test.afterAll(async () => {
+    await setPosterSwitch(false);
+  });
+
+  test('@alone a held withdrawal that is released plays On hold, Released, then Landed', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Motion on (the lane reduces it), so each beat is seen; lite keeps the coins away.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const { handle } = await signUpRecipient(page, testInfo);
+    let state = 'in_review';
+    await page.route('**/v1/me/withdrawals*', (route) =>
+      route.request().method() !== 'GET'
+        ? route.continue()
+        : route.fulfill({
+            json: {
+              data: {
+                nextCursor: null,
+                items: [
+                  {
+                    payoutId: 'held-1',
+                    requestedAt: new Date(Date.now() - 600_000).toISOString(),
+                    paidAt: state === 'sent' ? new Date().toISOString() : null,
+                    currency: 'NGN',
+                    amountMinor: '1500000',
+                    state,
+                    bank: { bankName: 'GTBank', last4: '4821' },
+                    parts: null,
+                  },
+                ],
+              },
+            },
+          }),
+    );
+    await page.goto('/dashboard/withdraw');
+    const history = page
+      .locator('.dpw')
+      .getByRole('region', { name: 'Your withdrawals' });
+    await expect(history.getByRole('listitem').first()).toContainText(
+      'Being checked',
+    );
+    // Seen held: nothing plays yet.
+    await expect(page.locator('.dpw-act[open]')).toHaveCount(0);
+    // The list re-reads on a live signal only (never on a resync): a real tip sends tips.changed,
+    // which it listens to as well.
+    const reread = () => tipAsVisitor(browser, handle, { name: 'Ada M.' });
+    state = 'processing';
+    await reread();
+    const act = page.locator('.dpw-act[open]');
+    await expect(act).toContainText('On hold', { timeout: 20_000 });
+    await expect(act).toContainText('Your money is safe.');
+    await expect(act).toContainText('Released', { timeout: 15_000 });
+    await expect(act).toContainText('Check passed.');
+    state = 'sent';
+    await reread();
+    await expect(act).toContainText('Landed.', { timeout: 20_000 });
+    await expect(act.locator('.dpw-stampx')).toHaveText('LANDED');
+    await expect(act).toContainText('₦15,000 is in your bank.');
+  });
+});
