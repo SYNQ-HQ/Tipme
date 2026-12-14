@@ -98,6 +98,7 @@ test('only features not built yet say Coming; what Free keeps is listed', async 
   // Built in the Pro train (#188): earnings, the recap, Campaigns and priority support.
   for (const name of [
     'QR studio',
+    'Every Page Studio style',
     'Three username changes',
     'Earnings analytics',
     'Monthly recap',
@@ -109,6 +110,10 @@ test('only features not built yet say Coming; what Free keeps is listed', async 
       adds.getByRole('listitem').filter({ hasText: name }),
       name,
     ).not.toContainText('Coming');
+  // Owner, 13 Dec 2026: Page Studio is free with a few styles; Pro opens every one.
+  await expect(
+    adds.getByRole('listitem').filter({ hasText: 'Every Page Studio style' }),
+  ).toContainText(/All \d+ page styles\. Free has \d+\./);
   const free = page.getByRole('region', {
     name: 'Free stays genuinely useful',
   });

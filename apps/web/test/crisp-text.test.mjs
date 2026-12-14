@@ -144,6 +144,8 @@ const EXEMPT_SHEETS = [
   /^components\/dashboard-poster\/dashboard-poster-news\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-help\.css$/,
   /^components\/dashboard-poster\/dashboard-poster-lost\.css$/,
+  // The poster Pro, under the same override (its 12.5 px stamp labels).
+  /^components\/dashboard-poster\/dashboard-poster-pro\.css$/,
 ];
 const enforced = all.filter(
   (r) =>

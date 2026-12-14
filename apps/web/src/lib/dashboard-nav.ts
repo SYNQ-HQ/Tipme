@@ -3,6 +3,8 @@
 
 export const WHATS_NEW = '/dashboard/whats-new';
 export const REFERRALS = '/dashboard/referrals';
+/** The poster Pro (SCREENS §14): in the More sheet only, never in today's bar. */
+export const PRO = '/dashboard/pro';
 
 export type NavLink = { href: string; label: string; phone: boolean };
 
@@ -133,9 +135,26 @@ export function moreLinks(all: readonly NavLink[]): NavLink[] {
   const settings = rest.filter((link) => link.href === '/dashboard/settings');
   const others = rest.filter((link) => link.href !== '/dashboard/settings');
   const tail = others.findIndex((link) => link.href === WHATS_NEW);
-  return tail === -1
-    ? [...others, ...settings]
-    : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
+  const ordered =
+    tail === -1
+      ? [...others, ...settings]
+      : [...others.slice(0, tail), ...settings, ...others.slice(tail)];
+  // TipMe Pro is listed as the reference's moreSheet() has it: before the business pages, or before
+  // Settings when there are none. It is not in `all`, so today's bar never shows it.
+  const before = ordered.findIndex((link) =>
+    [
+      '/dashboard/business',
+      '/dashboard/work',
+      '/dashboard/giving',
+      '/dashboard/settings',
+    ].includes(link.href),
+  );
+  const at = before === -1 ? ordered.length : before;
+  return [
+    ...ordered.slice(0, at),
+    { href: PRO, label: 'TipMe Pro', phone: false },
+    ...ordered.slice(at),
+  ];
 }
 
 /** A page of the tip list: Tips itself, or one tip's link (/dashboard/tips/<id>). */
@@ -161,6 +180,7 @@ const isDarkReady = (pathname: string) =>
   pathname === '/dashboard/withdraw' ||
   pathname === '/dashboard/whats-new' ||
   pathname === '/dashboard/help' ||
+  pathname === PRO ||
   isTips(pathname) ||
   isQr(pathname) ||
   isEarnings(pathname) ||
@@ -175,16 +195,17 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home, Withdraw and What's new are purple posters, Tips (and a tip's
- * link) and My QR lilac, Earnings and Campaigns ink (DESIGN §5 scene table); every other page keeps
- * the cream.
+ * The frame's scene per page: Home, Withdraw, What's new and Pro are purple posters, Tips (and a
+ * tip's link) and My QR lilac, Earnings and Campaigns ink (DESIGN §5 scene table); every other page
+ * keeps the cream.
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
   if (isCampaigns(pathname)) return 'ink';
   if (
     pathname === '/dashboard' ||
     pathname === '/dashboard/withdraw' ||
-    pathname === '/dashboard/whats-new'
+    pathname === '/dashboard/whats-new' ||
+    pathname === PRO
   )
     return 'purple';
   if (isEarnings(pathname)) return 'ink';

@@ -39,6 +39,9 @@ import '@/components/dashboard-poster/dashboard-poster-notifs.css';
 import '@/components/dashboard-poster/dashboard-poster-news.css';
 import '@/components/dashboard-poster/dashboard-poster-help.css';
 import '@/components/dashboard-poster/dashboard-poster-lost.css';
+// The poster Pro (head, tape, stamps and the checkout sheet), the same way: all under .dppro,
+// linked here only (dashboard-poster-pro-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-pro.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

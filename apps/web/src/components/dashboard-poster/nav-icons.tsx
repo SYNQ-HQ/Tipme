@@ -76,6 +76,7 @@ export function iconFor(href: string): NavIconName {
     '/dashboard/work': 'user2',
     '/dashboard/referrals': 'share',
     '/dashboard/giving': 'tips',
+    '/dashboard/pro': 'star',
   };
   return ICONS[href] ?? 'chev';
 }
