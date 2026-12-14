@@ -249,6 +249,157 @@ test.describe('with the switch on', () => {
     await expect(stickers).toHaveCount(0);
   });
 
+  // Fix batch A (owner, 14 Dec 2026): the header carries the real TipMe logo, not typed text.
+  test('@alone logo: the header logo is the real TipMe wordmark', async ({
+    page,
+  }, testInfo) => {
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    const logo = page.getByRole('link', { name: 'TipMe dashboard home' });
+    await expect(logo.locator('.wordmark')).toBeVisible();
+    await expect(logo).toHaveText('');
+    const box = await logo.locator('.wordmark').boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThan(60);
+  });
+
+  /** "+ Sticker" adds one; resolves to the layer's stickers. */
+  async function oneSticker(page: Page) {
+    await page.getByRole('button', { name: '+ Sticker' }).click();
+    const stickers = page.locator('.dp-stklayer > *');
+    await expect(stickers).toHaveCount(1);
+    // Past the slap (0.4s), so it holds still under the pointer.
+    await page.waitForTimeout(500);
+    return stickers;
+  }
+
+  test('@alone stickers: dragging one onto the remove zone peels it off; the zone shows only while dragging', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    const stickers = await oneSticker(page);
+    const zone = page.getByText('Drop here to remove');
+    await expect(zone).toBeHidden();
+    const box = await stickers.first().boundingBox();
+    if (!box) throw new Error('the sticker has no box');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 30, box.y + 30, {
+      steps: 4,
+    });
+    await expect(zone).toBeVisible();
+    const bin = await zone.boundingBox();
+    if (!bin) throw new Error('the zone has no box');
+    await page.mouse.move(bin.x + bin.width / 2, bin.y + bin.height / 2, {
+      steps: 8,
+    });
+    await expect(page.locator('.dp-stkbin')).toHaveAttribute('data-over', '');
+    await page.mouse.up();
+    await expect(stickers).toHaveCount(0);
+    await expect(zone).toBeHidden();
+    await page.reload();
+    await posterReady(page);
+    await expect(stickers).toHaveCount(0);
+  });
+
+  test('@alone stickers: dropped anywhere else, a sticker moves and stays', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    const stickers = await oneSticker(page);
+    const box = await stickers.first().boundingBox();
+    if (!box) throw new Error('the sticker has no box');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 120, box.y + 60, {
+      steps: 6,
+    });
+    await page.mouse.up();
+    await expect(stickers).toHaveCount(1);
+    await expect(page.getByText('Drop here to remove')).toBeHidden();
+    const moved = await stickers.first().boundingBox();
+    expect(Math.abs((moved?.x ?? box.x) - (box.x - 120))).toBeLessThan(4);
+  });
+
+  test('@alone stickers: Delete or Backspace removes a focused sticker', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signUpRecipient(page, testInfo);
+    await posterReady(page);
+    const stickers = await oneSticker(page);
+    const sticker = page.getByRole('img', {
+      name: /sticker\. Press Delete to remove/,
+    });
+    await expect(sticker).toHaveCount(1);
+    await sticker.focus();
+    await page.keyboard.press('Delete');
+    await expect(stickers).toHaveCount(0);
+    // Focus goes back to the button, not to the page's top.
+    await expect(page.getByRole('button', { name: '+ Sticker' })).toBeFocused();
+    await oneSticker(page);
+    await sticker.focus();
+    await page.keyboard.press('Backspace');
+    await expect(stickers).toHaveCount(0);
+  });
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ])
+    test(`@alone stickers: + Sticker covers no button or link at ${size.width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(size);
+      await signUpRecipient(page, testInfo);
+      await posterReady(page);
+      const fab = page.getByRole('button', { name: '+ Sticker' });
+      await expect(fab).toBeVisible();
+      const box = await fab.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+      // Every 120px down the page: a button fixed on screen would pass over something.
+      const height = await page.evaluate(
+        () => document.documentElement.scrollHeight - innerHeight,
+      );
+      for (let y = 0; y <= height + 120; y += 120) {
+        await page.evaluate((top) => window.scrollTo(0, top), y);
+        const hits = await fab.evaluate((own) => {
+          const a = own.getBoundingClientRect();
+          return Array.from(
+            document.querySelectorAll<HTMLElement>(
+              'a, button, [role="button"]',
+            ),
+          )
+            .filter(
+              (el) => el !== own && !own.contains(el) && !el.contains(own),
+            )
+            .filter((el) => el.checkVisibility?.() ?? true)
+            .filter((el) => {
+              const b = el.getBoundingClientRect();
+              return (
+                b.width > 0 &&
+                b.height > 0 &&
+                a.left < b.right &&
+                b.left < a.right &&
+                a.top < b.bottom &&
+                b.top < a.bottom
+              );
+            })
+            .map(
+              (el) =>
+                el.textContent?.trim() ||
+                el.getAttribute('aria-label') ||
+                el.tagName,
+            );
+        });
+        expect(hits, `at scroll ${y}`).toEqual([]);
+      }
+    });
+
   /** Every script the page loads that carries three.js (its renderer's own error prefix). */
   function watchThree(page: Page) {
     const found: string[] = [];
@@ -1284,6 +1435,39 @@ test.describe('the lower half, with the switch on', () => {
     });
   });
 
+  // Fix batch A (owner, 14 Dec 2026): the pit moves up, right after the poster head, so it is
+  // seen early (the reference has it after the tapes and banners, SCREENS §1 item 13).
+  test('@alone pit: comes right after the poster head, before the tapes', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await withOneTip(page, browser, testInfo, {
+      amount: '5,000 NGN',
+      name: 'Ada M.',
+    });
+    const pit = page.locator('.dp-pit');
+    await expect(pit.locator('canvas')).toHaveAttribute('data-coins', '1');
+    const order = await page.evaluate(() => {
+      const loud = document.querySelector('.dp-loud');
+      const pit = document.querySelector('.dp-pit');
+      const tape = document.querySelector('.dp-tape');
+      const lower = document.querySelector('.dp-lower');
+      const after = (a: Element | null, b: Element | null) =>
+        Boolean(
+          a &&
+          b &&
+          a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      return {
+        next: loud?.nextElementSibling === pit,
+        beforeTape: after(pit, tape),
+        beforeLower: after(pit, lower),
+      };
+    });
+    expect(order).toEqual({ next: true, beforeTape: true, beforeLower: true });
+  });
+
   // Needs the poster frame (plan Task 1) to render PosterFooter after its children.
   test('@alone footer: the poster footer replaces the site footer', async ({
     page,
@@ -1295,7 +1479,27 @@ test.describe('the lower half, with the switch on', () => {
     const foot = page.locator('.dps-foot');
     await expect(foot.getByRole('link', { name: 'Privacy' })).toBeVisible();
     await expect(foot.getByRole('link', { name: 'Terms' })).toBeVisible();
-    await expect(page.locator('.dps-mega')).toBeVisible();
+    // The landing's band (fix batch A): the whole word, no letter cut by its box.
+    const word = page.locator('.dps-foot .mega .mword');
+    await expect(word).toBeVisible();
+    await expect(word).toHaveText('tipme');
+    await word.scrollIntoViewIfNeeded();
+    const cut = await word.evaluate((el) => {
+      const band = el.closest('.mega');
+      if (!band) return ['no band'];
+      const outer = band.getBoundingClientRect();
+      const out: string[] = [];
+      if (band.scrollHeight > band.clientHeight + 1) out.push('band overflows');
+      for (const letter of Array.from(el.children)) {
+        const r = letter.getBoundingClientRect();
+        if (r.top < outer.top - 0.5 || r.bottom > outer.bottom + 0.5)
+          out.push(`${letter.textContent} cut top/bottom`);
+        if (r.left < outer.left - 0.5 || r.right > outer.right + 0.5)
+          out.push(`${letter.textContent} cut left/right`);
+      }
+      return out;
+    });
+    expect(cut).toEqual([]);
     expect(await fitsViewport(page)).toBe(true);
   });
 });

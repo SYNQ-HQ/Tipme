@@ -767,40 +767,62 @@
   background: #0b0b0b;
   color: #fff;
 }
-.dp .dp-stkfab {
+.dp .dp-sbx:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 7px #0b0b0b;
+}
+/* Peeled off (dropped on the remove zone, or Delete): it lifts, curls and goes (260ms, PEEL_MS). */
+.dp .dp-sbx.dp-peel {
+  animation: dp-peel 0.26s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  pointer-events: none;
+}
+@keyframes dp-peel {
+  to {
+    transform: rotate(calc(var(--sr2, 0deg) + 28deg)) scale(0.3)
+      translateY(-40px);
+    opacity: 0;
+  }
+}
+/* The remove zone: shown only while a sticker is dragged, bottom centre (above the phone tab bar),
+   lit when the sticker is over it. Black with white words; white with black words when lit (19:1
+   both), so it reads on the purple, lilac and light scenes alike. */
+.dp .dp-stkbin {
   position: fixed;
-  bottom: 18px;
-  left: 16px;
-  z-index: 61;
-  display: inline-flex;
+  bottom: 28px;
+  left: 50%;
+  z-index: 45;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  height: 52px;
-  padding: 0 20px;
-  border: 3px solid #fff;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 26px;
+  border: 3px dashed #fff;
   border-radius: 999px;
   background: #0b0b0b;
   color: #fff;
-  font: inherit;
   font-weight: 800;
-  font-size: 15px;
-  transform: rotate(-4deg);
+  font-size: 16px;
+  white-space: nowrap;
+  transform: translateX(-50%);
   box-shadow: 0 16px 30px -12px rgba(0, 0, 0, 0.6);
-  cursor: pointer;
-  transition: transform 0.3s var(--spring);
+  pointer-events: none;
+  transition:
+    transform 0.2s var(--spring),
+    background-color 0.15s ease;
 }
-.dp .dp-stkfab:hover {
-  transform: rotate(3deg) scale(1.08);
+.dp .dp-stkbin[hidden] {
+  display: none;
+}
+.dp .dp-stkbin[data-over] {
+  border: 3px solid #0b0b0b;
+  background: #fff;
+  color: #0b0b0b;
+  transform: translateX(-50%) scale(1.1);
 }
 @media (max-width: 1100px) {
-  /* Above the tab bar (shown up to 1100px); 44px tall (the reference's 40px raised to a 44px target). */
-  .dp .dp-stkfab {
-    right: 12px;
+  .dp .dp-stkbin {
     bottom: calc(92px + env(safe-area-inset-bottom));
-    left: auto;
-    height: 44px;
-    padding: 0 13px;
-    font-size: 12.5px;
   }
 }
 
@@ -949,6 +971,7 @@
   .dp .dp-tape-track,
   .dp .dp-stk.dp-spin,
   .dp .dp-sbx.dp-in,
+  .dp .dp-sbx.dp-peel,
   .dp .dp-shk,
   .dp .dp-rv,
   .dp .dp-rl,
@@ -963,7 +986,7 @@
   .dp .dp-hold,
   .dp .dp-hold::after,
   .dp .dp-stk,
-  .dp .dp-stkfab,
+  .dp .dp-stkbin,
   .dp .dp-poster,
   .dp .dp-poster .poster,
   .dp .dp-note.dp-drag {

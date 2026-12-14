@@ -12,6 +12,7 @@ import {
   NavIcon,
   type NavIconName,
 } from '@/components/dashboard-poster/nav-icons';
+import { Wordmark } from '@/components/brand';
 import { wireTapFx } from '@/components/dashboard-poster/effects';
 import {
   playSound,
@@ -160,7 +161,8 @@ export function PosterFrame({
               href="/dashboard"
               aria-label="TipMe dashboard home"
             >
-              tip<span>me</span>
+              {/* The real logo (as the landing and today's dashboard): the link names it. */}
+              <Wordmark label={null} />
             </Link>
             <nav className="dps-tabs" aria-label="Dashboard">
               {tabs.map((link) => (
@@ -181,6 +183,8 @@ export function PosterFrame({
               ))}
             </nav>
             {badge}
+            {/* "+ Sticker" goes here when the page has stickers (sticker-bomb.tsx), never over the page. */}
+            <span className="dps-stkslot" data-sticker-slot="" />
             <SoundToggle />
             {/* Only the remade pages are built for the dark theme so far (themeFor): the button is there only. */}
             {themeFor(pathname, 'dark') === 'dark' && (

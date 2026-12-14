@@ -267,8 +267,12 @@ html:has(
   text-decoration: none;
 }
 
-.dps .dps-logo span {
-  color: var(--hl);
+/* The real logo (components/brand.tsx, owner 14 Dec 2026): ink in the scene's text colour and the
+   heart and "me" in its highlight, as the typed logo was, so it reads on light, ink and purple. */
+.dps .dps-logo .wordmark {
+  --logo-ink: var(--fg);
+  --logo-accent: var(--hl);
+  height: 32px;
 }
 
 .dps .dps-tabs {
@@ -397,7 +401,7 @@ html:has(
   align-items: center;
   justify-content: center;
   width: 34px;
-  height: 34px;
+  height: 32px;
   overflow: hidden;
   border-radius: 50%;
   background: var(--p);
@@ -757,12 +761,85 @@ html:has(
   .dps .dps-tabs a,
   .dps .dps-icon,
   .dps .bell > .tm-button,
-  .dps .dps-sheet {
+  .dps .dps-sheet,
+  .dps .dp-stkfab {
     transition: none;
   }
 
   .dps .dps-tabs a:hover {
     transform: none;
+  }
+}
+
+/* "+ Sticker" (sticker-bomb.tsx) sits in the top row's actions, in the flow, so it can never cover
+   the page's own controls (owner, 14 Dec 2026: the floating button covered the filter pills). Where
+   no frame offers the slot it sits in the page, in the flow too (.dp-stkfab-inline). */
+.dps .dps-stkslot {
+  display: contents;
+}
+.dps .dp-stkfab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  /* "+" and "Sticker" are two flex items: the word's own leading space does not show. */
+  gap: 0.3em;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  white-space: nowrap;
+  transform: rotate(-4deg);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring);
+}
+.dps .dp-stkfab:hover {
+  transform: rotate(3deg) scale(1.08);
+}
+/* In the flow, right-aligned: where no frame offers the slot, and on narrow phones. */
+.dps .dp-stkfab-inline {
+  display: flex;
+  margin: 12px 0 12px auto;
+}
+@media (min-width: 641px) {
+  .dps:has([data-sticker-slot]) .dp-stkfab-inline {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  /* The phone's top row (logo, Test mode, sound, theme, bell) has no room for one more button. */
+  .dps .dps-stkslot .dp-stkfab {
+    display: none;
+  }
+  /* The real logo is wider than the typed one was: a little smaller, and the row a little tighter,
+     so the bell stays on a 390px screen beside Test mode. */
+  .dps .dps-nav {
+    gap: 8px;
+  }
+  .dps .dps-logo .wordmark {
+    height: 26px;
+  }
+}
+@media (max-width: 1100px) {
+  /* A round "+" on phones; " Sticker" stays in its name for screen readers. */
+  .dps .dp-stkfab {
+    width: 44px;
+    padding: 0;
+    font-size: 22px;
+  }
+  .dps .dp-stkfab-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
