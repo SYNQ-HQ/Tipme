@@ -6,12 +6,13 @@ it, when to refresh the recorded times, and how to roll it back.
 
 ## What is split, and how
 
-| Suite                                      | Jobs                                    | Unit dealt                                                                                                                                          | Code                                                                           |
-| ------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| e2e, numbered shards                       | `e2e (1)` to `e2e (10)`                 | One spec file in one project. A file heavier than half a fair share is split by test, unless it is serial                                           | `scripts/ci-shard-reporter.mjs` (a Playwright reporter), `scripts/run-e2e.mjs` |
-| e2e, `@alone` and Page Studio render tests | `e2e (alone)`, `e2e (studio)`           | Not split. `e2e (studio)` joins the matrix only when needed (below)                                                                                 | `scripts/run-e2e.mjs`, `scripts/ci-studio.mjs`                                 |
-| integration                                | `integration (1)` to `integration (4)`  | One test file; each shard runs its own explicit file list                                                                                           | `scripts/test-integration.mjs`                                                 |
-| e2e burn-in (changed spec files, 5 times)  | `e2e-burn-in-shard (1)`, `(alone-1)`, … | As the numbered shards, and each test's five repeats always stay in one job. At most 4 entries on a normal pull request; up to 12 for a merge train | `scripts/ci-burn-in.mjs`                                                       |
+| Suite                                     | Jobs                                    | Unit dealt                                                                                                                                          | Code                                                                           |
+| ----------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| e2e, numbered shards                      | `e2e (1)` to `e2e (10)`                 | One spec file in one project. A file heavier than half a fair share is split by test, unless it is serial                                           | `scripts/ci-shard-reporter.mjs` (a Playwright reporter), `scripts/run-e2e.mjs` |
+| e2e, `@alone` tests                       | `e2e (alone-1)` … `e2e (alone-N)`       | N from 1 to 4 by recorded time (`scripts/ci-alone.mjs`); whole files, one test at a time in each job                                                | `scripts/run-e2e.mjs`, `scripts/ci-alone.mjs`                                  |
+| e2e, Page Studio render tests             | `e2e (studio)`                          | Not split. Joins the matrix only when needed (below)                                                                                                | `scripts/ci-studio.mjs`                                                        |
+| integration                               | `integration (1)` to `integration (4)`  | One test file; each shard runs its own explicit file list                                                                                           | `scripts/test-integration.mjs`                                                 |
+| e2e burn-in (changed spec files, 5 times) | `e2e-burn-in-shard (1)`, `(alone-1)`, … | As the numbered shards, and each test's five repeats always stay in one job. At most 4 entries on a normal pull request; up to 12 for a merge train | `scripts/ci-burn-in.mjs`                                                       |
 
 The packing is longest first: each unit goes into the least-loaded shard (`scripts/shard-plan.mjs`). The
 weights come from the committed files `scripts/timings/e2e.json` and `scripts/timings/integration.json`.
@@ -107,11 +108,22 @@ passed: a run that leaves it out records its tree as before, and a Studio change
 the entry passed (`scripts/ci-reuse.test.mjs`). Leaving it out frees one of the 20 concurrent jobs for
 the burn-in. To run it on every run again, make `studioNeeded` return true.
 
-## e2e (alone)
+## e2e (alone-k)
 
-`e2e (alone)` is not split; it runs about 7 to 9 minutes on one worker. If it is the last job of the run,
-by more than half a minute, in at least 3 of 10 green runs, split it: `--alone --shard=a/2` already works
-(the burn-in uses it), but a second job needs a 21st runner under the 20-job limit.
+The `@alone` tests run one at a time on one worker, so one job for all of them grew with every new
+`@alone` test: #486 (322 of them) was cut off at the 20 minutes with 136 done and none failed. The
+changes job now splits them (`scripts/ci-studio.mjs decide` calls `scripts/ci-alone.mjs`, before
+anything is built): it counts each spec file's `@alone` title lines (or the recorded count, when a
+loop makes more), weighs them by `scripts/timings/e2e.json` (an unrecorded file at the recorded median
+per test), and plans one job per `ALONE_JOB_SECONDS` (540 test-seconds, about 12 minutes a job), from
+1 to `MAX_ALONE_SHARDS` (4). Each `alone-k` entry runs `pnpm test:e2e --alone --shard=k/N`; the shard
+reporter deals whole files by recorded time, so a serial file stays whole, and each job has its own
+database. Dev's 28 `@alone` tests (about 345 test-seconds) are one job, as before.
+
+Every entry past the first waits for a free runner under the 20-job limit, which static, unit, security
+and load give back within minutes. If a 4-job split still ends last by minutes, raise
+`MAX_ALONE_SHARDS` or lower `ALONE_JOB_SECONDS`, and refresh the timings so new files are weighed by
+their own time.
 
 ## The burn-in tail
 
