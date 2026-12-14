@@ -1441,3 +1441,57 @@
 .dps .ops-record-poster > .ops-today > p:first-child {
   margin-top: 0;
 }
+
+/* ---------- The Staff group (plan 2026-12-14-ops-poster-staff) ---------- */
+
+/* Permission names (.ot code), at the 13px floor rather than the reference's 12.5px. */
+.dps .ops-staff-poster code {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--chip);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px;
+}
+.dps .ops-codes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+/* The roles matrix: a permission heads its row as a cell (.ot td), not as a column heading. */
+.dps .ops-staff-poster .ops-ot tbody th {
+  padding: 12px 26px;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* A role's name opens its sheet: the column heading's look, a 44px target. */
+.dps .ops-colbtn {
+  min-height: 44px;
+  font-weight: 800;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+/* A tick (.ot input[type=checkbox]): the native box, inside a 44px target. */
+.dps .ops-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px -14px;
+  cursor: pointer;
+}
+.dps .ops-tick input {
+  margin: 0;
+  cursor: inherit;
+}
+.dps .ops-tick input:disabled {
+  cursor: default;
+}
+/* Focused after a delete so the keyboard stays near: no ring on a box that isn't a control. */
+.dps .ops-focus-quiet:focus {
+  outline: none;
+}
