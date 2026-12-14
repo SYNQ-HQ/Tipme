@@ -151,9 +151,11 @@ export class OpsSwitchesController {
         approvedBy: null,
         reason: body.reason,
         // An emergency stop: closing needs no second person (owner, 14 Dec 2026).
+        // Every owner hears who, when and why, as when a lone admin acts (review item 4).
         ...(entry.closesAlone
           ? {
               auditNote: `${entry.label} closed by one person at once: closing needs no second person; turning it on does`,
+              alertOwners: true,
             }
           : {}),
         now: new Date(),

@@ -540,6 +540,48 @@ test('live payments: off runs at once for one person; on waits for a second pers
   assert.match(audit.reason, /^Partner is charging cards twice \[change:/);
   assert.match(audit.reason, /"approvedBy":null/);
   assert.match(audit.reason, /one person/);
+  // Owners are told who closed it, when and why, through the lone-admin alert (review item 4).
+  const [alert] = await q(
+    `SELECT aggregate_id, payload FROM outbox_events
+      WHERE event_type = 'ops.acted_alone' AND payload->>'closedAlone' = 'live_payments'
+      ORDER BY created_at DESC LIMIT 1`,
+  );
+  assert.ok(alert, 'an owner alert was queued with the change');
+  assert.equal(alert.payload.action, 'feature_switch.set');
+  assert.equal(alert.payload.requestedBy, change.changed_by);
+  assert.equal(alert.payload.why, 'Partner is charging cards twice');
+  assert.ok(Math.abs(Date.parse(alert.payload.at) - Date.now()) < 60_000);
+  await q(
+    `UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1`,
+    [change.changed_by, `owner.${randomUUID().slice(0, 8)}@example.com`],
+  );
+  await ops.mailForDomainEvent(
+    database.db,
+    ops.mailSealing(Buffer.alloc(32, 8)),
+    'ops.acted_alone',
+    alert.payload,
+    `test.${alert.aggregate_id}`,
+  );
+  assert.ok(
+    (
+      await q(
+        `SELECT 1 FROM mail_messages WHERE type = 'staff_acted_alone' AND dedupe_key LIKE $1`,
+        [`staff_acted_alone.test.${alert.aggregate_id}.%`],
+      )
+    ).length > 0,
+    'every owner is mailed',
+  );
+  const issue = await ops.openIssueFromEvent(database.db, {
+    eventType: 'ops.acted_alone',
+    dedupeKey: `test.${alert.aggregate_id}`,
+    payload: alert.payload,
+  });
+  assert.equal(issue, 'opened');
+  const [opened] = await q(`SELECT summary FROM issues WHERE dedupe_key = $1`, [
+    `event.test.${alert.aggregate_id}`,
+  ]);
+  assert.match(opened.summary, /live_payments turned off/);
+  assert.match(opened.summary, /Partner is charging cards twice/);
 
   // On again: the serious action, with a second person.
   const on = await opsCall(asker, 'POST', '/v1/ops/switches/live_payments', {

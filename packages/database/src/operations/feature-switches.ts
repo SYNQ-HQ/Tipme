@@ -27,6 +27,7 @@ import {
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
+import { enqueueOutbox } from './outbox.js';
 import { withAuditChange } from './staff.js';
 
 /*
@@ -246,6 +247,12 @@ export async function setFeatureSwitch(
     reason: string;
     /** Server words for the audit record only (why no second person approved, say). */
     auditNote?: string;
+    /**
+     * One person closed a switch that closes alone (live payments, spec 2026-12-14): every owner is
+     * told who, when and why, through the lone-admin alert (`ops.acted_alone`, owners mailed and an
+     * issue opened), with the change.
+     */
+    alertOwners?: boolean;
     now: Date;
   },
 ): Promise<{ key: FeatureSwitch; on: boolean; previous: boolean }> {
@@ -296,6 +303,19 @@ export async function setFeatureSwitch(
     }),
     now: input.now,
   });
+  if (input.alertOwners)
+    await enqueueOutbox(tx, {
+      eventType: 'ops.acted_alone',
+      // Each occurrence is its own alert.
+      aggregateId: newId(),
+      payload: {
+        action: 'feature_switch.set',
+        requestedBy: input.staffUserId,
+        closedAlone: key,
+        why: input.reason,
+        at: input.now.toISOString(),
+      },
+    });
   return { key, on: input.on, previous };
 }
 

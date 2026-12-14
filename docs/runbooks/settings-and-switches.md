@@ -89,7 +89,10 @@ row), so shipping it changed nothing. It can only close: `PAYMENTS_LIVE_ENABLED`
 decide whether and for which pages real money is taken (see the safety gates below).
 
 **Who turns it:** off is one person at once (`switches.manage`, a fresh code and a Why; audited with no approver and
-a note). On is the serious action `feature_switch.set`, a second person, like every money switch.
+a note). Every owner is told at once through the lone-admin alert (`ops.acted_alone`, as when one admin changes rates
+alone): an email saying who turned it off, when (Lagos time) and their Why, and a "Serious action without a second
+person" issue with the same. On is the serious action `feature_switch.set`: a second person when one is available; a
+lone admin can still turn it on alone, with the same owner alert, as for every money switch.
 
 **While it is off** (every copy, test providers included):
 

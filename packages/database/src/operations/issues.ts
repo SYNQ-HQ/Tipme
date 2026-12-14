@@ -461,7 +461,23 @@ function actedAloneNote(payload: Record<string, unknown>): string {
     typeof payload.action === 'string' && /^[a-z_.]{1,60}$/.test(payload.action)
       ? payload.action
       : 'unknown';
-  return `Action: ${action}. Staff member: ${idOf(payload.requestedBy) ?? 'unknown'}. The audit log has the reason. Someone else must close this; if nobody does, it closes itself after 30 days.`;
+  const staff = idOf(payload.requestedBy) ?? 'unknown';
+  // A switch closed by one person (live payments): which, when and the Why, from the change itself.
+  const closed =
+    typeof payload.closedAlone === 'string' &&
+    /^[a-z_]{1,60}$/.test(payload.closedAlone)
+      ? payload.closedAlone
+      : null;
+  if (closed) {
+    const at =
+      typeof payload.at === 'string' && !Number.isNaN(Date.parse(payload.at))
+        ? new Date(payload.at).toISOString()
+        : 'unknown';
+    const why =
+      typeof payload.why === 'string' ? payload.why.slice(0, 500) : 'unknown';
+    return `Switch: ${closed} turned off by one person (closing needs no second person). Staff member: ${staff}. When: ${at}. Why: ${why}. Someone else must close this; if nobody does, it closes itself after 30 days.`;
+  }
+  return `Action: ${action}. Staff member: ${staff}. The audit log has the reason. Someone else must close this; if nobody does, it closes itself after 30 days.`;
 }
 
 const PERMISSION_LIST = /^[a-z_.,]{1,400}$/;

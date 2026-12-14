@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineMailType, mailLink } from '../define.js';
+import { lagosMinute } from '../dates.js';
 import { letter } from '../layout.js';
 
 /** Carries the one-time enrolment link (30 minutes); the link is its only secret. */
@@ -113,32 +114,72 @@ export const staffActedAlone = defineMailType({
     .object({
       personHint: z.string().max(260),
       action: z.string().max(60),
+      /**
+       * A switch that closes at once for one person (live payments, spec 2026-12-14): its label. The
+       * email then says it was turned off, when, and the person's Why. Absent for the lone-admin case.
+       */
+      closedAlone: z.string().max(60).optional(),
+      why: z.string().max(500).optional(),
+      at: z.iso.datetime().optional(),
     })
     .strict(),
   sample: { personHint: 'a•••@example.com', action: 'Change a page’s fee' },
   render: (data, ctx) =>
-    letter(
-      {
-        subject: 'A serious TipMe admin action ran without a second person',
-        heading: 'Done without a second person',
-        // The first text names someone or something private; the preview line must not.
-        preheader:
-          'The admin audit log has their reason. If you didn’t expect this, check it now.',
-        blocks: [
+    data.closedAlone
+      ? letter(
           {
-            kind: 'text',
-            text: `${data.personHint} took a serious admin action (${data.action}) on their own, because nobody else was available to approve it. The admin audit log has their reason.`,
+            subject: `${data.closedAlone} was turned off by one TipMe admin`,
+            heading: `${data.closedAlone} turned off`,
+            // The first text names someone private; the preview line must not.
+            preheader:
+              'Closing needs no second person; turning it back on does. If you didn’t expect this, check it now.',
+            blocks: [
+              {
+                kind: 'text',
+                text: `${data.personHint} turned off ${data.closedAlone} on their own. Checkout is closed for everyone at once: closing needs no second person, and turning it back on asks one when one is available.`,
+              },
+              {
+                kind: 'facts',
+                rows: [
+                  { label: 'Who', value: data.personHint },
+                  ...(data.at
+                    ? [{ label: 'When', value: lagosMinute(data.at) }]
+                    : []),
+                  ...(data.why ? [{ label: 'Why', value: data.why }] : []),
+                ],
+              },
+              {
+                kind: 'alarm',
+                title: 'Didn’t expect this?',
+                text: 'If you didn’t expect this, check it now.',
+              },
+            ],
+            reason: 'You get this email because you are a TipMe owner.',
           },
+          ctx,
+        )
+      : letter(
           {
-            kind: 'alarm',
-            title: 'Didn’t expect this?',
-            text: 'If you didn’t expect this, check it now.',
+            subject: 'A serious TipMe admin action ran without a second person',
+            heading: 'Done without a second person',
+            // The first text names someone or something private; the preview line must not.
+            preheader:
+              'The admin audit log has their reason. If you didn’t expect this, check it now.',
+            blocks: [
+              {
+                kind: 'text',
+                text: `${data.personHint} took a serious admin action (${data.action}) on their own, because nobody else was available to approve it. The admin audit log has their reason.`,
+              },
+              {
+                kind: 'alarm',
+                title: 'Didn’t expect this?',
+                text: 'If you didn’t expect this, check it now.',
+              },
+            ],
+            reason: 'You get this email because you are a TipMe owner.',
           },
-        ],
-        reason: 'You get this email because you are a TipMe owner.',
-      },
-      ctx,
-    ),
+          ctx,
+        ),
 });
 
 /** To every owner: one person lifted a takeover freeze, which needs no second person (spec 6.5). */
