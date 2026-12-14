@@ -220,14 +220,13 @@ export function PosterOrganisation() {
               </>
             )}
             {org.status === 'verified' && (
-              <button
-                type="button"
-                className="dp-pill ops-pill-chip"
-                aria-haspopup="dialog"
-                onClick={() => ask('suspend')}
-              >
-                Pause this organisation…
-              </button>
+              // Destructive: the red hold (reference .pill.bad); today's Why follows in the sheet.
+              <HoldPill
+                tone="bad"
+                label="Hold to pause"
+                name={`Hold to pause ${org.name}`}
+                onDone={() => ask('suspend')}
+              />
             )}
             {org.status === 'suspended' && (
               <button

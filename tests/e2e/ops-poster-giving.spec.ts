@@ -221,10 +221,14 @@ test.describe('with the switch on', () => {
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
 
-    // Pause asks today's Why in a sheet; it applies at once, and the poster says so.
-    await orgHead
-      .getByRole('button', { name: 'Pause this organisation…' })
-      .click();
+    // Pause is destructive: a red hold, then today's Why in a sheet; it applies at once.
+    const pause = orgHead.getByRole('button', {
+      name: `Hold to pause ${name}`,
+    });
+    await expect(pause).toHaveAttribute('data-tone', 'bad');
+    await pause.click();
+    await expect(page.getByTestId('giving-organisation-confirm')).toBeHidden();
+    await hold(page, pause);
     const confirm = page.getByTestId('giving-organisation-confirm');
     await expect(confirm.getByLabel('Why pause it?')).toBeVisible();
     await confirm.getByLabel('Why pause it?').fill(REASON);
