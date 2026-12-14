@@ -634,7 +634,7 @@ test.describe('with the switch on', () => {
 
   test.describe('with a dark system theme', () => {
     test.use({ colorScheme: 'dark' });
-    test('@alone theme: Home, Withdraw, Tips and Settings turn dark; other pages stay light and have no toggle', async ({
+    test('@alone theme: Home, Withdraw, Tips, Earnings and Settings turn dark; a page not yet remade stays light and has no toggle', async ({
       page,
     }, testInfo) => {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -643,6 +643,8 @@ test.describe('with the switch on', () => {
         '/dashboard',
         '/dashboard/withdraw',
         '/dashboard/tips',
+        // Remade for dark with the poster Earnings (#459).
+        '/dashboard/earnings',
         '/dashboard/settings',
       ]) {
         await page.goto(path);
@@ -654,7 +656,12 @@ test.describe('with the switch on', () => {
           page.getByRole('button', { name: /^Switch to .* theme$/ }),
         ).toBeVisible();
       }
-      await page.goto('/dashboard/earnings');
+      // Referrals is still today's screen, with no dark look (isDarkReady in lib/dashboard-nav.ts).
+      await page.goto('/dashboard/referrals');
+      // The server paints every page light (it cannot know the theme); the browser's theme applies
+      // once the page has hydrated. The account chip's name shows only after the profile is read in
+      // the browser, so "light" is checked after that, never on the server's first paint.
+      await expect(page.locator('.dps-me .dps-me-name')).not.toBeEmpty();
       await expect(page.locator('main.dps')).toHaveAttribute(
         'data-theme',
         'light',
@@ -1809,11 +1816,35 @@ test.describe('batch B effects', () => {
   const cursorOf = (page: Page) =>
     page.locator('main.dps').evaluate((el) => getComputedStyle(el).cursor);
 
+  /**
+   * The page sees no WebGL, so Home keeps its still poster and never mounts the 3D stage (the
+   * stage's own check, hasWebGL). With ?lite=0 on Linux CI's software GL, the stage's first frames
+   * hold the page's main thread for about 9 seconds, and every check made meanwhile (an
+   * expect.poll of 5) waits behind them. The heart does not depend on the stage.
+   */
+  const withoutWebGL = (page: Page) =>
+    page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        kind: string,
+        ...rest: unknown[]
+      ) {
+        if (/^(experimental-)?webgl/.test(kind)) return null;
+        return (getContext as (...a: unknown[]) => unknown).call(
+          this,
+          kind,
+          ...rest,
+        );
+      } as typeof getContext;
+    });
+
   test('@alone cursor: the heart pointer on desktop', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await withoutWebGL(page);
     await signUpRecipient(page, testInfo);
     await page.goto('/dashboard?lite=0');
     await expect(page.locator('.dp').getByTestId('balance')).toBeVisible({
