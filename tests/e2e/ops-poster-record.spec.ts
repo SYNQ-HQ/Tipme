@@ -83,12 +83,23 @@ const entry = (seq: number, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** The audit log: a full first page (so Show older shows), then one older entry. */
-async function holdAudit(page: Page) {
+/**
+ * The audit log: a full first page (so Show older shows), then one older entry. With
+ * `failOlderOnce`, the first Show older fails (500) and the next one answers.
+ */
+async function holdAudit(page: Page, { failOlderOnce = false } = {}) {
   const cursors: (string | null)[] = [];
+  let failed = false;
   await page.route('**/v1/ops/audit**', (route) => {
     const cursor = new URL(route.request().url()).searchParams.get('cursor');
     cursors.push(cursor);
+    if (cursor && failOlderOnce && !failed) {
+      failed = true;
+      return route.fulfill({
+        status: 500,
+        json: { error: { code: 'INTERNAL', message: 'x' } },
+      });
+    }
     if (cursor)
       return route.fulfill({
         json: {
@@ -195,7 +206,7 @@ test.describe('with the switch on', () => {
   test('@alone Audit log: Kept., the newest first, a row’s sheet and Show older', async ({
     page,
   }, testInfo) => {
-    const cursors = await holdAudit(page);
+    const cursors = await holdAudit(page, { failOlderOnce: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await enrolOwner(page, testInfo);
     await page.goto('/ops/audit');
@@ -243,20 +254,30 @@ test.describe('with the switch on', () => {
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
 
-    // Show older: today's cursor, the last entry's seq.
-    await poster(page)
-      .getByRole('button', { name: 'Show older entries' })
-      .click();
+    // Show older that fails: as today, the notice shows above the rows, which stay with the pager.
+    const older = poster(page).getByRole('button', {
+      name: 'Show older entries',
+    });
+    await older.click();
+    await expect(
+      poster(page).getByText('Couldn’t load the audit log'),
+    ).toBeVisible();
+    await expect(table.locator('tbody tr')).toHaveCount(50);
+    // Show older again: today's cursor, the last entry's seq; the notice goes.
+    await older.click();
     await expect(table.locator('tbody tr')).toHaveCount(51);
     await expect(table.locator('tbody tr').last()).toContainText(
       'New support hire.',
     );
-    expect(cursors.filter(Boolean)).toEqual(['50']);
+    await expect(
+      poster(page).getByText('Couldn’t load the audit log'),
+    ).toHaveCount(0);
+    expect(cursors.filter(Boolean)).toEqual(['50', '50']);
     await expect(
       poster(page).getByRole('button', { name: 'Show older entries' }),
     ).toHaveCount(0);
 
-    // A failed read shows only today's notice, never the rows.
+    // A first read that fails shows only today's notice: there are no rows yet.
     await page.unroute('**/v1/ops/audit**');
     await page.route('**/v1/ops/audit**', (route) =>
       route.fulfill({
@@ -438,6 +459,110 @@ test.describe('with the switch on', () => {
         .filter({ hasText: subject })
         .getByTestId('announcement-state'),
     ).toHaveText('Cancelled');
+  });
+
+  test('@alone Changelog: a failed Show older keeps the rows and the pager under today’s words', async ({
+    page,
+  }, testInfo) => {
+    const number = await seedEntry(
+      `Older entries fail ${randomUUID().slice(0, 6)}`,
+      null,
+    );
+    try {
+      // Today's list, said to have more; the next page fails once.
+      let olderAsked = 0;
+      await page.route(/\/v1\/ops\/changelog\?view=all/, async (route) => {
+        if (new URL(route.request().url()).searchParams.get('before')) {
+          olderAsked += 1;
+          return route.fulfill({
+            status: 500,
+            json: { error: { code: 'INTERNAL', message: 'x' } },
+          });
+        }
+        const real = await route.fetch();
+        const body = (await real.json()) as {
+          data: { rows: { number: number }[]; nextBefore: number | null };
+        };
+        body.data.nextBefore = body.data.rows.at(-1)!.number;
+        return route.fulfill({ json: body });
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await enrolOwner(page, testInfo);
+      await page.goto('/ops/changelog');
+      const table = poster(page).getByRole('table', { name: 'Entries' });
+      await expect(
+        table.locator('tbody tr').filter({ hasText: `#${number}` }),
+      ).toBeVisible();
+      const count = await table.locator('tbody tr').count();
+      const older = poster(page).getByRole('button', {
+        name: 'Show older entries',
+      });
+      await older.click();
+      await expect(
+        poster(page).getByText('Couldn’t load the changelog'),
+      ).toBeVisible();
+      expect(olderAsked).toBe(1);
+      await expect(table.locator('tbody tr')).toHaveCount(count);
+      // The pager stays, so it can be tried again.
+      await expect(older).toBeEnabled();
+      await older.click();
+      await expect.poll(() => olderAsked).toBe(2);
+    } finally {
+      await sql('DELETE FROM changelog_entries WHERE pr_number = $1', [number]);
+    }
+  });
+
+  test('@alone Announcements: asking before the saved draft’s reload lands still opens, closes and reopens the sheet', async ({
+    page,
+  }, testInfo) => {
+    const subject = `Early ask ${randomUUID().slice(0, 6)}`;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    await page.goto('/ops/announcements');
+    await poster(page).getByRole('button', { name: /^Add…/ }).click();
+    const sheet = page.getByTestId('announcement-sheet');
+    await sheet.getByLabel('Subject').fill(subject);
+    await sheet.getByLabel('Text', { exact: true }).fill('Some words.');
+
+    // The list's read after saving is held until the confirm is open.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holding = true;
+    await page.route(/\/v1\/ops\/announcements$/, async (route) => {
+      if (route.request().method() === 'GET' && holding) await held;
+      return route.continue();
+    });
+    await sheet.getByRole('button', { name: 'Save draft' }).click();
+    await expect(sheet.getByRole('heading', { name: subject })).toBeVisible();
+    await sheet.getByRole('button', { name: /^Hold to ask to send/ }).focus();
+    await page.keyboard.press('Enter');
+    const confirm = page.getByTestId('announcement-confirm');
+    await expect(confirm.getByLabel('Why send this now?')).toBeFocused();
+    holding = false;
+    release();
+    await expect(
+      poster(page)
+        .getByRole('table', { name: 'Announcements' })
+        .locator('tbody tr')
+        .filter({ hasText: subject }),
+    ).toBeVisible();
+    // The saved draft is still the one asked about: the confirm stays.
+    await expect(confirm).toBeVisible();
+
+    // Escape closes the confirm, then the sheet; the row opens it again at once.
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await expect(sheet.getByRole('heading', { name: subject })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await poster(page)
+      .getByRole('button', { name: `Open ${subject}` })
+      .click();
+    await expect(sheet.getByRole('heading', { name: subject })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
   });
 
   test('@alone Announcements: the Are you sure? closes when someone else changed the announcement', async ({
