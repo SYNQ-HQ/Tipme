@@ -64,6 +64,14 @@ import {
   auditTape,
   changelogRow,
   draftsCount,
+  accessHead,
+  accessRows,
+  matrixTicked,
+  roleAskStale,
+  rolesMatrix,
+  staffAskStale,
+  staffRow,
+  staffTape,
 } from '../src/lib/ops-poster.ts';
 import { peopleCount, stateWords } from '../src/lib/ops-announcement-words.ts';
 
@@ -1499,5 +1507,194 @@ test('announcementAskStale: a confirm closes when a re-read changed its announce
       { ...ANN, state: 'sending', queuedCount: 9 },
     ]),
     false,
+  );
+});
+
+// ---- The Staff group (plan 2026-12-14-ops-poster-staff) ----
+
+test('opsPosterRedesigned: the Staff group, on the scenes of the reference’s OSC', () => {
+  for (const path of ['/ops/staff', '/ops/staff/people', '/ops/staff/roles'])
+    assert.equal(opsPosterRedesigned(path), true, path);
+  assert.equal(opsSceneFor('/ops/staff/people'), 'ink');
+  assert.equal(opsSceneFor('/ops/staff/roles'), 'purple');
+  assert.equal(opsSceneFor('/ops/staff'), 'lilac');
+});
+
+const PERSON = {
+  userId: 'u-1',
+  email: 'tunde@example.com',
+  roleId: 'support',
+  roleName: 'Support',
+  grantedAt: '2026-11-15T15:00:00.000Z',
+  enrolled: true,
+  invitation: null,
+  permissions: ['issues.view', 'collect.view'],
+  additions: ['collect.view'],
+  removals: [],
+};
+
+test('staffRow: today’s name, role, additions, removals, state and since', () => {
+  const row = staffRow(PERSON);
+  assert.equal(row.name, 'tunde@example.com');
+  assert.equal(row.role, 'Support');
+  assert.deepEqual(row.additions, ['collect.view']);
+  assert.deepEqual(row.removals, []);
+  assert.equal(row.state, 'Set up');
+  assert.equal(row.tone, 'ok');
+  assert.equal(row.since, '15 Nov');
+  assert.equal(
+    staffRow({ ...PERSON, email: null }).name,
+    'No email on the account',
+  );
+  const invited = staffRow({
+    ...PERSON,
+    enrolled: false,
+    invitation: { status: 'sent', linkOpen: true },
+  });
+  assert.equal(invited.state, 'Invited');
+  // Words the reference's otg leaves out are plain tags.
+  assert.equal(invited.tone, 'plain');
+  assert.equal(
+    staffRow({
+      ...PERSON,
+      enrolled: false,
+      invitation: { status: 'sent', linkOpen: false },
+    }).state,
+    'Invitation expired',
+  );
+  assert.equal(
+    staffRow({ ...PERSON, enrolled: false, invitation: null }).state,
+    'Invitation expired',
+  );
+});
+
+test('staffTape: how many hold each role, never an address', () => {
+  const tape = staffTape([
+    PERSON,
+    {
+      ...PERSON,
+      userId: 'u-2',
+      email: 'ada@example.com',
+      roleId: 'owner',
+      roleName: 'Owner',
+    },
+    { ...PERSON, userId: 'u-3', email: 'b@example.com' },
+  ]);
+  assert.deepEqual(tape, [
+    { id: 'support', count: 2, role: 'Support' },
+    { id: 'owner', count: 1, role: 'Owner' },
+  ]);
+  assert.ok(!JSON.stringify(tape).includes('@'));
+  assert.deepEqual(staffTape([]), []);
+});
+
+const ROLE = (over) => ({
+  id: 'support',
+  name: 'Support',
+  description: '',
+  system: false,
+  permissions: ['issues.view'],
+  people: 1,
+  ...over,
+});
+
+test('rolesMatrix: every permission, alphabetical, by every role; built-in roles can’t be ticked', () => {
+  const matrix = rolesMatrix(
+    [
+      ROLE({
+        id: 'owner',
+        name: 'Owner',
+        system: true,
+        permissions: ['audit.view', 'issues.view'],
+      }),
+      ROLE({}),
+    ],
+    ['issues.view', 'audit.view', 'accounts.reset'],
+  );
+  assert.deepEqual(
+    matrix.roles.map((r) => [r.id, r.name, r.editable]),
+    [
+      ['owner', 'Owner', false],
+      ['support', 'Support', true],
+    ],
+  );
+  assert.deepEqual(
+    matrix.rows.map((r) => [r.permission, r.held]),
+    [
+      ['accounts.reset', [false, false]],
+      ['audit.view', [true, false]],
+      ['issues.view', [true, true]],
+    ],
+  );
+});
+
+test('matrixTicked: the role’s ticks with one changed, as today’s editor starts from', () => {
+  const role = ROLE({ permissions: ['issues.view', 'audit.view'] });
+  assert.deepEqual(matrixTicked(role, 'search.view', true), [
+    'issues.view',
+    'audit.view',
+    'search.view',
+  ]);
+  assert.deepEqual(matrixTicked(role, 'issues.view', false), ['audit.view']);
+  // Already so: unchanged.
+  assert.deepEqual(matrixTicked(role, 'audit.view', true), [
+    'issues.view',
+    'audit.view',
+  ]);
+});
+
+test('accessHead: Owner. with the reference’s sentence; another role as today names it', () => {
+  assert.deepEqual(accessHead('owner'), {
+    word: 'Owner.',
+    say: {
+      text: 'You can do everything. Serious actions still wait for a second person.',
+      highlight: 'everything',
+    },
+  });
+  // Today's page names any other role by its id, and says nothing more.
+  assert.deepEqual(accessHead('support'), { word: 'support.', say: null });
+});
+
+test('accessRows: each permission and what it lets you do, alphabetical', () => {
+  const words = { 'audit.view': 'Read the audit log' };
+  assert.deepEqual(
+    accessRows(['issues.view', 'audit.view'], (p) => words[p] ?? ''),
+    [
+      { permission: 'audit.view', does: 'Read the audit log' },
+      { permission: 'issues.view', does: '' },
+    ],
+  );
+});
+
+test('staffAskStale: a confirm closes when a re-read changed the person or failed', () => {
+  const people = [PERSON];
+  assert.equal(staffAskStale(PERSON, false, people), false);
+  assert.equal(staffAskStale(PERSON, true, people), true);
+  assert.equal(staffAskStale(PERSON, false, null), true);
+  assert.equal(staffAskStale(PERSON, false, []), true);
+  assert.equal(
+    staffAskStale(PERSON, false, [{ ...PERSON, roleId: 'owner' }]),
+    true,
+  );
+  assert.equal(
+    staffAskStale(PERSON, false, [{ ...PERSON, enrolled: false }]),
+    true,
+  );
+  assert.equal(
+    staffAskStale(PERSON, false, [{ ...PERSON, permissions: ['issues.view'] }]),
+    true,
+  );
+});
+
+test('roleAskStale: a confirm closes when a re-read changed the role or failed', () => {
+  const role = ROLE({ people: 0 });
+  assert.equal(roleAskStale(role, false, [role]), false);
+  assert.equal(roleAskStale(role, true, [role]), true);
+  assert.equal(roleAskStale(role, false, null), true);
+  assert.equal(roleAskStale(role, false, []), true);
+  assert.equal(roleAskStale(role, false, [{ ...role, people: 1 }]), true);
+  assert.equal(
+    roleAskStale(role, false, [{ ...role, permissions: ['audit.view'] }]),
+    true,
   );
 });

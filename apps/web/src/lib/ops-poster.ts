@@ -18,6 +18,8 @@ import type {
   OpsCollectHeldRecipient,
   OpsPage,
   OpsReservation,
+  OpsRole,
+  OpsStaffPerson,
   OpsSearchResult,
   OpsSplitAccount,
 } from '@tipme/contracts';
@@ -246,6 +248,10 @@ const REDESIGNED = new Set([
   '/ops/audit',
   '/ops/changelog',
   '/ops/announcements',
+  // The Staff group (plan 2026-12-14-ops-poster-staff): Your access, Staff members and Roles.
+  '/ops/staff',
+  '/ops/staff/people',
+  '/ops/staff/roles',
 ]);
 
 export function opsPosterRedesigned(pathname: string): boolean {
@@ -1261,5 +1267,180 @@ export function announcementAskStale(
     !live ||
     live.state !== held.state ||
     live.revision !== held.revision
+  );
+}
+
+// ---- The Staff group (plan 2026-12-14-ops-poster-staff) ------------------------------------------
+
+/** Today's badge for where a person's set-up stands (app/ops/staff/people). */
+function staffState(
+  person: Pick<OpsStaffPerson, 'enrolled' | 'invitation'>,
+): string {
+  if (person.enrolled) return 'Set up';
+  return person.invitation?.linkOpen ? 'Invited' : 'Invitation expired';
+}
+
+/**
+ * One person as the reference's table (OT.staff): Name (today's words when there is no email),
+ * Role, Additions, Removals, today's state and its otg tone, and On staff since (no read has the
+ * reference's Last seen).
+ */
+export function staffRow(
+  person: Pick<
+    OpsStaffPerson,
+    | 'email'
+    | 'roleName'
+    | 'additions'
+    | 'removals'
+    | 'enrolled'
+    | 'invitation'
+    | 'grantedAt'
+  >,
+): {
+  name: string;
+  role: string;
+  additions: string[];
+  removals: string[];
+  state: string;
+  tone: OpsTagTone;
+  since: string;
+} {
+  const state = staffState(person);
+  return {
+    name: person.email ?? 'No email on the account',
+    role: person.roleName,
+    additions: person.additions,
+    removals: person.removals,
+    state,
+    tone: opsTagTone(state),
+    since: shortDay(person.grantedAt),
+  };
+}
+
+/** Staff's tape: how many hold each role, in the list's order. Never an address. */
+export function staffTape(
+  people: readonly Pick<OpsStaffPerson, 'roleId' | 'roleName'>[],
+): { id: string; count: number; role: string }[] {
+  const roles = new Map<string, { id: string; count: number; role: string }>();
+  for (const person of people) {
+    const held = roles.get(person.roleId);
+    if (held) held.count += 1;
+    else
+      roles.set(person.roleId, {
+        id: person.roleId,
+        count: 1,
+        role: person.roleName,
+      });
+  }
+  return [...roles.values()];
+}
+
+/**
+ * The reference's "Who can do what" (SCREENS.roles): every permission, alphabetical as the
+ * reference lists them, by every role in today's order. A built-in role can't be edited (today's
+ * rule), so its column can't be ticked, as the reference's Owner column.
+ */
+export function rolesMatrix(
+  roles: readonly Pick<OpsRole, 'id' | 'name' | 'system' | 'permissions'>[],
+  permissions: readonly string[],
+): {
+  roles: { id: string; name: string; editable: boolean }[];
+  rows: { permission: string; held: boolean[] }[];
+} {
+  return {
+    roles: roles.map((role) => ({
+      id: role.id,
+      name: role.name,
+      editable: !role.system,
+    })),
+    rows: [...permissions].sort().map((permission) => ({
+      permission,
+      held: roles.map((role) => role.permissions.includes(permission)),
+    })),
+  };
+}
+
+/** A role's ticks with one permission changed: where today's editor starts after a matrix tick. */
+export function matrixTicked(
+  role: Pick<OpsRole, 'permissions'>,
+  permission: string,
+  on: boolean,
+): string[] {
+  const has = role.permissions.includes(permission);
+  if (on === has) return [...role.permissions];
+  return on
+    ? [...role.permissions, permission]
+    : role.permissions.filter((p) => p !== permission);
+}
+
+/**
+ * Your access's giant word (OT.access): "Owner." as the reference, another role by its id as
+ * today's page names it. The reference's sentence is about owners, so it is said for them only.
+ */
+export function accessHead(role: string): {
+  word: string;
+  say: PosterSay | null;
+} {
+  if (role === 'owner')
+    return {
+      word: 'Owner.',
+      say: {
+        text: 'You can do everything. Serious actions still wait for a second person.',
+        highlight: 'everything',
+      },
+    };
+  return { word: `${role}.`, say: null };
+}
+
+/** Your access's table: each permission you hold and what it lets you do, alphabetical. */
+export function accessRows(
+  permissions: readonly string[],
+  describe: (permission: string) => string,
+): { permission: string; does: string }[] {
+  return [...permissions]
+    .sort()
+    .map((permission) => ({ permission, does: describe(permission) }));
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
+
+/**
+ * Whether the latest read no longer shows the person as they were when held: gone, another role,
+ * set up or not, other access, or the read failed. The confirm then closes rather than act on a
+ * stale person.
+ */
+export function staffAskStale(
+  held: Pick<OpsStaffPerson, 'userId' | 'roleId' | 'enrolled' | 'permissions'>,
+  failed: boolean,
+  people:
+    | readonly Pick<
+        OpsStaffPerson,
+        'userId' | 'roleId' | 'enrolled' | 'permissions'
+      >[]
+    | null,
+): boolean {
+  const live = people?.find((person) => person.userId === held.userId);
+  return (
+    failed ||
+    !live ||
+    live.roleId !== held.roleId ||
+    live.enrolled !== held.enrolled ||
+    !sameList(live.permissions, held.permissions)
+  );
+}
+
+/** As staffAskStale, for a role: gone, held by someone now, other permissions, or a failed read. */
+export function roleAskStale(
+  held: Pick<OpsRole, 'id' | 'people' | 'permissions'>,
+  failed: boolean,
+  roles: readonly Pick<OpsRole, 'id' | 'people' | 'permissions'>[] | null,
+): boolean {
+  const live = roles?.find((role) => role.id === held.id);
+  return (
+    failed ||
+    !live ||
+    live.people !== held.people ||
+    !sameList(live.permissions, held.permissions)
   );
 }
