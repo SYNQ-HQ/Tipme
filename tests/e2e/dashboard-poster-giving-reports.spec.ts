@@ -171,15 +171,11 @@ const ALL = [
 /** The report papers' titles, in order. */
 const papers = (page: Page) => page.locator('.dpgr-docs > li h2');
 
-/** Today's period line for this month (dateOf: "1 Dec – 15 Dec"), as the poster says it big. */
-function thisMonthWords() {
-  const lagos = new Date(Date.now() + 3_600_000);
-  const month = lagos.toLocaleDateString('en-GB', {
-    month: 'short',
-    timeZone: 'UTC',
-  });
-  return `1 ${month} – ${lagos.getUTCDate()} ${month}`;
-}
+/**
+ * This month's period line as the page says it big (dateOf: "1 Dec – 15 Dec"): read from the page
+ * once, so a run across Lagos midnight or a month's end compares the page with itself.
+ */
+const MONTH_WORDS = /^1 [A-Z][a-z]+ – \d{1,2} [A-Z][a-z]+$/;
 
 test("@alone with the switch off, Reports is today's page", async ({
   page,
@@ -221,7 +217,8 @@ test.describe('with the switch on', () => {
       head.getByRole('link', { name: 'Back to Giving' }),
     ).toHaveAttribute('href', `/dashboard/giving?org=${organisationId}`);
     await expect(head.getByText('Grace Assembly')).toBeVisible();
-    await expect(head.locator('.dpgr-word')).toHaveText(thisMonthWords());
+    await expect(head.locator('.dpgr-word')).toHaveText(MONTH_WORDS);
+    const monthWords = await head.locator('.dpgr-word').textContent();
     await expect(head.locator('.dpg-say')).toHaveText(
       'Your giving as PDF or Excel, for your records and meetings. Confirmed gifts only.',
     );
@@ -250,11 +247,12 @@ test.describe('with the switch on', () => {
         .getByRole('alert')
         .filter({ hasText: 'Choose a period of up to three years.' }),
     ).toBeVisible();
-    await expect(head.locator('.dpgr-word')).toHaveText(thisMonthWords());
+    await expect(head.locator('.dpgr-word')).toHaveText(monthWords!);
     await atBothWidths(page, 'g5-2-custom-too-long');
 
     // A custom period within three years is said big; a preset clears the refusal.
-    const year = new Date(Date.now() + 3_600_000).getUTCFullYear();
+    // The page's own today (the To date), so a run across New Year stays in one year.
+    const year = (await page.getByLabel('To').inputValue()).slice(0, 4);
     await page.getByLabel('From').fill(`${year}-01-01`);
     await page.getByRole('button', { name: 'Show', exact: true }).click();
     await expect(
@@ -281,11 +279,14 @@ test.describe('with the switch on', () => {
       release = resolve;
     });
     let fail = false;
-    await page.route('**/reports/**', async (route) => {
-      if (fail) return route.fulfill({ status: 500, body: '{}' });
-      await held;
-      return route.continue();
-    });
+    await page.route(
+      '**/v1/me/giving/organisations/*/reports/**',
+      async (route) => {
+        if (fail) return route.fulfill({ status: 500, body: '{}' });
+        await held;
+        return route.continue();
+      },
+    );
     const downloading = page.waitForEvent('download');
     await page
       .getByRole('button', { name: 'Download Excel, Giving summary' })

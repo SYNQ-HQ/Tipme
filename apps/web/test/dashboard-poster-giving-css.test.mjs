@@ -235,7 +235,7 @@ test('G5 Reports: the purple scene’s darker chip track, the papers, a Free loc
   assert.match(doc, /background:\s*#fffdf9/);
   // Straight, as the board's papers come to rest.
   assert.doesNotMatch(doc, /transform/);
-  assert.match(bodyOf('.dpg .dpgr-docs'), /minmax\(260px, 1fr\)/);
+  assert.match(bodyOf('.dpg .dpgr-docs'), /minmax\(min\(260px, 100%\), 1fr\)/);
   // Free: no opacity on the paper itself (its words would fall under 4.5:1); paper and clip fade.
   const lock = bodyOf('.dpg .dpgr-lock .dpgr-doc');
   assert.doesNotMatch(lock, /opacity/);

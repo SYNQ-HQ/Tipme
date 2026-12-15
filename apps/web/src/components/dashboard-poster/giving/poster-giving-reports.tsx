@@ -193,13 +193,15 @@ function Reports({ organisation }: { organisation: GivingOrganisationDetail }) {
   return (
     <>
       <Head organisation={organisation}>
-        <p
-          className="dpgr-word dp-rl"
-          aria-live="polite"
-          style={{ '--n': words.length } as CSSProperties}
-        >
-          {words}
-        </p>
+        {allowed && (
+          <p
+            className="dpgr-word dp-rl"
+            aria-live="polite"
+            style={{ '--n': words.length } as CSSProperties}
+          >
+            {words}
+          </p>
+        )}
         <Say parts={say} />
         {allowed && pro && (
           <div className="dpgr-period dp-rl">
