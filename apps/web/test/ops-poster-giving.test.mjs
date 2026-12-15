@@ -195,9 +195,9 @@ test('the Giving limits: today’s four fields, whole naira to kobo, hours as a 
     body: {
       dailyLimitMinor: '200000000',
       firstWithdrawalCapMinor: '5000000',
-      // Today's body, kept as it is: "0" naira is sent as '000', which the server's /^(0|[1-9]…)$/
-      // refuses. Flagged to the owner in the PR; not changed here (presentation only).
-      allowanceMinor: '000',
+      // Zero naira is sent as "0", not "000" (the server refuses leading zeros): the shared
+      // naira-to-minor helper from #484.
+      allowanceMinor: '0',
       delayHours: 24,
       reason: WHY,
     },

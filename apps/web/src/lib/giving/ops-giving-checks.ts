@@ -1,4 +1,6 @@
 import { percentToBps } from '../fee-percent.ts';
+// The shared helper (@/lib/naira-to-minor, #484): zero stays "0", not "000".
+import { nairaToMinor } from '../naira-to-minor.ts';
 import { bpsAsPercent } from './settlement-ops.ts';
 
 // The staff Giving screens' checks (Task 16, slice 3a, P2-2), lifted unchanged out of today's
@@ -68,11 +70,6 @@ export const GIVING_LIMIT_FIELDS = [
 
 export type GivingLimitName = (typeof GIVING_LIMIT_FIELDS)[number]['name'];
 
-/** Whole naira typed by staff, as minor units; null when it isn't a whole amount. */
-export const nairaToMinor = (text: string): string | null => {
-  const clean = text.replace(/[₦,\s]/g, '');
-  return /^(0|[1-9][0-9]{0,9})$/.test(clean) ? `${clean}00` : null;
-};
 export const minorToNaira = (minor: string) =>
   String(BigInt(minor) / BigInt(100));
 
