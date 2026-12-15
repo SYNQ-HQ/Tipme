@@ -88,7 +88,7 @@ export const isCurrent = (pathname: string, href: string) =>
     : !href.startsWith('/@') &&
       (pathname === href || pathname.startsWith(`${href}/`));
 
-/** The reference's top row (every-screen.html, NAV), in its order. */
+/** The reference's top row (every-screen.html, NAV), in its order, and Giving. */
 export const POSTER_TAB_HREFS = [
   '/dashboard',
   '/dashboard/tips',
@@ -96,6 +96,9 @@ export const POSTER_TAB_HREFS = [
   '/dashboard/withdraw',
   '/dashboard/campaigns',
   '/dashboard/qr',
+  // Giving board Q4 (owner, 15 Dec 2026): only for people who help run an organisation, so only
+  // when `all` has it (links() adds it for them alone).
+  '/dashboard/giving',
   '/dashboard/settings',
 ] as const;
 
@@ -187,6 +190,9 @@ const isWeekReport = (pathname: string) =>
 /** Business: the business home and Create your business (not the print page). */
 const isBusiness = (pathname: string) =>
   /^\/dashboard\/business(\/apply)?\/?$/.test(pathname);
+/** The Giving home (the Giving board's G1); its other pages are still today's. */
+const isGivingHome = (pathname: string) =>
+  pathname === '/dashboard/giving' || pathname === '/dashboard/giving/';
 
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
@@ -231,7 +237,12 @@ export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
     isWeekReport(pathname)
   )
     return 'purple';
-  if (isEarnings(pathname) || isMonthRecap(pathname) || isBusiness(pathname))
+  if (
+    isEarnings(pathname) ||
+    isMonthRecap(pathname) ||
+    isBusiness(pathname) ||
+    isGivingHome(pathname)
+  )
     return 'ink';
   return isTips(pathname) || isQr(pathname) || pathname === STUDIO
     ? 'lilac'
