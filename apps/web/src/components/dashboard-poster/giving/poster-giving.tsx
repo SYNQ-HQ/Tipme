@@ -18,18 +18,14 @@ import type {
 import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { branchesInForce, givingMay } from '@tipme/domain';
 import { Skeleton } from '@tipme/ui';
-import NotFound from '@/app/not-found';
-import {
-  JoinInvitation,
-  SECTIONS,
-  SECTION_TITLES,
-} from '@/app/dashboard/giving/giving-shell';
+import { SECTIONS, SECTION_TITLES } from '@/app/dashboard/giving/giving-shell';
 import {
   KINDS,
   trendBars,
   useGivingOverview,
 } from '@/app/dashboard/giving/overview';
 import { useGivingPage } from '@/app/dashboard/giving/use-giving-page';
+import { useJoinInvitation } from '@/app/dashboard/giving/use-join-invitation';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { usePanel } from '@/components/dashboard/use-panel';
@@ -52,6 +48,7 @@ import {
   sayCount,
   setupTarget,
 } from '@/lib/poster-giving';
+import { givingHomeState } from '@/lib/poster-giving-states';
 import { Chip } from '../chip';
 import { useCountUp } from '../lower/use-count-up';
 import { NavIcon } from '../nav-icons';
@@ -60,6 +57,15 @@ import { Stamp } from '../stamp';
 import { Tape } from '../tape';
 import { PosterGetReady } from './poster-giving-ready';
 import { POSTER_SETUP_CARDS } from './poster-giving-setup-cards';
+import {
+  GivingJoinPage,
+  GivingLost,
+  GivingNone,
+  GivingOrgFailed,
+  GivingRolesLoading,
+  JoinSlip,
+  type JoinHandle,
+} from './poster-giving-states';
 
 // The poster Giving home behind the dashboard_poster switch: the Giving board's G1 (15 Dec 2026) on
 // the ink scene. Presentation only: every read, role check, number and action is today's
@@ -150,54 +156,61 @@ function GivingHome() {
     onChange,
   } = useGivingPage();
 
-  // Giving is off, the roles read failed, or `?org=` isn't this login's: today's not-found.
-  if (roles === null || foreign) return <NotFound />;
+  const join = useJoinInvitation((id) => readRoles(id));
   const entry = roles?.organisations.find((o) => o.id === chosen);
+  // Which state shows (board G22): today's reads decide it (givingHomeState).
+  const state = givingHomeState({
+    roles,
+    foreign,
+    hasEntry: entry !== undefined,
+    hasCurrent: current !== null,
+    hasDetail: detail !== null,
+    joinPending: join.code !== null || join.line.text !== '',
+  });
+
+  // Giving is off, the roles read failed, or `?org=` isn't this login's: the dashboard's 404.
+  if (state === 'lost') return <GivingLost />;
+  // Nobody's organisation yet, and an invitation to answer: the join slip alone, on the base.
+  if (state === 'join') return <GivingJoinPage join={join} />;
+  const top = (
+    <Top
+      ready={roles !== undefined}
+      organisations={roles?.organisations ?? []}
+      entry={entry}
+      chosen={chosen}
+      choose={choose}
+      detail={detail}
+      logo={logo}
+      join={join}
+      sticker={state !== 'failed'}
+    />
+  );
+  if (state === 'failed')
+    return (
+      <GivingOrgFailed
+        name={entry?.name ?? SETUP.navLabel}
+        retry={retry}
+        answered={current}
+        top={top}
+      />
+    );
   return (
-    <Scene busy={roles === undefined || (entry !== undefined && !current)}>
+    <Scene busy={state === 'loading' || state === 'orgLoading'}>
       {/* Always the first thing in the scene, whatever the state below: the join slip and the
           picker keep their place (and their focus and words) while the organisation loads. */}
-      <Top
-        ready={roles !== undefined}
-        organisations={roles?.organisations ?? []}
-        entry={entry}
-        chosen={chosen}
-        choose={choose}
-        detail={detail}
-        logo={logo}
-        onJoined={(id) => readRoles(id)}
-      />
-      {roles === undefined ? (
-        <Head labelled={false}>
-          <Chip>{SETUP.navLabel}</Chip>
-          <p className="dp-sr" role="status">
-            {SETUP.loading}
-          </p>
-        </Head>
-      ) : !entry ? (
-        // Nobody's organisation yet: today's words and its way to register one, on the poster.
-        <Head>
-          <Chip>{SETUP.navLabel}</Chip>
-          <h1 id="dpg-hi" className="dp-hi dpg-hi dp-rl">
-            {SETUP.noneTitle}
-          </h1>
-          <p className="dp-say dpg-say dp-rl">{SETUP.noneBody}</p>
-          <div className="dp-acts dp-rl">
-            <Link
-              className="dp-pill dpg-pill-p"
-              href="/dashboard/giving/register"
-            >
-              {SETUP.hatAdd}
-            </Link>
-          </div>
-        </Head>
-      ) : !current ? (
+      {top}
+      {state === 'loading' ? (
+        <GivingRolesLoading head={COPY.cards.total} />
+      ) : state === 'none' ? (
+        // Nobody's organisation yet: today's words and its way to register one, "Give." (G22).
+        <GivingNone />
+      ) : state === 'orgLoading' || !detail ? (
         // The organisation is loading: the board's loading state (the ₦ alone, a skeleton card).
         <>
           <Head>
             <Chip>{SETUP.navLabel}</Chip>
             <h1 id="dpg-hi" className="dp-hi dpg-hi dp-rl">
-              <span className="dp-sr">{entry.name}: </span>
+              <span className="dp-sr">{entry?.name}: </span>
               {COPY.cards.total}
             </h1>
             <div className="dpg-big dp-rl" aria-hidden="true">
@@ -208,24 +221,6 @@ function GivingHome() {
             <Skeleton label={SETUP.loading} />
           </div>
         </>
-      ) : !detail ? (
-        // The organisation didn't load: today's line and Try again.
-        <Head>
-          <Chip>{SETUP.navLabel}</Chip>
-          <h1 id="dpg-hi" className="dp-sr">
-            {entry.name}
-          </h1>
-          <div className="dpg-slip dpg-slip-error" role="alert">
-            <b>{SETUP.loadFailed}</b>
-            <button
-              type="button"
-              className="dp-pill dpg-pill-k"
-              onClick={retry}
-            >
-              {SETUP.tryAgain}
-            </button>
-          </div>
-        </Head>
       ) : (
         <Loaded
           key={detail.id}
@@ -238,7 +233,10 @@ function GivingHome() {
   );
 }
 
-/** The sticker, the join slip, the organisation's tile, name and standing, its page and the picker. */
+/**
+ * The sticker, the join slip, the organisation's tile, name and standing, its page and the picker.
+ * On a failed read (`sticker` false, the base scene) only the join slip and the picker stay.
+ */
 function Top({
   ready,
   organisations,
@@ -247,7 +245,8 @@ function Top({
   choose,
   detail,
   logo,
-  onJoined,
+  join,
+  sticker: withSticker,
 }: {
   ready: boolean;
   organisations: MyGivingRoles['organisations'];
@@ -256,19 +255,16 @@ function Top({
   choose: (id: string) => void;
   detail: GivingOrganisationDetail | null;
   logo: string | null;
-  onJoined: (id: string) => void;
+  join: JoinHandle;
+  sticker: boolean;
 }) {
   const pickerId = useId();
   const name = detail?.name ?? entry?.name ?? SETUP.navLabel;
   return (
     <div className="dpg-top">
-      {sticker}
-      {ready && (
-        <div className="dpg-ink dpg-join">
-          <JoinInvitation onJoined={onJoined} />
-        </div>
-      )}
-      {entry && (
+      {withSticker && sticker}
+      {ready && <JoinSlip join={join} />}
+      {entry && withSticker && (
         <div className="dpg-org dp-rl">
           <BusinessLogoTile name={name} src={logo} className="dpg-tile" />
           <div className="dpg-orgname">

@@ -78,13 +78,6 @@
   padding: 14px 0 clamp(26px, 3.4vw, 46px);
   min-width: 0;
 }
-.dpg .dpg-join:empty {
-  display: none;
-}
-.dpg .dpg-join {
-  width: 100%;
-  max-width: 40rem;
-}
 
 /* The organisation: its tile, its name and its standing (board .gorg, .gtile). */
 .dpg .dpg-org {

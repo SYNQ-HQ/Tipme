@@ -1,0 +1,184 @@
+/* ===== G21 Giving page settings (the Giving board, 15 Dec 2026): an L1 calm form on the base scene,
+   the body of its row under the Giving home's "Set up." heading (board Q2) (board giving.css:
+   .card, .gchk, .gfs, .ghint, .field, .inpwrap, .field .err, .pill.ghost, .gstatus). Every rule is
+   under .dpg and .dpgset. The amount fields' frame is Transactions' (.dpgt-field), which reads
+   --dpgt-fld from here. */
+
+/* The base scene's tokens (board .gf base), light, as the "Set up." band is. */
+.dpg .dpgset {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --hl: #7a32f9;
+  --ok: #137a3f;
+  --bad: #c0262d;
+  /* A field's resting edge: the board's --fld, 3.5:1 on the field (owner, 11 Dec 2026: ≥3:1). */
+  --dpgt-fld: #8a857d;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.45;
+}
+@media (max-width: 700px) {
+  .dpg .dpgset {
+    padding: 20px;
+    border-radius: 26px;
+  }
+}
+
+/* A checkbox (board .gchk): the box, the words beside it, the hint under the words. */
+.dpg .dpgset-chk {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: start;
+}
+.dpg .dpgset-chk input {
+  grid-row: 1 / span 2;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: #7a32f9;
+}
+.dpg .dpgset-chk label {
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpg .dpgset-chk small {
+  grid-column: 2;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpgset-chk.dpgset-off label {
+  cursor: not-allowed;
+}
+.dpg .dpgset-chk input:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 2px;
+}
+
+/* Quick amounts (board .gfs, .ghint, .gform with auto-fit columns of at least 140px). */
+.dpg .dpgset-fs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpg .dpgset-fs legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.dpg .dpgset-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpgset-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 14px 12px;
+}
+/* The ₦ inside the field (board .inpwrap): one frame round the sign and the number. */
+.dpg .dpgset-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 50px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpgt-fld);
+}
+.dpg .dpgset-wrap:focus-within {
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+.dpg .dpgset-wrap.dpgset-bad {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.dpg .dpgset-wrap span {
+  color: var(--mute);
+  font-weight: 600;
+}
+.dpg .dpgset-wrap input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  outline: none;
+}
+.dpg .dpgset-err {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.dpg .dpgset-err svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Save settings (board .pill.ghost) and how it went (board .gstatus). */
+.dpg .dpgset-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+.dpg .dpgset-ghost {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--dpgt-fld);
+  font-size: 15px;
+}
+.dpg .dpgset-ghost:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+.dpg .dpgset-line {
+  margin: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpgset-ok {
+  color: var(--ok);
+}
+.dpg .dpgset-bad-line {
+  color: var(--bad);
+}
