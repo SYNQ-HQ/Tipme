@@ -64,8 +64,11 @@ import '@/components/dashboard-poster/dashboard-poster-business.css';
 import '@/components/dashboard-poster/giving/poster-giving-home.css';
 import '@/components/dashboard-poster/giving/poster-giving-transactions.css';
 // Alphabetical.
+import '@/components/dashboard-poster/giving/poster-giving-audit.css';
+import '@/components/dashboard-poster/giving/poster-giving-codes.css';
 import '@/components/dashboard-poster/giving/poster-giving-gift.css';
 import '@/components/dashboard-poster/giving/poster-giving-receipt.css';
+import '@/components/dashboard-poster/giving/poster-giving-register.css';
 import '@/components/dashboard-poster/giving/poster-giving-reports.css';
 import '@/components/dashboard-poster/giving/poster-giving-settlement.css';
 

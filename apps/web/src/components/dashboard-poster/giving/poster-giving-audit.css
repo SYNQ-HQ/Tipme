@@ -1,0 +1,37 @@
+/* ===== G9, Audit log (the Giving board, 15 Dec 2026): L0 dense, a quiet list on the base scene,
+   light and dark (board giving.css: .ghd with .gback and .gorgline, .card, .row, .gstatus,
+   .pill.ghost, .gslip). The root is div.dp.dpg.dpgt.dpga: Transactions' root (.dpgt, the base)
+   gives it the base scene's tokens, the head, the slip, the failed read and Show more; the rules
+   here are only the list's own. */
+
+/* The list (board .row .txt): the action bold, then "who · date", one hairline between. */
+.dpg .dpga-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpg .dpga-rows li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpg .dpga-rows li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.dpg .dpga-rows li:last-child {
+  padding-bottom: 0;
+}
+.dpg .dpga-rows strong {
+  font-weight: 700;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpga-rows span {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}

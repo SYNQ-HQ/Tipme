@@ -1,0 +1,40 @@
+/* Print your codes on paper (the Giving board's G10, behind the dashboard_poster switch): the poster
+   frame around the signs steps aside, so only today's sheets print, one per page, as on today's
+   page (dashboard.css .business-print__sheet). Loaded only by the poster page
+   (poster-giving-codes.tsx); the screen's own styles are the poster Giving sheet's (.dpg.dpgc). */
+@media print {
+  body:has(
+      .dpgc-sheets:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    main.dps
+    :is(
+      .dps-wrap,
+      .dps-tabbar,
+      .dps-foot,
+      .dp-banner,
+      .dp-stklayer,
+      .dp-stkfab,
+      .dps-view > :not(:has(.dpgc-sheets))
+    ) {
+    display: none !important;
+  }
+
+  body:has(
+      .dpgc-sheets:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    :is(main.dps, .dpgc) {
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+}
