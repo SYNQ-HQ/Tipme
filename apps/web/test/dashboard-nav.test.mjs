@@ -110,6 +110,9 @@ test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, 
   assert.equal(sceneFor('/dashboard/giving/'), 'ink');
   // Transactions (G3) is the calm base scene, light or dark; the rest are not remade yet.
   assert.equal(sceneFor('/dashboard/giving/transactions'), null);
+  // Reports (G5) is purple, the same in light and dark (Giving board Q1), as the ink Giving home.
+  assert.equal(sceneFor('/dashboard/giving/reports'), 'purple');
+  assert.equal(sceneFor('/dashboard/giving/reports/'), 'purple');
   assert.equal(sceneFor('/dashboard/giving/register'), null);
 });
 
@@ -151,6 +154,8 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/business/codes/print',
     '/dashboard/giving/register',
     '/dashboard/giving/gifts/abc',
+    // A purple scene looks the same in both; the frame stays light, as on the ink Giving home.
+    '/dashboard/giving/reports',
   ])
     assert.equal(themeFor(page, 'dark'), 'light', page);
 });
