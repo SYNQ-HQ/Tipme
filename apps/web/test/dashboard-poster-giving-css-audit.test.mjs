@@ -20,4 +20,6 @@ test('G9 Audit log: a quiet list, the action bold, who and when muted, a hairlin
   const by = bodyOf('.dpg .dpga-rows span');
   assert.match(by, /color:\s*var\(--mute\)/);
   assert.match(by, /font-size:\s*13\.5px/);
+  // A long name with no spaces wraps inside the card at 390px.
+  assert.match(by, /overflow-wrap:\s*anywhere/);
 });

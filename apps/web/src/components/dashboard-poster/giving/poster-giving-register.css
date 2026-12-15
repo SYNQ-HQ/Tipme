@@ -42,9 +42,14 @@
 }
 
 /* A refused field (board .inp.bad, .field .err): a red edge and today's words under it. */
-.dpg .dpgn-bad,
+.dpg .dpgn-bad {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+/* Focused, it keeps the red and gains an ink ring, so the field a refusal moves focus to is seen. */
 .dpg .dpgn-bad:focus {
   box-shadow: inset 0 0 0 2px var(--bad);
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
 }
 .dpg .dpgn-err {
   display: flex;

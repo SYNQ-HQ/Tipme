@@ -18,11 +18,16 @@ test('G8 Register: the board’s groups, a refused field in red with its words, 
   const legend = bodyOf('.dpg .dpgn-fs legend');
   assert.match(legend, /font-weight:\s*800/);
   assert.match(legend, /font-size:\s*15px/);
-  // A refused field keeps its red edge while focused, as the board's .inp.bad.
+  // A refused field is red (the board's .inp.bad); focused, it keeps the red and gains an ink ring,
+  // so the field a refusal moves focus to is seen (WCAG 2.4.7).
   assert.match(
-    bodyOf('.dpg .dpgn-bad:focus'),
+    bodyOf('.dpg .dpgn-bad'),
     /box-shadow:\s*inset 0 0 0 2px var\(--bad\)/,
   );
+  const focused = bodyOf('.dpg .dpgn-bad:focus');
+  assert.match(focused, /box-shadow:\s*inset 0 0 0 2px var\(--bad\)/);
+  assert.match(focused, /outline:\s*2px solid var\(--fg\)/);
+  assert.match(focused, /outline-offset:\s*2px/);
   const error = bodyOf('.dpg .dpgn-err');
   assert.match(error, /color:\s*var\(--bad\)/);
   assert.match(error, /font-size:\s*13\.5px/);

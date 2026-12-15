@@ -34,4 +34,5 @@
   color: var(--mute);
   font-weight: 600;
   font-size: 13.5px;
+  overflow-wrap: anywhere;
 }

@@ -32,9 +32,14 @@
         [style*='display:none'] *
       )
     )
-    :is(main.dps, .dpgc) {
+    :is(main.dps, .dps-view, .dpgc) {
     min-height: 0;
-    padding: 0;
+    max-width: none;
+    margin: 0 !important;
+    /* Important over the screen's doubled-class padding (.dpg.dpgc.dpgc.dp): its 60px under the
+       last sheet would print one blank page more than today's. */
+    padding: 0 !important;
+    overflow: visible;
     background: none;
   }
 }

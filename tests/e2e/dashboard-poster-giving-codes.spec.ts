@@ -189,6 +189,24 @@ const sheets = (page: Page) =>
     .locator('.dpgc')
     .getByRole('img', { name: /^Code for Grace Assembly · / });
 
+// The printed pages' sizes in points, from Chromium's PDF of the page at the sheets' own paper.
+async function printedPages(page: Page): Promise<string[]> {
+  // A PDF follows emulated media, so paper is asked for by name, then the default comes back.
+  await page.emulateMedia({ media: 'print' });
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+  await page.emulateMedia({ media: null });
+  return (pdf.match(/\/MediaBox\s*\[[^\]]*\]/g) ?? []).map((box) =>
+    box
+      .replace(/^\/MediaBox\s*\[\s*0 0 /, '')
+      .replace(/\s*\]$/, '')
+      .split(/\s+/)
+      .map((n) => Math.round(Number(n)))
+      .join('x'),
+  );
+}
+// A5 in points (148 × 210 mm), the sign's page (globals.css @page business-sign).
+const A5 = '420x595';
+
 test("@alone with the switch off, Print your codes is today's page", async ({
   page,
 }, testInfo) => {
@@ -204,6 +222,8 @@ test("@alone with the switch off, Print your codes is today's page", async ({
   ).toHaveCount(7);
   await expect(page.locator('.dpgc')).toHaveCount(0);
   await expect(page.locator('main.dps')).toHaveCount(0);
+  // Today's paper: one A5 page per code (the poster's paper is held to the same).
+  expect(await printedPages(page)).toEqual(Array(7).fill(A5));
 });
 
 test.describe('with the switch on', () => {
@@ -304,7 +324,12 @@ test.describe('with the switch on', () => {
     const figure = page.locator('.dpgc figure').first();
     await expect(figure).toHaveCSS('break-after', 'page');
     await expect(page.locator('.dpgc-sheets')).toHaveCSS('display', 'block');
+    // The frame's notes (here "Your page is offline") stay off the paper too.
+    await expect(page.getByText('Your page is offline')).toBeHidden();
     await page.emulateMedia({ media: 'screen' });
+    // As today's: a Sign prints one A5 page per code, no blank page after the last.
+    await format.getByRole('radio', { name: /^Sign/ }).check();
+    expect(await printedPages(page)).toEqual(Array(7).fill(A5));
   });
 
   test('@alone one code only, and none to print', async ({
