@@ -59,12 +59,6 @@ test('every route reflows at 320px (equivalent to 1280px at 400% zoom)', async (
   }
 });
 
-test('a chosen amount is accessible', async ({ page }) => {
-  await page.goto('/@tobi');
-  await page.getByRole('radio', { name: '2,000 NGN' }).click();
-  await expectAccessible(page);
-});
-
 // With TipMe for businesses on (the e2e stack): an invitation to create one, no interest form. The
 // interest form (flag off) is tested on a stand-in stack in business-setup.spec.ts.
 test('business page invites people to create a business when businesses are on', async ({

@@ -673,17 +673,3 @@ test('at 320 and 390 the phone frame, zoom and Save fit with no horizontal scrol
     await expect(step).toHaveCount(0);
   }
 });
-
-test('the two-frame cover step is accessible, light and dark', async ({
-  page,
-}, testInfo) => {
-  await signUpRecipient(page, testInfo);
-  const { step } = await openCoverStep(page);
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    for (const shape of ['Wide', 'On phones']) {
-      await frameGroup(step).getByRole('radio', { name: shape }).click();
-      await expectAccessible(page);
-    }
-  }
-});

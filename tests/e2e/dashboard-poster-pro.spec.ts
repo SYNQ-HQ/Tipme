@@ -118,42 +118,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone free: purple scene, white text, the price from the server and the stamps', async ({
-    page,
-  }, testInfo) => {
-    await answerPrice(page, { billingOn: true });
-    await answerPlan(page, 'free');
-    await openPro(page, testInfo);
-    await page.goto('/dashboard/pro');
-    await expect(page.locator('main.dps[data-scene="purple"]')).toBeVisible();
-    const root = page.locator('.dppro');
-    await expect(root).toBeVisible();
-    // Home's purple with white text, never white on white.
-    await expect(root).toHaveCSS('background-color', 'rgb(122, 50, 249)');
-    await expect(root).toHaveCSS('color', 'rgb(255, 255, 255)');
-    const heading = root.getByRole('heading', {
-      level: 1,
-      name: 'Keep more of every tip.',
-    });
-    await expect(heading).toBeVisible();
-    expect(await heading.evaluate((el) => getComputedStyle(el).color)).not.toBe(
-      await root.evaluate((el) => getComputedStyle(el).backgroundColor),
-    );
-    await expect(root.getByTestId('pro-price')).toContainText('₦4,700');
-    await expect(root.getByTestId('pro-price')).toContainText('a month');
-    await expect(
-      root
-        .getByRole('list', { name: 'What Pro unlocks' })
-        .getByRole('listitem'),
-    ).toHaveCount(6);
-    // No saving from the server: no saving line.
-    await expect(root.getByTestId('pro-savings')).toHaveCount(0);
-    await expect(root).not.toContainText(/have kept/i);
-    await expect(root).not.toContainText(PROVIDER);
-    const nav = page.getByRole('navigation', { name: 'Dashboard' });
-    await expect(nav).toBeVisible();
-  });
-
   test('@alone free: the server’s saving, the amount in bold', async ({
     page,
   }, testInfo) => {

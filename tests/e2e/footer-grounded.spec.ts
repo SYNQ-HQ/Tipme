@@ -2,12 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { accountOf, seedBusiness, seedMember } from './business-fixtures';
 import { look, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
-import {
-  STYLE_IDS,
-  startStack,
-  studioFixtures,
-  type Stack,
-} from './profile-fixtures';
+import { startStack, studioFixtures, type Stack } from './profile-fixtures';
 
 // The owner, 23 Nov 2026: "The footer must always be grounded to the bottom come what may." On a
 // short page the footer (whichever one the page shows: the site's, a tip page's own row, a
@@ -211,37 +206,15 @@ test.describe('a tip page on its own web instance', () => {
     await visit(page, '/@shortcover', true);
   });
 
-  test('Classic with no cover', async ({ page }) => {
-    await visit(page, '/@shortnocover', true);
+  // One style keeps this check (owner, 15 Dec: the same check per style was removed).
+  test('the creator style, short and with its example blocks', async ({
+    page,
+  }) => {
+    // Creator's tall photo cover (its desktop is about 1720 px); its name and Tip follow its
+    // 564 px photo (addendum §7.1): about 1980 px on a phone.
+    await visit(page, '/@shortcreator', 2200, 2400);
+    await visit(page, '/@stylecreator', false);
   });
-
-  test('Classic with every block, a tall page', async ({ page }) => {
-    await visit(page, '/@styleclassic', false);
-  });
-
-  for (const style of STYLE_IDS)
-    test(`the ${style} style, short and with its example blocks`, async ({
-      page,
-    }) => {
-      await visit(
-        page,
-        `/@short${style}`,
-        // Horizon's, Creator's and Professional's tall photo covers (Creator's desktop is about
-        // 1720 px).
-        style === 'horizon' || style === 'creator' || style === 'professional'
-          ? 2200
-          : true,
-        // Creator's name and Tip follow its 564 px photo (addendum §7.1), Professional's card rises
-        // over the same box (§7.2): about 1980 px on a phone.
-        style === 'horizon' ||
-          style === 'sprint' ||
-          style === 'creator' ||
-          style === 'professional'
-          ? 2400
-          : 1800,
-      );
-      await visit(page, `/@style${style}`, false);
-    });
 });
 
 test.describe('the rest of the site', () => {

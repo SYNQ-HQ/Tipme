@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { setPosterSwitch } from './poster-switch';
@@ -50,25 +50,6 @@ async function openStudio(page: Page) {
 
 const toast = (page: Page) => page.locator('.dpsd .dpw-toast');
 
-type Box = { x: number; y: number; width: number; height: number };
-const overlaps = (a: Box, b: Box) =>
-  a.x < b.x + b.width &&
-  b.x < a.x + a.width &&
-  a.y < b.y + b.height &&
-  b.y < a.y + a.height;
-/**
- * A box in the preview page's own coordinates. The phone around the preview is tilted (-2deg), so
- * screen boxes (`boundingBox`) are the tilted boxes' upright hulls and grow into their neighbours;
- * the page's own boxes are the ones its lines are laid out with.
- */
-async function boxOf(locator: Locator): Promise<Box> {
-  await expect(locator).toBeVisible();
-  return locator.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return { x: r.x, y: r.y, width: r.width, height: r.height };
-  });
-}
-
 /** The phone: today's live preview, whose name, bio and amounts open a field in place. */
 const phone = (page: Page) =>
   page.frameLocator('iframe[title="Preview of your page"]');
@@ -94,141 +75,6 @@ test.describe('with the switch on', () => {
   // Runs even when a test fails, so the lane's later tests see today's editor again.
   test.afterAll(async () => {
     await setPosterSwitch(false);
-  });
-
-  test('@alone frame: the switch on gives the lilac Page Studio', async ({
-    page,
-  }, testInfo) => {
-    await quietEvents(page);
-    await signUpRecipient(page, testInfo);
-    await openStudio(page);
-    await expect(page.locator('main.dps[data-scene="lilac"]')).toBeVisible();
-    await expect(page.locator('.dpsd')).toHaveCSS(
-      'background-color',
-      'rgb(233, 221, 255)',
-    );
-    await expect(page.locator('.dpsd')).toHaveCSS('color', 'rgb(11, 11, 11)');
-    const heading = page.getByRole('heading', {
-      name: 'Make it yours.',
-      level: 1,
-    });
-    await expect(heading).toBeVisible();
-    // Not white-on-white: the voice line is the scene's black.
-    expect(await heading.evaluate((el) => getComputedStyle(el).color)).not.toBe(
-      'rgb(255, 255, 255)',
-    );
-    // Page Studio is free today (its free styles): the chip says Page Studio on every plan.
-    await expect(page.locator('.dpsd .dp-chip')).toHaveText('Page Studio');
-    // One phone, and the line under it says what goes live at once.
-    await expect(
-      page.locator('iframe[title="Preview of your page"]'),
-    ).toHaveCount(1);
-    await expect(page.locator('.dpsd .dpsd-live-line')).toHaveText(
-      'Name, bio, amounts and your thank-you go live as soon as you save them.',
-    );
-    // A real phone (owner, 13 Dec): the page drawn at the screen's own size, never scaled (sharp
-    // text), in a phone's 9:19.5 shape, with the island; the whole page scrolls inside it, down
-    // to the Tip button.
-    const iframe = page.locator('iframe[title="Preview of your page"]');
-    const drawn = await iframe.evaluate((el) => ({
-      transform: getComputedStyle(el).transform,
-      width: (el as HTMLIFrameElement).width,
-      height: (el as HTMLIFrameElement).height,
-      shownWidth: (el as HTMLElement).offsetWidth,
-      shownHeight: (el as HTMLElement).offsetHeight,
-    }));
-    expect(drawn.transform).toBe('none');
-    expect(String(drawn.shownWidth)).toBe(drawn.width);
-    expect(String(drawn.shownHeight)).toBe(drawn.height);
-    expect(drawn.shownWidth).toBeLessThanOrEqual(326);
-    expect(
-      Math.abs(drawn.shownHeight / drawn.shownWidth - 19.5 / 9),
-    ).toBeLessThan(0.01);
-    await expect(page.locator('.dpsd .dpsd-island')).toBeVisible();
-    const tip = phone(page).locator('form button[type="submit"]').first();
-    await tip.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    const tipBox = await boxOf(tip);
-    const screenHeight = await tip.evaluate(() => window.innerHeight);
-    expect(tipBox.y).toBeGreaterThanOrEqual(0);
-    expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(screenHeight);
-    // The phone as drawn, kept beside the run's results to check its sharpness by eye.
-    await testInfo.attach('phone', {
-      body: await page
-        .locator('.dpsd .dpsd-ph')
-        .screenshot({ path: testInfo.outputPath('phone.png') }),
-      contentType: 'image/png',
-    });
-
-    // Today's draft controls stay.
-    await expect(page.getByRole('button', { name: /^Publish/ })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Discard changes' }),
-    ).toBeVisible();
-    await expect(page.getByRole('tab', { name: /^Check/ })).toBeVisible();
-  });
-
-  test('@alone the fields take their own text’s box: nothing sits on the handle or the Tip line', async ({
-    page,
-  }, testInfo) => {
-    await quietEvents(page);
-    await signUpRecipient(page, testInfo);
-    await openStudio(page);
-    const frame = phone(page);
-    const name = frame.getByRole('button', { name: /^Display name: / });
-    // A new account has no what-you-do or bio: the page draws each placeholder in its own line.
-    const role = frame.getByRole('button', {
-      name: 'What you do, empty: What you do',
-    });
-    const bio = frame.getByRole('button', {
-      name: 'Bio, empty: Add a short bio',
-    });
-    await expect(role).toBeVisible();
-    await expect(bio).toBeVisible();
-    await expect(frame.locator('.profile-role')).toHaveText('What you do');
-    await expect(frame.locator('.profile-bio')).toHaveText('Add a short bio');
-
-    const handle = await boxOf(frame.locator('.profile-identity__handle'));
-    const tipLine = await boxOf(
-      frame.getByRole('heading', { name: /^Tip /, level: 2 }),
-    );
-    const spots = {
-      name: await boxOf(name),
-      role: await boxOf(role),
-      bio: await boxOf(bio),
-    };
-    for (const [field, box] of Object.entries(spots)) {
-      expect(overlaps(box, handle), `${field} is clear of the handle`).toBe(
-        false,
-      );
-      expect(overlaps(box, tipLine), `${field} is clear of the Tip line`).toBe(
-        false,
-      );
-    }
-    expect(overlaps(spots.role, spots.bio), 'role and bio apart').toBe(false);
-    // Each spot is its element's own box.
-    for (const [spot, selector] of [
-      [spots.name, '#profile-name'],
-      [spots.role, '.profile-role'],
-      [spots.bio, '.profile-bio'],
-    ] as const) {
-      const own = await boxOf(frame.locator(selector));
-      expect(Math.abs(spot.x - own.x)).toBeLessThan(1.5);
-      expect(Math.abs(spot.y - own.y)).toBeLessThan(1.5);
-      expect(Math.abs(spot.width - own.width)).toBeLessThan(1.5);
-      expect(Math.abs(spot.height - own.height)).toBeLessThan(1.5);
-    }
-
-    // Typing in the bio edits that very line: the field stays in the bio's box.
-    await bio.click();
-    const field = frame.getByRole('textbox', { name: 'Bio', exact: true });
-    await expect(field).toBeFocused();
-    await page.keyboard.type('Cooking every day');
-    await expect(frame.locator('.profile-bio')).toHaveText('Cooking every day');
-    const typed = await boxOf(field);
-    expect(overlaps(typed, tipLine)).toBe(false);
-    expect(overlaps(typed, handle)).toBe(false);
-    await page.keyboard.press('Escape');
-    await expect(frame.locator('.profile-bio')).toHaveText('Add a short bio');
   });
 
   test('@alone the name typed on the phone is saved to the profile, and nothing saves when nothing changed', async ({

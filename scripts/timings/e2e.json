@@ -172,10 +172,6 @@
    "seconds": 23.1,
    "tests": 24
   },
-  "desktop|celebration-style.spec.ts": {
-   "seconds": 51.5,
-   "tests": 14
-  },
   "desktop|checkout.spec.ts": {
    "seconds": 61.7,
    "tests": 32
@@ -619,10 +615,6 @@
   "desktop|studio-undo.spec.ts": {
    "seconds": 76.1,
    "tests": 11
-  },
-  "desktop|template-measure.spec.ts": {
-   "seconds": 4.4,
-   "tests": 4
   },
   "desktop|thanks.spec.ts": {
    "seconds": 23,

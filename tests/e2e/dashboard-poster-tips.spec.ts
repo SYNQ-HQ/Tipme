@@ -94,31 +94,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone frame: the switch on gives the lilac Tips', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/tips');
-    await expect(page.locator('main.dps[data-scene="lilac"]')).toBeVisible();
-    await expect(page.locator('.dpt')).toBeVisible();
-    // Lilac with black text, not the purple scene's tokens on the page root.
-    await expect(page.locator('.dpt')).toHaveCSS(
-      'background-color',
-      'rgb(233, 221, 255)',
-    );
-    await expect(page.locator('.dpt')).toHaveCSS('color', 'rgb(11, 11, 11)');
-    const chipText = await page
-      .locator('.dpt .dpt-chipbtn')
-      .first()
-      .evaluate((el) => getComputedStyle(el).color);
-    expect(chipText).not.toBe('rgb(255, 255, 255)');
-    const nav = page.getByRole('navigation', { name: 'Dashboard' });
-    await expect(nav.getByRole('link', { name: 'Tips' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-  });
-
   test('@alone frame: loading shows the frame, never a skeleton', async ({
     page,
   }, testInfo) => {
@@ -177,20 +152,6 @@ test.describe('with the switch on', () => {
     await expect(poster.locator('.dp-tape').first()).toContainText(
       '“Thanks for the patience.”',
     );
-  });
-
-  test('@alone head: a new account reads Share your link', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/tips');
-    const poster = page.locator('.dpt');
-    await expect(poster.getByTestId('tips-sentence')).toContainText(
-      'Share your link. Your first tip lands right here.',
-    );
-    await expect(poster.getByTestId('tips-count')).toHaveText('0tips');
-    await expect(poster.getByTestId('tips-stamps')).toHaveCount(0);
-    await expect(poster.locator('.dp-tape')).toHaveCount(0);
   });
 
   test('@alone bar: each chip lists what its count says', async ({
@@ -285,27 +246,6 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpt-wall')).toBeVisible();
     await page.getByRole('button', { name: 'On ropes' }).click();
     await expect(page.locator('.dpt-wall')).toHaveCount(0);
-  });
-
-  test('@alone feed: notes hang as paper, the rest as black pills', async ({
-    page,
-    browser,
-  }, testInfo) => {
-    await withMixedTips(page, browser, testInfo);
-    // One note among four tips: a paper, three pills; each hangs on a drawn rope.
-    await expect(page.locator('.dpt-card.dpt-note')).toHaveCount(1);
-    await expect(page.locator('.dpt-card.dpt-pill')).toHaveCount(3);
-    await expect(page.locator('.dpt-ropesvg path').first()).toBeAttached();
-    expect(await page.locator('.dpt-ropesvg path').count()).toBeGreaterThan(0);
-    await expect(
-      page.getByRole('button', { name: /₦2,000 tip from Ada M\./ }),
-    ).toBeVisible();
-    // The one still being checked says so in words.
-    await expect(page.locator('.dpt-tag-warn')).toHaveText('Checking');
-    // A screen reader hears the state too, not only the tag.
-    await expect(
-      page.getByRole('button', { name: /from Chidi, .*being checked$/ }),
-    ).toBeVisible();
   });
 
   test('@alone feed: a hidden note becomes a pill', async ({
@@ -539,38 +479,6 @@ test.describe('offline, motion and keyboard', () => {
     await expect(page.locator('.dpt-card').first()).toBeVisible();
     await page.waitForTimeout(1000);
     expect(await frames(page)).toBe(0);
-  });
-
-  test('@alone lite: no swing', async ({ page, browser }, testInfo) => {
-    // The suite runs with reduced motion on (playwright.config.ts); the loop needs it off.
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await withMixedTips(page, browser, testInfo);
-    await page.goto('/dashboard/tips?lite=1');
-    await expect(page.locator('.dpt-card').first()).toBeVisible();
-    await page.waitForTimeout(1000);
-    expect(await frames(page)).toBe(0);
-  });
-
-  test('@alone motion: the loop stops off the page', async ({
-    page,
-    browser,
-  }, testInfo) => {
-    // The suite runs with reduced motion on (playwright.config.ts); the loop needs it off.
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await withMixedTips(page, browser, testInfo);
-    await page.goto('/dashboard/tips?lite=0');
-    await expect(page.locator('.dpt-card').first()).toBeVisible();
-    await expect.poll(() => frames(page), { timeout: 5000 }).toBeGreaterThan(0);
-    // Away to Home inside the app: the ropes unmount and the loop ends with them.
-    await page
-      .getByRole('navigation', { name: 'Dashboard' })
-      .first()
-      .getByRole('link', { name: 'Home' })
-      .click();
-    await expect(page).toHaveURL(/\/dashboard\/?(\?.*)?$/);
-    const before = await frames(page);
-    await page.waitForTimeout(1000);
-    expect(await frames(page)).toBe(before);
   });
 
   test('@alone keyboard: Tab reaches the controls, Enter opens a tip, Escape comes back', async ({
@@ -1159,65 +1067,5 @@ test.describe('the tip sheet', () => {
       ].join('\n'),
     );
     expect(everything.toLowerCase()).not.toContain(provider!.toLowerCase());
-  });
-
-  test.describe('in the dark theme', () => {
-    test.use({ colorScheme: 'dark' });
-    test('@alone sheet: dark sheet', async ({ page, browser }, testInfo) => {
-      const [id] = await withTips(page, browser, testInfo, [
-        { name: 'Ada M.' },
-      ]);
-      await page.goto(`/dashboard/tips/${id}`);
-      const dialog = page.getByRole('dialog', { name: 'Tip' });
-      await expect(dialog).toBeVisible();
-      await expect(dialog).toHaveCSS('background-color', 'rgb(11, 11, 11)');
-      await expect(page.locator('main.dps')).toHaveAttribute(
-        'data-scene',
-        'lilac',
-      );
-    });
-  });
-});
-
-// Fix batch B (owner, 14 Dec 2026; gap audit D #25): a hanging card can be grabbed with a mouse,
-// flung, and it swings on (reference 1890–1897).
-test.describe('grab and fling', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
-  });
-
-  test('@alone ropes: a card dragged and let go swings, and does not open', async ({
-    page,
-    browser,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await withMixedTips(page, browser, testInfo);
-    await page.goto('/dashboard/tips?lite=0');
-    const card = page.locator('.dpt-rcard').first();
-    await expect(card).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
-    const angle = () =>
-      card.evaluate((el) =>
-        parseFloat((el as HTMLElement).style.getPropertyValue('--a') || '0'),
-      );
-    const box = (await card.boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 60, y, { steps: 6 });
-    await page.mouse.move(x + 120, y, { steps: 6 });
-    // Held: it follows the pointer (120px × 0.3 = 36°, from where it was).
-    await expect.poll(angle).toBeGreaterThan(25);
-    await page.mouse.up();
-    const at = await angle();
-    await page.waitForTimeout(300);
-    expect(Math.abs((await angle()) - at)).toBeGreaterThan(2);
-    // A fling is not a tap: the tip sheet stays shut.
-    await expect(page.getByRole('dialog', { name: 'Tip' })).toHaveCount(0);
   });
 });

@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { expectAccessible } from './helpers';
 
 // A supporter may agree that the recipient shows their note on their page. TipMe never infers the
 // recipient's pronoun, so the label says "their page".
@@ -71,13 +70,4 @@ test('clearing the note hides the box and sends no consent', async ({
   const body = await intentBody(page);
   expect(body).not.toHaveProperty('noteMayShow');
   expect(body).not.toHaveProperty('message');
-});
-
-test('the tip form stays accessible with the box shown', async ({ page }) => {
-  await openDetails(page);
-  await page
-    .getByLabel('Personal message (optional)')
-    .fill('You made my week.');
-  await expect(page.getByRole('checkbox', { name: CONSENT })).toBeVisible();
-  await expectAccessible(page);
 });

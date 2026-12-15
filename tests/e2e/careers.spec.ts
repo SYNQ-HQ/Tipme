@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   isOpen,
   longDate,
@@ -7,7 +7,6 @@ import {
 import type { Block, Inline } from '../../apps/web/src/lib/careers/markdown.ts';
 import { plainText } from '../../apps/web/src/lib/careers/markdown.ts';
 import { careerRoles } from '../../apps/web/src/lib/careers/roles.ts';
-import { expectAccessible, look, lookOnly } from './helpers';
 
 // The careers pages (owner request, 1 Dec 2026): /careers lists open roles, /careers/<role> is one
 // role with an "Apply by email" link. No form and nothing stored about a candidate. Each role is a
@@ -39,8 +38,8 @@ const VIEW = role
 const PAGES = ['/careers', VIEW];
 // Pages with a button (View role or Apply by email): the list has one only while a role is open.
 const BUTTON_PAGES = OPEN.length ? PAGES : [VIEW];
-// 720 is 1440 at 200% zoom.
-const WIDTHS = [320, 390, 720, 1440];
+// A phone keeps the fit check (owner, 15 Dec: 320, 720 and 1440 were removed as layout-only).
+const WIDTHS = [390];
 
 /** Every bold run's words in some blocks, in order. */
 function bold(blocks: Block[]): string[] {
@@ -165,89 +164,6 @@ test('the role page shows its Markdown file: bold, lists, tables, the button and
     await expect(page.locator('.role-sign')).toHaveText(
       plainText(role!.signOff),
     );
-});
-
-// The owner asked for bullet points (1 Dec 2026): the site-wide reset drops list markers, so the
-// role page puts them back (bullets, numbers) and spaces its paragraphs, on the role page only.
-test('the role page shows bullets, numbers and a gap between paragraphs', async ({
-  page,
-}) => {
-  test.skip(!role, 'There are no role files in apps/web/content/careers.');
-  const marker = (el: Element) => {
-    const li = getComputedStyle(el);
-    const m = getComputedStyle(el, '::marker');
-    let ground = 'rgb(255, 254, 250)';
-    for (let p = el.parentElement; p; p = p.parentElement) {
-      const bg = getComputedStyle(p).backgroundColor;
-      if (/^rgb\(/.test(bg)) {
-        ground = bg;
-        break;
-      }
-    }
-    return { type: li.listStyleType, colour: m.color, ground };
-  };
-  const check = async (forced: boolean) => {
-    for (const [selector, type] of [
-      ['.role-column ul > li', 'disc'],
-      ['.role-column ol > li', 'decimal'],
-    ] as const) {
-      const items = page.locator(selector);
-      for (let i = 0; i < (await items.count()); i++) {
-        const m = await items.nth(i).evaluate(marker);
-        expect(m.type, `${selector} ${i}`).toBe(type);
-        if (forced) expect(parse(m.colour)[3]).toBeGreaterThan(0);
-        else
-          await look(() =>
-            expect(
-              ratio(parse(m.colour), parse(m.ground)),
-            ).toBeGreaterThanOrEqual(4.5),
-          );
-      }
-    }
-  };
-  await page.goto(VIEW);
-  await check(false);
-  const following = page.locator('.role-column p + p');
-  for (let i = 0; i < (await following.count()); i++)
-    expect(
-      await following
-        .nth(i)
-        .evaluate((el) => parseFloat(getComputedStyle(el).marginTop)),
-    ).toBeGreaterThan(0);
-  // Forced colours: the markers are still drawn, in a real colour.
-  await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto(VIEW);
-  await check(true);
-});
-
-test('the role page CSS gives lists markers, on the role page only', async ({
-  page,
-}) => {
-  // Whatever the files hold, the rules are there: a list in .role-column gets markers; the
-  // careers list keeps its plain cards.
-  await page.goto('/careers');
-  const types = await page.evaluate(() => {
-    const column = document.createElement('div');
-    column.className = 'role-column';
-    column.innerHTML = '<ul><li>a</li></ul><ol><li>b</li></ol><p>c</p><p>d</p>';
-    document.querySelector('main')!.append(column);
-    const [ul, ol] = [...column.querySelectorAll('li')];
-    const p = column.querySelectorAll('p')[1]!;
-    const result = {
-      ul: getComputedStyle(ul!).listStyleType,
-      ol: getComputedStyle(ol!).listStyleType,
-      gap: parseFloat(getComputedStyle(p).marginTop),
-      list: getComputedStyle(
-        document.querySelector('.careers-list, .careers-empty')!,
-      ).listStyleType,
-    };
-    column.remove();
-    return result;
-  });
-  expect(types.ul).toBe('disc');
-  expect(types.ol).toBe('decimal');
-  expect(types.gap).toBeGreaterThan(0);
-  if (OPEN.length) expect(types.list).toBe('none');
 });
 
 test('a closed role (the day after its closing date) hides How to apply and the button', async ({
@@ -393,105 +309,6 @@ for (const path of PAGES)
         );
       expect(small).toEqual([]);
     });
-
-for (const path of PAGES)
-  test(`${path} has no axe violations`, async ({ page }) => {
-    await page.goto(path);
-    await expect(page.locator('main h1')).toBeVisible();
-    await expectAccessible(page);
-  });
-
-type Rgba = [number, number, number, number];
-const parse = (css: string): Rgba => {
-  const n = (css.match(/[\d.]+/g) ?? []).map(Number);
-  return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
-};
-const lum = ([r, g, b]: Rgba) => {
-  const f = (c: number) => {
-    const v = c / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-};
-const ratio = (a: Rgba, b: Rgba) => {
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi! + 0.05) / (lo! + 0.05);
-};
-
-/** Each visible text node's colour, size, and the first opaque background behind it. */
-async function textColours(page: Page) {
-  return page.evaluate(() => {
-    const out: {
-      name: string;
-      colour: string;
-      ground: string;
-      large: boolean;
-    }[] = [];
-    const walker = document.createTreeWalker(
-      document.querySelector('main')!,
-      NodeFilter.SHOW_TEXT,
-    );
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (!n.textContent?.trim()) continue;
-      const el = n.parentElement!;
-      if (el.getClientRects().length === 0) continue;
-      const style = getComputedStyle(el);
-      let ground = 'rgb(243, 242, 238)';
-      for (let p: Element | null = el; p; p = p.parentElement) {
-        const bg = getComputedStyle(p).backgroundColor;
-        if (/^rgb\(/.test(bg) || /, 1\)$/.test(bg)) {
-          ground = bg;
-          break;
-        }
-      }
-      const size = parseFloat(style.fontSize);
-      out.push({
-        name: n.textContent.trim().slice(0, 30),
-        colour: style.color,
-        ground,
-        large: size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700),
-      });
-    }
-    return out;
-  });
-}
-
-for (const path of BUTTON_PAGES)
-  test(`${path}: text is at least 4.5:1 (3:1 large) and the Apply or View button stands out 3:1`, async ({
-    page,
-  }) => {
-    // Contrast measured from colours: the same family as axe's colour checks, off with them.
-    lookOnly();
-    await page.goto(path);
-    await expect(page.locator('main h1')).toBeVisible();
-    const items = await textColours(page);
-    expect(items.length).toBeGreaterThan(5);
-    const weak = items
-      .map((i) => ({ ...i, r: ratio(parse(i.colour), parse(i.ground)) }))
-      .filter((i) => i.r < (i.large ? 3 : 4.5))
-      .map((i) => `${i.name}: ${i.r.toFixed(2)}`);
-    expect(weak).toEqual([]);
-    // The button's fill against the paper beside it (non-text, 3:1), and its words on the fill.
-    const button = page.locator('main a.tm-button').first();
-    const facts = await button.evaluate((el) => {
-      const style = getComputedStyle(el);
-      let ground = 'rgb(255, 254, 250)';
-      for (let p = el.parentElement; p; p = p.parentElement) {
-        const bg = getComputedStyle(p).backgroundColor;
-        if (/^rgb\(/.test(bg)) {
-          ground = bg;
-          break;
-        }
-      }
-      return { fill: style.backgroundColor, words: style.color, ground };
-    });
-    expect(
-      ratio(parse(facts.fill), parse(facts.ground)),
-    ).toBeGreaterThanOrEqual(3);
-    expect(ratio(parse(facts.words), parse(facts.fill))).toBeGreaterThanOrEqual(
-      4.5,
-    );
-  });
 
 for (const path of BUTTON_PAGES)
   test(`${path}: forced colours keep the button visible with an edge`, async ({

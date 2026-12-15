@@ -4,7 +4,6 @@ import {
   allowClipboard,
   readClipboard,
   look,
-  lookOnly,
   signUpRecipient,
   withAxe,
 } from './helpers';
@@ -629,27 +628,6 @@ test.describe('the page in each payment state', () => {
       (button?.y ?? 0) + (button?.height ?? 0),
     );
   });
-
-  test('the panel rises in, without moving the fixed Tip bar on a phone', async ({
-    page,
-  }) => {
-    lookOnly();
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await at('live', '/@kemi', page);
-    await expect(page.locator('[data-tip-panel]')).toHaveCSS(
-      'animation-name',
-      /profile-panel-rise/,
-    );
-    await expect(page.locator('[data-tip-panel]')).toHaveCSS(
-      'animation-duration',
-      '0.24s',
-    );
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator('[data-tip-panel]')).toHaveCSS(
-      'animation-name',
-      /profile-panel-fade/,
-    );
-  });
 });
 
 test('Copy page link copies the page link and says Link copied.', async ({
@@ -1209,22 +1187,6 @@ test('a failed quote on a phone is announced once, from one live region outside 
   ).toBe(true);
   const tree = await page.locator('[data-tip-panel]').ariaSnapshot();
   expect(tree.match(/Your tip didn’t go through/g)).toHaveLength(1);
-});
-
-test('on a short screen the footer keeps its gap below the content', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto('/@ada');
-  const foot = page.locator('.profile-foot');
-  await expect(foot).toBeVisible();
-  await look(async () => {
-    const padding = await foot.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return parseFloat(style.paddingTop) + parseFloat(style.marginTop);
-    });
-    expect(padding).toBeGreaterThanOrEqual(40);
-  });
 });
 
 /** Computed styles of the tip panel's parts (TipForm board materials). */

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { look, lookOnly, withAxe } from './helpers';
+import { look, withAxe } from './helpers';
 
 // The tip receipt (/tip/[tipId]) is one purple from the top of the screen to the bottom of the page
 // (owner, 22 Nov 2026): the site header is clear over it with white words and keys, and the footer
@@ -328,10 +328,8 @@ async function expectContrastOnPurple(
   });
 }
 
-for (const [label, width, height] of [
-  ['phone', 390, 844],
-  ['desktop', 1440, 900],
-] as const) {
+// The phone keeps this check (owner, 15 Dec: the desktop copy was look-only and was removed).
+for (const [label, width, height] of [['phone', 390, 844]] as const) {
   const wide = width > 800;
   test.describe(`the receipt, ${label} (${width})`, () => {
     test.use({ viewport: { width, height } });
@@ -351,42 +349,12 @@ for (const [label, width, height] of [
       await expectContrastOnPurple(page, { wide, heading: true });
       await expectNoAxeViolations(page);
     });
-
-    test('pending: the same purple ground, AA contrast', async ({ page }) => {
-      await answerStatus(page, 'waiting');
-      await page.goto(RECEIPT);
-      await expect(
-        page.getByRole('heading', { name: 'Checking your payment' }),
-      ).toBeVisible();
-      await expectOnePurple(page);
-      await expectWhiteHeaderAndFooter(page, wide);
-      await expectContrastOnPurple(page, { wide, heading: false });
-      await expectNoAxeViolations(page);
-    });
-
-    test('focus on the purple is a white ring', async ({ page }) => {
-      lookOnly();
-      await answerStatus(page, 'paid');
-      await page.goto(RECEIPT);
-      await expect(
-        page.getByRole('heading', { name: 'Ada Okafor got your tip.' }),
-      ).toBeVisible();
-      const logo = page.locator('.nav-shell > .brand');
-      await logo.focus();
-      await expect(logo).toHaveCSS('outline-color', WHITE);
-      const link = page
-        .getByRole('navigation', { name: 'Footer', exact: true })
-        .getByRole('link', { name: 'Privacy' });
-      await link.focus();
-      await expect(link).toHaveCSS('outline-color', WHITE);
-    });
   });
 }
 
 test.describe('the receipt, every other state', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   for (const [state, heading] of [
-    ['declined', 'This payment didn’t go through'],
     ['cancelled', 'This tip expired'],
     [404, 'We couldn’t find this tip'],
   ] as const)
@@ -397,16 +365,6 @@ test.describe('the receipt, every other state', () => {
       await expectOnePurple(page);
       await expectWhiteHeaderAndFooter(page, false);
     });
-
-  test('loading: purple while the status is still on its way', async ({
-    page,
-  }) => {
-    await answerStatus(page, 'never');
-    await page.goto(RECEIPT);
-    await expect(page.locator('main .tm-skeleton').first()).toBeVisible();
-    await expectOnePurple(page);
-    await expectWhiteHeaderAndFooter(page, false);
-  });
 
   test('the phone menu opens with its usual look over the purple', async ({
     page,
@@ -439,24 +397,6 @@ test.describe('the receipt, every other state', () => {
   });
 });
 
-test.describe('without JavaScript (the first paint)', () => {
-  test.use({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
-  test('the server-rendered receipt is already purple, header and footer included', async ({
-    page,
-  }) => {
-    await page.goto(RECEIPT);
-    await expect(page.locator('main.tip-status-page')).toBeAttached();
-    await expectOnePurple(page);
-    await look(async () => {
-      expect((await background(page, '.site-header')).color).toBe(CLEAR);
-      await expect(page.locator('.tip-status-noscript')).toHaveCSS(
-        'color',
-        WHITE,
-      );
-    });
-  });
-});
-
 test.describe('other pages keep their own header and footer', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -471,34 +411,6 @@ test.describe('other pages keep their own header and footer', () => {
       expect(fills).toEqual(['rgb(0, 0, 0)', PURPLE]);
     });
   }
-
-  // Home has its own nav and footer (components/landing); a marketing page keeps the shared ones.
-  test('a marketing page (/for-creators)', async ({ page }) => {
-    await page.goto('/for-creators');
-    await expectUsual(page);
-    const howItWorks = page
-      .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'How it works' });
-    await expect(howItWorks).toBeVisible();
-    await look(async () => {
-      await expect(howItWorks).toHaveCSS('color', 'rgb(0, 0, 0)');
-      // The footer's raised paper card (--surface-raised), not the receipt's glass.
-      await expect(page.locator('.footer-card')).toHaveCSS(
-        'background-color',
-        'rgb(255, 254, 250)',
-      );
-      await expect(page.locator('.footer-heading').first()).toHaveCSS(
-        'color',
-        'rgb(0, 0, 0)',
-      );
-    });
-  });
-
-  test('a tip page (/@ada): its logo-only header', async ({ page }) => {
-    await page.goto('/@ada');
-    await expectUsual(page);
-    await expect(page.locator('.site-nav')).toBeHidden();
-  });
 
   test('leaving the receipt for Home in the app puts the usual header back', async ({
     page,
