@@ -43,7 +43,11 @@ function bothRefs(
  * opens, unless something else already has focus. Phones wait for a tap, so no keyboard jumps up.
  * Presentation only: the field's value and checks are today's.
  */
-function useFieldLook(input: React.RefObject<HTMLInputElement | null>) {
+function useFieldLook(
+  input: React.RefObject<HTMLInputElement | null>,
+  /** The field is drawn: the panel renders nothing until Withdraw has read everything. */
+  ready: boolean,
+) {
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -59,7 +63,11 @@ function useFieldLook(input: React.RefObject<HTMLInputElement | null>) {
   }, []);
   useEffect(() => {
     const field = input.current;
-    if (!field || !matchMedia('(hover: hover) and (pointer: fine)').matches)
+    if (
+      !ready ||
+      !field ||
+      !matchMedia('(hover: hover) and (pointer: fine)').matches
+    )
       return;
     const now = document.activeElement;
     if (now && now !== document.body && now.id !== 'main') return;
@@ -67,7 +75,7 @@ function useFieldLook(input: React.RefObject<HTMLInputElement | null>) {
     // Only the first open: the caret goes to the end of what is there.
     const end = field.value.length;
     field.setSelectionRange(end, end);
-  }, [input]);
+  }, [input, ready]);
   return keyboard;
 }
 
@@ -100,7 +108,7 @@ export function AmountPanel({
   const [empty, setEmpty] = useState(false);
   const { derived, collect } = model;
   const summary = model.balance.data;
-  const keyboard = useFieldLook(input);
+  const keyboard = useFieldLook(input, Boolean(derived && summary));
   // H6 (hints board): beside "How much?" while an amount can be withdrawn.
   const h6 = useHint('H6', Boolean(derived?.state.canWithdraw));
   if (!derived || !summary) return null;

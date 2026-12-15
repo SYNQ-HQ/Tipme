@@ -525,6 +525,8 @@
   overflow: hidden;
   width: 100%;
   height: 62px;
+  /* The sheet's body scrolls on a short screen: the bar keeps its height, never squeezed to 0. */
+  flex-shrink: 0;
   border: 0;
   border-radius: 999px;
   background: #7a32f9;

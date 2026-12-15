@@ -92,8 +92,15 @@ export function ConfirmSheet({
       keys: 'hold',
     },
   );
-  // H8 (hints board): just above the bar; it hides the moment the bar is pressed.
-  const h8 = useHint('H8', canHold);
+  // H8 (hints board): just above the bar; it hides the moment the bar is pressed. Its row keeps
+  // its place through a send, a refusal or going offline (hidden, never removed), so nothing jumps.
+  const h8 = useHint(
+    'H8',
+    open &&
+      derived !== null &&
+      derived.state.canWithdraw &&
+      derived.figures !== null,
+  );
 
   if (!derived || derived.chosen === null || derived.figures === null)
     return null;
@@ -157,7 +164,7 @@ export function ConfirmSheet({
           <HintTip
             id="H8"
             text={HINT_WORDS.H8}
-            hide={holding}
+            hide={holding || busy || !online}
             nudge={() =>
               ghostHold(
                 document.querySelector<HTMLElement>('dialog[open] .dpw-hold'),

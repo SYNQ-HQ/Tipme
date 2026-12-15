@@ -718,21 +718,6 @@ export default function PosterHome() {
               role="group"
               aria-label="Latest notes. You can drag them around."
             >
-              {h4 && (
-                <HintTip
-                  id="H4"
-                  text={fine ? HINT_WORDS.H4mouse : HINT_WORDS.H4}
-                  srHidden
-                  className="dphx-pile"
-                  nudge={() =>
-                    playOnce(
-                      document.querySelector('.dp .dp-pile .dp-note'),
-                      'dphx-lift',
-                      800,
-                    )
-                  }
-                />
-              )}
               {pile === 'notes' && notes?.state === 'read' ? (
                 notes.notes.map((note, i) => (
                   <NotePaper
@@ -753,6 +738,22 @@ export default function PosterHome() {
                 <NotePaper
                   text="Your first note will land here."
                   spot={{ x: '10%', y: '20px', r: -4 }}
+                />
+              )}
+              {/* Last, so the notes' nth-child places on phones stay as they are. */}
+              {h4 && (
+                <HintTip
+                  id="H4"
+                  text={fine ? HINT_WORDS.H4mouse : HINT_WORDS.H4}
+                  srHidden
+                  className="dphx-pile"
+                  nudge={() =>
+                    playOnce(
+                      document.querySelector('.dp .dp-pile .dp-note'),
+                      'dphx-lift',
+                      800,
+                    )
+                  }
                 />
               )}
             </div>

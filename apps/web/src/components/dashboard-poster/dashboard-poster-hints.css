@@ -61,6 +61,7 @@
 }
 .dphx-center {
   display: flex;
+  flex-shrink: 0;
   justify-content: center;
 }
 .dphx-row {
@@ -72,6 +73,13 @@
   left: 0;
   top: -44px;
   z-index: 6;
+}
+/* Phones: the notes stack 34px under the line above; the pill sits in that gap, never over it. */
+@media (max-width: 860px) {
+  .dphx-pile {
+    top: auto;
+    bottom: calc(100% + 2px);
+  }
 }
 /* H14: under the giant word, at the left. */
 .dphx-under {
@@ -211,8 +219,10 @@
 .dphx-press {
   animation: dphx-press 0.55s ease;
 }
-/* H1: the hold bar shows while the pretend hold fills it. */
-.dp .dp-hold.dphx-g::after {
+/* H1 and H14: the hold bar shows while the pretend hold fills it (a class of the ghost's own, never
+   one React sets). */
+.dp .dp-hold.dphx-g::after,
+.dps .ops-word.ops-hold.dphx-g::after {
   opacity: 1;
 }
 @keyframes dphx-blink {
@@ -281,6 +291,9 @@
 }
 .dps .ops-sw.dphx-knob[aria-checked='true'] {
   --dphx-knob: -5px;
+}
+.dphx-layer.dphx-still .dphx-slipbox {
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .dphx-pop,

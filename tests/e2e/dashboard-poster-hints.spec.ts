@@ -468,6 +468,8 @@ test.describe('with the switch on', () => {
       await expect
         .poll(() => nudges(page), { timeout: 8000 })
         .toMatchObject({ H5: 1 });
+      // Let the nudge's swing settle before grabbing the card.
+      await page.waitForTimeout(2500);
       const card = page.locator('.dpt-rcard').first();
       const c = await card.boundingBox();
       if (!c) throw new Error('The card has no box');
@@ -475,7 +477,7 @@ test.describe('with the switch on', () => {
       await page.mouse.down();
       await page.mouse.move(c.x + c.width / 2 + 80, c.y + 20, { steps: 6 });
       await page.mouse.up();
-      expect((await kept(page)).H5?.d).toBe(true);
+      await expect.poll(async () => (await kept(page)).H5?.d).toBe(true);
     });
   });
 

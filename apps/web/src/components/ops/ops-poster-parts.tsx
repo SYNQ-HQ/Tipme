@@ -273,7 +273,7 @@ export function HoldPill({
       <HintTip
         id="H15"
         text={HINT_WORDS.H15}
-        nudge={() => ghostHold(self.current, 0.25, 1000, 'ops-on')}
+        nudge={() => ghostHold(self.current, 0.25, 1000)}
       />
     </span>
   );

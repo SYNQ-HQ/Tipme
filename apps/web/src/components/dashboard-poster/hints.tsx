@@ -213,7 +213,8 @@ export function ghostHold(
   const step = (t: number) => {
     const k = Math.min(1, (t - t0) / ms);
     if (stop || k >= 1) {
-      if (!stop) el.style.setProperty('--h', '0');
+      // Cancelled or done, the fill goes back to empty: a real hold repaints it on its next frame.
+      el.style.setProperty('--h', '0');
       if (cls) el.classList.remove(cls);
       el.removeEventListener('pointerdown', cancel);
       el.removeEventListener('keydown', cancel);
@@ -248,7 +249,13 @@ export function useHintWatch(
     let timer = 0;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
+        // The first callback always comes, for any overlap: only half on screen counts.
+        if (
+          !entries.some(
+            (entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5,
+          )
+        )
+          return;
         observer.disconnect();
         if (blocked(el)) return;
         hintSeen(id);
@@ -331,7 +338,8 @@ export function HintTip({
   return (
     <span
       ref={ref}
-      id={hintDomId(id)}
+      // Dismissed, it drops its id: the control's aria-describedby no longer reads it.
+      id={dismissed ? undefined : hintDomId(id)}
       data-hint={id}
       className={`dphx-tip${hide || dismissed ? ' dphx-hide' : ''}${className ? ` ${className}` : ''}`}
       aria-hidden={srHidden || undefined}
@@ -493,10 +501,15 @@ function Slip({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useHintWatch(ref, id, true);
+  // The latest onGone, so a re-render never restarts the 9 s.
+  const gone = useRef(onGone);
   useEffect(() => {
-    const timer = window.setTimeout(onGone, SLIP_MS);
+    gone.current = onGone;
+  });
+  useEffect(() => {
+    const timer = window.setTimeout(() => gone.current(), SLIP_MS);
     return () => window.clearTimeout(timer);
-  }, [onGone]);
+  }, []);
   return (
     <div className="dphx-slipbox">
       <div
@@ -626,5 +639,10 @@ export function EverywhereHints({ pathname }: { pathname: string }) {
       );
   } else if (id) shown = <FloatingTip key={id} id={id} text={words(id)} />;
   if (!shown) return null;
-  return createPortal(<div className="dphx-layer">{shown}</div>, document.body);
+  // Lite: the words, without the slip's entrance (as reduced motion).
+  const still = readDashboardLite(window) ? ' dphx-still' : '';
+  return createPortal(
+    <div className={`dphx-layer${still}`}>{shown}</div>,
+    document.body,
+  );
 }

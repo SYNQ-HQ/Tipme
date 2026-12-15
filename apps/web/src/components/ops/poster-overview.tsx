@@ -142,7 +142,7 @@ function HeldWord({
                 ),
                 0.25,
                 1100,
-                'ops-on',
+                'dphx-g',
               )
             }
           />
