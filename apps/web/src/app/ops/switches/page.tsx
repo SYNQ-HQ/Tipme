@@ -25,6 +25,7 @@ import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-email
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
+import { switchApprovalWords } from '@/lib/switch-approval-words';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 import type { SessionResult } from '@/lib/session-client';
 import { LoadFailed } from '@/components/dashboard/load-failed';
@@ -57,6 +58,7 @@ function SwitchCard({
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
   const to = !item.on;
   const words = to ? 'on' : 'off';
+  const approval = switchApprovalWords(item, to);
 
   const change = async (reason: string): Promise<string | null> => {
     const answer = await opsAct<OpsFeatureSwitches>(`${PATH}/${item.key}`, {
@@ -111,9 +113,11 @@ function SwitchCard({
             {last.reason}
           </p>
         )}
-        <p className="tm-hint">
-          Replaces the <code>{item.envName}</code> setting.
-        </p>
+        {item.envName && (
+          <p className="tm-hint">
+            Replaces the <code>{item.envName}</code> setting.
+          </p>
+        )}
       </div>
       <div className="ops-switch-row__act">
         {outcome && <ActionOutcome outcome={outcome} />}
@@ -132,14 +136,13 @@ function SwitchCard({
             key={String(item.on)}
             open={`Turn ${item.label} ${words}…`}
             field={`Why turn ${item.label} ${words}?`}
-            submit={item.money ? 'Ask for approval' : `Turn ${words}`}
+            submit={approval.submit}
             onSubmit={change}
           />
         )}
-        {item.money && !(item.notBuilt && to) && (
-          <p className="tm-hint">
-            This moves money, so another qualified person approves. A lone admin
-            changes it alone, with an alert.
+        {approval.hint && !(item.notBuilt && to) && (
+          <p className="tm-hint" data-testid="switch-approval-hint">
+            {approval.hint}
           </p>
         )}
       </div>

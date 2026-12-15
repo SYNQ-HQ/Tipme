@@ -1,5 +1,17 @@
 import { lagosDateWords } from '@tipme/domain';
-import { and, asc, eq, gt, inArray, isNotNull, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   proAutoRenew,
@@ -324,6 +336,12 @@ async function chargeOnce(
  * last day whose page has auto-renew on, with no month queued and no purchase open, gets exactly one
  * `saved_card` purchase and one charge. A charge whose answer was lost is asked again with the same
  * key (the partner returns the same charge for it), never with a new one.
+ *
+ * The live payments hold (spec 2026-12-14): while `held`, no new renewal starts; lost answers are
+ * still asked again (a payment already started). Once it is back on, `holds` (livePaymentsHolds)
+ * catches up a month whose last day overlapped a hold only while it is still in its grace, is the
+ * page's latest month and nothing has renewed it: charged once. A month whose grace ended during the
+ * hold lapses as it would have, and is never charged later (coordinator ruling, 14 Dec 2026).
  */
 export async function renewProAutomatically(
   db: Database,
@@ -333,33 +351,35 @@ export async function renewProAutomatically(
     now: Date;
     sealing: MailSealing;
     limit?: number;
+    /** The live payments hold is on now: no new renewal charge. */
+    held?: boolean;
+    /** Past holds, oldest first: months whose last day fell in one are renewed now. */
+    holds?: { from: Date; to: Date }[];
   },
 ): Promise<{ charged: number; retried: number }> {
   const { now } = input;
-  const due = await db
-    .select({
-      periodId: proPeriods.id,
-      profileId: proPeriods.profileId,
-      customerReference: proAutoRenew.customerReference,
-      paymentMethodReference: proAutoRenew.paymentMethodReference,
-    })
-    .from(proPeriods)
-    .innerJoin(proAutoRenew, eq(proAutoRenew.profileId, proPeriods.profileId))
-    .where(
-      and(
-        eq(proPeriods.status, 'ACTIVE'),
-        gt(proPeriods.endsAt, now),
-        lte(proPeriods.endsAt, new Date(now.getTime() + RENEW_LEAD_MS)),
-        eq(proAutoRenew.enabled, true),
-        eq(proAutoRenew.provider, input.providerName),
-        isNotNull(proAutoRenew.paymentMethodReference),
-        sql`NOT EXISTS (SELECT 1 FROM pro_purchases r WHERE r.renews_period_id = ${proPeriods.id})`,
-        sql`NOT EXISTS (SELECT 1 FROM pro_periods queued
-               WHERE queued.profile_id = ${proPeriods.profileId} AND queued.status = 'SCHEDULED')`,
-      ),
-    )
-    .orderBy(asc(proPeriods.endsAt))
-    .limit(input.limit ?? 50);
+  // Due now: in its last day. Kept back by a hold: its last day overlapped one, it has ended, and
+  // its grace is still running now.
+  const inLastDay = and(
+    eq(proPeriods.status, 'ACTIVE'),
+    gt(proPeriods.endsAt, now),
+    lte(proPeriods.endsAt, new Date(now.getTime() + RENEW_LEAD_MS)),
+  );
+  const keptBack = (input.holds ?? []).map((hold) =>
+    and(
+      inArray(proPeriods.status, ['ACTIVE', 'GRACE']),
+      lte(proPeriods.endsAt, now),
+      gt(proPeriods.graceEndsAt, now),
+      gt(proPeriods.endsAt, hold.from),
+      lt(proPeriods.endsAt, new Date(hold.to.getTime() + RENEW_LEAD_MS)),
+      // Still the page's latest month: one bought by hand since replaces it.
+      sql`NOT EXISTS (SELECT 1 FROM pro_periods later
+             WHERE later.profile_id = ${proPeriods.profileId} AND later.ends_at > ${proPeriods.endsAt})`,
+    ),
+  );
+  const due = input.held
+    ? []
+    : await dueRenewals(db, input, or(inLastDay, ...keptBack) as SQL);
   let charged = 0;
   const price = due.length > 0 ? await currentProPrice(db, now) : null;
   for (const row of due) {
@@ -427,4 +447,34 @@ export async function renewProAutomatically(
     retried += 1;
   }
   return { charged, retried };
+}
+
+/** The months to renew: `when` picks them; auto-renew on with a card, nothing renewed or queued. */
+function dueRenewals(
+  db: Database,
+  input: { providerName: string; limit?: number },
+  when: SQL,
+) {
+  return db
+    .select({
+      periodId: proPeriods.id,
+      profileId: proPeriods.profileId,
+      customerReference: proAutoRenew.customerReference,
+      paymentMethodReference: proAutoRenew.paymentMethodReference,
+    })
+    .from(proPeriods)
+    .innerJoin(proAutoRenew, eq(proAutoRenew.profileId, proPeriods.profileId))
+    .where(
+      and(
+        when,
+        eq(proAutoRenew.enabled, true),
+        eq(proAutoRenew.provider, input.providerName),
+        isNotNull(proAutoRenew.paymentMethodReference),
+        sql`NOT EXISTS (SELECT 1 FROM pro_purchases r WHERE r.renews_period_id = ${proPeriods.id})`,
+        sql`NOT EXISTS (SELECT 1 FROM pro_periods queued
+               WHERE queued.profile_id = ${proPeriods.profileId} AND queued.status = 'SCHEDULED')`,
+      ),
+    )
+    .orderBy(asc(proPeriods.endsAt))
+    .limit(input.limit ?? 50);
 }

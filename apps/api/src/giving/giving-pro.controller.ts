@@ -22,6 +22,7 @@ import {
 } from '@tipme/contracts';
 import {
   buyGivingPro,
+  featureOn,
   givingLapseKeep,
   givingProSoldThrough,
   givingProState,
@@ -37,6 +38,7 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
+import { heldAsBillingOff } from '../pro/held.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { PRO_CHECKOUT_TOKEN, type ProCheckout } from '../pro/pro-provider.js';
@@ -134,7 +136,9 @@ export class GivingProController {
           ? this.absolute(wire(state.openPurchase))
           : null,
         lapsedAt: state.lapsedAt?.toISOString() ?? null,
-        billingOn: givingProSoldThrough(this.checkout.name),
+        billingOn:
+          givingProSoldThrough(this.checkout.name) &&
+          (await featureOn(this.database.db, 'live_payments')),
       },
     };
   }
@@ -153,6 +157,9 @@ export class GivingProController {
       type: 'custom',
       data: 'idempotency-key',
     });
+    // The live payments hold (spec 2026-12-14): no new Pro checkout starts, as Pro's own refusal; a
+    // retry by its key still gets the purchase it opened, so a checkout already started can finish.
+    const held = !(await featureOn(this.database.db, 'live_payments'));
     // Pretend money only (G-R40): buyGivingPro refuses any provider but the pretend one with
     // GIVING_PRO_NOT_FOR_SALE, before the partner is asked. TODO(giving-live).
     const plan = `${this.webOrigin}/dashboard/giving?org=${encodeURIComponent(id)}#plan`;
@@ -167,7 +174,9 @@ export class GivingProController {
       },
       { provider: this.checkout.provider, name: this.checkout.name },
       { successUrl: plan, cancelUrl: plan },
-    );
+      new Date(),
+      held,
+    ).catch(heldAsBillingOff);
     return { data: this.absolute(wire(bought)) };
   }
 

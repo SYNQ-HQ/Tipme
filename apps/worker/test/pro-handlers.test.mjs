@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { handleProExpire, handleProReminders } from '../dist/handlers/pro.js';
+import { featureOn, resetFeatureSwitchMemory } from '@tipme/database';
+import {
+  handleProExpire,
+  handleProReminders,
+  handleProRenew,
+} from '../dist/handlers/pro.js';
 
 // Paid Pro (ADR-0015): the expiry sweep every minute and the reminders every 15 minutes. The sweep
 // itself has its own integration tests (pro-periods.test.mjs); these test the job around it.
@@ -190,4 +195,92 @@ test('the giving revalidator posts the organisation slug as the web route takes 
       body: { giving: 'grace-assembly', secret: 'test-secret' },
     },
   ]);
+});
+
+// Live payments hold (spec 2026-12-14): the renewal sweep starts no charge while held, and catches
+// up the months a hold kept back once it is on again. Lost answers are asked again either way.
+function renewDeps(overrides = {}) {
+  const calls = [];
+  const asked = [];
+  const deps = {
+    db: {},
+    sealing,
+    now: () => new Date('2026-12-14T12:00:00Z'),
+    providers: [
+      ['bachs', { chargeSavedCard: async () => ({}) }],
+      ['mock', {}],
+    ],
+    switchOn: async (key) => key !== 'live_payments' || !overrides.held,
+    holds: async (_db, input) => {
+      asked.push(input);
+      return overrides.holds ?? [];
+    },
+    renew: async (_db, input) => {
+      calls.push(input);
+      return { charged: 1, retried: 2 };
+    },
+    log: () => {},
+    ...overrides.deps,
+  };
+  return { deps, calls, asked };
+}
+
+test('pro.renew: off, nothing is charged or asked', async () => {
+  const { deps, calls } = renewDeps({
+    deps: { switchOn: async (key) => key !== 'pro_auto_renew' },
+  });
+  assert.equal(await handleProRenew(deps), 'skipped');
+  assert.equal(calls.length, 0);
+});
+
+test('pro.renew: live payments held, no new charge (held), lost answers still asked; no catch-up read', async () => {
+  const { deps, calls, asked } = renewDeps({ held: true });
+  assert.equal(await handleProRenew(deps), 'held');
+  assert.equal(calls.length, 1, 'only providers that charge saved cards');
+  assert.equal(calls[0].held, true);
+  assert.deepEqual(calls[0].holds, []);
+  assert.equal(calls[0].providerName, 'bachs');
+  assert.equal(asked.length, 0);
+});
+
+// Coordinator ruling (review item 3): only a month still in its grace is caught up, so the holds read
+// reach back a week: a page's grace (3 days, PRO_GRACE_DAYS) and its last day, with room.
+test('pro.renew: live payments on, the last week of holds is read for catching up', async () => {
+  const hold = {
+    from: new Date('2026-12-10T00:00:00Z'),
+    to: new Date('2026-12-12T00:00:00Z'),
+  };
+  const { deps, calls, asked } = renewDeps({ holds: [hold] });
+  assert.equal(await handleProRenew(deps), 'renewed');
+  assert.deepEqual(asked, [
+    {
+      since: new Date('2026-12-07T12:00:00Z'),
+      now: new Date('2026-12-14T12:00:00Z'),
+    },
+  ]);
+  assert.equal(calls[0].held, false);
+  assert.deepEqual(calls[0].holds, [hold]);
+});
+
+// Review item 7: the behaviour, not the source. The switch read the job uses (featureOn) against a
+// database that throws, with nothing read before, reads closed: the job is held and charges nothing new.
+test('pro.renew: a failed read of the hold reads closed, so nothing new is charged', async () => {
+  resetFeatureSwitchMemory();
+  const down = {
+    select: () => ({
+      from: () => Promise.reject(new Error('connection refused')),
+    }),
+  };
+  assert.equal(await featureOn(down, 'live_payments'), false);
+  const { deps, calls, asked } = renewDeps({
+    deps: {
+      // Auto-renew kept on, so only the hold's read decides.
+      switchOn: async (key) =>
+        key === 'pro_auto_renew' ? true : featureOn(down, key),
+    },
+  });
+  assert.equal(await handleProRenew(deps), 'held');
+  assert.equal(calls[0].held, true);
+  assert.equal(asked.length, 0);
+  resetFeatureSwitchMemory();
 });

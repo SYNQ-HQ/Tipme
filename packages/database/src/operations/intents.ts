@@ -43,6 +43,11 @@ async function sharedMomentOf(
 export interface CreatePaymentIntentInput {
   quoteId: string;
   idempotencyKey: string;
+  /**
+   * The live payments hold is on (spec 2026-12-14): a replay by this key still answers, so a payment
+   * started before the hold can finish; anything new is refused with LIVE_PAYMENTS_HELD.
+   */
+  held?: boolean;
   payerDisplayLabel?: string;
   /** One of the contract's tip purposes; the API validates it before it gets here. */
   purpose?: TipPurpose;
@@ -218,6 +223,7 @@ export async function createPaymentIntent(
       };
       const earlier = await replay();
       if (earlier) return earlier;
+      if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
       if (quote.expiresAt.getTime() < now.getTime())
         throw new OperationError('QUOTE_EXPIRED');
       // A page that went not live (or was deleted) after the quote can no longer be tipped.

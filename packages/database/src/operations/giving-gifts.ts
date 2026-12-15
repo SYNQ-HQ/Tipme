@@ -132,6 +132,12 @@ export async function startGift(
     receiptTokenOf: (giftId: string) => string;
     /** For tests only: draws the gift's reference (newGiftReference otherwise). */
     newReference?: () => string;
+    /**
+     * The live payments hold is on (spec 2026-12-14): only a retry of a gift this key already made
+     * answers (its checkout, or its receipt); a new gift, or a new ask of the partner, is refused
+     * with LIVE_PAYMENTS_HELD before anything is stored.
+     */
+    held?: boolean;
   },
 ): Promise<GiftStarted> {
   const now = input.now ?? new Date();
@@ -167,6 +173,8 @@ export async function startGift(
       .from(givingGifts)
       .where(eq(givingGifts.idempotencyKey, input.idempotencyKey)),
   );
+  if (input.held && !(made && made.organisationId === resolved.organisationId))
+    throw new OperationError('LIVE_PAYMENTS_HELD');
   const notTakingReason =
     made && made.organisationId === resolved.organisationId
       ? (
@@ -343,6 +351,8 @@ export async function startGift(
   // pretend checkout does for a decided gift. Never the closed checkout.
   if (row.status !== 'pending') return started(`/gift/${row.id}`);
   if (row.checkoutUrl) return started(row.checkoutUrl);
+  // A gift with no checkout yet would ask the partner again: held, that waits too.
+  if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
   const paymentMethods = checkoutMethodsFor({
     amountMinor: price.giverTotalMinor,
     tipmeShareMinor: price.feeMinor,
