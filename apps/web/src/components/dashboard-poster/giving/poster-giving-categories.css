@@ -1,0 +1,93 @@
+/* ===== G16, Categories (the Giving board, 15 Dec 2026): L1 calm list on the base scene, the body
+   of its row under "Set up." (board giving.css: .row with its icon, .iconbtn, the More card, the
+   inline edit form). The body is div.dpglist.dpgcat: the rows, pills, slips and fields are the
+   shared sheet's (the .dpglist sheet); the rules here are only this list's own pieces. */
+
+/* Each category's icon, in purple (board .row span color var(--hl)). */
+.dpg .dpgcat-ic {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  color: var(--hl);
+}
+.dpg .dpgcat-ic svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* More: today's row menu, its key the board's round icon key (.iconbtn) with three dots. The
+   visible word is drawn as the dots; its name ("More for Tithe") is its aria-label, unchanged. */
+.dpg .dpgcat .row-menu {
+  position: relative;
+}
+.dpg .dpgcat .row-menu__button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: transparent;
+  font-size: 0;
+}
+.dpg .dpgcat .row-menu__button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 4px;
+  background: radial-gradient(circle, var(--fg) 1.6px, transparent 2px) 0 0 /
+    8px 4px repeat-x;
+}
+.dpg .dpgcat .row-menu__button:disabled {
+  opacity: 0.55;
+}
+
+/* The open menu (board G16.2): a card under its key, at the row's end, each item a 44px line. */
+.dpg .dpgcat .row-menu__list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 8px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpgt-fld);
+}
+.dpg .dpgcat .row-menu__item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.dpg .dpgcat .row-menu__item:hover,
+.dpg .dpgcat .row-menu__item:focus-visible {
+  background: var(--chip);
+}
+.dpg .dpgcat .row-menu__item[aria-disabled='true'] {
+  color: var(--mute);
+  cursor: default;
+}
+
+/* Editing a row (board G16.3): the form under the row, inside the card. */
+.dpg .dpgcat-edit {
+  padding: 6px 0 0;
+}

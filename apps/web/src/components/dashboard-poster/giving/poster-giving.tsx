@@ -59,6 +59,7 @@ import { NavIcon } from '../nav-icons';
 import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
 import { Tape } from '../tape';
+import { POSTER_SETUP_CARDS } from './poster-giving-setup-cards';
 
 // The poster Giving home behind the dashboard_poster switch: the Giving board's G1 (15 Dec 2026) on
 // the ink scene. Presentation only: every read, role check, number and action is today's
@@ -902,6 +903,8 @@ function Setup({
               </section>
             );
           const isOpen = open.has(id);
+          // A poster body where the board has one (POSTER_SETUP_CARDS), today’s section otherwise.
+          const Poster = POSTER_SETUP_CARDS[id];
           return (
             <section
               key={`${organisation.id}-${id}`}
@@ -922,14 +925,26 @@ function Setup({
               </h3>
               <div
                 id={`${id}-panel`}
-                className="dpg-panel business-section giving-section"
+                className={
+                  Poster
+                    ? 'dpg-panel'
+                    : 'dpg-panel business-section giving-section'
+                }
                 hidden={!isOpen}
               >
-                <Card
-                  organisation={organisation}
-                  onChange={onChange}
-                  bank={bank}
-                />
+                {Poster ? (
+                  <Poster
+                    organisation={organisation}
+                    onChange={onChange}
+                    bank={bank}
+                  />
+                ) : (
+                  <Card
+                    organisation={organisation}
+                    onChange={onChange}
+                    bank={bank}
+                  />
+                )}
               </div>
             </section>
           );
