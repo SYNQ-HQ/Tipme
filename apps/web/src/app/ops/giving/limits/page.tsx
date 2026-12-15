@@ -21,6 +21,7 @@ import { waitWords } from '@/lib/giving/settlement-ops';
 import { refusalWords } from '@/lib/ops-answers';
 import { staffWord, when } from '@/lib/ops-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
+import { nairaToMinor } from '@/lib/naira-to-minor';
 
 const PATH = '/v1/ops/giving/limits';
 
@@ -51,11 +52,6 @@ const FIELDS = [
   },
 ] as const;
 
-/** Whole naira typed by staff, as minor units; null when it isn't a whole amount. */
-const nairaToMinor = (text: string): string | null => {
-  const clean = text.replace(/[₦,\s]/g, '');
-  return /^(0|[1-9][0-9]{0,9})$/.test(clean) ? `${clean}00` : null;
-};
 const minorToNaira = (minor: string) => String(BigInt(minor) / BigInt(100));
 
 /**
