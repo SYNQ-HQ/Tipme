@@ -1,208 +1,26 @@
 'use client';
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import type { MarketCategory, MarketEntry } from '@tipme/contracts';
-import {
-  Button,
-  Card,
-  EmptyWell,
-  InputField,
-  Skeleton,
-  Slip,
-  TextareaField,
-} from '@tipme/ui';
+import { useId } from 'react';
+import { Button, Card, EmptyWell, Skeleton } from '@tipme/ui';
 import { LineChart } from '@/components/ops/charts';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { can, useOpsAccess } from '@/lib/ops-client';
-import { opsFetch } from '@/lib/ops-staff-api';
-
-const CATEGORIES: Record<MarketCategory, string> = {
-  competitor: 'Competitor',
-  social: 'Social mention',
-  app_store: 'App store',
-  press: 'Press',
-  other: 'Other',
-};
-type Point = { observedOn: string; value: number };
-const seriesKey = (e: { name: string; metric: string }) =>
-  `${e.name} · ${e.metric}`;
-
-function AddObservation({ onSaved }: { onSaved: () => void }) {
-  const id = useId();
-  const [error, setError] = useState('');
-  const [saved, setSaved] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const text = (key: string) => String(data.get(key) ?? '').trim();
-    const value = text('value');
-    setBusy(true);
-    setError('');
-    setSaved('');
-    const result = await opsFetch<MarketEntry>('/v1/ops/market', {
-      method: 'POST',
-      body: {
-        observedOn: text('observedOn'),
-        category: text('category'),
-        name: text('name'),
-        metric: text('metric'),
-        sourceUrl: text('sourceUrl'),
-        ...(value ? { value: Number(value.replace(/,/g, '')) } : {}),
-        ...(text('text') ? { text: text('text') } : {}),
-        ...(text('note') ? { note: text('note') } : {}),
-      },
-    });
-    setBusy(false);
-    if (!result.ok) {
-      setError(
-        result.code === 'VALIDATION_FAILED'
-          ? 'Please check the fields: a past date, a name, what was measured, and an https source link.'
-          : 'That didn’t save. Please try again.',
-      );
-      return;
-    }
-    setSaved('Observation saved.');
-    form.reset();
-    onSaved();
-  };
-  return (
-    <Card className="settings-section">
-      <h2>Add an observation</h2>
-      <form className="settings-form" onSubmit={(e) => void submit(e)}>
-        <InputField
-          id={`${id}-date`}
-          name="observedOn"
-          type="date"
-          label="Date observed"
-          required
-        />
-        <div className="tm-field">
-          <label htmlFor={`${id}-category`}>Category</label>
-          <select
-            id={`${id}-category`}
-            name="category"
-            className="tm-input"
-            defaultValue="competitor"
-          >
-            {Object.entries(CATEGORIES).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <InputField
-          id={`${id}-name`}
-          name="name"
-          label="Name"
-          hint="The competitor, account, app or publication."
-          maxLength={80}
-          required
-        />
-        <InputField
-          id={`${id}-metric`}
-          name="metric"
-          label="What was measured"
-          hint="For example “Fee %”, “Followers”, “Rating”."
-          maxLength={60}
-          required
-        />
-        <InputField
-          id={`${id}-value`}
-          name="value"
-          label="Value (optional)"
-          inputMode="decimal"
-          maxLength={20}
-        />
-        <TextareaField
-          id={`${id}-text`}
-          name="text"
-          label="Details (optional)"
-          maxLength={500}
-        />
-        <InputField
-          id={`${id}-source`}
-          name="sourceUrl"
-          type="url"
-          label="Source link"
-          hint="Must start with https://"
-          maxLength={500}
-          required
-        />
-        <TextareaField
-          id={`${id}-note`}
-          name="note"
-          label="Note (optional)"
-          maxLength={500}
-        />
-        {error && (
-          <Slip dense tone="error" title="Not saved">
-            {error}
-          </Slip>
-        )}
-        {saved && (
-          <p role="status" className="settings-saved">
-            {saved}
-          </p>
-        )}
-        <Button
-          variant="continue"
-          type="submit"
-          disabled={busy}
-          aria-busy={busy}
-        >
-          Save observation
-        </Button>
-      </form>
-    </Card>
-  );
-}
+import { CATEGORIES, seriesKey } from '@/lib/ops-market-words';
+import { AddObservation, useMarket } from './market-parts';
+import { PosterMarket } from './poster-market';
 
 /** Outside visibility recorded by hand: competitors, mentions, ratings (feeds come later). */
 export default function MarketPage() {
+  // The dashboard_poster switch on: the poster Market (plan 2026-12-14-ops-poster-platform), with
+  // the same reads, form and archive.
+  if (useOpsPosterOn()) return <PosterMarket />;
+  return <TodaysMarket />;
+}
+
+function TodaysMarket() {
   const id = useId();
   const access = useOpsAccess();
-  const [entries, setEntries] = useState<MarketEntry[] | null>(null);
-  const [chosen, setChosen] = useState('');
-  const [series, setSeries] = useState<Point[]>([]);
-  const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    void opsFetch<MarketEntry[]>('/v1/ops/market').then((result) =>
-      setEntries(result.ok ? result.data : []),
-    );
-  }, [version]);
-
-  const options = [
-    ...new Map(
-      (entries ?? [])
-        .filter((e) => e.value !== null)
-        .map((e) => [seriesKey(e), e] as const),
-    ).values(),
-  ];
-  const current = options.find((e) => seriesKey(e) === chosen) ?? options[0];
-
-  const seriesName = current?.name;
-  const seriesMetric = current?.metric;
-  useEffect(() => {
-    if (!seriesName || !seriesMetric) return;
-    const params = new URLSearchParams({
-      name: seriesName,
-      metric: seriesMetric,
-    });
-    void opsFetch<Point[]>(`/v1/ops/market/series?${params.toString()}`).then(
-      (result) => setSeries(result.ok ? result.data : []),
-    );
-  }, [seriesName, seriesMetric, version]);
-
-  const archive = async (entryId: string) => {
-    await opsFetch(`/v1/ops/market/${entryId}/archive`, {
-      method: 'POST',
-      body: {},
-    });
-    setVersion((v) => v + 1);
-  };
-
+  const { entries, setChosen, series, options, current, reload, archive } =
+    useMarket();
   return (
     <div className="ops-dashboard ops-page-body">
       <h1>Market</h1>
@@ -210,9 +28,7 @@ export default function MarketPage() {
         Outside observations recorded by hand, each with its source. Automatic
         feeds (social listening, search, app stores) come later.
       </p>
-      {can(access, 'market.edit') && (
-        <AddObservation onSaved={() => setVersion((v) => v + 1)} />
-      )}
+      {can(access, 'market.edit') && <AddObservation onSaved={reload} />}
       {!entries && <Skeleton label="Loading observations" />}
       {entries?.length === 0 && (
         <EmptyWell title="No observations yet">

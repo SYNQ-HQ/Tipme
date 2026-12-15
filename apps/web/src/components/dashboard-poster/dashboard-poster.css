@@ -61,8 +61,9 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
-  /* The coin pit under the sentence, beside the hanging notes (owner, 14 Dec 2026, PR #486). */
-  grid-template-areas: 'top stage' 'bal bal' 'copy pile' 'pit pile';
+  /* The hanging notes beside the sentence; the coin pit is its own full-width section after the
+     tapes and reminders (owner, 15 Dec 2026). */
+  grid-template-areas: 'top stage' 'bal bal' 'copy pile';
   align-items: start;
   gap: 0 28px;
   padding: clamp(6px, 1.4vw, 20px) 0 clamp(48px, 6vw, 90px);
@@ -399,6 +400,10 @@
   color: #fff;
   box-shadow: inset 0 0 0 2px #fff;
 }
+/* The reference's .pill.p: darker on hover (the admin Overview's Approvals pill). */
+.dp .dp-pill-purple:hover {
+  background: var(--pd);
+}
 
 /* Stamps: a fact stated flat, black then white, each tilted the other way. */
 .dp .dp-stamps {
@@ -688,9 +693,8 @@
   transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
   cursor: pointer;
 }
-/* On a desktop the coin pit is a row of the head's grid (under the sentence): the head's stickers
-   keep to the rows above it, so the coin and the bell stay where they were and never sit on the
-   pit (PR #486). A positioned grid child takes its grid area as its box. */
+/* On a desktop the head's stickers keep to its top rows (top, balance, sentence), so the coin and
+   the bell stay where they were (PR #486). A positioned grid child takes its grid area as its box. */
 @media (min-width: 861px) {
   .dp .dp-loud > .dp-stk-box > .dp-stk {
     grid-row: 1 / 4;
@@ -773,7 +777,7 @@
 @media (max-width: 860px) {
   .dp .dp-loud {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'stage' 'top' 'bal' 'copy' 'pit' 'pile';
+    grid-template-areas: 'stage' 'top' 'bal' 'copy' 'pile';
     gap: 0;
   }
   .dp .dp-top {

@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { test } from 'node:test';
+
+// The poster Giving's stylesheet (the Giving board's G1 on the ink scene, 15 Dec 2026). The
+// dashboard layout links it on every dashboard page (route-css.test.mjs: no unused preload), so every
+// rule sits under .dpg and today's Giving and every other page stay unchanged.
+
+const NAME = 'dashboard-poster-giving.css';
+
+const read = () =>
+  readFileSync(
+    new URL(`../src/components/dashboard-poster/${NAME}`, import.meta.url),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Every block in the sheet: { head, body, parents }, body without nested blocks. */
+function blocks(text) {
+  const found = [];
+  const stack = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '{') {
+      stack.push({
+        head: text.slice(start, i).trim().replace(/\s+/g, ' '),
+        bodyStart: i + 1,
+      });
+      start = i + 1;
+    } else if (text[i] === '}') {
+      const open = stack.pop();
+      let body = '';
+      let depth = 0;
+      for (const ch of text.slice(open.bodyStart, i)) {
+        if (ch === '{') depth += 1;
+        if (depth === 0) body += ch;
+        if (ch === '}') depth -= 1;
+      }
+      found.push({
+        head: open.head,
+        body: body.replace(/\s+/g, ' ').trim(),
+        parents: stack.map((s) => s.head),
+      });
+      start = i + 1;
+    }
+  }
+  return found;
+}
+
+const rules = () =>
+  blocks(read()).filter(
+    (b) =>
+      !b.head.startsWith('@') &&
+      !b.parents.some((p) => p.startsWith('@keyframes')),
+  );
+
+/** The body of the rule whose selector list holds `selector` exactly. */
+const bodyOf = (selector) =>
+  rules()
+    .filter((b) => b.head.split(',').some((s) => s.trim() === selector))
+    .map((b) => b.body)
+    .join(' ');
+
+test('every rule is scoped to .dpg (or the ink scene around it)', () => {
+  const all = rules();
+  assert.ok(all.length > 0, 'the sheet has its rules');
+  for (const { head } of all)
+    for (const selector of head.split(',').map((s) => s.trim()))
+      assert.match(
+        selector,
+        /^(\.dps\[data-scene='ink'\] )?\.dpg(?![\w-])/,
+        `"${selector}" is not under .dpg`,
+      );
+});
+
+/** Every source file under src/, as a path relative to src/. */
+function sources(dir = new URL('../src/', import.meta.url), base = '') {
+  const out = [];
+  for (const entry of readdirSync(dir)) {
+    const url = new URL(entry, dir);
+    if (statSync(url).isDirectory())
+      out.push(...sources(new URL(`${entry}/`, dir), `${base}${entry}/`));
+    else if (/\.(tsx?|mjs|css)$/.test(entry)) out.push(`${base}${entry}`);
+  }
+  return out;
+}
+
+test('the sheet is imported only by the dashboard layout', () => {
+  const hits = sources().filter((file) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8').includes(
+      NAME,
+    ),
+  );
+  assert.deepEqual(hits, ['app/dashboard/layout.tsx']);
+});
+
+const inReduced = (b) =>
+  b.parents.some((p) => /prefers-reduced-motion:\s*reduce/.test(p));
+
+test('reduced motion stops every animation and transition in the sheet', () => {
+  const all = blocks(read());
+  const moving = all.filter(
+    (b) =>
+      !b.head.startsWith('@') &&
+      !inReduced(b) &&
+      /(^|;|\s)(animation|transition)(-[a-z]+)?:\s*(?!none)[^\s;]/.test(b.body),
+  );
+  assert.ok(moving.length > 0, 'the sheet does move something');
+  for (const b of moving) {
+    const stopped = all.filter(
+      (r) =>
+        inReduced(r) &&
+        r.head
+          .split(',')
+          .some((s) => b.head.split(',').some((t) => s.trim() === t.trim())),
+    );
+    for (const k of ['animation', 'transition'].filter((k) =>
+      new RegExp(`(^|;|\\s)${k}(-[a-z]+)?:\\s*(?!none)[^\\s;]`).test(b.body),
+    ))
+      assert.ok(
+        stopped.some((r) => new RegExp(`${k}:\\s*none`).test(r.body)),
+        `"${b.head}" has ${k} but no reduced-motion ${k}: none`,
+      );
+  }
+});
+
+test('every .dpg control is at least 44px tall', () => {
+  for (const selector of [
+    '.dpg .dpg-seg button',
+    '.dpg .dpg-nav a',
+    '.dpg .dpg-row-h button',
+    '.dpg .dpg-rowlink',
+    '.dpg .dpg-pill-ghost',
+  ]) {
+    const body = bodyOf(selector);
+    const px = /min-height:\s*(\d+)px/.exec(body)?.[1];
+    assert.ok(px && Number(px) >= 44, `${selector} min-height ${px}`);
+  }
+});
+
+test('today’s components on the ink read the scene’s tokens; the Set up band keeps today’s', () => {
+  const ink = bodyOf('.dpg .dpg-ink');
+  assert.match(ink, /--text-primary:\s*var\(--fg\)/);
+  assert.match(ink, /--surface-base:\s*var\(--card\)/);
+  assert.match(ink, /--border-field:/);
+  const base = bodyOf('.dpg .dpg-base');
+  assert.doesNotMatch(base, /--text-primary/);
+  assert.match(base, /--bg:\s*#f4f2ee/);
+  assert.match(base, /--fg:\s*#0b0b0b/);
+  // Full width without a sideways scroll: painted out by a shadow, clipped back to the sides.
+  assert.match(base, /box-shadow:\s*0 0 0 100vmax var\(--bg\)/);
+  assert.match(base, /clip-path:\s*inset\(0 -100vmax\)/);
+});
+
+test('the board’s values: the total, cards, the ink stamps and tape, the gift pills', () => {
+  const big = bodyOf('.dpg .dpg-big');
+  assert.match(big, /clamp\(64px, 16\.5vw, 250px\)/);
+  assert.match(big, /font-weight:\s*600/);
+  assert.match(big, /letter-spacing:\s*-0\.065em/);
+  assert.match(big, /text-shadow:\s*none/);
+  const card = bodyOf('.dpg .dpg-card');
+  assert.match(card, /background:\s*var\(--card\)/);
+  assert.match(card, /border-radius:\s*32px/);
+  assert.match(card, /padding:\s*26px/);
+  assert.match(
+    bodyOf(".dps[data-scene='ink'] .dpg .dp-stamp:not(:nth-child(even))"),
+    /background:\s*#7a32f9/,
+  );
+  assert.match(
+    bodyOf(".dps[data-scene='ink'] .dpg .dp-tape"),
+    /background:\s*#7a32f9/,
+  );
+  const pill = bodyOf('.dpg .dpg-pill');
+  assert.match(pill, /background:\s*#fff/);
+  assert.match(pill, /transform:\s*rotate\(var\(--r, 0deg\)\)/);
+});

@@ -17,13 +17,15 @@ export function paymentMode(release: unknown): PaymentMode {
 /**
  * Live payments can be limited to named pages, so "live" alone doesn't say this page takes tips.
  * Real money needs the API's yes for this page: anything else shows the closed state, the same as a
- * closed copy, and checkout refuses it on the server regardless.
+ * closed copy, and checkout refuses it on the server regardless. A test copy's API says no only
+ * during the live payments hold (spec 2026-12-14): that closes it too; an API that doesn't say
+ * leaves a test copy open.
  */
 export function profileTippingClosed(
   mode: PaymentMode,
   profile: { tippingOpen?: boolean },
 ): boolean {
-  if (mode === 'test') return false;
+  if (mode === 'test') return profile.tippingOpen === false;
   return mode === 'closed' || profile.tippingOpen !== true;
 }
 

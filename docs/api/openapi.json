@@ -31235,6 +31235,7 @@
                   "GIVING_BRANCH_NOT_FOUND",
                   "GIVING_PRO_NOT_FOR_SALE",
                   "GIVING_NOT_TAKING_GIFTS",
+                  "GIVING_NOT_OPEN",
                   "GIVING_AMOUNT_TOO_SMALL",
                   "GIVING_AMOUNT_TOO_LARGE",
                   "GIVING_COLLECTION_NOT_CHOSEN",

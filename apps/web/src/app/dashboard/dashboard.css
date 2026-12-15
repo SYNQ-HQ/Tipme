@@ -391,7 +391,8 @@
   }
 }
 
-.profile-composer .appreciation-card {
+/* As globals.css: the closed card stays the purple signature card, not paper. */
+.profile-composer .appreciation-card:where(:not([data-material='signature'])) {
   border-color: var(--edge-hairline);
   background:
     linear-gradient(var(--edge-light), transparent 2px), var(--surface-raised);

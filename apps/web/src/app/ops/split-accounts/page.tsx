@@ -1,25 +1,17 @@
 'use client';
-import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import type {
-  OpsSplitAccount,
-  OpsSplitAccountReading,
-  OpsSplitAccounts,
-} from '@tipme/contracts';
+import type { OpsSplitAccount } from '@tipme/contracts';
 import { Badge, Button, EmptyWell, Skeleton, Slip } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import {
-  PROVIDER_ROLE_LABELS,
-  SPLIT_OUTCOME_LABELS,
-  when,
-} from '@/lib/ops-client';
-import { opsFetch } from '@/lib/ops-staff-api';
-
-const PATH = '/v1/ops/split-accounts';
-
-const ownerKey = (item: OpsSplitAccount) =>
-  item.owner.profileId ?? item.owner.businessId ?? '';
+  SplitCheck,
+  splitOwnerKey,
+  useSplitAccounts,
+  useSplitRead,
+} from '@/components/ops/split-accounts';
+import { PROVIDER_ROLE_LABELS } from '@/lib/ops-client';
+import { PosterSplit } from './poster-split';
 
 /**
  * Split accounts (per-provider balances, spec §7): each owner whose money is at more than one
@@ -28,35 +20,14 @@ const ownerKey = (item: OpsSplitAccount) =>
  * providers; users never see them.
  */
 export default function SplitAccountsPage() {
-  const [items, setItems] = useState<OpsSplitAccount[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const show = useCallback(
-    (result: Awaited<ReturnType<typeof opsFetch<OpsSplitAccounts>>>) => {
-      setFailed(!result.ok);
-      if (result.ok) {
-        setItems(result.data.items);
-        setCursor(result.data.nextCursor);
-      }
-    },
-    [],
-  );
-  const load = useCallback(
-    async () => show(await opsFetch<OpsSplitAccounts>(PATH)),
-    [show],
-  );
-  useEffect(() => {
-    void opsFetch<OpsSplitAccounts>(PATH).then(show);
-  }, [show]);
-  const more = async () => {
-    if (!cursor) return;
-    const result = await opsFetch<OpsSplitAccounts>(
-      `${PATH}?cursor=${encodeURIComponent(cursor)}`,
-    );
-    if (!result.ok) return setFailed(true);
-    setItems((now) => [...(now ?? []), ...result.data.items]);
-    setCursor(result.data.nextCursor);
-  };
+  // The dashboard_poster switch on: the poster Split accounts (plan 2026-12-14-ops-poster-money),
+  // with the same reads.
+  if (useOpsPosterOn()) return <PosterSplit />;
+  return <TodaysSplitAccounts />;
+}
+
+function TodaysSplitAccounts() {
+  const { items, cursor, failed, load, more } = useSplitAccounts();
 
   return (
     <section className="dashboard-section ops-page-body">
@@ -94,7 +65,7 @@ export default function SplitAccountsPage() {
             </thead>
             <tbody>
               {items.map((item) => (
-                <SplitRow key={ownerKey(item)} item={item} />
+                <SplitRow key={splitOwnerKey(item)} item={item} />
               ))}
             </tbody>
           </table>
@@ -110,28 +81,13 @@ export default function SplitAccountsPage() {
 }
 
 function SplitRow({ item }: { item: OpsSplitAccount }) {
-  const [reading, setReading] = useState<
-    OpsSplitAccountReading[] | 'busy' | 'failed' | null
-  >(null);
+  const { reading, read, now } = useSplitRead(item);
   const business = Boolean(item.owner.businessId);
   const name = item.owner.handle
     ? `${business ? '' : '@'}${item.owner.handle}`
     : business
       ? 'A business'
       : 'No page';
-  const read = async () => {
-    setReading('busy');
-    const result = await opsFetch<OpsSplitAccountReading[]>(`${PATH}/read`, {
-      method: 'POST',
-      body: business
-        ? { businessId: item.owner.businessId }
-        : { profileId: item.owner.profileId },
-    });
-    setReading(result.ok ? result.data : 'failed');
-  };
-  const now = Array.isArray(reading)
-    ? new Map(reading.map((row) => [row.provider, row.availableMinor]))
-    : null;
   return (
     <tr data-testid="split-account">
       <td data-label="Owner">
@@ -170,7 +126,7 @@ function SplitRow({ item }: { item: OpsSplitAccount }) {
         </ul>
       </td>
       <td data-label="Last check">
-        <CheckResult item={item} />
+        <SplitCheck item={item} />
       </td>
       <td className="ops-table__action">
         <Button
@@ -188,32 +144,5 @@ function SplitRow({ item }: { item: OpsSplitAccount }) {
         )}
       </td>
     </tr>
-  );
-}
-
-/**
- * The latest daily check. A short check opens an issue only when its re-read agrees, so a short
- * with no open issue says it wasn't confirmed, rather than leaving staff to look for one.
- */
-function CheckResult({ item }: { item: OpsSplitAccount }) {
-  const check = item.lastCheck;
-  if (!check) return <span className="tm-hint">Not checked yet</span>;
-  return (
-    <span className="ops-split-check">
-      <span className="ops-split-providers__name">
-        <Badge>{SPLIT_OUTCOME_LABELS[check.outcome] ?? check.outcome}</Badge>
-        <span className="tm-hint">{when(check.checkedAt)}</span>
-      </span>
-      {check.outcome === 'short' &&
-        (item.openIssueId ? (
-          <Link href={`/ops/issues/${item.openIssueId}`}>
-            See the open issue
-          </Link>
-        ) : (
-          <span className="tm-hint">
-            No open issue: not confirmed on recheck, or already resolved
-          </span>
-        ))}
-    </span>
   );
 }

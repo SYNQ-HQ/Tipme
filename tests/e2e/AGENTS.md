@@ -22,6 +22,12 @@ failed beside other tests.
 - **Use the lane.** Set `E2E_LANE` in a worktree ([lanes](../../docs/runbooks/e2e-lanes.md)). Run the
   specs you add or touch, not the whole suite; CI runs everything.
 
+## Docker services start on their own
+
+Locally, a run starts Docker Desktop, `postgres` and `redis` if they were stopped, and they stop again
+after 10 idle minutes; several agents can test at once safely. `TIPME_SERVICES_AUTO=0` turns it off. See
+[test services](../../docs/runbooks/test-services.md).
+
 ## What CI does with a changed spec
 
 On a pull request, the `e2e-burn-in` job runs every spec file the PR adds or changes five times, with no

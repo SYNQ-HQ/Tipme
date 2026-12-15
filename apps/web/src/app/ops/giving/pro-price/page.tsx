@@ -1,19 +1,13 @@
 'use client';
-import { useCallback, useEffect, useId, useState } from 'react';
-import type { OpsProPrice } from '@tipme/contracts';
+import { useId } from 'react';
 import { Card, EmptyWell, Skeleton, Slip } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
 import { PriceCard, who } from '@/components/ops/pro-price-card';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { when } from '@/lib/ops-client';
-import { opsFetch } from '@/lib/ops-staff-api';
-
-const WORDS = {
-  title: 'Giving Pro',
-  path: '/v1/ops/giving-pro-price',
-  testId: 'giving-pro-price',
-  shownOn: 'Giving → Plan',
-} as const;
+import { PosterGivingProPrice } from './poster-giving-pro-price';
+import { GIVING_PRO_WORDS, useGivingProPrice } from './use-giving-pro-price';
 
 /**
  * Giving Pro's price (TipMe Giving, Task 13, spec §7): what one month costs an organisation. There
@@ -22,19 +16,15 @@ const WORDS = {
  * The route is 404 while the `giving` switch is off, and so is this page's answer.
  */
 export default function GivingProPricePage() {
+  // The dashboard_poster switch on: the poster Giving Pro price (plan
+  // 2026-12-14-ops-poster-giving), with the same read and the same change.
+  if (useOpsPosterOn()) return <PosterGivingProPrice />;
+  return <TodaysGivingProPrice />;
+}
+
+function TodaysGivingProPrice() {
   const id = useId();
-  const [state, setState] = useState<OpsProPrice | null | undefined>(undefined);
-
-  const load = useCallback(async () => {
-    const answer = await opsFetch<OpsProPrice>(WORDS.path);
-    setState(answer.ok ? answer.data : null);
-  }, []);
-
-  useEffect(() => {
-    void opsFetch<OpsProPrice>(WORDS.path).then((answer) =>
-      setState(answer.ok ? answer.data : null),
-    );
-  }, []);
+  const { state, load } = useGivingProPrice();
 
   if (state === null)
     return (
@@ -68,7 +58,7 @@ export default function GivingProPricePage() {
         </Slip>
       )}
       <div className="ops-prices">
-        <PriceCard words={WORDS} state={state} onChanged={load} />
+        <PriceCard words={GIVING_PRO_WORDS} state={state} onChanged={load} />
       </div>
       <Card className="settings-section">
         <h2 id={`${id}-history`}>History</h2>

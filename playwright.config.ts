@@ -35,6 +35,17 @@ const metadata = { browser: BROWSER };
  */
 const slower = webkit ? { timeout: 60_000 } : {};
 
+/*
+ * On a Mac the API runs under a test-services lease (scripts/test-services.mjs,
+ * docs/runbooks/test-services.md): it starts Docker's postgres and redis if they were stopped for
+ * being idle, and keeps them up for as long as the API runs. CI keeps the plain command: it has its
+ * own service containers.
+ */
+const underLease = (command: string) =>
+  process.env.CI
+    ? command
+    : `node ../../scripts/test-services.mjs with -- ${command}`;
+
 const env = (extra: Record<string, string>) => ({
   PATH: process.env.PATH ?? '',
   ...stackEnv,
@@ -119,7 +130,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: 'node --import ./dist/instrument.js dist/main.js',
+      command: underLease('node --import ./dist/instrument.js dist/main.js'),
       cwd: './apps/api',
       url: `${API_ORIGIN}/health/ready`,
       stdout: 'pipe',

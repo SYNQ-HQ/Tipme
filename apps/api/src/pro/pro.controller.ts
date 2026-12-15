@@ -49,6 +49,7 @@ import {
 } from '../auth/session.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException } from '../http/coded.exception.js';
+import { heldAsBillingOff } from './held.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -93,8 +94,21 @@ export class ProController {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
   }
 
-  /** Whether this copy lets this page buy: the switch, and live money's own gates. */
+  /**
+   * Whether this copy lets this page buy: the switch, and live money's own gates. The live payments
+   * hold (spec 2026-12-14) closes it for every copy and every way to pay, card and balance alike.
+   */
   private async billingOpenFor(handle: string | null): Promise<boolean> {
+    return (
+      (await this.switchOn('live_payments')) &&
+      (await this.billingOpenBesidesHold(handle))
+    );
+  }
+
+  /** The same without the hold: buying checks the hold after its replay, so a retry still answers. */
+  private async billingOpenBesidesHold(
+    handle: string | null,
+  ): Promise<boolean> {
     if (!(await this.switchOn('pro_billing'))) return false;
     if (!this.checkout.live) return true;
     return handle !== null && liveCheckoutOpenFor(this.config, handle);
@@ -207,8 +221,11 @@ export class ProController {
       data: 'idempotency-key',
     });
     const profileId = await myProfileId(this.database.db, auth.userId);
-    if (!(await this.billingOpenFor(await this.handleOf(profileId))))
+    if (!(await this.billingOpenBesidesHold(await this.handleOf(profileId))))
       throw new CodedHttpException(404, 'PRO_BILLING_OFF');
+    // The live payments hold: a retry by its key still gets the purchase it opened (so a checkout
+    // already started can finish); anything new is refused as billing off, the partner never asked.
+    const held = !(await this.switchOn('live_payments'));
     const expectedAmountMinor = BigInt(body.expectedAmountMinor);
     if (body.method === 'balance') {
       // Off: as if the way to pay didn't exist (ruling 8).
@@ -228,20 +245,23 @@ export class ProController {
           role: providerRoleIn(reach, reader, this.payoutProviders.active),
         })),
         sealing: this.sealing,
+        ...(held ? { held: true } : {}),
         now: new Date(),
-      });
+      }).catch(heldAsBillingOff);
       return { data: wire(bought) };
     }
     if (body.autoRenew && !(await this.switchOn('pro_auto_renew')))
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
     const settings = `${this.webOrigin}/dashboard/settings#plan`;
-    const customerReference = body.autoRenew
-      ? await prepareProAutoRenew(this.database.db, {
-          profileId,
-          provider: this.checkout.money,
-          providerName: this.checkout.name,
-        })
-      : null;
+    // Held, no partner customer is made: only a replay can answer, and it needs none.
+    const customerReference =
+      body.autoRenew && !held
+        ? await prepareProAutoRenew(this.database.db, {
+            profileId,
+            provider: this.checkout.money,
+            providerName: this.checkout.name,
+          })
+        : null;
     const bought = await buyProByCheckout(this.database.db, {
       profileId,
       expectedAmountMinor,
@@ -251,8 +271,9 @@ export class ProController {
       successUrl: settings,
       cancelUrl: settings,
       ...(customerReference ? { saveCard: { customerReference } } : {}),
+      ...(held ? { held: true } : {}),
       now: new Date(),
-    });
+    }).catch(heldAsBillingOff);
     return { data: this.absolute(wire(bought)) };
   }
 

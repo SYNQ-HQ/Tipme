@@ -51,3 +51,8 @@ test('holdKeyAction: instant keys finish at once; hold keys start a hold, repeat
   assert.equal(holdKeyAction(' ', true, 'hold'), null);
   assert.equal(holdKeyAction('Tab', false, 'hold'), null);
 });
+
+test('a hold may take longer: the admin’s giant word fills over 1.4 s', () => {
+  assert.equal(holdProgress(0, 700, 1400), 0.5);
+  assert.equal(holdProgress(0, 1400, 1400), 1);
+});

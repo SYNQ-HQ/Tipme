@@ -1081,6 +1081,92 @@ test.describe('the lower half, with the switch on', () => {
       ).toBe(false);
     });
   });
+
+  // Owner, 15 Dec 2026: "Coin can go back to its original full width position." The pit is its own
+  // full-width section where the reference puts it (SCREENS §1 item 13): after the poster head, its
+  // tapes and the reminders, before "Your numbers."; the hanging notes stay up beside the sentence.
+  test('@alone pit: full width after the poster head and tapes; the notes stay beside the sentence', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await withOneTip(page, browser, testInfo, {
+      amount: '5,000 NGN',
+      name: 'Ada M.',
+      message: 'Thanks for the patience.',
+    });
+    const pit = page.locator('.dp-pit');
+    await expect(pit.locator('canvas')).toHaveAttribute('data-coins', '1');
+    await expect(page.locator('.dp-pile .dp-note')).toHaveCount(1);
+    const measure = () =>
+      page.evaluate(() => {
+        const q = (s: string) => document.querySelector(s);
+        const loud = q('.dp-loud');
+        const pit = q('.dp-pit');
+        const canvas = q('.dp-pit canvas');
+        const copy = q('.dp-loud .dp-copy');
+        const pile = q('.dp-loud .dp-pile');
+        const tapes = document.querySelectorAll('.dp-tape');
+        const tape = tapes[tapes.length - 1] ?? null;
+        const banners = q('.dp-banners');
+        const lower = q('.dp-lower');
+        const follows = (a: Element | null, b: Element | null) =>
+          Boolean(
+            a &&
+            b &&
+            a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+        const box = (el: Element | null) =>
+          el?.getBoundingClientRect() ?? new DOMRect();
+        const head = box(loud);
+        const cv = box(canvas);
+        const cp = box(copy);
+        const pl = box(pile);
+        return {
+          outsideHead: Boolean(pit && !loud?.contains(pit)),
+          afterHead: follows(loud, pit),
+          afterTapes: follows(tape, pit),
+          afterBanners: banners ? follows(banners, pit) : true,
+          beforeLower: follows(pit, lower),
+          fullWidth:
+            Math.abs(cv.width - head.width) <= 2 &&
+            Math.abs(cv.left - head.left) <= 2,
+          belowHead: cv.top >= head.bottom,
+          belowNotes: cv.top >= pl.bottom,
+          // On a desktop the notes hang beside the sentence (to its right, overlapping it in height).
+          notesBesideCopy: pl.left >= cp.right && pl.top < cp.bottom,
+          canvasHeight: Math.round(cv.height),
+        };
+      });
+    const phone = await measure();
+    expect(phone).toEqual({
+      outsideHead: true,
+      afterHead: true,
+      afterTapes: true,
+      afterBanners: true,
+      beforeLower: true,
+      fullWidth: true,
+      belowHead: true,
+      belowNotes: true,
+      notesBesideCopy: false,
+      canvasHeight: 280,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(async () => (await measure()).canvasHeight).toBe(340);
+    expect(await measure()).toEqual({
+      outsideHead: true,
+      afterHead: true,
+      afterTapes: true,
+      afterBanners: true,
+      beforeLower: true,
+      fullWidth: true,
+      belowHead: true,
+      belowNotes: true,
+      notesBesideCopy: true,
+      canvasHeight: 340,
+    });
+  });
 });
 
 // Fix batch B (owner, 14 Dec 2026): the guards-off effects not yet built (gap audit D #19, #26,

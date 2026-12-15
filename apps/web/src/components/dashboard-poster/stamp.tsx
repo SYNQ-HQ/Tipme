@@ -9,12 +9,15 @@ export function Stamp({
   value,
   change,
   onClick,
+  className,
 }: {
   label: string;
   value: ReactNode;
   change?: { text: ReactNode; tone: string };
   /** A stamp that opens something (the poster Business's places): a button, same look. */
   onClick?: () => void;
+  /** An extra class on the stamp (the poster Giving's white Paid out stamp). */
+  className?: string;
 }) {
   const inside = (
     <>
@@ -27,11 +30,12 @@ export function Stamp({
       ) : null}
     </>
   );
+  const name = className ? `dp-stamp ${className}` : 'dp-stamp';
   return onClick ? (
-    <button type="button" className="dp-stamp" onClick={onClick}>
+    <button type="button" className={name} onClick={onClick}>
       {inside}
     </button>
   ) : (
-    <div className="dp-stamp">{inside}</div>
+    <div className={name}>{inside}</div>
   );
 }

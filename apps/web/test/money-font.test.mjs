@@ -133,8 +133,9 @@ const LANDING_HOME = 'components/landing/';
 // the poster Tips' (its count and amounts), My QR's, the poster Earnings' (its total, stamps and
 // tiles), the poster Campaigns' (its table amounts), the poster Pro's (its price), the poster
 // Settings', the poster Reports' (the week's and the month's giant amount and stamps), the poster
-// Page Studio's (the phone's amounts and the receipt) and the poster Business's (the Business price
-// in its chip).
+// Page Studio's (the phone's amounts and the receipt), the poster Business's (the Business price
+// in its chip) and the poster Giving's (its giant total, the tape and the branch bars; Giving board
+// Q11, 15 Dec 2026: the 12 Dec Manrope type rule).
 const POSTER_MANROPE = [
   'components/dashboard-poster/lower/',
   'components/dashboard-poster/withdraw/',
@@ -153,6 +154,7 @@ const POSTER_MANROPE = [
   'components/dashboard-poster/reports/',
   'components/dashboard-poster/studio/',
   'components/dashboard-poster/business/',
+  'components/dashboard-poster/giving/',
 ];
 
 /** Every place a page writes an amount as text outside the money face: "file:line text". */

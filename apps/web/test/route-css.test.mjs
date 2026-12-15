@@ -481,11 +481,17 @@ const POSTER_CSS = new URL(
   src,
 ).href;
 
-test('the poster Home stylesheet is imported only by the dashboard layout', () => {
+// The admin draws the same frame behind the same switch (plan 2026-12-14-ops-poster-shell), so the
+// ops layout links the sheet too, for the same reason: never a page or a prefetch.
+test('the poster Home stylesheet is imported only by the dashboard and admin layouts', () => {
   const importers = sources(src)
     .filter((file) => importsOf(file).includes(POSTER_CSS))
-    .map((file) => file.href.slice(src.href.length));
-  assert.deepEqual(importers, ['app/dashboard/layout.tsx']);
+    .map((file) => file.href.slice(src.href.length))
+    .sort();
+  assert.deepEqual(importers, [
+    'app/dashboard/layout.tsx',
+    'app/ops/layout.tsx',
+  ]);
 });
 
 test(
