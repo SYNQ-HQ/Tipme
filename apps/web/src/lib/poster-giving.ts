@@ -72,3 +72,32 @@ export function setupTarget(
   }
   return ids.includes(id) ? id : null;
 }
+
+// G3, Transactions (the Giving board, 15 Dec 2026): L0 dense on the base scene, light or dark.
+
+/** The transactions page itself; a gift's own page is not part of it. */
+export const isGivingTransactionsPath = (pathname: string): boolean =>
+  pathname === '/dashboard/giving/transactions' ||
+  pathname === '/dashboard/giving/transactions/';
+
+/** A gift's status as the board draws it (stTag): the word always, a tone only when it is not done. */
+export type GiftTag = { tone: 'warn' | 'bad' | null; dot: boolean };
+
+export function giftTag(
+  status: 'pending' | 'successful' | 'failed' | 'refunded',
+): GiftTag {
+  if (status === 'pending') return { tone: 'warn', dot: true };
+  if (status === 'refunded') return { tone: 'warn', dot: false };
+  if (status === 'failed') return { tone: 'bad', dot: false };
+  return { tone: null, dot: false };
+}
+
+/** The colour of today's CSV line (board .gstatus ok / bad): the words themselves are today's. */
+export function downloadTone(
+  message: string,
+  words: { downloaded: string; downloadFailed: string },
+): 'ok' | 'bad' | '' {
+  if (message === words.downloaded) return 'ok';
+  if (message === words.downloadFailed) return 'bad';
+  return '';
+}

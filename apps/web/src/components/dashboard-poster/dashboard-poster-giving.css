@@ -858,6 +858,441 @@
   }
 }
 
+/* ===== G3, Transactions (the Giving board, 15 Dec 2026): L0 dense with a small poster head, on the
+   calm base scene, light and dark (board giving.css: .ghd with .gback, .gorgline, .card, .gform,
+   .field, .inp, .pill.sm, .pill.ghost, .gstatus, .gt, .tag, .gslip). The root is div.dp.dpg.dpgt on
+   the frame's own scene; its tokens are the frame's, but for the board's base values where the
+   frame's would fall under 4.5:1 (--ok, --warn) or differ (--mute, the field edge). The board's
+   11.5px headings and 12px tags are 13px, the app's smallest text (crisp-text.test.mjs). The class is
+   doubled to outweigh the frame's own hand-back (.dps:not([data-scene]) .dp, --mute: inherit). */
+.dpg.dpgt.dpgt.dp {
+  --mute: #67635b;
+  --ok: #137a3f;
+  --warn: #9a4405;
+  /* A field's resting edge: the board's --fld, 3.5:1 on the field (owner, 11 Dec 2026: ≥3:1). */
+  --dpgt-fld: #8a857d;
+  /* Today's components inside (the skeleton, a failed read) read the @tipme/ui tokens. */
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-success: var(--ok);
+  --state-success-soft: var(--okbg);
+  --state-warning: var(--warn);
+  --state-warning-soft: var(--warnbg);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  --border-field: var(--dpgt-fld);
+  --border-field-hover: var(--fg);
+  padding-bottom: 60px;
+}
+.dps[data-theme='dark'] .dpg.dpgt.dpgt.dp {
+  --mute: #9a968f;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --dpgt-fld: #77736c;
+  color-scheme: dark;
+}
+
+/* The head (board .ghd, .gback, .gorgline). */
+.dpg .dpgt-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgt-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpgt-back svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgt-org {
+  margin: -14px 0 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* The filters (board .gform, .field, .inp): two columns, one on a phone. */
+.dpg .dpgt-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+.dpg .dpgt-full {
+  grid-column: 1 / -1;
+}
+@media (max-width: 700px) {
+  .dpg .dpgt-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpg .dpgt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.dpg .dpgt-field label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpgt-inp {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background-color: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpgt-fld);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpg select.dpgt-inp {
+  appearance: none;
+  padding-right: 40px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 22px) 22px,
+    calc(100% - 16px) 22px;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+.dpg .dpgt-inp:focus,
+.dpg .dpgt-inp:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+.dpg .dpgt-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* Pills (board .pill.p, .pill.ghost, .pill.sm). */
+.dpg .dpgt-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dpgt-pill-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpg .dpgt-pill-ghost {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--dpgt-fld);
+  font-size: 15px;
+}
+.dpg .dp-pill.dpgt-sm {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+/* The shared pill's ring is white (it sits on purple); on the base scene it is the scene's own. */
+.dpg.dpgt .dp-pill:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+
+/* Download as CSV and its line (board .gstatus): today's words, coloured by how it went. */
+.dpg .dpgt-csv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 14px 0;
+}
+.dpg .dpgt-status {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpgt-status:empty {
+  /* Empty, it stays in the accessibility tree, so the next words are announced. */
+  margin: 0;
+}
+.dpg .dpgt-ok {
+  color: var(--ok);
+}
+.dpg .dpgt-bad {
+  color: var(--bad);
+}
+.dpg .dpgt-gap,
+.dpg .dpg-card + .dpgt-list {
+  margin-top: 14px;
+}
+.dpg .dpgt-p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+.dpg .dpgt-slip {
+  margin: 0;
+}
+.dpg .dpgt-sliptitle {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: 0;
+}
+/* A failed read: today's slip and Try again, drawn as the board's (loadFailed: a paper slip and a
+   black pill). */
+.dpg .dpgt-failed .tm-slip {
+  padding: 16px 16px 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 15px;
+}
+.dpg .dpgt-failed .tm-slip::before {
+  content: none;
+}
+.dpg .dpgt-failed .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+.dpg .dpgt-failed .tm-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpgt-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* The table (board .gt, the admin .ot): it bleeds to the card's edges and never scrolls the page. */
+.dpg .dpgt-wrap {
+  overflow-x: auto;
+  margin: 0 -26px -26px;
+  border-radius: 0 0 32px 32px;
+}
+.dpg .dpgt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.dpg .dpgt-table caption {
+  padding: 0 26px 10px;
+  color: var(--mute);
+  font-weight: 700;
+  font-size: 13.5px;
+  text-align: left;
+}
+.dpg .dpgt-table thead th {
+  padding: 10px 26px;
+  color: var(--mute);
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dpg .dpgt-table tbody th,
+.dpg .dpgt-table tbody td {
+  padding: 13px 26px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.dpg .dpgt-table .dpgt-r {
+  text-align: right;
+}
+.dpg .dpgt-table .dpgt-lead a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--fg);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpgt-table tbody tr:hover {
+  background: var(--card2);
+}
+/* Between a phone and a wide desktop, long words wrap and the cells close up: no sideways scroll. */
+@media (max-width: 1100px) {
+  .dpg .dpgt-table thead th,
+  .dpg .dpgt-table tbody th,
+  .dpg .dpgt-table tbody td {
+    padding-inline: 12px;
+  }
+  .dpg .dpgt-table tbody th,
+  .dpg .dpgt-table tbody td {
+    white-space: normal;
+  }
+  .dpg .dpgt-table th:first-child,
+  .dpg .dpgt-table td:first-child {
+    padding-left: 26px;
+  }
+  .dpg .dpgt-table th:last-child,
+  .dpg .dpgt-table td:last-child {
+    padding-right: 26px;
+  }
+}
+/* A phone (board .gt at 700px): each gift is a stacked card with its labels, the amount top right. */
+@media (max-width: 700px) {
+  .dpg .dpgt-wrap {
+    margin: 0 -10px -10px;
+    border-radius: 0;
+  }
+  .dpg .dpgt-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dpg .dpgt-table caption {
+    display: block;
+    padding: 0 16px 10px;
+  }
+  .dpg .dpgt-table,
+  .dpg .dpgt-table tbody {
+    display: block;
+  }
+  .dpg .dpgt-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 14px 16px;
+    border-top: 1px solid var(--line);
+  }
+  .dpg .dpgt-table tbody th,
+  .dpg .dpgt-table tbody td,
+  .dpg .dpgt-table tbody th:first-child,
+  .dpg .dpgt-table tbody td:first-child,
+  .dpg .dpgt-table tbody th:last-child,
+  .dpg .dpgt-table tbody td:last-child {
+    display: block;
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .dpg .dpgt-table tbody td::before {
+    content: attr(data-label) ' ';
+    margin-right: 6px;
+    color: var(--mute);
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .dpg .dpgt-table tbody td.dpgt-amt::before {
+    content: none;
+  }
+  .dpg .dpgt-table tbody td:empty {
+    display: none;
+  }
+  .dpg .dpgt-table tbody th.dpgt-lead {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 16px;
+  }
+  .dpg .dpgt-table tbody td.dpgt-amt {
+    grid-column: 2;
+    grid-row: 1;
+    font-weight: 800;
+    font-size: 17px;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+/* Status tags (board .tag): Pending and Refunded amber, Failed red, each with its word. */
+.dpg .dpgt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dpg .dpgt-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dpg .dpgt-tag-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpg .dpgt-tag-bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpg .dpgt-inp {
+    transition: none;
+  }
+}
+
 /* ===== G4, Gift detail (the Giving board, 15 Dec 2026): L1 calm, the gift printed on a clipped
    paper slip, on the calm base scene, light and dark (board giving.css: .ghd with .gback and
    .gorgline, .ggrid .g7/.g5, .paper.gpaper, .gbig, .kv .row, .gmono, .tag, .card, .gsteps, .pill.k,

@@ -195,6 +195,10 @@ const isBusiness = (pathname: string) =>
 /** The Giving home (the Giving board's G1); its other pages are still today's. */
 const isGivingHome = (pathname: string) =>
   pathname === '/dashboard/giving' || pathname === '/dashboard/giving/';
+/** Giving's Transactions (the Giving board's G3): the base scene, built for light and dark. */
+const isGivingTransactions = (pathname: string) =>
+  pathname === '/dashboard/giving/transactions' ||
+  pathname === '/dashboard/giving/transactions/';
 /** A gift (the Giving board's G4): the base scene, built for light and dark. Not its receipt (G7).
  * The poster page's own check, so the frame's theme and the page never disagree. */
 const isGivingGift = isGivingGiftPath;
@@ -216,6 +220,7 @@ const isDarkReady = (pathname: string) =>
   isWeekReport(pathname) ||
   isMonthRecap(pathname) ||
   isBusiness(pathname) ||
+  isGivingTransactions(pathname) ||
   isGivingGift(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */

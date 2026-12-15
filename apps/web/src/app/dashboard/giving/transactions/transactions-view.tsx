@@ -1,54 +1,19 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import type {
-  GiftRow,
-  GivingBranchRow,
-  GivingCategoryRow,
-  GivingOrganisationDetail,
-  GivingPage,
-} from '@tipme/contracts';
+import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIFT_STATUSES } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import { branchesInForce, givingMay } from '@tipme/domain';
 import { Button, EmptySlip, Skeleton } from '@tipme/ui';
 import { GiftStatusWord } from '@/components/giving/gift-status';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { Money } from '@/components/money';
-import {
-  giftsCsvPath,
-  giftsPath,
-  givingHref,
-} from '@/lib/giving/dashboard-api';
-import { lagosToday } from '@/lib/giving/dashboard-period';
-import {
-  listGivingBranches,
-  listGivingCategories,
-} from '@/lib/giving/setup-api';
+import { givingHref } from '@/lib/giving/dashboard-api';
 import { dateTimeOf } from '@/lib/lagos-time';
-import { apiDownload, apiFetch } from '@/lib/session-client';
 import { GivingMoneyPage } from '../money-page';
+import { useGivingTransactions } from './use-giving-transactions';
 
 const COPY = GIVING_COPY.dashboard;
 const T = COPY.transactions;
-
-type Filters = {
-  q: string;
-  categoryId: string;
-  branchId: string;
-  status: string;
-  from: string;
-  to: string;
-};
-const EMPTY: Filters = {
-  q: '',
-  categoryId: '',
-  branchId: '',
-  status: '',
-  from: '',
-  to: '',
-};
 
 /** Transactions (spec §6.5): every gift, with search, filters, paging and CSV. */
 export function GivingTransactionsView() {
@@ -64,72 +29,27 @@ function Transactions({
 }: {
   organisation: GivingOrganisationDetail;
 }) {
-  const id = useId();
-  const [draft, setDraft] = useState<Filters>(EMPTY);
-  const [applied, setApplied] = useState<Filters>(EMPTY);
-  const [categories, setCategories] = useState<GivingCategoryRow[]>([]);
-  const [branches, setBranches] = useState<GivingBranchRow[]>([]);
-  const [download, setDownload] = useState('');
-  const [more, setMore] = useState<{
-    path: string;
-    rows: GiftRow[];
-    next: string | null;
-  } | null>(null);
-  const showBranches =
-    branchesInForce(organisation) && organisation.role !== 'branch_admin';
-
-  useEffect(() => {
-    void (async () => {
-      const found = await listGivingCategories(organisation.id);
-      if (found.ok) setCategories(found.data);
-      if (showBranches) {
-        const open = await listGivingBranches(organisation.id);
-        if (open.ok) setBranches(open.data);
-      }
-    })();
-  }, [organisation.id, showBranches]);
-
-  const path = giftsPath(organisation.id, applied);
-  const { data, error, reload } = usePanel<GivingPage<GiftRow>>(path);
-  const extra = more?.path === path ? more : null;
-  const rows = data ? [...data.rows, ...(extra?.rows ?? [])] : null;
-  const next = extra ? extra.next : (data?.next ?? null);
-  const filtered = Object.values(applied).some(Boolean);
-
-  // A later page that fails says so; the button stays, to try again.
-  const [moreFailed, setMoreFailed] = useState(false);
-  const showMore = async () => {
-    if (!next) return;
-    setMoreFailed(false);
-    const result = await apiFetch<GivingPage<GiftRow>>(
-      giftsPath(organisation.id, { ...applied, cursor: next }),
-    );
-    if (result.ok)
-      setMore({
-        path,
-        rows: [...(extra?.rows ?? []), ...result.data.rows],
-        next: result.data.next,
-      });
-    else setMoreFailed(true);
-  };
-  const apply = (event: FormEvent) => {
-    event.preventDefault();
-    setApplied(draft);
-  };
-  const field = (key: keyof Filters) => ({
-    id: `${id}-${key}`,
-    value: draft[key],
-    onChange: (event: { target: { value: string } }) =>
-      setDraft({ ...draft, [key]: event.target.value }),
-  });
-  const csv = async () => {
-    setDownload(T.preparing);
-    const result = await apiDownload(
-      giftsCsvPath(organisation.id, applied),
-      `tipme-giving-${lagosToday()}.csv`,
-    );
-    setDownload(result.ok ? T.downloaded : T.downloadFailed);
-  };
+  // Every read, filter, page and download is the shared hook's (moved out of this file unchanged).
+  const {
+    id,
+    categories,
+    branches,
+    showBranches,
+    mayExport,
+    data,
+    error,
+    reload,
+    rows,
+    next,
+    filtered,
+    moreFailed,
+    showMore,
+    apply,
+    clear,
+    field,
+    download,
+    csv,
+  } = useGivingTransactions(organisation);
 
   return (
     <>
@@ -197,20 +117,13 @@ function Transactions({
             {T.apply}
           </Button>
           {filtered && (
-            <Button
-              type="button"
-              variant="quiet"
-              onClick={() => {
-                setDraft(EMPTY);
-                setApplied(EMPTY);
-              }}
-            >
+            <Button type="button" variant="quiet" onClick={clear}>
               {T.clear}
             </Button>
           )}
         </div>
       </form>
-      {givingMay(organisation.role, 'export') && (
+      {mayExport && (
         <div className="giving-transactions__csv">
           <Button variant="secondary" onClick={() => void csv()}>
             {T.download}

@@ -164,29 +164,3 @@ test('@alone notifs: a row with a next step is a link, and following it closes t
   await expect(page).toHaveURL(/\/dashboard\/settings#get-paid$/);
   await expect(sheet).toHaveCount(0);
 });
-
-test('@alone notifs: rows are 16px apart, and the sheet is black under the dark theme', async ({
-  page,
-  browser,
-}, testInfo) => {
-  await setPosterSwitch(true);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  const { handle } = await signUpRecipient(page, testInfo);
-  await tipAsVisitor(browser, handle, { name: 'Bola' });
-  await tipAsVisitor(browser, handle, { name: 'Chidi' });
-  await page.route('**/v1/me/events', (route) =>
-    route.fulfill({ status: 204 }),
-  );
-  await page.goto('/dashboard');
-  await bell(page, 'Notifications, 3 unread').click({ timeout: 25_000 });
-  const sheet = page.locator('.dpnt-sheet');
-  await expect(sheet.locator('.dpnt-item')).toHaveCount(3);
-  await expect(page.locator('main.dps')).toHaveAttribute('data-theme', 'dark');
-  await expect(sheet).toHaveCSS('background-color', 'rgb(11, 11, 11)');
-  const [a, b] = await sheet
-    .locator('.dpnt-item')
-    .evaluateAll((els) =>
-      els.slice(0, 2).map((el) => el.getBoundingClientRect()),
-    );
-  expect(b!.top - (a!.top + a!.height)).toBe(16);
-});

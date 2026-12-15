@@ -9,8 +9,15 @@ import {
   GivingNotFound,
   GivingUnavailable,
 } from '@/components/giving/giving-unavailable';
+import {
+  GivePosterNotFound,
+  GivePosterPage,
+  GivePosterRetry,
+} from '@/components/giving/poster/give-poster';
 import { PageRetry } from '@/components/profile/page-retry';
 import { API_ORIGIN } from '@/lib/avatar-source';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { giveRetryHref } from '@/lib/giving/give-poster';
 import { givingImageSource, givingLook } from '@/lib/giving/giving-look-css';
 import { loadPublicGivingPage } from '@/lib/giving/public-api';
 import '@/components/giving/giving.css';
@@ -50,19 +57,35 @@ export default async function GivingPage({ params, searchParams }: Props) {
   const { org, path = [] } = await params;
   const query = await searchParams;
   const qr = query['src'] === 'qr';
-  const page = await loadPublicGivingPage(org, path);
+  // The poster page (the Giving board's G2, 15 Dec 2026) while the dashboard_poster switch is on, or
+  // for a person on the preview list who chose it; today's page otherwise, and on a failed read.
+  // Read beside the page, never after it. Presentation only: the same page, steps and links.
+  const [page, poster] = await Promise.all([
+    loadPublicGivingPage(org, path),
+    getGivePosterOn(),
+  ]);
   if (page === 'unreachable')
-    return (
-      <PageRetry
-        href={`/give/${[org, ...path].map(encodeURIComponent).join('/')}${qr ? '?src=qr' : ''}`}
-      />
+    return poster ? (
+      <GivePosterRetry href={giveRetryHref(org, path, qr)} />
+    ) : (
+      <PageRetry href={giveRetryHref(org, path, qr)} />
     );
   // The switch off (or an address no organisation could have): the site's own not-found, so
   // nothing shows that Giving exists (Task 9 review, N1).
   if (page === 'off') return <NotFound />;
-  if (!page) return <GivingNotFound />;
+  if (!page) return poster ? <GivePosterNotFound /> : <GivingNotFound />;
   const { organisation } = page;
   const look = givingLook(organisation.look, organisation.name);
+  if (poster)
+    return (
+      <GivePosterPage
+        page={page}
+        look={look}
+        logoSrc={givingImageSource(organisation.logoPath, API_ORIGIN)}
+        coverSrc={givingImageSource(organisation.coverPath, API_ORIGIN)}
+        qr={qr}
+      />
+    );
   return (
     <>
       <GivingLook look={look} />

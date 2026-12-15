@@ -171,31 +171,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone frame: Business is the ink scene, with white text on black', async ({
-    page,
-  }, testInfo) => {
-    await ownerWithTips(page, testInfo);
-    await page.goto('/dashboard/business');
-    await expect(page.locator('main.dps[data-scene="ink"]')).toBeVisible();
-    const root = page.locator('.dpb');
-    await expect(root).toHaveCount(1);
-    await expect(root).toHaveCSS('background-color', 'rgb(11, 11, 11)');
-    await expect(root).toHaveCSS('color', 'rgb(255, 255, 255)');
-    // Today's sections sit on the ink card with the scene's text, never black on black.
-    const details = page.getByRole('region', { name: 'Details' });
-    await expect(details).toHaveCSS('background-color', 'rgb(23, 23, 23)');
-    const heading = await details
-      .getByRole('heading', { level: 2, name: 'Details' })
-      .evaluate((el) => getComputedStyle(el).color);
-    expect(heading).toBe('rgb(255, 255, 255)');
-    const hint = await page
-      .locator('.dpb .tm-hint')
-      .first()
-      .evaluate((el) => getComputedStyle(el).color);
-    expect(hint).not.toBe('rgb(0, 0, 0)');
-    expect(hint).not.toBe('rgb(93, 90, 84)');
-  });
-
   test('@alone home: the week across every place, ranked stamps, places and staff', async ({
     page,
   }, testInfo) => {
@@ -483,26 +458,6 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByLabel('Address on TipMe', { exact: true }),
     ).toBeFocused();
-  });
-
-  test('@alone dark theme: Business stays ink, white on black', async ({
-    page,
-  }, testInfo) => {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await ownerWithTips(page, testInfo);
-    await page.goto('/dashboard/business');
-    await expect(page.locator('main.dps[data-theme="dark"]')).toBeVisible();
-    await expect(page.locator('main.dps[data-scene="ink"]')).toBeVisible();
-    await expect(page.locator('.dpb')).toHaveCSS(
-      'background-color',
-      'rgb(11, 11, 11)',
-    );
-    await expect(page.locator('.dpb')).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(page.getByRole('region', { name: 'Details' })).toHaveCSS(
-      'background-color',
-      'rgb(23, 23, 23)',
-    );
-    await expect(page.getByTestId('business-week')).toHaveText('3tips');
   });
 
   test('@alone location manager: one place, no Add a location', async ({

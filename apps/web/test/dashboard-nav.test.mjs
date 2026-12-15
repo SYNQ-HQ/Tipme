@@ -108,6 +108,7 @@ test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, 
   // The Giving home is ink (Giving board Q1); its other pages are not remade yet.
   assert.equal(sceneFor('/dashboard/giving'), 'ink');
   assert.equal(sceneFor('/dashboard/giving/'), 'ink');
+  // Transactions (G3) is the calm base scene, light or dark; the rest are not remade yet.
   assert.equal(sceneFor('/dashboard/giving/transactions'), null);
   assert.equal(sceneFor('/dashboard/giving/register'), null);
   // A gift (G4) is the calm base scene, light or dark.
@@ -140,6 +141,7 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/reports/month/2026-11',
     '/dashboard/business',
     '/dashboard/business/apply',
+    '/dashboard/giving/transactions',
     // A gift (the Giving board's G4) is built for light and dark.
     '/dashboard/giving/gifts/abc',
     '/dashboard/giving/gifts/abc/',
@@ -152,6 +154,7 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/qr/print',
     '/dashboard/campaigns/abc',
     '/dashboard/business/codes/print',
+    '/dashboard/giving/register',
     // A gift's receipt is G7, still today's page.
     '/dashboard/giving/gifts/abc/receipt',
   ])

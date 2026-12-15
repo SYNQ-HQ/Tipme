@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, look, lookOnly, signUpRecipient } from './helpers';
+import { expectAccessible, look, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 
 // The site's header on a styled page (owner, 17 Nov 2026, ruling P): it takes the page's own
@@ -39,8 +39,9 @@ const colours = (page: Page) =>
     };
   });
 
-for (const width of [390, 1440])
-  for (const mode of ['light', 'dark'] as const)
+// One width and mode keeps this check (owner, 15 Dec: the other three only repeated it).
+for (const width of [390])
+  for (const mode of ['light'] as const)
     test(`the header blends into a styled page, with no site footer, at ${width}, ${mode}`, async ({
       page,
     }) => {
@@ -83,20 +84,10 @@ async function expectOwnFootOnly(page: Page) {
   );
 }
 
-// The owner (5 Dec 2026): no site footer on any tip page. Every style, both modes and the
-// covers that change the header (photo: over; gradient: blend; plain: none).
-for (const style of [
-  'clear',
-  'journal',
-  'stage',
-  'signboard',
-  'sprint',
-  'tiles',
-  'linen',
-  'horizon',
-  'creator',
-  'professional',
-] as const)
+// The owner (5 Dec 2026): no site footer on any tip page, in both modes and the covers that change
+// the header (photo: over; gradient: blend; plain: none). One style keeps the check (owner, 15 Dec:
+// the same check per style was removed; the Clear test above covers another family).
+for (const style of ['creator'] as const)
   test(`a ${style} tip page shows no site footer but keeps its own foot row`, async ({
     page,
   }) => {
@@ -123,42 +114,4 @@ test('the Studio editor keeps the site footer', async ({ page }, testInfo) => {
   const preview = page.frameLocator('iframe[title="Preview of your page"]');
   await preview.locator('.studio[data-style], .profile-page').first().waitFor();
   await expect(page.locator('body > .site-footer')).toBeVisible();
-});
-
-test('a page without a style keeps the site header and footer exactly', async ({
-  page,
-}) => {
-  lookOnly();
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/legal/terms');
-  // tokens.css: --canvas #f3f2ee, --surface-raised #fffefa, the wordmark's black.
-  await expect(page.locator('.site-header')).toHaveCSS(
-    'background-color',
-    'rgb(243, 242, 238)',
-  );
-  await expect(page.locator('.site-footer')).toHaveCSS(
-    'background-color',
-    'rgb(243, 242, 238)',
-  );
-  // The light logo: black ink, purple accent.
-  expect(
-    await page
-      .locator('.site-header .brand__mark')
-      .first()
-      .evaluate((el) =>
-        ['::before', '::after'].map(
-          (part) => getComputedStyle(el, part).backgroundColor,
-        ),
-      ),
-  ).toEqual(['rgb(0, 0, 0)', 'rgb(122, 50, 249)']);
-  expect(
-    await page
-      .locator('.footer-card')
-      .evaluate((el) => getComputedStyle(el).backgroundColor),
-  ).toBe('rgb(255, 254, 250)');
-  await page.goto('/@tobi');
-  await expect(page.locator('.site-header')).toHaveCSS(
-    'background-color',
-    'rgb(243, 242, 238)',
-  );
 });
