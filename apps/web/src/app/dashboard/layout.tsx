@@ -74,6 +74,7 @@ import '@/components/dashboard-poster/giving/poster-giving-register.css';
 import '@/components/dashboard-poster/giving/poster-giving-reports.css';
 import '@/components/dashboard-poster/giving/poster-giving-settings.css';
 import '@/components/dashboard-poster/giving/poster-giving-settlement.css';
+import '@/components/dashboard-poster/giving/poster-giving-setup.css';
 import '@/components/dashboard-poster/giving/poster-giving-states.css';
 
 export const metadata: Metadata = {

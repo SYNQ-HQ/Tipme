@@ -1,27 +1,13 @@
 'use client';
-import { useCallback, useEffect, useId, useState } from 'react';
-import type { GivingLapseKeep, GivingPro } from '@tipme/contracts';
+import { useId } from 'react';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, Slip, StateLine } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
-import {
-  givingPlanView,
-  keepChoices,
-  keepRequest,
-  planRefusal,
-  toggleKept,
-} from '@/lib/giving/pro-plan';
-import {
-  loadGivingKeep,
-  loadGivingOrganisation,
-  loadGivingPro,
-  saveGivingKeep,
-  startGivingPro,
-} from '@/lib/giving/setup-api';
 import { dateOf } from '@/lib/lagos-time';
 import type { SectionProps } from '../giving-shell';
 import { WaitsLine } from '../waits-on-verification';
+import { useGivingPlan, useKeepChooser, usePausedCount } from './use-plan';
 
 const COPY = GIVING_COPY.setup;
 const WORDS = COPY.plan;
@@ -35,58 +21,14 @@ const WORDS = COPY.plan;
  * the section says what is paused until a renewal.
  */
 export function PlanSection({ organisation, onChange }: SectionProps) {
-  const [state, setState] = useState<GivingPro | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState('');
-
-  const read = useCallback(async () => {
-    const result = await loadGivingPro(organisation.id);
-    setState(result.ok ? result.data : null);
-    // The plan moved (a payment confirmed, or a lapse): every section re-reads the organisation.
-    if (result.ok && result.data.plan !== organisation.plan) {
-      const fresh = await loadGivingOrganisation(organisation.id);
-      if (fresh.ok) onChange(fresh.data);
-    }
-  }, [organisation.id, organisation.plan, onChange]);
-
-  useEffect(() => {
-    void loadGivingPro(organisation.id).then((result) =>
-      setState(result.ok ? result.data : null),
-    );
-  }, [organisation.id]);
-  // Back from our payment partner's page may restore this page from the back/forward cache, still
-  // busy (as appreciation-form.tsx handles for tips): the buy button is ready again.
-  useEffect(() => {
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) setBusy(false);
-    };
-    addEventListener('pageshow', restored);
-    return () => removeEventListener('pageshow', restored);
-  }, []);
+  const { state, view, busy, line, read, buy } = useGivingPlan(
+    organisation,
+    onChange,
+  );
 
   if (state === undefined) return <Skeleton label={WORDS.loading} />;
-  if (state === null)
+  if (state === null || view === null)
     return <LoadFailed dense title={WORDS.loadFailed} onRetry={read} />;
-
-  const view = givingPlanView(state, organisation.status);
-
-  const buy = async (priceMinor: string) => {
-    if (busy) return;
-    setBusy(true);
-    setLine('');
-    const result = await startGivingPro(organisation.id, priceMinor);
-    if (result.ok && result.data.checkoutUrl) {
-      window.location.assign(result.data.checkoutUrl);
-      return;
-    }
-    setBusy(false);
-    if (result.ok) {
-      await read();
-      return;
-    }
-    setLine(planRefusal(result.code));
-    if (result.code !== 'NETWORK') await read();
-  };
 
   /** "Get Giving Pro for ₦7,000" or "Renew for ₦7,000", the amount in the money face. */
   const buyButton = (lead: string, priceMinor: string) => (
@@ -219,12 +161,7 @@ export function PlanSection({ organisation, onChange }: SectionProps) {
 
 /** After a lapse: how many categories and admins wait for a renewal (none, nothing shows). */
 function PausedLine({ organisationId }: { organisationId: string }) {
-  const [paused, setPaused] = useState<GivingLapseKeep['paused'] | null>(null);
-  useEffect(() => {
-    void loadGivingKeep(organisationId).then((result) =>
-      setPaused(result.ok ? result.data.paused : null),
-    );
-  }, [organisationId]);
+  const paused = usePausedCount(organisationId);
   if (!paused || paused.categories + paused.admins === 0) return null;
   return (
     <p className="tm-hint" data-testid="giving-plan-paused">
@@ -240,65 +177,22 @@ function PausedLine({ organisationId }: { organisationId: string }) {
  */
 function KeepChooser({ organisationId }: { organisationId: string }) {
   const id = useId();
-  const [keep, setKeep] = useState<GivingLapseKeep | null | undefined>(
-    undefined,
-  );
-  const [picked, setPicked] = useState<string[]>([]);
-  const [adminId, setAdminId] = useState<string | null>(null);
-  // Whether the owner ticked a category here: until then the categories stay on the default.
-  const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<{ tone: 'status' | 'error'; text: string }>({
-    tone: 'status',
-    text: '',
-  });
-
-  const take = useCallback((data: GivingLapseKeep) => {
-    setKeep(data);
-    setPicked(data.keep.categoryIds);
-    setAdminId(data.keep.adminId);
-    setTouched(false);
-  }, []);
-  const read = useCallback(async () => {
-    const result = await loadGivingKeep(organisationId);
-    if (result.ok) take(result.data);
-    else setKeep(null);
-  }, [organisationId, take]);
-  useEffect(() => {
-    void loadGivingKeep(organisationId).then((result) =>
-      result.ok ? take(result.data) : setKeep(null),
-    );
-  }, [organisationId, take]);
+  const {
+    keep,
+    choices,
+    picked,
+    tick,
+    adminId,
+    setAdminId,
+    busy,
+    line,
+    read,
+    save,
+  } = useKeepChooser(organisationId);
 
   if (keep === undefined) return <Skeleton label={WORDS.loading} />;
-  if (keep === null)
+  if (keep === null || choices === null)
     return <LoadFailed dense title={WORDS.keepLoadFailed} onRetry={read} />;
-
-  const choices = keepChoices(keep);
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    setLine({ tone: 'status', text: '' });
-    const result = await saveGivingKeep(
-      organisationId,
-      keepRequest(keep, picked, adminId, touched),
-    );
-    setBusy(false);
-    if (result.ok) {
-      take(result.data);
-      setLine({ tone: 'status', text: WORDS.keepSaved });
-      return;
-    }
-    if (result.code === 'VALIDATION_FAILED') {
-      setLine({ tone: 'error', text: WORDS.keepChanged });
-      await read();
-      return;
-    }
-    setLine({
-      tone: 'error',
-      text: result.code === 'NETWORK' ? COPY.offline : WORDS.failed,
-    });
-  };
 
   return (
     <section
@@ -333,12 +227,7 @@ function KeepChooser({ organisationId }: { organisationId: string }) {
                       type="checkbox"
                       checked={on}
                       disabled={!on && picked.length >= keep.limit}
-                      onChange={() => {
-                        setTouched(true);
-                        setPicked((now) =>
-                          toggleKept(now, category.id, keep.limit),
-                        );
-                      }}
+                      onChange={() => tick(category.id)}
                     />
                     <span className="giving-keep__item">
                       <span>{category.name}</span>
