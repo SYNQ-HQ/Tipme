@@ -8,7 +8,8 @@ import { ThemeToggle } from './theme-toggle';
 /**
  * The home page's own nav (the shared site header is hidden on this page only). Signed in (owner,
  * 15 Dec 2026), Sign in and Claim give way to one "Open dashboard" pill, as the site header does:
- * CSS picks the twin before first paint (lib/landing/member.ts).
+ * CSS picks the twin before first paint (lib/landing/member.ts). The dashboard links don't prefetch:
+ * its styles would be preloaded on Home and go unused.
  */
 export function Nav() {
   return (
@@ -42,6 +43,7 @@ export function Nav() {
               href={DASHBOARD_HREF}
               variant="purple"
               className="pill-sm for-member"
+              prefetch={false}
             >
               Open dashboard →
             </Pill>

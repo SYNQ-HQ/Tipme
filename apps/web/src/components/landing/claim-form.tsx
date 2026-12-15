@@ -134,7 +134,8 @@ export function ClaimForm() {
       </div>
       {/* .claim's row keeps the pill its own width, as Claim it has beside the field. */}
       <div className="claim for-member">
-        <Pill href={DASHBOARD_HREF} variant="ink">
+        {/* No prefetch: the dashboard's styles would be preloaded on Home and go unused. */}
+        <Pill href={DASHBOARD_HREF} variant="ink" prefetch={false}>
           Go to your dashboard →
         </Pill>
       </div>

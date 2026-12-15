@@ -22,10 +22,12 @@ export function FinalCta() {
           Get your link.
         </h2>
         <FinalLink />
-        {/* Signed in (owner, 15 Dec 2026): CSS shows this twin instead (lib/landing/member.ts). */}
+        {/* Signed in (owner, 15 Dec 2026): CSS shows this twin instead (lib/landing/member.ts).
+            No prefetch: the dashboard's styles would be preloaded on Home and go unused. */}
         <Link
           href={DASHBOARD_HREF}
           className="pill pill-white finalcta for-member"
+          prefetch={false}
         >
           Go to your dashboard →
         </Link>

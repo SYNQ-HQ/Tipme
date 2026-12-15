@@ -85,8 +85,14 @@ export function Pricing({
             <Pill href="/sign-up" variant="ink" className="for-guest">
               Start free
             </Pill>
-            {/* Signed in (owner, 15 Dec 2026): CSS shows this twin instead (lib/landing/member.ts). */}
-            <Pill href={DASHBOARD_HREF} variant="ink" className="for-member">
+            {/* Signed in (owner, 15 Dec 2026): CSS shows this twin instead (lib/landing/member.ts).
+            No prefetch: the dashboard's styles would be preloaded on Home and go unused. */}
+            <Pill
+              href={DASHBOARD_HREF}
+              variant="ink"
+              className="for-member"
+              prefetch={false}
+            >
               Go to your dashboard
             </Pill>
           </div>
