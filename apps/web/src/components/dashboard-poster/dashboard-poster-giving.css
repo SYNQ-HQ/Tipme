@@ -1700,3 +1700,971 @@
     animation: none;
   }
 }
+
+/* ===== G6, Settlement and withdraw (the Giving board, 15 Dec 2026): L3 on the purple scene with a
+   coin sticker; the withdraw sheet L1 on the theme's colours, light or dark (board giving.css: .ghd
+   with .gback, .glbl, .gbig, .gsay, .gacts, .gstamps, .gtape, .ggrid, .gsech, .kv, .gslips,
+   .gslipx, .gpaper, .tag, .gslip, .gdark, .gsh, .field, .inp, .gwamt, .gfee, .gparts, .pill). The
+   root is div.dp.dpg.dpgs on the frame's purple. The board's 12.5px slip lines are 13px, the app's
+   smallest text (crisp-text.test.mjs). Errors on the purple are white with a mark, never red:
+   #f87171 on #7a32f9 is under 3:1. */
+.dpg.dpgs {
+  --sub: rgba(255, 255, 255, 0.9);
+  --chip: rgba(11, 11, 11, 0.28);
+  padding-bottom: 60px;
+}
+.dpg .dpgs-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgs-hd .dp-stk {
+  width: clamp(56px, 7vw, 96px);
+}
+/* "Given" over the giant total (board .glbl). */
+.dpg .dpgs-lbl {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 15px;
+}
+/* Withdraw and Show more (board .pill.k on the purple): white, purple words (5.75:1). */
+.dpg .dpgs-pill-k {
+  background: #fff;
+  color: #7a32f9;
+}
+.dpg .dpgs-tapegap .dp-tape {
+  margin-top: 22px;
+  margin-bottom: 30px;
+}
+.dpg .dpgs-sech {
+  margin-top: 0;
+}
+.dpg .dpgs-card {
+  margin-top: 10px;
+}
+.dpg .dpgs-branch {
+  max-width: 40rem;
+}
+
+/* Dark cards on the purple (board .gdark): a failed read and No withdrawals yet. */
+.dpg .dpgs-dark {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #9a968f;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --pl: #2a1a48;
+  --card: #0b0b0b;
+  --card2: #121212;
+  --paper: #1f1d1a;
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  color: #fff;
+}
+.dpg .dpgs-failed {
+  width: 100%;
+  max-width: 40rem;
+}
+.dpg .dpgs-failed .tm-slip {
+  padding: 16px 16px 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 15px;
+}
+.dpg .dpgs-failed .tm-slip::before {
+  content: none;
+}
+.dpg .dpgs-failed .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+/* Try again (board .pill.k.sm in .gdark): white, purple words. */
+.dpg .dpgs-failed .tm-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #7a32f9;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* Slips (board .gslip): on the purple's head they are paper with dark words; on a dark card and in
+   the sheet they take the tokens around them. */
+.dpg .dpgs-slip {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 40rem;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+.dpg .dpgs-hd .dpgs-slip {
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --line: rgba(11, 11, 11, 0.12);
+  --paper: #fffdf9;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --chip: #e8e5df;
+  --warn: #9a4405;
+  --warnbg: #fdf0dc;
+}
+.dpg .dpgs-slip-ic {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--pl);
+  color: var(--hl);
+}
+.dpg .dpgs-slip-ic svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgs-slip-waiting .dpgs-slip-ic {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpg .dpgs-slip-unsure .dpgs-slip-ic {
+  background: var(--chip);
+  color: var(--fg);
+}
+.dpg .dpgs-slip-error .dpgs-slip-ic {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpg .dpgs-slip-done .dpgs-slip-ic {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.dpg .dpgs-slip-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+.dpg .dpgs-slip-t b {
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dpg .dpgs-slip-t span {
+  color: var(--sub);
+  font-weight: 500;
+}
+
+/* The totals (board .kv on the dark card): Fees and Pending are bold headings over their lines. */
+.dpg .dpgs-kv {
+  margin: 0;
+  padding: 4px 18px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpg .dpgs-kv > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.dpg .dpgs-kv > div:first-child {
+  border-top: 0;
+}
+.dpg .dpgs-kv dt {
+  min-width: 0;
+  font-weight: 500;
+  font-size: 15px;
+}
+.dpg .dpgs-kv dt small {
+  display: block;
+  margin-top: 2px;
+  color: #9a968f;
+  font-weight: 500;
+  font-size: 13px;
+}
+.dpg .dpgs-kv dd {
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dpg .dpgs-kv .dpgs-kv-group dt {
+  margin-left: auto;
+  font-weight: 700;
+}
+.dpg .dpgs-kv .dpgs-kv-group dd {
+  display: none;
+}
+
+/* The withdrawals: bank slips clipped on paper (board .gslips, .gslipx, .gpaper, .tag). */
+.dpg .dpgs-slips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 44px 22px;
+  margin: 0;
+  padding: 30px 0 0;
+  list-style: none;
+}
+.dpg .dpgs-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 28px 20px 18px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(var(--r, 0deg));
+}
+.dpg .dpgs-paper small {
+  color: #45423d;
+  font-weight: 700;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgs-a {
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.dpg .dpgs-a .money {
+  font: inherit;
+  letter-spacing: inherit;
+}
+.dpg .dpgs-tag {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.dpg .dpgs-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dpg .dpgs-tag-ok {
+  background: #e3f5ea;
+  color: #137a3f;
+}
+.dpg .dpgs-tag-warn {
+  background: #fdf0dc;
+  color: #9a4405;
+}
+.dpg .dpgs-tag-bad {
+  background: #fbe3e4;
+  color: #c0262d;
+}
+.dpg .dpgs-parts {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #45423d;
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpg .dpgs-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 22px;
+}
+.dpg .dpgs-morefail {
+  margin: 0;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* The withdraw sheet (board .gsh on the theme's colours, light here, dark below). */
+.dpg .dpgs-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --dpgs-fld: #8a857d;
+  --chip: #e8e5df;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --pbtn: #7a32f9;
+  --ok: #137a3f;
+  --okbg: #e3f5ea;
+  --warn: #9a4405;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  /* Today's skeleton reads the @tipme/ui tokens. */
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --border-subtle: var(--line);
+  --text-secondary: var(--sub);
+}
+.dps[data-theme='dark'] .dpg .dpgs-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #9a968f;
+  --card: #171717;
+  --card2: #121212;
+  --line: rgba(255, 255, 255, 0.12);
+  --dpgs-fld: #77736c;
+  --chip: #262626;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  --paper: #1f1d1a;
+  color-scheme: dark;
+}
+.dpg .dpgs-sheet :focus-visible,
+.dpg .dpgs-sheet .dp-pill:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+.dpg .dpgs-sheet .dps-grab {
+  background: var(--dpgs-fld);
+}
+.dpg .dpgs-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpg .dpgs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.dpg .dpgs-field label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpgs-inp {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpgs-fld);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dpg .dpgs-inp:focus,
+.dpg .dpgs-inp:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+.dpg .dpgs-inp[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.dpg .dpgs-err {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.dpg .dpgs-err svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgs-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+/* The live note stays rendered while empty, so its words are read when they come. */
+.dpg .dpgs-hint:empty:not([role]) {
+  display: none;
+}
+.dpg .dpgs-p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+/* The giant amount (board .gwamt), typed into: the caret in the highlight, and a field line under
+   it (3:1 at rest, the highlight while typing, red when refused), so it reads as a field. */
+.dpg .dpgs-amt {
+  display: flex;
+  align-items: flex-start;
+  max-width: 100%;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--dpgs-fld);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: clamp(56px, 16vw, 88px);
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  white-space: nowrap;
+  transition: border-color 0.2s ease;
+}
+.dpg .dpgs-amt span {
+  margin-top: 0.1em;
+  font-size: 0.46em;
+}
+.dpg .dpgs-amt input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  caret-color: var(--hl);
+  font: inherit;
+  letter-spacing: inherit;
+}
+.dpg .dpgs-amt input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+.dpg .dpgs-amt input:focus {
+  outline: none;
+}
+.dpg .dpgs-amt:focus-within {
+  border-bottom-color: var(--hl);
+  box-shadow: 0 1px 0 var(--hl);
+}
+.dpg .dpgs-amt-bad,
+.dpg .dpgs-amt-bad:focus-within {
+  border-bottom-color: var(--bad);
+  box-shadow: 0 1px 0 var(--bad);
+}
+.dpg .dpgs-lock {
+  opacity: 0.5;
+}
+.dpg .dpgs-fee {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-weight: 600;
+}
+.dpg .dpgs-fee b {
+  font-weight: 700;
+  font-size: 17px;
+}
+
+/* The sheet's pills (board .pill.p.block-w, .pill.ghost, .pill.sm). */
+.dpg .dpgs-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dp-pill.dpgs-block {
+  width: 100%;
+  height: 56px;
+  min-height: 56px;
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpg .dp-pill.dpgs-ghost {
+  align-self: flex-start;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--dpgs-fld);
+  font-size: 15px;
+}
+.dpg .dp-pill.dpgs-sm {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.dpg .dp-pill.dpgs-ghost[aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: none;
+}
+.dpg .dpgs-sheet .dp-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+/* Done (board w-done): what reaches the bank on a clipped slip, then each payment with its dot. */
+.dpg .dpgs-donepaper {
+  margin-top: 26px;
+}
+.dpg .dpgs-gparts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpg .dpgs-gparts li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 700;
+}
+.dpg .dpgs-gparts i {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.dpg .dpgs-dot-ok {
+  background: var(--ok);
+}
+.dpg .dpgs-dot-warn {
+  background: var(--warn);
+}
+.dpg .dpgs-dot-bad {
+  background: var(--bad);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpg .dpgs-amt {
+    transition: none;
+  }
+}
+
+/* ===== G5, Reports (the Giving board, 15 Dec 2026): L3 on the purple scene, the same in light and
+   dark (board Q1), with a coin sticker (board giving.css: .ghd with .gback, .gword, .gsay, .seg,
+   .gdark .card, .gform, .gstatus, .gdocs, .gdoc, .paper, .gpaper, .glock, .gpro, .pill.sm). The root
+   is div.dp.dpg.dpgr on the frame's purple. Its own tokens are the board's purple ones where the
+   frame's differ: the chip track darkens the purple (white on it stays over 4.5:1, where the frame's
+   lighter track falls under), and --sub is the board's 90% white. The board's 12px Pro badge is 13px,
+   the app's smallest text (crisp-text.test.mjs), and its 38px small pills are 44px tall. */
+.dpg.dpgr {
+  --sub: rgba(255, 255, 255, 0.9);
+  --chip: rgba(11, 11, 11, 0.28);
+  padding-bottom: 60px;
+}
+.dpg .dpgr-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgr-hd .dp-stk {
+  width: clamp(56px, 7vw, 96px);
+}
+
+/* The chosen period said big (board .gword): today's period line, word for word. */
+.dpg .dpgr-word {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: min(
+    clamp(64px, 15vw, 230px),
+    calc((var(--dp-room) - 8px) / (var(--n, 6) * 0.58))
+  );
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+
+/* The period: the chip track, then a custom period's dates on a dark card (board .gdark .card). */
+.dpg .dpgr-period {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 100%;
+}
+.dpg .dpgr-dark {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #9a968f;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --pl: #2a1a48;
+  --card: #0b0b0b;
+  --card2: #121212;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpg .dpgr-custom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+  align-items: end;
+  width: min(520px, 100%);
+  padding: 18px;
+  border-radius: 32px;
+}
+.dpg .dpgr-full {
+  grid-column: 1 / -1;
+}
+@media (max-width: 700px) {
+  .dpg .dpgr-custom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpg .dpgr-failed {
+  width: 100%;
+  max-width: 40rem;
+  padding: 18px;
+  border-radius: 32px;
+}
+
+/* Small pills (board .pill.sm), 44px tall for a finger. */
+.dpg .dp-pill.dpgr-sm {
+  min-height: 44px;
+  height: auto;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* What a download said (board .gdark .card with .gstatus): the card only once there are words. */
+.dpg .dpgr-statuscard {
+  margin-bottom: 6px;
+  padding: 14px 18px;
+  border-radius: 32px;
+  background: #0b0b0b;
+}
+.dpg .dpgr-statuscard:has(> .dpgr-status:empty) {
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.dpg .dpgr-status {
+  margin: 0;
+  color: #c9c6c0;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* Each report a clipped paper document with its two downloads (board .gdocs, .gdoc, .gpaper). The
+   board's papers come to rest straight (its entrance ends on transform: none), so they are straight. */
+.dpg .dpgr-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 46px 22px;
+  margin: 0;
+  padding: 30px 0 0;
+  list-style: none;
+}
+.dpg .dpgr-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 30px 22px 20px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+}
+.dpg .dpgr-doctitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dpg .dpgr-doc h2 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpg .dpgr-doc p {
+  margin: 0;
+  color: #45423d;
+  font-weight: 500;
+}
+.dpg .dpgr-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dpgr-pdf {
+  background: #7a32f9;
+  color: #fff;
+}
+.dpg .dpgr-xlsx {
+  background: #0b0b0b;
+  color: #fff;
+}
+/* The shared pill's white ring would vanish on paper: black instead. */
+.dpg .dpgr-doc .dp-pill:focus-visible {
+  outline-color: #0b0b0b;
+}
+.dpg .dpgr-doc .dp-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+/* Free (board .glock, .gpro): the papers at half strength with a Pro lock. The board fades the
+   whole paper to 50%, which puts its words under 4.5:1 on the purple; here the paper and its clip
+   fade, and the words stay dark enough to read (#0b0b0b about 8.5:1, #34312c about 5.6:1 on the
+   faded paper). The downloads are off. */
+.dpg .dpgr-lock .dpgr-doc {
+  background: color-mix(in srgb, #fffdf9 50%, #7a32f9);
+}
+.dpg .dpgr-lock .dpgr-doc::after {
+  opacity: 0.5;
+}
+.dpg .dpgr-lock .dpgr-doc p {
+  color: #34312c;
+}
+.dpg .dpgr-pro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+}
+.dpg .dpgr-pro svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Branches off (owner): the way to the branch report, white on the purple. */
+.dpg .dpgr-branches {
+  margin: 22px 0 0;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* ===== G7, Gift receipt (the Giving board, 15 Dec 2026): "Organisation: printable receipt", L1
+   calm, the receipt on paper, on the calm base scene, light and dark (board giving.css: .ghd with
+   .gback and .gorgline, .spec, .gbtns with .pill.p, rcpt's .paper.gpaper.rc). The paper is shared
+   with the giver's page and drawn by gift-receipt-paper.css (.gkp), a fixed cream material in either
+   theme. The root is div.dp.dpg.dpgk on the frame's own scene; its tokens are the frame's, but for
+   the board's base values where the frame's would fall under 4.5:1 (--mute). The class is doubled
+   to outweigh the frame's own hand-back (.dps:not([data-scene]) .dp, --mute: inherit). */
+.dpg.dpgk.dpgk.dp {
+  --mute: #67635b;
+  /* Today's components inside (the skeleton, a failed read) read the @tipme/ui tokens. */
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  padding-bottom: 60px;
+}
+.dps[data-theme='dark'] .dpg.dpgk.dpgk.dp {
+  --mute: #9a968f;
+  color-scheme: dark;
+}
+
+/* The head (board .ghd, .gback, .gorgline). */
+.dpg .dpgk-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgk-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpgk-back svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgk-org {
+  margin: -14px 0 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgk-wait {
+  margin-top: 0;
+}
+
+/* Print or save as PDF (board .gbtns with .pill.p): the purple pill at the board's base size. */
+.dpg .dpgk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dp-pill.dpgk-pill {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+/* The shared pill's ring is white (it sits on purple); on the base scene it is the scene's own. */
+.dpg.dpgk .dp-pill:focus-visible,
+.dpg .dpgk-back:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .dpg .dp-pill.dpgk-pill {
+    flex: 1 1 auto;
+    padding: 0 18px;
+  }
+}
+
+/* The receipt sits under the clip's room (board rcpt: margin 40px auto 0, inside .gpaper). */
+.dpg .dpgk-sheet {
+  min-width: 0;
+}
+
+/* Gift not found (board g.lost): the chip as the heading, the giant word, the way back. */
+.dpg .dpgk-lost {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: clamp(26px, 3.4vw, 46px);
+}
+.dpg .dpgk-lost-h {
+  margin: 0;
+  font: inherit;
+}
+.dpg .dpgk-word {
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: min(clamp(64px, 15vw, 230px), calc((100vw - 44px) / 2.9));
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* A failed read: today's slip and Try again, drawn as the board's (loadFailed: a paper slip and a
+   black pill). */
+.dpg .dpgk-failed .tm-slip {
+  padding: 16px 16px 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 15px;
+}
+.dpg .dpgk-failed .tm-slip::before {
+  content: none;
+}
+.dpg .dpgk-failed .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+.dpg .dpgk-failed .tm-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* On paper for real (today's receipt prints too): the receipt alone on an A5 page, without the
+   head or the print button (print-hide); flat and upright, its ink on cream. */
+@media print {
+  /* The frame around it steps aside: gift-receipt-paper.css, which only a receipt loads. */
+  .dpg.dpgk.dpgk.dp {
+    padding: 0;
+  }
+
+  .dpg .dpgk-sheet {
+    page: gift-receipt-poster;
+  }
+
+  @page gift-receipt-poster {
+    size: A5;
+    margin: 12mm;
+  }
+}

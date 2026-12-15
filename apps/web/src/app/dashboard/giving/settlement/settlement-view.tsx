@@ -1,20 +1,10 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  GivingOrganisationDetail,
-  OrganisationSettlement,
-  OrganisationWithdrawalRow,
-} from '@tipme/contracts';
+import { useRef } from 'react';
+import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { Button, EmptySlip, Skeleton, Slip } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { Money } from '@/components/money';
-import {
-  loadOrganisationQuote,
-  loadOrganisationWithdrawals,
-  settlementPath,
-} from '@/lib/giving/giving-settlement-api';
 import {
   branchSettlementRows,
   settlementRows,
@@ -24,6 +14,10 @@ import {
 } from '@/lib/giving/giving-settlement-view';
 import { dateOf } from '@/lib/lagos-time';
 import { GivingMoneyPage } from '../money-page';
+import {
+  useGivingSettlement,
+  useGivingWithdrawals,
+} from './use-giving-settlement';
 import { WithdrawSheet } from './withdraw-sheet';
 
 const S = GIVING_SETTLEMENT_COPY.settlement;
@@ -43,40 +37,23 @@ export function GivingSettlementView() {
   );
 }
 
-/**
- * Whether this login may withdraw: the owner always; an HQ admin only if the owner allowed it,
- * which the quote answers (403 otherwise). Nobody else asks.
- */
-function useMayWithdraw(organisation: GivingOrganisationDetail): boolean {
-  const [hqAllowed, setHqAllowed] = useState<{
-    id: string;
-    may: boolean;
-  } | null>(null);
-  const asks = organisation.role === 'hq_admin';
-  useEffect(() => {
-    if (!asks) return;
-    void loadOrganisationQuote(organisation.id).then((result) =>
-      setHqAllowed({
-        id: organisation.id,
-        may: result.ok || result.status !== 403,
-      }),
-    );
-  }, [asks, organisation.id]);
-  if (organisation.role === 'owner') return true;
-  return asks && hqAllowed?.id === organisation.id && hqAllowed.may;
-}
-
 function Settlement({
   organisation,
 }: {
   organisation: GivingOrganisationDetail;
 }) {
-  const { data, error, failedStatus, reload } =
-    usePanel<OrganisationSettlement>(settlementPath(organisation.id));
-  const mayWithdraw = useMayWithdraw(organisation);
-  const [sheet, setSheet] = useState(false);
-  // Bumped after a withdrawal is asked for, so the list and the totals read again.
-  const [asked, setAsked] = useState(0);
+  // Every read, role check and refresh is the shared hook's (moved out of this file unchanged).
+  const {
+    data,
+    error,
+    failedStatus,
+    reload,
+    mayWithdraw,
+    sheet,
+    setSheet,
+    asked,
+    onAsked,
+  } = useGivingSettlement(organisation);
   // The Withdraw button stays on the page while the sheet is open (as the business sheet's trigger
   // does), so closing the sheet hands focus straight back to it.
   const opener = useRef<HTMLButtonElement>(null);
@@ -137,10 +114,7 @@ function Settlement({
             // The button never unmounts, so focus goes straight back to it.
             opener.current?.focus();
           }}
-          onAsked={() => {
-            setAsked((n) => n + 1);
-            void reload();
-          }}
+          onAsked={onAsked}
         />
       )}
       <section
@@ -194,36 +168,8 @@ function Totals({ rows }: { rows: SettlementRow[] }) {
 
 /** The organisation's withdrawals, newest first, each part shown when it went in parts. */
 function Withdrawals({ organisationId }: { organisationId: string }) {
-  const [rows, setRows] = useState<OrganisationWithdrawalRow[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [moreFailed, setMoreFailed] = useState(false);
-  const load = useCallback(async () => {
-    setFailed(false);
-    const result = await loadOrganisationWithdrawals(organisationId);
-    if (!result.ok) {
-      setFailed(true);
-      return;
-    }
-    setRows(result.data.rows);
-    setNext(result.data.next);
-  }, [organisationId]);
-  useEffect(() => {
-    void (async () => {
-      await load();
-    })();
-  }, [load]);
-  const more = async () => {
-    if (!next) return;
-    setMoreFailed(false);
-    const result = await loadOrganisationWithdrawals(organisationId, next);
-    if (!result.ok) {
-      setMoreFailed(true);
-      return;
-    }
-    setRows((old) => [...(old ?? []), ...result.data.rows]);
-    setNext(result.data.next);
-  };
+  const { rows, next, failed, moreFailed, load, more } =
+    useGivingWithdrawals(organisationId);
   return (
     <section
       aria-labelledby="settlement-withdrawals"
