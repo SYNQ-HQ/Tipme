@@ -305,11 +305,14 @@ test.describe('with the switch on', () => {
     await expect(picker).toBeVisible();
     await expect(page.getByTestId('giving-total')).toHaveText('₦30,000');
     await atBothWidths(page, 'g1-2-picker');
+    const before = await picker.elementHandle();
     await picker.selectOption({ label: 'Hope Chapel' });
     await expect(
       page.getByRole('heading', { level: 1, name: 'Hope Chapel: Total given' }),
     ).toBeVisible();
     await expect(page.getByTestId('giving-total')).toHaveText('₦0');
+    // The picker kept its place while the other organisation loaded (it was never drawn again).
+    expect(await before?.evaluate((el) => el.isConnected)).toBe(true);
   });
 
   test('@alone no gifts in this period: ₦0, the plain sentence, no charts', async ({
@@ -360,6 +363,10 @@ test.describe('with the switch on', () => {
     ).toHaveText(
       'Periods longer than 92 days are part of Giving Pro. Choose a shorter one.',
     );
+    // As today's page: the refused period shows its error alone, never the last period's figures.
+    await expect(page.getByTestId('giving-total')).toHaveCount(0);
+    await expect(page.getByTestId('giving-cards')).toHaveCount(0);
+    await expect(page.getByTestId('giving-recent')).toHaveCount(0);
     await atBothWidths(page, 'g1-4-free-92-days');
   });
 

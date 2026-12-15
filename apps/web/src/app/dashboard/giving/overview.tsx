@@ -141,8 +141,6 @@ export function useGivingOverview(organisation: GivingOrganisationDetail) {
     reload,
     showCustom,
     longRefused,
-    /** The API refused the period (409): there is no data for it to show. */
-    refused: failedStatus === 409,
   };
 }
 

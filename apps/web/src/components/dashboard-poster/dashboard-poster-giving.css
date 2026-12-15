@@ -54,18 +54,28 @@
   padding-bottom: 0;
 }
 
-/* The heading block (board .ghd). */
+/* The heading block (board .ghd): the organisation's lines on top (a block of their own, so they
+   keep their place in every state), then the state's head, 14px under them. */
+.dpg .dpg-top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding-top: clamp(8px, 2vw, 28px);
+  min-width: 0;
+}
+.dpg .dpg-top .dp-stk {
+  width: clamp(56px, 7vw, 96px);
+}
 .dpg .dpg-hd {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 14px;
-  padding: clamp(8px, 2vw, 28px) 0 clamp(26px, 3.4vw, 46px);
+  padding: 14px 0 clamp(26px, 3.4vw, 46px);
   min-width: 0;
-}
-.dpg .dpg-hd .dp-stk {
-  width: clamp(56px, 7vw, 96px);
 }
 .dpg .dpg-join:empty {
   display: none;
@@ -371,7 +381,8 @@
   background: var(--card);
 }
 
-/* The tape of recent gifts: purple on ink, its amounts black (reference 576–577). */
+/* The tape of recent gifts: purple on ink (reference 576). Its amounts are white, not the
+   reference's black (577): black on #7a32f9 is about 2.9:1, white about 6.8:1 (WCAG AA). */
 .dpg .dpg-tapegap .dp-tape {
   margin-top: 22px;
   margin-bottom: 30px;
@@ -379,7 +390,9 @@
 .dps[data-scene='ink'] .dpg .dp-tape {
   background: #7a32f9;
 }
-.dps[data-scene='ink'] .dpg .dp-tape b,
+.dps[data-scene='ink'] .dpg .dp-tape b {
+  color: #fff;
+}
 .dps[data-scene='ink'] .dpg .dp-tape i {
   color: #0b0b0b;
 }

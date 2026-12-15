@@ -13,6 +13,7 @@ import type {
   GivingOrganisationDetail,
   GivingOverview,
   GivingPaidOut,
+  MyGivingRoles,
 } from '@tipme/contracts';
 import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { branchesInForce, givingMay } from '@tipme/domain';
@@ -100,11 +101,20 @@ function Scene({
   );
 }
 
-/** The poster head (board .ghd): the sticker, then whatever the state shows. */
-function Head({ children }: { children: ReactNode }) {
+/** The poster head (board .ghd): whatever the state shows, under the organisation's lines. */
+function Head({
+  children,
+  labelled = true,
+}: {
+  children: ReactNode;
+  /** False while loading: there is no heading yet to name the section. */
+  labelled?: boolean;
+}) {
   return (
-    <section className="dpg-hd" aria-labelledby="dpg-hi">
-      {sticker}
+    <section
+      className="dpg-hd"
+      aria-labelledby={labelled ? 'dpg-hi' : undefined}
+    >
       {children}
     </section>
   );
@@ -125,7 +135,6 @@ function OutIcon() {
 }
 
 function GivingHome() {
-  const pickerId = useId();
   const {
     roles,
     chosen,
@@ -140,34 +149,33 @@ function GivingHome() {
     onChange,
   } = useGivingPage();
 
-  if (roles === undefined)
-    return (
-      <Scene busy>
-        <Head>
+  // Giving is off, the roles read failed, or `?org=` isn't this login's: today's not-found.
+  if (roles === null || foreign) return <NotFound />;
+  const entry = roles?.organisations.find((o) => o.id === chosen);
+  return (
+    <Scene busy={roles === undefined || (entry !== undefined && !current)}>
+      {/* Always the first thing in the scene, whatever the state below: the join slip and the
+          picker keep their place (and their focus and words) while the organisation loads. */}
+      <Top
+        ready={roles !== undefined}
+        organisations={roles?.organisations ?? []}
+        entry={entry}
+        chosen={chosen}
+        choose={choose}
+        detail={detail}
+        logo={logo}
+        onJoined={(id) => readRoles(id)}
+      />
+      {roles === undefined ? (
+        <Head labelled={false}>
           <Chip>{SETUP.navLabel}</Chip>
           <p className="dp-sr" role="status">
             {SETUP.loading}
           </p>
         </Head>
-      </Scene>
-    );
-  // Giving is off, the roles read failed, or `?org=` isn't this login's: today's not-found.
-  if (roles === null || foreign) return <NotFound />;
-  const organisations = roles.organisations;
-  const entry = organisations.find((o) => o.id === chosen);
-  const name = detail?.name ?? entry?.name ?? SETUP.navLabel;
-  const join = (
-    <div className="dpg-ink dpg-join">
-      <JoinInvitation onJoined={(id) => readRoles(id)} />
-    </div>
-  );
-
-  // Nobody's organisation yet: today's words and its way to register one, on the poster.
-  if (!entry)
-    return (
-      <Scene>
+      ) : !entry ? (
+        // Nobody's organisation yet: today's words and its way to register one, on the poster.
         <Head>
-          {join}
           <Chip>{SETUP.navLabel}</Chip>
           <h1 id="dpg-hi" className="dp-hi dpg-hi dp-rl">
             {SETUP.noneTitle}
@@ -182,26 +190,98 @@ function GivingHome() {
             </Link>
           </div>
         </Head>
-      </Scene>
-    );
-
-  const org = (
-    <div className="dpg-org dp-rl">
-      <BusinessLogoTile name={name} src={logo} className="dpg-tile" />
-      <div className="dpg-orgname">
-        <b>{name}</b>
-        {detail && (
-          <span data-testid="giving-status">
-            {SETUP.status[detail.status]} ·{' '}
-            {SETUP.planLine(detail.role, detail.plan)}
-          </span>
-        )}
-      </div>
-    </div>
+      ) : !current ? (
+        // The organisation is loading: the board's loading state (the ₦ alone, a skeleton card).
+        <>
+          <Head>
+            <Chip>{SETUP.navLabel}</Chip>
+            <h1 id="dpg-hi" className="dp-hi dpg-hi dp-rl">
+              <span className="dp-sr">{entry.name}: </span>
+              {COPY.cards.total}
+            </h1>
+            <div className="dpg-big dp-rl" aria-hidden="true">
+              <span className="dpg-cur">₦</span>
+            </div>
+          </Head>
+          <div className="dpg-card dpg-ink">
+            <Skeleton label={SETUP.loading} />
+          </div>
+        </>
+      ) : !detail ? (
+        // The organisation didn't load: today's line and Try again.
+        <Head>
+          <Chip>{SETUP.navLabel}</Chip>
+          <h1 id="dpg-hi" className="dp-sr">
+            {entry.name}
+          </h1>
+          <div className="dpg-slip dpg-slip-error" role="alert">
+            <b>{SETUP.loadFailed}</b>
+            <button
+              type="button"
+              className="dp-pill dpg-pill-k"
+              onClick={retry}
+            >
+              {SETUP.tryAgain}
+            </button>
+          </div>
+        </Head>
+      ) : (
+        <Loaded
+          key={detail.id}
+          organisation={detail}
+          bank={bank}
+          onChange={onChange}
+        />
+      )}
+    </Scene>
   );
-  const links = (
-    <>
-      {detail && (
+}
+
+/** The sticker, the join slip, the organisation's tile, name and standing, its page and the picker. */
+function Top({
+  ready,
+  organisations,
+  entry,
+  chosen,
+  choose,
+  detail,
+  logo,
+  onJoined,
+}: {
+  ready: boolean;
+  organisations: MyGivingRoles['organisations'];
+  entry: MyGivingRoles['organisations'][number] | undefined;
+  chosen: string | null;
+  choose: (id: string) => void;
+  detail: GivingOrganisationDetail | null;
+  logo: string | null;
+  onJoined: (id: string) => void;
+}) {
+  const pickerId = useId();
+  const name = detail?.name ?? entry?.name ?? SETUP.navLabel;
+  return (
+    <div className="dpg-top">
+      {sticker}
+      {ready && (
+        <div className="dpg-ink dpg-join">
+          <JoinInvitation onJoined={onJoined} />
+        </div>
+      )}
+      {entry && (
+        <div className="dpg-org dp-rl">
+          <BusinessLogoTile name={name} src={logo} className="dpg-tile" />
+          <div className="dpg-orgname">
+            <b>{name}</b>
+            {detail && (
+              <span data-testid="giving-status">
+                {SETUP.status[detail.status]} ·{' '}
+                {SETUP.planLine(detail.role, detail.plan)}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      {entry && detail && (
         <p className="dpg-links dp-rl">
           <Link className="dpg-link" href={detail.links.page} target="_blank">
             {SETUP.viewPage}
@@ -226,74 +306,7 @@ function GivingHome() {
           </select>
         </div>
       )}
-    </>
-  );
-
-  // The organisation is loading: the board's loading state (the ₦ alone, a skeleton card).
-  if (!current)
-    return (
-      <Scene busy>
-        <Head>
-          {join}
-          {org}
-          {links}
-          <Chip>{SETUP.navLabel}</Chip>
-          <h1 id="dpg-hi" className="dp-hi dpg-hi dp-rl">
-            <span className="dp-sr">{name}: </span>
-            {COPY.cards.total}
-          </h1>
-          <div className="dpg-big dp-rl" aria-hidden="true">
-            <span className="dpg-cur">₦</span>
-          </div>
-        </Head>
-        <div className="dpg-card dpg-ink">
-          <Skeleton label={SETUP.loading} />
-        </div>
-      </Scene>
-    );
-
-  // The organisation didn't load: today's line and Try again.
-  if (!detail)
-    return (
-      <Scene>
-        <Head>
-          {join}
-          {org}
-          {links}
-          <Chip>{SETUP.navLabel}</Chip>
-          <h1 id="dpg-hi" className="dp-sr">
-            {name}
-          </h1>
-          <div className="dpg-slip dpg-slip-error" role="alert">
-            <b>{SETUP.loadFailed}</b>
-            <button
-              type="button"
-              className="dp-pill dpg-pill-k"
-              onClick={retry}
-            >
-              {SETUP.tryAgain}
-            </button>
-          </div>
-        </Head>
-      </Scene>
-    );
-
-  return (
-    <Scene>
-      <Loaded
-        key={detail.id}
-        organisation={detail}
-        bank={bank}
-        onChange={onChange}
-        top={
-          <>
-            {join}
-            {org}
-            {links}
-          </>
-        }
-      />
-    </Scene>
+    </div>
   );
 }
 
@@ -302,12 +315,10 @@ function Loaded({
   organisation,
   bank,
   onChange,
-  top,
 }: {
   organisation: GivingOrganisationDetail;
   bank: BankHandle;
   onChange: (next: GivingOrganisationDetail) => void;
-  top: ReactNode;
 }) {
   const id = useId();
   const {
@@ -322,12 +333,13 @@ function Loaded({
     reload,
     showCustom,
     longRefused,
-    refused,
   } = useGivingOverview(organisation);
   // Today's Paid out read (slice 3b): for the owner, HQ admins and Finance only, apart from the gift
   // totals, made only where today's card is mounted.
   const money = readsOrganisationMoney(organisation.role);
-  const shown = refused ? null : data;
+  // A refused period (today's 92-day check, or the API's 409) shows only its error, as today's
+  // page replaces the whole body with it.
+  const shown = longRefused ? null : data;
   const failed = error === 'load' && !data && !longRefused;
   const counted = useCountUp(
     shown ? Number(BigInt(shown.totalMinor) / BigInt(100)) : null,
@@ -340,13 +352,12 @@ function Loaded({
   return (
     <>
       <Head>
-        {top}
         <Chip>{COPY.overviewTitle}</Chip>
         <h1 id="dpg-hi" className="dp-hi dpg-hi dp-rl">
           <span className="dp-sr">{organisation.name}: </span>
           {COPY.cards.total}
         </h1>
-        {failed || refused ? null : (
+        {failed || longRefused ? null : (
           <div
             className="dpg-big dp-rl"
             data-testid="giving-total"
@@ -565,7 +576,10 @@ function PaidOutStamp({
             data ? (
               <Money minor={data.paidOutMinor} />
             ) : (
-              <span aria-label={PAID.loading}>…</span>
+              <>
+                <span aria-hidden="true">…</span>
+                <span className="dp-sr">{PAID.loading}</span>
+              </>
             )
           }
           change={{ text: 'Not part of the gift totals.', tone: '' }}
@@ -834,9 +848,12 @@ function Setup({
     const onHash = () => openFor(window.location.hash);
     // A link to the section already in the address changes nothing, so no hashchange: the click
     // opens it too.
+    // So does a link to this page with a hash (the bell's notice): Next moves there without one.
     const onClick = (event: globalThis.MouseEvent) => {
-      const a = (event.target as Element | null)?.closest?.('a[href^="#"]');
-      if (a) openFor(a.getAttribute('href') ?? '');
+      const a = (event.target as Element | null)?.closest?.('a[href]');
+      if (!(a instanceof HTMLAnchorElement) || !a.hash) return;
+      if (a.origin === location.origin && a.pathname === location.pathname)
+        openFor(a.hash);
     };
     window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onClick);
