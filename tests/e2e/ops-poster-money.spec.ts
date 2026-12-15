@@ -287,8 +287,10 @@ test.describe('with the switch on', () => {
     await confirm.getByRole('button', { name: 'Yes, ask for it' }).click();
     await expect(page.locator('.ops-slam')).toHaveText('SENT FOR APPROVAL');
     await expect(confirm).toBeHidden();
-    // Today's request, word for word.
-    expect(asked).toEqual([{ amountMinor: '750000', reason: REASON }]);
+    // Today's request, word for word: with the old price (owner, 13 Dec 2026), none here.
+    expect(asked).toEqual([
+      { amountMinor: '750000', oldAmountMinor: null, reason: REASON },
+    ]);
     await expect(
       poster(page).getByText('Waiting for a second person', { exact: true }),
     ).toBeVisible();

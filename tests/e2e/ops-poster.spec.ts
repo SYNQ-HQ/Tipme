@@ -99,8 +99,8 @@ test.describe('with the switch on', () => {
       'aria-current',
       'page',
     );
-    // The giant tipme at the foot.
-    await expect(main.locator('.dps-mega')).toBeAttached();
+    // The giant tipme at the foot: the landing's band since #486 (fix batch A).
+    await expect(main.locator('.dps-foot .mega .mword')).toBeAttached();
     // Every page, grouped: Now, People, Money, Platform, Record, Staff.
     await nav.getByRole('button', { name: /^All \d+$/ }).click();
     const sheet = page.getByRole('dialog', { name: /^All \d+ screens$/ });

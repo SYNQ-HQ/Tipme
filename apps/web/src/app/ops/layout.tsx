@@ -11,6 +11,8 @@ import './ops.css';
 import '@/components/dashboard-poster/dashboard-poster.css';
 import '@/components/dashboard-poster/dashboard-poster-shell.css';
 import '@/components/dashboard-poster/dashboard-poster-lower.css';
+// The landing's wordmark band, which the poster footer reuses since #486 (rules under .lp or .dps).
+import '@/components/landing/styles/wordmark.css';
 import '@/components/dashboard-poster/dashboard-poster-ops.css';
 
 export const metadata: Metadata = {
