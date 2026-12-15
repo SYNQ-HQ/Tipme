@@ -55,7 +55,12 @@ function ReceiptSlip({
   className: string;
 }) {
   return (
-    <div className={`gvr-slip gvr-slip--${tone} gvp-in ${className}`}>
+    // Today's error slip (Slip tone="error") is role="alert", so losing the
+    // connection is still announced; the waiting slip stays a plain block, as today.
+    <div
+      className={`gvr-slip gvr-slip--${tone} gvp-in ${className}`}
+      role={tone === 'error' ? 'alert' : undefined}
+    >
       <span className="gvr-slip__ic">
         <Icon d={tone === 'error' ? WARN : CLOCK} />
       </span>

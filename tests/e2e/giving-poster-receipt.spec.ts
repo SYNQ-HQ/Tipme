@@ -634,6 +634,8 @@ test.describe('with the switch on', () => {
     );
     const lost = page.locator('.gvr-slip--error');
     await expect(lost).toContainText('Connection lost');
+    // Announced like today's error slip.
+    await expect(lost).toHaveAttribute('role', 'alert');
     await expect(lost).toContainText('We’ll check again in a moment.');
     // Above the paper, as the board draws it.
     const slipBox = await lost.boundingBox();
