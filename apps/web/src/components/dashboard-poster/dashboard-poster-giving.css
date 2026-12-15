@@ -2278,3 +2278,219 @@
     transition: none;
   }
 }
+
+/* ===== G5, Reports (the Giving board, 15 Dec 2026): L3 on the purple scene, the same in light and
+   dark (board Q1), with a coin sticker (board giving.css: .ghd with .gback, .gword, .gsay, .seg,
+   .gdark .card, .gform, .gstatus, .gdocs, .gdoc, .paper, .gpaper, .glock, .gpro, .pill.sm). The root
+   is div.dp.dpg.dpgr on the frame's purple. Its own tokens are the board's purple ones where the
+   frame's differ: the chip track darkens the purple (white on it stays over 4.5:1, where the frame's
+   lighter track falls under), and --sub is the board's 90% white. The board's 12px Pro badge is 13px,
+   the app's smallest text (crisp-text.test.mjs), and its 38px small pills are 44px tall. */
+.dpg.dpgr {
+  --sub: rgba(255, 255, 255, 0.9);
+  --chip: rgba(11, 11, 11, 0.28);
+  padding-bottom: 60px;
+}
+.dpg .dpgr-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgr-hd .dp-stk {
+  width: clamp(56px, 7vw, 96px);
+}
+
+/* The chosen period said big (board .gword): today's period line, word for word. */
+.dpg .dpgr-word {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: min(
+    clamp(64px, 15vw, 230px),
+    calc((var(--dp-room) - 8px) / (var(--n, 6) * 0.58))
+  );
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+
+/* The period: the chip track, then a custom period's dates on a dark card (board .gdark .card). */
+.dpg .dpgr-period {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 100%;
+}
+.dpg .dpgr-dark {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #9a968f;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --pl: #2a1a48;
+  --card: #0b0b0b;
+  --card2: #121212;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpg .dpgr-custom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+  align-items: end;
+  width: min(520px, 100%);
+  padding: 18px;
+  border-radius: 32px;
+}
+.dpg .dpgr-full {
+  grid-column: 1 / -1;
+}
+@media (max-width: 700px) {
+  .dpg .dpgr-custom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpg .dpgr-failed {
+  width: 100%;
+  max-width: 40rem;
+  padding: 18px;
+  border-radius: 32px;
+}
+
+/* Small pills (board .pill.sm), 44px tall for a finger. */
+.dpg .dp-pill.dpgr-sm {
+  min-height: 44px;
+  height: auto;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* What a download said (board .gdark .card with .gstatus): the card only once there are words. */
+.dpg .dpgr-statuscard {
+  margin-bottom: 6px;
+  padding: 14px 18px;
+  border-radius: 32px;
+  background: #0b0b0b;
+}
+.dpg .dpgr-statuscard:has(> .dpgr-status:empty) {
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.dpg .dpgr-status {
+  margin: 0;
+  color: #c9c6c0;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* Each report a clipped paper document with its two downloads (board .gdocs, .gdoc, .gpaper). The
+   board's papers come to rest straight (its entrance ends on transform: none), so they are straight. */
+.dpg .dpgr-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 46px 22px;
+  margin: 0;
+  padding: 30px 0 0;
+  list-style: none;
+}
+.dpg .dpgr-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 30px 22px 20px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+}
+.dpg .dpgr-doctitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dpg .dpgr-doc h2 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpg .dpgr-doc p {
+  margin: 0;
+  color: #45423d;
+  font-weight: 500;
+}
+.dpg .dpgr-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dpgr-pdf {
+  background: #7a32f9;
+  color: #fff;
+}
+.dpg .dpgr-xlsx {
+  background: #0b0b0b;
+  color: #fff;
+}
+/* The shared pill's white ring would vanish on paper: black instead. */
+.dpg .dpgr-doc .dp-pill:focus-visible {
+  outline-color: #0b0b0b;
+}
+.dpg .dpgr-doc .dp-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+/* Free (board .glock, .gpro): the papers at half strength with a Pro lock. The board fades the
+   whole paper to 50%, which puts its words under 4.5:1 on the purple; here the paper and its clip
+   fade, and the words stay dark enough to read (#0b0b0b about 8.5:1, #34312c about 5.6:1 on the
+   faded paper). The downloads are off. */
+.dpg .dpgr-lock .dpgr-doc {
+  background: color-mix(in srgb, #fffdf9 50%, #7a32f9);
+}
+.dpg .dpgr-lock .dpgr-doc::after {
+  opacity: 0.5;
+}
+.dpg .dpgr-lock .dpgr-doc p {
+  color: #34312c;
+}
+.dpg .dpgr-pro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+}
+.dpg .dpgr-pro svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Branches off (owner): the way to the branch report, white on the purple. */
+.dpg .dpgr-branches {
+  margin: 22px 0 0;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+}

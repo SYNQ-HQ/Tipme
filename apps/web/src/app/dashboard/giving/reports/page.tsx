@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { GIVING_COPY } from '@tipme/contracts/copy';
+import { PosterGivingReports } from '@/components/dashboard-poster/giving/poster-giving-reports';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { GivingReportsView } from './reports-view';
 
 export const metadata: Metadata = {
@@ -11,10 +13,20 @@ export const metadata: Metadata = {
 // so this segment has nothing to prerender for instant navigation.
 export const instant = false;
 
-export default function GivingReportsPage() {
+/**
+ * Reports: the poster Reports while the dashboard_poster switch is on, or for a person on the preview
+ * list (the Giving board's G5 on the purple scene), today's page otherwise. Both call
+ * useGivingOrganisation() and useGivingReports(), so every period rule, role check and download is
+ * the same. The switch is read on the server for each request; a failed read is off.
+ */
+export default async function GivingReportsPage() {
   return (
     <Suspense>
-      <GivingReportsView />
+      {(await getDashboardPosterOn()) ? (
+        <PosterGivingReports />
+      ) : (
+        <GivingReportsView />
+      )}
     </Suspense>
   );
 }

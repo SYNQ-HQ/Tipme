@@ -208,6 +208,11 @@ const isGivingSettlement = (pathname: string) =>
  * The poster page's own check, so the frame's theme and the page never disagree. */
 const isGivingGift = isGivingGiftPath;
 
+/** Giving's Reports (the Giving board's G5): purple, the same in light and dark (board Q1). */
+const isGivingReports = (pathname: string) =>
+  pathname === '/dashboard/giving/reports' ||
+  pathname === '/dashboard/giving/reports/';
+
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
 const isDarkReady = (pathname: string) =>
@@ -238,7 +243,8 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home, Withdraw, What's new, Pro and a weekly report are purple posters,
+ * The frame's scene per page: Home, Withdraw, What's new, Pro, a weekly report and Giving's Reports
+ * are purple posters,
  * Tips (and a tip's link), My QR and Page Studio lilac (reference `studio: 'lilac'`), Earnings,
  * Campaigns, a monthly recap and Business ink (DESIGN §5 scene table; the reference's scene map,
  * week purple, month and business ink); every other page keeps the cream, Settings included (its
@@ -252,7 +258,8 @@ export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
     pathname === '/dashboard/whats-new' ||
     pathname === PRO ||
     isWeekReport(pathname) ||
-    isGivingSettlement(pathname)
+    isGivingSettlement(pathname) ||
+    isGivingReports(pathname)
   )
     return 'purple';
   if (
