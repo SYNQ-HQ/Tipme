@@ -3,9 +3,14 @@
    the rows, pills, slips and fields are the shared .dpglist sheet’s; the rules here
    are only this list's own pieces. */
 
-/* Giving Free (board G17.6): the locked card, faded. */
-.dpg .dpgbr-lock {
-  opacity: 0.5;
+/* Giving Free (board G17.6): the locked card, faded. The board fades the whole card to 50%, which
+   puts its words and Pro tag under 4.5:1; here, as G5 Reports' Free papers, only the card's surface
+   and edge fade (each at half strength, as the board's), and the words and the Pro tag keep their
+   full colours: #0b0b0b on the card and white on the #7a32f9 tag, both over 4.5:1. Under .dpgbr,
+   so it outranks the shared .dpglist-card's surface and edge (that sheet loads after this one). */
+.dpg .dpgbr .dpgbr-lock {
+  background: color-mix(in srgb, var(--card) 50%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(11, 11, 11, 0.06);
 }
 
 /* Editing a branch: the form under its row, inside the card. */
