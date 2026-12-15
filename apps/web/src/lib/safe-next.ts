@@ -18,3 +18,18 @@ export function safeNext(value: string | null, origin: string): string {
     return '/dashboard';
   }
 }
+
+/**
+ * /sign-in for someone already signed in (owner, 15 Dec 2026): where the profile read's answer
+ * sends them, or null to show the form. 200 (a page) and 404 (signed in, no page yet: the dashboard
+ * routes those on, as after a sign-in) go to the requested place through safeNext, so never off
+ * the site. A 401, or a read that failed, shows the form: never a guess.
+ */
+export function signedInRedirect(
+  status: number,
+  requested: string | null,
+  origin: string,
+): string | null {
+  if (status !== 200 && status !== 404) return null;
+  return safeNext(requested, origin);
+}

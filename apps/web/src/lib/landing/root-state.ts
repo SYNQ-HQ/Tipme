@@ -1,5 +1,6 @@
 import { resolveContext, type TmContext } from './context.ts';
 import { resolveLite } from './lite.ts';
+import { MEMBER_CLASS, memberFromStorage } from './member.ts';
 import { resolveTheme, safeGet, THEME_KEY } from './theme.ts';
 
 declare global {
@@ -10,7 +11,7 @@ declare global {
 }
 
 const ATTRS = ['data-theme', 'data-scene', 'data-period', 'data-special'];
-const CLASSES = ['lite', 'js', 'tm-landing'];
+const CLASSES = ['lite', 'js', 'tm-landing', MEMBER_CLASS];
 
 /**
  * The state the head script sets before first paint, for a client navigation to the home page
@@ -77,6 +78,13 @@ export function applyLandingRoot(win: Window): () => void {
   root.setAttribute('data-theme', theme);
   root.setAttribute('data-period', context.period);
   if (context.special) root.setAttribute('data-special', context.special);
+  let member = false;
+  try {
+    member = memberFromStorage(win.localStorage);
+  } catch {
+    /* reading win.localStorage itself can throw: a visitor */
+  }
+  if (member) root.classList.add(MEMBER_CLASS);
   root.classList.add('js', 'tm-landing');
 
   return () => {

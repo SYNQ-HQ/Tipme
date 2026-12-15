@@ -1,10 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Skeleton } from '@tipme/ui';
 import { EmailCodeForm } from '@/components/account/email-code-form';
 import { takeJoinCode } from '@/lib/business/join-link';
-import { safeNext } from '@/lib/safe-next';
+import { safeNext, signedInRedirect } from '@/lib/safe-next';
+import { apiFetch } from '@/lib/session-client';
+import { readSignedInHint } from '@/lib/signed-in-hint';
 import { signedInLanding } from '@/lib/signed-in-landing';
+
+const noSubscribe = () => () => {};
 
 export function SignInView({
   businessSignup = false,
@@ -14,6 +20,29 @@ export function SignInView({
 }) {
   const router = useRouter();
   const requested = useSearchParams().get('next');
+  // Owner, 15 Dec 2026: someone already signed in is sent on, as /sign-up does: to a safe `next`
+  // (safeNext, so never off the site) or the dashboard. The form shows at once for a visitor; only
+  // a browser whose hint says signed in waits for the answer, so the form never flashes there.
+  const hinted = useSyncExternalStore(
+    noSubscribe,
+    readSignedInHint,
+    () => false,
+  );
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void apiFetch('/v1/me/profile').then((profile) => {
+      if (!live) return;
+      const to = signedInRedirect(profile.status, requested, location.origin);
+      if (to) router.replace(to);
+      else setChecked(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [router, requested]);
+  if (hinted && !checked)
+    return <Skeleton label="Checking whether you’re signed in" />;
   return (
     <>
       <EmailCodeForm

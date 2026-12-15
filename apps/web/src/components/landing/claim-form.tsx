@@ -14,6 +14,7 @@ import {
   setHandle,
   subscribeHandle,
 } from '@/lib/landing/handle';
+import { DASHBOARD_HREF } from '@/lib/landing/member';
 import { Pill } from './pill';
 
 const serverHandle = () => '';
@@ -28,6 +29,9 @@ const HINT = 'Free to start. Type a name and watch the page become yours.';
  * (and remembers it); an empty submit shakes the field; under three characters shows the short
  * hint and stays here; otherwise it goes to /sign-up?handle=name. The remembered name is read
  * after mount, so the server and first client render match.
+ *
+ * Signed in (owner, 15 Dec 2026): the form and its lines are hidden and "Go to your dashboard"
+ * shows in their place, in the same pill style; CSS picks before first paint (lib/landing/member.ts).
  */
 export function ClaimForm() {
   // The name lives in the page's handle store (so the rest of the page shows it too); the server
@@ -91,7 +95,7 @@ export function ClaimForm() {
   return (
     <>
       <form
-        className="claim"
+        className="claim for-guest"
         id="claim"
         action="/sign-up"
         method="get"
@@ -122,11 +126,17 @@ export function ClaimForm() {
           Claim it
         </Pill>
       </form>
-      <div className="small" id="claimHint">
+      <div className="small for-guest" id="claimHint">
         {hint}
       </div>
-      <div className="small claimshort" id="claimShort" role="status">
+      <div className="small claimshort for-guest" id="claimShort" role="status">
         {short ? 'Use at least 3 letters, numbers or underscores.' : ''}
+      </div>
+      {/* .claim's row keeps the pill its own width, as Claim it has beside the field. */}
+      <div className="claim for-member">
+        <Pill href={DASHBOARD_HREF} variant="ink">
+          Go to your dashboard →
+        </Pill>
       </div>
     </>
   );

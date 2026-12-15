@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { DEFAULT_PLAN_FEE_PERCENTS } from '@/lib/fee-share';
 import { naira, percentOff, PRICES } from '@/lib/landing/copy';
+import { DASHBOARD_HREF } from '@/lib/landing/member';
 import { defaultBusinessCta, type BusinessCta } from './business-band';
 import { Pill } from './pill';
 import { Sticker } from './sticker';
@@ -81,8 +82,12 @@ export function Pricing({
               <li>Every tip and note in one place</li>
               <li>Withdraw to your bank</li>
             </ul>
-            <Pill href="/sign-up" variant="ink">
+            <Pill href="/sign-up" variant="ink" className="for-guest">
               Start free
+            </Pill>
+            {/* Signed in (owner, 15 Dec 2026): CSS shows this twin instead (lib/landing/member.ts). */}
+            <Pill href={DASHBOARD_HREF} variant="ink" className="for-member">
+              Go to your dashboard
             </Pill>
           </div>
           <div className="plan pro rv" style={delay('.12s')}>

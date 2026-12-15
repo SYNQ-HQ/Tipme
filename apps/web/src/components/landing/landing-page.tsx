@@ -12,6 +12,7 @@ import { HeroStage } from './hero-stage';
 import { HowItWorks } from './how-it-works';
 import { LandingDriver } from './landing-driver';
 import { LiveTips } from './live-tips';
+import { MemberSync } from './member-sync';
 import { MoneyJourney } from './money-journey';
 import { Nav } from './nav';
 import { NoteTicker } from './note-ticker';
@@ -42,6 +43,7 @@ export function LandingPage() {
         {/* Keep first: its effect sets window.tmContext before the readers' effects run
             (lib/landing/use-tm-context.ts has no subscription). */}
         <LandingDriver />
+        <MemberSync />
         <Nav />
         <main id="main" tabIndex={-1}>
           <Hero
