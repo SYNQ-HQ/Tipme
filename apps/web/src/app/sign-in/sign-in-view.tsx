@@ -21,8 +21,9 @@ export function SignInView({
   const router = useRouter();
   const requested = useSearchParams().get('next');
   // Owner, 15 Dec 2026: someone already signed in is sent on, as /sign-up does: to a safe `next`
-  // (safeNext, so never off the site) or the dashboard. The form shows at once for a visitor; only
-  // a browser whose hint says signed in waits for the answer, so the form never flashes there.
+  // (safeNext, so never off the site) or the dashboard. The form shows at once for a visitor. A
+  // browser whose hint says signed in shows the check instead once hydrated (the server can't read
+  // the hint, so its HTML holds the form for that first moment), then moves on.
   const hinted = useSyncExternalStore(
     noSubscribe,
     readSignedInHint,

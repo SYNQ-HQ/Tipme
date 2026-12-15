@@ -21,6 +21,11 @@ async function openMenu(page: Page) {
 test('signed out: Home shows today’s Sign in, Claim and claim form', async ({
   page,
 }) => {
+  // A visitor's Home asks nothing about an account: the swap reads only the browser's hint.
+  const accountReads: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/v1/me/')) accountReads.push(r.url());
+  });
   await page.goto('/');
   const form = page.locator('form#claim');
   await expect(form).toHaveAttribute('data-ready', 'true');
@@ -37,6 +42,7 @@ test('signed out: Home shows today’s Sign in, Claim and claim form', async ({
   await expect(
     homeNav(page).getByRole('link', { name: 'Sign in' }),
   ).toHaveAttribute('href', '/sign-in');
+  expect(accountReads).toEqual([]);
 });
 
 test('signed in: Home offers the dashboard, with no Sign in and no claim form', async ({
