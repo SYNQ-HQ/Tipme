@@ -30,6 +30,11 @@ const SETUP = GIVING_COPY.setup;
 const COPY = GIVING_COPY.dashboard;
 const T = COPY.transactions;
 
+/** The table's caption said big (board note): "Gifts, " then "newest first" in the highlight. */
+const comma = T.caption.indexOf(', ');
+const lead = comma < 0 ? '' : T.caption.slice(0, comma + 2);
+const tail = comma < 0 ? T.caption : T.caption.slice(comma + 2);
+
 /**
  * The poster Transactions. Next keeps an earlier route mounted but hidden (cacheComponents), so this
  * renders nothing on any path but its own.
@@ -87,7 +92,8 @@ function Head({ organisation }: { organisation?: GivingOrganisationDetail }) {
         {T.title}
       </h1>
       <p className="dp-say dpg-say dp-rl">
-        Gifts, <em>newest first</em>.
+        {lead}
+        <em>{tail}</em>.
       </p>
     </section>
   );
@@ -119,7 +125,7 @@ function TransactionsPage() {
   return (
     <Scene>
       <Head organisation={organisation} />
-      <Transactions key={organisation.id} organisation={organisation} />
+      <Transactions organisation={organisation} />
     </Scene>
   );
 }

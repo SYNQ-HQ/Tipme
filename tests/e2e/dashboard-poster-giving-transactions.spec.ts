@@ -475,7 +475,9 @@ test.describe('with the switch on', () => {
 
     fail = true;
     await page.goto(transactions(organisationId));
-    await expect(page.getByText('Your giving didn’t load.')).toBeVisible();
+    await expect(
+      page.locator('.dpgt-list').getByText('Your giving didn’t load.'),
+    ).toBeVisible();
     await expect(table(page)).toHaveCount(0);
     await atBothWidths(page, 'g3-12-error');
     fail = false;
