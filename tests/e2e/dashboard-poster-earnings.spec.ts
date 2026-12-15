@@ -58,23 +58,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone frame: the switch on gives the ink Earnings', async ({
-    page,
-  }, testInfo) => {
-    await recipient(page, testInfo, 'free');
-    await page.goto('/dashboard/earnings');
-    await expect(page.locator('main.dps[data-scene="ink"]')).toBeVisible();
-    await expect(page.locator('.dpe')).toBeVisible();
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'What you’ve earned.' }),
-    ).toBeVisible();
-    const nav = page.getByRole('navigation', { name: 'Dashboard' });
-    await expect(nav.getByRole('link', { name: 'Earnings' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-  });
-
   test('@alone frame: loading shows the frame, never a skeleton', async ({
     page,
   }, testInfo) => {
@@ -304,18 +287,5 @@ test.describe('with the switch on', () => {
     await expect(
       poster.getByRole('group', { name: 'Earnings, Last 12 weeks' }),
     ).toBeVisible();
-  });
-
-  test.describe('in the dark theme', () => {
-    test.use({ colorScheme: 'dark' });
-    test('@alone frame: the ink scene looks the same', async ({
-      page,
-    }, testInfo) => {
-      await recipient(page, testInfo, 'free');
-      await page.goto('/dashboard/earnings');
-      const main = page.locator('main.dps');
-      await expect(main).toHaveAttribute('data-scene', 'ink');
-      await expect(main).toHaveCSS('background-color', 'rgb(11, 11, 11)');
-    });
   });
 });

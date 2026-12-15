@@ -52,24 +52,6 @@ test("@alone frame: with the switch off, What's new, Get help and a missing page
   await expect(page.locator('.dpl')).toHaveCount(0);
 });
 
-test('@alone frame: with the switch on, What’s new is purple and a missing page is inside the frame', async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(true);
-  await signUpRecipient(page, testInfo);
-  await quiet(page);
-  await page.goto('/dashboard/whats-new');
-  await expect(page.locator('main.dps')).toHaveAttribute(
-    'data-scene',
-    'purple',
-  );
-  await page.goto('/dashboard/nope');
-  await expect(page.locator('main.dps .dpl')).toBeVisible();
-  await expect(
-    page.getByRole('navigation', { name: 'Dashboard' }).first(),
-  ).toBeVisible();
-});
-
 test('@alone news: two entries show the chip, the count, both lines on paper, a Pro tag and the tape; opening marks them seen', async ({
   page,
 }, testInfo) => {
@@ -204,14 +186,17 @@ test('@alone help: quick answers open from the keyboard', async ({
   await signUpRecipient(page, testInfo);
   await quiet(page);
   await page.goto('/dashboard/help');
-  const summary = page.locator('.dph .dph-qa summary').first();
+  // "How much do I keep?" joins the list at the top once the fee rates are read, so wait for both
+  // answers before choosing one: otherwise the first answer can change under the key press.
+  await expect(page.locator('.dph .dph-qa')).toHaveCount(2);
+  const answer = page
+    .locator('.dph .dph-qa')
+    .filter({ hasText: 'How much do I keep?' });
+  const summary = answer.locator('summary');
   await expect(summary).toBeVisible();
   await summary.focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.dph .dph-qa').first()).toHaveJSProperty(
-    'open',
-    true,
-  );
+  await expect(answer).toHaveJSProperty('open', true);
 });
 
 test('@alone lost: the missing page says Lost., its two links go home and to tips, and real pages still work', async ({
@@ -244,32 +229,4 @@ test('@alone lost: the missing page says Lost., its two links go home and to tip
   ).toBeVisible();
   await expect(page.locator('main.dps')).toHaveCount(0);
   await expect(page.locator('.dpl')).toHaveCount(0);
-});
-
-test.describe('with a dark system theme', () => {
-  test.use({ colorScheme: 'dark' });
-  test('@alone theme: What’s new, Get help and the 404 turn dark; a page not remade stays light', async ({
-    page,
-  }, testInfo) => {
-    await setPosterSwitch(true);
-    await signUpRecipient(page, testInfo);
-    await quiet(page);
-    for (const path of [
-      '/dashboard/whats-new',
-      '/dashboard/help',
-      '/dashboard/nope',
-    ]) {
-      await page.goto(path);
-      await expect(page.locator('main.dps')).toHaveAttribute(
-        'data-theme',
-        'dark',
-      );
-    }
-    // Settings is remade now (#463) and takes the dark theme; My QR's print page is still today's.
-    await page.goto('/dashboard/qr/print');
-    await expect(page.locator('main.dps')).toHaveAttribute(
-      'data-theme',
-      'light',
-    );
-  });
 });

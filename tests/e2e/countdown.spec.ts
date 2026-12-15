@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { launchIso, launchLabel } from '../../apps/web/src/lib/countdown';
-import { lookOnly, withAxe } from './helpers';
+import { withAxe } from './helpers';
 
 const launchAt = Date.parse(process.env.E2E_PRODUCTION_LAUNCH_AT ?? '');
 
@@ -75,55 +75,6 @@ test.describe('production countdown', () => {
     expect(
       transitions.every((duration) => Number.parseFloat(duration) <= 0.001),
     ).toBe(true);
-  });
-
-  test('the tiles are keys in a well, the headline is DM Serif, the eyebrow is sentence case', async ({
-    page,
-  }) => {
-    lookOnly();
-    await page.goto('/coming-soon');
-    const main = page.getByRole('main');
-    await expect(
-      main.locator('.launch-countdown__value').first(),
-    ).not.toHaveText('––');
-    const look = await page.evaluate(() => {
-      const css = (selector: string) => {
-        const element = document.querySelector(selector);
-        if (!element) throw new Error(`missing ${selector}`);
-        return getComputedStyle(element);
-      };
-      const probe = document.createElement('i');
-      probe.style.backgroundColor = 'var(--surface-recessed)';
-      document.body.append(probe);
-      const recessed = getComputedStyle(probe).backgroundColor;
-      probe.style.backgroundColor = 'var(--brand-primary)';
-      const purple = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return {
-        h1Font: css('.coming-soon__intro h1').fontFamily,
-        eyebrowCase: css('.coming-soon__eyebrow').textTransform,
-        labelCase: css('.launch-countdown__label').textTransform,
-        wellBackground: css('.launch-countdown__grid').backgroundColor,
-        wellShadow: css('.launch-countdown__grid').boxShadow,
-        recessed,
-        secondsBackground: css('.launch-countdown__tile--seconds')
-          .backgroundColor,
-        secondsImage: css('.launch-countdown__tile--seconds').backgroundImage,
-        purple,
-        dayImage: css('.launch-countdown__tile--days').backgroundImage,
-      };
-    });
-    expect(look.h1Font).toMatch(/dmSerif|DM Serif/);
-    expect(look.eyebrowCase).toBe('none');
-    expect(look.labelCase).toBe('none');
-    expect(look.wellBackground).toBe(look.recessed);
-    expect(look.wellShadow).toContain('inset');
-    // Seconds stays the purple key.
-    expect(
-      look.secondsBackground === look.purple ||
-        look.secondsImage.includes('gradient'),
-    ).toBe(true);
-    expect(look.dayImage).toContain('linear-gradient');
   });
 
   test('the paper card is hidden from screen readers and shows the site host', async ({

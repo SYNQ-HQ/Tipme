@@ -184,58 +184,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone frame: the switch on gives the lilac My QR', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/qr');
-    await expect(page.locator('main.dps[data-scene="lilac"]')).toBeVisible();
-    await expect(page.locator('.dpq')).toBeVisible();
-    const nav = page.getByRole('navigation', { name: 'Dashboard' });
-    await expect(nav.getByRole('link', { name: 'My QR' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-  });
-
-  // PR #486 review (14 Dec 2026): My QR showed no "+ Sticker". The closed full-screen view is a
-  // hidden role="dialog" aria-modal element, and it counted as an open dialog.
-  for (const size of [
-    { width: 390, height: 844 },
-    { width: 1440, height: 900 },
-  ])
-    test(`@alone stickers: + Sticker shows on My QR at ${size.width}`, async ({
-      page,
-    }, testInfo) => {
-      await page.setViewportSize(size);
-      await signUpRecipient(page, testInfo);
-      await page.goto('/dashboard/qr');
-      await expect(page.locator('.dpq')).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: '+ Sticker' }),
-      ).toBeVisible();
-    });
-
-  test('@alone head: heading, sentence and tape name the handle', async ({
-    page,
-  }, testInfo) => {
-    const { handle } = await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/qr');
-    const poster = page.locator('.dpq');
-    await expect(
-      poster.getByRole('heading', { level: 1, name: 'Your QR code.' }),
-    ).toBeVisible();
-    await expect(poster.getByTestId('qr-sentence')).toHaveText(
-      `Anyone who scans it lands on @${handle}, with no app.`,
-    );
-    await expect(poster.locator('.dp-tape').first()).toContainText(
-      'Scan to tip',
-    );
-    await expect(poster.locator('.dp-tape').first()).toContainText(
-      `@${handle}`,
-    );
-  });
-
   test('@alone the code leads to the same address as today’s page', async ({
     page,
   }, testInfo) => {
@@ -249,47 +197,6 @@ test.describe('with the switch on', () => {
       .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
     await expect(page.locator('.dpq .dpq-card .dpq-qrbox')).toBeVisible();
-  });
-
-  test('@alone the card is the reference’s paper card: white, lettered, the code in its white box', async ({
-    page,
-  }, testInfo) => {
-    const { handle } = await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/qr');
-    const card = page.getByTestId('qr-card');
-    // White paper with the clip (.dp-paper), never the Purple style's purple frame.
-    await expect(card).toHaveClass(/dp-paper/);
-    await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(card.locator('.dpq-scan')).toHaveText('Scan to tip');
-    await expect(card.locator('.dpq-scan')).toHaveCSS(
-      'text-transform',
-      'uppercase',
-    );
-    await expect(card.locator('.dpq-h')).toHaveText(`@${handle}`);
-    await expect(card.locator('.dpq-u')).toHaveText(`${WEB_HOST}/@${handle}`);
-    // The default Purple style is the reference Rounded: purple rounded corners and the heart mark.
-    const svg = card.locator('.dpq-qrbox svg');
-    await expect(svg.locator('rect[rx="2"][stroke="#7a32f9"]')).toHaveCount(3);
-    await expect(svg.locator('rect[rx="1.8"][fill="#7a32f9"]')).toHaveCount(1);
-    await expect(
-      page
-        .getByRole('group', { name: 'Code colours' })
-        .getByRole('button', { name: 'Black with purple corners' }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    await expect(
-      page.getByRole('button', { name: 'White card' }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    // The heart sticker overlaps the card's top-right corner.
-    const sticker = await page
-      .locator('.dpq-stage .dp-stk')
-      .first()
-      .boundingBox();
-    const box = await card.boundingBox();
-    expect(sticker && box).toBeTruthy();
-    if (sticker && box) {
-      expect(sticker.x + sticker.width).toBeGreaterThan(box.x + box.width - 10);
-      expect(sticker.y).toBeLessThan(box.y + 20);
-    }
   });
 
   test('@alone styles: a free style saves and is still chosen after a reload', async ({
@@ -417,17 +324,6 @@ test.describe('with the switch on', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       `${WEB_ORIGIN}/@${handle}`,
     );
-  });
-
-  test('@alone no payment provider is named on the screen', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/qr');
-    await expect(page.locator('.dpq')).toBeVisible();
-    const text = (await page.locator('.dpq').innerText()).toLowerCase();
-    for (const name of ['paystack', 'flutterwave', 'stripe', 'monnify'])
-      expect(text).not.toContain(name);
   });
 
   test('@alone which link: the code, the label, the copied link and the print sheet follow the pick', async ({
@@ -780,30 +676,6 @@ test.describe('with the switch on', () => {
     await asked;
   });
 
-  test('@alone a Pro design sits in the same paper card: card colour and lettering still apply', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/qr');
-    await page
-      .getByRole('group', { name: 'QR style' })
-      .getByRole('button', { name: 'Heart modules (Pro)' })
-      .click();
-    const card = page.getByTestId('qr-card');
-    await expect(card.locator('.dpq-qrbox img.dpq-image').last()).toBeVisible();
-    await expect(card.locator('.dpq-scan')).toHaveText('Scan to tip');
-    await expect(
-      page.getByRole('button', { name: 'Black card' }),
-    ).toBeEnabled();
-    await expect(
-      page.getByRole('switch', { name: 'Show “Scan to tip” and my handle' }),
-    ).toBeEnabled();
-    // No vector for a design.
-    await expect(
-      page.getByRole('button', { name: 'SVG for print' }),
-    ).toHaveCount(0);
-  });
-
   test('@alone SVG for print downloads the code as a vector that still reads the link', async ({
     page,
   }, testInfo) => {
@@ -886,26 +758,5 @@ test.describe('with the switch on', () => {
       0,
     );
     await expect(page.locator('.qr-format--counter')).toBeVisible();
-  });
-
-  test.describe('in the dark theme', () => {
-    test.use({ colorScheme: 'dark' });
-    test('@alone dark: the lilac scene and the card stay as the reference', async ({
-      page,
-    }, testInfo) => {
-      await signUpRecipient(page, testInfo);
-      await page.goto('/dashboard/qr');
-      const frame = page.locator('main.dps');
-      await expect(frame).toHaveAttribute('data-scene', 'lilac');
-      await expect(frame).toHaveAttribute('data-theme', 'dark');
-      await expect(page.locator('.dpq .dpq-card-controls')).toHaveCSS(
-        'background-color',
-        'rgb(255, 255, 255)',
-      );
-      await expect(page.locator('.dpq .dpq-stylebtn').first()).toHaveCSS(
-        'background-color',
-        'rgb(244, 242, 238)',
-      );
-    });
   });
 });

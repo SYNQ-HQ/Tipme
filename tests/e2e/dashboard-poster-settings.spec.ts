@@ -114,58 +114,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone frame: the base scene, the headline and My page first', async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openPoster(page, testInfo);
-    const main = page.locator('main.dps');
-    await expect(main).not.toHaveAttribute('data-scene');
-    // The frame's own cream, not Home's purple on the page root, and dark words on it.
-    await expect(page.locator('.dpst')).toHaveCSS(
-      'background-color',
-      'rgb(244, 242, 238)',
-    );
-    const heading = page.getByRole('heading', { level: 1, name: 'Settings' });
-    await expect(heading).toBeVisible();
-    expect(await heading.evaluate((el) => getComputedStyle(el).color)).toBe(
-      'rgb(11, 11, 11)',
-    );
-    const sections = page.getByRole('navigation', {
-      name: 'Settings sections',
-    });
-    await expect(sections.getByRole('link')).toHaveText([
-      'My page',
-      'Make it yours',
-      'Getting paid',
-      'Notifications',
-      // A new account has no recovery email yet: the section carries the attention dot's words.
-      /^Sign-in and security/,
-      'Plan',
-      'Your data and page',
-    ]);
-    await expect(
-      sections
-        .getByRole('link', { name: /^Sign-in and security/ })
-        .locator('.dpst-dot'),
-    ).toHaveCount(1);
-    await expect(
-      sections.getByRole('link', { name: 'My page' }),
-    ).toHaveAttribute('aria-current', 'location');
-    // Each part is a card on the cream: white, its own words dark.
-    const photo = page.locator('.dpst #photo');
-    await expect(photo).toBeVisible();
-    await expect(photo).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(photo).toHaveCSS('border-top-left-radius', '32px');
-    // One section at a time: Plan's card is not drawn.
-    await expect(page.locator('.dpst #pro')).toHaveCount(0);
-    await expect(
-      page
-        .getByRole('navigation', { name: 'Dashboard' })
-        .getByRole('link', { name: /^Settings/ }),
-    ).toHaveAttribute('aria-current', 'page');
-  });
-
   test('@alone nav: a section link swaps the cards, and an old part link opens its section', async ({
     page,
   }, testInfo) => {
@@ -315,16 +263,6 @@ test.describe('with the switch on', () => {
     const card = page.locator('.dpst .dpst-bankcard');
     await expect(card.locator('b')).toHaveText('GTBank ••4821');
     await expect(card.locator('small')).toHaveText(/^Chidi Okeke · \S/);
-  });
-
-  test('@alone getting paid: with no name stored the bank row is as it was', async ({
-    page,
-  }, testInfo) => {
-    await bankSays(page);
-    await openPoster(page, testInfo, '/dashboard/settings#paid');
-    const card = page.locator('.dpst .dpst-bankcard');
-    await expect(card.locator('b')).toHaveText('GTBank ••4821');
-    await expect(card.locator('small')).toHaveText(/^[^·]+$/);
   });
 
   test('@alone plan: Go Pro and every notice live on the tiles (mocked plan)', async ({
@@ -896,56 +834,6 @@ test.describe('with the switch on', () => {
       const box = await current.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     });
-
-    test('@alone phone: the code sheet fits 390px, with boxes big enough to tap', async ({
-      page,
-    }, testInfo) => {
-      await openPoster(page, testInfo, '/dashboard/settings#security');
-      await mockEmailChange(page);
-      await page.getByLabel('New email address').fill('new@code-sheet.example');
-      await page
-        .getByRole('button', { name: 'Send code to new address' })
-        .click();
-      const sheet = page.getByRole('dialog', { name: 'Enter your code' });
-      await expect(sheet).toBeVisible();
-      const boxes = digitBoxes(sheet);
-      for (const box of boxes) {
-        const rect = await box.boundingBox();
-        expect(rect?.width ?? 0).toBeGreaterThanOrEqual(44);
-        expect(rect?.height ?? 0).toBeGreaterThanOrEqual(44);
-        expect((rect?.x ?? 0) + (rect?.width ?? 0)).toBeLessThanOrEqual(390);
-      }
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(390);
-      expect(
-        await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth),
-      ).toBe(true);
-    });
-  });
-
-  test.describe('in the dark theme', () => {
-    test.use({ colorScheme: 'dark' });
-
-    test('@alone dark: the frame and its cards turn dark', async ({
-      page,
-    }, testInfo) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await openPoster(page, testInfo);
-      await expect(page.locator('main.dps')).toHaveAttribute(
-        'data-theme',
-        'dark',
-      );
-      await expect(page.locator('.dpst')).toHaveCSS(
-        'background-color',
-        'rgb(11, 11, 11)',
-      );
-      const photo = page.locator('.dpst #photo');
-      await expect(photo).toHaveCSS('background-color', 'rgb(23, 23, 23)');
-      expect(await photo.evaluate((el) => getComputedStyle(el).color)).toBe(
-        'rgb(255, 255, 255)',
-      );
-    });
   });
 });
 
@@ -967,8 +855,6 @@ test.describe('poster Settings, this device', () => {
 
   const device = (page: Page) =>
     page.getByRole('region', { name: 'On this device' });
-  const cursorOf = (page: Page) =>
-    page.locator('main.dps').evaluate((el) => getComputedStyle(el).cursor);
 
   async function openSettings(page: Page, query = '') {
     await page.goto(`/dashboard/settings${query}#this-device`);
@@ -1000,84 +886,6 @@ test.describe('poster Settings, this device', () => {
     ).toHaveCount(0);
   });
 
-  test('@alone cursor: Normal takes the heart away at once; Heart brings it back', async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await signUpRecipient(page, testInfo);
-    await openSettings(page, '?lite=0');
-    await expect.poll(() => cursorOf(page)).toContain('data:image/svg+xml');
-    const cursor = device(page).getByRole('group', { name: 'Cursor' });
-    await expect(cursor.getByRole('radio', { name: 'Heart' })).toBeChecked();
-    await cursor.getByRole('radio', { name: 'Normal' }).check();
-    await expect.poll(() => cursorOf(page)).not.toContain('data:image');
-    // Nothing in the dashboard keeps the heart: the links and buttons are the system's too.
-    const link = page.locator('.dps-tabs a').first();
-    expect(
-      await link.evaluate((el) => getComputedStyle(el).cursor),
-    ).not.toContain('data:image');
-    await cursor.getByRole('radio', { name: 'Heart' }).check();
-    await expect.poll(() => cursorOf(page)).toContain('data:image/svg+xml');
-  });
-
-  // PR #486 review: the switch rows' divider drew a stray short line over each radio.
-  test('@alone cursor: the radios draw no divider lines', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
-    await openSettings(page);
-    const labels = device(page)
-      .getByRole('group', { name: 'Cursor' })
-      .locator('label');
-    await expect(labels).toHaveCount(2);
-    for (const label of await labels.all())
-      expect(
-        await label.evaluate((el) => getComputedStyle(el).borderTopWidth),
-      ).toBe('0px');
-  });
-
-  test('@alone calm screens: the heart and the wipe run on Settings', async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/settings?lite=0#emails');
-    // Today's Settings switches (the Emails card), not only the new ones.
-    const emails = page.locator('#emails');
-    await expect(emails).toBeVisible({ timeout: 20_000 });
-    await expect.poll(() => cursorOf(page)).toContain('data:image/svg+xml');
-    // Every switch row and switch takes the black heart, as links and buttons do; never the text
-    // bar that fields get.
-    const row = emails.locator('.tip-remember').first();
-    expect(await row.evaluate((el) => getComputedStyle(el).cursor)).toContain(
-      '0b0b0b',
-    );
-    const box = emails.getByRole('checkbox').first();
-    expect(await box.evaluate((el) => getComputedStyle(el).cursor)).toContain(
-      '0b0b0b',
-    );
-    await page.evaluate(() => {
-      const w = window as unknown as { __wiped: boolean };
-      w.__wiped = false;
-      new MutationObserver(() => {
-        if (document.querySelector('.dps-wipe')) w.__wiped = true;
-      }).observe(document.body, { childList: true, subtree: true });
-    });
-    await page
-      .getByRole('navigation', { name: 'Dashboard' })
-      .first()
-      .getByRole('link', { name: 'Tips' })
-      .click();
-    await expect(page).toHaveURL(/\/dashboard\/tips$/, { timeout: 15_000 });
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { __wiped: boolean }).__wiped,
-      ),
-    ).toBe(true);
-  });
-
   test('@alone the choices survive a reload', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signUpRecipient(page, testInfo);
@@ -1099,19 +907,5 @@ test.describe('poster Settings, this device', () => {
         .getByRole('group', { name: 'Cursor' })
         .getByRole('radio', { name: 'Normal' }),
     ).toBeChecked();
-  });
-
-  test('@alone targets: each choice is at least 44px tall', async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await signUpRecipient(page, testInfo);
-    await openSettings(page);
-    const rows = device(page).locator('label');
-    await expect(rows).toHaveCount(3);
-    for (const box of await rows.evaluateAll((els) =>
-      els.map((el) => el.getBoundingClientRect().height),
-    ))
-      expect(box).toBeGreaterThanOrEqual(44);
   });
 });

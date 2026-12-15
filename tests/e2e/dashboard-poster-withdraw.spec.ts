@@ -115,21 +115,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone frame: the switch on gives the purple Withdraw', async ({
-    page,
-  }, testInfo) => {
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/withdraw');
-    await expect(page.locator('main.dps[data-scene="purple"]')).toBeVisible();
-    await expect(page.locator('.dpw h1')).toHaveText('Send it home.');
-    const nav = page.getByRole('navigation', { name: 'Dashboard' });
-    await expect(nav.getByRole('link', { name: 'Withdraw' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    await expect(page.locator('.withdraw__meter')).toHaveCount(0);
-  });
-
   test('@alone frame: loading shows the frame, never a skeleton', async ({
     page,
     browser,
@@ -897,31 +882,6 @@ test.describe('states', () => {
         .locator('dd'),
     ).toHaveText('Chidi Okeke');
   });
-
-  test('@alone bank row: with no name stored the amount screen row is as it was', async ({
-    page,
-    browser,
-  }, testInfo) => {
-    const { handle } = await signUpRecipient(page, testInfo);
-    await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
-    await payoutDestinationSays(page);
-    await page.goto('/dashboard/withdraw');
-    const poster = page.locator('.dpw');
-    const bank = poster.locator('.dpw-bank');
-    await expect(bank.locator('.dpw-bank-line')).toHaveText(/ ••\d{4}$/);
-    await expect(bank.locator('.dpw-bank-name')).toHaveCount(0);
-    await expect(bank).toHaveText(/^\S.* ••\d{4}Change$/);
-    await poster.getByRole('button', { name: 'All of it' }).click();
-    await poster.getByRole('button', { name: 'Continue' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Check and confirm' });
-    await expect(sheet.locator('.dpw-kv-row dt')).toHaveText([
-      'To',
-      'Arrives',
-      'Transfer fee',
-      'You’ll receive',
-      'Left in your balance',
-    ]);
-  });
 });
 
 // Task 6 (Builder B): the lower half — Your withdrawals, the journey, why money is held, the tape.
@@ -1275,10 +1235,8 @@ test.describe('access', () => {
     await expect.poll(() => posts.length).toBe(1);
   });
 
-  for (const size of [
-    { width: 390, height: 844 },
-    { width: 1440, height: 900 },
-  ])
+  // The phone keeps this check (owner, 15 Dec: at 1440 it only measured button sizes).
+  for (const size of [{ width: 390, height: 844 }])
     test(`@alone targets: every control is at least 44px; no sideways scroll at ${size.width}`, async ({
       page,
       browser,

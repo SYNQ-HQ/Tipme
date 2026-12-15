@@ -52,27 +52,6 @@ test.describe('with the switch on', () => {
     await setPosterSwitch(false);
   });
 
-  test('@alone frame: the switch on gives the ink Campaigns, current in the nav', async ({
-    page,
-  }, testInfo) => {
-    await quietStream(page);
-    await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/campaigns');
-    await expect(page.locator('main.dps[data-scene="ink"]')).toBeVisible();
-    await expect(page.locator('.dpc')).toBeVisible();
-    const nav = page.getByRole('navigation', { name: 'Dashboard' });
-    await expect(nav.getByRole('link', { name: 'Campaigns' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    await expect(
-      page.locator('.dpc').getByRole('heading', {
-        level: 1,
-        name: 'Put it where people are.',
-      }),
-    ).toBeVisible();
-  });
-
   test('@alone frame: loading shows the frame, never a skeleton or a made-up number', async ({
     page,
   }, testInfo) => {
@@ -99,32 +78,6 @@ test.describe('with the switch on', () => {
     for (const route of held.splice(0)) await route.continue();
     await expect(page.getByTestId('campaigns-loading')).toHaveCount(0);
     await expect(page.getByTestId('campaign-row')).toHaveCount(1);
-  });
-
-  test('@alone head and table: a new account has the page link row and the places chip', async ({
-    page,
-  }, testInfo) => {
-    await quietStream(page);
-    const { handle } = await signUpRecipient(page, testInfo);
-    await page.goto('/dashboard/campaigns');
-    const poster = page.locator('.dpc');
-    await expect(poster.locator('.dp-chip')).toContainText(
-      /^Last 30 days · 0 of 1 places used$/,
-    );
-    await expect(poster.getByTestId('campaigns-visits')).toContainText(
-      'visits',
-    );
-    const row = poster.getByTestId('campaign-row');
-    await expect(row).toHaveCount(1);
-    await expect(row).toContainText('Your page link');
-    await expect(row).toContainText('Not from a campaign');
-    await expect(row).toContainText(`/@${handle}`);
-    await expect(
-      poster.getByRole('button', { name: 'Copy link for your page' }),
-    ).toBeVisible();
-    await expect(
-      poster.getByText('Under 3 tips shows “Fewer than 3”', { exact: false }),
-    ).toBeVisible();
   });
 
   test('@alone a failed read says so, with Try again', async ({

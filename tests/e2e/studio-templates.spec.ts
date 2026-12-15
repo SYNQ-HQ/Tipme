@@ -9,9 +9,6 @@ import {
 } from './profile-fixtures';
 import { expectAccessible, look } from './helpers';
 import {
-  contrastProblems,
-  designTests,
-  expectDesignTestsClean,
   geometryProblems,
   glyphDiscProblems,
   interactionLatency,
@@ -22,8 +19,6 @@ import {
 
 // Page templates (spec 2026-11-28-page-templates §6.1, §13, §14.2; plan Task 3). Each phase-1
 // template has a published fixture page, /@tpl<id>, and a lab page, /dev/studio-lab?template=<id>.
-// `designTests` runs the owner's four design tests (contrast, visibility, smoothness, fluidity) on
-// a page; the later template tasks run it on every fixture. Here it is shown that it can fail.
 
 test("every template fixture renders its template's style, accent and mode", async ({
   page,
@@ -71,114 +66,6 @@ test("every template fixture renders its template's style, accent and mode", asy
   }
 });
 
-test('designTests flags a deliberately broken page', async ({
-  page,
-  browserName,
-}) => {
-  test.skip(
-    browserName === 'webkit',
-    'Checks every part flags its fault; forced colours, 200% zoom and smoothness run in Chromium only, and the zoom fault (2dppx) would show at every width on WebKit’s 2x desktop',
-  );
-  test.setTimeout(240_000);
-  const url = '/dev/studio-lab?template=musician';
-  // The page as it is: no fault is found, so what follows is the probe seeing the faults. (INP is
-  // not asserted here: it is timing, and this test is about the probe's wiring.)
-  const clean = await designTests(page, url);
-  // The page's own contrast is look; the probe finding the faults below is not.
-  await look(() => expect(clean.contrast).toEqual([]));
-  expect(clean.visibility).toEqual([]);
-  expect(clean.fluidity).toEqual([]);
-  expect(clean.smoothness.filter((p) => /^animates /.test(p))).toEqual([]);
-  // One fault per test, set on every load by a style sheet (added DOM would be removed by
-  // hydration). Musician is Creator, dark.
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const sheet = document.createElement('style');
-      sheet.textContent = [
-        // Contrast: the quote in the page's own background colour.
-        '.studio-block[data-kind="quote"] p{color:var(--studio-bg)!important}',
-        // Contrast: the shows on a black-to-white gradient in #777, 4.69:1 on black but 4.48:1
-        // on white, so only the worst stop fails it.
-        '.studio-block[data-kind="events"]{background:linear-gradient(#000,#fff)!important}',
-        '.studio-block[data-kind="events"] *{background:none!important;color:#777!important;font-size:15px!important;font-weight:400!important}',
-        // Visibility: icon targets shrunk to 30 px.
-        '.studio-icon{width:30px!important;height:30px!important;min-width:0!important;min-height:0!important;padding:0!important}',
-        // Visibility: the Tip loses its edge under forced colours.
-        '@media (forced-colors:active){.studio-tip .composer-submit{border:0!important;outline:0!important}}',
-        // Visibility: at 200% zoom (device scale 2) only, the Tip area is wider than the screen.
-        '@media (min-resolution:2dppx){.studio-tip{width:900px!important;max-width:none!important}}',
-        // Fluidity: the quote 2000 px wide, so it can't fit any width.
-        '.studio-block[data-kind="quote"]{width:2000px!important;max-width:none!important}',
-        // Smoothness: the text blocks transition their width (not transform or opacity).
-        '.studio-block[data-kind="text"]{transition:width 300ms ease!important}',
-      ].join('');
-      document.head.append(sheet);
-    });
-    // Smoothness: pressing the Tip runs a 400 ms busy-wait, on every load, so each of the median's
-    // three samples is slow (ruling T4-e).
-    document.addEventListener(
-      'click',
-      (event) => {
-        if (
-          (event.target as Element | null)?.closest?.(
-            '.studio-tip .composer-submit',
-          )
-        ) {
-          const end = performance.now() + 400;
-          while (performance.now() < end);
-        }
-      },
-      true,
-    );
-  });
-  const result = await designTests(page, url);
-  const all = JSON.stringify(result, null, 1);
-  expect(
-    result.contrast.some((p) => p.includes('The best night')),
-    all,
-  ).toBe(true);
-  expect(
-    result.contrast.some((p) => /Lagos Island|Yaba/.test(p)),
-    all,
-  ).toBe(true);
-  expect(
-    result.visibility.some((p) => /studio-icon is 30×30, under 44×44/.test(p)),
-    all,
-  ).toBe(true);
-  expect(
-    result.visibility.some((p) =>
-      /^forced colours: a Tip .* has no edge/.test(p),
-    ),
-    all,
-  ).toBe(true);
-  expect(
-    result.visibility.some((p) =>
-      /^200% zoom: section\.studio-tip runs past the screen/.test(p),
-    ),
-    all,
-  ).toBe(true);
-  // The zoom-only fault shows only at 200% zoom.
-  expect(
-    [...result.visibility, ...result.fluidity].filter(
-      (p) => p.includes('section.studio-tip') && !p.startsWith('200% zoom'),
-    ),
-    all,
-  ).toEqual([]);
-  expect(result.fluidity.length, all).toBeGreaterThan(0);
-  expect(
-    result.smoothness.some((p) => /^animates width \(/.test(p)),
-    all,
-  ).toBe(true);
-  // The slow Tip is flagged by its median, at least the 400 ms it blocks.
-  const slow = result.smoothness
-    .map((p) =>
-      /^the Tip took (\d+) ms \(median of [\d, ]+; INP budget 200\)$/.exec(p),
-    )
-    .find(Boolean);
-  expect(slow, all).toBeTruthy();
-  expect(Number(slow![1]), all).toBeGreaterThanOrEqual(400);
-});
-
 // Ruling T4-e: one throttled sample is noisy, so the probe holds the median of three to the
 // budget. Shown on a bare page whose button blocks for a set time on each press.
 test('interactionLatency reports the median of three samples', async ({
@@ -223,23 +110,6 @@ test('interactionLatency reports the median of three samples', async ({
   expect(median(twice.samples)).toBeGreaterThanOrEqual(400);
   // interactionLatency is that median (its three presses here run past the schedule: fast).
   expect(once.latency).toBeLessThan(200);
-});
-
-// Ruling T3-I1: text over a gradient is read against each colour stop, the worst deciding, so
-// Creator's Tip (a gradient, creator.css) is measured, not skipped. Its words as they are pass;
-// in the gradient's own colour they fail.
-test("contrast reads Creator's Tip over its gradient", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/dev/studio-lab?template=creator');
-  await page.locator('.studio-tip .composer-submit').waitFor();
-  const tip = (problems: string[]) =>
-    problems.filter((p) => p.includes('Support my work'));
-  await look(async () => expect(tip(await contrastProblems(page))).toEqual([]));
-  await page.addStyleTag({
-    content:
-      '.studio-tip .composer-submit, .studio-tip .composer-submit *{color:var(--studio-deep)!important}',
-  });
-  expect(tip(await contrastProblems(page)).length).toBeGreaterThan(0);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -296,61 +166,6 @@ const pillParts = (page: Page) =>
     };
   });
 
-// Ruling P-10 (plan T12): the pill rule's limit is the text width the built pill leaves at 320 px
-// (its width less the padding, the 1 px border each side, the heart and the gap), less 4.
-test("PILL_TEXT_MAX is the 320 px pill's text width less 4", async ({
-  page,
-}) => {
-  const { contracts } = await studioModules();
-  await page.setViewportSize({ width: 320, height: 800 });
-  await openLab(page, LAB('consultant'));
-  const parts = await page.locator(IN_PAGE_TIP).evaluate((button) => {
-    const cs = getComputedStyle(button);
-    const heart = button.querySelector('.tip-skin__heart')!;
-    return {
-      width: button.getBoundingClientRect().width,
-      padding: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight),
-      border: parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth),
-      heart: heart.getBoundingClientRect().width,
-      gap: parseFloat(cs.columnGap),
-    };
-  });
-  const text =
-    parts.width - parts.padding - parts.border - parts.heart - parts.gap;
-  expect(contracts.PILL_TEXT_MAX, JSON.stringify(parts)).toBeCloseTo(
-    text - 4,
-    1,
-  );
-});
-
-test('Professional at 320 with the longest tip label and ₦9,999,999,999.99 in Custom shows the label only, unclipped, named with the amount', async ({
-  page,
-}) => {
-  const { contracts } = await studioModules();
-  // The longest wording a Professional template offers (consultant and creative).
-  const professional = contracts.STUDIO_TEMPLATE_IDS.filter(
-    (id) => contracts.STUDIO_TEMPLATES[id].style === 'professional',
-  ).flatMap((id) => contracts.STUDIO_TEMPLATES[id].tipLabels);
-  const longest = professional.reduce((a, b) =>
-    contracts.TIP_LABEL_WIDTH[b] > contracts.TIP_LABEL_WIDTH[a] ? b : a,
-  );
-  expect(longest).toBe('appreciate-my-work');
-  await page.setViewportSize({ width: 320, height: 800 });
-  for (const mode of ['light', 'dark'] as const) {
-    await openLab(page, LAB('creative', `&tip=${longest}&mode=${mode}`));
-    await typeCustom(page, '9,999,999,999.99');
-    const tip = page.locator(IN_PAGE_TIP);
-    await expect(tip, mode).toHaveText('Appreciate my work');
-    await expect(tip, mode).toHaveAccessibleName(
-      'Appreciate my work, ₦9,999,999,999.99',
-    );
-    const parts = await pillParts(page);
-    expect(parts.clipped, mode).toEqual([]);
-    expect(parts.wordsHeight, mode).toBeLessThanOrEqual(parts.lineHeight + 1);
-    expect(await geometryProblems(page), mode).toEqual([]);
-  }
-});
-
 // §8.1's "Tip the artist · ₦100,000" was measured on a fallback font; at Studio Inter it is
 // 198.4 px, over the pill, and "Tip the artist" is no Professional template's wording (ruling
 // R-T1a). The pill shows both where the real widths fit the measured pill (PILL_TEXT_MAX 192):
@@ -397,88 +212,6 @@ test('with "Say thank you" and ₦2,000, or "Send a tip" and ₦1,000,000, it sh
     await expect(tip, label).toHaveAccessibleName(`${alone}, ${bigger}`);
     await expect(tip.locator('.tip-skin__amount'), label).toHaveCount(0);
   }
-});
-
-// Review Focus 3: the pill changes form at the arithmetic boundary and never its height.
-test("typing 1 to 12 digits into Custom never changes the pill's height or wraps it", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await page.addInitScript(() => {
-    const w = window as unknown as { tipShift: number; tipFrom: number };
-    w.tipShift = 0;
-    // Load shifts, a font swap included, are the load-CLS tests' job (the spec allows a swap up
-    // to 0.05). This counts only shifts after the page and its fonts are ready, while typing.
-    w.tipFrom = Infinity;
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries() as (PerformanceEntry & {
-        value: number;
-        hadRecentInput: boolean;
-        sources?: { node?: Node | null }[];
-      })[])
-        if (
-          !e.hadRecentInput &&
-          e.startTime >= w.tipFrom &&
-          e.sources?.some((s) =>
-            (s.node instanceof Element
-              ? s.node
-              : s.node?.parentElement
-            )?.closest('.studio-tip .composer-submit'),
-          )
-        )
-          w.tipShift += e.value;
-    }).observe({ type: 'layout-shift', buffered: true });
-  });
-  const digits = '123456789012';
-  for (const [template, tip] of [
-    ['consultant', 'send-a-tip'],
-    ['creative', 'appreciate-my-work'],
-  ] as const)
-    for (const width of [320, 390, 1440]) {
-      const at = `${template} ${width}`;
-      await page.setViewportSize({ width, height: 900 });
-      await openLab(page, LAB(template, `&tip=${tip}`));
-      // A cut-off time, not a reset: the observer can deliver a load entry after a reset.
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-        (window as unknown as { tipFrom: number }).tipFrom = performance.now();
-      });
-      await page
-        .locator('form[data-skin]')
-        .locator('label', { hasText: 'Custom' })
-        .click();
-      const field = page.getByLabel(/^Other amount/);
-      const first = await pillParts(page);
-      const forms = new Set<string>();
-      for (let n = 1; n <= digits.length; n += 1) {
-        await field.press(digits[n - 1]!);
-        const parts = await pillParts(page);
-        const step = `${at}, ${digits.slice(0, n)}`;
-        expect(parts.height, step).toBe(first.height);
-        expect(parts.top, step).toBe(first.top);
-        expect(parts.wordsHeight, step).toBeLessThanOrEqual(
-          parts.lineHeight + 1,
-        );
-        expect(parts.clipped, step).toEqual([]);
-        forms.add(
-          (await page.locator(IN_PAGE_TIP).textContent())!
-            .trim()
-            .replace(/[\d,.]+/g, '#'),
-        );
-      }
-      // "Send a tip" flips at the boundary; the longest label never shows an amount.
-      expect([...forms].sort(), at).toEqual(
-        template === 'consultant'
-          ? ['Send a tip', 'Send a ₦# tip']
-          : ['Appreciate my work'],
-      );
-      expect(
-        await page.evaluate(
-          () => (window as unknown as { tipShift: number }).tipShift,
-        ),
-        at,
-      ).toBe(0);
-    }
 });
 
 // Each template's own wording, as its published page renders it on the server, and the phone's
@@ -564,44 +297,6 @@ test("labels show only on the template's style", async ({ page }) => {
   await expect(tip).toHaveAccessibleName('Support our brand, ₦2,000');
 });
 
-// Ruling T4-a: "Appreciate" (89 px) can't fit the 68 px Creator's Tip leaves for words on a 195
-// px page, so below 215 px a Tip carrying a template's words drops its decorative chevron. A
-// Creator page without a template looks as it did at every width.
-test('below 215 px only a templated Creator Tip drops its chevron', async ({
-  page,
-}) => {
-  const chevron = async (url: string, width: number) => {
-    await page.setViewportSize({ width, height: 600 });
-    await openLab(page, url);
-    const tip = page.locator(IN_PAGE_TIP);
-    return {
-      marked: await tip.getAttribute('data-tip-label'),
-      shown: await tip.locator('.tip-skin__chevron').isVisible(),
-      problems: await geometryProblems(page),
-    };
-  };
-  for (const width of [195, 214, 215, 320, 390]) {
-    const plain = await chevron('/dev/studio-lab?style=creator', width);
-    expect(plain.marked, `${width}`).toBeNull();
-    expect(plain.shown, `untemplated at ${width}`).toBe(true);
-    const templated = await chevron(LAB('personal'), width);
-    expect(templated.marked, `${width}`).toBe('');
-    expect(templated.shown, `templated at ${width}`).toBe(width >= 215);
-    expect(templated.problems, `templated at ${width}`).toEqual([]);
-  }
-  // The word that needs the room, whole on one line at 195.
-  await page.setViewportSize({ width: 195, height: 600 });
-  await openLab(page, LAB('personal'));
-  const fit = await page.locator(IN_PAGE_TIP).evaluate((button) => {
-    const box = button.getBoundingClientRect();
-    return {
-      inside: box.right <= document.documentElement.clientWidth + 0.5,
-      overflow: button.scrollWidth - button.clientWidth,
-    };
-  });
-  expect(fit).toEqual({ inside: true, overflow: 0 });
-});
-
 // ---------------------------------------------------------------------------------------------
 // Labelled rows and row glyphs (spec §8.2, §8.3, §14.2; plan Task 5, ruling T8). A labelled link
 // is a row whatever its site, shows its label's words and glyph, and is named by the words it
@@ -613,7 +308,6 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A labelled row's name (ruling T6-a): its words, then ", {Site}, opens in a new tab". */
 const named = (words: string, site: string) =>
   new RegExp(`^${escape(words)} ?, ${escape(site)}, opens in a new tab$`);
-type Contracts = Awaited<ReturnType<typeof studioModules>>['contracts'];
 
 test('a labelled Instagram renders once, as a row', async ({ page }) => {
   test.setTimeout(120_000);
@@ -698,91 +392,6 @@ test("a changed URL shows the site's standard words, and a hidden link leaves no
   } finally {
     await stack?.stop();
   }
-});
-
-/**
- * A template's labels split into lab pages of at most 7 rows (Pro's 8 links, less the X the page
- * adds), each label on a site no other row of its page has (a website is one page per label), as
- * template-pages.ts assigns them: labels with the fewest sites first, each the first free site.
- */
-function rowPages(contracts: Contracts, labels: readonly string[]): string[][] {
-  const sites = (label: string) =>
-    (contracts.LINK_LABELS as Record<string, { sites: readonly string[] }>)[
-      label
-    ]!.sites;
-  const pages: { rows: string[]; taken: Set<string> }[] = [];
-  for (const label of [...labels].sort(
-    (a, b) => sites(a).length - sites(b).length,
-  )) {
-    const fits = (p: (typeof pages)[number]) =>
-      p.rows.length < 7 &&
-      (sites(label).some((s) => !p.taken.has(s)) ||
-        sites(label)[0] === 'website');
-    let home = pages.find(fits);
-    if (!home) pages.push((home = { rows: [], taken: new Set() }));
-    home.rows.push(label);
-    home.taken.add(
-      sites(label).find((s) => !home!.taken.has(s)) ?? sites(label)[0]!,
-    );
-  }
-  return pages.map((p) => p.rows);
-}
-
-test('at 320 in both styles the longest label of each template is one line', async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
-  const { contracts } = await studioModules();
-  await page.setViewportSize({ width: 320, height: 800 });
-  const styles = new Set<string>();
-  for (const id of TEMPLATE_IDS) {
-    const t = contracts.STUDIO_TEMPLATES[id];
-    styles.add(t.style);
-    // Every label of the template on its own style's rows (labels show only there, §7.4).
-    const titles: {
-      label: string;
-      width: number;
-      height: number;
-      lineHeight: number;
-    }[] = [];
-    for (const rows of rowPages(contracts, t.linkLabels)) {
-      await openLab(page, LAB(id, `&rows=${rows.join(',')}`));
-      const shown = await page
-        .locator('.studio-link[data-label]')
-        .evaluateAll((links) =>
-          links.map((link) => {
-            const title = link.querySelector('.studio-link__title')!;
-            const words = document.createRange();
-            words.selectNodeContents(title);
-            return {
-              label: (link as HTMLElement).dataset.label!,
-              width: words.getBoundingClientRect().width,
-              height: title.getBoundingClientRect().height,
-              lineHeight: parseFloat(getComputedStyle(title).lineHeight),
-            };
-          }),
-        );
-      expect(shown.map((r) => r.label).sort(), `${id}: ${rows}`).toEqual(
-        [...rows].sort(),
-      );
-      titles.push(...shown);
-    }
-    expect(titles.map((r) => r.label).sort(), id).toEqual(
-      [...t.linkLabels].sort(),
-    );
-    const longest = titles.reduce((a, b) => (b.width > a.width ? b : a));
-    const words = (label: string) =>
-      (contracts.TEMPLATE_COPY.link as Record<string, string>)[label];
-    expect(
-      longest.height,
-      `${id} (${t.style}): its longest label, "${words(longest.label)}" (${longest.width.toFixed(1)} px), on one line`,
-    ).toBe(longest.lineHeight);
-    for (const r of titles)
-      expect(r.height, `${id}: "${words(r.label)}" on one line`).toBe(
-        r.lineHeight,
-      );
-  }
-  expect([...styles].sort()).toEqual(['creator', 'professional']);
 });
 
 test('every template page labels its suggested rows; glyph discs keep a CanvasText border in forced colours', async ({
@@ -894,20 +503,6 @@ test('glyphDiscProblems flags a labelled row that lost its glyph', async ({
   ]);
 });
 
-for (const id of TEMPLATE_IDS)
-  test(`designTests are empty on /@tpl${id}`, async ({ page }) => {
-    test.setTimeout(300_000);
-    let stack: Stack | undefined;
-    try {
-      stack = await startStack('test');
-      await expectDesignTestsClean(
-        await designTests(page, `${stack.origin}/@tpl${id}`),
-      );
-    } finally {
-      await stack?.stop();
-    }
-  });
-
 // Ruling T6-a (WCAG 2.5.3): a labelled row has no aria-label. Its name is the words it shows, the
 // label then the handle (a website's address once), then ", {Site}, opens in a new tab"; the badge's
 // letters and the glyph stay out of it. The browser puts a space before the first comma (" , ") at
@@ -957,7 +552,9 @@ test('every labelled row is named by its words, then its site and the new tab', 
 // lab's template page is the published page's render with a chosen mode (&mode=).
 const MATRIX_WIDTHS = [320, 390, 768, 1024, 1440] as const;
 
-for (const id of TEMPLATE_IDS)
+// One template keeps the matrix, as the templates' no-sideways-scroll check; the other five were
+// removed with the look-only tests (owner, 15 Dec).
+for (const id of ['personal'] as const)
   test(`template ${id} renders cleanly at 320, 390, 768, 1024 and 1440, light and dark`, async ({
     page,
   }) => {

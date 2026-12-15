@@ -146,39 +146,6 @@ export const COVER_KINDS = [
   'animated',
 ] as const;
 
-/** The covers each style offers (contracts STUDIO_STYLES[…].covers): Signboard and Sprint have no gradient. */
-const coversOf = (style: StyleId) =>
-  style === 'signboard' || style === 'sprint'
-    ? (['yours', 'plain'] as const)
-    : (['yours', 'gradient', 'plain'] as const);
-
-/**
- * A page sharing a moment ("Celebrating Kemi's 10th tip") in every style, mode and cover, and on
- * Classic in today's purple and a chosen accent: /@cel<style>[<accent>]<mode><cover>.
- */
-export interface CelebrationCase {
-  handle: string;
-  style: StyleId;
-  mode: 'light' | 'dark' | 'auto';
-  cover: 'yours' | 'gradient' | 'plain';
-  /** Classic only: null is today's purple. Other styles keep their default accent. */
-  accent?: 'green' | null;
-}
-export const CELEBRATION_CASES: CelebrationCase[] = STYLE_IDS.flatMap((style) =>
-  (style === 'classic' ? ([null, 'green'] as const) : [undefined]).flatMap(
-    (accent) =>
-      coversOf(style).flatMap((cover) =>
-        (['light', 'dark', 'auto'] as const).map((mode) => ({
-          handle: `cel${style}${accent === undefined ? '' : (accent ?? 'purple')}${mode}${cover}`,
-          style,
-          mode,
-          cover,
-          ...(accent === undefined ? {} : { accent }),
-        })),
-      ),
-  ),
-);
-
 /** The lab's generated images (the e2e build serves them), 2400 × 1600 like the examples. */
 const labImage = (n: number) =>
   `0000${n.toString(16).padStart(4, '0')}-0000-4000-8000-000000000000`;
@@ -368,16 +335,14 @@ export async function studioFixtures() {
     ...Object.entries(docs).map(([handle, doc]) => studioPage(handle, doc)),
     ...templatePages,
     changed,
-    // A page with nothing on it but the person and the tip form, in each style: the shortest page
-    // there is, for the footer-grounded spec (the footer rests at the bottom of the screen).
-    ...STYLE_IDS.map((style) =>
-      studioPage(`short${style}`, styleDocument(style, { blocks: [] }), {
-        links: [],
-        bio: undefined,
-        craft: undefined,
-        note: undefined,
-      }),
-    ),
+    // A page with nothing on it but the person and the tip form, in Creator: the shortest page there
+    // is, for the footer-grounded spec (the footer rests at the bottom of the screen).
+    studioPage('shortcreator', styleDocument('creator', { blocks: [] }), {
+      links: [],
+      bio: undefined,
+      craft: undefined,
+      note: undefined,
+    }),
     // The same pages without links: no links area, and no "See links" (§8, §14.8).
     ...STYLE_IDS.map((style) =>
       studioPage(`style${style}nolinks`, styleDocument(style), { links: [] }),
@@ -429,31 +394,6 @@ export async function studioFixtures() {
       cover: { kind: 'design', design: 'danfo' },
       studio: undefined,
     }),
-    // A shared moment in every style, mode and cover (celebration-style.spec.ts).
-    ...CELEBRATION_CASES.map(({ handle, style, mode, cover, accent }) =>
-      studioPage(
-        handle,
-        styleDocument(style, {
-          mode,
-          cover,
-          ...(accent === undefined ? {} : { accent }),
-        }),
-        { celebration: CELEBRATION },
-      ),
-    ),
-    // The same moment on a Free page: Classic in dark purple, and a lapsed Pro style (Stage, dark).
-    studioPage(
-      'celclassicfreedark',
-      styleDocument('classic', { accent: null, mode: 'dark' }),
-      { plan: 'free', celebration: CELEBRATION },
-    ),
-    studioPage('cellapseddark', styleDocument('stage', { mode: 'dark' }), {
-      plan: 'free',
-      cover: { kind: 'design', design: 'danfo' },
-      celebration: CELEBRATION,
-    }),
-    // Today's page (no design) on a Pro plan; sixkeys is its Free twin.
-    page('celstandardpro', { plan: 'pro', celebration: CELEBRATION }),
     // Classic's other states in each mode (lilac-audit.spec.ts): paused, and not open on this copy.
     ...(['light', 'dark'] as const).flatMap((mode) => [
       studioPage(
@@ -499,10 +439,8 @@ const amounts = (...naira: number[]) => ({
 
 export const PAGES: PublicProfile[] = [
   page('kemi'),
-  // The footer-grounded spec's shortest Classic pages: a one-line bio, with a cover and with none
-  // (an older API sends no cover at all).
+  // The footer-grounded spec's shortest Classic page: a one-line bio, with a cover.
   page('shortcover', { bio: 'Barber.' }),
-  page('shortnocover', { bio: 'Barber.', cover: undefined }),
   page('hearts', {
     cover: { kind: 'design', design: 'large', colour: 'neutral' },
   }),
