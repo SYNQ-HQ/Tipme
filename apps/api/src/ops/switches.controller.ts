@@ -56,7 +56,9 @@ import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
  * Feature switches in admin (owner, 14 Nov 2026; docs/runbooks/settings-and-switches.md). Reading is
  * `switches.manage` without a fresh code: names, states, reasons and staff ids, nobody's private
  * details. A money switch is the serious action `feature_switch.set` (a second person when there is
- * one); any other changes here with a reason and a fresh code, audited.
+ * one); any other changes here with a reason and a fresh code, audited. One exception (spec
+ * 2026-12-14, owner's answers): a switch that only closes (`closesAlone`, live_payments) is turned
+ * off here at once by the one asking, with the same reason and fresh code; on needs a second person.
  */
 @Controller('v1/ops/switches')
 export class OpsSwitchesController {
@@ -176,7 +178,8 @@ export class OpsSwitchesController {
     // Refused before any approval is asked: nobody should approve a switch with nothing behind it.
     if (body.on && !featureSwitchBuilt(name))
       throw new CodedHttpException(409, 'SWITCH_NOT_BUILT');
-    if (FEATURE_SWITCH_CATALOGUE[name].money) {
+    const entry = FEATURE_SWITCH_CATALOGUE[name];
+    if (entry.money && !(entry.closesAlone && !body.on)) {
       const answer = pendingOr(
         await requestSeriousAction(this.database.db, {
           name: 'feature_switch.set',
@@ -204,6 +207,14 @@ export class OpsSwitchesController {
         staffUserId: ops.userId,
         approvedBy: null,
         reason: body.reason,
+        // An emergency stop: closing needs no second person (owner, 14 Dec 2026).
+        // Every owner hears who, when and why, as when a lone admin acts (review item 4).
+        ...(entry.closesAlone
+          ? {
+              auditNote: `${entry.label} closed by one person at once: closing needs no second person; turning it on does`,
+              alertOwners: true,
+            }
+          : {}),
         now: new Date(),
       }),
     );

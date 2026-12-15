@@ -69,10 +69,10 @@ export class PublicProfileController {
       return {
         data: {
           ...page,
-          tippingOpen: liveCheckoutOpenFor(
-            this.config,
-            page.handle.toLowerCase(),
-          ),
+          // Closed during the live payments hold (spec 2026-12-14), as checkout is, on every copy.
+          tippingOpen:
+            liveCheckoutOpenFor(this.config, page.handle.toLowerCase()) &&
+            (await featureOn(this.database.db, 'live_payments')),
         },
       };
     const movedTo = await handleAliasTarget(this.database.db, handle);

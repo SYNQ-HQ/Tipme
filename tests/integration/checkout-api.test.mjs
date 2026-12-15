@@ -11,7 +11,7 @@ import {
 import { CheckoutService } from '../../apps/api/dist/checkout/checkout.service.js';
 import { BachsWebhookController } from '../../apps/api/dist/webhooks/bachs-webhook.controller.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
-import { startStack } from './helpers.mjs';
+import { setSwitch, startStack } from './helpers.mjs';
 
 startTelemetry({
   serviceName: 'tipme-integration',
@@ -693,4 +693,97 @@ test('webhooks are still verified and recorded with payments off', async () => {
     [eventId],
   );
   assert.deepEqual(rows, [{ provider: 'bachs' }]);
+});
+
+// Live payments hold (spec 2026-12-14): off, a tip can't start (the closed state tip pages show);
+// a tip already started still finishes; on, everything is as before. Pretend provider only.
+test('live payments held: quotes and intents refuse as closed; a tip already started still finishes', async (t) => {
+  t.after(() => setSwitch(database.pool, 'live_payments', true));
+  const started = await tipFor(stack.api);
+  const { body: earlier } = await quote(stack.api);
+  const tipsBefore = (
+    await database.pool.query('SELECT count(*)::int AS n FROM tips')
+  ).rows[0].n;
+
+  await setSwitch(database.pool, 'live_payments', false);
+  const refusedQuote = await quote(stack.api);
+  assert.equal(refusedQuote.status, 409);
+  assert.equal(refusedQuote.body.error.code, 'TIPPING_NOT_OPEN');
+  const refusedIntent = await intent(stack.api, {
+    quoteId: earlier.data.quoteId,
+  });
+  assert.equal(refusedIntent.status, 409);
+  assert.equal(refusedIntent.body.error.code, 'TIPPING_NOT_OPEN');
+  assert.doesNotMatch(JSON.stringify(refusedIntent.body), /bachs/i);
+  assert.equal(
+    (await database.pool.query('SELECT count(*)::int AS n FROM tips')).rows[0]
+      .n,
+    tipsBefore,
+    'nothing was written',
+  );
+  // The payment started before the hold is confirmed as usual.
+  const paid = await pretend(stack.api, started.reference, 'succeed');
+  assert.equal(paid.status, 201);
+  assert.equal(
+    await stateOf(stack.api, started.tipId, started.statusToken),
+    'paid',
+  );
+
+  await setSwitch(database.pool, 'live_payments', true);
+  const reopened = await quote(stack.api);
+  assert.equal(reopened.status, 201);
+  const created = await intent(stack.api, {
+    quoteId: reopened.body.data.quoteId,
+  });
+  assert.equal(created.status, 201);
+});
+
+// Review item 1: the hold closes new attempts only. A retry with the same key gets back the tip and
+// checkout link it already has, so a payment started before the hold can finish.
+test('live payments held: a retry with the same key replays the started tip and its checkout link', async (t) => {
+  t.after(() => setSwitch(database.pool, 'live_payments', true));
+  const { body: q } = await quote(stack.api);
+  const key = randomUUID();
+  const body = { quoteId: q.data.quoteId };
+  const first = await intent(stack.api, body, key);
+  assert.equal(first.status, 201);
+
+  await setSwitch(database.pool, 'live_payments', false);
+  const again = await intent(stack.api, body, key);
+  assert.equal(again.status, 201);
+  assert.equal(again.body.data.tipId, first.body.data.tipId);
+  assert.equal(again.body.data.statusToken, first.body.data.statusToken);
+  assert.equal(again.body.data.checkoutUrl, first.body.data.checkoutUrl);
+  // A different key is a new attempt: still closed.
+  const fresh = await intent(stack.api, body, randomUUID());
+  assert.equal(fresh.status, 409);
+  assert.equal(fresh.body.error.code, 'TIPPING_NOT_OPEN');
+});
+
+// Re-review minor 1: the PAYMENTS_LIVE gate stays as today, before the replay. A same-key retry on a
+// copy with live payments off (or a page not on the list) is refused; only the hold lets it replay.
+test('with PAYMENTS_LIVE off, a same-key retry of a tip that has its checkout is refused as not open', async () => {
+  const { body: q } = await quote(stack.api);
+  const key = randomUUID();
+  const first = await intent(stack.api, { quoteId: q.data.quoteId }, key);
+  assert.equal(first.status, 201);
+  assert.ok(first.body.data.checkoutUrl);
+  const live = { name: 'bachs-live', environment: 'live' };
+  const closedCopy = new CheckoutService(
+    livePaymentsOff,
+    { db: database.db },
+    live,
+    null,
+    live,
+    silentLogger,
+  );
+  await assert.rejects(
+    closedCopy.createIntent({ quoteId: q.data.quoteId }, key),
+    notOpenError,
+  );
+  const { service: limited } = limitedStage(['tobi']);
+  await assert.rejects(
+    limited.createIntent({ quoteId: q.data.quoteId }, key),
+    notOpenError,
+  );
 });

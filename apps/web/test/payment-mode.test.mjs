@@ -87,13 +87,15 @@ test('requests at the same moment share one read', async () => {
   assert.equal(calls, 1);
 });
 
-test('on a live copy only a page the API says is open takes tips; other modes are unaffected', async () => {
+test('on a live copy only a page the API says is open takes tips; a test copy closes only on an explicit no', async () => {
   const { profileTippingClosed } = await import('../src/lib/payment-mode.ts');
   assert.equal(profileTippingClosed('live', { tippingOpen: true }), false);
   assert.equal(profileTippingClosed('live', { tippingOpen: false }), true);
   // An API that doesn't say: never a pay button on a guess, when money is real.
   assert.equal(profileTippingClosed('live', {}), true);
   assert.equal(profileTippingClosed('test', {}), false);
-  assert.equal(profileTippingClosed('test', { tippingOpen: false }), false);
+  // A test copy's API says no only during the live payments hold (review item 2): closed then too.
+  assert.equal(profileTippingClosed('test', { tippingOpen: false }), true);
+  assert.equal(profileTippingClosed('test', { tippingOpen: true }), false);
   assert.equal(profileTippingClosed('closed', {}), true);
 });

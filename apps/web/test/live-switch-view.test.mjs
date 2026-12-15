@@ -64,3 +64,29 @@ test('"test money" only where the API says it is on a test provider; an older AP
   assert.equal(older.testMoney, false);
   assert.equal(older.current, null);
 });
+
+// Live payments hold (spec 2026-12-14): the switch closes checkout for everyone, whatever the API's
+// own settings say; the line says so in plain words.
+test('held: checkout closed for everyone, on a live copy or a test one', () => {
+  const held = liveSwitchView(now(true, 'held', []), history(true));
+  assert.equal(
+    held.current,
+    'Live payments: held. Checkout closed for everyone.',
+  );
+  assert.equal(held.disagrees, false, 'the hold is not a disagreeing record');
+  assert.equal(held.testMoney, false);
+  const test = liveSwitchView(
+    { live: false, provider: 'mock', checkout: 'held', handles: [] },
+    null,
+  );
+  assert.equal(
+    test.current,
+    'Live payments: held. Checkout closed for everyone.',
+  );
+  assert.equal(test.testMoney, true);
+});
+
+test('an unknown checkout state from a newer API reads as nothing rather than breaking', () => {
+  const view = liveSwitchView(now(true, 'paused-by-moon', []), history(true));
+  assert.equal(view.current, null);
+});

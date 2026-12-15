@@ -645,6 +645,12 @@ export interface PublicGivingPage {
     verified: boolean;
     /** Verified, this copy can collect gifts, and the route's account is ready (§5). */
     takingGifts: boolean;
+    /**
+     * Present while the live payments hold is on (spec 2026-12-14): takingGifts is false for every
+     * organisation, and the page says paying opens soon, never that this organisation isn't taking
+     * gifts. An older API never sends it.
+     */
+    paymentsHeld?: true;
     look: { style: StudioStyleId; accent: StudioAccentId | null };
   };
   branch: { slug: string; name: string; city: string } | null;

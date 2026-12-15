@@ -47,8 +47,14 @@ test('a refused generic close of a shared-bank issue says where to clear it', as
   );
 });
 
+// Both the issue page and the poster's issue sheet render this one detail screen.
+test('the issue page and the poster sheet share one issue detail', () => {
+  assert.match(source('app/ops/issues/[issueId]/page.tsx'), /<IssueDetail /);
+  assert.match(source('app/ops/issues/poster-issues.tsx'), /<IssueDetail/);
+});
+
 test('the issue screen offers no generic close for a shared-bank issue, and links to Transfers', () => {
-  const page = source('app/ops/issues/[issueId]/page.tsx');
+  const page = source('app/ops/issues/issue-detail.tsx');
   assert.match(page, /issue\.kind !== 'collect_same_bank'/);
   assert.match(page, /href="\/ops\/collect\/transfers"/);
   assert.match(page, /SAME_BANK_CLEAR_POINTER/);
@@ -69,7 +75,7 @@ test('the notice kind has its own words in the issue list', () => {
 });
 
 test('the issue screen offers the normal Resolve for a notice', () => {
-  const page = source('app/ops/issues/[issueId]/page.tsx');
+  const page = source('app/ops/issues/issue-detail.tsx');
   // The Resolve action is withheld from collect_same_bank alone, never from the notice.
   assert.ok(!page.includes('same_bank_notice'));
   const resolve = page.slice(

@@ -113,7 +113,7 @@ export default async function GivingPage({ params, searchParams }: Props) {
               giveEnabled
             />
           ) : (
-            <GivingUnavailable organisation={organisation.name} />
+            <GivingUnavailable organisation={organisation} />
           )}
           <footer className="giving-public__foot">
             <Link href="/legal/privacy">{GIVING_COPY.page.privacy}</Link>

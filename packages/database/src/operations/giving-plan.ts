@@ -131,6 +131,8 @@ export async function buyGivingPro(
   checkout: { provider: ProCheckoutProvider; name: string },
   urls: { successUrl: string; cancelUrl: string },
   now: Date = new Date(),
+  /** The live payments hold (spec 2026-12-14): only a replay by this key answers. */
+  held = false,
 ): Promise<ProPurchaseView> {
   await guarded(() => givingAdminOf(db, userId, organisationId, NEED));
   if (input.method !== 'card') throw new OperationError('INVALID_INPUT');
@@ -144,6 +146,7 @@ export async function buyGivingPro(
     expectedAmountMinor: input.expectedAmountMinor,
     idempotencyKey: input.idempotencyKey,
     now,
+    ...(held ? { held: true } : {}),
     guard: async (tx) => {
       await givingAdminOf(tx, userId, organisationId, NEED);
     },

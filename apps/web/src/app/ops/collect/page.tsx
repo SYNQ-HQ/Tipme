@@ -1,53 +1,15 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import type {
-  OpsCollectDispute,
-  OpsCollectHeld,
-  OpsCollectTransfer,
-  OpsCollectUnclaimed,
-} from '@tipme/contracts';
-import {
-  Button,
-  Card,
-  InputField,
-  Skeleton,
-  Slip,
-  TextareaField,
-} from '@tipme/ui';
-import {
-  ActionOutcome,
-  outcomeOf,
-  type ActionOutcomeState,
-} from '@/components/ops/action-outcome';
+import { Skeleton } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
-import { refusalWords } from '@/lib/ops-answers';
+import {
+  NameChange,
+  useCollectOverview,
+} from '@/components/ops/collect-overview';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { can, useOpsAccess } from '@/lib/ops-client';
-import { opsAct, opsFetch } from '@/lib/ops-staff-api';
-
-type Overview = {
-  held: OpsCollectHeld;
-  review: OpsCollectTransfer[];
-  disputes: OpsCollectDispute[];
-  unclaimed: OpsCollectUnclaimed[];
-};
-
-async function loadOverview(): Promise<Overview | null> {
-  const [held, review, disputes, unclaimed] = await Promise.all([
-    opsFetch<OpsCollectHeld>('/v1/ops/collect/held'),
-    opsFetch<OpsCollectTransfer[]>('/v1/ops/collect/transfers?status=review'),
-    opsFetch<OpsCollectDispute[]>('/v1/ops/collect/disputes'),
-    opsFetch<OpsCollectUnclaimed[]>('/v1/ops/collect/unclaimed'),
-  ]);
-  if (!held.ok || !review.ok || !disputes.ok || !unclaimed.ok) return null;
-  return {
-    held: held.data,
-    review: review.data,
-    disputes: disputes.data,
-    unclaimed: unclaimed.data,
-  };
-}
+import { PosterCollect } from './poster-collect';
 
 /**
  * You collect at a glance (spec §9): what TipMe holds for recipients, transfers waiting on a person,
@@ -55,25 +17,15 @@ async function loadOverview(): Promise<Overview | null> {
  * a verified name is here too, for whoever holds `recoveries.manage`.
  */
 export default function CollectOverviewPage() {
-  const access = useOpsAccess();
-  const [state, setState] = useState<Overview | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(async () => {
-    const next = await loadOverview();
-    setFailed(next === null);
-    if (next) setState(next);
-  }, []);
-  useEffect(() => {
-    void loadOverview().then((next) => {
-      setFailed(next === null);
-      if (next) setState(next);
-    });
-  }, []);
+  // The dashboard_poster switch on: the poster You collect (plan 2026-12-14-ops-poster-money), with
+  // the same reads and the same name change.
+  if (useOpsPosterOn()) return <PosterCollect />;
+  return <TodaysCollect />;
+}
 
-  const open = state?.disputes.filter(
-    (d) => d.status === 'open' || d.status === 'responded',
-  );
-  const ngn = state?.held.totals.find((t) => t.currency === 'NGN');
+function TodaysCollect() {
+  const access = useOpsAccess();
+  const { state, failed, load, open, ngn } = useCollectOverview();
   return (
     <section className="dashboard-section ops-page-body">
       <h1>You collect</h1>
@@ -119,91 +71,5 @@ export default function CollectOverviewPage() {
       )}
       {can(access, 'recoveries.manage') && <NameChange />}
     </section>
-  );
-}
-
-/** Support's change of a verified name (`collect_name.change`): a second person decides. */
-function NameChange() {
-  const id = useId();
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
-  const send = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const value = (name: string) => String(data.get(name) ?? '').trim();
-    const [handle, first, last, reason] = [
-      value('handle').replace(/^@/, ''),
-      value('first'),
-      value('last'),
-      value('reason'),
-    ];
-    if (!handle || !first || !last)
-      return setError('Write the page’s username and the full new name.');
-    if (reason.length < 10)
-      return setError('Please write a reason of at least 10 characters.');
-    setBusy(true);
-    setError('');
-    const answer = await opsAct('/v1/ops/collect/name', {
-      method: 'POST',
-      body: { handle, first, last, reason },
-    });
-    setBusy(false);
-    if (answer.kind === 'refused') return setError(refusalWords(answer));
-    form.reset();
-    setOutcome(
-      outcomeOf(
-        answer,
-        `@${handle}’s verified name is changed. Nothing more is sent to them until the payment partner checks the new name with their bank details.`,
-        'The name in use stays the same until then.',
-      ),
-    );
-  };
-  return (
-    <Card className="settings-section">
-      <h2>Change a verified name</h2>
-      <p className="tm-hint">
-        Only after checking it with the person. The name stays locked, and the
-        payment partner checks the new name when they add their bank details
-        again; transfers to them wait until then.
-      </p>
-      {outcome && <ActionOutcome outcome={outcome} />}
-      <form className="ops-reason" onSubmit={(e) => void send(e)} noValidate>
-        <InputField id={`${id}-handle`} name="handle" label="Page username" />
-        <InputField
-          id={`${id}-first`}
-          name="first"
-          label="First name, as on their bank account"
-          autoComplete="off"
-        />
-        <InputField
-          id={`${id}-last`}
-          name="last"
-          label="Last name, as on their bank account"
-          autoComplete="off"
-        />
-        <TextareaField
-          id={`${id}-reason`}
-          name="reason"
-          label="What you checked"
-          hint="Recorded in the audit log with your name and the time. The names are not."
-          maxLength={500}
-        />
-        {error && (
-          <Slip dense tone="error" title="Not done">
-            {error}
-          </Slip>
-        )}
-        <Button
-          variant="continue"
-          type="submit"
-          disabled={busy}
-          aria-busy={busy}
-        >
-          Ask for approval
-        </Button>
-      </form>
-    </Card>
   );
 }

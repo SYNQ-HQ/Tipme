@@ -130,26 +130,42 @@ export class CheckoutService {
 
   /**
    * A production copy may run Bachs live with checkout closed (switched off), or open only to named
-   * pages (LIVE_CHECKOUT_HANDLES). Quotes and new tips are refused before any database write or
+   * pages (LIVE_CHECKOUT_HANDLES). Closed, quotes and new tips are refused before any database write or
    * provider call. Webhooks and status checks for earlier activity are unaffected. mock and
-   * bachs-sandbox never refuse for this reason. Unknown pages get the same answer as closed ones.
+   * bachs-sandbox never close for this reason. Unknown pages get the same answer as closed ones.
+   * The live payments hold (the `live_payments` switch, spec 2026-12-14) closes every copy, test
+   * providers included, with the same answer; on, it changes nothing here. The config gate refuses
+   * before anything, a retry by key included (as always); the hold only after the replay, so a tip
+   * already started (its idempotency key) still gets its tip and checkout link back and can finish.
    */
-  private async refuseWhileClosed(
+  private async closedNow(
     currentHandle: () => Promise<string | null>,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    return (
+      !(await featureOn(this.database.db, 'live_payments')) ||
+      (await this.closedByConfig(currentHandle))
+    );
+  }
+
+  /** The config gate alone (PAYMENTS_LIVE_ENABLED, LIVE_CHECKOUT_HANDLES), without the hold. */
+  private async closedByConfig(
+    currentHandle: () => Promise<string | null>,
+  ): Promise<boolean> {
     const { PAYMENT_PROVIDER, PAYMENTS_LIVE_ENABLED, LIVE_CHECKOUT_HANDLES } =
       this.config;
-    if (!isLiveProvider(PAYMENT_PROVIDER)) return;
-    if (PAYMENTS_LIVE_ENABLED && LIVE_CHECKOUT_HANDLES === '*') return;
+    if (!isLiveProvider(PAYMENT_PROVIDER)) return false;
+    if (PAYMENTS_LIVE_ENABLED && LIVE_CHECKOUT_HANDLES === '*') return false;
     const handle = PAYMENTS_LIVE_ENABLED ? await currentHandle() : null;
-    if (!handle || !liveCheckoutOpenFor(this.config, handle))
-      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+    return !handle || !liveCheckoutOpenFor(this.config, handle);
   }
 
   async quote(request: TipQuoteRequest): Promise<TipQuote> {
-    await this.refuseWhileClosed(async () =>
-      pageHandleOf(this.database.db, request.handle),
-    );
+    if (
+      await this.closedNow(async () =>
+        pageHandleOf(this.database.db, request.handle),
+      )
+    )
+      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
     const sharesOn = request.businessMemberId ? await this.sharesOn() : false;
     // You collect (R7): read once per quote. On, an undecided recipient is decided against this
     // copy's partner accounts; off, the quote takes their mode as it stands.
@@ -220,9 +236,15 @@ export class CheckoutService {
     /** The supporter's address, as the rate limit sees it; stored only as a keyed hash. */
     ip?: string,
   ): Promise<TipIntentCreated> {
-    await this.refuseWhileClosed(() =>
-      quoteHandleOf(this.database.db, request.quoteId),
-    );
+    // The config gate first, as always: a closed copy or page answers nothing, a replay included.
+    if (
+      await this.closedByConfig(() =>
+        quoteHandleOf(this.database.db, request.quoteId),
+      )
+    )
+      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+    // The hold: only a replay by this key answers.
+    const closed = !(await featureOn(this.database.db, 'live_payments'));
     const { db } = this.database;
     const [recognitionOn, businessOn, sharesOn] = await Promise.all([
       featureOn(db, 'supporter_recognition'),
@@ -234,6 +256,8 @@ export class CheckoutService {
     const intent = await createPaymentIntent(db, {
       quoteId: request.quoteId,
       idempotencyKey,
+      // Closed: only a replay by this key answers; nothing new is written.
+      held: closed,
       message: request.message,
       payerDisplayLabel: request.payerDisplayLabel,
       purpose: request.purpose,
@@ -249,6 +273,11 @@ export class CheckoutService {
         ? { businessMemberId: request.businessMemberId }
         : {}),
       ...(businessOn && sharesOn ? { sharesOn: true } : {}),
+    }).catch((error: unknown) => {
+      // Closed, every refusal reads the same (an unknown quote too): only a replay gets through.
+      if (closed && error instanceof OperationError)
+        throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+      throw error;
     });
     const start = await findAttemptStart(db, intent.attemptId);
     if (!start) throw new OperationError('ATTEMPT_NOT_FOUND');
@@ -261,6 +290,8 @@ export class CheckoutService {
         intent.tipId,
         await this.checkoutUrl(providerName, start.reference),
       );
+    // A replay with no checkout yet would call the provider: closed, that is new, so it waits.
+    if (closed) throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
 
     if (start.status !== 'CREATED') {
       if (start.status === 'STARTING' || start.status === 'UNKNOWN')

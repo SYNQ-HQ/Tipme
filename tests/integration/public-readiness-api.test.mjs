@@ -392,3 +392,34 @@ test('on the partner, a business staff page lists a You collect member and shows
   await setSwitch(database.pool, 'you_collect', false);
   assert.deepEqual(await read(), [true, 1, 1]);
 });
+
+// Review item 2: during the live payments hold every public page reads closed, on every copy, test
+// providers included, as checkout does: the tip page and a business staff page alike.
+test('with live payments held, the public page and a business staff page say tipping is closed', async (t) => {
+  const database = await databaseFor(t);
+  const business = await seedBusiness(database, {
+    locations: [{ slug: 'vi', name: 'Victoria Island' }],
+  });
+  await seedMember(database, {
+    locationId: business.locations[0].id,
+    profileId: TOBI,
+    shownName: 'Tobi',
+  });
+  const mock = {
+    PAYMENT_PROVIDER: 'mock',
+    WEB_ORIGIN: 'http://127.0.0.1:3000',
+  };
+  const staff = new BusinessPublicController({ db: database.db }, mock);
+  const read = async () => [
+    (await publicPage(database.db, mock)).data.tippingOpen,
+    (await staff.staff(business.slug, 'vi', 'tobi')).data.profile.tippingOpen,
+  ];
+  assert.deepEqual(await read(), [true, true]);
+  await setSwitch(database.pool, 'live_payments', false);
+  try {
+    assert.deepEqual(await read(), [false, false]);
+  } finally {
+    await setSwitch(database.pool, 'live_payments', true);
+  }
+  assert.deepEqual(await read(), [true, true]);
+});

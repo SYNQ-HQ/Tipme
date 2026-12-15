@@ -1,5 +1,7 @@
 import {
   DISPUTE_HOLD_EVENT,
+  FEATURE_SWITCH_CATALOGUE,
+  isFeatureSwitch,
   PAYOUT_DESTINATION_REJECTED_EVENT,
   SERIOUS_ACTION_WORDS,
   type SeriousAction,
@@ -137,6 +139,27 @@ async function mailOwnersFreezeReleased(
       });
 }
 
+/** A switch closed by one person (live payments): its label, when, and the Why, for the email. */
+function closedAloneWords(payload: Record<string, unknown>): {
+  closedAlone?: string;
+  why?: string;
+  at?: string;
+} {
+  const key = payload['closedAlone'];
+  if (typeof key !== 'string' || !isFeatureSwitch(key)) return {};
+  const why = payload['why'];
+  const at = payload['at'];
+  return {
+    closedAlone: FEATURE_SWITCH_CATALOGUE[key].label,
+    ...(typeof why === 'string' && why.length > 0
+      ? { why: why.slice(0, 500) }
+      : {}),
+    ...(typeof at === 'string' && !Number.isNaN(Date.parse(at))
+      ? { at: new Date(at).toISOString() }
+      : {}),
+  };
+}
+
 async function mailOwnersActedAlone(
   db: Database,
   sealing: MailSealing,
@@ -159,6 +182,7 @@ async function mailOwnersActedAlone(
         data: {
           personHint: actor?.email ? maskEmail(actor.email) : 'A staff member',
           action: actionWords(action),
+          ...closedAloneWords(payload),
         },
         // A retried event sends nothing twice; each action is its own event.
         dedupeKey: `staff_acted_alone.${dedupeKey}.${owner.userId}`,

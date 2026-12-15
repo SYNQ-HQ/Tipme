@@ -11,3 +11,20 @@ test('with the database away a copy still starts, and logs that its switches wer
   assert.equal(failed.length, 1);
   assert.ok(!JSON.stringify(failed).includes('PRO_BILLING'));
 });
+
+// Live payments hold (spec 2026-12-14): the switch can't be read and nothing was read before, so it
+// takes its code default, closed. Checkout answers with the closed state, never a pay link.
+test('with the database away and nothing read before, live payments read closed: checkout refuses as closed', async (t) => {
+  const { origin } = await startApp(t, {});
+  const response = await fetch(`${origin}/v1/tip-quotes`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      handle: 'ada',
+      amountMinor: '200000',
+      currency: 'NGN',
+    }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, 'TIPPING_NOT_OPEN');
+});

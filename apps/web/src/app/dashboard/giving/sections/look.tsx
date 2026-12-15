@@ -133,7 +133,7 @@ function LookPreview({
               giveEnabled={false}
             />
           ) : (
-            <GivingUnavailable organisation={organisation.name} />
+            <GivingUnavailable organisation={{ name: organisation.name }} />
           )}
         </div>
       </div>

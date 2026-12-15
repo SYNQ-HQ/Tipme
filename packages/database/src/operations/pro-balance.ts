@@ -377,6 +377,8 @@ export async function buyProFromBalance(
      */
     providers: readonly ProProvider[];
     sealing: MailSealing;
+    /** The live payments hold (spec 2026-12-14): a retry gets its purchase; nothing new moves. */
+    held?: boolean;
     now: Date;
   },
 ): Promise<ProPurchaseView & { replayed: boolean }> {
@@ -403,6 +405,8 @@ export async function buyProFromBalance(
     });
     return { ...view(purchase), replayed: true };
   }
+  // Held: refused before the partner is read or any money is reserved.
+  if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
   /** Under the purchase's lock: a paused account, or a ledger below zero, spends nothing. */
   const accountGuard = async (tx: Tx): Promise<bigint> => {
     const [hold] = await tx
