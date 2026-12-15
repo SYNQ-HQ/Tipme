@@ -66,8 +66,25 @@ async function expectPosterHeader(page: Page) {
   await expect(header.getByRole('button')).toHaveCount(0);
 }
 
+/**
+ * Waits until /give draws the poster (or today's page): the web keeps the switch for 15 seconds per
+ * instance (getGivePosterOn), so a change shows within that, never at once.
+ */
+async function givePosterShows(page: Page, on: boolean) {
+  await expect
+    .poll(
+      async () => {
+        await page.goto('/give/no-such-organisation-here');
+        return page.locator('main.gvp').count();
+      },
+      { timeout: 40_000, intervals: [1000] },
+    )
+    .toBe(on ? 1 : 0);
+}
+
 test("@alone with the switch off, /give is today's page", async ({ page }) => {
   await setPosterSwitch(false);
+  await givePosterShows(page, false);
   await page.setViewportSize(DESKTOP);
   const org = await seedOrganisation({
     plan: 'pro',
@@ -110,6 +127,7 @@ test.describe('with the switch on', () => {
   test('@alone branch → category → amount (too low, then ₦5,000) → details → check → the pretend checkout', async ({
     page,
   }) => {
+    await givePosterShows(page, true);
     await page.setViewportSize(DESKTOP);
     const org = await seedOrganisation({
       plan: 'pro',
@@ -238,6 +256,7 @@ test.describe('with the switch on', () => {
   test('@alone a gift that hasn’t started, and a category closed while the page was open', async ({
     page,
   }) => {
+    await givePosterShows(page, true);
     await page.setViewportSize(DESKTOP);
     const org = await seedOrganisation();
     const toSummary = async () => {
@@ -304,6 +323,7 @@ test.describe('with the switch on', () => {
   test('@alone no categories, not taking gifts, an unknown organisation, and another Look', async ({
     page,
   }) => {
+    await givePosterShows(page, true);
     await page.setViewportSize(DESKTOP);
     const empty = await seedOrganisation({ categories: [] });
     await page.goto(`/give/${empty.slug}`);
@@ -369,6 +389,7 @@ test.describe('with the switch on', () => {
   test('@alone keyboard alone: a category, a quick amount and Continue', async ({
     page,
   }) => {
+    await givePosterShows(page, true);
     await page.setViewportSize(PHONE);
     const org = await seedOrganisation();
     await page.goto(`/give/${org.slug}`);

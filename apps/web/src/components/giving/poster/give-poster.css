@@ -285,7 +285,7 @@ html:has(
   padding: 0 10px;
   border-radius: 999px;
   font-weight: 800;
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -308,6 +308,7 @@ html:has(
   align-items: center;
   min-height: 44px;
   color: var(--sub);
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 
@@ -337,6 +338,20 @@ html:has(
   --pl: color-mix(in srgb, var(--studio-acc) 12%, var(--studio-card));
   --onp: var(--studio-accLabel, #ffffff);
   --paper: var(--studio-card);
+}
+
+.gvp .gvp-panel.giving-public[data-mode='light'] {
+  --ok: #137a3f;
+  --okbg: #e3f5ea;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+}
+
+.gvp .gvp-panel.giving-public[data-mode='dark'] {
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
 }
 
 .gvp .give-panel {
@@ -639,12 +654,13 @@ html:has(
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   column-gap: 0.04em;
-  row-gap: 10px;
-  padding-bottom: 6px;
-  border-bottom: 2px solid var(--fld);
+  row-gap: 18px;
+  --gvp-line: var(--fld);
   font-family: var(--font-manrope);
   font-weight: 600;
-  font-size: clamp(64px, 12vw, 150px);
+  /* The panel's own width (giving.css makes .give-panel a size container), so a long amount still
+     fits its column on a wide screen. */
+  font-size: clamp(64px, 20cqi, 150px);
   line-height: 0.9;
   letter-spacing: -0.065em;
   white-space: nowrap;
@@ -659,6 +675,7 @@ html:has(
 }
 
 .gvp .give-step .tm-input-wrap:has(> input.money)::before {
+  content: '₦';
   content: '₦' / '';
   grid-row: 1;
   grid-column: 1;
@@ -666,12 +683,25 @@ html:has(
   font-size: 0.46em;
 }
 
-.gvp .give-step .tm-input-wrap:has(> input.money:focus-visible) {
-  border-bottom-color: var(--p);
-  box-shadow: 0 1px 0 0 var(--p);
+/* The amount's edge (not on the board's .gamt): a 3:1 line under the number, above the flag. */
+.gvp .give-step .tm-input-wrap:has(> input.money)::after {
+  content: '';
+  grid-row: 1;
+  grid-column: 1 / -1;
+  align-self: end;
+  height: 0;
+  margin-bottom: -8px;
+  border-bottom: 2px solid var(--gvp-line);
+  box-shadow: 0 1px 0 0 var(--gvp-shadow, transparent);
+  pointer-events: none;
 }
 
-.gvp .give-step .tm-input-wrap > input.tm-input.money {
+.gvp .give-step .tm-input-wrap:has(> input.money:focus-visible) {
+  --gvp-line: var(--p);
+  --gvp-shadow: var(--p);
+}
+
+.gvp .give-step .tm-input-wrap:has(> input.money) > input.tm-input.money {
   grid-row: 1;
   grid-column: 2;
   width: 100%;
@@ -686,16 +716,17 @@ html:has(
   font: inherit;
   letter-spacing: inherit;
   line-height: 1;
-  caret-color: #7a32f9;
+  caret-color: var(--p);
   animation: none;
 }
 
-.gvp .give-step .tm-input-wrap > input.tm-input.money:focus {
-  outline: none;
+/* The line under the amount shows focus; a transparent outline still paints in forced colours. */
+.gvp .give-step .tm-input-wrap:has(> input.money) > input.tm-input.money:focus {
+  outline: 2px solid transparent;
 }
 
 .gvp .give-step .tm-input-wrap:has(> input.money[aria-invalid='true']) {
-  border-bottom-color: var(--bad);
+  --gvp-line: var(--bad);
 }
 
 /* The flag under the amount (board .gflag), not over it. */
@@ -713,9 +744,8 @@ html:has(
   border-radius: 999px;
   background: var(--badbg);
   color: var(--bad);
-  font-family: var(--font-manrope);
   font-weight: 800;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1;
   font-family: inherit;
   letter-spacing: 0;
@@ -767,7 +797,7 @@ html:has(
 }
 
 .gvp .give-panel .tm-input:not(.money):focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   background: var(--card2);
   box-shadow: inset 0 0 0 2px var(--p);
 }
@@ -818,7 +848,7 @@ html:has(
   height: 22px;
   flex: 0 0 22px;
   margin: 1px 0 0;
-  accent-color: #7a32f9;
+  accent-color: var(--p);
 }
 
 .gvp .give-share label {
@@ -837,7 +867,6 @@ html:has(
 .gvp .give-summary__give {
   width: 100%;
   min-height: 60px;
-  height: 60px;
   padding: 0 20px;
   border: 0;
   border-radius: 999px;
@@ -869,6 +898,12 @@ html:has(
 .gvp .give-summary__give:disabled {
   filter: none;
   opacity: 0.5;
+}
+
+/* While the gift starts, its words are a status: read in full, not faded. */
+.gvp .give-summary__give[aria-busy='true'] {
+  opacity: 1;
+  background: var(--pd);
 }
 
 /* ---------- check your gift (board .gsum) ---------- */
@@ -946,6 +981,7 @@ html:has(
 /* ---------- slips (board .gslip.error): a gift that hasn't started, a category gone ---------- */
 .gvp .give-summary .tm-slip,
 .gvp .give-panel > .tm-field-error {
+  position: relative;
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   column-gap: 14px;
@@ -970,24 +1006,29 @@ html:has(
   width: 40px;
   height: 40px;
   border-radius: 14px;
-  background-color: var(--badbg);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c0262d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3C/svg%3E");
-  background-position: center;
-  background-size: 20px 20px;
-  background-repeat: no-repeat;
+  background: var(--badbg);
   mask: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  .gvp .give-summary .tm-slip::before,
-  .gvp .give-panel > .tm-field-error::before {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f87171' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3C/svg%3E");
-  }
+/* The warning mark on the tile, in the panel's own red (a Look's mode may differ from the device's). */
+.gvp .give-summary .tm-slip::after,
+.gvp .give-panel > .tm-field-error::after {
+  content: '';
+  position: absolute;
+  top: 26px;
+  left: 28px;
+  width: 20px;
+  height: 20px;
+  background: var(--bad);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  pointer-events: none;
 }
 
 /* The category notice has no title: its words sit beside the mark, as the board's slip body. */
 .gvp .give-panel > .tm-field-error {
-  align-items: center;
+  align-items: start;
+  min-height: 40px;
   color: var(--sub);
   font-weight: 500;
 }
@@ -1189,5 +1230,33 @@ html:has(
 
   .gvp .give-category:hover {
     transform: none;
+  }
+}
+
+/* Forced colours (Windows High Contrast) drop shadows, so the edges drawn with them come back as
+   borders, the chosen amount as a heavier edge, and focus as an outline. */
+@media (forced-colors: active) {
+  .gvp .give-panel,
+  .gvp .give-panel .tm-input:not(.money),
+  .gvp .give-amounts .tm-amount-choice span,
+  .gvp .give-branch,
+  .gvp .give-category,
+  .gvp .give-continue,
+  .gvp .give-summary__give,
+  .gvp .give-summary__lines,
+  .gvp .give-summary .tm-slip,
+  .gvp .give-panel > .tm-field-error {
+    border: 1px solid CanvasText;
+  }
+
+  .gvp .give-amounts .tm-amount-choice input:checked + span,
+  .gvp .give-category[aria-current='true'] {
+    border: 3px solid Highlight;
+  }
+
+  .gvp .give-panel .tm-input:not(.money):focus-visible,
+  .gvp .give-step .tm-input-wrap:has(> input.money:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 }

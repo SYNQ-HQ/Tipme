@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   giveRetryHref,
   panelWearsLook,
+  createSwitchReader,
   sayParts,
 } from '../src/lib/giving/give-poster.ts';
 
@@ -43,4 +44,50 @@ test('the sentence under a big word: its one coloured phrase, split out of today
     '',
     '',
   ]);
+});
+
+test('the switch on /give is read at most once per window, shared, and a failure keeps the last answer', async () => {
+  let t = 0;
+  let calls = 0;
+  let answer = Promise.resolve({ dashboardPoster: true });
+  const read = createSwitchReader({
+    read: () => {
+      calls += 1;
+      return answer;
+    },
+    now: () => t,
+    okMs: 15_000,
+    failedMs: 5_000,
+  });
+  // Two pages at the same moment share one request.
+  assert.deepEqual(await Promise.all([read(), read()]), [true, true]);
+  assert.equal(calls, 1);
+  t = 14_999;
+  assert.equal(await read(), true);
+  assert.equal(calls, 1);
+  // A failed read keeps the last answer for a few seconds, then asks again.
+  t = 15_000;
+  answer = Promise.reject(new Error('down'));
+  assert.equal(await read(), true);
+  assert.equal(calls, 2);
+  t = 19_999;
+  assert.equal(await read(), true);
+  assert.equal(calls, 2);
+  t = 20_000;
+  answer = Promise.resolve({ dashboardPoster: false });
+  assert.equal(await read(), false);
+  assert.equal(calls, 3);
+});
+
+test('with nothing read yet, a failed or unreadable switch is off: today’s page', async () => {
+  const failed = createSwitchReader({
+    read: () => Promise.reject(new Error('down')),
+    now: () => 0,
+  });
+  assert.equal(await failed(), false);
+  const odd = createSwitchReader({
+    read: async () => 'nonsense',
+    now: () => 0,
+  });
+  assert.equal(await odd(), false);
 });

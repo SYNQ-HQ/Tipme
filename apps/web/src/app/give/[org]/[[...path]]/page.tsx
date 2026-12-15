@@ -16,7 +16,7 @@ import {
 } from '@/components/giving/poster/give-poster';
 import { PageRetry } from '@/components/profile/page-retry';
 import { API_ORIGIN } from '@/lib/avatar-source';
-import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { giveRetryHref } from '@/lib/giving/give-poster';
 import { givingImageSource, givingLook } from '@/lib/giving/giving-look-css';
 import { loadPublicGivingPage } from '@/lib/giving/public-api';
@@ -62,7 +62,7 @@ export default async function GivingPage({ params, searchParams }: Props) {
   // Read beside the page, never after it. Presentation only: the same page, steps and links.
   const [page, poster] = await Promise.all([
     loadPublicGivingPage(org, path),
-    getDashboardPosterOn(),
+    getGivePosterOn(),
   ]);
   if (page === 'unreachable')
     return poster ? (
