@@ -186,14 +186,17 @@ test('@alone help: quick answers open from the keyboard', async ({
   await signUpRecipient(page, testInfo);
   await quiet(page);
   await page.goto('/dashboard/help');
-  const summary = page.locator('.dph .dph-qa summary').first();
+  // "How much do I keep?" joins the list at the top once the fee rates are read, so wait for both
+  // answers before choosing one: otherwise the first answer can change under the key press.
+  await expect(page.locator('.dph .dph-qa')).toHaveCount(2);
+  const answer = page
+    .locator('.dph .dph-qa')
+    .filter({ hasText: 'How much do I keep?' });
+  const summary = answer.locator('summary');
   await expect(summary).toBeVisible();
   await summary.focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.dph .dph-qa').first()).toHaveJSProperty(
-    'open',
-    true,
-  );
+  await expect(answer).toHaveJSProperty('open', true);
 });
 
 test('@alone lost: the missing page says Lost., its two links go home and to tips, and real pages still work', async ({
