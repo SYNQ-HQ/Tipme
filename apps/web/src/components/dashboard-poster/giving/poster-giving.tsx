@@ -19,7 +19,6 @@ import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { branchesInForce, givingMay } from '@tipme/domain';
 import { Skeleton } from '@tipme/ui';
 import NotFound from '@/app/not-found';
-import { GetReadyChecklist } from '@/app/dashboard/giving/get-ready';
 import {
   JoinInvitation,
   SECTIONS,
@@ -59,6 +58,7 @@ import { NavIcon } from '../nav-icons';
 import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
 import { Tape } from '../tape';
+import { PosterGetReady } from './poster-giving-ready';
 import { POSTER_SETUP_CARDS } from './poster-giving-setup-cards';
 
 // The poster Giving home behind the dashboard_poster switch: the Giving board's G1 (15 Dec 2026) on
@@ -506,9 +506,6 @@ function Loaded({
         </div>
       )}
       <ReadOnlyLine organisation={organisation} />
-      <div className="dpg-ink dpg-ready">
-        <GetReadyChecklist organisation={organisation} bank={bank} />
-      </div>
       {!shown && !failed && !longRefused && (
         <div className="dpg-card dpg-ink dpg-loading">
           <Skeleton label={COPY.loading} />
@@ -812,9 +809,11 @@ function GivingBars({ trend }: { trend: GivingOverview['trend'] }) {
 
 /**
  * "Set up." (Giving board Q2): the calm base scene, one row per section today's page shows this
- * role, each opening today's section in place, unchanged, on a card. Every section stays mounted
- * (closed ones hidden), so its reads are today's. An address naming a section (a quick action, a
- * notice, Get ready) opens it.
+ * role, each opening its section in place. Get ready (G11) sits at the top. Verification, Plan,
+ * bank and route open as poster cards (G11–G14, POSTER_SETUP_CARDS) on today's shared hooks; the
+ * rest open today's section unchanged, on a card. Every section stays mounted (closed ones hidden),
+ * so its reads are today's. An address naming a section (a quick action, a notice, Get ready)
+ * opens it.
  */
 function Setup({
   organisation,
@@ -878,6 +877,8 @@ function Setup({
       <h2 className="dpg-sech dpg-sech-base">
         Set <em>up</em>.
       </h2>
+      {/* The owner's Get ready (board G11), above the rows until the bank's name is checked. */}
+      <PosterGetReady organisation={organisation} bank={bank} />
       <div className="dpg-setup">
         {shown.map(({ id, Card }) => {
           const title = SECTION_TITLES[id];
@@ -927,7 +928,7 @@ function Setup({
                 id={`${id}-panel`}
                 className={
                   Poster
-                    ? 'dpg-panel'
+                    ? 'dpg-panel dpgu-panel'
                     : 'dpg-panel business-section giving-section'
                 }
                 hidden={!isOpen}

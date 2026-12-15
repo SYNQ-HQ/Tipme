@@ -1,28 +1,13 @@
 'use client';
-import { useCallback, useEffect, useId, useReducer, useState } from 'react';
-import type { FormEvent } from 'react';
-import type { PayoutBank } from '@tipme/contracts';
 import { GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { Button, InputField, Skeleton, Slip } from '@tipme/ui';
 import { BankPicker } from '@/components/account/bank-picker';
 import { CodeField } from '@/components/account/code-field';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import {
-  loadPayoutBanks,
-  resolveOrganisationBank,
-  saveOrganisationBank,
-  sendOrganisationBankCode,
-} from '@/lib/giving/giving-settlement-api';
-import {
-  bankCardState,
-  bankRefusal,
-  isNameRefusal,
-  mayChangeBank,
-  spentCode,
-} from '@/lib/giving/settlement-bank';
-import { NameChecks, nameCheckKey } from '@/lib/name-check';
+import { bankRefusal } from '@/lib/giving/settlement-bank';
 import { dateTimeOf } from '@/lib/lagos-time';
 import type { SectionHandles } from '../giving-shell';
+import { useSettlementBank } from './use-settlement-bank';
 
 const WORDS = GIVING_SETTLEMENT_COPY.bank;
 
@@ -32,143 +17,43 @@ const WORDS = GIVING_SETTLEMENT_COPY.bank;
  * 24 hours after a change. Adding or changing a bank is three steps: the account (the bank's own
  * name for it is read and shown), a code emailed to the owner, and save. A name that does not
  * match the registered name is refused with nothing kept, and the owner is told kindly to try
- * another account. The full number is typed here and never kept or shown again.
+ * another account. The full number is typed here and never kept or shown again. Its state and
+ * steps are useSettlementBank(), shared with the poster card.
  */
 export function SettlementBankSection({ organisation, bank }: SectionHandles) {
-  const id = useId();
-  const [changing, setChanging] = useState(false);
-  const [refused, setRefused] = useState(false);
-  const [banks, setBanks] = useState<PayoutBank[] | null>(null);
-  const [bankCode, setBankCode] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
-  const [numberError, setNumberError] = useState('');
-  const [step, setStep] = useState<'details' | 'code'>('details');
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [codeError, setCodeError] = useState('');
-  const [resent, setResent] = useState(false);
-
-  // Every name check made here, by bank and number, kept while the card is mounted so a pair is
-  // never asked twice (the partner allows ten a day). The keys hold the full number: never
-  // rendered, stored or logged.
-  const [checks] = useState(() => new NameChecks());
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const key = nameCheckKey(bankCode, accountNumber);
-  const run = useCallback(
-    async (claimed: string, bankCodeNow: string, number: string) => {
-      redraw();
-      const result = await resolveOrganisationBank(organisation.id, {
-        bankCode: bankCodeNow,
-        accountNumber: number,
-      });
-      checks.finish(
-        claimed,
-        !result.ok
-          ? { kind: 'failed', code: result.code }
-          : result.data.resolved
-            ? { kind: 'found', accountName: result.data.accountName }
-            : { kind: 'not_found' },
-      );
-      redraw();
-    },
-    [checks, organisation.id],
-  );
-  useEffect(() => {
-    if (checks.claim(key)) void run(key, bankCode, accountNumber);
-  }, [checks, key, bankCode, accountNumber, run]);
-  const nameCheck = checks.view(key);
-
-  const read = bank.read;
-  const state =
-    read.kind === 'ready'
-      ? bankCardState(read.bank)
-      : { kind: 'none' as const };
-  const mayChange = mayChangeBank(organisation.role);
-  const formOpen =
-    mayChange && read.kind === 'ready' && (state.kind === 'none' || changing);
-  // The list of banks loads when the form first opens.
-  useEffect(() => {
-    if (!formOpen || banks) return;
-    let current = true;
-    void loadPayoutBanks().then((result) => {
-      if (current && result.ok) setBanks(result.data);
-    });
-    return () => {
-      current = false;
-    };
-  }, [formOpen, banks]);
+  const {
+    id,
+    read,
+    state,
+    mayChange,
+    formOpen,
+    changing,
+    refused,
+    banks,
+    bankCode,
+    setBankCode,
+    accountNumber,
+    numberError,
+    step,
+    code,
+    busy,
+    error,
+    codeError,
+    resent,
+    nameCheck,
+    sendCode,
+    save,
+    startChange,
+    cancelChange,
+    typeNumber,
+    leaveNumber,
+    typeCode,
+    checkAgain,
+  } = useSettlementBank(organisation, bank);
 
   if (read.kind === 'loading') return <Skeleton label={WORDS.loading} />;
   if (read.kind === 'failed')
     return <LoadFailed dense title={WORDS.loadFailed} onRetry={bank.reload} />;
-
-  const resetForm = () => {
-    setStep('details');
-    setBankCode('');
-    setAccountNumber('');
-    setNumberError('');
-    setCode('');
-    setCodeError('');
-    setError('');
-    setResent(false);
-  };
-
-  const sendCode = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    const result = await sendOrganisationBankCode(organisation.id);
-    setBusy(false);
-    if (!result.ok) {
-      setError(bankRefusal(result.code));
-      return;
-    }
-    setResent(step === 'code');
-    setCode('');
-    setCodeError('');
-    setStep('code');
-  };
-
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy || nameCheck.kind !== 'found') return;
-    if (!/^\d{6}$/.test(code)) {
-      setCodeError('Enter the 6-digit code from your email.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    setCodeError('');
-    const result = await saveOrganisationBank(organisation.id, {
-      bankCode,
-      accountNumber,
-      accountName: nameCheck.accountName,
-      emailCode: code,
-    });
-    setBusy(false);
-    if (result.ok) {
-      bank.set(result.data);
-      setChanging(false);
-      setRefused(false);
-      resetForm();
-      return;
-    }
-    setCode('');
-    setResent(false);
-    if (!spentCode(result.code)) {
-      setCodeError(bankRefusal(result.code));
-      return;
-    }
-    // The code is spent: the owner starts again from the account, with the number cleared.
-    setStep('details');
-    if (isNameRefusal(result.code)) {
-      setRefused(true);
-      setAccountNumber('');
-      return;
-    }
-    setError(`${bankRefusal(result.code)} ${WORDS.needNewCode}`);
-  };
 
   const accountLine = (
     <p className="giving-bank__account" role="status">
@@ -221,13 +106,7 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
         </Slip>
       )}
       {mayChange && state.kind !== 'none' && !changing && (
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setChanging(true);
-            setRefused(false);
-          }}
-        >
+        <Button variant="secondary" onClick={startChange}>
           {WORDS.change}
         </Button>
       )}
@@ -267,15 +146,8 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
                     : undefined
                 }
                 error={numberError || undefined}
-                onBlur={() => {
-                  if (accountNumber.length > 0 && accountNumber.length < 10)
-                    setNumberError(WORDS.numberShort);
-                }}
-                onChange={(event) => {
-                  setAccountNumber(event.target.value.replace(/\D/g, ''));
-                  setNumberError('');
-                  setError('');
-                }}
+                onBlur={leaveNumber}
+                onChange={(event) => typeNumber(event.target.value)}
               />
               {nameCheck.kind === 'checking' && (
                 <p role="status" className="bank-check">
@@ -310,10 +182,7 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() => {
-                        if (checks.retry(key))
-                          void run(key, bankCode, accountNumber);
-                      }}
+                      onClick={checkAgain}
                     >
                       {WORDS.checkAgain}
                     </Button>
@@ -346,10 +215,7 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
                 value={code}
                 disabled={busy}
                 error={codeError || undefined}
-                onChange={(digits) => {
-                  setCode(digits);
-                  setCodeError('');
-                }}
+                onChange={typeCode}
               />
               <Button type="submit" disabled={busy} aria-busy={busy}>
                 {busy ? WORDS.saving : WORDS.save}
@@ -375,10 +241,7 @@ export function SettlementBankSection({ organisation, bank }: SectionHandles) {
               type="button"
               variant="secondary"
               disabled={busy}
-              onClick={() => {
-                setChanging(false);
-                resetForm();
-              }}
+              onClick={cancelChange}
             >
               {WORDS.cancel}
             </Button>
