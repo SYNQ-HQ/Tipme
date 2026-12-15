@@ -6,16 +6,21 @@ import {
   dashboardPreviewHeaders,
   resolveDashboardPoster,
 } from './dashboard-poster-switch';
+import { createSwitchReader } from './giving/give-poster';
 import { API_ORIGIN } from './profiles-api';
 
 /**
  * One API read's `data`, or a throw for anything that isn't a 2xx answer. With the preview key on
  * staging (its API refuses every route but /health* without it), and the ticket when there is one.
  */
-async function readData(path: string, ticket?: string): Promise<unknown> {
+async function readData(
+  path: string,
+  ticket?: string,
+  timeoutMs = 3000,
+): Promise<unknown> {
   const response = await fetch(`${API_ORIGIN}${path}`, {
     cache: 'no-store',
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: dashboardPreviewHeaders(process.env.PREVIEW_PASSWORD, ticket),
   });
   if (!response.ok) throw new Error(String(response.status));
@@ -41,6 +46,32 @@ export const getDashboardPosterOn = cache(async (): Promise<boolean> => {
       release: () => readData('/health/release'),
       ticket,
       preview: (value) => readData('/v1/dashboard-preview', value),
+    });
+  } catch {
+    return false;
+  }
+});
+
+/** The switch for /give, one reader per web instance (give-poster.ts createSwitchReader). */
+const readGiveSwitch = createSwitchReader({
+  read: () => readData('/health/release', undefined, 1500),
+  now: Date.now,
+});
+
+/**
+ * The same choice for the public giving page (the Giving board's G2), without slowing it: its own
+ * page is cached for the Sunday rush (giving/public-api.ts), so the switch is kept per web instance
+ * for 15 seconds rather than asked on every view, and the preview list is asked, briefly, only when
+ * this browser holds a preview ticket. Anything unreadable is today's page.
+ */
+export const getGivePosterOn = cache(async (): Promise<boolean> => {
+  await connection();
+  try {
+    const ticket = (await cookies()).get(DASHBOARD_PREVIEW_COOKIE)?.value;
+    return await resolveDashboardPoster({
+      release: async () => ({ dashboardPoster: await readGiveSwitch() }),
+      ticket,
+      preview: (value) => readData('/v1/dashboard-preview', value, 800),
     });
   } catch {
     return false;
