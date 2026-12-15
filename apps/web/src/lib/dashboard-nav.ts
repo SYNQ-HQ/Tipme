@@ -199,6 +199,11 @@ const isGivingHome = (pathname: string) =>
 const isGivingTransactions = (pathname: string) =>
   pathname === '/dashboard/giving/transactions' ||
   pathname === '/dashboard/giving/transactions/';
+/** Giving's Settlement (the Giving board's G6): purple, its withdraw sheet on the theme's colours,
+ * so it is built for light and dark as Withdraw is. */
+const isGivingSettlement = (pathname: string) =>
+  pathname === '/dashboard/giving/settlement' ||
+  pathname === '/dashboard/giving/settlement/';
 /** A gift (the Giving board's G4): the base scene, built for light and dark. Not its receipt (G7).
  * The poster page's own check, so the frame's theme and the page never disagree. */
 const isGivingGift = isGivingGiftPath;
@@ -221,6 +226,7 @@ const isDarkReady = (pathname: string) =>
   isMonthRecap(pathname) ||
   isBusiness(pathname) ||
   isGivingTransactions(pathname) ||
+  isGivingSettlement(pathname) ||
   isGivingGift(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
@@ -245,7 +251,8 @@ export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
     pathname === '/dashboard/withdraw' ||
     pathname === '/dashboard/whats-new' ||
     pathname === PRO ||
-    isWeekReport(pathname)
+    isWeekReport(pathname) ||
+    isGivingSettlement(pathname)
   )
     return 'purple';
   if (

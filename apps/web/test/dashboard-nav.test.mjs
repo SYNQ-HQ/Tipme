@@ -110,6 +110,9 @@ test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, 
   assert.equal(sceneFor('/dashboard/giving/'), 'ink');
   // Transactions (G3) is the calm base scene, light or dark; the rest are not remade yet.
   assert.equal(sceneFor('/dashboard/giving/transactions'), null);
+  // Settlement (G6) is purple, its withdraw sheet on the theme's colours (Giving board Q1).
+  assert.equal(sceneFor('/dashboard/giving/settlement'), 'purple');
+  assert.equal(sceneFor('/dashboard/giving/settlement/'), 'purple');
   assert.equal(sceneFor('/dashboard/giving/register'), null);
   // A gift (G4) is the calm base scene, light or dark.
   assert.equal(sceneFor('/dashboard/giving/gifts/abc'), null);
@@ -142,6 +145,8 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/business',
     '/dashboard/business/apply',
     '/dashboard/giving/transactions',
+    // Settlement (G6): purple, but its withdraw sheet follows the theme, as Withdraw's does.
+    '/dashboard/giving/settlement',
     // A gift (the Giving board's G4) is built for light and dark.
     '/dashboard/giving/gifts/abc',
     '/dashboard/giving/gifts/abc/',
