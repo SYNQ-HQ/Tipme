@@ -95,7 +95,14 @@ async function photo(page: Page, name: string, target?: Locator) {
   const width = page.viewportSize()?.width ?? 0;
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
+  // No focus ring left over from a click (the skip link once took it).
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
   await (target ?? setupBand(page)).screenshot({
+    // A tall element photo scrolls, so the phone's fixed tab bar lands over it, and the skip link
+    // can show mid-way: both left out of the photo, never out of the page.
+    style: '.dps-tabbar, .skip-link { visibility: hidden; }',
     path: `${dir}/${name}-${width}.png`,
     animations: 'disabled',
     caret: 'hide',
@@ -110,4 +117,14 @@ export async function atBothWidths(page: Page, name: string, target?: Locator) {
     await photo(page, name, target);
   }
   await page.setViewportSize(PHONE);
+}
+
+/**
+ * Loads `path` afresh. Going to the address the page is already on (the same hash) only scrolls,
+ * so the page's reads would keep the last answer; then reload instead.
+ */
+export async function freshLoad(page: Page, path: string) {
+  const before = page.url();
+  await page.goto(path);
+  if (page.url() === before) await page.reload();
 }

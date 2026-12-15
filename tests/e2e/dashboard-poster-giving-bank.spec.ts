@@ -1,7 +1,13 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { standInBanks } from './bank-fixtures';
 import { setPosterSwitch } from './poster-switch';
-import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-setup';
+import {
+  atBothWidths,
+  freshLoad,
+  openRow,
+  personAt,
+  PHONE,
+} from './giving-poster-setup';
 
 // The poster "Your organisation's bank" behind the dashboard_poster switch (the Giving board's G13,
 // approved 15 Dec 2026): under the Giving home's "Set up.", the bank card and its state. Every read,
@@ -216,7 +222,7 @@ test.describe('with the switch on', () => {
     const { organisationId } = await personAt(page, testInfo);
     const show = async (next: State, photo: string, words: RegExp) => {
       state = next;
-      await page.goto(`/dashboard/giving?org=${organisationId}#bank`);
+      await freshLoad(page, `/dashboard/giving?org=${organisationId}#bank`);
       const panel = await openRow(page, ROW, 'bank');
       const slip = panel.getByTestId('giving-bank');
       await expect(slip).toContainText('Guaranty Trust Bank ••6789');

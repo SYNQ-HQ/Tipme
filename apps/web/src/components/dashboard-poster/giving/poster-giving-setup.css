@@ -48,6 +48,12 @@
   border-radius: 32px;
   background: var(--card);
 }
+/* A G11–G14 panel opens straight onto its own card (board: one card), not on the home's frame. */
+.dpg.dp .dpgu-panel {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
 .dpg .dpgu-ready {
   margin: 0 0 14px;
 }

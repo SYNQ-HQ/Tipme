@@ -1,6 +1,12 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { setPosterSwitch } from './poster-switch';
-import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-setup';
+import {
+  atBothWidths,
+  freshLoad,
+  openRow,
+  personAt,
+  PHONE,
+} from './giving-poster-setup';
 
 // The poster "How gifts reach you" behind the dashboard_poster switch (the Giving board's G14,
 // approved 15 Dec 2026 with its big words "You collect" and "Direct"): under the Giving home's
@@ -97,7 +103,7 @@ test.describe('with the switch on', () => {
     const { organisationId } = await personAt(page, testInfo);
     const show = async (next: typeof now, photo: string) => {
       now = next;
-      await page.goto(`/dashboard/giving?org=${organisationId}#route`);
+      await freshLoad(page, `/dashboard/giving?org=${organisationId}#route`);
       const panel = await openRow(page, ROW, 'route');
       await expect(panel.getByTestId('giving-route-word')).toBeVisible();
       await atBothWidths(page, photo);
@@ -162,7 +168,7 @@ test.describe('with the switch on', () => {
 
     // G14.9: the read failed: today's words and Check again, which reads afresh.
     now = 'error';
-    await page.goto(`/dashboard/giving?org=${organisationId}#route`);
+    await freshLoad(page, `/dashboard/giving?org=${organisationId}#route`);
     panel = await openRow(page, ROW, 'route');
     const again = panel.getByRole('button', { name: 'Check again' });
     await expect(again).toBeVisible();

@@ -928,7 +928,7 @@ function Setup({
                 id={`${id}-panel`}
                 className={
                   Poster
-                    ? 'dpg-panel'
+                    ? 'dpg-panel dpgu-panel'
                     : 'dpg-panel business-section giving-section'
                 }
                 hidden={!isOpen}
