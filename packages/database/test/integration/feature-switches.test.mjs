@@ -53,9 +53,12 @@ test('the first start writes every switch: from the old variable if set, else th
       await rows('SELECT key, enabled, source, reason FROM feature_switches')
     ).map((r) => [r.key, r]),
   );
-  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24.
+  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24, and the live payments hold's `live_payments` (spec 2026-12-14) makes 25.
   assert.equal(Object.keys(stored).length, FEATURE_SWITCHES.length);
-  assert.equal(FEATURE_SWITCHES.length, 24);
+  assert.equal(FEATURE_SWITCHES.length, 25);
+  // Seeded on (it replaced no variable), so shipping the hold changes nothing.
+  assert.equal(stored.live_payments.enabled, true);
+  assert.equal(stored.live_payments.source, 'default');
   for (const key of ['referrals', 'referral_device_match']) {
     assert.equal(stored[key].enabled, false, key);
     assert.equal(stored[key].source, 'default', key);
@@ -445,4 +448,108 @@ test('display settings are cached like switches, and a failed read keeps the las
     pilotNotice: { set: false, on: false },
     launch: { set: false, at: null },
   });
+});
+
+// Live payments hold (spec 2026-12-14, owner's answers).
+test('live_payments reads on with no row, is listed as a money switch that closes alone, with no variable', async (t) => {
+  const { db } = await fresh(t);
+  assert.equal(await featureOn(db, 'live_payments'), true);
+  assert.equal(
+    await db.transaction((tx) => readFeatureSwitch(tx, 'live_payments')),
+    true,
+  );
+  await seedFeatureSwitches(db, {});
+  const overview = await featureSwitchOverview(db);
+  const hold = overview.find((s) => s.key === 'live_payments');
+  assert.equal(hold.label, 'Live payments');
+  assert.equal(hold.money, true);
+  assert.equal(hold.on, true);
+  assert.equal(hold.default, true, 'the value it starts at');
+  assert.equal(hold.envName, null);
+  assert.equal(hold.closesAlone, true);
+  assert.equal(hold.notBuilt, false);
+  assert.ok(
+    overview
+      .filter((s) => s.key !== 'live_payments')
+      .every((s) => !s.closesAlone),
+  );
+});
+
+test('a change can carry a note for the audit log; the switch history keeps the reason alone', async (t) => {
+  const { db, rows } = await fresh(t);
+  await seedFeatureSwitches(db, {});
+  await db.transaction((tx) =>
+    setFeatureSwitch(tx, {
+      key: 'live_payments',
+      on: false,
+      staffUserId: STAFF,
+      approvedBy: null,
+      reason: 'Partner is double charging cards',
+      auditNote: 'Closed by one person: closing live payments needs no second',
+      now: new Date(),
+    }),
+  );
+  const [audit] = await rows(
+    `SELECT reason FROM audit_events WHERE action = 'feature_switch.set' AND subject_id = 'live_payments'`,
+  );
+  assert.match(audit.reason, /^Partner is double charging cards \[change:/);
+  assert.match(audit.reason, /"approvedBy":null/);
+  assert.match(audit.reason, /needs no second/);
+  const [change] = await rows(
+    `SELECT reason, approved_by FROM feature_switch_changes WHERE key = 'live_payments' AND source = 'staff'`,
+  );
+  assert.deepEqual(change, {
+    reason: 'Partner is double charging cards',
+    approved_by: null,
+  });
+  invalidateFeatureSwitches();
+  assert.equal(await featureOn(db, 'live_payments'), false);
+});
+
+test('livePaymentsHolds lists past holds from the switch history, closed ones and one still running', async (t) => {
+  const { db } = await fresh(t);
+  const { livePaymentsHolds } = await import('../../dist/index.js');
+  await seedFeatureSwitches(db, {}, { now: new Date('2026-12-01T00:00:00Z') });
+  const flip = (on, at) =>
+    db.transaction((tx) =>
+      setFeatureSwitch(tx, {
+        key: 'live_payments',
+        on,
+        staffUserId: STAFF,
+        approvedBy: on ? SECOND : null,
+        reason: on ? 'Partner fixed the problem' : 'Partner is double charging',
+        now: new Date(at),
+      }),
+    );
+  await flip(false, '2026-12-02T10:00:00Z');
+  await flip(true, '2026-12-02T18:00:00Z');
+  await flip(false, '2026-12-05T09:00:00Z');
+  const now = new Date('2026-12-05T12:00:00Z');
+  assert.deepEqual(
+    await livePaymentsHolds(db, {
+      since: new Date('2026-11-20T00:00:00Z'),
+      now,
+    }),
+    [
+      {
+        from: new Date('2026-12-02T10:00:00Z'),
+        to: new Date('2026-12-02T18:00:00Z'),
+      },
+      { from: new Date('2026-12-05T09:00:00Z'), to: now },
+    ],
+  );
+  // A hold that began before `since` counts from `since`.
+  assert.deepEqual(
+    await livePaymentsHolds(db, {
+      since: new Date('2026-12-02T12:00:00Z'),
+      now,
+    }),
+    [
+      {
+        from: new Date('2026-12-02T12:00:00Z'),
+        to: new Date('2026-12-02T18:00:00Z'),
+      },
+      { from: new Date('2026-12-05T09:00:00Z'), to: now },
+    ],
+  );
 });

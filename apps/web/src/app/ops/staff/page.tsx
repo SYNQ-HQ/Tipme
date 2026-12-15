@@ -2,10 +2,19 @@
 import Link from 'next/link';
 import { Card } from '@tipme/ui';
 import { OPS_CATALOGUE, type OpsPermission } from '@tipme/contracts';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { can, useOpsAccess } from '@/lib/ops-client';
+import { PosterAccess } from './poster-access';
 
 /** Everyone's own access; the people and roles behind it are for those who manage staff. */
 export default function StaffPage() {
+  // The dashboard_poster switch on: the poster Your access (plan 2026-12-14-ops-poster-staff),
+  // from the same read.
+  if (useOpsPosterOn()) return <PosterAccess />;
+  return <TodaysAccess />;
+}
+
+function TodaysAccess() {
   const access = useOpsAccess();
   return (
     <section className="dashboard-section ops-page-body">

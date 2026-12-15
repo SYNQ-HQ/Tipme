@@ -1,39 +1,19 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState } from 'react';
-import {
-  OPS_GIVING_QUEUE_PAGE,
-  type GivingOrganisationStatus,
-  type GivingVerificationState,
-  type OpsGivingQueueRow,
-} from '@tipme/contracts';
+import { useId } from 'react';
 import { Badge, Button, EmptyWell, Skeleton, Slip } from '@tipme/ui';
-import {
-  ActionOutcome,
-  outcomeOf,
-  type ActionOutcomeState,
-} from '@/components/ops/action-outcome';
+import { ActionOutcome } from '@/components/ops/action-outcome';
 import { GivingAskMore } from '@/components/ops/giving-ask-more';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { ReasonAction } from '@/components/ops/reason-action';
-import { givingRefusal } from '@/lib/giving/ops-refusal';
 import {
-  changeOrganisation,
-  loadQueue,
   OPS_GIVING_QUEUE_FILTERS,
   OPS_GIVING_STATUS_WORDS,
   OPS_GIVING_VERIFICATION_WORDS,
 } from '@/lib/giving/ops-api';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
-import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
-
-type Filter = 'submitted' | 'more_needed';
-/** A queue row, and what staff changed on it here (kept in view so they see what they did). */
-type Row = OpsGivingQueueRow & {
-  changed?: {
-    status: GivingOrganisationStatus;
-    state: GivingVerificationState;
-  };
-};
+import { PosterVerifications } from './poster-verifications';
+import { useGivingQueue, type QueueFilter } from './use-giving-queue';
 
 /**
  * Organisations waiting to be verified (Task 16, ruling G-R41), on Task 5's queue: oldest sent
@@ -45,84 +25,29 @@ type Row = OpsGivingQueueRow & {
  * amendment.
  */
 export default function GivingVerificationsPage() {
+  // The dashboard_poster switch on: the poster Verifications (plan 2026-12-14-ops-poster-giving),
+  // with the same queue, Verify and Ask for more.
+  if (useOpsPosterOn()) return <PosterVerifications />;
+  return <TodaysVerifications />;
+}
+
+function TodaysVerifications() {
   const id = useId();
   const access = useOpsAccess();
-  const [filter, setFilter] = useState<Filter>('submitted');
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [more, setMore] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreFailed, setMoreFailed] = useState('');
-  const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
-
-  const first = useCallback(async (state: Filter) => {
-    const result = await loadQueue(state);
-    setFailed(!result.ok);
-    if (result.ok) {
-      setRows(result.data);
-      setMore(result.data.length === OPS_GIVING_QUEUE_PAGE);
-    }
-    return result.ok;
-  }, []);
-  useEffect(() => {
-    let current = true;
-    void loadQueue(filter).then((result) => {
-      if (!current) return;
-      setFailed(!result.ok);
-      if (result.ok) {
-        setRows(result.data);
-        setMore(result.data.length === OPS_GIVING_QUEUE_PAGE);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [filter]);
-
-  const showMore = async () => {
-    const last = rows?.at(-1);
-    if (!last) return;
-    setLoadingMore(true);
-    setMoreFailed('');
-    const result = await loadQueue(filter, last.verificationId);
-    setLoadingMore(false);
-    if (!result.ok) return setMoreFailed(refusalWords(result));
-    setRows((list) => [...(list ?? []), ...result.data]);
-    setMore(result.data.length === OPS_GIVING_QUEUE_PAGE);
-  };
-
-  const mark = (organisationId: string, changed: Row['changed']) =>
-    setRows((list) =>
-      (list ?? []).map((r) =>
-        r.organisationId === organisationId ? { ...r, changed } : r,
-      ),
-    );
-
+  const {
+    filter,
+    setFilter,
+    rows,
+    more,
+    failed,
+    loadingMore,
+    moreFailed,
+    outcome,
+    showMore,
+    verify,
+    askedMore,
+  } = useGivingQueue();
   const manage = can(access, 'giving.manage');
-  const verify = async (row: Row, reason: string) => {
-    const answer = await changeOrganisation(
-      row.organisationId,
-      'verify',
-      reason,
-    );
-    if (answer.kind === 'refused') {
-      if (outcomeIsUnknown(answer)) await first(filter);
-      return givingRefusal(answer, 'verify it');
-    }
-    if (answer.kind === 'done')
-      mark(row.organisationId, {
-        status: answer.data.status,
-        state: answer.data.verification?.state ?? 'approved',
-      });
-    setOutcome(
-      outcomeOf(
-        answer,
-        `${row.name} is verified. Its owner was emailed.`,
-        'Its giving page stays closed to gifts until then.',
-      ),
-    );
-    return null;
-  };
 
   return (
     <section
@@ -144,12 +69,7 @@ export default function GivingVerificationsPage() {
             id={`${id}-state`}
             className="tm-input"
             value={filter}
-            onChange={(event) => {
-              // The other list loads afresh: no rows from this one meanwhile.
-              setRows(null);
-              setOutcome(null);
-              setFilter(event.target.value as Filter);
-            }}
+            onChange={(event) => setFilter(event.target.value as QueueFilter)}
           >
             {OPS_GIVING_QUEUE_FILTERS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -204,22 +124,14 @@ export default function GivingVerificationsPage() {
                       field="What did you check?"
                       submit="Verify this organisation"
                       variant="primary"
-                      onSubmit={(reason) => verify(row, reason)}
+                      onSubmit={(reason) =>
+                        verify(row, reason).then((said) => said.problem)
+                      }
                     />
                     <GivingAskMore
                       organisationId={row.organisationId}
                       open={`Ask ${row.name} for more…`}
-                      onDone={(detail) => {
-                        mark(row.organisationId, {
-                          status: detail.status,
-                          state: detail.verification?.state ?? 'more_needed',
-                        });
-                        setOutcome({
-                          kind: 'done',
-                          actedAlone: false,
-                          text: `${row.name} was asked for more information. Its owner was emailed your note.`,
-                        });
-                      }}
+                      onDone={(detail) => askedMore(row, detail)}
                     />
                   </div>
                 )}

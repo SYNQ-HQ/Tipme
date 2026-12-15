@@ -89,7 +89,7 @@ test('the creators, Pro, settings and ops copy read the live rates, never the ol
       /<PlanFeePercent plan="free" \/>(\s*<\/Suspense>)?\s*%/,
     'app/pro/page.tsx': /await getPlanFees\(\)/,
     'app/dashboard/settings/sections/plan.tsx': /usePlanFees\(\)/,
-    'app/ops/pages/page.tsx': /usePlanFees\(\)/,
+    'components/ops/pages-hint.tsx': /usePlanFees\(\)/,
   };
   for (const [path, pattern] of Object.entries(live)) {
     const src = await source(path);
@@ -139,10 +139,13 @@ test('the copy says payment processing is included, and each withdrawal costs th
     /`Withdrawals to your bank: \$\{formatNaira\(WITHDRAWAL_FEE_COPY_MINOR\)\} each, taken from the amount`/,
   );
   assert.doesNotMatch(
-    await source('app/ops/pages/page.tsx'),
+    await source('components/ops/pages-hint.tsx'),
     /withdrawal fees/,
   );
-  assert.match(await source('app/ops/pages/page.tsx'), /WITHDRAWAL_FEE_COPY/);
+  assert.match(
+    await source('components/ops/pages-hint.tsx'),
+    /WITHDRAWAL_FEE_COPY/,
+  );
 });
 
 test('the Terms read the live rates and work the example nets from them', async () => {

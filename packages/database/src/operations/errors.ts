@@ -172,6 +172,8 @@ export type OperationErrorCode =
   // Task 18: starting a gift. The two *_NOT_ASKED answer 400 VALIDATION_FAILED on their field;
   // GIVING_COLLECTION_NOT_CHOSEN is 503 (no real money flow until O1).
   | 'GIVING_NOT_TAKING_GIFTS'
+  // Live payments hold (spec 2026-12-14): a new attempt while held. A replay by its key still answers.
+  | 'LIVE_PAYMENTS_HELD'
   | 'GIVING_AMOUNT_TOO_SMALL'
   | 'GIVING_AMOUNT_TOO_LARGE'
   | 'GIVING_NAME_NOT_ASKED'

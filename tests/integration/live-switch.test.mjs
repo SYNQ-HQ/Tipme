@@ -8,7 +8,7 @@ import {
   recordLiveSwitch,
 } from '../../packages/database/dist/index.js';
 import { LiveSwitchRecorder } from '../../apps/api/dist/health/live-switch.recorder.js';
-import { opsSignIn, startStack, WEB } from './helpers.mjs';
+import { opsSignIn, setSwitch, startStack, WEB } from './helpers.mjs';
 
 startTelemetry({
   serviceName: 'tipme-integration',
@@ -175,10 +175,10 @@ test('the staff Overview shows the latest switch, and a real boot of a closed co
   try {
     assert.deepEqual(await rows(), []);
     const owner = await opsSignIn(stack.api, database.db, '+2348031110011');
-    const metrics = async () =>
+    const metrics = async (query = '') =>
       (
         await (
-          await fetch(`${stack.api}/v1/ops/metrics/health`, {
+          await fetch(`${stack.api}/v1/ops/metrics/health${query}`, {
             headers: { cookie: owner.cookie },
           })
         ).json()
@@ -202,6 +202,27 @@ test('the staff Overview shows the latest switch, and a real boot of a closed co
     // The public health route says the two disagree, for the watcher, and nothing more.
     const health = await (await fetch(`${stack.api}/health/payments`)).json();
     assert.equal(health.data.switchRecordMatches, false);
+    // The live payments hold (spec 2026-12-14) closes checkout for everyone, whatever the config.
+    await setSwitch(database.pool, 'live_payments', false);
+    try {
+      // Only a client that knows the state is sent it (review item 6): `?states=held`.
+      assert.deepEqual((await metrics('?states=held')).liveNow, {
+        live: false,
+        provider: 'mock',
+        checkout: 'held',
+        handles: [],
+      });
+      // An older web, which would throw on a state it doesn't know, reads closed: true, and known.
+      assert.deepEqual((await metrics()).liveNow, {
+        live: false,
+        provider: 'mock',
+        checkout: 'closed',
+        handles: [],
+      });
+    } finally {
+      await setSwitch(database.pool, 'live_payments', true);
+    }
+    assert.equal((await metrics()).liveNow.checkout, 'test');
   } finally {
     await stack.stop();
   }

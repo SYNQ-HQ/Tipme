@@ -1,55 +1,22 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import type { OpsMetricsEnvelope, OpsVisibility } from '@tipme/contracts';
 import { Card, Skeleton, Slip } from '@tipme/ui';
 import { BarChart, LineChart, Tile } from '@/components/ops/charts';
-import { opsFetch } from '@/lib/ops-staff-api';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import { PosterVisibility } from './poster-visibility';
+import { useVisibility } from './use-visibility';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-
-const CHANNELS: Record<string, string> = {
-  qr: 'QR code',
-  link: 'Shared link',
-  instagram: 'Instagram',
-  x: 'X',
-  facebook: 'Facebook',
-  whatsapp: 'WhatsApp',
-  search: 'Search',
-  direct: 'Direct',
-  other: 'Other',
-};
-const SHARING: Record<string, string> = {
-  qr_scanned: 'QR codes scanned',
-  qr_downloaded: 'QR images saved',
-  qr_printed: 'QR cards printed',
-  recipient_shared_link: 'Links shared by recipients',
-  report_shared: 'Weekly reports shared',
-  moment_shared: 'Moments shared',
-};
-const shortDate = (iso: string) =>
-  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(
-    new Date(`${iso}T12:00:00Z`),
-  );
+import { CHANNELS, SHARING, shortDate } from '@/lib/ops-visibility-words';
 
 /** How people find recipients: arrivals, sharing and celebrations, over 28 days. */
 export default function VisibilityPage() {
-  const [data, setData] = useState<OpsMetricsEnvelope<OpsVisibility> | null>(
-    null,
-  );
-  const [failed, setFailed] = useState(false);
-  const read = useCallback(
-    () =>
-      opsFetch<OpsMetricsEnvelope<OpsVisibility>>(
-        '/v1/ops/metrics/visibility',
-      ).then((result) => {
-        if (!result.ok) return setFailed(true);
-        setFailed(false);
-        setData(result.data);
-      }),
-    [],
-  );
-  useEffect(() => {
-    void read();
-  }, [read]);
+  // The dashboard_poster switch on: the poster Visibility (plan 2026-12-14-ops-poster-platform),
+  // with the same read.
+  if (useOpsPosterOn()) return <PosterVisibility />;
+  return <TodaysVisibility />;
+}
+
+function TodaysVisibility() {
+  const { data, failed, read } = useVisibility();
   if (failed)
     return (
       <LoadFailed dense title="Couldn’t load visibility" onRetry={read}>

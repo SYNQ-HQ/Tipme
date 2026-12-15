@@ -2,8 +2,18 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Container, Skeleton } from '@tipme/ui';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { OpsShell } from './ops-shell';
 import './ops.css';
+// The poster frame and its pieces (plan 2026-12-14-ops-poster-shell), behind the dashboard_poster
+// switch. Every rule sits under .dps or .dp, which only the switched-on frame draws, so with the
+// switch off nothing here applies. Linked by the layout, as the dashboard's layout links them.
+import '@/components/dashboard-poster/dashboard-poster.css';
+import '@/components/dashboard-poster/dashboard-poster-shell.css';
+import '@/components/dashboard-poster/dashboard-poster-lower.css';
+// The landing's wordmark band, which the poster footer reuses since #486 (rules under .lp or .dps).
+import '@/components/landing/styles/wordmark.css';
+import '@/components/dashboard-poster/dashboard-poster-ops.css';
 
 export const metadata: Metadata = {
   title: { default: 'Admin', template: '%s · Admin | TipMe' },
@@ -22,9 +32,20 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
         </main>
       }
     >
-      <PaymentModeScope>
-        <OpsShell>{children}</OpsShell>
-      </PaymentModeScope>
+      <OpsFrame>{children}</OpsFrame>
     </Suspense>
+  );
+}
+
+/**
+ * The shell, with the dashboard_poster switch read on the server for this request (a failed read
+ * is off: today's admin). Inside the Suspense boundary, so the read never holds the fallback back.
+ */
+async function OpsFrame({ children }: { children: React.ReactNode }) {
+  const poster = await getDashboardPosterOn();
+  return (
+    <PaymentModeScope>
+      <OpsShell poster={poster}>{children}</OpsShell>
+    </PaymentModeScope>
   );
 }
