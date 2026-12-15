@@ -1292,3 +1292,411 @@
     transition: none;
   }
 }
+
+/* ===== G4, Gift detail (the Giving board, 15 Dec 2026): L1 calm, the gift printed on a clipped
+   paper slip, on the calm base scene, light and dark (board giving.css: .ghd with .gback and
+   .gorgline, .ggrid .g7/.g5, .paper.gpaper, .gbig, .kv .row, .gmono, .tag, .card, .gsteps, .pill.k,
+   .gword, .gslip). The root is div.dp.dpg.dpgd on the frame's own scene; its tokens are the frame's,
+   but for the board's base values where the frame's would fall under 4.5:1 (--mute, --ok, --warn).
+   The paper is a fixed material: cream with ink in either theme. The board's 12px tag is 13px, the
+   app's smallest text (crisp-text.test.mjs). The class is doubled to outweigh the frame's own
+   hand-back (.dps:not([data-scene]) .dp, --mute: inherit). */
+.dpg.dpgd.dpgd.dp {
+  --mute: #67635b;
+  --ok: #137a3f;
+  --warn: #9a4405;
+  /* A lamp's ring and the dashed line between steps: the board's --fld, ≥3:1 on the card. */
+  --dpgd-fld: #8a857d;
+  /* Today's components inside (the skeleton, a failed read) read the @tipme/ui tokens. */
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-success: var(--ok);
+  --state-success-soft: var(--okbg);
+  --state-warning: var(--warn);
+  --state-warning-soft: var(--warnbg);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  padding-bottom: 60px;
+}
+.dps[data-theme='dark'] .dpg.dpgd.dpgd.dp {
+  --mute: #9a968f;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --dpgd-fld: #77736c;
+  color-scheme: dark;
+}
+
+/* The head (board .ghd, .gback, .gorgline). */
+.dpg .dpgd-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpgd-back svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgd-org {
+  margin: -14px 0 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgd-grid {
+  margin-top: 0;
+}
+.dpg .dpgd-wait {
+  margin-top: 0;
+}
+
+/* The gift on paper (board .paper.gpaper): cream and ink in every theme, clipped, turned -1.2°. */
+.dpg .dpgd-paper {
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --ok: #137a3f;
+  --okbg: #e3f5ea;
+  --warn: #9a4405;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  max-width: 720px;
+  margin: 30px 0 0;
+  padding: 40px clamp(20px, 3vw, 40px) 28px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(-1.2deg);
+}
+.dpg .dpgd-h1 {
+  /* The amount fits the slip: its width is the measure for a long one. */
+  container-type: inline-size;
+  margin: 0;
+  font: inherit;
+}
+.dpg .dpgd-big {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 0 -0.03em;
+  font-weight: 600;
+  font-size: min(
+    clamp(64px, 11vw, 150px),
+    calc((100vw - 84px) / 4),
+    calc(100cqi / (var(--n, 6.6) * 0.6))
+  );
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+.dpg .dpgd-cur {
+  margin-right: 0.06em;
+  font-weight: 600;
+  font-size: 0.46em;
+  vertical-align: 0.7em;
+}
+.dpg .dpgd-cat {
+  display: block;
+  margin-top: 8px;
+  color: #0b0b0b;
+  font-weight: 600;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* The slip's rows (board .kv .row, on the paper: no card of their own). */
+.dpg .dpgd-kv {
+  display: flex;
+  flex-direction: column;
+  margin: 14px 0 0;
+  padding: 4px 0;
+}
+.dpg .dpgd-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpg .dpgd-row:first-child {
+  border-top: 0;
+}
+.dpg .dpgd-row dt {
+  min-width: 0;
+  color: var(--sub);
+  font-weight: 600;
+}
+/* The value keeps its width (an email stays whole, the label wraps instead) up to two thirds of
+   the row; a longer value wraps inside that. */
+.dpg .dpgd-row dd {
+  flex: 0 0 auto;
+  max-width: 65%;
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+/* Successful: plain words (board stTag's span, in the row's label face). */
+.dpg .dpgd-plain {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dpg .dpgd-mono {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--chip);
+  font-family: ui-monospace, Menlo, monospace;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* The giver's note is printed on paper: the serif (12 Dec type rule). */
+.dpg .dpgd-note {
+  font-family: var(--font-dm-serif);
+  font-weight: 400;
+  font-size: 18px;
+}
+.dpg .dpgd-hint {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpgd-fee {
+  margin: 12px 0 0;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* Status tags (board .tag): Pending and Refunded amber, Failed red, each with its word. */
+.dpg .dpgd-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dpg .dpgd-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* Pending's dot blinks (board .tag.warn .d); still under reduced motion. */
+.dpg .dpgd-tag-warn i {
+  animation: dp-blink 1.4s ease-in-out infinite;
+}
+.dpg .dpgd-tag-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpg .dpgd-tag-bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+
+/* The timeline (board .card with .gsteps): a lamp for each step and a dashed line between them. */
+.dpg .dpgd-timeline h2 {
+  margin: 0 0 12px;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpg .dpgd-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpg .dpgd-steps li {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding: 0 0 18px;
+}
+.dpg .dpgd-steps li::before {
+  content: '';
+  position: absolute;
+  top: 26px;
+  bottom: 2px;
+  left: 11px;
+  border-left: 2px dashed var(--dpgd-fld);
+}
+.dpg .dpgd-steps li:last-child {
+  padding-bottom: 0;
+}
+.dpg .dpgd-steps li:last-child::before {
+  display: none;
+}
+.dpg .dpgd-lamp {
+  display: flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--dpgd-fld);
+}
+.dpg .dpgd-lamp svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgd-steps [data-lamp='done'] .dpgd-lamp {
+  background: #7a32f9;
+  box-shadow: none;
+  color: #fff;
+}
+.dpg .dpgd-steps [data-lamp='now'] .dpgd-lamp {
+  box-shadow: inset 0 0 0 3px #7a32f9;
+}
+.dpg .dpgd-steps [data-lamp='now'] .dpgd-lamp::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #7a32f9;
+  animation: dp-blink 1.4s ease-in-out infinite;
+}
+.dpg .dpgd-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dpg .dpgd-t strong {
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dpg .dpgd-t span {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 14px;
+}
+
+/* Download receipt (board .gbtns with .pill.k): the scene's ink pill at the board's base size. */
+.dpg .dpgd-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.dpg .dp-pill.dpgd-pill {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+/* The shared pill's ring is white (it sits on purple); on the base scene it is the scene's own. */
+.dpg.dpgd .dp-pill:focus-visible,
+.dpg .dpgd-back:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+
+/* Gift not found (board g.lost): the chip as the heading, the giant word, the way back. */
+.dpg .dpgd-lost {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: clamp(26px, 3.4vw, 46px);
+}
+.dpg .dpgd-lost-h {
+  margin: 0;
+  font: inherit;
+}
+.dpg .dpgd-word {
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: min(clamp(64px, 15vw, 230px), calc((100vw - 44px) / 2.9));
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* A failed read: today's slip and Try again, drawn as the board's (loadFailed: a paper slip and a
+   black pill). */
+.dpg .dpgd-failed .tm-slip {
+  padding: 16px 16px 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 15px;
+}
+.dpg .dpgd-failed .tm-slip::before {
+  content: none;
+}
+.dpg .dpgd-failed .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+.dpg .dpgd-failed .tm-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpg .dpgd-steps [data-lamp='now'] .dpgd-lamp::after,
+  .dpg .dpgd-tag-warn i {
+    animation: none;
+  }
+}
