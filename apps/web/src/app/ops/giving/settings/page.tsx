@@ -1,6 +1,5 @@
 'use client';
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
-import type { OpsGivingSettings } from '@tipme/contracts';
+import { useId, type FormEvent } from 'react';
 import {
   Button,
   Card,
@@ -12,13 +11,12 @@ import {
 } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { DefaultRouteCard } from './default-route-card';
-import { changeSettings, loadSettings } from '@/lib/giving/ops-api';
-import { refusalWords } from '@/lib/ops-answers';
+import { minorToNaira } from '@/lib/giving/ops-giving-checks';
 import { when } from '@/lib/ops-client';
-
-const staffWord = (id: string | null) => (id ? `staff …${id.slice(-6)}` : '');
-const minorToNaira = (minor: string) => String(BigInt(minor) / BigInt(100));
+import { PosterGivingSettings } from './poster-giving-settings';
+import { settingsWho, useGivingSettings } from './use-giving-settings';
 
 /**
  * TipMe Giving's settings (Task 16, spec §6.7, §7.1): how long a lapsed Giving Pro organisation
@@ -28,25 +26,24 @@ const minorToNaira = (minor: string) => String(BigInt(minor) / BigInt(100));
  * happens (ruling G-R41).
  */
 export default function GivingSettingsPage() {
+  // The dashboard_poster switch on: the poster Giving settings (plan 2026-12-14-ops-poster-giving),
+  // with the same reads, checks and requests.
+  if (useOpsPosterOn()) return <PosterGivingSettings />;
+  return <TodaysGivingSettings />;
+}
+
+function TodaysGivingSettings() {
   const id = useId();
-  const [state, setState] = useState<OpsGivingSettings | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  // A new form after each save, so its fields show the values now in force.
-  const [round, setRound] = useState(0);
-  const load = useCallback(async () => {
-    const result = await loadSettings();
-    setFailed(!result.ok);
-    if (result.ok) setState(result.data);
-  }, []);
-  useEffect(() => {
-    void loadSettings().then((result) => {
-      setFailed(!result.ok);
-      if (result.ok) setState(result.data);
-    });
-  }, []);
+  const {
+    state,
+    failed,
+    load,
+    error,
+    busy,
+    saved,
+    round,
+    send: save,
+  } = useGivingSettings();
 
   if (failed)
     return (
@@ -69,57 +66,13 @@ export default function GivingSettingsPage() {
 
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSaved(false);
     const data = new FormData(event.currentTarget);
-    const text = (name: string) => String(data.get(name) ?? '').trim();
-    const grace = text('graceDays');
-    if (
-      !/^[0-9]{1,2}$/.test(grace) ||
-      Number(grace) < state.graceDaysMin ||
-      Number(grace) > state.graceDaysMax
-    )
-      return setError(
-        `Grace: write a whole number of days from ${state.graceDaysMin} to ${state.graceDaysMax}.`,
-      );
-    const max = text('maxGift').replace(/[₦,\s]/g, '');
-    let maxGiftMinor: string | null = null;
-    if (max) {
-      if (!/^[1-9][0-9]{0,9}$/.test(max))
-        return setError(
-          'Largest gift: write a whole amount in naira, or leave it empty for none.',
-        );
-      maxGiftMinor = `${max}00`;
-      if (BigInt(maxGiftMinor) < BigInt(state.minGiftMinor))
-        return setError(
-          'Largest gift: it can’t be below the smallest gift anyone can give.',
-        );
-    }
-    // Saving the values in force would only add a duplicate row to the history.
-    if (
-      Number(grace) === current.graceDays &&
-      maxGiftMinor === current.maxGiftMinor
-    )
-      return setError('Nothing to save: these are the settings in force.');
-    const reason = text('reason');
-    if (reason.length < 10)
-      return setError('Please write a reason of at least 10 characters.');
-    setBusy(true);
-    setError('');
-    const result = await changeSettings({
-      graceDays: Number(grace),
-      maxGiftMinor,
-      reason,
+    const text = (name: string) => String(data.get(name) ?? '');
+    await save({
+      graceDays: text('graceDays'),
+      maxGift: text('maxGift'),
+      reason: text('reason'),
     });
-    setBusy(false);
-    if (!result.ok)
-      return setError(
-        result.code === 'VALIDATION_FAILED'
-          ? 'Nothing changed. Check each value against its limits.'
-          : refusalWords(result),
-      );
-    setState(result.data);
-    setRound((n) => n + 1);
-    setSaved(true);
   };
 
   return (
@@ -204,7 +157,7 @@ export default function GivingSettingsPage() {
                     'none'
                   )}
                 </strong>{' '}
-                · {when(row.effectiveFrom)} · {staffWord(row.setBy)}
+                · {when(row.effectiveFrom)} · {settingsWho(row.setBy)}
                 <br />
                 <span className="tm-hint">{row.reason}</span>
               </li>

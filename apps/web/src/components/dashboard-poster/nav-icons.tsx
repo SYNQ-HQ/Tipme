@@ -33,6 +33,8 @@ const PATHS = {
   moon: 'M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z',
   user2:
     'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2c2 .8 3.5 2.9 3.5 5.8',
+  // The admin's raised Approvals button (admin.html's renderNav tab bar).
+  check: 'M5 12.5l4.5 4.5L19 7.5',
   sound: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
   soundOff: 'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6',
   // Not in the reference's map: drawn in its style for the banners (Task 4).

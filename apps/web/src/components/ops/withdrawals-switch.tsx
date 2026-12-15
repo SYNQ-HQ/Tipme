@@ -10,11 +10,13 @@ import { opsFetch } from '@/lib/ops-staff-api';
 const PATH = '/v1/ops/withdrawals-switch';
 
 /**
- * The Overview's line and control for stopping all withdrawals. No deploy, every copy at once. It
- * reads for itself, so the numbers failing can't take the way to stop with them. Switching off
- * takes no code and must work first time; switching on is refused without one, and the prompt asks.
+ * The withdrawals switch's state and the way to change it: today's read and today's
+ * `POST /v1/ops/withdrawals-switch` with the written reason. Switching off takes no code and must
+ * work first time; switching on is refused without one, and the fresh-code prompt asks (opsFetch).
+ * `change` answers null when it worked, else the words to show. Shared by the Overview's control
+ * and the poster Overview's giant word, so both go one way.
  */
-export function WithdrawalsSwitch() {
+export function useWithdrawalsSwitch() {
   const [state, setState] = useState<OpsWithdrawalsSwitch | 'unknown' | null>(
     null,
   );
@@ -44,6 +46,15 @@ export function WithdrawalsSwitch() {
     setState({ paused, changedAt: new Date().toISOString() });
     return null;
   };
+  return { state, change };
+}
+
+/**
+ * The Overview's line and control for stopping all withdrawals. No deploy, every copy at once. It
+ * reads for itself, so the numbers failing can't take the way to stop with them.
+ */
+export function WithdrawalsSwitch() {
+  const { state, change } = useWithdrawalsSwitch();
 
   if (state === null)
     return <Skeleton label="Reading the withdrawals switch" />;

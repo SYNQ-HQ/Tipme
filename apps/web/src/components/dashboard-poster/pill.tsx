@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { NavIcon } from './nav-icons';
 
+// Purple is the reference's .pill.p (the admin Overview's Approvals pill).
 export type PosterPillTone = 'white' | 'black' | 'outline' | 'purple';
 
 /**

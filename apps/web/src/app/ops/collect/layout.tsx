@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { can, useOpsAccess } from '@/lib/ops-client';
 import { COLLECT_TABS } from '@/lib/collect-ops-words';
 
@@ -15,7 +16,11 @@ export default function CollectLayout({
 }) {
   const access = useOpsAccess();
   const pathname = usePathname();
+  const poster = useOpsPosterOn();
   const tabs = COLLECT_TABS.filter((tab) => can(access, tab.needs));
+  // The poster landing (plan 2026-12-14-ops-poster-money) draws these links itself, in its filter
+  // row; the sub-pages keep today's tabs on the card.
+  if (poster && pathname === '/ops/collect') return <>{children}</>;
   const current = (href: string) =>
     href === '/ops/collect'
       ? pathname === href

@@ -156,3 +156,9 @@ test('thud and kaching follow the skill’s recipes, under 0.32 gain', () => {
   for (const t of [...SOUND_RECIPES.thud.tones, ...k.tones])
     assert.ok(t.vol <= 0.32);
 });
+
+test('the admin’s slammed stamp has the reference’s thud (admin.html: 120 Hz falling to 42 Hz)', () => {
+  assert.deepEqual(SOUND_RECIPES.thud, {
+    tones: [{ f: 120, dur: 0.22, type: 'sine', vol: 0.3, to: 42 }],
+  });
+});

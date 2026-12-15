@@ -1,11 +1,12 @@
 'use client';
 import { lagosDateWords } from '@tipme/domain';
 import Link from 'next/link';
-import { useId, useState, type FormEvent } from 'react';
-import type { OpsSearchResult } from '@tipme/contracts';
+import { useId } from 'react';
 import { Button, Card, InputField, Slip } from '@tipme/ui';
 import { can, useOpsAccess } from '@/lib/ops-client';
-import { opsFetch } from '@/lib/ops-staff-api';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import { PosterSearch } from '@/components/ops/poster-search';
+import { useOpsSearch } from '@/components/ops/use-ops-search';
 import { TipRefund } from '@/components/ops/tip-refund';
 import { Money } from '@/components/money';
 
@@ -18,12 +19,16 @@ const when = (iso: string) =>
 
 /** Admin search (PR-013): pages, tips, withdrawals and ledger entries. Ids and labels only. */
 export default function OpsSearchPage() {
+  // The dashboard_poster switch on: the poster Search (plan 2026-12-14-ops-poster-now), with the
+  // same permission, read and words.
+  if (useOpsPosterOn()) return <PosterSearch />;
+  return <TodaysSearch />;
+}
+
+function TodaysSearch() {
   const id = useId();
   const access = useOpsAccess();
-  const [query, setQuery] = useState('');
-  const [result, setResult] = useState<OpsSearchResult | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { query, setQuery, result, error, busy, find, total } = useOpsSearch();
 
   if (!can(access, 'search.view'))
     return (
@@ -31,30 +36,6 @@ export default function OpsSearchPage() {
         Searching needs the “search.view” permission.
       </Slip>
     );
-
-  const find = async (event: FormEvent) => {
-    event.preventDefault();
-    const q = query.trim();
-    if (q.length < 2) {
-      setError('Type at least 2 characters.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    const response = await opsFetch<OpsSearchResult>(
-      `/v1/ops/search?q=${encodeURIComponent(q)}`,
-    );
-    setBusy(false);
-    if (response.ok) setResult(response.data);
-    else setError('We couldn’t search. Please try again.');
-  };
-
-  const total = result
-    ? result.pages.length +
-      result.tips.length +
-      result.payouts.length +
-      result.ledgerTransactions.length
-    : 0;
 
   return (
     <div className="ops-dashboard ops-page-body">

@@ -33,26 +33,14 @@ import {
   today,
 } from './ops-referrals-helpers';
 
-export function Brms({
-  manage,
-  round,
-  onOpen,
-  onChanged,
-}: {
-  manage: boolean;
-  round: number;
-  onOpen: (referrer: Referrer) => void;
-  onChanged: () => void;
-}) {
-  const id = useId();
+/**
+ * The BRMs and their counts for a range of days (last 30 by default), read again on every `round`.
+ * Shared by today's page and the poster (plan 2026-12-14-ops-poster-people).
+ */
+export function useBrms(round: number) {
   const [range, setRange] = useState(() => lastDays(30));
   const [rows, setRows] = useState<OpsBrmSummary[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
-  const [making, setMaking] = useState<{
-    displayName: string;
-    accountId?: string;
-  } | null>(null);
   useEffect(() => {
     let live = true;
     void opsFetch<OpsBrmSummary[]>(`${BASE}/brms${rangeQuery(range)}`).then(
@@ -73,6 +61,27 @@ export function Brms({
     const data = new FormData(event.currentTarget);
     setRange({ from: text(data, 'from'), to: text(data, 'to') });
   };
+  return { range, rows, failed, pick };
+}
+
+export function Brms({
+  manage,
+  round,
+  onOpen,
+  onChanged,
+}: {
+  manage: boolean;
+  round: number;
+  onOpen: (referrer: Referrer) => void;
+  onChanged: () => void;
+}) {
+  const id = useId();
+  const { range, rows, failed, pick } = useBrms(round);
+  const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
+  const [making, setMaking] = useState<{
+    displayName: string;
+    accountId?: string;
+  } | null>(null);
   return (
     <Card className="settings-section">
       <h2>BRMs</h2>
@@ -176,7 +185,7 @@ export function Brms({
   );
 }
 
-function MakeBrm({
+export function MakeBrm({
   displayName,
   accountId,
   onCancel,
@@ -291,6 +300,47 @@ function BrmRow({
   onAgain: () => void;
   onOutcome: Outcome;
 }) {
+  return (
+    <tr>
+      <td data-label="BRM">
+        <strong>{row.displayName}</strong>
+        <br />
+        <span className="ops-mono">{row.code || 'No code yet'}</span>{' '}
+        {row.code && !row.codeActive && <Badge>Code off</Badge>}
+      </td>
+      <td data-label="Period">
+        {plainDay(row.startsOn)} to {row.endsOn ? plainDay(row.endsOn) : 'now'}
+      </td>
+      <td data-label="Signed up">{row.counts.signedUp}</td>
+      <td data-label="Page live">{row.counts.pageLive}</td>
+      <td data-label="Qualified">{row.counts.qualified}</td>
+      <td data-label="Actions" className="ops-table__action">
+        <BrmActions
+          row={row}
+          manage={manage}
+          onOpen={onOpen}
+          onAgain={onAgain}
+          onOutcome={onOutcome}
+        />
+      </td>
+    </tr>
+  );
+}
+
+/** One BRM's actions: their referrals, the CSV for HR, End or Make again, a custom code, code off. */
+export function BrmActions({
+  row,
+  manage,
+  onOpen,
+  onAgain,
+  onOutcome,
+}: {
+  row: OpsBrmSummary;
+  manage: boolean;
+  onOpen: (referrer: Referrer) => void;
+  onAgain: () => void;
+  onOutcome: Outcome;
+}) {
   const id = useId();
   const [form, setForm] = useState<'end' | 'code' | null>(null);
   const [error, setError] = useState('');
@@ -335,124 +385,108 @@ function BrmRow({
     else setForm(null);
   };
   return (
-    <tr>
-      <td data-label="BRM">
-        <strong>{row.displayName}</strong>
-        <br />
-        <span className="ops-mono">{row.code || 'No code yet'}</span>{' '}
-        {row.code && !row.codeActive && <Badge>Code off</Badge>}
-      </td>
-      <td data-label="Period">
-        {plainDay(row.startsOn)} to {row.endsOn ? plainDay(row.endsOn) : 'now'}
-      </td>
-      <td data-label="Signed up">{row.counts.signedUp}</td>
-      <td data-label="Page live">{row.counts.pageLive}</td>
-      <td data-label="Qualified">{row.counts.qualified}</td>
-      <td data-label="Actions" className="ops-table__action">
-        <div className="ops-actions">
-          <Button
-            variant="secondary"
-            onClick={() =>
-              onOpen({ id: row.accountId, label: row.displayName })
-            }
-          >
-            View referrals
-          </Button>
-          <Button variant="secondary" onClick={() => void download()}>
-            Download CSV
-          </Button>
-          {manage && !form && (
-            <>
-              {row.endsOn ? (
-                <Button variant="quiet" onClick={onAgain}>
-                  Make again…
-                </Button>
-              ) : (
-                <Button variant="quiet" onClick={() => setForm('end')}>
-                  End…
-                </Button>
-              )}
-              <Button variant="quiet" onClick={() => setForm('code')}>
-                Custom code…
+    <>
+      <div className="ops-actions">
+        <Button
+          variant="secondary"
+          onClick={() => onOpen({ id: row.accountId, label: row.displayName })}
+        >
+          View referrals
+        </Button>
+        <Button variant="secondary" onClick={() => void download()}>
+          Download CSV
+        </Button>
+        {manage && !form && (
+          <>
+            {row.endsOn ? (
+              <Button variant="quiet" onClick={onAgain}>
+                Make again…
               </Button>
+            ) : (
+              <Button variant="quiet" onClick={() => setForm('end')}>
+                End…
+              </Button>
+            )}
+            <Button variant="quiet" onClick={() => setForm('code')}>
+              Custom code…
+            </Button>
+          </>
+        )}
+        {/* In the row's actions: opened, its form takes the full width under the buttons. */}
+        {manage && !form && row.codeActive && row.codeId && (
+          <SwitchCodeOff
+            codeId={row.codeId}
+            code={row.code}
+            onOutcome={onOutcome}
+          />
+        )}
+      </div>
+      {csv && (
+        <Slip dense tone="error" title="Not downloaded">
+          {csv}
+        </Slip>
+      )}
+      {manage && form && (
+        <form
+          className="ops-reason"
+          aria-label={form === 'end' ? 'End BRM period' : 'Custom code'}
+          onSubmit={(event) => void send(event)}
+        >
+          {form === 'end' ? (
+            <>
+              <InputField
+                id={`${id}-ends`}
+                name="endsOn"
+                type="date"
+                label="Last day"
+                defaultValue={today()}
+                required
+              />
+              <TextareaField
+                id={`${id}-reason`}
+                name="reason"
+                label="Why end it now?"
+                hint="Recorded in the audit log with your name and the time."
+                minLength={10}
+                maxLength={500}
+                required
+              />
             </>
-          )}
-          {/* In the row's actions: opened, its form takes the full width under the buttons. */}
-          {manage && !form && row.codeActive && row.codeId && (
-            <SwitchCodeOff
-              codeId={row.codeId}
-              code={row.code}
-              onOutcome={onOutcome}
+          ) : (
+            <InputField
+              id={`${id}-code`}
+              name="code"
+              label="New code"
+              hint="4 to 20 letters, digits or hyphens. The old code stops recording; a code never repeats."
+              minLength={4}
+              maxLength={20}
+              autoComplete="off"
+              required
+              autoFocus
             />
           )}
-        </div>
-        {csv && (
-          <Slip dense tone="error" title="Not downloaded">
-            {csv}
-          </Slip>
-        )}
-        {manage && form && (
-          <form
-            className="ops-reason"
-            aria-label={form === 'end' ? 'End BRM period' : 'Custom code'}
-            onSubmit={(event) => void send(event)}
-          >
-            {form === 'end' ? (
-              <>
-                <InputField
-                  id={`${id}-ends`}
-                  name="endsOn"
-                  type="date"
-                  label="Last day"
-                  defaultValue={today()}
-                  required
-                />
-                <TextareaField
-                  id={`${id}-reason`}
-                  name="reason"
-                  label="Why end it now?"
-                  hint="Recorded in the audit log with your name and the time."
-                  minLength={10}
-                  maxLength={500}
-                  required
-                />
-              </>
-            ) : (
-              <InputField
-                id={`${id}-code`}
-                name="code"
-                label="New code"
-                hint="4 to 20 letters, digits or hyphens. The old code stops recording; a code never repeats."
-                minLength={4}
-                maxLength={20}
-                autoComplete="off"
-                required
-                autoFocus
-              />
-            )}
-            {error && (
-              <Slip dense tone="error" title="Not done">
-                {error}
-              </Slip>
-            )}
-            <div className="ops-actions">
-              <Button type="submit" variant="continue">
-                {form === 'end' ? 'End BRM period' : 'Set code'}
-              </Button>
-              <Button
-                variant="quiet"
-                onClick={() => {
-                  setForm(null);
-                  setError('');
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-          </form>
-        )}
-      </td>
-    </tr>
+          {error && (
+            <Slip dense tone="error" title="Not done">
+              {error}
+            </Slip>
+          )}
+          <div className="ops-actions">
+            <Button type="submit" variant="continue">
+              {form === 'end' ? 'End BRM period' : 'Set code'}
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setForm(null);
+                setError('');
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </>
   );
 }
 

@@ -1,26 +1,19 @@
 'use client';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
-import {
-  COVER_COLOURS,
-  type OpsPeoplePage,
-  type OpsPerson,
-  type OpsPersonEmail,
-} from '@tipme/contracts';
+import { useId, useRef, type ReactNode } from 'react';
+import { COVER_COLOURS, type OpsPerson } from '@tipme/contracts';
 import { Badge, Button, EmptyWell, ProBadge, Slip } from '@tipme/ui';
 import { AvatarImage } from '@/components/avatar';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { ReasonAction } from '@/components/ops/reason-action';
-import { refusalWords } from '@/lib/ops-answers';
-import { can, useOpsAccess } from '@/lib/ops-client';
+import {
+  revealPersonEmail,
+  usePeopleList,
+  useView,
+  useWide,
+  type PeopleReveal,
+  type View,
+} from '@/components/ops/use-people-list';
 import {
   activeWords,
   filtersOn,
@@ -30,14 +23,9 @@ import {
   pageAfterPerPage,
   pageNumbers,
   PAYOUTS_WORDS,
-  PEOPLE_DEFAULTS,
-  PEOPLE_VIEW_KEY,
-  peopleSearch,
   PLAN_WORDS,
-  readPeopleQuery,
   showingWords,
   SORT_WORDS,
-  withChange,
   type PeoplePageStatus,
   type PeoplePayouts,
   type PeoplePlan,
@@ -45,45 +33,8 @@ import {
   type PeopleSort,
   type PerPage,
 } from '@/lib/ops-people-view';
-import { opsFetch } from '@/lib/ops-staff-api';
 import { Money } from '@/components/money';
-
-/** From here the table, the inline filters and the numbered pager; below it, the phone layout. */
-const WIDE = '(min-width: 48rem)';
-type View = 'list' | 'grid';
-
-function useWide(): boolean {
-  const [wide, setWide] = useState(
-    () => typeof window === 'undefined' || matchMedia(WIDE).matches,
-  );
-  useEffect(() => {
-    const query = matchMedia(WIDE);
-    const change = () => setWide(query.matches);
-    query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
-  }, []);
-  return wide;
-}
-
-/** List or Grid, remembered for this person in this browser (storage may be blocked). */
-function useView(): [View, (view: View) => void] {
-  const [view, setView] = useState<View>(() => {
-    try {
-      return localStorage.getItem(PEOPLE_VIEW_KEY) === 'grid' ? 'grid' : 'list';
-    } catch {
-      return 'list';
-    }
-  });
-  const choose = (next: View) => {
-    setView(next);
-    try {
-      localStorage.setItem(PEOPLE_VIEW_KEY, next);
-    } catch {
-      // Blocked storage: the choice lasts for this visit only.
-    }
-  };
-  return [view, choose];
-}
+import { PosterPeople } from './poster-people';
 
 const nameOf = (person: OpsPerson) => person.displayName ?? 'No name yet';
 const initialsOf = (person: OpsPerson) =>
@@ -199,28 +150,16 @@ function RevealForm({
       submit="Reveal"
       onCancel={onCancel}
       onSubmit={async (reason) => {
-        const result = await opsFetch<OpsPersonEmail>(
-          `/v1/ops/users/${encodeURIComponent(person.id)}/reveal`,
-          { method: 'POST', body: { reason } },
-        );
-        if (!result.ok) return refusalWords(result);
-        onDone(result.data.email);
+        const answer = await revealPersonEmail(person.id, reason);
+        if ('refused' in answer) return answer.refused;
+        onDone(answer.email);
         return null;
       }}
     />
   );
 }
 
-type Reveal = {
-  /** When the page opened: "last active" is read against it. */
-  now: number;
-  revealed: Record<string, string | null>;
-  revealing: string | null;
-  canReveal: boolean;
-  start: (id: string) => void;
-  finish: (id: string, email: string | null) => void;
-  cancel: () => void;
-};
+type Reveal = PeopleReveal;
 
 function PeopleTable({
   items,
@@ -743,95 +682,34 @@ function Pager({
  * a reason, as for a business contact.
  */
 export default function OpsPeoplePage() {
+  // The dashboard_poster switch on: the poster People (plan 2026-12-14-ops-poster-people), with the
+  // same permission, reads and reveal.
+  if (useOpsPosterOn()) return <PosterPeople />;
+  return <TodaysPeople />;
+}
+
+function TodaysPeople() {
   const id = useId();
-  const access = useOpsAccess();
-  const allowed = can(access, 'search.view');
-  const money = can(access, 'private.view');
-  const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
-  const state = readPeopleQuery(params, { privateView: money });
-  const search = peopleSearch(state);
+  const {
+    allowed,
+    money,
+    state,
+    text,
+    type,
+    submitSearch,
+    change,
+    clearAll,
+    filtered,
+    shown,
+    loading,
+    failed,
+    retry,
+    reveal,
+    hrefOf,
+    go,
+  } = usePeopleList();
   const wide = useWide();
   const [view, setView] = useView();
-
-  const [result, setResult] = useState<{
-    search: string;
-    data: OpsPeoplePage;
-  } | null>(null);
-  const [failedSearch, setFailedSearch] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [revealed, setRevealed] = useState<Record<string, string | null>>({});
-  // The open reveal form belongs to the page it was opened on; another page has none open.
-  const [revealingOn, setRevealingOn] = useState<{
-    search: string;
-    id: string;
-  } | null>(null);
-  const revealing = revealingOn?.search === search ? revealingOn.id : null;
-  const setRevealing = (personId: string | null) =>
-    setRevealingOn(personId ? { search, id: personId } : null);
-  const [now] = useState(() => Date.now());
-
-  const hrefOf = useCallback(
-    (next: PeopleQuery) => {
-      const text = peopleSearch(next);
-      return text ? `${pathname}?${text}` : pathname;
-    },
-    [pathname],
-  );
-  const go = useCallback(
-    (next: PeopleQuery, how: 'push' | 'replace' = 'push') =>
-      router[how](hrefOf(next), { scroll: false }),
-    [router, hrefOf],
-  );
-
-  useEffect(() => {
-    if (!allowed) return;
-    let current = true;
-    void opsFetch<OpsPeoplePage>(
-      `/v1/ops/users${search ? `?${search}` : ''}`,
-    ).then((answer) => {
-      if (!current) return;
-      if (answer.ok) {
-        setResult({ search, data: answer.data });
-        setFailedSearch(null);
-      } else setFailedSearch(search);
-    });
-    return () => {
-      current = false;
-    };
-  }, [allowed, search, attempt]);
-
-  // A shared link past the end: the server served the last page, and the address says so too.
-  const served = result?.search === search ? result.data : null;
-  useEffect(() => {
-    if (served && served.page !== state.page)
-      go({ ...state, page: served.page }, 'replace');
-  }, [served, state, go]);
-
-  // The search box: typed text goes to the address after a pause (replacing, not stacking history).
-  const [text, setText] = useState(state.q);
-  // Back, Clear filters or a shared link change the search: the box follows (during render, as
-  // React advises for state that tracks a prop).
-  const [shownQ, setShownQ] = useState(state.q);
-  if (shownQ !== state.q) {
-    setShownQ(state.q);
-    // What was typed stays as typed (a trailing space mid-name) when the address only caught up.
-    if (state.q.trim() !== text.trim()) setText(state.q);
-  }
-  const typed = useRef(false);
-  useEffect(() => {
-    if (!typed.current || text.trim() === state.q.trim()) return;
-    const timer = setTimeout(
-      () => go(withChange(state, { q: text }), 'replace'),
-      300,
-    );
-    return () => clearTimeout(timer);
-  }, [text, state, go]);
-  const submitSearch = (event: FormEvent) => {
-    event.preventDefault();
-    if (text.trim() !== state.q.trim()) go(withChange(state, { q: text }));
-  };
 
   const sheet = useRef<HTMLDialogElement>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
@@ -842,28 +720,6 @@ export default function OpsPeoplePage() {
         Seeing everyone needs the “search.view” permission.
       </Slip>
     );
-
-  const change = (patch: Partial<PeopleQuery>) => go(withChange(state, patch));
-  const clearAll = () => {
-    setText('');
-    go(PEOPLE_DEFAULTS);
-  };
-  const filtered = filtersOn(state) > 0 || state.q.trim() !== '';
-  const shown = served ?? (result ? result.data : null);
-  const loading = result?.search !== search && failedSearch !== search;
-  const failed = failedSearch === search;
-  const reveal: Reveal = {
-    now,
-    revealed,
-    revealing,
-    canReveal: money,
-    start: setRevealing,
-    finish: (personId, email) => {
-      setRevealed((before) => ({ ...before, [personId]: email }));
-      setRevealing(null);
-    },
-    cancel: () => setRevealing(null),
-  };
 
   const filterFields = (
     <>
@@ -1005,10 +861,7 @@ export default function OpsPeoplePage() {
               money ? 'Name, @username or email' : 'Name or @username'
             }
             value={text}
-            onChange={(event) => {
-              typed.current = true;
-              setText(event.target.value);
-            }}
+            onChange={(event) => type(event.target.value)}
           />
         </div>
         {wide ? (
@@ -1128,10 +981,7 @@ export default function OpsPeoplePage() {
             tone="error"
             title="We couldn’t load the list"
             actions={
-              <Button
-                variant="secondary"
-                onClick={() => setAttempt((n) => n + 1)}
-              >
+              <Button variant="secondary" onClick={retry}>
                 Try again
               </Button>
             }

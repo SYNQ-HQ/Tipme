@@ -1,62 +1,14 @@
 'use client';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 import type { OpsProPrice } from '@tipme/contracts';
 import { Card, EmptyWell, Skeleton, Slip } from '@tipme/ui';
 import { when } from '@/lib/ops-client';
-import { opsFetch } from '@/lib/ops-staff-api';
-import type { SessionResult } from '@/lib/session-client';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { PLAN_WORD, PriceCard, who } from '@/components/ops/pro-price-card';
-import { priceRowNotes } from '@/lib/ops-old-price';
-
-/** Each price this screen sets: personal Pro always; Business Pro once its route answers. */
-const PLANS = {
-  personal: {
-    title: 'Personal Pro',
-    path: '/v1/ops/pro-price',
-    testId: 'pro-price',
-    shownOn: 'the Pro page',
-  },
-  business: {
-    title: 'Business Pro',
-    path: '/v1/ops/business-pro-price',
-    testId: 'business-pro-price',
-    shownOn: 'Business → Plan',
-  },
-} as const;
-type Plan = keyof typeof PLANS;
-
-/**
- * Both histories as one list, newest first, each row with its plan, the price it replaced (only when
- * the price moved) and the old price it shows or took away.
- */
-function mergedHistory(states: OpsProPrice[]) {
-  const rows = states.flatMap((state) => state.history);
-  const newestFirst = [...rows].sort(
-    (a, b) =>
-      b.effectiveFrom.localeCompare(a.effectiveFrom) ||
-      b.createdAt.localeCompare(a.createdAt),
-  );
-  return newestFirst.map((row) => {
-    const before = newestFirst.find(
-      (other) =>
-        other.plan === row.plan &&
-        other !== row &&
-        (other.effectiveFrom < row.effectiveFrom ||
-          (other.effectiveFrom === row.effectiveFrom &&
-            other.createdAt < row.createdAt)),
-    );
-    return { row, notes: priceRowNotes(row, before ?? null) };
-  });
-}
-
-/** Both prices at once; Business Pro's is 404 while the business_pro switch is off. */
-const readBoth = () =>
-  Promise.all([
-    opsFetch<OpsProPrice>(PLANS.personal.path),
-    opsFetch<OpsProPrice>(PLANS.business.path),
-  ]);
+import { mergedHistory, PLANS, usePrices } from '@/components/ops/use-prices';
+import { PosterPrices } from './poster-prices';
 
 /**
  * Prices (board BusinessPro section 4; board OpsProPrice; ADR-0015): what one month of Pro costs,
@@ -64,27 +16,15 @@ const readBoth = () =>
  * The Business Pro card shows only when its route answers (it is 404 with the flag off).
  */
 export default function PricesPage() {
+  // The dashboard_poster switch on: the poster Prices (plan 2026-12-14-ops-poster-money), with the
+  // same reads, checks and requests.
+  if (useOpsPosterOn()) return <PosterPrices />;
+  return <TodaysPrices />;
+}
+
+function TodaysPrices() {
   const id = useId();
-  const [states, setStates] = useState<Partial<Record<Plan, OpsProPrice>>>({});
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-
-  const apply = useCallback(
-    ([personal, business]: SessionResult<OpsProPrice>[]) => {
-      if (!personal?.ok) return setFailed(true);
-      setStates({
-        personal: personal.data,
-        business: business?.ok ? business.data : undefined,
-      });
-      setLoaded(true);
-    },
-    [],
-  );
-  const load = useCallback(async () => apply(await readBoth()), [apply]);
-
-  useEffect(() => {
-    void readBoth().then(apply);
-  }, [apply]);
+  const { states, failed, loaded, load } = usePrices();
 
   if (failed)
     return (

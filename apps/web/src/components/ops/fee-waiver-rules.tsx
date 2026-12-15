@@ -1,0 +1,149 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import type { OpsFeeWaiverRule, OpsFeeWaivers } from '@tipme/contracts';
+import { FEE_WAIVER_STAFF_COPY as C } from '@tipme/contracts/copy';
+import { Card, EmptyWell } from '@tipme/ui';
+import { WaiverCost } from '@/components/ops/account-fee-waivers';
+import { untilLabel } from '@/lib/fee-waiver-dates';
+import { loadFeeWaivers, staffWord, when } from '@/lib/ops-client';
+
+// Fee waivers' read, words and rule tables, moved out of the Fee waivers page unchanged (plan
+// 2026-12-14-ops-poster-money): today's page and the poster Fee waivers use them.
+
+export const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Who a rule is for: every account of a kind, a page's handle, or a business's name. */
+export function whoWords(rule: OpsFeeWaiverRule): string {
+  if (rule.scope === 'kind') return C.allOf[rule.kind];
+  if (rule.handle !== null) return `@${rule.handle}`;
+  if (rule.organisationId !== null)
+    return rule.organisationName ?? C.unknownAccount;
+  return rule.businessName ?? C.unknownAccount;
+}
+
+/** A row that only ends a waiver (an account's `inherit`, a kind-wide `account`) says so. */
+export const endsAWaiver = (rule: OpsFeeWaiverRule) =>
+  rule.payer === 'inherit' ||
+  (rule.scope === 'kind' && rule.payer === 'account');
+
+export function payerWords(rule: OpsFeeWaiverRule): string {
+  if (rule.payer === 'tipme') return C.tipmePays(null);
+  return endsAWaiver(rule) ? C.endsWaiver : C.optedOut;
+}
+
+export function endWords(rule: OpsFeeWaiverRule): string {
+  if (endsAWaiver(rule)) return C.noFee;
+  return rule.endsAt === null ? C.noEnd : untilLabel(rule.endsAt);
+}
+
+export const setByWords = (rule: OpsFeeWaiverRule) =>
+  rule.setBy === null ? C.carriedOver : staffWord(rule.setBy);
+
+export const approvedByWords = (rule: OpsFeeWaiverRule) =>
+  rule.approvedBy !== null
+    ? staffWord(rule.approvedBy)
+    : rule.setBy === null
+      ? C.noFee
+      : C.alone;
+
+export function WaiverRules({
+  title,
+  empty,
+  rules,
+  upcoming,
+}: {
+  title: string;
+  empty: string;
+  rules: OpsFeeWaiverRule[];
+  upcoming: boolean;
+}) {
+  const headingId = `fee-waivers-${upcoming ? 'upcoming' : 'in-force'}`;
+  const cols = C.columns;
+  return (
+    <Card className="settings-section ops-section">
+      <section aria-labelledby={headingId}>
+        <h2 id={headingId}>{title}</h2>
+        {rules.length === 0 ? (
+          <EmptyWell title={empty} headingLevel={3}>
+            <p>{upcoming ? C.noneUpcomingBody : C.hint}</p>
+          </EmptyWell>
+        ) : (
+          <div
+            className="ops-table-wrap"
+            role="region"
+            aria-label={`${title}: every rule`}
+            tabIndex={0}
+          >
+            <table className="ops-table ops-table--stack">
+              <thead>
+                <tr>
+                  <th scope="col">{cols.who}</th>
+                  <th scope="col">{cols.fee}</th>
+                  <th scope="col">{cols.payer}</th>
+                  {upcoming && <th scope="col">{cols.starts}</th>}
+                  <th scope="col">{cols.ends}</th>
+                  <th scope="col">{cols.setBy}</th>
+                  <th scope="col">{cols.approvedBy}</th>
+                  {!upcoming && <th scope="col">{cols.cost}</th>}
+                  <th scope="col">{cols.reason}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rules.map((rule) => (
+                  <tr key={rule.id}>
+                    <td data-label={cols.who}>
+                      {whoWords(rule)}
+                      {rule.kind === 'giving' && rule.scope === 'kind' && (
+                        <>
+                          {' '}
+                          <span className="tm-hint">{C.notLive}</span>
+                        </>
+                      )}
+                    </td>
+                    <td data-label={cols.fee}>{C.fees[rule.fee]}</td>
+                    <td data-label={cols.payer}>{payerWords(rule)}</td>
+                    {upcoming && (
+                      <td data-label={cols.starts}>{when(rule.startsAt)}</td>
+                    )}
+                    <td data-label={cols.ends}>{endWords(rule)}</td>
+                    <td data-label={cols.setBy}>{setByWords(rule)}</td>
+                    <td data-label={cols.approvedBy}>
+                      {approvedByWords(rule)}
+                    </td>
+                    {!upcoming && (
+                      <td data-label={cols.cost}>
+                        <WaiverCost cost={rule.cost} />
+                      </td>
+                    )}
+                    <td data-label={cols.reason}>{rule.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </Card>
+  );
+}
+
+/** Every rule in force and upcoming, the paused flag and the changes waiting; read on load. */
+export function useFeeWaivers() {
+  const [state, setState] = useState<OpsFeeWaivers | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    const result = await loadFeeWaivers();
+    if (!result.ok) return setFailed(true);
+    setFailed(false);
+    setState(result.data);
+  }, []);
+  useEffect(() => {
+    void loadFeeWaivers().then((result) => {
+      if (!result.ok) return setFailed(true);
+      setState(result.data);
+    });
+  }, []);
+  return { state, failed, load };
+}
