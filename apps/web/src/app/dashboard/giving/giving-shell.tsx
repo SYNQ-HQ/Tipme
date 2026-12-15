@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useId, useState, type JSX } from 'react';
+import { useId, type JSX } from 'react';
 import type { GivingOrganisationDetail } from '@tipme/contracts';
 import {
   GIVING_COPY,
@@ -11,18 +11,12 @@ import { givingMay } from '@tipme/domain';
 import { Button, EmptySlip, Skeleton, Slip, StateLine } from '@tipme/ui';
 import NotFound from '@/app/not-found';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
-import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import { mayReadBank } from '@/lib/giving/settlement-bank';
 import {
   settlementHref,
   type BankHandle,
 } from '@/lib/giving/giving-settlement-api';
 import { mayReadSettlement } from '@/lib/giving/giving-settlement-view';
-import {
-  acceptGivingInvitation,
-  announceGivingRolesChanged,
-  declineGivingInvitation,
-} from '@/lib/giving/setup-api';
 import { GetReadyChecklist } from './get-ready';
 import { GivingOverviewSection } from './overview';
 import { AdminsSection } from './sections/admins';
@@ -37,6 +31,7 @@ import { SettingsSection } from './sections/settings';
 import { SettlementBankSection } from './sections/settlement-bank';
 import { VerificationSection } from './sections/verification';
 import { useGivingPage } from './use-giving-page';
+import { useJoinInvitation } from './use-join-invitation';
 
 const COPY = GIVING_COPY.setup;
 /** The section headings: setup's, plus slice 2's "How gifts reach you" and slice 3's Settlement. */
@@ -156,43 +151,13 @@ export function JoinInvitation({
 }: {
   onJoined: (id: string) => void;
 }) {
-  // Read in the browser only: the dashboard draws there, once signed in.
-  const [code, setCode] = useState<string | null>(() =>
-    typeof window === 'undefined' ? null : takeJoinCode(),
-  );
-  const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<{ tone: 'error' | 'status'; text: string }>({
-    tone: 'status',
-    text: '',
-  });
+  const { code, busy, line, answer } = useJoinInvitation(onJoined);
   if (!code)
     return line.text ? (
       <StateLine tone={line.tone}>{line.text}</StateLine>
     ) : (
       <></>
     );
-  const answer = async (accept: boolean) => {
-    setBusy(true);
-    const result = accept
-      ? await acceptGivingInvitation(code)
-      : await declineGivingInvitation(code);
-    setBusy(false);
-    if (!result.ok && result.code === 'NETWORK') {
-      setLine({ tone: 'error', text: COPY.offline });
-      return;
-    }
-    clearJoinLink();
-    setCode(null);
-    if (!result.ok) {
-      setLine({ tone: 'error', text: COPY.join.invalid });
-      return;
-    }
-    if (accept && result.data) {
-      setLine({ tone: 'status', text: COPY.join.accepted });
-      announceGivingRolesChanged();
-      onJoined(result.data.organisationId);
-    } else setLine({ tone: 'status', text: COPY.join.declined });
-  };
   return (
     <Slip
       tone="waiting"

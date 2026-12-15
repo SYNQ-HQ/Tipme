@@ -1,0 +1,227 @@
+/* ===== G20 Look (the Giving board, 15 Dec 2026): a quiet L2 tool on the base scene, the body of the
+   Look row under the Giving home's "Set up." heading (board Q2): the styles as cards, the accent,
+   Save look, and the live preview of the giving page in a phone frame, as in Page Studio (board
+   giving.css: .gsay, .gstatus, .ggrid .g7 .g5, .card, .gfs, .gcats, .gcat, .glock, .pill.ghost).
+   Every rule is under .dpg and .dpglook. The accent field is Transactions' (.dpgt-field,
+   .dpgt-inp), which reads --dpgt-fld from here. The preview itself is today's (.giving-preview). */
+
+/* The base scene's tokens (board .gf base), light, as the "Set up." band is. */
+.dpg .dpglook {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --hl: #7a32f9;
+  --ok: #137a3f;
+  --bad: #c0262d;
+  /* A field's resting edge: the board's --fld, 3.5:1 on the field (owner, 11 Dec 2026: ≥3:1). */
+  --dpgt-fld: #8a857d;
+  /* Today's preview caption reads the @tipme/ui tokens. */
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --edge-hairline: var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* The say line (board .gsay), calm inside a row. */
+.dpg .dpglook-say {
+  margin: 0;
+  max-width: 44rem;
+  font-weight: 500;
+  font-size: clamp(18px, 2vw, 22px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.dpg .dpglook-say em {
+  color: var(--hl);
+  font-style: normal;
+  font-weight: 700;
+}
+/* Today's plan and verification lines (board .gstatus). */
+.dpg .dpglook-status {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpglook-link {
+  color: var(--hl);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The styles and the preview side by side (board .ggrid: 7 of 12 and 5 of 12). */
+.dpg .dpglook-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 10px;
+  align-items: start;
+  margin-top: 10px;
+}
+@media (max-width: 860px) {
+  .dpg .dpglook-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpg .dpglook-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+}
+@media (max-width: 700px) {
+  .dpg .dpglook-card {
+    padding: 20px;
+    border-radius: 26px;
+  }
+}
+.dpg .dpglook-fs {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpg .dpglook-fs legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+/* The styles (board .gcats, .gcat): two across, three from 520px; the chosen one ringed. */
+.dpg .dpglook-styles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@container (min-width: 520px) {
+  .dpg .dpglook-styles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.dpg .dpglook-card {
+  container-type: inline-size;
+}
+.dpg .dpglook-style {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 14px;
+  border-radius: 24px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpgt-fld);
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+}
+.dpg .dpglook-style.dpglook-on {
+  box-shadow: inset 0 0 0 3px #7a32f9;
+}
+.dpg .dpglook-style:has(input:focus-visible) {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+.dpg .dpglook-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.dpg .dpglook-name input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #7a32f9;
+}
+.dpg .dpglook-style small {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+/* A Giving Pro style on Free (board .glock): dimmed, the words still 4.5:1. */
+.dpg .dpglook-style.dpglook-lock {
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--mute);
+  cursor: not-allowed;
+}
+.dpg .dpglook-accent select:disabled {
+  color: var(--mute);
+  cursor: not-allowed;
+}
+
+/* Save look (board .pill.ghost) and how it went (board .gstatus). */
+.dpg .dpglook-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+.dpg .dpglook-ghost {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--dpgt-fld);
+  font-size: 15px;
+}
+.dpg .dpglook-ghost:disabled {
+  color: var(--mute);
+  cursor: not-allowed;
+}
+.dpg .dpglook-ghost:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+.dpg .dpglook-line {
+  margin: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpglook-ok {
+  color: var(--ok);
+}
+.dpg .dpglook-bad {
+  color: var(--bad);
+}
+
+/* The preview (today's figure): the giving page's top in the phone frame (board: a black bezel
+   10px wide, 40px round, a 2px grey edge and a soft drop), its caption under it. */
+.dpg .dpglook-prev .giving-preview {
+  max-width: none;
+  gap: 14px;
+}
+.dpg .dpglook-prev .giving-preview__page {
+  width: min(340px, 100%);
+  max-height: 34rem;
+  margin: 0 auto;
+  border: 10px solid #0b0b0b;
+  border-radius: 40px;
+  box-shadow:
+    0 0 0 2px #3a3a3f,
+    0 30px 50px -30px rgba(0, 0, 0, 0.6);
+}
+.dpg .dpglook-prev .giving-preview figcaption {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+.dpg .dpglook-prev .giving-preview figcaption strong {
+  color: var(--fg);
+}

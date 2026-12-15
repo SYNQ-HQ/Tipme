@@ -70,6 +70,7 @@ import {
 import { Banner } from '@/components/dashboard-poster/banner';
 import { bannerIcon } from '@/lib/poster-banners';
 import { DarkReadyContext } from './dark-ready';
+import { PageSceneContext, type PageScene } from './page-scene';
 import { PosterFrame, usePosterTheme } from './poster-frame';
 
 /** The dot after an update goes live, with words for screen readers. */
@@ -462,6 +463,8 @@ export function DashboardShell({
   const [theme, toggleTheme] = usePosterTheme();
   // A page outside DARK_READY that is built for dark anyway (the 404): dark-ready.tsx.
   const [darkPage, setDarkPage] = useState(false);
+  // A page state that wears another scene than its page's (page-scene.tsx).
+  const [pageScene, setPageScene] = useState<PageScene | undefined>();
 
   const live = (frame: ReactNode) => (
     // Around the bar too: the bell is live. It connects once the profile has loaded.
@@ -486,7 +489,10 @@ export function DashboardShell({
         tabIndex={-1}
         className="dashboard-page dps"
         data-area="recipient"
-        data-scene={sceneFor(pathname) ?? undefined}
+        data-scene={
+          (pageScene === undefined ? sceneFor(pathname) : pageScene) ??
+          undefined
+        }
         data-theme={darkPage ? theme : themeFor(pathname, theme)}
       >
         {live(
@@ -519,7 +525,9 @@ export function DashboardShell({
             }
           >
             <DarkReadyContext.Provider value={setDarkPage}>
-              {content}
+              <PageSceneContext.Provider value={setPageScene}>
+                {content}
+              </PageSceneContext.Provider>
             </DarkReadyContext.Provider>
           </PosterFrame>,
         )}

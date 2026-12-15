@@ -1,0 +1,241 @@
+/* ===== G19 Codes (the Giving board, 15 Dec 2026): L1 on the base scene, the body of the Codes row
+   under the Giving home's "Set up." heading (board Q2), with the first sign on paper beside the
+   list (board giving.css: .gsay, .ggrid .g5 .g7, .gsign, .card, .row, .iconbtn, .pill.p, .pill.k,
+   .pill.sm, .gslip.error, .glink). Every rule is under .dpg and .dpgqr. The board's 42px icon
+   buttons are 44px (the smallest target); its 12px text is 13px, the app's smallest. */
+
+/* The base scene's tokens (board .gf base): the home's root is on the ink, so every colour this
+   sheet reads is set here, light, as the "Set up." band is. */
+.dpg .dpgqr {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --hl: #7a32f9;
+  --pbtn: #7a32f9;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  /* Today's skeleton reads the @tipme/ui tokens. */
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --border-subtle: var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* The say line (board .gsay), calm inside a row: today's words, the board's in purple. */
+.dpg .dpgqr-say {
+  margin: 0;
+  max-width: 44rem;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: clamp(18px, 2vw, 22px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.dpg .dpgqr-say em {
+  color: var(--hl);
+  font-style: normal;
+  font-weight: 700;
+}
+.dpg .dpgqr-p {
+  margin: 0;
+}
+.dpg .dpgqr-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hl);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Pills (board .pill.p, .pill.k, .pill.sm). */
+.dpg .dpgqr-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dpgqr-pill-p {
+  gap: 8px;
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpg .dpgqr-pill-p svg {
+  width: 18px;
+  height: 18px;
+}
+.dpg .dpgqr-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpg .dp-pill.dpgqr-sm {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.dpg .dpgqr .dp-pill:focus-visible,
+.dpg .dpgqr-link:focus-visible,
+.dpg .dpgqr-icon:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+
+/* The sign beside the list (board .ggrid: 5 of 12 and 7 of 12; one column under 860px). */
+.dpg .dpgqr-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 10px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .dpg .dpgqr-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The first sign, as it prints, on paper and leaning (board .gsign, rotated -3deg). */
+.dpg .dpgqr-sign {
+  padding: 30px 0;
+}
+.dpg .dpgqr-sign canvas {
+  display: block;
+  width: min(300px, 100%);
+  height: auto;
+  margin: 0 auto;
+  border-radius: 6px;
+  transform: rotate(var(--r, -3deg));
+}
+
+/* The list (board .card with .row): label and link, then the two icon buttons. */
+.dpg .dpgqr-card {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 26px;
+  border-radius: 32px;
+  background: var(--card);
+  list-style: none;
+}
+@media (max-width: 700px) {
+  .dpg .dpgqr-card {
+    padding: 8px 20px;
+    border-radius: 26px;
+  }
+}
+.dpg .dpgqr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpg .dpgqr-row:first-child {
+  border-top: 0;
+}
+.dpg .dpgqr-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dpg .dpgqr-txt b {
+  display: block;
+  font-weight: 700;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgqr-txt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgqr-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--fg);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.dpg .dpgqr-icon:hover {
+  background: #d9d5cd;
+}
+.dpg .dpgqr-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* A failed read (board .gslip.error). */
+.dpg .dpgqr-slip {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpg .dpgqr-slip-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpg .dpgqr-slip-ic svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgqr-sliptxt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dpg .dpgqr-sliptxt b {
+  font-size: 15.5px;
+}
+.dpg .dpgqr-sliptxt .dpgqr-btns {
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpg .dpgqr-icon {
+    transition: none;
+  }
+}

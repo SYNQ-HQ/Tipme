@@ -1,0 +1,223 @@
+/* ===== G22 Empty, error and join states (the Giving board, 15 Dec 2026): L1 in tone, L3 in clarity.
+   Nobody's organisation: the giant "Give." on the ink. The join slip, an organisation that didn't
+   load and the shared 404 ("Lost.", its own sheet): the calm base scene, light and dark (the frame
+   wears it: app/dashboard/page-scene.tsx). Board giving.css: .gword, .gslip.waiting, .gslip.error,
+   .gstatus, .gback, .pill.p, .pill.ghost, .pill.sm. Every rule is under .dpg and .dpgstate. */
+
+/* On the base scene the frame's own tokens hold (light or dark), but for the board's base values
+   where the frame's would fall under 4.5:1 in light (--mute, --ok, --warn); dark keeps its own.
+   The class is doubled to outweigh the frame's own hand-back (.dps:not([data-scene]) .dp). */
+.dpg.dpgstate-base.dpgstate-base.dp {
+  --mute: #67635b;
+  --ok: #137a3f;
+  --warn: #9a4405;
+  /* A ghost pill's edge: the board's --fld, at least 3:1 (dark below keeps the board's own). */
+  --dpgstate-fld: #8a857d;
+  /* Today's failed read inside reads the @tipme/ui tokens. */
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --edge-danger: var(--bad);
+  min-height: 60vh;
+}
+.dps[data-theme='dark'] .dpg.dpgstate-base.dpgstate-base.dp {
+  --mute: #8f8b85;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --dpgstate-fld: #77736c;
+}
+.dpg .dpgstate-hd {
+  padding-top: 14px;
+}
+
+/* "Give." (board .gword): Manrope 500, the 12 Dec type rule's tracking, never wider than the
+   column (--dp-room), five letters' room. */
+.dpg .dpgstate-word {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: min(
+    clamp(64px, 15vw, 230px),
+    calc((var(--dp-room) - 44px) / (5 * 0.58))
+  );
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* The join slip (board .gslip.waiting) and the line under it (board .gstatus). */
+.dpg .dpgstate-join {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.dpg .dpgstate-slip {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+.dpg .dpgstate-slip-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpg .dpgstate-sliptxt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dpg .dpgstate-sliptxt b {
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dpg .dpgstate-sliptxt span {
+  color: var(--sub);
+  font-weight: 500;
+}
+.dpg .dpgstate-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.dpg .dpgstate-pill-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpg .dpgstate-pill-ghost {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--dpgstate-fld, #77736c);
+}
+.dpg .dp-pill.dpgstate-sm {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.dpg .dpgstate .dp-pill:focus-visible,
+.dpg .dpgstate-join .dp-pill:focus-visible,
+.dpg .dpgstate-back:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+.dpg .dpgstate-line {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpgstate-ok {
+  color: var(--ok);
+}
+.dpg .dpgstate-bad {
+  color: var(--bad);
+}
+
+/* Back to Giving (board .gback). */
+.dpg .dpgstate-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpgstate-back svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Today's failed read, drawn as the board's error slip with its black Try again. */
+.dpg .dpgstate-failed {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 40rem;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpg .dpgstate-failed-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpg .dpgstate-failed-ic svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Today's slip inside, flattened into the board's card (no torn edge). */
+.dpg .dpgstate-failed .tm-slip {
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--fg);
+}
+.dpg .dpgstate-failed .tm-slip::before {
+  content: none;
+}
+.dpg .dpgstate-failed .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dpg .dpgstate-failed .tm-button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+}
