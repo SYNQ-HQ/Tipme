@@ -1,0 +1,14 @@
+/* ===== G17, Branches (the Giving board, 15 Dec 2026): L1 calm list on the base scene, the body of
+   its row under "Set up." (board giving.css: .row, .glock, .gpro). The body is div.dpglist.dpgbr:
+   the rows, pills, slips and fields are the shared .dpglist sheet’s; the rules here
+   are only this list's own pieces. */
+
+/* Giving Free (board G17.6): the locked card, faded. */
+.dpg .dpgbr-lock {
+  opacity: 0.5;
+}
+
+/* Editing a branch: the form under its row, inside the card. */
+.dpg .dpgbr-edit {
+  padding: 6px 0 0;
+}

@@ -904,7 +904,7 @@ function Setup({
               </section>
             );
           const isOpen = open.has(id);
-          // A poster body where the board has one (G11–G14 so far), today's section otherwise.
+          // A poster body where the board has one (POSTER_SETUP_CARDS), today’s section otherwise.
           const Poster = POSTER_SETUP_CARDS[id];
           return (
             <section
