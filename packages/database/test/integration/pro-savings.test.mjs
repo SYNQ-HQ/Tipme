@@ -76,15 +76,23 @@ const setPlan = (database, plan) =>
     plan,
   ]);
 
-/** A newer plan-rate row in force from now (rates are history: a new row, never an edit). */
-// In force from this millisecond: the reads pass a JavaScript Date (whole milliseconds), so a
-// microsecond start read back in the same millisecond (a fast CI runner) would not be in force yet.
-const newRates = (database, freeBps, proBps) =>
-  database.pool.query(
+/**
+ * A newer plan-rate row in force from now (rates are history: a new row, never an edit). Returns the
+ * moment it comes into force, on the database's clock: a read must use a time from that same clock
+ * (see `inForce`), because Node's clock can be a few milliseconds behind Postgres's.
+ */
+const newRates = async (database, freeBps, proBps) => {
+  const { rows } = await database.pool.query(
     `INSERT INTO plan_fee_rates (id, free_bps, pro_bps, effective_from, reason, created_at)
-     VALUES (gen_random_uuid(), $1, $2, date_trunc('milliseconds', clock_timestamp()), 'Test: new rates', clock_timestamp())`,
+     VALUES (gen_random_uuid(), $1, $2, clock_timestamp(), 'Test: new rates', clock_timestamp())
+     RETURNING effective_from`,
     [freeBps, proBps],
   );
+  return rows[0].effective_from;
+};
+
+/** A read time at which rates that came into force at `effectiveFrom` are in force (a Date has whole ms). */
+const inForce = (effectiveFrom) => new Date(effectiveFrom.getTime() + 1);
 
 test('Pro: the Free rate in force at each tip, less the fee taken; deals left out', async (t) => {
   const database = await useDatabase(t);
@@ -158,13 +166,13 @@ test('Free: the fee taken less what today’s Pro rate takes; Pro-priced tips ar
   await tip(1_000_000n, new Date(now.getTime() - 40 * HOUR));
   await setPlan(database, 'free');
   // Pro is 2.5% today: every Free tip is compared with that.
-  await newRates(database, 500, 250);
+  const ratesFrom = await newRates(database, 500, 250);
 
-  // Read after the new rates are in force.
+  // Read at a time after the new rates are in force, taken from the database's clock that dated them.
   const savings = await proSavings(db, {
     profileId: ADA.id,
     basis: 'free',
-    now: new Date(),
+    now: inForce(ratesFrom),
   });
   assert.equal(savings.basis, 'free');
   // (50_000 − 25_000) + (15_000 − 7_500)
