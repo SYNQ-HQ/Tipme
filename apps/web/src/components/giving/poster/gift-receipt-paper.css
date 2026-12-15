@@ -1,0 +1,450 @@
+/*
+ * The poster Gift receipt's paper (the Giving board's G7, approved 15 Dec 2026: board rcpt, with
+ * .paper, .gpaper.rc, .gorg, .gtile, .tag.warn, .gbig, .gsum, .row, .gp, .ghint, .ggive, .pill.k;
+ * the 12 Dec Manrope type rule). Shared by the dashboard's printable receipt and the giver's page,
+ * so it reads no scene or theme token: paper is a fixed material, cream with ink in light and dark
+ * alike. Only the receipt's paper imports this sheet, and every rule sits under .gkp. The board's
+ * 12px tag is 13px, the app's smallest text (crisp-text.test.mjs).
+ */
+
+.gkp {
+  --gkp-fg: #0b0b0b;
+  --gkp-sub: #45423d;
+  --gkp-mute: #67635b;
+  --gkp-line: rgba(11, 11, 11, 0.12);
+  --gkp-card2: #f4f1ea;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 32rem;
+  margin: 40px auto 0;
+  padding: 40px 24px 26px;
+  border-radius: 3px;
+  background: #fbfaf6;
+  color: var(--gkp-fg);
+  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.1),
+    0 1px 1px rgba(0, 0, 0, 0.14),
+    0 6px 10px -4px rgba(0, 0, 0, 0.28),
+    0 24px 36px -18px rgba(0, 0, 0, 0.5);
+  animation: gkp-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* The paper's grain (board .paper::before). */
+.gkp::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0) 40%,
+      rgba(0, 0, 0, 0.07) 100%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .28 0 0 0 0 .25 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The bulldog clip at the top (board .paper::after). */
+.gkp::after {
+  content: '';
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  z-index: 2;
+  width: 60px;
+  height: 54px;
+  margin-left: -30px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.35))
+    drop-shadow(0 8px 10px rgba(0, 0, 0, 0.25));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 72'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233a3a3f'/%3E%3Cstop offset='.35' stop-color='%23141416'/%3E%3Cstop offset='1' stop-color='%23050505'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%238a8a90'/%3E%3Cstop offset='.5' stop-color='%23f4f4f6'/%3E%3Cstop offset='1' stop-color='%238a8a90'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M25 40 19 7q-1-5 4-5h34q5 0 4 5l-6 33' fill='none' stroke='url(%23w)' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M8 36h64l-6 32q-1 3-4 3H18q-3 0-4-3z' fill='url(%23b)'/%3E%3Crect x='6' y='32' width='68' height='8' rx='4' fill='%23222226'/%3E%3Crect x='10' y='33.5' width='60' height='2' rx='1' fill='%23fff' opacity='.35'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* The organisation (board .gorg with its black .gtile and the name at 18px). */
+.gkp .gkp-org {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+}
+.gkp .gkp-org b {
+  min-width: 0;
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.gkp .gkp-tile {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.gkp .gkp-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gkp .gkp-tile--image {
+  background: #ffffff;
+}
+
+/* The words that change with the gift (today's live region): the mark, the heading, its lines. */
+.gkp .gkp-live {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.gkp .gkp-live h1 {
+  margin: 0;
+  /* The 12 Dec type rule: Manrope, never the frame's serif heading. */
+  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+/* Board .gp. */
+.gkp .gkp-live p,
+.gkp .gkp-note {
+  margin: 0;
+  color: var(--gkp-sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+/* A confirmed gift's purple tick (48px), and a pending one's amber "Checking" (board .tag.warn). */
+.gkp .gkp-tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 22px;
+}
+.gkp .gkp-tag {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #fdf0dc;
+  color: #9a4405;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.gkp .gkp-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: gkp-blink 1.4s ease-in-out infinite;
+}
+
+/* The giant amount on the paper (board .gbig at 72px) and, on a confirmed gift, the printed stamp. */
+.gkp .gkp-amt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  container-type: inline-size;
+}
+.gkp .gkp-big {
+  max-width: 100%;
+  margin: 4px 0 0 -0.03em;
+  font-weight: 600;
+  /* The board's 72px, smaller only when a long amount would leave the paper. */
+  font-size: min(72px, calc(100cqi / (var(--n, 5.6) * 0.6)));
+  line-height: 0.86;
+  letter-spacing: -0.065em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.gkp .gkp-cur {
+  margin-right: 0.06em;
+  font-weight: 600;
+  font-size: 0.46em;
+  vertical-align: 0.7em;
+}
+.gkp .gkp-stamp {
+  padding: 2px 10px;
+  border: 3px solid #7a32f9;
+  border-radius: 10px;
+  color: #7a32f9;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  transform: rotate(-12deg);
+}
+
+/* "Your receipt" (board .gsum with its .row lines). */
+.gkp .gkp-sum {
+  padding: 6px 18px;
+  border-radius: 22px;
+  background: var(--gkp-card2);
+  box-shadow: inset 0 0 0 1.5px var(--gkp-line);
+}
+.gkp .gkp-sum h2 {
+  margin: 12px 0 4px;
+  font-family: var(--font-manrope), system-ui, sans-serif;
+  letter-spacing: normal;
+  font-weight: 800;
+  font-size: 16px;
+}
+.gkp .gkp-sum dl {
+  margin: 0;
+}
+.gkp .gkp-sum dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--gkp-line);
+}
+.gkp .gkp-sum dt {
+  color: var(--gkp-sub);
+  font-weight: 600;
+}
+.gkp .gkp-sum dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.gkp .gkp-sum dd .money {
+  font: inherit;
+}
+
+/* "Paid via TipMe for …" on a confirmed gift: bold ink (board .gp, 700, #0b0b0b). */
+.gkp .gkp-via {
+  margin: 0;
+  color: var(--gkp-fg);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* The giver's actions on the paper: Give again (board .ggive), Copy receipt link (.pill.k) and the
+   line under it (.ghint). */
+.gkp .gkp-give {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 18px;
+  text-align: center;
+  text-decoration: none;
+}
+.gkp .gkp-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gkp .gkp-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gkp-fg);
+  color: #fffdf9;
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+.gkp .gkp-pill svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gkp .gkp-pill:active {
+  transform: scale(0.97);
+}
+.gkp .gkp-hint {
+  margin: 0;
+  color: var(--gkp-mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.gkp :is(.gkp-give, .gkp-pill):focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 3px;
+}
+
+/* Read by screen readers, never drawn (the amount in words, beside its drawn figures). */
+.gkp .gkp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 700px) {
+  .gkp .gkp-pill {
+    flex: 1 1 auto;
+    padding: 0 18px;
+  }
+}
+
+/* Arrives once, calmly (board .gin); reduced motion shows the end state, and nothing blinks. */
+@keyframes gkp-in {
+  from {
+    opacity: 0;
+    transform: translateY(34px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gkp-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gkp,
+  .gkp .gkp-tag i {
+    animation: none;
+  }
+
+  .gkp .gkp-pill {
+    transition: none;
+  }
+}
+
+/* Forced colours (Windows High Contrast) drop backgrounds and shadows: the paper, its summary, the
+   tick and the stamp keep an edge. */
+@media (forced-colors: active) {
+  .gkp,
+  .gkp .gkp-sum,
+  .gkp .gkp-pill,
+  .gkp .gkp-give {
+    border: 1px solid CanvasText;
+  }
+
+  .gkp .gkp-stamp {
+    border-color: CanvasText;
+    color: CanvasText;
+  }
+}
+
+/* On paper for real: the receipt alone, flat and upright, its words in ink; the stamp stays. */
+@media print {
+  .gkp {
+    max-width: none;
+    margin: 0;
+    box-shadow: none;
+    animation: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .gkp::before,
+  .gkp::after {
+    display: none;
+  }
+
+  .gkp .gkp-tag i {
+    animation: none;
+  }
+
+  /* The dashboard's printable copy (the poster frame's .dpgk-sheet): the poster frame around it,
+     its banners and stickers, and anything else on the page step aside. */
+  body:has(
+      .dpgk-sheet:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    main.dps
+    :is(
+      .dps-wrap,
+      .dps-tabbar,
+      .dps-foot,
+      .dp-banner,
+      .dp-stklayer,
+      .dp-stkfab,
+      .dps-view > :not(:has(.dpgk-sheet))
+    ) {
+    display: none !important;
+  }
+
+  body:has(
+      .dpgk-sheet:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    main.dps {
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+}

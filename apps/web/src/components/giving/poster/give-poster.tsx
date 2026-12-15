@@ -1,15 +1,15 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import type { PublicGivingPage } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import { Wordmark } from '@/components/brand';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { GiveForm } from '@/components/giving/give-form';
 import { GivingLook } from '@/components/giving/giving-look';
 import { GivingUnavailable } from '@/components/giving/giving-unavailable';
 import { Sticker } from '@/components/landing/sticker';
 import type { givingLook } from '@/lib/giving/giving-look-css';
-import { panelWearsLook, sayParts } from '@/lib/giving/give-poster';
+import { panelWearsLook } from '@/lib/giving/give-poster';
+import { PosterFrame, Say, Star } from './give-poster-frame';
 import './give-poster.css';
 
 // The poster public giving page (the Giving board's G2, approved 15 Dec 2026: L2 on the calm base
@@ -19,43 +19,6 @@ import './give-poster.css';
 // dashboard's shell or sign-in. The header is the TipMe logo alone (board Q5, the tip-page rule).
 
 const COPY = GIVING_COPY.page;
-
-/** The board's four-point star in the chip (STAR). Decoration. */
-function Star() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        fill="currentColor"
-        d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"
-      />
-    </svg>
-  );
-}
-
-/** The page around every state: the logo-only header, then the page's own main region. */
-function PosterFrame({
-  children,
-  label,
-}: {
-  children: ReactNode;
-  /** The state, for the e2e test and the photos. */
-  label: string;
-}) {
-  return (
-    <>
-      <div className="gvp-topwrap">
-        <header className="gvp-top">
-          <Link href="/" className="gvp-logo" aria-label="TipMe home">
-            <Wordmark className="gvp-mark" label={null} />
-          </Link>
-        </header>
-      </div>
-      <main id="main" tabIndex={-1} className="gvp" data-give-poster={label}>
-        <div className="gvp-w">{children}</div>
-      </main>
-    </>
-  );
-}
 
 /** The organisation, left on a wide screen (board orgSide). */
 function OrganisationSide({
@@ -177,18 +140,6 @@ export function GivePosterPage({
         </nav>
       </div>
     </PosterFrame>
-  );
-}
-
-/** The sentence under a big word, its one phrase coloured. */
-function Say({ text, phrase }: { text: string; phrase: string }) {
-  const [before, hl, after] = sayParts(text, phrase);
-  return (
-    <p className="gvp-say gvp-in">
-      {before}
-      {hl && <em>{hl}</em>}
-      {after}
-    </p>
   );
 }
 
