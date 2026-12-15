@@ -1,3 +1,4 @@
+import { isGivingGiftPath } from './poster-giving-gift.ts';
 import { isGivingReceiptPath } from './poster-giving-receipt.ts';
 
 // The dashboard's navigation, shared by today's bar and the poster frame (plan
@@ -199,6 +200,9 @@ const isGivingHome = (pathname: string) =>
 const isGivingTransactions = (pathname: string) =>
   pathname === '/dashboard/giving/transactions' ||
   pathname === '/dashboard/giving/transactions/';
+/** A gift (the Giving board's G4): the base scene, built for light and dark. Not its receipt (G7).
+ * The poster page's own check, so the frame's theme and the page never disagree. */
+const isGivingGift = isGivingGiftPath;
 /** A gift's receipt (the Giving board's G7): the base scene, built for light and dark. The poster
  * page's own check, so the frame's theme and the page never disagree. */
 const isGivingReceipt = isGivingReceiptPath;
@@ -221,6 +225,7 @@ const isDarkReady = (pathname: string) =>
   isMonthRecap(pathname) ||
   isBusiness(pathname) ||
   isGivingTransactions(pathname) ||
+  isGivingGift(pathname) ||
   isGivingReceipt(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */

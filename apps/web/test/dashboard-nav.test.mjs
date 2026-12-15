@@ -111,6 +111,8 @@ test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, 
   // Transactions (G3) is the calm base scene, light or dark; the rest are not remade yet.
   assert.equal(sceneFor('/dashboard/giving/transactions'), null);
   assert.equal(sceneFor('/dashboard/giving/register'), null);
+  // A gift (G4) is the calm base scene, light or dark.
+  assert.equal(sceneFor('/dashboard/giving/gifts/abc'), null);
   // A gift's receipt (G7) is the calm base scene, light or dark.
   assert.equal(sceneFor('/dashboard/giving/gifts/abc/receipt'), null);
 });
@@ -142,6 +144,9 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/business',
     '/dashboard/business/apply',
     '/dashboard/giving/transactions',
+    // A gift (the Giving board's G4) is built for light and dark.
+    '/dashboard/giving/gifts/abc',
+    '/dashboard/giving/gifts/abc/',
     // A gift's receipt (the Giving board's G7, drawn in dark too) is built for light and dark.
     '/dashboard/giving/gifts/abc/receipt',
     '/dashboard/giving/gifts/abc/receipt/',
@@ -155,7 +160,6 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/campaigns/abc',
     '/dashboard/business/codes/print',
     '/dashboard/giving/register',
-    '/dashboard/giving/gifts/abc',
   ])
     assert.equal(themeFor(page, 'dark'), 'light', page);
 });

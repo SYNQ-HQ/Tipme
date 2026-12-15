@@ -1,20 +1,15 @@
 'use client';
-import { useParams } from 'next/navigation';
-import type {
-  GiftDetailWithSettlement,
-  GivingOrganisationDetail,
-} from '@tipme/contracts';
+import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { ActionLink, Skeleton, Slip, Surface } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { GiftStatusWord } from '@/components/giving/gift-status';
 import { Money } from '@/components/money';
-import { giftPath, givingHref } from '@/lib/giving/dashboard-api';
-import { giftTimelineSteps } from '@/lib/giving/dashboard-period';
+import { givingHref } from '@/lib/giving/dashboard-api';
 import { feeLine, paidOutWords } from '@/lib/giving/giving-settlement-view';
 import { dateTimeOf } from '@/lib/lagos-time';
 import { GivingMoneyPage } from '../../money-page';
+import { useGivingGift } from './use-giving-gift';
 
 const COPY = GIVING_COPY.dashboard;
 const G = COPY.gift;
@@ -36,13 +31,9 @@ export function GivingGiftView() {
 }
 
 function Gift({ organisation }: { organisation: GivingOrganisationDetail }) {
-  const { giftId } = useParams<{ giftId: string }>();
-  const {
-    data: gift,
-    error,
-    failedStatus,
-    reload,
-  } = usePanel<GiftDetailWithSettlement>(giftPath(organisation.id, giftId));
+  // The gift's read, its steps and its price are the shared hook's (moved out of this file unchanged).
+  const { gift, error, failedStatus, reload, steps, priced } =
+    useGivingGift(organisation);
   if (error === 'load' && !gift)
     // Only a 404 means there is no such gift (for this login); any other failure can be retried.
     return failedStatus === 404 ? (
@@ -51,11 +42,6 @@ function Gift({ organisation }: { organisation: GivingOrganisationDetail }) {
       <LoadFailed title={G.loadFailed} onRetry={reload} />
     );
   if (!gift) return <Skeleton label={G.loading} />;
-  const steps = giftTimelineSteps(gift.status, gift.timeline, gift.settlement);
-  // The fee and the organisation's part, once the gift was paid (both are the API's).
-  const priced =
-    gift.settlement &&
-    (gift.status === 'successful' || gift.status === 'refunded');
   return (
     <Surface material="paper" className="giving-gift__card">
       <h1>
