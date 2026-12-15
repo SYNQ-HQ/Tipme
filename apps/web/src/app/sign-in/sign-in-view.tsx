@@ -1,16 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Skeleton } from '@tipme/ui';
+import { useEffect } from 'react';
 import { EmailCodeForm } from '@/components/account/email-code-form';
 import { takeJoinCode } from '@/lib/business/join-link';
 import { safeNext, signedInRedirect } from '@/lib/safe-next';
 import { apiFetch } from '@/lib/session-client';
+import { SIGN_IN_WAIT_CLASS, SIGN_IN_WAIT_MS } from '@/lib/sign-in-gate';
 import { readSignedInHint } from '@/lib/signed-in-hint';
 import { signedInLanding } from '@/lib/signed-in-landing';
-
-const noSubscribe = () => () => {};
 
 export function SignInView({
   businessSignup = false,
@@ -21,29 +19,28 @@ export function SignInView({
   const router = useRouter();
   const requested = useSearchParams().get('next');
   // Owner, 15 Dec 2026: someone already signed in is sent on, as /sign-up does: to a safe `next`
-  // (safeNext, so never off the site) or the dashboard. The form shows at once for a visitor. A
-  // browser whose hint says signed in shows the check instead once hydrated (the server can't read
-  // the hint, so its HTML holds the form for that first moment), then moves on.
-  const hinted = useSyncExternalStore(
-    noSubscribe,
-    readSignedInHint,
-    () => false,
-  );
-  const [checked, setChecked] = useState(false);
+  // (safeNext, so never off the site) or the dashboard. With the browser's signed-in note the card
+  // waits instead of showing the form (sign-in-gate: set before first paint by the page's head
+  // script, and here again on a client navigation, where that script doesn't run). A 401 (which
+  // also clears the note, in session-client) or a failed check shows the form; so does the time
+  // limit, if the check never answers. Without the note the form shows at once, as before.
   useEffect(() => {
+    const root = document.documentElement;
+    const reveal = () => root.classList.remove(SIGN_IN_WAIT_CLASS);
+    root.classList.toggle(SIGN_IN_WAIT_CLASS, readSignedInHint());
+    const limit = window.setTimeout(reveal, SIGN_IN_WAIT_MS);
     let live = true;
     void apiFetch('/v1/me/profile').then((profile) => {
       if (!live) return;
       const to = signedInRedirect(profile.status, requested, location.origin);
       if (to) router.replace(to);
-      else setChecked(true);
+      else reveal();
     });
     return () => {
       live = false;
+      window.clearTimeout(limit);
     };
   }, [router, requested]);
-  if (hinted && !checked)
-    return <Skeleton label="Checking whether you’re signed in" />;
   return (
     <>
       <EmailCodeForm

@@ -4795,6 +4795,29 @@ html:has(
   font-weight: 700;
 }
 
+/* /sign-in for a signed-in browser (lib/sign-in-gate.ts): the form keeps its box but is hidden,
+   and a waiting line sits over it, until the session check decides. Visitors never see it. */
+.signin-wait {
+  display: none;
+}
+html.tm-signin-wait .signin-gate {
+  position: relative;
+}
+html.tm-signin-wait .signin-gate > :not(.signin-wait) {
+  visibility: hidden;
+}
+html.tm-signin-wait .signin-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+  text-align: center;
+}
+
 /* Missing pages and failures (ScreenSmall): one floating card, left-aligned, with one black way
    on. The room under it keeps the update notice (fixed, bottom left) off the card and the footer. */
 .quiet-page {

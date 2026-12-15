@@ -9,6 +9,8 @@ const homeNav = (page: Page) =>
   page.getByRole('navigation', { name: 'Main', exact: true });
 const hero = (page: Page) => page.locator('section.hero');
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Menu' });
+const waiting = (page: Page) =>
+  page.getByRole('status').filter({ hasText: 'Opening your dashboard…' });
 
 /** On a phone, Sign in lives in the menu. */
 async function openMenu(page: Page) {
@@ -86,6 +88,7 @@ test('signed in on /sign-in: sent on to the dashboard, or to a safe next only', 
 
 test('signed out on /sign-in: the email form', async ({ page }) => {
   await page.goto('/sign-in');
+  await expect(waiting(page)).toBeHidden();
   await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible();
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -129,4 +132,77 @@ test('@mobile signed in: the menu and the hero lead to the dashboard', async ({
   await expect(open).toHaveAttribute('href', '/dashboard');
   await open.click();
   await page.waitForURL(/\/dashboard$/);
+});
+
+// Owner, 15 Dec 2026: no flash of the form for a signed-in person on a full load of /sign-in.
+
+test('signed in on /sign-in: a waiting line, never the form, until sent on', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  // Hold the session check so the in-between state can be read.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/v1/me/profile', async (route) => {
+    await held;
+    await route.continue();
+  });
+  // Recorded from the first parse: the form is never shown while the note says signed in.
+  await page.addInitScript(() => {
+    const w = window as unknown as { formSeen?: boolean };
+    w.formSeen = false;
+    const look = () => {
+      if (location.pathname !== '/sign-in') return;
+      const field = document.querySelector('input[type="email"]');
+      // Shown on screen: not in a streamed, still-hidden boundary, nor under visibility: hidden.
+      if (field?.checkVisibility({ visibilityProperty: true }))
+        w.formSeen = true;
+    };
+    new MutationObserver(look).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+  });
+  await page.goto('/sign-in');
+  await expect(waiting(page)).toBeVisible();
+  await expect(page.getByLabel('Email address')).toBeHidden();
+  release();
+  await page.waitForURL(/\/dashboard$/);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { formSeen?: boolean }).formSeen,
+    ),
+  ).toBe(false);
+});
+
+test('signed in on /sign-in, check never answers: the form after a few seconds', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  await page.route('**/v1/me/profile', () => {
+    // Never answered.
+  });
+  await page.goto('/sign-in');
+  await expect(waiting(page)).toBeVisible();
+  await expect(page.getByLabel('Email address')).toBeVisible({
+    timeout: 6_000,
+  });
+  await expect(waiting(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('an ended session on /sign-in: the form, and the note is cleared', async ({
+  page,
+  context,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  // The session ends (cookies gone) but this browser's note still says signed in.
+  await context.clearCookies();
+  await page.goto('/sign-in');
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await expect(waiting(page)).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('tipme:signed-in')))
+    .toBeNull();
 });
