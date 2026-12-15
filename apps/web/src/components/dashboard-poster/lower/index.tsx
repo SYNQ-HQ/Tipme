@@ -55,11 +55,11 @@ function useStudioOn(plan: string | undefined): boolean {
 }
 
 /**
- * "Your balance, in coins." on Home, inside the poster head right after the sentence and its actions
- * (before the hanging notes on a phone; beside them, under the sentence, on a desktop), so it is seen
- * early. The owner's change, 14 Dec 2026 (and PR #486: "move the coins higher under the top of
- * Home"): the reference (SCREENS §1 item 13) has it after the tapes and banners. Its rules are the same as before: not on a new page (no tips yet; ₦0 with tips
- * is an empty pit), and coins only for what the eye shows, one per ₦5,000 (none under ₦2,500).
+ * "Your balance, in coins." on Home: its own full-width section after the poster head, the tapes and
+ * the reminders, as in the reference (SCREENS §1 item 13). The owner, 15 Dec 2026: "Coin can go
+ * back to its original full width position" (PR #486 had put it in the head, beside the notes). Its
+ * rules: not on a new page (no tips yet; ₦0 with tips is an empty pit), and coins only for what the
+ * eye shows, one per ₦5,000 (none under ₦2,500).
  */
 export function PosterHomePit({
   summary,
@@ -85,7 +85,7 @@ export function PosterHomePit({
  * The poster Home below the tapes and banners (plan 2026-12-12-dashboard-home-fidelity, Tasks
  * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, "Your
  * numbers." and "Your tips." on every Home but the first day, then moments, all-time tips and the
- * business band. The coin pit is not here: it sits in the poster head (PosterHomePit).
+ * business band. The coin pit is not here: it comes just before, after the reminders (PosterHomePit).
  */
 export function PosterHomeLower({
   summary,

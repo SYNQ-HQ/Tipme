@@ -653,16 +653,6 @@ export default function PosterHome() {
               )}
             </div>
           )}
-          {/* The coin pit under the top of Home (owner, 14 Dec 2026, PR #486): right after the
-              sentence and its actions, before the notes; on a desktop the notes stay beside the
-              sentence and the pit sits under the sentence, beside them. */}
-          {summary && activity && (
-            <PosterHomePit
-              summary={summary}
-              activityCount={activity.length}
-              hidden={hidden}
-            />
-          )}
           {summary && pile !== 'nothing' && (
             <div
               className="dp-pile dp-rv"
@@ -724,6 +714,16 @@ export default function PosterHome() {
               </Banner>
             ))}
           </section>
+        )}
+        {/* The coin pit, full width, where the reference puts it (SCREENS §1 item 13): after the
+            poster head, its tapes and the reminders (owner, 15 Dec 2026: "Coin can go back to its
+            original full width position"). The hanging notes stay up in the head. */}
+        {summary && activity && (
+          <PosterHomePit
+            summary={summary}
+            activityCount={activity.length}
+            hidden={hidden}
+          />
         )}
       </div>
       {summary && activity && (

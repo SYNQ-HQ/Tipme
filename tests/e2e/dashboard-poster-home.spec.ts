@@ -1534,12 +1534,10 @@ test.describe('the lower half, with the switch on', () => {
     });
   });
 
-  // Fix batch A (owner, 14 Dec 2026): the pit moves up, right after the poster head, so it is
-  // seen early (the reference has it after the tapes and banners, SCREENS §1 item 13). PR #486
-  // review (owner, 14 Dec): higher still, under the top of Home: right after the sentence and its
-  // actions, before the hanging notes (on a phone the notes stack under the sentence); the rest of
-  // Home stays where it is.
-  test('@alone pit: comes right after the poster head, before the notes and the tapes', async ({
+  // Owner, 15 Dec 2026: "Coin can go back to its original full width position." The pit is its own
+  // full-width section where the reference puts it (SCREENS §1 item 13): after the poster head, its
+  // tapes and the reminders, before "Your numbers."; the hanging notes stay up beside the sentence.
+  test('@alone pit: full width after the poster head and tapes; the notes stay beside the sentence', async ({
     page,
     browser,
   }, testInfo) => {
@@ -1553,57 +1551,72 @@ test.describe('the lower half, with the switch on', () => {
     const pit = page.locator('.dp-pit');
     await expect(pit.locator('canvas')).toHaveAttribute('data-coins', '1');
     await expect(page.locator('.dp-pile .dp-note')).toHaveCount(1);
-    const order = await page.evaluate(() => {
-      const copy = document.querySelector('.dp-loud .dp-copy');
-      const pit = document.querySelector('.dp-pit');
-      const pile = document.querySelector('.dp-loud .dp-pile');
-      const tape = document.querySelector('.dp-tape');
-      const lower = document.querySelector('.dp-lower');
-      const after = (a: Element | null, b: Element | null) =>
-        Boolean(
-          a &&
-          b &&
-          a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
-        );
-      const top = (el: Element | null) => el?.getBoundingClientRect().top ?? 0;
-      const bottom = (el: Element | null) =>
-        el?.getBoundingClientRect().bottom ?? 0;
-      return {
-        afterCopy: copy?.nextElementSibling === pit,
-        beforePile: pit?.nextElementSibling === pile,
-        beforeTape: after(pit, tape),
-        beforeLower: after(pit, lower),
-        shownUnderCopy: top(pit) >= bottom(copy),
-        shownAboveNotes: bottom(pit) <= top(pile),
-      };
-    });
-    expect(order).toEqual({
-      afterCopy: true,
-      beforePile: true,
-      beforeTape: true,
+    const measure = () =>
+      page.evaluate(() => {
+        const q = (s: string) => document.querySelector(s);
+        const loud = q('.dp-loud');
+        const pit = q('.dp-pit');
+        const canvas = q('.dp-pit canvas');
+        const copy = q('.dp-loud .dp-copy');
+        const pile = q('.dp-loud .dp-pile');
+        const tapes = document.querySelectorAll('.dp-tape');
+        const tape = tapes[tapes.length - 1] ?? null;
+        const banners = q('.dp-banners');
+        const lower = q('.dp-lower');
+        const follows = (a: Element | null, b: Element | null) =>
+          Boolean(
+            a &&
+            b &&
+            a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+        const box = (el: Element | null) =>
+          el?.getBoundingClientRect() ?? new DOMRect();
+        const head = box(loud);
+        const cv = box(canvas);
+        const cp = box(copy);
+        const pl = box(pile);
+        return {
+          outsideHead: Boolean(pit && !loud?.contains(pit)),
+          afterHead: follows(loud, pit),
+          afterTapes: follows(tape, pit),
+          afterBanners: banners ? follows(banners, pit) : true,
+          beforeLower: follows(pit, lower),
+          fullWidth:
+            Math.abs(cv.width - head.width) <= 2 &&
+            Math.abs(cv.left - head.left) <= 2,
+          belowHead: cv.top >= head.bottom,
+          belowNotes: cv.top >= pl.bottom,
+          // On a desktop the notes hang beside the sentence (to its right, overlapping it in height).
+          notesBesideCopy: pl.left >= cp.right && pl.top < cp.bottom,
+          canvasHeight: Math.round(cv.height),
+        };
+      });
+    const phone = await measure();
+    expect(phone).toEqual({
+      outsideHead: true,
+      afterHead: true,
+      afterTapes: true,
+      afterBanners: true,
       beforeLower: true,
-      shownUnderCopy: true,
-      shownAboveNotes: true,
+      fullWidth: true,
+      belowHead: true,
+      belowNotes: true,
+      notesBesideCopy: false,
+      canvasHeight: 280,
     });
-    // On a desktop the notes hang beside the sentence, where they were: the pit goes under the
-    // sentence, beside the notes, not a screen down after them.
     await page.setViewportSize({ width: 1440, height: 900 });
-    const wide = await page.evaluate(() => {
-      const box = (q: string) =>
-        document.querySelector(q)?.getBoundingClientRect() ?? new DOMRect();
-      const copy = box('.dp-loud .dp-copy');
-      const pit = box('.dp-pit');
-      const pile = box('.dp-loud .dp-pile');
-      return {
-        underCopy: pit.top >= copy.bottom,
-        sameColumn: Math.abs(pit.left - copy.left) <= 1,
-        besideNotes: pit.top < pile.bottom && pit.right <= pile.left,
-      };
-    });
-    expect(wide).toEqual({
-      underCopy: true,
-      sameColumn: true,
-      besideNotes: true,
+    await expect.poll(async () => (await measure()).canvasHeight).toBe(340);
+    expect(await measure()).toEqual({
+      outsideHead: true,
+      afterHead: true,
+      afterTapes: true,
+      afterBanners: true,
+      beforeLower: true,
+      fullWidth: true,
+      belowHead: true,
+      belowNotes: true,
+      notesBesideCopy: true,
+      canvasHeight: 340,
     });
   });
 

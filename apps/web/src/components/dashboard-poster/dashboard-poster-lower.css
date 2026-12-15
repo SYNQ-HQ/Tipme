@@ -892,9 +892,9 @@
   font-size: 15px;
 }
 
-/* The coin pit: a row of the poster head's grid (.dp-loud), under the sentence (PosterHomePit). */
+/* The coin pit: its own full-width section after the poster head, tapes and reminders
+   (PosterHomePit; the reference's .pit). */
 .dp .dp-pit {
-  grid-area: pit;
   position: relative;
   margin: 70px 0 10px;
 }
