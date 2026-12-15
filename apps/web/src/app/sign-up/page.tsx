@@ -3,6 +3,8 @@ import { Skeleton } from '@tipme/ui';
 import { AuthStage } from '@/components/account/auth-stage';
 import { ModeText } from '@/components/payment-mode-slot';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
+import { getEntryPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { PosterSignUp } from './poster-sign-up';
 import { SignUpFlow } from './sign-up-flow';
 
 export const metadata: Metadata = {
@@ -10,8 +12,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function SignUpPage() {
+// The poster sign-up (account entry board A3–A5) while the dashboard_poster switch is on, read per
+// request as /give reads it; today's page otherwise, and on a failed read.
+export const instant = false;
+
+export default async function SignUpPage() {
   const todayLede = <ModeText pick="signUpLede" />;
+  if (await getEntryPosterOn()) return <PosterSignUp todayLede={todayLede} />;
   // The stage's words follow the path the card is on (business sign-up), so the flow draws it.
   // Until the flags are read, today's stage with the card still checking.
   return (

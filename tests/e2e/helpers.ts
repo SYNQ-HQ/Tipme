@@ -133,7 +133,7 @@ const hintOf = (email: string) => {
 };
 
 /** Sign-in code emails to this address that have arrived so far, newest first. */
-async function codeEmails(page: Page, email: string): Promise<string[]> {
+export async function codeEmails(page: Page, email: string): Promise<string[]> {
   const inbox = await page.context().newPage();
   try {
     await inbox.goto('/dev/inbox');

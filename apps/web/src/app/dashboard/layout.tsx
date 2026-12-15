@@ -81,6 +81,9 @@ import '@/components/dashboard-poster/giving/poster-giving-settings.css';
 import '@/components/dashboard-poster/giving/poster-giving-settlement.css';
 import '@/components/dashboard-poster/giving/poster-giving-setup.css';
 import '@/components/dashboard-poster/giving/poster-giving-states.css';
+// The poster welcome (the account entry board A6–A7), the same way: all under .acx. The signed-out
+// poster pages load the same sheet through next/dynamic (components/account/poster/entry-sheet.tsx).
+import '@/components/account/poster/entry-poster.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

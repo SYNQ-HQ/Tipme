@@ -1,0 +1,182 @@
+'use client';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import type { SignInVerified } from '@tipme/contracts';
+import { NO_REFERRAL_FIELD } from '@/components/account/referral-field';
+import { apiFetch, deviceLabel } from '@/lib/session-client';
+import { onReconnect, sendWithOneRetry } from '@/lib/connection';
+import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { getDeviceSignals, getReferralConfig } from '@/lib/referral-client';
+import { referralVerifyFields } from '@/lib/referral-flow';
+
+/** a•••@example.com: enough to recognise the address, not to read it over a shoulder. */
+export const maskEmail = (email: string) => {
+  const [name = '', domain = ''] = email.trim().split('@');
+  return `${name.slice(0, 1)}•••@${domain}`;
+};
+
+export interface EmailCodeOptions {
+  onSignedIn: (result: SignInVerified) => void;
+  /** Sign-up only: shows the optional referral code (filled and locked when a link brought them). */
+  referralField?: boolean;
+  /** Lets a surrounding progress indicator follow the number → code steps. */
+  onStepChange?: (step: 'email' | 'code') => void;
+}
+
+/**
+ * The email-code sign-in's state and steps, shared by today's form (email-code-form.tsx) and the
+ * poster one (account entry board A1/A2, behind the dashboard_poster switch). Moved out of
+ * EmailCodeForm unchanged: the same checks, requests, retries, referral extras and words.
+ */
+export function useEmailCode({
+  onSignedIn,
+  onStepChange,
+  referralField = false,
+}: EmailCodeOptions) {
+  const id = useId();
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStepState] = useState<'email' | 'code'>('email');
+  const setStep = (next: 'email' | 'code') => {
+    setStepState(next);
+    onStepChange?.(next);
+  };
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [referral, setReferral] = useState(NO_REFERRAL_FIELD);
+  const codeField = useRef<HTMLInputElement>(null);
+  const codeForm = useRef<HTMLFormElement>(null);
+  // The first check may have used the code before its answer was lost (states plan, Task 16): the
+  // API then calls it invalid, before counting it as a wrong code, so a new code is the way on.
+  const [codeUsed, setCodeUsed] = useState(false);
+  // A check tapped offline goes when the connection is back; a new code or email cancels it.
+  const armed = useRef<(() => void) | null>(null);
+  const disarm = () => {
+    armed.current?.();
+    armed.current = null;
+  };
+  useEffect(() => disarm, []);
+  // Read the referral switches as the form opens, so sign-in does not wait for them in series.
+  useEffect(() => {
+    void getReferralConfig();
+  }, []);
+
+  const sendCode = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setError('Enter your email address, for example ada@example.com.');
+      return;
+    }
+    disarm();
+    setBusy(true);
+    setError('');
+    setCodeUsed(false);
+    // Never retried quietly: a second code replaces the first.
+    const result = await apiFetch('/v1/auth/code', {
+      method: 'POST',
+      body: { email: email.trim() },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setError(
+        result.code === 'RATE_LIMITED'
+          ? 'Too many codes were requested. Please wait a while and try again.'
+          : 'We couldn’t send a code. Check your connection and try again.',
+      );
+      return;
+    }
+    setStep('code');
+    requestAnimationFrame(() => codeField.current?.focus());
+  };
+
+  const verify = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the 6 digits from the email.');
+      return;
+    }
+    disarm();
+    if (!navigator.onLine) {
+      setError('We couldn’t check the code. Please try again.');
+      armed.current = onReconnect(window, () => {
+        armed.current = null;
+        codeForm.current?.requestSubmit();
+      });
+      return;
+    }
+    setBusy(true);
+    setError('');
+    // Referral extras (spec §5): the typed code only, and device signals only while device
+    // matching is on. Nothing is added while referrals are off.
+    const extras = await referralVerifyFields({
+      config: await getReferralConfig(),
+      field: referralField ? referral : null,
+      collect: getDeviceSignals,
+    });
+    const body = {
+      email: email.trim(),
+      code,
+      deviceLabel: deviceLabel(),
+      ...extras,
+    };
+    const { result, firstWasNetwork } = await sendWithOneRetry(
+      'sign-in-verify',
+      () =>
+        apiFetch<SignInVerified>('/v1/auth/verify', { method: 'POST', body }),
+    );
+    setBusy(false);
+    if (result.ok) {
+      onSignedIn(result.data);
+      return;
+    }
+    const used = firstWasNetwork && result.code === 'CODE_INVALID';
+    setCodeUsed(used);
+    setError(
+      used
+        ? CONNECTION_COPY.signInCodeUsed
+        : result.code === 'SIGN_IN_LOCKED'
+          ? 'Too many wrong codes. Please wait 15 minutes and try again.'
+          : result.code === 'CODE_INVALID'
+            ? 'That code isn’t right or has expired. Check it, or send a new one.'
+            : result.code === 'NETWORK'
+              ? CONNECTION_COPY.signInDropped
+              : CONNECTION_COPY.ourSide,
+    );
+  };
+
+  /** The code field's change: a typed code cancels a check waiting for the connection. */
+  const changeCode = (next: string) => {
+    disarm();
+    setCode(next);
+  };
+
+  /** "Use a different email": back to the email step, the code and its error cleared. */
+  const differentEmail = () => {
+    disarm();
+    setStep('email');
+    setCode('');
+    setError('');
+    setCodeUsed(false);
+  };
+
+  return {
+    id,
+    email,
+    setEmail,
+    code,
+    changeCode,
+    step,
+    busy,
+    error,
+    referral,
+    setReferral,
+    referralField,
+    codeField,
+    codeForm,
+    codeUsed,
+    sendCode,
+    verify,
+    differentEmail,
+    masked: maskEmail(email),
+  };
+}
