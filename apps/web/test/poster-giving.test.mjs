@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  downloadTone,
   giftLean,
+  giftTag,
   givingChartBars,
   isGivingHomePath,
+  isGivingTransactionsPath,
   sayCount,
   setupTarget,
 } from '../src/lib/poster-giving.ts';
@@ -76,4 +79,38 @@ test('setupTarget: an address names a setup section to open, or nothing', () => 
   assert.equal(setupTarget('', ids), null);
   assert.equal(setupTarget('#overview', ids), null);
   assert.equal(setupTarget('#%E0%A4%A', ids), null);
+});
+
+// G3, Transactions (the Giving board, 15 Dec 2026, on the base scene).
+
+test('isGivingTransactionsPath: the transactions page only, never a gift or the Giving home', () => {
+  assert.equal(
+    isGivingTransactionsPath('/dashboard/giving/transactions'),
+    true,
+  );
+  assert.equal(
+    isGivingTransactionsPath('/dashboard/giving/transactions/'),
+    true,
+  );
+  assert.equal(isGivingTransactionsPath('/dashboard/giving'), false);
+  assert.equal(isGivingTransactionsPath('/dashboard/giving/gifts/abc'), false);
+  assert.equal(
+    isGivingTransactionsPath('/dashboard/giving/transactions/abc'),
+    false,
+  );
+});
+
+test('giftTag: Successful is plain words, Pending and Refunded amber (Pending with a dot), Failed red', () => {
+  assert.deepEqual(giftTag('successful'), { tone: null, dot: false });
+  assert.deepEqual(giftTag('pending'), { tone: 'warn', dot: true });
+  assert.deepEqual(giftTag('refunded'), { tone: 'warn', dot: false });
+  assert.deepEqual(giftTag('failed'), { tone: 'bad', dot: false });
+});
+
+test('downloadTone: the CSV line is green once downloaded, red when it failed, plain while preparing', () => {
+  const words = { downloaded: 'Downloaded.', downloadFailed: 'Failed.' };
+  assert.equal(downloadTone('Downloaded.', words), 'ok');
+  assert.equal(downloadTone('Failed.', words), 'bad');
+  assert.equal(downloadTone('Preparing your file…', words), '');
+  assert.equal(downloadTone('', words), '');
 });

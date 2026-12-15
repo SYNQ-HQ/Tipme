@@ -193,6 +193,10 @@ const isBusiness = (pathname: string) =>
 /** The Giving home (the Giving board's G1); its other pages are still today's. */
 const isGivingHome = (pathname: string) =>
   pathname === '/dashboard/giving' || pathname === '/dashboard/giving/';
+/** Giving's Transactions (the Giving board's G3): the base scene, built for light and dark. */
+const isGivingTransactions = (pathname: string) =>
+  pathname === '/dashboard/giving/transactions' ||
+  pathname === '/dashboard/giving/transactions/';
 
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
@@ -210,7 +214,8 @@ const isDarkReady = (pathname: string) =>
   isCampaigns(pathname) ||
   isWeekReport(pathname) ||
   isMonthRecap(pathname) ||
-  isBusiness(pathname);
+  isBusiness(pathname) ||
+  isGivingTransactions(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
