@@ -279,8 +279,8 @@ test("@alone with the switch off, every page is today's", async ({ page }) => {
 
   // A12: today's line, then on to where the link points.
   await page.route('**/v1/referrals/config', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    await route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue().catch(() => {});
   });
   await page.goto('/r/NOSUCHCODE?next=/pro');
   await expect(page.locator('main.referral-visit')).toContainText(
@@ -456,6 +456,7 @@ test.describe('with the switch on', () => {
   test('@alone A8 for real: a new person claims a kept name through the poster', async ({
     page,
   }, testInfo) => {
+    await posterShows(page, true);
     const digits = identity(testInfo).handle.slice(4);
     const { name, path } = await claimLinkFor('pst', digits);
     await page.goto(path);
@@ -929,15 +930,13 @@ test.describe('with the switch on', () => {
     // Reduced motion: the heart stays still. Photographed while held.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await page.route('**/v1/referrals/config', () => {
-      // Never answered while the photos are taken; the page moves on after its own deadline.
-    });
-    await page.route('**/v1/referrals/visit', () => {});
-    await page.route(
-      (url) =>
-        url.pathname.startsWith('/r/') && url.port !== new URL(WEB_ORIGIN).port,
-      () => {},
+    // The referral calls go unanswered, and the API's own link (where the page goes after its
+    // deadline) answers 204, which a browser doesn't navigate to: the page stays on screen while it
+    // is checked and photographed.
+    await page.route('**/v1/referrals/r/**', (route) =>
+      route.fulfill({ status: 204 }),
     );
+    await page.route(/\/v1\/referrals\/(config|visit)$/, () => {});
     await page.goto('/r/NOSUCHCODE');
     await expect(poster(page).locator('.ap-ref__heart')).toHaveCSS(
       'animation-name',

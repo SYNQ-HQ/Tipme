@@ -518,10 +518,13 @@ html:has(
   overflow-wrap: anywhere;
 }
 
-.ap .ap-card h3 {
+.ap .ap-card h3,
+.ap .ap-card h2.ap-sec__h {
   margin: 0;
   font-weight: 700;
   font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: normal;
 }
 
 .ap .ap-card p {

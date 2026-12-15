@@ -79,7 +79,9 @@ export function ResetPoster() {
       return (
         <AccountStage poster={ink(view.lede, view.heading)}>
           <section className="ap-sec" aria-labelledby="reset-clears">
-            <h3 id="reset-clears">{view.clearsHeading}</h3>
+            <h2 id="reset-clears" className="ap-sec__h">
+              {view.clearsHeading}
+            </h2>
             <ul className="ap-list">
               {view.clears.map((line) => (
                 <li key={line}>{line}</li>
@@ -87,7 +89,9 @@ export function ResetPoster() {
             </ul>
           </section>
           <section className="ap-sec" aria-labelledby="reset-keeps">
-            <h3 id="reset-keeps">{view.keepsHeading}</h3>
+            <h2 id="reset-keeps" className="ap-sec__h">
+              {view.keepsHeading}
+            </h2>
             <ul className="ap-list">
               {view.keeps.map((line) => (
                 <li key={line}>{line}</li>
