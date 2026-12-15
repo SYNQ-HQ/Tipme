@@ -10,12 +10,14 @@ import {
   ALONE_BUDGET,
   MAX_SHARDS,
   NORMAL_ENTRIES,
+  RELEASE_DEV_SKIP_NOTE,
   RELEASE_SKIP_NOTE,
   SUITE_BUDGET,
   TRAIN_BUDGET,
   changedSpecs,
   codeTokens,
   hasAlone,
+  isReleaseIntoDev,
   planBurnIn,
 } from './ci-burn-in.mjs';
 
@@ -747,4 +749,76 @@ test('CI drops comment-only spec edits before planning, and still burns in every
     plan.indexOf('ci-burn-in.mjs changed') <
       plan.indexOf('echo "files=$specs"'),
   );
+});
+
+test('a release branch into dev is release/* into dev, and nothing else', () => {
+  assert.equal(isReleaseIntoDev('release/dashboard-poster', 'dev'), true);
+  assert.equal(isReleaseIntoDev('release/x/y', 'dev'), true);
+  for (const [head, base] of [
+    ['release/dashboard-poster', 'main'],
+    ['release/dashboard-poster', ''],
+    ['release', 'dev'],
+    ['release-x', 'dev'],
+    ['feat/release/x', 'dev'],
+    ['feat/x', 'dev'],
+    ['dev', 'main'],
+    ['', ''],
+    [undefined, undefined],
+  ])
+    assert.equal(isReleaseIntoDev(head, base), false, `${head} -> ${base}`);
+});
+
+test('a release branch into dev plans 0 entries with a clear summary; every other PR is unchanged', () => {
+  // Owner, 14 Dec 2026: "skip the repeat check for release PRs". A release/* branch into dev only
+  // gathers pull requests that each passed the burn-in on their own.
+  assert.equal(
+    RELEASE_DEV_SKIP_NOTE,
+    'Release branch into dev: burn-in skipped; its pull requests were burnt in on their own',
+  );
+  // A suite spec and an @alone spec.
+  const specs = [spec('ops-collect'), spec('ops-alone')];
+  const none = 'count=0\nshards=[]\nsuite_shards=0\nalone_shards=0\n';
+  for (const head of ['release/dashboard-poster', 'release/x/y']) {
+    const release = cliPlan(specs, { HEAD_REF: head, BASE_REF: 'dev' });
+    assert.equal(release.out, none, head);
+    assert.ok(release.summary.includes(RELEASE_DEV_SKIP_NOTE), release.summary);
+    assert.ok(!release.summary.includes('Burn-in plan:'), release.summary);
+  }
+  // A release PR into main keeps its own note.
+  const main = cliPlan(specs, {
+    HEAD_REF: 'release/dashboard-poster',
+    BASE_REF: 'main',
+  });
+  assert.equal(main.out, none);
+  assert.ok(main.summary.includes(RELEASE_SKIP_NOTE));
+  assert.ok(!main.summary.includes(RELEASE_DEV_SKIP_NOTE));
+  // Every other PR is planned as before.
+  const planned = cliPlan(specs, { HEAD_REF: 'feat/x', BASE_REF: 'dev' }).out;
+  assert.notEqual(planned, none);
+  for (const env of [
+    { HEAD_REF: 'release/x', BASE_REF: 'feat/y' },
+    { HEAD_REF: 'release', BASE_REF: 'dev' },
+    { HEAD_REF: 'feat/release/x', BASE_REF: 'dev' },
+    { BASE_REF: 'dev' },
+    {},
+  ]) {
+    const other = cliPlan(specs, env);
+    assert.equal(other.out, planned, JSON.stringify(env));
+    assert.ok(!other.summary.includes(RELEASE_DEV_SKIP_NOTE));
+  }
+});
+
+test('CI passes the head and base branch to the plan step, and nothing else narrows the specs', () => {
+  const plan = job('e2e-burn-in-plan');
+  const planStep = plan.slice(plan.indexOf('- id: plan'));
+  assert.match(planStep, /HEAD_REF: \$\{\{ github\.head_ref \}\}/);
+  assert.match(planStep, /BASE_REF: \$\{\{ github\.base_ref \}\}/);
+  // The specs step lists every changed spec as before (the plan alone decides to skip).
+  const specsStep = plan.slice(
+    plan.indexOf('- id: specs'),
+    plan.indexOf('- id: plan'),
+  );
+  assert.doesNotMatch(specsStep, /HEAD_SHA|HEAD_REF/);
+  // The final result passes on the plan's 0 entries (the existing COUNT=0 path).
+  assert.match(job('e2e-burn-in'), /if \[ "\$COUNT" = 0 \]; then exit 0; fi/);
 });

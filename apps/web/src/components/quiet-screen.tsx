@@ -13,6 +13,7 @@ export function QuietScreen({
   action,
   foot,
   lead,
+  inline = false,
 }: {
   title: string;
   children: ReactNode;
@@ -21,9 +22,15 @@ export function QuietScreen({
   foot?: ReactNode;
   /** Above the card, inside the page's main region (a manager's note on a business page). */
   lead?: ReactNode;
+  /** Inside a page that already has its main region (the dashboard's 404): a div, not a main. */
+  inline?: boolean;
 }) {
+  const Page = inline ? 'div' : 'main';
   return (
-    <main id="main" tabIndex={-1} className="quiet-page">
+    <Page
+      {...(inline ? {} : { id: 'main', tabIndex: -1 })}
+      className="quiet-page"
+    >
       <Container>
         {lead}
         <Surface material="instrument" className="quiet-card">
@@ -34,6 +41,6 @@ export function QuietScreen({
           {foot && <div className="quiet-card__foot">{foot}</div>}
         </Surface>
       </Container>
-    </main>
+    </Page>
   );
 }

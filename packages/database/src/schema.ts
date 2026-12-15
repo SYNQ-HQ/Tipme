@@ -581,6 +581,58 @@ export const displaySettingChanges = pgTable(
   ],
 );
 
+/**
+ * Preview emails for the new dashboard (owner, 13 Dec 2026): staff list a few on the
+ * dashboard_poster switch, and a person whose verified account email is listed may try the new
+ * dashboard while the switch is off. Stored in lower case; a removed one keeps its row as history,
+ * and the same address may be listed again.
+ */
+export const dashboardPreviewEmails = pgTable(
+  'dashboard_preview_emails',
+  {
+    id: uuid('id').primaryKey(),
+    email: text('email').notNull(),
+    reason: text('reason').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removeReason: text('remove_reason'),
+  },
+  (table) => [
+    uniqueIndex('dashboard_preview_emails_listed')
+      .on(table.email)
+      .where(sql`removed_at IS NULL`),
+    check(
+      'dashboard_preview_emails_lower',
+      sql`${table.email} = lower(${table.email})`,
+    ),
+    check(
+      'dashboard_preview_emails_reason',
+      sql`char_length(${table.reason}) > 0`,
+    ),
+    check(
+      'dashboard_preview_emails_removed',
+      sql`${table.removedAt} IS NULL OR (${table.removedBy} IS NOT NULL AND ${table.removeReason} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * A listed person's choice between the new dashboard and today's. No row is the default: the new
+ * one. Kept when their email leaves the list (it then decides nothing), so listing them again
+ * brings back what they chose.
+ */
+export const dashboardPreviewChoices = pgTable('dashboard_preview_choices', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  useNew: boolean('use_new').notNull(),
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+});
+
 /** A staff test of a provider. Only a hash of the confirmation token is kept. */
 export const providerTests = pgTable(
   'provider_tests',
@@ -669,6 +721,10 @@ export const profiles = pgTable(
     phonePublic: boolean('phone_public').notNull().default(false),
     emailPublic: boolean('email_public').notNull().default(false),
     qrStyle: text('qr_style').notNull().default('purple'),
+    // The look of a Free style's card (poster My QR): null colours are the style's own.
+    qrCodeColour: text('qr_code_colour'),
+    qrCardColour: text('qr_card_colour'),
+    qrShowHandle: boolean('qr_show_handle').notNull().default(true),
     // The page's photo version (PR-013): only ever goes up, so a photo URL is never reused, not
     // even after removing a photo and adding another.
     avatarVersion: integer('avatar_version').notNull().default(0),
@@ -751,6 +807,14 @@ export const profiles = pgTable(
       sql`page_state IN ('live', 'not_live', 'deleted')`,
     ),
     check('profiles_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'profiles_qr_code_colour',
+      sql`qr_code_colour IN ('classic', 'purple', 'black')`,
+    ),
+    check(
+      'profiles_qr_card_colour',
+      sql`qr_card_colour IN ('white', 'black', 'purple')`,
+    ),
     check('profiles_cover_motion', sql`cover_motion IN ('once', 'loop')`),
     check(
       'profiles_handle_changes',
@@ -1751,6 +1815,13 @@ export const payoutDestinations = pgTable(
     // How many times the one-off backfill failed to read this bank (a partner error, or nothing to
     // check by). At 5 it goes to staff as unavailable. Not a person's tries.
     nameCheckTries: smallint('name_check_tries').notNull().default(0),
+    // The bank account holder's name as the bank gives it (owner, 13 Dec 2026), sealed with its own
+    // key (bank-account-names.ts), shown only to the person who owns the bank. A person's current
+    // row only: replacing the bank or deleting the account wipes it (CHECKs below). Null until
+    // known (older rows wait for the backfill; a direct page's resolve may answer nothing).
+    accountNameSealed: text('account_name_sealed'),
+    // Failed backfill reads of this row's holder name; at 5 the backfill leaves it alone.
+    accountNameTries: smallint('account_name_tries').notNull().default(0),
     createdAt: createdAt(),
     replacedAt: timestamp('replaced_at', { withTimezone: true }),
   },
@@ -1767,6 +1838,20 @@ export const payoutDestinations = pgTable(
       sql`name_check IS NULL OR name_check IN ('matched', 'review', 'approved')`,
     ),
     check('payout_destinations_name_check_tries', sql`name_check_tries >= 0`),
+    // Every write that sets replaced_at spreads replacedBankRow() (operations/bank-rows.ts), which
+    // clears the holder name; a writer that forgets fails here rather than keeping it.
+    check(
+      'payout_destinations_account_name_current',
+      sql`replaced_at IS NULL OR account_name_sealed IS NULL`,
+    ),
+    check(
+      'payout_destinations_account_name_person',
+      sql`account_name_sealed IS NULL OR profile_id IS NOT NULL`,
+    ),
+    check(
+      'payout_destinations_account_name_tries',
+      sql`account_name_tries >= 0`,
+    ),
     check('payout_destinations_last4', sql`account_last4 ~ '^[0-9]{4}$'`),
     check('payout_destinations_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
     uniqueIndex('payout_destinations_active')
@@ -3826,6 +3911,9 @@ export const proPrices = pgTable(
   {
     id: uuid('id').primaryKey(),
     amountMinor: minor('amount_minor').notNull(),
+    // An old price staff chose to show struck through next to this one ("was ₦5,000"), above it;
+    // null for none (owner, 13 Dec 2026). Set with the price, never seeded.
+    oldAmountMinor: minor('old_amount_minor'),
     currency: currency(),
     effectiveFrom: timestamp('effective_from', {
       withTimezone: true,
@@ -3846,6 +3934,10 @@ export const proPrices = pgTable(
       sql`${table.plan} IN ('personal', 'business', 'giving')`,
     ),
     check('pro_prices_amount_positive', sql`${table.amountMinor} > 0`),
+    check(
+      'pro_prices_old_above',
+      sql`${table.oldAmountMinor} IS NULL OR ${table.oldAmountMinor} > ${table.amountMinor}`,
+    ),
     check('pro_prices_currency_ngn', sql`${table.currency} = 'NGN'`),
     check('pro_prices_reason', sql`char_length(${table.reason}) > 0`),
   ],

@@ -1,0 +1,47 @@
+/* The big "tipme" band (components/landing/wordmark.tsx): two outlined rows that slide sideways
+   and the whole word, "me" in the accent, its letters settling as the page ends and lifting on
+   hover. Shared by the landing (.lp, linked by its sheet) and the poster dashboard's footer (.dps,
+   linked by the dashboard layout); the motion is lib/landing/wordmark-motion.ts. The word is never
+   cut: only the sliding rows are clipped, sideways. `--mega-accent` lets a page colour "me" (the
+   poster's purple scene would swallow purple); the landing's purple is the default. */
+:is(.lp, .dps) .mega {
+  padding: clamp(40px, 6vw, 90px) 0 clamp(28px, 4vw, 56px);
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 2vw, 24px);
+}
+:is(.lp, .dps) .mrow {
+  display: flex;
+  white-space: nowrap;
+  font-weight: 800;
+  font-size: clamp(44px, 8vw, 120px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+  transform: translateX(-20%);
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--fg);
+  opacity: 0.45;
+}
+:is(.lp, .dps) .mrow span {
+  padding-right: 0.45em;
+}
+:is(.lp, .dps) .mword {
+  display: flex;
+  justify-content: center;
+  font-weight: 800;
+  font-size: clamp(110px, 26vw, 400px);
+  line-height: 0.82;
+  letter-spacing: -0.07em;
+  padding: 0.08em 0;
+}
+:is(.lp, .dps) .mword span {
+  display: inline-block;
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+:is(.lp, .dps) .mword span:hover {
+  transform: translateY(-0.08em) rotate(-8deg) scale(1.06);
+}
+:is(.lp, .dps) .mword .pp {
+  color: var(--mega-accent, var(--p));
+}

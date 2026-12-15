@@ -13,6 +13,14 @@ const view = readFileSync(join(src, VIEW), 'utf8');
 // (releaseFailedPayout), so its line may say so too, only in partsView's failed case.
 const STATE = 'lib/withdraw-state.ts';
 const state = readFileSync(join(src, STATE), 'utf8');
+// The poster Withdraw's money act (plan 2026-12-12-dashboard-withdraw-fidelity, Task 4) says it only
+// for a withdrawal the API reports failed, in actWords's failed case.
+const POSTER = 'lib/poster-withdraw.ts';
+const poster = readFileSync(join(src, POSTER), 'utf8');
+// The poster Withdraw's list of withdrawals (plan 2026-12-12-dashboard-withdraw-fidelity, Task 6):
+// the same failed row's line, under the same one guard.
+const LOWER = 'components/dashboard-poster/withdraw/lower.tsx';
+const lower = readFileSync(join(src, LOWER), 'utf8');
 
 function sourceFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -38,7 +46,13 @@ test('“back in your balance” appears only on Withdraw and in the design-syst
     .sort();
   for (const path of found)
     assert.ok(
-      [VIEW, STATE, 'app/design-system/states-specimen.tsx'].includes(path),
+      [
+        VIEW,
+        STATE,
+        POSTER,
+        LOWER,
+        'app/design-system/states-specimen.tsx',
+      ].includes(path),
       `${path} says “back in your balance”`,
     );
 });
@@ -127,4 +141,58 @@ test('a split request’s failed part says its money is back, only in partsView�
     ].at(-1);
     assert.equal(lastCase?.[1], 'failed', 'the line is the failed case');
   }
+});
+
+test('the poster’s act says the money is back only in actWords’s failed case', () => {
+  const from = poster.indexOf('export function actWords(');
+  assert.notEqual(from, -1, 'poster-withdraw.ts has actWords');
+  const to = poster.indexOf('\n}\n', from);
+  const matches = [...poster.matchAll(/back in your balance/gi)];
+  assert.equal(matches.length, 1, 'one failed line');
+  for (const match of matches) {
+    assert.ok(
+      match.index > from && match.index < to,
+      'the line is inside actWords',
+    );
+    const lastCase = [
+      ...poster.slice(from, match.index).matchAll(/case '([a-z_]+)':/g),
+    ].at(-1);
+    assert.equal(lastCase?.[1], 'failed', 'the line is the failed case');
+  }
+});
+
+test('the poster’s list says “Back in your balance” only for a failed row, once, with its amount', () => {
+  const from = lower.indexOf(FAILED_GUARD);
+  assert.notEqual(from, -1, `lower.tsx guards the line with ${FAILED_GUARD}`);
+  assert.equal(lower.indexOf(FAILED_GUARD, from + 1), -1, 'one failed guard');
+  const close = lower.indexOf('</p>', from);
+  assert.notEqual(close, -1, 'the failed line is one paragraph');
+  const to = lower.indexOf(')}', close);
+  assert.doesNotMatch(
+    lower.slice(close + '</p>'.length, to),
+    /<|\{/,
+    'nothing else is guarded',
+  );
+  const lines = [...lower.matchAll(/back in your balance/gi)];
+  assert.equal(lines.length, 1, 'one “Back in your balance:” line');
+  assert.ok(lines[0].index > from && lines[0].index < to);
+  assert.match(
+    lower.slice(from, to),
+    /Back in your balance: <Money minor=\{row\.amountMinor\} \/>/,
+  );
+  for (const match of lower.matchAll(/\bsafe=/g))
+    assert.ok(match.index > from && match.index < to, 'safe= only there');
+});
+
+// The one receipt-email line lives in actWords (lib/poster-withdraw), said only when the account has a
+// verified email (poster-withdraw.test.mjs). The screens never say it themselves: phone sign-in
+// accounts have none.
+test('the poster Withdraw screens never promise an email themselves', () => {
+  const dir = join(src, 'components/dashboard-poster/withdraw');
+  for (const path of [...sourceFiles(dir), join(src, LOWER)])
+    assert.doesNotMatch(
+      readFileSync(path, 'utf8'),
+      /\bemail(ed)? you\b/i,
+      `${relative(src, path)} promises an email`,
+    );
 });

@@ -1,91 +1,25 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import {
-  CAMPAIGN_NAME_MAX,
-  CAMPAIGN_SLUG_PATTERN,
-  type CampaignList,
-  type CampaignRow,
-} from '@tipme/contracts';
+import { useId } from 'react';
+import { CAMPAIGN_NAME_MAX } from '@tipme/contracts';
 import { Button, Card, InputField } from '@tipme/ui';
-import { useRecipient } from '@/components/account/recipient-context';
-import { slugFromName } from '@/lib/campaign-link';
-import { apiFetch } from '@/lib/session-client';
-import { useOrigin } from '../campaigns-view';
+import { useCreateCampaign } from './use-create-campaign';
 
 export default function NewCampaignPage() {
   const id = useId();
   const router = useRouter();
-  const { profile } = useRecipient();
-  const origin = useOrigin();
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  // Until the person types an ending of their own, it follows the name.
-  const [ownSlug, setOwnSlug] = useState(false);
-  const [error, setError] = useState<{
-    field: 'name' | 'slug' | 'form';
-    text: string;
-  } | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Pro, with campaign pages switched on: a new campaign starts with a page of its own.
-  const [pages, setPages] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void apiFetch<CampaignList>('/v1/me/campaigns').then((result) => {
-      if (live && result.ok) setPages(result.data.pagesAvailable === true);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  const ending = ownSlug ? slug : slugFromName(name);
-  const prefix = `${origin.replace(/^https?:\/\//, '') || 'usetipme.xyz'}/@${profile.handle}/`;
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    if (!name.trim()) {
-      setError({ field: 'name', text: 'Give the campaign a name.' });
-      return;
-    }
-    if (!CAMPAIGN_SLUG_PATTERN.test(ending)) {
-      setError({
-        field: 'slug',
-        text: 'Use lower-case letters, numbers and dashes, up to 30, not starting or ending with a dash.',
-      });
-      return;
-    }
-    setBusy(true);
-    const result = await apiFetch<CampaignRow>('/v1/me/campaigns', {
-      method: 'POST',
-      body: { name: name.trim(), slug: ending },
-    });
-    setBusy(false);
-    if (result.ok) {
-      router.push(`/dashboard/campaigns/${result.data.id}`);
-      return;
-    }
-    if (
-      result.code === 'CAMPAIGN_SLUG_TAKEN' ||
-      result.code === 'CAMPAIGN_SLUG_UNAVAILABLE'
-    )
-      setError({
-        field: 'slug',
-        text:
-          result.code === 'CAMPAIGN_SLUG_TAKEN'
-            ? 'You already have a campaign with that link. Try another.'
-            : 'That link ending can’t be used. Try another one.',
-      });
-    else
-      setError({
-        field: 'form',
-        text:
-          result.code === 'CAMPAIGN_LIMIT'
-            ? 'You’ve used all your campaigns. Stop one to make another.'
-            : 'We couldn’t make the campaign. Please try again.',
-      });
-  };
+  const {
+    name,
+    setName,
+    ending,
+    setEnding,
+    prefix,
+    error,
+    busy,
+    pages,
+    submit,
+  } = useCreateCampaign((row) => router.push(`/dashboard/campaigns/${row.id}`));
 
   return (
     <div className="dashboard-section campaign-new">
@@ -130,10 +64,7 @@ export default function NewCampaignPage() {
                 spellCheck={false}
                 aria-invalid={error?.field === 'slug'}
                 aria-describedby={`${id}-slug-hint${error?.field === 'slug' ? ` ${id}-slug-error` : ''}`}
-                onChange={(e) => {
-                  setOwnSlug(true);
-                  setSlug(e.target.value.toLowerCase());
-                }}
+                onChange={(e) => setEnding(e.target.value)}
               />
             </div>
             {error?.field === 'slug' && (

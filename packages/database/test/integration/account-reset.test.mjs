@@ -942,6 +942,9 @@ const CLEARED_COLUMNS = [
   'phone_public',
   'email_public',
   'qr_style',
+  'qr_code_colour',
+  'qr_card_colour',
+  'qr_show_handle',
   'page_state',
 ];
 
@@ -984,6 +987,7 @@ test('confirm clears the page', async (t) => {
             thanks_signed = true, tip_presets_minor = '{100000,200000,500000}',
             min_tip_minor = 100000, tip_start_minor = 200000, bio_public = false,
             socials_public = false, phone_public = true, email_public = true, qr_style = 'black',
+            qr_code_colour = 'purple', qr_card_colour = 'black', qr_show_handle = false,
             page_state = 'live'
       WHERE id = $1`,
     [
@@ -1087,6 +1091,9 @@ test('confirm clears the page', async (t) => {
     phone_public: false,
     email_public: false,
     qr_style: 'purple',
+    qr_code_colour: null,
+    qr_card_colour: null,
+    qr_show_handle: true,
     page_state: 'not_live',
     avatar_version: versions.avatar_version,
     cover_version: versions.cover_version,

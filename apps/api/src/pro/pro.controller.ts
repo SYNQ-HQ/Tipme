@@ -29,6 +29,7 @@ import {
   myProfileId,
   myProPurchase,
   myProState,
+  proSavings,
   ownerProviderSet,
   providerRoleIn,
   pageHandleLower,
@@ -37,6 +38,7 @@ import {
   featureOn,
   guarded,
 } from '@tipme/database';
+import type { Logger } from '@tipme/observability';
 import { liveCheckoutOpenFor } from '@tipme/payments';
 import { z } from 'zod';
 import { CsrfGuard } from '../auth/csrf.guard.js';
@@ -51,7 +53,10 @@ import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
+import { oldPriceOf } from '../profiles/pro-price.controller.js';
+import { LOGGER } from '../tokens.js';
 import { PRO_CHECKOUT_TOKEN, type ProCheckout } from './pro-provider.js';
+import { savingsOrNull } from './pro-savings-wire.js';
 
 const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -83,6 +88,7 @@ export class ProController {
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
     @Inject(PAYOUT_PROVIDERS_TOKEN)
     private readonly payoutProviders: PayoutProviderSet,
+    @Inject(LOGGER) private readonly logger: Logger,
   ) {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
   }
@@ -113,10 +119,20 @@ export class ProController {
     const profileId = await myProfileId(this.database.db, auth.userId);
     const state = await myProState(this.database.db, profileId);
     const handle = await this.handleOf(profileId);
-    const [fromBalance, autoRenew, billingOn] = await Promise.all([
+    const [fromBalance, autoRenew, billingOn, savings] = await Promise.all([
       this.switchOn('pro_pay_from_balance'),
       this.switchOn('pro_auto_renew'),
       this.billingOpenFor(handle),
+      // What Pro kept, or would have kept, in the last 12 weeks (owner, 13 Dec 2026), on the plan
+      // read above, so the words and the number agree. A failed read is null, never a failed page.
+      savingsOrNull(
+        proSavings(this.database.db, {
+          profileId,
+          basis: state.plan,
+          now: new Date(),
+        }),
+        this.logger,
+      ),
     ]);
     return {
       data: {
@@ -144,6 +160,7 @@ export class ProController {
         price: state.price
           ? {
               amountMinor: String(state.price.amountMinor),
+              ...oldPriceOf(state.price),
               currency: 'NGN',
               interval: 'month',
             }
@@ -157,6 +174,8 @@ export class ProController {
             autoRenew &&
             (await proAutoRenewState(this.database.db, profileId)).on,
         },
+        // Nothing counted, or the read failed: nothing said, never a made-up number.
+        savings,
       },
     };
   }

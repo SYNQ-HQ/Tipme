@@ -48,6 +48,7 @@ before(async () => {
     apiEnv: {
       WEB_ORIGIN: WEB,
       BUSINESS_ENABLED: 'true',
+      BUSINESS_SHARES_ENABLED: 'true',
       LIVE_UPDATES_ENABLED: 'true',
       LIVE_HEARTBEAT_MS: '1000',
       RATE_LIMIT_LIVE_CONNECT_PER_MIN: '100000',
@@ -187,6 +188,63 @@ test('checking in signals the managers; a location edit signals the team', async
   );
   assert.equal(edited.status, 200);
   await more(adaStream, 'business.changed', before);
+  await sleep(1500);
+  assert.equal(count(femiStream, 'business.changed'), 0);
+});
+
+test('a staff member answering a share signals the business (owner override of M14, 13 Dec 2026)', async (t) => {
+  const tobiStream = await streamOf(t, tobi);
+  const femiStream = await streamOf(t, femi);
+  const post = async (cookie, path, body) => {
+    const response = await fetch(`${stack.api}${path}`, {
+      method: 'POST',
+      headers: browserHeaders(cookie),
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null };
+  };
+  /** A new person on Tobi's team, signed in. One per answer: a business proposes once a month. */
+  const teammate = async (handle) => {
+    const userId = randomUUID();
+    const profileId = randomUUID();
+    await database.pool.query(
+      'INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())',
+      [userId, `${handle}.${userId.slice(0, 8)}@example.com`],
+    );
+    await database.pool.query(
+      `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name, visibility, status, page_state)
+       VALUES ($1, $2, $3, $3, $3, 'public', 'active', 'live')`,
+      [profileId, userId, handle],
+    );
+    const member = await seedMember(database, {
+      locationId: business.locations[0].id,
+      profileId,
+      shownName: handle,
+    });
+    return { memberId: member.memberId, cookie: await sessionFor(userId) };
+  };
+  for (const [handle, answer, status, body] of [
+    ['kemi', 'accept', 200, undefined],
+    ['bayo', 'decline', 204, undefined],
+    ['zainab', 'counter', 201, { businessBps: 2000 }],
+  ]) {
+    const person = await teammate(handle);
+    const proposed = await post(
+      tobi,
+      `/v1/me/businesses/${business.businessId}/shares`,
+      { memberId: person.memberId, businessBps: 1000 },
+    );
+    assert.equal(proposed.status, 201, JSON.stringify(proposed.body));
+    const before = count(tobiStream, 'business.changed');
+    const answered = await post(
+      person.cookie,
+      `/v1/me/work/shares/${proposed.body.data.agreementId}/${answer}`,
+      body,
+    );
+    assert.equal(answered.status, status, answer);
+    await more(tobiStream, 'business.changed', before);
+  }
   await sleep(1500);
   assert.equal(count(femiStream, 'business.changed'), 0);
 });

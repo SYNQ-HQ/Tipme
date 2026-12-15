@@ -39,7 +39,8 @@ export const STUDIO_STYLE_IDS = [
 ] as const;
 export type StudioStyleId = (typeof STUDIO_STYLE_IDS)[number];
 
-export const STUDIO_ACCENT_IDS = [
+/** Today's eight curated accents (§7.3): the Studio's Style tab, Giving and the photo fallback. */
+export const STUDIO_CURATED_ACCENT_IDS = [
   'ink',
   'blue',
   'lagoon',
@@ -48,10 +49,31 @@ export const STUDIO_ACCENT_IDS = [
   'rose',
   'coral',
   'amber',
+] as const;
+export type StudioCuratedAccentId = (typeof STUDIO_CURATED_ACCENT_IDS)[number];
+
+/**
+ * The poster Page Studio's page colours (reference every-screen.html #/studio, owner 13 Dec 2026):
+ * the reference's five swatches, stored as accents like today's eight. Only the poster Studio
+ * offers them; today's Style tab, Giving and the photo accent's fallback keep the eight.
+ */
+export const STUDIO_PAGE_COLOUR_IDS = [
+  'purple',
+  'black',
+  'pine',
+  'ember',
+  'magenta',
+] as const;
+export type StudioPageColourId = (typeof STUDIO_PAGE_COLOUR_IDS)[number];
+
+export const STUDIO_ACCENT_IDS = [
+  ...STUDIO_CURATED_ACCENT_IDS,
+  ...STUDIO_PAGE_COLOUR_IDS,
   'photo',
 ] as const;
 export type StudioAccentId = (typeof STUDIO_ACCENT_IDS)[number];
-export type StudioCuratedAccentId = Exclude<StudioAccentId, 'photo'>;
+/** An accent with fixed values: any but "From your photo". */
+export type StudioFixedAccentId = Exclude<StudioAccentId, 'photo'>;
 
 /** `fill` is the Tip button, `label` the text on it, `text` the accent as text on surfaces. */
 export interface StudioAccentValues {
@@ -108,6 +130,53 @@ export const STUDIO_ACCENTS: Record<
     dark: { fill: '#f5c25a', label: '#1a1300', text: '#f5c25a' },
   },
 };
+
+/**
+ * The page colours' values. Light: the reference's fills, white labels (each at least 4.5:1).
+ * Dark: a lighter tint of each with the dark label, as today's eight; Purple's is TipMe purple's.
+ */
+export const STUDIO_PAGE_COLOURS: Record<
+  StudioPageColourId,
+  { name: string } & ModePair
+> = {
+  purple: {
+    name: 'Purple',
+    light: { fill: '#7a32f9', label: '#ffffff', text: '#7a32f9' },
+    dark: { fill: '#c8aeff', label: '#141210', text: '#c8aeff' },
+  },
+  black: {
+    name: 'Black',
+    light: { fill: '#0b0b0b', label: '#ffffff', text: '#0b0b0b' },
+    dark: { fill: '#f2f2f4', label: '#111113', text: '#f2f2f4' },
+  },
+  pine: {
+    name: 'Pine',
+    light: { fill: '#1f6f5c', label: '#ffffff', text: '#1f6f5c' },
+    dark: { fill: '#6fd6b6', label: '#0e1116', text: '#6fd6b6' },
+  },
+  // The reference's #c2410c a touch darker, and darker again as text, for Tiles' chip border
+  // (3:1) and text on the light pages (4.5:1).
+  ember: {
+    name: 'Ember',
+    light: { fill: '#bb3e0b', label: '#ffffff', text: '#a8390a' },
+    dark: { fill: '#ff9a6b', label: '#0e1116', text: '#ff9a6b' },
+  },
+  magenta: {
+    name: 'Magenta',
+    light: { fill: '#be185d', label: '#ffffff', text: '#be185d' },
+    dark: { fill: '#ff8cc0', label: '#0e1116', text: '#ff8cc0' },
+  },
+};
+
+/** A fixed accent's name and values: one of today's eight or a page colour. */
+export const fixedAccent = (
+  id: StudioFixedAccentId,
+): { name: string } & ModePair =>
+  (
+    STUDIO_ACCENTS as Partial<
+      Record<StudioFixedAccentId, { name: string } & ModePair>
+    >
+  )[id] ?? STUDIO_PAGE_COLOURS[id as StudioPageColourId];
 
 /**
  * The default for `accent: null` (Classic, Creator): today's purple, and the canvas's derived dark
@@ -592,7 +661,7 @@ export function accentValues(
       : photo[mode];
   const id =
     accent && accent !== 'photo' ? accent : STUDIO_STYLES[style].defaultAccent;
-  return id ? STUDIO_ACCENTS[id][mode] : CLASSIC_PURPLE[mode];
+  return id ? fixedAccent(id)[mode] : CLASSIC_PURPLE[mode];
 }
 
 /** `color-mix(in oklab, a p, b)`, computed here so the result is a hex the contrast test can prove. */

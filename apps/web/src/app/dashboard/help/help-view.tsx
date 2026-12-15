@@ -1,17 +1,15 @@
 'use client';
-import { useId, useState, type FormEvent } from 'react';
+import { useId } from 'react';
 import {
   SUPPORT_BODY_LIMIT,
   SUPPORT_TOPICS,
   SUPPORT_TOPIC_WORDS,
-  type MySupportRequest,
   type SupportTopic,
 } from '@tipme/contracts';
 import { Button, Card, Skeleton, TextareaField } from '@tipme/ui';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { PILOT_NOTICE_SUPPORT_EMAIL } from '@/lib/pilot';
-import { apiFetch } from '@/lib/session-client';
 import { madeOn } from '../campaigns/campaigns-view';
+import { useHelp } from './use-help';
 
 /**
  * Get help: the smallest support path (owner default ruling 7). A request goes to TipMe's staff
@@ -19,46 +17,18 @@ import { madeOn } from '../campaigns/campaigns-view';
  */
 export default function HelpPage() {
   const id = useId();
-  const mine = usePanel<{
-    requests: MySupportRequest[];
-    proLine: string | null;
-  }>('/v1/me/support');
-  const [topic, setTopic] = useState<SupportTopic>('withdrawal');
-  const [body, setBody] = useState('');
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const length = [...body.trim()].length;
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError('');
-    setStatus('');
-    if (length === 0) {
-      setError('Tell us what happened.');
-      return;
-    }
-    if (length > SUPPORT_BODY_LIMIT) {
-      setError(`Please keep it under ${SUPPORT_BODY_LIMIT} characters.`);
-      return;
-    }
-    setBusy(true);
-    const result = await apiFetch('/v1/me/support', {
-      method: 'POST',
-      body: { topic, body },
-    });
-    setBusy(false);
-    if (result.ok) {
-      setBody('');
-      setStatus('Sent. TipMe support will reply by email.');
-      await mine.reload();
-    } else
-      setError(
-        result.code === 'SUPPORT_TOO_MANY_OPEN'
-          ? 'You have 3 requests waiting. We’ll answer those first.'
-          : 'We couldn’t send it. Please try again.',
-      );
-  };
+  const {
+    mine,
+    topic,
+    setTopic,
+    body,
+    setBody,
+    status,
+    error,
+    busy,
+    length,
+    submit,
+  } = useHelp();
 
   return (
     <div className="dashboard-section help">

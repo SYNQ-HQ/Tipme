@@ -3,6 +3,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button, Card, InputField } from '@tipme/ui';
+import {
+  DELETE_PAGE_WORDS,
+  type AccountEndWords,
+} from '@/lib/account-end-words';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
 import { apiDownload, apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
@@ -10,7 +14,7 @@ import { SettingsChapter } from './section';
 // Your data and page (ScreenSettings): a copy of your tips, and deleting the page.
 
 /** The same file, and the same request, as Download as CSV on Tips. */
-function TipsExport() {
+export function TipsExport() {
   const [note, setNote] = useState('');
   const download = async () => {
     setNote('Preparing your file…');
@@ -49,7 +53,7 @@ function TipsExport() {
  * Where your page has worked (plan B9 Task 24): every business and location, left ones included.
  * Shown only while businesses are on (the roles read answers 404 when they are off).
  */
-function WorkExport() {
+export function WorkExport() {
   const [on, setOn] = useState(false);
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -88,54 +92,54 @@ function WorkExport() {
   );
 }
 
-export function DeletePage() {
+/**
+ * The form that ends the account (DELETE /v1/me/account). Today's Settings says "delete"; the poster
+ * Settings passes its own words ("close" throughout). The API's confirm value is `DELETE` either way.
+ */
+export function DeletePage({
+  words = DELETE_PAGE_WORDS,
+}: { words?: AccountEndWords } = {}) {
   const id = useId();
   const router = useRouter();
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const remove = async (event: FormEvent) => {
     event.preventDefault();
-    if (confirm !== 'DELETE') {
-      setError('Type DELETE to confirm.');
+    if (confirm !== words.word) {
+      setError(words.mismatch);
       return;
     }
     const result = await apiFetch('/v1/me/account', {
       method: 'DELETE',
-      body: { confirm },
+      body: { confirm: 'DELETE' },
     });
     if (result.ok) {
       router.replace('/');
       return;
     }
     setError(
-      result.code === 'HAS_BALANCE'
-        ? 'You can’t delete your page while money is still confirming or in your balance.'
-        : result.code === 'STAFF_CANNOT_DELETE'
-          ? 'Staff accounts can’t be deleted. Ask an owner to remove your staff access first.'
-          : result.code === 'BUSINESS_LAST_OWNER'
-            ? 'You’re the only owner of a business on TipMe. Make someone else an owner of it first.'
-            : 'We couldn’t delete your page. Please try again.',
+      result.code === 'HAS_BALANCE' ||
+        result.code === 'STAFF_CANNOT_DELETE' ||
+        result.code === 'BUSINESS_LAST_OWNER'
+        ? words.refusals[result.code]
+        : words.refusals.other,
     );
   };
   return (
     <Card className="settings-section settings-section--danger">
-      <h3>Delete page</h3>
-      <p>
-        This removes your page and your details. Records of past tips are kept,
-        as the law requires, without your details. Your username is held for 90
-        days.
-      </p>
+      <h3>{words.heading}</h3>
+      <p>{words.body}</p>
       <form onSubmit={remove} noValidate className="settings-form">
         <InputField
           id={`${id}-confirm`}
-          label="Type DELETE to confirm"
+          label={words.label}
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           error={error || undefined}
           autoComplete="off"
         />
         <Button type="submit" variant="secondary">
-          Delete my page and account
+          {words.submit}
         </Button>
       </form>
     </Card>

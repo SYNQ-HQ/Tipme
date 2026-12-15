@@ -118,6 +118,8 @@ export const apiErrorCodes = [
   // Fee waivers (W11): a kind-wide TipMe-pays rule needs its estimated monthly cost confirmed.
   'FEE_WAIVER_CONFIRM_REQUIRED',
   'PRO_PRICE_NOT_SET',
+  // Dashboard Home's business band (12 Dec 2026): no Business Pro price set yet.
+  'BUSINESS_PRO_PRICE_NOT_SET',
   'PRO_PRICE_CHANGED',
   'PRO_PURCHASE_OPEN',
   'PRO_ALREADY_RENEWED',

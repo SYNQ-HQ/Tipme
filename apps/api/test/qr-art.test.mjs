@@ -655,3 +655,115 @@ test('a public preview that fails to draw is never cached, and a good one is', a
   assert.match(good.sent.headers['Cache-Control'], /public, max-age=86400/);
   assert.ok(Buffer.isBuffer(good.sent.body));
 });
+
+// Owner, 13 Dec 2026: the poster's code colours apply to the Pro designs too. The colour comes from
+// the reference's three swatches; the design keeps its shape, and every pairing still scans.
+import { QR_CODE_COLOUR_INKS, QR_CODE_COLOURS } from '@tipme/contracts';
+
+const hexRgb = (hex) => {
+  const v = Number.parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+};
+const near = (data, i, rgb) =>
+  Math.abs(data[i] - rgb[0]) +
+    Math.abs(data[i + 1] - rgb[1]) +
+    Math.abs(data[i + 2] - rgb[2]) <
+  40;
+
+test('the code colours are the reference swatches, each dark enough to read on white', () => {
+  assert.deepEqual(QR_CODE_COLOURS, ['classic', 'purple', 'black']);
+  assert.deepEqual(QR_CODE_COLOUR_INKS, {
+    classic: { body: '#0b0b0b', eye: '#7a32f9' },
+    purple: { body: '#7a32f9', eye: '#0b0b0b' },
+    black: { body: '#0b0b0b', eye: '#0b0b0b' },
+  });
+});
+
+test('every design but the photo mosaic scans in every code colour', async () => {
+  const url = `${ORIGIN}/@${HANDLES[1]}?src=qr`;
+  for (const art of QR_ART) {
+    if (art.kind === 'photo') continue;
+    for (const id of QR_CODE_COLOURS) {
+      const png = await renderQrArt({
+        id: art.id,
+        url,
+        preview: false,
+        size: 1000,
+        colour: QR_CODE_COLOUR_INKS[id],
+      });
+      assert.equal(await read(png), url, `${art.id} ${id}`);
+    }
+  }
+});
+
+test('a code colour paints the modules in its body colour and the three corners in its corner colour', async () => {
+  const url = `${ORIGIN}/@dr7?src=qr`;
+  const size = 1000;
+  const colour = QR_CODE_COLOUR_INKS.purple;
+  for (const art of QR_ART) {
+    if (art.kind === 'photo') continue;
+    const png = await renderQrArt({
+      id: art.id,
+      url,
+      preview: false,
+      size,
+      colour,
+    });
+    const { data } = await pixels(png);
+    const layout = qrArtLayout({ id: art.id, url, preview: false });
+    const at = (a, b) => {
+      const x = Math.round((layout.left + (b + 0.5) * layout.module) * size);
+      const y = Math.round((layout.top + (a + 0.5) * layout.module) * size);
+      return (y * size + x) * 4;
+    };
+    const n = layout.modules;
+    for (const [a, b] of [
+      [3, 3],
+      [3, n - 4],
+      [n - 4, 3],
+    ])
+      assert.ok(
+        near(data, at(a, b), hexRgb(colour.eye)),
+        `${art.id} corner ${a},${b}`,
+      );
+    let dark = 0;
+    let body = 0;
+    for (let a = 0; a < n; a++)
+      for (let b = 0; b < n; b++) {
+        if (!layout.dark(a, b) || layout.reserved(a, b) || layout.covered(a, b))
+          continue;
+        dark += 1;
+        if (near(data, at(a, b), hexRgb(colour.body))) body += 1;
+      }
+    assert.ok(
+      body / dark > 0.8,
+      `${art.id}: ${body} of ${dark} modules in the body colour`,
+    );
+  }
+});
+
+test('a colour that would not scan, or is not a plain colour, is refused; the mosaic keeps its own', async () => {
+  const url = `${ORIGIN}/@dr7?src=qr`;
+  for (const colour of [
+    { body: '#c9aeff', eye: '#0b0b0b' }, // too light on white: about 1.9:1
+    { body: '#0b0b0b', eye: '#ffffff' },
+    { body: 'red', eye: '#0b0b0b' },
+    { body: '#0b0b0b"/><script>', eye: '#0b0b0b' },
+  ])
+    await assert.rejects(
+      renderQrArt({ id: 'heart', url, preview: false, size: 512, colour }),
+      RangeError,
+      JSON.stringify(colour),
+    );
+  await assert.rejects(
+    renderQrArt({
+      id: 'mosaic',
+      url,
+      photo: PHOTOS.busy,
+      preview: false,
+      size: 512,
+      colour: QR_CODE_COLOUR_INKS.purple,
+    }),
+    RangeError,
+  );
+});

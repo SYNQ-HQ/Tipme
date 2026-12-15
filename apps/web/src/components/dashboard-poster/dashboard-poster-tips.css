@@ -1,0 +1,479 @@
+/*
+ * The poster Tips (plan 2026-12-13-dashboard-tips-fidelity): the head, the filter bar, the ropes
+ * and the wall, and the empty states. Values are ported from the tipme-dashboard skill's reference
+ * (every-screen.html #/tips, with html.ltype). Linked only by app/dashboard/layout.tsx; every rule
+ * sits under .dpt (the root is div.dp.dpt, so the .dp tokens and shared pieces apply unchanged on
+ * the lilac scene).
+ */
+
+/* The heading block (reference .lhd, 565–569). */
+.dpt .dpt-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+
+/* The giant count (reference .lbig 520, html.ltype 803/807): Manrope 600, no extrusion; the unit
+   500. */
+.dpt .dpt-big {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 600;
+  font-size: clamp(64px, 16.5vw, 250px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+.dpt .dpt-unit {
+  margin-left: 0.22em;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 0.26em;
+  letter-spacing: -0.03em;
+  text-shadow: none;
+}
+.dpt .dpt-hd .dp-say {
+  max-width: 30ch;
+}
+.dpt .dpt-hd .dp-stamps {
+  margin-top: 12px;
+}
+
+/* The heading sticker (reference .lhd > .stk 570). */
+.dpt .dpt-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+
+/* The tape sits 34px below the head and 84px above the bar (reference .ltape.gap 579, 659). */
+.dpt .dpt-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* The filter bar (reference .lbar 585, 660–661). */
+.dpt .dpt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 10px;
+}
+.dpt .dpt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Chips (reference .chipbtn 137–139), 44px tall for the target size (was 38). */
+.dpt .dpt-chipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.dpt .dpt-chipbtn[aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: none;
+}
+.dpt .dpt-chipbtn .n {
+  font-size: 12px;
+  opacity: 0.6;
+}
+/* On ropes | No ropes (reference .seg 140–142), buttons 44px (was 36), so the segment is 52px. */
+.dpt .dpt-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--card);
+}
+.dpt .dpt-seg button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dpt .dpt-seg button[aria-pressed='true'] {
+  background: #0b0b0b;
+  color: #fff;
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.3);
+}
+/* Search and CSV (reference 1370, .inpwrap 150–155). */
+.dpt .dpt-find {
+  display: flex;
+  gap: 8px;
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 460px;
+}
+.dpt .dpt-inpwrap {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpt .dpt-inpwrap:focus-within {
+  box-shadow: inset 0 0 0 2px #7a32f9;
+}
+.dpt .dpt-inpwrap span {
+  display: flex;
+  padding-left: 16px;
+  color: var(--mute);
+}
+.dpt .dpt-inpwrap input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  padding: 0 16px 0 2px;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dpt .dpt-inpwrap input::-webkit-search-cancel-button,
+.dpt .dpt-inpwrap input::-webkit-search-decoration {
+  display: none;
+  appearance: none;
+}
+.dpt .dpt-inpwrap input:focus {
+  outline: none;
+}
+.dpt .dpt-csv {
+  height: 50px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+@media (max-width: 860px) {
+  .dpt .dpt-find {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+.dpt .dpt-status {
+  margin: 0 0 10px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.dpt .dpt-status:empty {
+  display: none;
+}
+
+/* The feed (reference .wall/.wnote/.wpill 586–595, .ropes/.rrow/.rcard 664–669, .empty 231). */
+.dpt .dpt-feed {
+  min-width: 0;
+}
+.dpt .dpt-new {
+  margin: 0 0 14px;
+}
+
+/* The wall: three columns of 280px or more, paper tilted, pills tilted half as much. */
+.dpt .dpt-wall {
+  columns: 3 280px;
+  column-gap: 26px;
+  padding: 0 6px;
+}
+.dpt .dpt-card {
+  min-height: 44px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dpt .dpt-wall .dpt-card {
+  width: 100%;
+  break-inside: avoid;
+  transform: rotate(var(--r));
+  transition: transform 0.5s var(--spring);
+}
+.dpt .dpt-wall .dpt-card:hover {
+  transform: rotate(0deg) scale(1.04);
+}
+
+/* Paper notes: DM Serif for the words, the amount in brand purple. */
+.dpt .dpt-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 40px 0 16px;
+  padding: 28px 20px 16px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+}
+.dpt .dpt-note .a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 15px;
+  color: #7a32f9;
+}
+.dpt .dpt-note q {
+  font-family: var(--font-dm-serif), serif;
+  font-size: clamp(21px, 1.9vw, 26px);
+  line-height: 1.08;
+  quotes: none;
+}
+.dpt .dpt-note small {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #5b5852;
+}
+
+/* Black pills: "₦X from Name", then when. */
+.dpt .dpt-pill {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpt .dpt-pill b {
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+.dpt .dpt-pill span {
+  opacity: 0.75;
+}
+
+/* Tags: Checking is amber with a blinking dot, Declined and Expired red. */
+.dpt .dpt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dpt .dpt-tag-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpt .dpt-tag-bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpt .dpt-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dpt .dpt-tag-warn .dpt-dot {
+  animation: dpt-blink 1.4s ease-in-out infinite;
+}
+@keyframes dpt-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* The ropes: a row of cards hung from a rope laid out by script (lib/tip-ropes.ts). */
+.dpt .dpt-ropes {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 40px;
+}
+.dpt .dpt-rrow {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding: 0 4px;
+}
+.dpt .dpt-ropesvg {
+  position: absolute;
+  left: -60px;
+  top: 0;
+  width: calc(100% + 120px);
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.28));
+}
+.dpt .dpt-ropesvg.front {
+  z-index: 6;
+  filter: none;
+}
+.dpt .dpt-rcard {
+  min-width: 0;
+  width: auto;
+  transform-origin: 50% -28px;
+  transform: rotate(calc(var(--r, 0deg) + var(--a, 0deg)));
+  transition: none;
+  animation: none;
+  will-change: transform;
+}
+.dpt .dpt-ropes .dpt-note {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.dpt .dpt-ropes .dpt-pill {
+  margin-bottom: 0;
+  padding-top: 22px;
+  border-radius: 18px;
+}
+.dpt .dpt-rcard:hover,
+.dpt .dpt-rcard:focus-visible {
+  z-index: 5 !important;
+}
+.dpt .dpt-rfill {
+  flex: 1 1 0;
+}
+
+/* Empty: no tips yet (on the scene) and nothing matches (on a white card). */
+.dpt .dpt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+.dpt .dpt-empty b {
+  font-size: 17px;
+}
+.dpt .dpt-empty span {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpt .dpt-empty svg {
+  width: 60px;
+  height: 56px;
+}
+.dpt .dpt-nomatch {
+  border-radius: 32px;
+  background: var(--card);
+}
+.dpt .dpt-none .dp-pill {
+  height: 44px;
+  padding: 0 18px;
+  background: #7a32f9;
+  color: #fff;
+  font-size: 14px;
+}
+.dpt .dpt-shared:empty {
+  display: none;
+}
+.dpt .dpt-shared {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpt .dpt-morewrap {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 40px;
+}
+.dpt .dpt-more {
+  min-height: 44px;
+}
+
+/* Reduced motion: the cards hang still, nothing blinks or tilts on hover. */
+@media (prefers-reduced-motion: reduce) {
+  .dpt .dpt-rcard {
+    will-change: auto;
+  }
+  .dpt .dpt-tag-warn .dpt-dot {
+    animation: none;
+  }
+  .dpt .dpt-wall .dpt-card {
+    transition: none;
+  }
+  .dpt .dpt-wall .dpt-card:hover {
+    transform: rotate(var(--r));
+  }
+}
+
+/* Reduced motion: no colour fades on the chips and the rope buttons (reference line 390). */
+@media (prefers-reduced-motion: reduce) {
+  .dpt .dpt-chipbtn,
+  .dpt .dpt-seg button {
+    transition: none;
+  }
+}
+.dpt .dpt-retry {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Keyboard focus: the reference's brand purple ring (line 44), seen on lilac and on paper. */
+.dpt :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+/* The shell rings its pills white; on the lilac scene the feed and the bar keep the purple ring. */
+.dpt.dp .dpt-feed :focus-visible,
+.dpt.dp .dpt-bar :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
+/* The count's retry state: where the count would be. */
+.dpt .dpt-unknown {
+  padding: 18px 0 10px;
+}
+
+/* Offline: CSV and Load more wait, and say why (their title and a line for screen readers). */
+.dpt .dpt-csv:disabled,
+.dpt .dpt-more:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

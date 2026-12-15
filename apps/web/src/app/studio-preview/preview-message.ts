@@ -27,6 +27,78 @@ export const PREVIEW_SHOWN = 'tipme:studio-preview:shown';
  * opens its cover picker on the file.
  */
 export const PREVIEW_COVER_FILE = 'tipme:studio-preview:cover-file';
+/**
+ * Typed in place on the preview (the poster Studio, behind the dashboard_poster switch): the
+ * frame lays its own fields over the name, what you do, the bio and the amounts, and posts what
+ * was typed when the person leaves one. The editor saves it with Settings' rules.
+ */
+export const PREVIEW_EDIT = 'tipme:studio-preview:edit';
+/** A press on an amount a Free page can't choose: the editor says why. */
+export const PREVIEW_EDIT_LOCKED = 'tipme:studio-preview:edit-locked';
+
+export type EditField = 'displayName' | 'role' | 'bio' | 'amount';
+const EDIT_FIELDS: readonly EditField[] = [
+  'displayName',
+  'role',
+  'bio',
+  'amount',
+];
+/** Longer than any field takes (the bio's 280): the editor trims; this only refuses junk. */
+const EDIT_TEXT_MAX = 5000;
+
+/**
+ * Where each field is on the page, by the renderer's own classes: Classic draws today's identity,
+ * the other styles parts.tsx's; every tip form draws its amounts as radio inputs.
+ */
+export const EDIT_TARGETS: Record<EditField, string> = {
+  displayName: '#studio-name, #profile-name',
+  role: '.studio-meta__role, .studio-kicker, .profile-role',
+  bio: '.studio-bio, .profile-bio',
+  amount: '.amount-options input[type="radio"]:not([value="other"])',
+};
+
+/** What an empty what-you-do or bio says on the page while the Studio edits it. */
+export const EDIT_PLACEHOLDERS = {
+  role: 'What you do',
+  bio: 'Add a short bio',
+} as const;
+export type TextField = Exclude<EditField, 'amount'>;
+/** The field being typed in on the preview, and what it holds so far. */
+export type Typing = { field: TextField; text: string } | null;
+
+/**
+ * The profile the preview draws while the Studio edits it in place (reference #/studio: the text
+ * itself is edited, nothing is laid over the page). What is being typed shows as you go, and an
+ * empty what-you-do or bio is drawn as its placeholder, in its own line, so its field takes that
+ * line's box and never sits on the handle or the Tip line. A hidden bio gets none. `placeholders`
+ * names the lines that show a placeholder, not the person's text.
+ */
+export function editedProfile<
+  P extends { displayName: string; role?: string; bio?: string },
+>(
+  profile: P,
+  edit: { bioHidden: boolean },
+  typing: Typing,
+): { profile: P; placeholders: ('role' | 'bio')[] } {
+  const now = (field: TextField) =>
+    typing?.field === field ? typing.text : (profile[field] ?? '');
+  const name = now('displayName');
+  const drawn: P = {
+    ...profile,
+    displayName: name.trim() ? name : profile.displayName,
+  };
+  const placeholders: ('role' | 'bio')[] = [];
+  for (const field of ['role', 'bio'] as const) {
+    if (field === 'bio' && edit.bioHidden) continue;
+    const text = now(field);
+    if (text.trim()) drawn[field] = text as P[typeof field];
+    else {
+      drawn[field] = EDIT_PLACEHOLDERS[field] as P[typeof field];
+      placeholders.push(field);
+    }
+  }
+  return { profile: drawn, placeholders };
+}
 
 export type SpotFound = 'spot' | 'block' | 'none';
 
@@ -59,6 +131,12 @@ export interface PreviewPayload {
    * input over the cover box. Absent, the preview is a picture only.
    */
   changeCover?: boolean;
+  /**
+   * The editor types in place on the preview: the frame lays its fields over the name, what you
+   * do, the bio and the amounts (`amounts` false: a press on one says it's Pro). `bioHidden`: the
+   * page hides the bio, so there is none to type on. Absent, the preview is a picture only.
+   */
+  edit?: { amounts: boolean; bioHidden: boolean };
 }
 
 export type PreviewMessage =
@@ -68,7 +146,51 @@ export type PreviewMessage =
   | { type: typeof PREVIEW_MARKS; spots: PreviewSpot[]; scale: number }
   | { type: typeof PREVIEW_GO; spot: PreviewSpot }
   | { type: typeof PREVIEW_SHOWN; spot: PreviewSpot; found: SpotFound }
-  | { type: typeof PREVIEW_COVER_FILE; file: File };
+  | { type: typeof PREVIEW_COVER_FILE; file: File }
+  | {
+      type: typeof PREVIEW_EDIT;
+      field: EditField;
+      text: string;
+      index?: number;
+    }
+  | { type: typeof PREVIEW_EDIT_LOCKED; field: 'amount' };
+
+export const editMessage = (
+  field: EditField,
+  text: string,
+  index?: number,
+): PreviewMessage =>
+  index === undefined
+    ? { type: PREVIEW_EDIT, field, text }
+    : { type: PREVIEW_EDIT, field, text, index };
+
+export const lockedMessage = (): PreviewMessage => ({
+  type: PREVIEW_EDIT_LOCKED,
+  field: 'amount',
+});
+
+/** Whether the frame lays its edit fields: only when the editor asked for them. */
+export const showsEdit = (payload: { edit?: unknown } | null): boolean =>
+  typeof payload?.edit === 'object' && payload.edit !== null;
+
+export type EditFromFrame =
+  { field: EditField; text: string; index?: number } | { locked: true };
+
+/** The editor's side: an edit from its own frame, on its own origin; null for anything else. */
+export function editFrom(
+  event: { source: unknown; origin: string; data: unknown },
+  frame: unknown,
+  origin: string,
+): EditFromFrame | null {
+  if (!frame || event.source !== frame || event.origin !== origin) return null;
+  const data = event.data;
+  if (!isPreviewMessage(data)) return null;
+  if (data.type === PREVIEW_EDIT_LOCKED) return { locked: true };
+  if (data.type !== PREVIEW_EDIT) return null;
+  return data.index === undefined
+    ? { field: data.field, text: data.text }
+    : { field: data.field, text: data.text, index: data.index };
+}
 
 export const marksMessage = (
   spots: PreviewSpot[],
@@ -204,6 +326,16 @@ export const isPreviewMessage = (data: unknown): data is PreviewMessage => {
       );
     case PREVIEW_COVER_FILE:
       return isFile(data['file']);
+    case PREVIEW_EDIT: {
+      const { field, text, index } = data;
+      if (!EDIT_FIELDS.includes(field as EditField)) return false;
+      if (typeof text !== 'string' || text.length > EDIT_TEXT_MAX) return false;
+      const isIndex =
+        typeof index === 'number' && Number.isInteger(index) && index >= 0;
+      return field === 'amount' ? isIndex : index === undefined;
+    }
+    case PREVIEW_EDIT_LOCKED:
+      return data['field'] === 'amount';
     default:
       return false;
   }

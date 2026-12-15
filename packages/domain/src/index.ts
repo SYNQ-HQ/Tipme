@@ -20,3 +20,4 @@ export * from './fee-waivers.js';
 export * from './checkout-methods.js';
 export * from './bank-name-match.js';
 export * from './giving-settlement.js';
+export * from './pro-savings.js';

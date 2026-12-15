@@ -4,8 +4,58 @@ import { Container, Skeleton } from '@tipme/ui';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { ReleaseFlagsScope } from '@/components/release-flags-slot';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { DashboardShell } from './dashboard-shell';
 import './dashboard.css';
+// The poster Home's rules (all under .dp), linked here rather than by PosterHome: imported by the
+// page, /dashboard linked it with its route and the nav's Home link prefetch preloaded it, unused,
+// on every other dashboard page (preload-warnings e2e, route-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster.css';
+// The poster frame's rules (all under .dps), linked here for the same reason.
+import '@/components/dashboard-poster/dashboard-poster-shell.css';
+// The poster Home's lower half (coin pit, numbers, tips, moments, business band, footer), the
+// same way: all under .dp (the footer under .dps), linked here only.
+import '@/components/dashboard-poster/dashboard-poster-lower.css';
+// The landing's wordmark band, which the poster footer reuses (its rules sit under .lp or .dps).
+import '@/components/landing/styles/wordmark.css';
+// The poster Withdraw's two sheets (top half; states and lower half), the same way: all under
+// .dpw, linked here only (dashboard-poster-withdraw-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-withdraw.css';
+import '@/components/dashboard-poster/dashboard-poster-withdraw-lower.css';
+// The poster Tips' two sheets (head, bar and feed; the tip sheet), the same way: all under .dpt,
+// linked here only (dashboard-poster-tips-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-tips.css';
+import '@/components/dashboard-poster/dashboard-poster-tips-sheet.css';
+// The poster My QR's sheet (head, tilted card, controls, full screen, print sheet), the same way:
+// all under .dpq, linked here only (dashboard-poster-qr-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-qr.css';
+// The poster Earnings' sheet (head, chart, tape, stamps, period card), the same way: all under
+// .dpe, linked here only (dashboard-poster-earnings-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-earnings.css';
+// The poster Campaigns' sheet (head, tape, table and the New campaign sheet), the same way: all
+// under .dpc, linked here only (dashboard-poster-campaigns-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-campaigns.css';
+// The poster notifications sheet: .dpnt, linked here only (dashboard-poster-notifs-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-notifs.css';
+// The poster What's new, Get help and 404: .dpn, .dph, .dpl, linked here only.
+import '@/components/dashboard-poster/dashboard-poster-news.css';
+import '@/components/dashboard-poster/dashboard-poster-help.css';
+import '@/components/dashboard-poster/dashboard-poster-lost.css';
+// The poster Pro (head, tape, stamps and the checkout sheet), the same way: all under .dppro,
+// linked here only (dashboard-poster-pro-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-pro.css';
+// The poster Settings, the same way: all under .dpst, linked here only
+// (dashboard-poster-settings-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-settings.css';
+// The poster Reports (weekly report and monthly recap, and their card sheet), the same way: all
+// under .dpr, linked here only (dashboard-poster-reports-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-reports.css';
+// The poster Page Studio, the same way: all under .dpsd, linked here only
+// (dashboard-poster-studio-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-studio.css';
+// The poster Business (Create your business and the business home), the same way: all under .dpb,
+// linked here only (dashboard-poster-business-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-business.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
@@ -30,14 +80,25 @@ export default function DashboardLayout({
         </main>
       }
     >
-      <PaymentModeScope>
-        {/* Business sign-up: the flags for the shell (account-only mode, the switcher). */}
-        <ReleaseFlagsScope>
-          <DashboardShell pilotNotice={<PilotNotice />}>
-            {children}
-          </DashboardShell>
-        </ReleaseFlagsScope>
-      </PaymentModeScope>
+      <DashboardFrame>{children}</DashboardFrame>
     </Suspense>
+  );
+}
+
+/**
+ * The shell, with the dashboard_poster switch read on the server for this request (a failed read
+ * is off: today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
+ */
+async function DashboardFrame({ children }: { children: React.ReactNode }) {
+  const poster = await getDashboardPosterOn();
+  return (
+    <PaymentModeScope>
+      {/* Business sign-up: the flags for the shell (account-only mode, the switcher). */}
+      <ReleaseFlagsScope>
+        <DashboardShell pilotNotice={<PilotNotice />} poster={poster}>
+          {children}
+        </DashboardShell>
+      </ReleaseFlagsScope>
+    </PaymentModeScope>
   );
 }

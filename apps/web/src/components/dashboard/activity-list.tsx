@@ -1,18 +1,10 @@
 import Link from 'next/link';
 import type { ActivityRow } from '@tipme/contracts';
+import { ACTIVITY_STATE_TEXT } from '@/lib/activity-words';
 import { bankLine } from '@/lib/withdrawal-bank';
 import { Money } from '@/components/money';
 
-const stateText: Record<string, string> = {
-  paid: 'Paid',
-  confirming: 'Confirming',
-  requested: 'Requested',
-  processing: 'Processing',
-  in_review: 'Being checked by our payment partner',
-  sent: 'Sent',
-  failed: 'Failed',
-  reversed: 'Reversed',
-};
+const stateText = ACTIVITY_STATE_TEXT;
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-NG', {
     dateStyle: 'medium',

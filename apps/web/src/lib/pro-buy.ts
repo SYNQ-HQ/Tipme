@@ -143,6 +143,13 @@ function go(purchase: ProPurchase): StartResult {
   return { ok: true };
 }
 
+/** An unfinished Pro payment's way back to the checkout: only for one still pending. */
+export function unfinishedCheckout(
+  purchase: ProPurchase | null | undefined,
+): string | null {
+  return purchase?.status === 'PENDING' ? (purchase.checkoutUrl ?? null) : null;
+}
+
 export type BalanceResult =
   | { ok: true; purchase: ProPurchase }
   | { ok: false; message: string; priceChanged?: boolean };

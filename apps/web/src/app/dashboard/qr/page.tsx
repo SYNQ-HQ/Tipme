@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { PosterQr } from '@/components/dashboard-poster/qr/poster-qr';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { QrStudio } from './qr-studio';
 
 export const metadata: Metadata = { title: 'My QR code' };
@@ -7,6 +9,11 @@ export const metadata: Metadata = { title: 'My QR code' };
 // so this segment has nothing to prerender for instant navigation.
 export const instant = false;
 
-export default function QrPage() {
-  return <QrStudio />;
+/**
+ * My QR: the poster My QR while the dashboard_poster switch is on (plan
+ * 2026-12-13-dashboard-qr-fidelity), today's page otherwise. Both call useQr(), so the code is the
+ * same. The switch is read on the server for each request; a failed read is off.
+ */
+export default async function QrPage() {
+  return (await getDashboardPosterOn()) ? <PosterQr /> : <QrStudio />;
 }

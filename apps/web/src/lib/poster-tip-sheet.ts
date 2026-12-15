@@ -1,0 +1,86 @@
+// The poster Tips' tip sheet as pure functions (plan 2026-12-13-dashboard-tips-fidelity, Task 7).
+// Relative imports only: node --test reads this file.
+import type { MyTipDetail, TipState } from '@tipme/contracts';
+import { formatNaira } from './demo-amount.ts';
+import { noteWhen } from './poster-home.ts';
+import { purposeLabels } from './tip-purpose.ts';
+
+export interface TipStep {
+  label: string;
+  small: string;
+  /** Done (purple tick); off steps are grey. */
+  on: boolean;
+  /** A declined or expired tip's last step (red). */
+  bad?: boolean;
+}
+
+/**
+ * The reference's three steps (tipSheet 1469–1472). The first step's `small` is the tip's "when",
+ * which the sheet fills in. A declined or expired tip has no third step: it never reached a balance.
+ */
+export function tipSteps(state: TipState): TipStep[] {
+  const sent: TipStep = { label: 'Tip sent', small: '', on: true };
+  if (state === 'failed')
+    return [sent, { label: 'Declined', small: '', on: false, bad: true }];
+  if (state === 'cancelled')
+    return [sent, { label: 'Expired', small: '', on: false, bad: true }];
+  if (state === 'confirming')
+    return [
+      sent,
+      { label: 'Being checked', small: 'Usually a few minutes', on: false },
+      { label: 'In your balance', small: 'Once it clears', on: false },
+    ];
+  return [
+    sent,
+    { label: 'Checked', small: 'Payment confirmed', on: true },
+    { label: 'In your balance', small: 'Ready to withdraw', on: true },
+  ];
+}
+
+export interface FeeLine {
+  label: string;
+  minor: string;
+}
+
+export interface SheetRow {
+  label: string;
+  /** The row as text. Amount rows also carry `minor`, which the sheet draws in the money face. */
+  value: string;
+  minor?: string;
+  /** Drawn with a minus sign before the amount. */
+  minus?: boolean;
+}
+
+/**
+ * The sheet's key/value rows (reference .kv 278–281): what is kept, the fee line (today's feeLine,
+ * flag F9), when, where the tip came from (flag F6), and today's For and Reference rows when set.
+ */
+export function sheetRows(
+  tip: Pick<MyTipDetail, 'at' | 'netMinor' | 'campaignName' | 'purpose'> & {
+    proof: Pick<MyTipDetail['proof'], 'referenceTail'>;
+  },
+  fee: FeeLine,
+  now: Date = new Date(),
+): SheetRow[] {
+  const rows: SheetRow[] = [
+    {
+      label: 'You keep',
+      value: formatNaira(tip.netMinor),
+      minor: tip.netMinor,
+    },
+    // Today's fee row shows what came off with a minus sign.
+    {
+      label: fee.label,
+      value: `−${formatNaira(fee.minor)}`,
+      minor: fee.minor,
+      minus: true,
+    },
+    { label: 'When', value: noteWhen(tip.at, now) },
+    { label: 'Came from', value: tip.campaignName ?? 'Your page' },
+  ];
+  if (tip.purpose)
+    rows.push({ label: 'For', value: purposeLabels[tip.purpose] });
+  if (tip.proof.referenceTail)
+    rows.push({ label: 'Reference', value: `…${tip.proof.referenceTail}` });
+  return rows;
+}

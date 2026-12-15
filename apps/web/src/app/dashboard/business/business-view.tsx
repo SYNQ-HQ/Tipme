@@ -1,22 +1,14 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useState } from 'react';
-import type {
-  BusinessDetail,
-  BusinessStatus,
-  MyBusinessRoles,
-} from '@tipme/contracts';
+import { useId } from 'react';
+import type { BusinessStatus } from '@tipme/contracts';
 import { EmptySlip, Skeleton } from '@tipme/ui';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
-import { useAccount } from '@/components/account/account-context';
 import { OwnPageCard } from '@/components/business/own-page-card';
 import { VerifiedMoment } from '@/components/business/verified-moment';
 import { WaitingSteps } from '@/components/business/waiting-steps';
-import { useManagedLogo } from '@/lib/business/logo';
-import { loadBusinessRoles } from '@/lib/business/roles-api';
-import { apiFetch } from '@/lib/session-client';
 import { BUSINESS_SECTIONS } from './sections';
-import { useBusinessRevision } from '@/lib/business/use-business-live';
+import { useBusinessPage } from './use-business-page';
 
 const STATUS_WORDS: Record<BusinessStatus, string> = {
   pending: 'Waiting to be verified',
@@ -31,47 +23,17 @@ const STATUS_WORDS: Record<BusinessStatus, string> = {
  */
 export function BusinessView() {
   const pickerId = useId();
-  const [roles, setRoles] = useState<MyBusinessRoles | null | undefined>(
-    undefined,
-  );
-  const [chosen, setChosen] = useState<string | null>(null);
-  // Kept with the business it belongs to, so switching never shows the last one's detail.
-  const [loaded, setLoaded] = useState<{
-    id: string;
-    detail: BusinessDetail | null;
-  } | null>(null);
-
-  useEffect(() => {
-    void loadBusinessRoles().then((loaded) => {
-      setRoles(loaded);
-      // `?business=` (after creating one) chooses it, when this person manages it.
-      const asked = new URLSearchParams(window.location.search).get('business');
-      const manages = loaded?.manages ?? [];
-      setChosen(
-        manages.find((entry) => entry.businessId === asked)?.businessId ??
-          manages[0]?.businessId ??
-          null,
-      );
-    });
-  }, []);
-
-  const revision = useBusinessRevision();
-  useEffect(() => {
-    if (!chosen) return;
-    void apiFetch<BusinessDetail>(`/v1/me/businesses/${chosen}`).then(
-      (result) => {
-        // A failed re-read keeps what is shown; only the first read shows the failure.
-        if (!result.ok && revision > 0) return;
-        setLoaded({ id: chosen, detail: result.ok ? result.data : null });
-      },
-    );
-  }, [chosen, revision]);
-  const detail = loaded?.id === chosen ? loaded.detail : null;
-  const logo = useManagedLogo(detail);
-  // Business sign-up (Phase D): what happens next while waiting, the verified moment, and a page
-  // of their own for a login with none. Off: today's page exactly.
-  const { account, flags, accountOnly } = useAccount();
-  const signup = flags?.businessSignup === true;
+  const {
+    roles,
+    chosen,
+    setChosen,
+    detail,
+    logo,
+    account,
+    accountOnly,
+    signup,
+    onChange,
+  } = useBusinessPage();
 
   if (roles === undefined)
     return (
@@ -161,10 +123,7 @@ export function BusinessView() {
               className="business-section"
             >
               <h2 id={`${id}-title`}>{title}</h2>
-              <Card
-                business={detail}
-                onChange={(next) => setLoaded({ id: next.id, detail: next })}
-              />
+              <Card business={detail} onChange={onChange} />
             </section>
           ))}
         </>

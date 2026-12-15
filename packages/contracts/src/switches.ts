@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parseProductionLaunchAt } from './launch.js';
+import type { OpsDashboardPreviewEmail } from './dashboard-preview.js';
 import { opsReasonSchema } from './ops.js';
 
 /**
@@ -48,6 +49,8 @@ export const FEATURE_SWITCHES = [
   'referral_device_match',
   // You collect bank-name check (spec 2026-12-09): reviews the bank names already saved.
   'bank_name_backfill',
+  // The poster-style dashboard Home (plan 2026-12-12): signed-in people see it only while on.
+  'dashboard_poster',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -272,6 +275,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: onOff('BANK_NAME_BACKFILL'),
   },
+  dashboard_poster: {
+    label: 'New dashboard Home',
+    description:
+      'Signed-in people see the new poster-style Home. Today’s Home stays for everyone while this is off.',
+    money: false,
+    default: false,
+    env: truthy('DASHBOARD_POSTER_ENABLED'),
+  },
 };
 
 /** Whether staff may turn this switch on: false while nothing is built behind it. */
@@ -338,6 +349,11 @@ export interface OpsFeatureSwitch {
 export interface OpsFeatureSwitches {
   switches: OpsFeatureSwitch[];
   display: OpsDisplaySetting[];
+  /**
+   * The dashboard_poster switch's preview emails (owner, 13 Dec 2026), newest first: these people
+   * may try the new dashboard while the switch is off. Masked, as every contact in Ops.
+   */
+  dashboardPreview: OpsDashboardPreviewEmail[];
 }
 
 /** `POST /v1/ops/switches/{key}`: turn it on or off, with a reason. */

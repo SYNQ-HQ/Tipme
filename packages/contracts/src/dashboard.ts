@@ -48,6 +48,11 @@ export interface MyTipRow {
   at: string;
   supporterLabel: string | null;
   hasMessage: boolean;
+  /**
+   * The message body, only when the tip is paid and the message is neither hidden nor reported;
+   * otherwise null. `hasMessage` is false for a flagged message, true for an unpaid tip's message.
+   */
+  note: string | null;
   grossMinor: string;
   netMinor: string;
   state: TipState;
@@ -61,6 +66,8 @@ export interface MyTipDetail {
   /** Why the supporter tipped; shown with a paid tip only. */
   purpose: TipPurpose | null;
   message: string | null;
+  /** The campaign the tip was made through; null when it came through the page. */
+  campaignName: string | null;
   /** The recipient hid this message (PR-011); its text is no longer returned. */
   messageHidden: boolean;
   /** The recipient reported it to TipMe. */
@@ -156,6 +163,15 @@ export const myWithdrawalsQuerySchema = z
 /** Only tips with a note the recipient can read. */
 export const myTipsNoteSchema = z.enum(['with']);
 
+/** Only tips without a supporter name. */
+export const myTipsWhoSchema = z.enum(['anonymous']);
+
+/** Paid tips in one period: how many, and what the recipient keeps (net). */
+export interface TipPeriodTotals {
+  count: number;
+  keptMinor: string;
+}
+
 /** Every tip ever paid to the recipient. Tips still being confirmed are not counted. */
 export interface TipTotals {
   currency: string;
@@ -163,6 +179,18 @@ export interface TipTotals {
   receivedNetMinor: string;
   /** Number of paid tips. TipMe keeps no supporter identity, so this is not a count of people. */
   paidTipCount: number;
+  /** Rows `status=all` lists. */
+  allCount: number;
+  /** Paid tips with a readable note: the `status=paid&note=with` rows. */
+  withNoteCount: number;
+  /** Rows `status=all&who=anonymous` lists. */
+  anonymousCount: number;
+  /** Rows `status=confirming` lists. */
+  confirmingCount: number;
+  /** Paid tips of today (Lagos day), at net. */
+  today: TipPeriodTotals;
+  /** Paid tips of this week (Lagos ISO week, Monday), at net. */
+  thisWeek: TipPeriodTotals;
 }
 
 /**

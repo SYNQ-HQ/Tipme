@@ -20,9 +20,18 @@ export const earningsPeriodQuerySchema = z
 export type EarningsPeriodQuery = z.infer<typeof earningsPeriodQuerySchema>;
 
 export const earningsTrendQuerySchema = z
-  .object({ unit: z.enum(['week', 'month']) })
+  .object({ unit: z.enum(['week', 'month', 'year']) })
   .strict();
 export type EarningsTrendQuery = z.infer<typeof earningsTrendQuerySchema>;
+
+/**
+ * The span the figures cover: the trend's 12 weeks, 12 months, or the years that have tips (Pro);
+ * `all`, every tip so far, is the one span a Free page can read.
+ */
+export const earningsFiguresQuerySchema = z
+  .object({ unit: z.enum(['week', 'month', 'year', 'all']) })
+  .strict();
+export type EarningsFiguresQuery = z.infer<typeof earningsFiguresQuerySchema>;
 
 export interface EarningsTotal {
   netMinor: string;
@@ -85,9 +94,61 @@ export interface EarningsTrendPoint {
 
 export interface EarningsTrend {
   currency: 'NGN';
-  unit: 'week' | 'month';
-  /** 12 points, oldest first, the last one the current week or month. */
+  unit: 'week' | 'month' | 'year';
+  /**
+   * Oldest first, the last one the current week, month or year. 12 points for weeks and months;
+   * for years, one per year from the first year with a tip to this one (at most 12).
+   */
   points: EarningsTrendPoint[];
+}
+
+/**
+ * Where a tip came from, as far as TipMe can tell it apart: a campaign link (by its name), a tip made
+ * through a business, a tip added to a celebration, or the page itself (no campaign, business or
+ * celebration recorded: the link, QR code and page search are not told apart).
+ */
+export interface EarningsSource {
+  kind: 'campaign' | 'business' | 'celebration' | 'page';
+  /** The campaign's name; null for the other kinds. */
+  name: string | null;
+  /** What was kept from these tips, after fees (the share is of this). */
+  netMinor: string;
+  tips: number;
+}
+
+/** What Pro kept over the span. Left out: tips whose fee can't be worked out, and shared tips. */
+export interface EarningsProKept {
+  /** The page's plan: Pro reads what Pro kept, Free what Pro would have kept. */
+  basis: 'free' | 'pro';
+  amountMinor: string;
+  counted: number;
+  leftOut: number;
+  /** The plan rates in force now, in basis points, for the words under the figure. */
+  freeBps: number;
+  proBps: number;
+}
+
+/** The figures under the Earnings chart (Pro): the span, from the same tips the chart counts. */
+export interface EarningsFigures {
+  currency: 'NGN';
+  unit: 'week' | 'month' | 'year' | 'all';
+  from: string;
+  to: string;
+  tips: number;
+  /** After fees: the chart's total. */
+  netMinor: string;
+  /** What supporters gave, before any fee. */
+  grossMinor: string;
+  /** TipMe's fee plus processing. */
+  feesMinor: string;
+  /** Gross over tips, rounded half up to the kobo; null with no tips. */
+  averageGrossMinor: string | null;
+  /** Biggest first; only the sources that have tips. */
+  sources: EarningsSource[];
+  /** The month that kept most, for `all` only (the other spans have the chart's own best); else null. */
+  best: { from: string; netMinor: string; tips: number } | null;
+  /** Null when no tip could be counted. */
+  proKept: EarningsProKept | null;
 }
 
 // ---- Monthly recap (Pro; ProAdditions §5, approved 5 Nov 2026) ----

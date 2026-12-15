@@ -30,6 +30,7 @@ import {
   bankAccountHash,
   bankCheckedForAnotherName,
   beginPaymentAccountCreation,
+  cleanAccountName,
   collectAccountReference,
   collectBankFacts,
   collectBankNeedsReadding,
@@ -188,6 +189,8 @@ export class CollectBankController {
         bank: await collectBankView(this.database.db, {
           profileId,
           provider: this.provider.name,
+          sealing: this.sealing,
+          log: (entry) => this.logger.warn(entry),
         }),
         // Task 15 fix round 2: after a name change, the bank is added again under the new name.
         readdBank: await collectBankNeedsReadding(this.database.db, {
@@ -282,6 +285,8 @@ export class CollectBankController {
     });
     if (outcome === 'none') throw new CodedHttpException(422, 'NAME_MISMATCH');
     const nameCheck = outcome === 'match' ? 'matched' : 'review';
+    // The holder name shown to them (owner, 13 Dec 2026): the bank's answer read above, sealed.
+    const accountName = cleanAccountName(resolved.accountName);
 
     const digest = legalNameDigest(body.legalName);
     let reference: string | null = null;
@@ -362,6 +367,7 @@ export class CollectBankController {
             accountHash,
             nameDigest: digest,
             nameCheck,
+            ...(accountName ? { accountName } : {}),
             // Only the active provider's save opens the review (it is saved first); the others
             // join it. The bank's name is sealed there, never logged.
             ...(isActive && nameCheck === 'review'

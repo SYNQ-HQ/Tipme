@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -11,7 +12,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { ApiDataResponse, MomentView } from '@tipme/contracts';
-import { listMoments, myProfileId, shareMoment } from '@tipme/database';
+import {
+  listMoments,
+  myProfileId,
+  shareMoment,
+  unshareMoment,
+} from '@tipme/database';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
   CurrentUser,
@@ -22,7 +28,10 @@ import { DatabaseProvider } from '../infra/database.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
 
-/** The recipient's moments, and sharing one on their public page (it is private until then). */
+/**
+ * The recipient's moments, and sharing one on their public page (it is private until then) or
+ * taking it off again.
+ */
 @Controller('v1/me/moments')
 @UseGuards(SessionGuard, CsrfGuard)
 export class MomentsController {
@@ -54,6 +63,18 @@ export class MomentsController {
     const shared = await shareMoment(this.database.db, auth.userId, id);
     if (!shared) throw new NotFoundException();
     this.revalidator.revalidate(shared.handle);
+  }
+
+  /** Takes a shared moment off the public page again (dashboard Home's moments switch). */
+  @Delete(':id/share')
+  @HttpCode(204)
+  async unshare(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<void> {
+    const unshared = await unshareMoment(this.database.db, auth.userId, id);
+    if (!unshared) throw new NotFoundException();
+    this.revalidator.revalidate(unshared.handle);
   }
 }
 

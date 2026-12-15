@@ -12,6 +12,8 @@ export interface QrStyle {
   name: string;
   /** Module colour and the light square behind the code: contrast must be at least 4.5:1. */
   dark: string;
+  /** The three corner squares' colour when it differs from the modules'; absent is `dark`. */
+  eye?: string;
   light: string;
   frame: FrameFill;
   frameText: string;
@@ -90,11 +92,12 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** A style may be offered only if its modules are darker than, and contrast well with, the square. */
+/** A style may be offered only if its modules (and corners) are darker than, and contrast well with, the square. */
 export function isScannableStyle(style: QrStyle): boolean {
-  return (
-    luminance(style.dark) < luminance(style.light) &&
-    contrastRatio(style.dark, style.light) >= 4.5
+  return [style.dark, style.eye ?? style.dark].every(
+    (colour) =>
+      luminance(colour) < luminance(style.light) &&
+      contrastRatio(colour, style.light) >= 4.5,
   );
 }
 
@@ -132,11 +135,12 @@ export function renderQrPixels(
     data[i * 4 + 2] = lb;
     data[i * 4 + 3] = 255;
   }
-  const paint = (x: number, y: number) => {
+  const [er, eg, eb] = style.eye ? rgb(style.eye) : [dr, dg, db];
+  const paint = (x: number, y: number, corner: boolean) => {
     const i = (y * width + x) * 4;
-    data[i] = dr;
-    data[i + 1] = dg;
-    data[i + 2] = db;
+    data[i] = corner ? er : dr;
+    data[i + 1] = corner ? eg : dg;
+    data[i + 2] = corner ? eb : db;
   };
   for (let row = 0; row < matrix.size; row += 1)
     for (let col = 0; col < matrix.size; col += 1) {
@@ -160,7 +164,7 @@ export function renderQrPixels(
                     (Math.abs(cy) - scale * 0.3) ** 2 >
                     (scale * 0.2) ** 2
                 );
-          if (inside) paint(x0 + dx, y0 + dy);
+          if (inside) paint(x0 + dx, y0 + dy, inFinder(matrix.size, row, col));
         }
     }
   return { data, width };

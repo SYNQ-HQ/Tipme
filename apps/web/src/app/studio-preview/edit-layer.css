@@ -1,0 +1,93 @@
+/*
+ * The poster Studio's fields over the preview page (edit-layer.tsx). Only the /studio-preview
+ * document loads this sheet, and only while the editor asks for them; the public page never does.
+ * `--edit-k` is 1 ÷ the frame's scale, so rings and targets keep their size on screen.
+ */
+.edit-layer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  /* Over the page's blocks and the cover's input (9), under the sticky bars (20, 21). */
+  z-index: 11;
+}
+
+.edit-spot,
+.edit-field {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+/* See-through, exactly the page's own text's box; a dashed purple edge says it can be typed on. */
+.edit-spot {
+  padding: 0;
+  border: 0;
+  border-radius: calc(10px * var(--edit-k));
+  background: transparent;
+  color: inherit;
+  cursor: text;
+  outline: calc(2px * var(--edit-k)) dashed transparent;
+  outline-offset: calc(2px * var(--edit-k));
+  transition: outline-color 0.2s ease;
+}
+
+.edit-spot:hover {
+  outline-color: rgb(122 50 249 / 50%);
+}
+
+.edit-spot[data-locked] {
+  cursor: pointer;
+}
+
+/*
+ * Nothing stored yet: the page itself draws the placeholder in its own line (edit-layer.tsx
+ * marks it), quieter than real text, with the dashed edge showing it can be typed on.
+ */
+[data-edit-placeholder] {
+  opacity: 0.55;
+}
+
+.edit-spot[data-empty] {
+  outline-color: rgb(122 50 249 / 60%);
+}
+
+.edit-spot:focus-visible,
+.edit-field:focus {
+  outline: calc(3px * var(--edit-k)) solid #7a32f9;
+  outline-offset: calc(2px * var(--edit-k));
+}
+
+/* In the text's own box, with its own padding (set inline from the page). */
+.edit-field {
+  border: 0;
+  border-radius: calc(10px * var(--edit-k));
+}
+
+textarea.edit-field {
+  overflow: hidden;
+  white-space: pre-wrap;
+  resize: none;
+}
+
+/* While the bio is typed in, the page draws its line breaks too, so the box holds every line. */
+body:has(
+    textarea.edit-field:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  :is(.studio-bio, .profile-bio) {
+  white-space: pre-wrap;
+}
+
+.edit-field::placeholder {
+  color: inherit;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edit-spot {
+    transition: none;
+  }
+}

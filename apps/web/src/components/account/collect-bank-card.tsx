@@ -5,6 +5,7 @@ import { COLLECT_NAME_RECHECK_NOTICE } from '@tipme/contracts/copy';
 import { Button, Card } from '@tipme/ui';
 import { CollectBankForm } from '@/app/dashboard/withdraw/collect-bank-form';
 import { apiFetch } from '@/lib/session-client';
+import type { SavedBankRow } from './get-paid-card';
 
 /**
  * Get paid for a recipient on You collect (plan Task 14, review I2): their bank goes through our
@@ -16,9 +17,12 @@ import { apiFetch } from '@/lib/session-client';
 export function CollectBankCard({
   collect,
   reload,
+  savedRow,
 }: {
   collect: CollectStatusView;
   reload: () => Promise<void>;
+  /** As GetPaidCard's: how a caller draws the verified bank and Change. */
+  savedRow?: SavedBankRow;
 }) {
   const [banks, setBanks] = useState<PayoutBank[] | null>(null);
   const [changing, setChanging] = useState(false);
@@ -47,7 +51,19 @@ export function CollectBankCard({
     <Card id="get-paid" className="settings-section">
       <h3>Get paid</h3>
       <p className="tm-hint">The bank account your withdrawals go to.</p>
-      {settled && !changing && (
+      {settled &&
+        !changing &&
+        savedRow?.(
+          {
+            bankName: settled.bankName,
+            last4: settled.last4,
+            // Only once TipMe's own bank-name check has passed (owner, 13 Dec).
+            status: settled.nameCheckPassed ? 'Verified' : '',
+            accountName: settled.accountName,
+          },
+          () => setChanging(true),
+        )}
+      {settled && !changing && !savedRow && (
         <>
           <p role="status">
             {settled.bankName} ••{settled.last4}

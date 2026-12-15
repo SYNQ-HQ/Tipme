@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import jsQR from 'jsqr';
 import { drawQrCard } from '../src/lib/qr-card.ts';
 import { styleById } from '../src/lib/qr-render.ts';
+import { applyLook } from '../src/lib/qr-look.ts';
 
 // The browser's ImageData, enough for drawQrCard.
 globalThis.ImageData ??= class {
@@ -73,4 +74,25 @@ test('the lettering never changes the code: it still reads the page link', () =>
     const { data, width, height } = card.image();
     assert.equal(jsQR(data, width, height)?.data, input.url);
   }
+});
+
+test('with the lettering switched off the card carries the code and no words', () => {
+  const card = fakeCanvas();
+  drawQrCard(card.canvas, { ...input, lettered: false });
+  assert.deepEqual(card.texts, []);
+  const { data, width, height } = card.image();
+  assert.equal(jsQR(data, width, height)?.data, input.url);
+});
+
+test('a card colour and a code colour still read the page link', () => {
+  const card = fakeCanvas();
+  drawQrCard(card.canvas, {
+    ...input,
+    style: applyLook(styleById('purple'), {
+      codeColour: 'classic',
+      cardColour: 'black',
+    }),
+  });
+  const { data, width, height } = card.image();
+  assert.equal(jsQR(data, width, height)?.data, input.url);
 });

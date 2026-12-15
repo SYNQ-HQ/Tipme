@@ -1,0 +1,818 @@
+/*
+ * The poster Business (SCREENS.md §15): Create your business and the business home, L2/L3 on the
+ * ink scene, behind the dashboard_poster switch. Values are ported from the tipme-dashboard skill's
+ * reference (every-screen.html SCREENS.business: .lhd, .lword, .lbig, .lstamps, .ltape.gap, .sech,
+ * .grid, .card, .cardhead, .row, .av, .tag, .tent, .loc; poster overrides 435–440, ink 416–419 and
+ * 573–577; html.ltype 803–812). Linked only by app/dashboard/layout.tsx; every rule sits under .dpb
+ * (the root is div.dp.dpb, so the .dp tokens and shared pieces apply unchanged), the dark frame
+ * around it, or the ink scene around it. Below the head, today's Business sections are unchanged
+ * components: this sheet sets them on the reference's cards and gives them the scene's tokens.
+ * Selectors start .dpb.dp where today's dashboard rules (.dashboard-page …) would otherwise win.
+ */
+
+/* Today's components read the @tipme/ui tokens: handed the scene's own, so they follow the ink. */
+.dpb.dp {
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-success: var(--ok);
+  --state-success-soft: var(--okbg);
+  --state-warning: var(--warn);
+  --state-warning-soft: var(--warnbg);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  /* A field's resting edge keeps 3:1 against the ink card (owner, 11 Dec 2026: field contrast):
+     #8f8b85 on #171717 is about 5:1. */
+  --dpb-field: #8f8b85;
+  --border-field: var(--dpb-field);
+  --border-field-hover: var(--fg);
+  padding-bottom: 60px;
+}
+
+/* The heading block (reference .lhd 565–570). */
+.dpb .dpb-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpb .dpb-hd .dp-say {
+  max-width: 30ch;
+}
+.dpb .dpb-hd .dp-stamps {
+  margin-top: 12px;
+}
+.dpb .dpb-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+/* The chip, and the business's standing beside it (today's status line, as a tag). */
+.dpb .dpb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* "Open up." (reference .lword 572 at its inline clamp(56px,10vw,160px); html.ltype 804). */
+.dpb .dpb-word {
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: clamp(56px, 10vw, 160px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* The giant count (reference .lbig 520, html.ltype 803/807): Manrope 600, no extrusion; the unit
+   500. */
+.dpb .dpb-big {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 600;
+  font-size: clamp(64px, 16.5vw, 250px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 860px) {
+  .dpb .dpb-big {
+    font-size: clamp(64px, 19vw, 250px);
+  }
+}
+.dpb .dpb-unit {
+  margin-left: 0.22em;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 0.26em;
+  letter-spacing: -0.03em;
+  text-shadow: none;
+}
+/* The giant naira's ₦ (reference .lbig .cur 521, html.ltype 806): the number's own face. */
+.dpb .dpb-cur {
+  margin-right: 0.08em;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.46em;
+  letter-spacing: 0;
+  vertical-align: 0.7em;
+  text-shadow: none;
+}
+/* The tip count under the giant naira (owner, 13 Dec 2026: naira and the count). */
+.dpb .dpb-count {
+  margin: 10px 0 0;
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 34px);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
+/* A place's stamp opens its week (owner, 13 Dec 2026): a button that keeps the stamp's look. */
+.dpb button.dp-stamp {
+  margin: 0;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dpb button.dp-stamp:focus-visible {
+  outline: 3px solid #b58cff;
+  outline-offset: 4px;
+}
+/* The head of a place's week, over today's This week section. */
+.dpb .dpb-placehd {
+  margin: 0 0 18px;
+}
+.dpb .dpb-placehd h3 {
+  margin: 0;
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 30px);
+  letter-spacing: -0.03em;
+}
+.dpb .dpb-placehd b {
+  display: block;
+  margin-top: 6px;
+  font-weight: 600;
+  font-size: clamp(36px, 5vw, 56px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+.dpb .dpb-placehd p {
+  margin: 6px 0 0;
+  font-weight: 600;
+  color: var(--sub);
+}
+/* A failed week: no count rather than a made-up 0, and a way to try again. */
+.dpb .dpb-unknown {
+  margin: 10px 0 0;
+}
+.dpb .dpb-retry {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpb .dpb-retry:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+/* Small lines of today's words under the head: the business's standing, the places under 3. */
+.dpb .dpb-note {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* The first action is purple on ink, the second a white ring (reference .pill.p 120, .pill.gw 529
+   and 573). */
+.dpb .dpb-pill-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpb .dpb-pill-gw {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--fg);
+}
+
+/* On the ink scene the black stamps and the tape turn purple, the tape's words black (reference
+   575–577). */
+.dps[data-scene='ink'] .dpb .dp-stamp:not(:nth-child(even)) {
+  background: #7a32f9;
+}
+/* White at full strength there: at the shared .8 the 12.5px lines are about 4.2:1 on #7a32f9; at 1
+   about 5.7:1 (WCAG AA for small text). */
+.dps[data-scene='ink'] .dpb .dp-stamp:not(:nth-child(even)) span,
+.dps[data-scene='ink'] .dpb .dp-stamp:not(:nth-child(even)) small {
+  opacity: 1;
+}
+.dps[data-scene='ink'] .dpb .dp-tape {
+  background: #7a32f9;
+}
+.dps[data-scene='ink'] .dpb .dp-tape b,
+.dps[data-scene='ink'] .dpb .dp-tape i {
+  color: #0b0b0b;
+}
+/* The tape sits 34px under the head and 84px over what follows (reference .ltape.gap 579, 659). */
+.dpb .dpb-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* Tags (reference .tag 165–171). */
+.dpb .dpb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dpb .dpb-tag-ok {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.dpb .dpb-tag-warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpb .dpb-tag-bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpb .dpb-tag-p {
+  background: var(--pl);
+  color: var(--hl);
+}
+.dpb .dpb-tag-k {
+  background: var(--chip);
+  color: var(--sub);
+}
+
+/* Section titles (reference .sech 438–439): "Your places.", "Your staff.". */
+.dpb .dpb-sech {
+  margin: clamp(56px, 7vw, 96px) 0 22px;
+  font-weight: 500;
+  font-size: clamp(32px, 4vw, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+.dpb .dpb-sech em {
+  font-style: normal;
+  color: var(--hl);
+}
+/* The first one follows the tape, as the reference's (margin-top:0). */
+.dpb .dpb-sech.dpb-first {
+  margin-top: 0;
+}
+.dpb .dpb-today:empty {
+  display: none;
+}
+.dpb .dpb-today {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 40px;
+}
+.dpb .dpb-picker {
+  max-width: 22rem;
+  margin: 0 0 40px;
+}
+
+/* The grid (reference .grid 107–109, poster 442). */
+.dpb .dpb-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpb .dpb-c7 {
+  grid-column: span 7;
+  min-width: 0;
+}
+.dpb .dpb-c5 {
+  grid-column: span 5;
+  min-width: 0;
+}
+.dpb .dpb-c3 {
+  grid-column: span 3;
+  min-width: 0;
+}
+@media (max-width: 1023px) {
+  .dpb .dpb-c7,
+  .dpb .dpb-c5 {
+    grid-column: span 12;
+  }
+  .dpb .dpb-c3 {
+    grid-column: span 6;
+  }
+}
+
+/* A place: cream paper under a binder clip (reference .loc 797–800). */
+.dpb .dpb-loc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 40px;
+  padding: 30px 18px 16px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.dpb .dpb-loc svg {
+  width: 74%;
+  height: auto;
+}
+.dpb .dpb-loc b {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.dpb .dpb-loc small {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #5b5852;
+}
+.dpb .dpb-loc:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+/* Cards (reference .card 110, poster 440): the scene's card, 32px corners, 26px in. */
+.dpb .dpb-card {
+  min-width: 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+}
+.dpb .dpb-create {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpb .dpb-h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpb .dpb-cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.dpb .dpb-mute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpb .dpb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--hl);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dpb .dpb-link svg {
+  width: 16px;
+  height: 16px;
+}
+.dpb .dpb-empty {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+/* Rows (reference .row 160–164, .av 68). */
+.dpb .dpb-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpb .dpb-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.dpb .dpb-row:first-child {
+  border-top: 0;
+}
+.dpb .dpb-av {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--p);
+  color: #fff;
+  font-weight: 800;
+  font-size: 16px;
+}
+.dpb .dpb-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dpb .dpb-txt b {
+  display: block;
+  font-size: 15px;
+}
+.dpb .dpb-txt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpb .dpb-pct {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.dpb .dpb-row .dpb-tag {
+  margin-left: 6px;
+}
+
+/* The table card beside the form (reference .tent 754–757), its caption in .mute at #c9c6c0. */
+.dpb .dpb-tentcap {
+  display: block;
+  color: #c9c6c0;
+}
+.dpb .dpb-tent {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(280px, 100%);
+  margin: 44px auto 0;
+  padding: 20px 20px 16px;
+  border-radius: 3px;
+  background: #fff;
+  color: #0b0b0b;
+  outline: 1.5px dashed rgba(11, 11, 11, 0.35);
+  outline-offset: 10px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.dpb .dpb-tent svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dpb .dpb-tent b {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.dpb .dpb-tent small {
+  font-weight: 700;
+  font-size: 13px;
+  color: #5b5852;
+}
+.dpb .dpb-scan {
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* The create form: today's three groups as the card's three short steps; contact name and email
+   side by side on a wide screen (reference grid of span 6). */
+.dpb .dpb-form {
+  display: grid;
+  gap: 22px;
+  max-width: none;
+}
+.dpb .dpb-step {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpb .dpb-step legend {
+  margin-bottom: 12px;
+  padding: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+@media (min-width: 641px) {
+  .dpb .dpb-contact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+  }
+  .dpb .dpb-contact > .tm-hint,
+  .dpb .dpb-contact > .tm-field:last-child {
+    grid-column: 1 / -1;
+  }
+}
+.dpb .dpb-send {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* The create card's code is a sample (owner, 13 Dec 2026): a band across it says so (C1). */
+.dpb .dpb-qrbox {
+  position: relative;
+  width: 100%;
+}
+.dpb .dpb-sample {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 6px 18px;
+  border-radius: 6px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(-12deg);
+}
+
+/* Sent: the stamp slams onto the table card (Withdraw's .dpw-stampx, reference stamp), worded
+   "SENT": the business isn't open until TipMe verifies it. */
+.dpb .dpb-tentwrap {
+  position: relative;
+}
+.dpb .dpb-stampx {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  z-index: 3;
+  margin-left: -1.4em;
+  padding: 0.08em 0.22em 0.12em;
+  border: 0.09em solid currentColor;
+  border-radius: 0.18em;
+  background: rgba(122, 50, 249, 0.9);
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(40px, 6vw, 84px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  box-shadow: 0 20px 40px -16px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  transform: rotate(-13deg) scale(3.4);
+  opacity: 0;
+  animation: dpb-slam 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+}
+@keyframes dpb-slam {
+  0% {
+    transform: rotate(-13deg) scale(3.4);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-13deg) scale(1);
+    opacity: 0.95;
+  }
+}
+/* The burst's canvas (Withdraw's .dpw-burst). */
+.dpb .dpb-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+
+/* The business's logo tile (today's, as the reference's .av 68): the uploaded logo, or the
+   initial. */
+.dpb .dpb-logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--p);
+  color: #fff;
+  font-weight: 800;
+  font-size: 16px;
+}
+.dpb .dpb-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Today's sections below the head, each on the reference's card. */
+.dpb .dpb-sections {
+  display: grid;
+  gap: 12px;
+  margin-top: clamp(56px, 7vw, 96px);
+}
+.dpb.dp .business-section.dpb-sec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  padding: 26px;
+  border: 0;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+  scroll-margin-top: 20px;
+}
+.dpb.dp .dpb-sec > h2.dpb-h2 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.dpb.dp .dpb-sec h3 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 16px;
+}
+.dpb.dp .tm-hint {
+  color: var(--mute);
+  font-weight: 500;
+}
+.dpb.dp .dpb-sec a:not(.tm-button),
+.dpb.dp .dpb-create a:not(.tm-button) {
+  color: var(--hl);
+  font-weight: 700;
+}
+.dpb.dp .dpb-sec table {
+  color: var(--fg);
+}
+
+/* Pills (reference .pill, .pill.p): 48px, round, Manrope 700. One primary per card is purple; the
+   rest sit on the chip. */
+.dpb.dp .tm-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  box-shadow: none;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  filter: none;
+  transform: none;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+}
+.dpb.dp .tm-button:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+.dpb.dp .tm-button.tm-button--primary,
+.dpb.dp .tm-button.tm-button--continue {
+  border: 0;
+  background: var(--pbtn);
+  color: #fff;
+  box-shadow: none;
+}
+.dpb.dp .tm-button.tm-button--secondary {
+  border: 0;
+  background: var(--chip);
+  color: var(--fg);
+  box-shadow: none;
+}
+.dpb.dp .tm-button.tm-button--quiet {
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--hl);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dpb.dp .tm-button.tm-button--primary:hover,
+  .dpb.dp .tm-button.tm-button--continue:hover {
+    background: var(--pd);
+    box-shadow: none;
+    transform: none;
+  }
+  .dpb.dp .tm-button.tm-button--secondary:hover {
+    background: var(--line);
+    transform: none;
+  }
+}
+.dpb.dp .tm-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.dpb.dp .tm-button:disabled,
+.dpb.dp .tm-button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Fields (reference .field 143–145, .inp 146–148): 50px, 16px corners, the card's inner colour. */
+.dpb.dp .tm-field {
+  gap: 7px;
+}
+.dpb.dp .tm-field label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpb.dp .tm-input,
+.dpb.dp .tm-input.tm-input[aria-invalid='true'] {
+  min-height: 50px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--dpb-field);
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpb.dp .tm-input:focus,
+.dpb.dp .tm-input:focus-visible {
+  outline: none;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 2px var(--p);
+}
+.dpb.dp .tm-input::placeholder {
+  color: var(--mute);
+}
+.dpb.dp textarea.tm-input {
+  min-height: 96px;
+  line-height: 1.45;
+}
+/* Invalid: a red edge and a red hint (reference .inp.bad). */
+.dpb.dp .tm-input.tm-input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.dpb.dp .tm-field-error {
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpb.dp .tm-button,
+  .dpb.dp .tm-input,
+  .dpb.dp .tm-input.tm-input[aria-invalid='true'] {
+    transition: none;
+  }
+  .dpb.dp .tm-button:active {
+    transform: none;
+  }
+  /* The stamp shows its end state at once (MOTION §9). */
+  .dpb .dpb-stampx {
+    animation: none;
+    transform: rotate(-13deg);
+    opacity: 0.95;
+  }
+}

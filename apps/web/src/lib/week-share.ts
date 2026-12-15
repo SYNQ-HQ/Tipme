@@ -8,7 +8,8 @@ export interface ShareableWeek {
   displayName: string;
   handle: string;
   week: string;
-  total: string;
+  /** Null when the person switched the total off the card. */
+  total: string | null;
   tipCount: number;
   changeText: string | null;
   moments: string[];
@@ -24,12 +25,14 @@ const ngn = (minor: string) => {
 export function shareableWeek(
   report: WeeklyReportData,
   owner: { displayName: string; handle: string },
+  /** The poster's "Show my total on the card"; on unless switched off. */
+  options: { showTotal: boolean } = { showTotal: true },
 ): ShareableWeek {
   return {
     displayName: owner.displayName,
     handle: owner.handle,
     week: report.week,
-    total: ngn(report.totalNetMinor),
+    total: options.showTotal ? ngn(report.totalNetMinor) : null,
     tipCount: report.tipCount,
     changeText:
       report.changePct === null

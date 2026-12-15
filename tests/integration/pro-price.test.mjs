@@ -424,3 +424,180 @@ test('with it on, an owner reads and changes the Business Pro price through the 
   assert.equal(changed.actedAlone, true);
   assert.equal(await price(), 500000n);
 });
+
+test('the Business Pro price is public', async () => {
+  // Dashboard Home's business band (plan 2026-12-12-dashboard-home-fidelity, Task 9): no session.
+  const [row] = await q(
+    `SELECT amount_minor FROM pro_prices WHERE plan = 'business' ORDER BY effective_from DESC LIMIT 1`,
+  );
+  assert.ok(row, 'a Business Pro price is seeded');
+  const response = await fetch(`${stack.api}/v1/pro/business-price`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=60');
+  assert.deepEqual((await response.json()).data, {
+    amountMinor: String(row.amount_minor),
+    currency: 'NGN',
+    interval: 'month',
+  });
+  // With no Business Pro row, the band has nothing to say (TRUNCATE is test-only; beforeEach
+  // puts the seeded rows back).
+  const client = await database.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL tipme.allow_truncate = 'on'`);
+    await client.query('TRUNCATE pro_prices CASCADE');
+    await client.query('COMMIT');
+  } catch (error) {
+    // Never hand a client back to the pool mid-transaction (review M-8).
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+  const unset = await fetch(`${stack.api}/v1/pro/business-price`);
+  assert.equal(unset.status, 404);
+  assert.equal((await unset.json()).error.code, 'BUSINESS_PRO_PRICE_NOT_SET');
+});
+
+// ---- The old price (owner, 13 Dec 2026): optional, shown struck through, audited like the price ----
+
+const askWith = (actorId, payload, name = 'pro_price.change') =>
+  ops.requestSeriousAction(database.db, {
+    name,
+    payload,
+    actorId,
+    grantId: people.get(actorId).grantId,
+    reason: REASON,
+    services: services(),
+  });
+
+test('a price with an old price: stored, summarised, audited and read publicly', async () => {
+  const asker = await person();
+  const approver = await person();
+  const outcome = await askWith(asker, {
+    amountMinor: '300000',
+    oldAmountMinor: '500000',
+  });
+  assert.equal(outcome.state, 'pending');
+  const [row] = await q(`SELECT summary FROM approval_requests WHERE id = $1`, [
+    outcome.requestId,
+  ]);
+  assert.equal(
+    row.summary,
+    'Change the Pro price from ₦5,000 to ₦3,000 a month, with ₦5,000 shown struck through, for new months only',
+  );
+  assert.equal((await approve(outcome.requestId, approver)).status, 'approved');
+  const current = await ops.currentProPrice(database.db);
+  assert.equal(current.amountMinor, 300000n);
+  assert.equal(current.oldAmountMinor, 500000n);
+  const [audit] = await q(
+    `SELECT reason FROM audit_events WHERE action = 'pro.price_changed'`,
+  );
+  assert.match(audit.reason, /"oldFrom":null/);
+  assert.match(audit.reason, /"oldTo":"500000"/);
+  const response = await fetch(`${stack.api}/v1/pro/price`);
+  assert.deepEqual((await response.json()).data, {
+    amountMinor: '300000',
+    oldAmountMinor: '500000',
+    currency: 'NGN',
+    interval: 'month',
+    billingOn: false,
+  });
+});
+
+test('the old price alone can be set and cleared, the price unchanged', async () => {
+  const lone = await person();
+  await askWith(lone, { amountMinor: '500000', oldAmountMinor: '700000' });
+  let current = await ops.currentProPrice(database.db);
+  assert.equal(current.amountMinor, 500000n);
+  assert.equal(current.oldAmountMinor, 700000n);
+  await askWith(lone, { amountMinor: '500000', oldAmountMinor: null });
+  current = await ops.currentProPrice(database.db);
+  assert.equal(current.oldAmountMinor, null);
+  const audits = await q(
+    `SELECT reason FROM audit_events WHERE action = 'pro.price_changed' ORDER BY created_at`,
+  );
+  assert.equal(audits.length, 2);
+  assert.match(audits[1].reason, /"oldFrom":"700000","oldTo":null/);
+  // Nothing new: the same price and the same old price.
+  await assert.rejects(
+    askWith(lone, { amountMinor: '500000' }),
+    (error) => error.code === 'INVALID_INPUT',
+  );
+  // The public read leaves it out when none is set.
+  const response = await fetch(`${stack.api}/v1/pro/price`);
+  assert.equal('oldAmountMinor' in (await response.json()).data, false);
+});
+
+test('an old price at or below the price, or not an allowed price, is refused', async () => {
+  const lone = await person();
+  for (const oldAmountMinor of ['300000', '200000', '250050', 'abc'])
+    await assert.rejects(
+      askWith(lone, { amountMinor: '300000', oldAmountMinor }),
+      (error) => error.code === 'INVALID_INPUT',
+      oldAmountMinor,
+    );
+  // Never through the table either.
+  await assert.rejects(
+    q(
+      `INSERT INTO pro_prices (id, amount_minor, old_amount_minor, currency, effective_from, reason, created_at)
+       VALUES (gen_random_uuid(), 300000, 300000, 'NGN', now(), 'Not above', now())`,
+    ),
+  );
+  assert.equal(await price(), 500000n);
+});
+
+test('Business Pro takes an old price too', async () => {
+  const lone = await person();
+  await askWith(
+    lone,
+    { amountMinor: '500000', oldAmountMinor: '700000' },
+    BUSINESS,
+  );
+  const business = await ops.currentProPrice(
+    database.db,
+    new Date(),
+    'business',
+  );
+  assert.equal(business.amountMinor, 500000n);
+  assert.equal(business.oldAmountMinor, 700000n);
+  const response = await fetch(`${stack.api}/v1/pro/business-price`);
+  assert.deepEqual((await response.json()).data, {
+    amountMinor: '500000',
+    oldAmountMinor: '700000',
+    currency: 'NGN',
+    interval: 'month',
+  });
+});
+
+test('staff send the old price through the API and read it back on the row', async () => {
+  const session = await opsSignIn(
+    stack.api,
+    database.db,
+    `+23484${String(Date.now()).slice(-8)}`,
+  );
+  const change = await fetch(`${stack.api}/v1/ops/pro-price`, {
+    method: 'POST',
+    headers: browserHeaders(session.cookie),
+    body: JSON.stringify({
+      amountMinor: '300000',
+      oldAmountMinor: '500000',
+      reason: REASON,
+    }),
+  });
+  assert.equal(change.status, 200, await change.clone().text());
+  const { data } = await change.json();
+  assert.equal(data.current.amountMinor, '300000');
+  assert.equal(data.current.oldAmountMinor, '500000');
+  // An old price not above the price is refused before anything is asked.
+  const refused = await fetch(`${stack.api}/v1/ops/pro-price`, {
+    method: 'POST',
+    headers: browserHeaders(session.cookie),
+    body: JSON.stringify({
+      amountMinor: '600000',
+      oldAmountMinor: '500000',
+      reason: REASON,
+    }),
+  });
+  assert.equal(refused.status, 400);
+});

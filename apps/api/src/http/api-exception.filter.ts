@@ -188,6 +188,7 @@ const messages: Record<ApiErrorCode, string> = {
   FEE_WAIVER_CONFIRM_REQUIRED:
     'TipMe paying this fee for every account has a cost. Confirm the estimated monthly cost to go ahead.',
   PRO_PRICE_NOT_SET: 'The Pro price isn’t set yet.',
+  BUSINESS_PRO_PRICE_NOT_SET: 'The Business Pro price isn’t set yet.',
   PRO_PRICE_CHANGED:
     'The Pro price has changed. Check the new price and try again.',
   PRO_PURCHASE_OPEN:

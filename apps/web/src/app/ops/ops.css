@@ -3256,6 +3256,18 @@ a.ops-people__card:hover {
 .ops-switch-row__history {
   grid-column: 1 / -1;
 }
+
+/* The dashboard_poster switch's preview emails (owner, 13 Dec 2026): the row's full width. */
+.ops-switch-row__preview {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+}
+
+.ops-switch-row__preview h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
 @media (min-width: 48rem) {
   .ops-switch-row {
     grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem);

@@ -1100,7 +1100,11 @@ export async function myProState(
   } | null;
   next: { startsAt: Date; endsAt: Date } | null;
   openPurchase: ProPurchaseView | null;
-  price: { amountMinor: bigint; currency: 'NGN' } | null;
+  price: {
+    amountMinor: bigint;
+    oldAmountMinor: bigint | null;
+    currency: 'NGN';
+  } | null;
 }> {
   const [page] = await db
     .select({ plan: profiles.plan, staffPro: profiles.staffPro })
@@ -1129,7 +1133,13 @@ export async function myProState(
       : null,
     next: next ? { startsAt: next.startsAt, endsAt: next.endsAt } : null,
     openPurchase: await openProPurchase(db, profileId),
-    price: price ? { amountMinor: price.amountMinor, currency: 'NGN' } : null,
+    price: price
+      ? {
+          amountMinor: price.amountMinor,
+          oldAmountMinor: price.oldAmountMinor,
+          currency: 'NGN',
+        }
+      : null,
   };
 }
 

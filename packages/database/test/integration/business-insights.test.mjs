@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
   businessNotes,
+  businessWeek,
   createPaymentIntent,
   createQuote,
   DEMO_PROFILES,
@@ -640,6 +641,219 @@ test('what the business sees', async (t) => {
       assert.deepEqual(result.people, []);
     },
   );
+
+  await t.test(
+    "the business's naira total: 3 tips across the business, never one person's amount by subtraction",
+    async () => {
+      const s = await setUp();
+      const week = (user = ADA.userId) =>
+        businessWeek(db, user, s.businessId, { week: WEEK });
+      const sum = (tips) => tips.reduce((all, tip) => all + tip.net, 0n);
+      const all = [];
+      const pay = async (handle, memberId, at, options) => {
+        const tip = await paid(handle, memberId, lagos(at), options);
+        all.push(tip);
+        return tip;
+      };
+      const tobi = [
+        await pay('tobi', s.tobiMember, '2026-10-12T12:00:00'),
+        await pay('tobi', s.tobiMember, '2026-10-13T12:00:00'),
+      ];
+      // 2 tips across the business: "fewer than 3", never naira.
+      assert.deepEqual((await week()).total, { fewerThan: 3 });
+      // No place carries naira of its own (owner, 13 Dec): nothing to subtract the total from.
+      assert.equal('total' in (await insights(s)), false);
+
+      // 3 tips, all Tobi's: the total would be Tobi's amount, and Tobi doesn't share.
+      tobi.push(await pay('tobi', s.tobiMember, '2026-10-14T12:00:00'));
+      assert.deepEqual((await week()).total, { hidden: true });
+      assert.doesNotMatch(
+        JSON.stringify(await week()),
+        new RegExp(sum(tobi).toString()),
+      );
+
+      // Chioma's 3 too, nobody sharing: two people's amounts in one total, which shows. Ikoyi,
+      // with no tips, doesn't hold it back.
+      const chioma = [];
+      for (const day of ['12', '13', '14'])
+        chioma.push(
+          await pay('chioma', s.chiomaMember, `2026-10-${day}T15:00:00`, {
+            tipMinor: 350000n,
+          }),
+        );
+      assert.deepEqual((await week()).total, {
+        totalMinor: sum(all).toString(),
+      });
+
+      // Tobi shares: the total minus Tobi's amount would be Chioma's, so it is withheld.
+      await setShareAmounts(db, TOBI.userId, s.tobiMember, true);
+      assert.equal(
+        row(await insights(s), 'Tobi').amountMinor,
+        sum(tobi).toString(),
+      );
+      assert.deepEqual((await week()).total, { hidden: true });
+
+      // Chioma shares as well: the total is only the sum of what shows.
+      await setShareAmounts(db, s.chioma.userId, s.chiomaMember, true);
+      assert.deepEqual((await week()).total, {
+        totalMinor: sum(all).toString(),
+      });
+
+      // Emeka's one tip, then Emeka leaves: the rest of the total would be Emeka's, so withheld.
+      const emeka = await pay('emeka', s.emekaMember, '2026-10-15T12:00:00');
+      await leaveMember(database, s.emekaMember);
+      assert.deepEqual((await week()).total, { hidden: true });
+      assert.doesNotMatch(
+        JSON.stringify(await week()),
+        new RegExp(`"${emeka.net}"`),
+      );
+
+      // One tip at Ikoyi from someone else: two people unshown across the business, so it shows,
+      // though Ikoyi alone has fewer than 3.
+      const femi = await seedPage('femi', 'Femi Ade');
+      const femiMember = (
+        await seedMember(database, {
+          locationId: s.ikoyi,
+          profileId: femi.profileId,
+          shownName: 'Femi',
+        })
+      ).memberId;
+      await pay('femi', femiMember, '2026-10-15T13:00:00');
+      assert.deepEqual((await insights(s, WEEK, s.ikoyi)).tips, {
+        fewerThan: 3,
+      });
+      assert.deepEqual((await week()).total, {
+        totalMinor: sum(all).toString(),
+      });
+
+      // A location manager of VI: their place only. Tobi and Chioma share, Emeka left: hidden.
+      await seedManager(database, {
+        businessId: s.businessId,
+        userId: s.emeka.userId,
+        locationId: s.vi,
+      });
+      assert.deepEqual((await week(s.emeka.userId)).total, { hidden: true });
+    },
+  );
+
+  await t.test(
+    "place money: a place's naira only where neither a person nor a hidden place is given away",
+    async () => {
+      const s = await setUp();
+      const sum = (tips) => tips.reduce((all, tip) => all + tip.net, 0n);
+      const vi = [];
+      for (const day of ['12', '13', '14']) {
+        vi.push(
+          await paid('tobi', s.tobiMember, lagos(`2026-10-${day}T12:00:00`)),
+        );
+        vi.push(
+          await paid(
+            'chioma',
+            s.chiomaMember,
+            lagos(`2026-10-${day}T15:00:00`),
+          ),
+        );
+      }
+      const read = () =>
+        businessWeek(db, ADA.userId, s.businessId, { week: WEEK });
+      const at = (week, locationId) =>
+        week.places.find((place) => place.locationId === locationId);
+      // Ikoyi is quiet: Victoria Island's naira would be the business total, so both are private.
+      let week = await read();
+      assert.deepEqual(week.total, { totalMinor: sum(vi).toString() });
+      assert.deepEqual(at(week, s.vi), {
+        locationId: s.vi,
+        tips: { n: 6 },
+        amount: { hidden: true },
+      });
+      assert.deepEqual(at(week, s.ikoyi), {
+        locationId: s.ikoyi,
+        tips: { n: 0 },
+        amount: { hidden: true },
+      });
+
+      // Two people tip at Ikoyi too: each place stands alone, and both show.
+      const ikoyi = [];
+      for (const [handle, name] of [
+        ['femi', 'Femi'],
+        ['gbenga', 'Gbenga'],
+      ]) {
+        const page = await seedPage(handle, `${name} Ade`);
+        const memberId = (
+          await seedMember(database, {
+            locationId: s.ikoyi,
+            profileId: page.profileId,
+            shownName: name,
+          })
+        ).memberId;
+        for (const day of ['12', '13', '14'])
+          ikoyi.push(
+            await paid(handle, memberId, lagos(`2026-10-${day}T18:00:00`)),
+          );
+      }
+      week = await read();
+      assert.deepEqual(at(week, s.vi).amount, {
+        totalMinor: sum(vi).toString(),
+      });
+      assert.deepEqual(at(week, s.ikoyi), {
+        locationId: s.ikoyi,
+        tips: { n: 6 },
+        amount: { totalMinor: sum(ikoyi).toString() },
+      });
+      // A location manager of Victoria Island sees their place alone, and its naira.
+      await seedManager(database, {
+        businessId: s.businessId,
+        userId: s.emeka.userId,
+        locationId: s.vi,
+      });
+      const theirs = await businessWeek(db, s.emeka.userId, s.businessId, {
+        week: WEEK,
+      });
+      assert.deepEqual(
+        theirs.places.map((place) => place.locationId),
+        [s.vi],
+      );
+      assert.deepEqual(theirs.total, { totalMinor: sum(vi).toString() });
+    },
+  );
+
+  await t.test(
+    'one person at two places, neither amount shown, counts once: the total is withheld',
+    async () => {
+      const s = await setUp();
+      await setShareAmounts(db, TOBI.userId, s.tobiMember, true);
+      for (const day of ['12', '13', '14'])
+        await paid('tobi', s.tobiMember, lagos(`2026-10-${day}T12:00:00`));
+      for (const day of ['12', '13', '14'])
+        await paid('chioma', s.chiomaMember, lagos(`2026-10-${day}T15:00:00`));
+      const chiomaIkoyi = (
+        await seedMember(database, {
+          locationId: s.ikoyi,
+          profileId: s.chioma.profileId,
+          shownName: 'Chioma',
+        })
+      ).memberId;
+      await paid('chioma', chiomaIkoyi, lagos('2026-10-15T15:00:00'));
+      // Two memberships unshown, one person: the total minus Tobi's is Chioma's whole week.
+      assert.deepEqual(
+        (await businessWeek(db, ADA.userId, s.businessId, { week: WEEK }))
+          .total,
+        { hidden: true },
+      );
+    },
+  );
+
+  await t.test("the business's week: managers only, a real week", async () => {
+    const s = await setUp();
+    await assert.rejects(
+      businessWeek(db, s.emeka.userId, s.businessId, { week: WEEK }),
+      (error) => error.code === 'NOT_A_MANAGER',
+    );
+    await assert.rejects(
+      businessWeek(db, ADA.userId, s.businessId, { week: '2026-W54' }),
+      (error) => error.code === 'INVALID_INPUT',
+    );
+  });
 
   await t.test('a location manager of VI gets 404 for Ikoyi', async () => {
     const s = await setUp();

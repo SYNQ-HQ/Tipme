@@ -2,18 +2,11 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import type { WeeklyReportData } from '@tipme/contracts';
 import { Button, Card, Skeleton, Slip } from '@tipme/ui';
-import { useRecipient } from '@/components/account/recipient-context';
-import { usePanel } from '@/components/dashboard/use-panel';
-import { useWeekNotes, type WeekNote } from '@/components/dashboard/week-notes';
+import type { WeekNote } from '@/components/dashboard/week-notes';
 import { isoWeekRange } from '@/lib/iso-week';
-import { track } from '@/lib/analytics';
-import { usePaymentMode } from '@/components/payment-mode-context';
-import { paymentModeCopy } from '@/lib/payment-mode-copy';
-import { drawWeekCard } from '@/lib/week-card';
-import { shareableWeek } from '@/lib/week-share';
 import { Money } from '@/components/money';
+import { useWeekReport } from './use-week-report';
 
 /**
  * The week's notes, one on top of two behind. Pressing deals the next note and wraps after
@@ -57,42 +50,8 @@ function NoteStack({ notes }: { notes: WeekNote[] }) {
 
 export default function WeeklyReportPage() {
   const { week } = useParams<{ week: string }>();
-  const { profile } = useRecipient();
-  const copy = paymentModeCopy(usePaymentMode());
-  // One loader: data, error and reload(). A failed refresh keeps the week on screen.
-  const { data: report, error } = usePanel<WeeklyReportData>(
-    `/v1/me/reports/${encodeURIComponent(week)}`,
-    // A week opened before its report was made shows it when the weekly job makes it.
-    { live: ['reports.changed'] },
-  );
-  const notes = useWeekNotes(week);
-
-  const share = async () => {
-    if (!report) return;
-    const canvas = document.createElement('canvas');
-    drawWeekCard(canvas, shareableWeek(report, profile), copy.weekCardSuffix);
-    track('report_shared', { surface: 'report' });
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/png'),
-    );
-    if (!blob) return;
-    const name = `tipme-week-${report.week}.png`;
-    const file = new File([blob], name, { type: 'image/png' });
-    if (
-      typeof navigator.share === 'function' &&
-      navigator.canShare?.({ files: [file] })
-    ) {
-      await navigator
-        .share({ files: [file], title: 'My week on TipMe' })
-        .catch(() => undefined);
-      return;
-    }
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  };
+  // The reads and the share, shared with the poster report (use-week-report.ts).
+  const { report, error, notes, share } = useWeekReport(week);
 
   if (error === 'load' && !report)
     return (

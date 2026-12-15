@@ -7,7 +7,8 @@
 import {
   CLASSIC_PURPLE,
   STUDIO_ACCENTS,
-  STUDIO_ACCENT_IDS,
+  STUDIO_CURATED_ACCENT_IDS,
+  fixedAccent,
   STUDIO_FREE_STYLES,
   STUDIO_STYLES,
   STUDIO_STYLE_IDS,
@@ -16,7 +17,6 @@ import {
   type PhotoAccentValues,
   type StudioAccentId,
   type StudioCoverType,
-  type StudioCuratedAccentId,
   type StudioDocument,
   type StudioDraftCover,
   type StudioMode,
@@ -91,9 +91,8 @@ export function accentChoices(
   plan: Plan,
   hasAvatar = true,
 ): AccentChoice[] {
-  const curated = STUDIO_ACCENT_IDS.filter(
-    (id): id is StudioCuratedAccentId => id !== 'photo',
-  ).map((id) => ({
+  // Today's eight: the poster Studio's page colours (`STUDIO_PAGE_COLOUR_IDS`) aren't offered here.
+  const curated = STUDIO_CURATED_ACCENT_IDS.map((id) => ({
     value: id,
     name: STUDIO_ACCENTS[id].name,
     fill: STUDIO_ACCENTS[id].light.fill,
@@ -133,7 +132,7 @@ export function accentHeading(doc: StudioDocument): string {
   const id = selectedAccent(doc);
   if (id === null) return CLASSIC_PURPLE.name;
   if (id === 'photo') return PHOTO_ACCENT_NAME;
-  return STUDIO_ACCENTS[id].name;
+  return fixedAccent(id).name;
 }
 
 /** The line under the swatches, or null when there is nothing to say (§6, §10.3). */

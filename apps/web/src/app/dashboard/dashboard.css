@@ -3802,6 +3802,51 @@
     var(--surface-raised);
 }
 
+/* Poster My QR print sizes (reference .tent): the Free card as a table tent or a sticker, and the
+   Pro design as a table tent. Only the poster's "Print card" sheet reaches them (?size=). */
+.print-size {
+  width: 100%;
+  max-width: 24rem;
+}
+
+.print-size .print-card__canvas {
+  display: block;
+  max-width: none;
+}
+
+.print-size--tent {
+  max-width: 18rem;
+  margin: 0.75rem;
+  outline: 1.5px dashed rgb(20 18 16 / 35%);
+  outline-offset: 0.6rem;
+}
+
+.print-size--sticker {
+  max-width: 20rem;
+  overflow: hidden;
+  border-radius: 1.5rem;
+}
+
+.qr-format--tent {
+  max-width: 18rem;
+  margin: 0.75rem;
+  border-radius: 3px;
+  outline: 1.5px dashed rgb(20 18 16 / 35%);
+  outline-offset: 0.6rem;
+}
+
+.qr-format__scan {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.qr-format--tent .qr-format__title {
+  font-size: 1.5rem;
+}
+
 /* Cut lines: the formats smaller than the page show where to cut, faintly on screen. */
 .qr-format--receipt,
 .qr-format--lock {
@@ -3825,6 +3870,23 @@
     margin: 3mm;
     outline: 0.3mm dashed #000;
     outline-offset: 3mm;
+  }
+
+  .print-size--tent,
+  .qr-format--tent {
+    width: 74mm;
+    max-width: none;
+    margin: 6mm auto;
+    outline: 0.3mm dashed #000;
+    outline-offset: 3mm;
+  }
+
+  .print-size--sticker {
+    page: sticker;
+    width: 80mm;
+    max-width: none;
+    height: 80mm;
+    border-radius: 6mm;
   }
 
   .qr-sheet:has(.qr-format--business) {
@@ -10095,6 +10157,17 @@ body:has(
       0 1px 1px rgb(20 18 16 / 24%),
       0 8px 16px -8px rgb(20 18 16 / 45%);
   }
+}
+
+/* Preview emails (owner, 13 Dec 2026): "Try the new dashboard (preview)" under the bar, only for a
+   listed person while the dashboard_poster switch is off. */
+.dashboard-preview-toggle {
+  margin-bottom: var(--space-6);
+}
+
+.dashboard-preview-toggle .tip-remember {
+  align-items: center;
+  min-height: 44px;
 }
 
 /* #8 The dashboard bar: what wraps lands together at the right (test pill, bell, account), never a

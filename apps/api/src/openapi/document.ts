@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common/constants.js';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum.js';
 import { ModulesContainer } from '@nestjs/core';
-import { apiErrorCodes } from '@tipme/contracts';
+import { apiErrorCodes, CAMPAIGN_SLUG_PATTERN } from '@tipme/contracts';
 import { z } from 'zod';
 import { createApp } from '../app.factory.js';
 import { CsrfGuard } from '../auth/csrf.guard.js';
@@ -172,6 +172,22 @@ function operation(
       in: 'query',
       required: false,
       schema: { type: 'integer', enum: [...image.size] },
+    });
+  if (image?.campaign)
+    parameters.push({
+      name: 'campaign',
+      in: 'query',
+      required: false,
+      description: image.campaign,
+      schema: { type: 'string', pattern: CAMPAIGN_SLUG_PATTERN.source },
+    });
+  if (image?.colour)
+    parameters.push({
+      name: 'colour',
+      in: 'query',
+      required: false,
+      description: image.colour.description,
+      schema: { type: 'string', enum: [...image.colour.values] },
     });
   const bodySchema = of(RouteParamtypes.BODY)
     .map(([, body]) => pipeSchema(body.pipes))
