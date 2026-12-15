@@ -1084,6 +1084,10 @@
   border-radius: 50%;
   background: currentColor;
 }
+/* Pending's dot blinks (board .tag.warn .d); still under reduced motion. */
+.dpg .dpgd-tag-warn i {
+  animation: dp-blink 1.4s ease-in-out infinite;
+}
 .dpg .dpgd-tag-warn {
   background: var(--warnbg);
   color: var(--warn);
@@ -1180,7 +1184,7 @@
   font-size: 14px;
 }
 
-/* Download receipt (board .gbtns with .pill.k): the scene's ink pill, 56px. */
+/* Download receipt (board .gbtns with .pill.k): the scene's ink pill at the board's base size. */
 .dpg .dpgd-acts {
   display: flex;
   flex-wrap: wrap;
@@ -1189,10 +1193,10 @@
   margin-top: 12px;
 }
 .dpg .dp-pill.dpgd-pill {
-  height: 56px;
-  min-height: 56px;
-  padding: 0 26px;
-  font-size: 16px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
 }
 /* The shared pill's ring is white (it sits on purple); on the base scene it is the scene's own. */
 .dpg.dpgd .dp-pill:focus-visible,
@@ -1256,7 +1260,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dpg .dpgd-steps [data-lamp='now'] .dpgd-lamp::after {
+  .dpg .dpgd-steps [data-lamp='now'] .dpgd-lamp::after,
+  .dpg .dpgd-tag-warn i {
     animation: none;
   }
 }

@@ -78,15 +78,13 @@ function BackIcon() {
  */
 function Head({
   organisation,
-  labelledBy,
   children,
 }: {
   organisation?: GivingOrganisationDetail;
-  labelledBy?: string;
   children?: ReactNode;
 }) {
   return (
-    <section className="dpg-hd dpgd-hd" aria-labelledby={labelledBy}>
+    <section className="dpg-hd dpgd-hd">
       {organisation && (
         <>
           <Link

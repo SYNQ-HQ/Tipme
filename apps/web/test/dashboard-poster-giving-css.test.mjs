@@ -204,6 +204,9 @@ test('G4 Gift detail: the base scene, light and dark, and the gift on cream pape
   assert.match(big, /text-shadow:\s*none/);
   assert.match(bodyOf('.dpg .dpgd-h1'), /container-type:\s*inline-size/);
   assert.match(bodyOf('.dpg .dpgd-tag'), /height:\s*24px/);
+  // Download receipt: the board's base pill (.gbtns .pill), not the 56px poster-head one.
+  assert.match(bodyOf('.dpg .dp-pill.dpgd-pill'), /height:\s*48px/);
+  assert.match(bodyOf('.dpg .dpgd-tag-warn i'), /animation:\s*dp-blink/);
   assert.match(bodyOf('.dpg .dpgd-tag-bad'), /color:\s*var\(--bad\)/);
   assert.match(bodyOf('.dpg .dpgd-tag-warn'), /color:\s*var\(--warn\)/);
   assert.match(

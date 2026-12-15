@@ -1,3 +1,5 @@
+import { isGivingGiftPath } from './poster-giving-gift.ts';
+
 // The dashboard's navigation, shared by today's bar and the poster frame (plan
 // 2026-12-12-dashboard-home-fidelity, Task 1). Relative imports only: node --test reads this file.
 
@@ -193,9 +195,9 @@ const isBusiness = (pathname: string) =>
 /** The Giving home (the Giving board's G1); its other pages are still today's. */
 const isGivingHome = (pathname: string) =>
   pathname === '/dashboard/giving' || pathname === '/dashboard/giving/';
-/** A gift (the Giving board's G4): the base scene, built for light and dark. Not its receipt (G7). */
-const isGivingGift = (pathname: string) =>
-  /^\/dashboard\/giving\/gifts\/[^/]+\/?$/.test(pathname);
+/** A gift (the Giving board's G4): the base scene, built for light and dark. Not its receipt (G7).
+ * The poster page's own check, so the frame's theme and the page never disagree. */
+const isGivingGift = isGivingGiftPath;
 
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */

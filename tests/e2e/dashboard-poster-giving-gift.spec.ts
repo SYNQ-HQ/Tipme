@@ -228,7 +228,9 @@ test("@alone with the switch off, a gift is today's page", async ({
   ).toBeVisible();
   await expect(card.getByRole('region', { name: 'Timeline' })).toBeVisible();
   await expect(
-    page.getByRole('link', { name: 'Back to transactions' }),
+    page
+      .locator('.giving-money')
+      .getByRole('link', { name: 'Back to transactions' }),
   ).toBeVisible();
   await expect(page.locator('.dpgd')).toHaveCount(0);
   await expect(page.locator('main.dps')).toHaveCount(0);
