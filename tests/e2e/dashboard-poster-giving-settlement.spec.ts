@@ -267,6 +267,8 @@ async function answerSettlement(page: Page) {
     quote: Answer;
     code: Answer;
     request: Answer;
+    /** Hold the withdrawal request's (mocked) answer until `release()`. */
+    holdRequest: boolean;
     reads: number;
     requests: { body: unknown; key: string | null }[];
     codes: number;
@@ -280,6 +282,7 @@ async function answerSettlement(page: Page) {
     quote: { status: 200, body: { data: READY } },
     code: { status: 200, body: { data: { sent: true } } },
     request: { status: 500, body: { error: { code: 'INTERNAL_ERROR' } } },
+    holdRequest: false,
     reads: 0,
     requests: [],
     codes: 0,
@@ -325,6 +328,7 @@ async function answerSettlement(page: Page) {
           body: route.request().postDataJSON(),
           key: route.request().headers()['idempotency-key'] ?? null,
         });
+        if (state.holdRequest) await held;
         return answer(route, state.request);
       }
       // Anything else (the bank, Paid out) is never this page's: refused, so nothing real runs.
@@ -370,6 +374,9 @@ test("@alone with the switch off, Settlement is today's page", async ({
   await expect(page.locator('dialog.dpgs-sheet')).toHaveCount(0);
   await expect(page.locator('.dpgs')).toHaveCount(0);
   await expect(page.locator('main.dps')).toHaveCount(0);
+  await expect(page.locator('main[data-scene], main[data-theme]')).toHaveCount(
+    0,
+  );
 });
 
 test.describe('with the switch on', () => {
@@ -875,7 +882,7 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
-    const { state } = await answerSettlement(page);
+    const { state, release } = await answerSettlement(page);
     await page.goto(settlementUrl(organisationId));
     const opener = page.getByRole('button', { name: S.withdraw });
     const sheet = page.getByRole('dialog', { name: W.title });
@@ -912,7 +919,16 @@ test.describe('with the switch on', () => {
     await sheet.getByRole('button', { name: 'Continue · ₦100,000' }).click();
     await sheet.getByLabel(W.codeLabel).fill('123456');
     const readsBefore = state.reads;
+    // Mid-send the sheet holds: Escape doesn't close it, so the request's key isn't lost.
+    state.holdRequest = true;
     await sheet.getByRole('button', { name: 'Withdraw ₦100,000' }).click();
+    await expect(
+      sheet.getByRole('button', { name: W.withdrawing }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeVisible();
+    state.holdRequest = false;
+    release();
     await expect(sheet.getByRole('alert')).toHaveText(W.refusals.fallback);
     await expect.poll(() => state.reads).toBeGreaterThan(readsBefore);
     await sheet.getByRole('button', { name: 'Withdraw ₦100,000' }).click();

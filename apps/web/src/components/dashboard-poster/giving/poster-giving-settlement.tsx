@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type {
   GivingOrganisationDetail,
   OrganisationSettlement,
@@ -249,6 +249,8 @@ function Settlement({
     asked,
     onAsked,
   } = useGivingSettlement(organisation);
+  // A send in flight holds the sheet open (Escape, backdrop, Close), so its request key survives.
+  const [sending, setSending] = useState(false);
 
   if (error === 'load' && !data)
     return (
@@ -317,6 +319,7 @@ function Settlement({
           />
         </div>
         {data.differences.length > 0 && (
+          // role=status as today's Slip (tone waiting) has it.
           <div className="dpgs-slip dpgs-slip-waiting" role="status">
             <span className="dpgs-slip-ic" aria-hidden="true">
               <NavIcon name="clock" />
@@ -336,12 +339,14 @@ function Settlement({
         title={GIVING_SETTLEMENT_COPY.withdraw.title}
         className="dpgs-sheet"
         testId="giving-withdraw-sheet"
+        busy={sending}
       >
         {sheet && (
           <PosterGivingWithdraw
             organisationId={organisation.id}
             onClose={() => setSheet(false)}
             onAsked={onAsked}
+            onBusy={setSending}
           />
         )}
       </PosterSheet>

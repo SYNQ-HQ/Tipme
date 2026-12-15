@@ -1715,7 +1715,8 @@
   font-weight: 600;
   font-size: 13.5px;
 }
-.dpg .dpgs-hint:empty {
+/* The live note stays rendered while empty, so its words are read when they come. */
+.dpg .dpgs-hint:empty:not([role]) {
   display: none;
 }
 .dpg .dpgs-p {

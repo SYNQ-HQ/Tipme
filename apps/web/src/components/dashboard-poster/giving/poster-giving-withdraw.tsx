@@ -16,6 +16,7 @@ import { NavIcon } from '../nav-icons';
 
 const W = GIVING_SETTLEMENT_COPY.withdraw;
 const ON_ITS_WAY = GIVING_SETTLEMENT_COPY.withdrawals.status.on_the_way;
+const PAID = GIVING_SETTLEMENT_COPY.withdrawals.status.paid;
 
 /** The board's warning mark (GI.warn), beside an error line. */
 function WarnIcon() {
@@ -40,8 +41,11 @@ function Slip({
   title,
   children,
   live = false,
+  id,
 }: {
   tone: Tone;
+  /** For the closing button's description, so its outcome is read with it. */
+  id?: string;
   title?: string;
   children?: React.ReactNode;
   /** Said when it appears (a step's outcome). */
@@ -49,6 +53,7 @@ function Slip({
 }) {
   return (
     <div
+      id={id}
       className={`dpgs-slip${tone ? ` dpgs-slip-${tone}` : ''}`}
       role={live ? 'status' : undefined}
     >
@@ -67,8 +72,11 @@ export function PosterGivingWithdraw({
   organisationId,
   onClose,
   onAsked,
+  onBusy,
 }: {
   organisationId: string;
+  /** A request is in flight: the page holds the sheet open (Escape, backdrop, Close) till it ends. */
+  onBusy?: (busy: boolean) => void;
   onClose: () => void;
   /** A withdrawal was asked for: the page reads its totals and list again. */
   onAsked: () => void;
@@ -96,6 +104,11 @@ export function PosterGivingWithdraw({
     back,
   } = useWithdrawSheet({ organisationId, onAsked });
 
+  useEffect(() => {
+    onBusy?.(busy);
+  }, [busy, onBusy]);
+  useEffect(() => () => onBusy?.(false), [onBusy]);
+
   // Focus follows the steps (as today's sheet's does), so a keyboard or screen reader never lands
   // on a part that has gone: the code field on the code step, the amount field back on the first,
   // and the closing button once it ends. The sheet's own opening focus is the dialog's.
@@ -118,11 +131,12 @@ export function PosterGivingWithdraw({
   if (step.kind === 'refused')
     return (
       <>
-        <Slip tone="error" title={W.refusedTitle} live>
+        <Slip tone="error" title={W.refusedTitle} live id={`${id}-outcome`}>
           {step.words}
         </Slip>
         <button
           ref={finish}
+          aria-describedby={`${id}-outcome`}
           type="button"
           className="dp-pill dpgs-ghost"
           onClick={onClose}
@@ -132,10 +146,13 @@ export function PosterGivingWithdraw({
       </>
     );
 
-  if (step.kind === 'done')
+  if (step.kind === 'done') {
+    // The paper's tag agrees with the parts below it: Paid only when every part already is.
+    const allPaid =
+      !!step.parts?.length && step.parts.every((part) => part.tone === 'green');
     return (
       <>
-        <Slip tone="done" title={W.doneTitle} live>
+        <Slip tone="done" title={W.doneTitle} live id={`${id}-outcome`}>
           <span className="money">{W.done(step.amount, step.account)}</span>
         </Slip>
         <div
@@ -145,10 +162,14 @@ export function PosterGivingWithdraw({
         >
           <small>{step.account}</small>
           <b className="dpgs-a">{step.amount}</b>
-          <span className="dpgs-tag dpgs-tag-warn">
-            <i />
-            {ON_ITS_WAY}
-          </span>
+          {allPaid ? (
+            <span className="dpgs-tag dpgs-tag-ok">{PAID}</span>
+          ) : (
+            <span className="dpgs-tag dpgs-tag-warn">
+              <i />
+              {ON_ITS_WAY}
+            </span>
+          )}
         </div>
         {step.parts && (
           <>
@@ -168,6 +189,7 @@ export function PosterGivingWithdraw({
         )}
         <button
           ref={finish}
+          aria-describedby={`${id}-outcome`}
           type="button"
           className="dp-pill dpgs-ghost"
           onClick={onClose}
@@ -176,6 +198,7 @@ export function PosterGivingWithdraw({
         </button>
       </>
     );
+  }
 
   if (step.kind === 'code')
     return (
