@@ -23,18 +23,50 @@ test('the verification section no longer carries the G-R38 ruling', () => {
 });
 
 test('only the owner reads the owner-only verification API', () => {
-  // The call sits inside OwnerVerification, and nothing else in the file calls it.
-  const calls = section.match(/loadGivingVerification\(/g) ?? [];
-  assert.equal(calls.length, 1, 'one call');
-  const start = section.indexOf('function OwnerVerification');
-  assert.ok(start > 0, 'OwnerVerification exists');
-  assert.ok(section.indexOf('loadGivingVerification(') > start, 'inside it');
-  // It is rendered only after the owner check, and only once.
-  const renders = section.match(/<OwnerVerification\b/g) ?? [];
-  assert.equal(renders.length, 1, 'rendered once');
-  assert.match(
-    section,
-    /role === 'owner'\)?\s*return <OwnerVerification/,
-    'rendered only behind role === owner',
+  // The read moved unchanged into useOwnerVerification (sections/use-verification.ts), shared by
+  // today's section and the poster (G11). It is called once there, and nothing else reads it on
+  // load.
+  const hook = read('../src/app/dashboard/giving/sections/use-verification.ts');
+  assert.equal(
+    (hook.match(/loadGivingVerification\(/g) ?? []).length,
+    1,
+    'one call',
   );
+  const start = hook.indexOf('export function useOwnerVerification');
+  assert.ok(start >= 0, 'useOwnerVerification exists');
+  const end = hook.indexOf('\nexport function', start + 1);
+  const call = hook.indexOf('loadGivingVerification(');
+  assert.ok(call > start && (end < 0 || call < end), 'inside it');
+  assert.doesNotMatch(section, /loadGivingVerification\(/);
+  // Each view calls the hook only inside its OwnerVerification, rendered once behind the owner check.
+  const poster = read(
+    '../src/components/dashboard-poster/giving/poster-giving-verification.tsx',
+  );
+  for (const [name, file] of [
+    ['today', section],
+    ['poster', poster],
+  ]) {
+    assert.doesNotMatch(file, /loadGivingVerification\(/, name);
+    assert.equal(
+      (file.match(/useOwnerVerification\(/g) ?? []).length,
+      1,
+      `${name}: one hook call`,
+    );
+    const owner = file.indexOf('function OwnerVerification');
+    assert.ok(owner > 0, `${name}: OwnerVerification exists`);
+    assert.ok(
+      file.indexOf('useOwnerVerification(') > owner,
+      `${name}: inside it`,
+    );
+    assert.equal(
+      (file.match(/<OwnerVerification\b/g) ?? []).length,
+      1,
+      `${name}: rendered once`,
+    );
+    assert.match(
+      file,
+      /role === 'owner'\)?\s*return <OwnerVerification/,
+      `${name}: rendered only behind role === owner`,
+    );
+  }
 });

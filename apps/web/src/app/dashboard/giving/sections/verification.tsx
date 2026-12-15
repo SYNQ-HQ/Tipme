@@ -113,7 +113,7 @@ function SentDocuments({
   );
 }
 
-/** The owner's verification: its state and read are useOwnerVerification(), shared with the poster. */
+/** The owner's verification: its state and read are useOwnerVerification, shared with the poster. */
 function OwnerVerification({ organisation, onChange }: SectionProps) {
   const { view, setView, retry, sentLine, onSent } = useOwnerVerification(
     organisation,

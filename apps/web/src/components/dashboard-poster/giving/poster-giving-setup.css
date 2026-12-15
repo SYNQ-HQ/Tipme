@@ -1,0 +1,592 @@
+/* ===== Batch B of "Set up." (the Giving board, 15 Dec 2026): G11 Get ready and Verification, G12
+   Plan, G13 Your organisation's bank and G14 How gifts reach you. L1 calm, on the base scene under
+   the Giving home's "Set up." heading (board Q2): the Get ready card above the rows, and each
+   section's body inside its row's panel (board giving.css: .card, .gp, .ghint, .gsteps, .gslip,
+   .gform, .field, .inp, .gfs, .row, .gdocs, .gdoc, .kv, .gbig, .gword, .gchk, .gbtns, .gstatus,
+   .pill). Every rule is under .dpg and this sheet's own class (.dpgu, on each body's root). Fields
+   are Transactions' (.dpgt-form, .dpgt-field, .dpgt-inp, .dpgt-hint, the base), which read
+   --dpgt-fld from here. The board's 12.5px and 11.5px text is 13px, the app's smallest. */
+
+/* The base scene's tokens (board .gf base): the home's root is on the ink, so every colour this
+   sheet reads is set here, light, as the "Set up." band is. */
+.dpg .dpgu {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --fld: #8a857d;
+  --chip: #e8e5df;
+  --p: #7a32f9;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --pbtn: #7a32f9;
+  --ok: #137a3f;
+  --okbg: #e3f5ea;
+  --warn: #9a4405;
+  --warnbg: #fdf0dc;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  --dpgt-fld: #8a857d;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* Cards (board .card): Get ready on the band, and the second cards inside a panel. */
+.dpg .dpgu-card {
+  min-width: 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+}
+.dpg .dpgu-ready {
+  margin: 0 0 14px;
+}
+@media (max-width: 700px) {
+  .dpg .dpgu-card {
+    padding: 20px;
+    border-radius: 26px;
+  }
+}
+.dpg .dpgu-h3 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpg .dpgu-p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+.dpg .dpgu-p b {
+  color: var(--fg);
+  font-weight: 700;
+}
+.dpg .dpgu-p em {
+  color: var(--hl);
+  font-style: normal;
+  font-weight: 700;
+}
+.dpg .dpgu-p:focus {
+  outline: none;
+}
+.dpg .dpgu-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpgu-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.dpg .dpgu-link svg {
+  width: 16px;
+  height: 16px;
+}
+.dpg .dpgu-hint .dpgu-link,
+.dpg .dpgu-steps .dpgu-link {
+  min-height: 0;
+  font-size: inherit;
+}
+.dpg .dpgu-link:focus-visible,
+.dpg .dpgu .dp-pill:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.dpg .dpgu .dp-pill:focus-visible {
+  border-radius: 999px;
+}
+
+/* G11's checklist (board .gsteps): lamps on a dashed line, the current one ringed and blinking. */
+.dpg .dpgu-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dpg .dpgu-steps li {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding: 0 0 18px;
+}
+.dpg .dpgu-steps li::before {
+  content: '';
+  position: absolute;
+  top: 26px;
+  bottom: 2px;
+  left: 11px;
+  border-left: 2px dashed var(--fld);
+}
+.dpg .dpgu-steps li:last-child {
+  padding-bottom: 0;
+}
+.dpg .dpgu-steps li:last-child::before {
+  display: none;
+}
+.dpg .dpgu-lamp {
+  display: flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--fld);
+  color: #fff;
+}
+.dpg .dpgu-lamp svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+.dpg .dpgu-done .dpgu-lamp {
+  background: #7a32f9;
+  box-shadow: none;
+}
+.dpg .dpgu-now .dpgu-lamp {
+  box-shadow: inset 0 0 0 3px #7a32f9;
+}
+.dpg .dpgu-now .dpgu-lamp::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #7a32f9;
+  animation: dpgu-blink 1.4s ease-in-out infinite;
+}
+@keyframes dpgu-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.dpg .dpgu-step {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+}
+.dpg .dpgu-step b {
+  font-weight: 700;
+  font-size: 15px;
+}
+.dpg .dpgu-step span {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 14px;
+}
+
+/* Slips (board .gslip): a mark by tone, the title, today's words and the actions under them. */
+.dpg .dpgu-slip {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+.dpg .dpgu-slip-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--pl);
+  color: var(--hl);
+}
+.dpg .dpgu-waiting .dpgu-slip-ic {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpg .dpgu-unsure .dpgu-slip-ic {
+  background: var(--chip);
+  color: var(--fg);
+}
+.dpg .dpgu-error .dpgu-slip-ic {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpg .dpgu-done .dpgu-slip-ic {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.dpg .dpgu-slip-ic svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgu-sliptxt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dpg .dpgu-sliptxt > b {
+  font-size: 15.5px;
+}
+.dpg .dpgu-sliptxt > span,
+.dpg .dpgu-sliptxt > p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+.dpg .dpgu-sliptxt > .dpgu-btns {
+  margin-top: 8px;
+}
+
+/* Pills (board .pill, .pill.p, .pill.ghost, .pill.sm). */
+.dpg .dpgu-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dp-pill.dpgu-pill {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+.dpg .dp-pill.dpgu-sm {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.dpg .dpgu-pill-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpg .dpgu-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpg .dpgu-pill-ghost {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--fld);
+}
+.dpg .dpgu-pill-ghost svg {
+  width: 18px;
+  height: 18px;
+}
+.dpg .dp-pill.dpgu-pill:disabled,
+.dpg .dp-pill.dpgu-sm:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.dpg .dp-pill.dpgu-pill[aria-busy='true'] {
+  opacity: 1;
+  cursor: progress;
+}
+
+/* A line of how it went (board .gstatus). */
+.dpg .dpgu-status {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpgu-status:empty {
+  /* Empty, it stays in the accessibility tree, so the next words are announced. */
+  margin: 0;
+}
+.dpg .dpgu-ok {
+  color: var(--ok);
+}
+.dpg .dpgu-bad {
+  color: var(--bad);
+}
+/* A refused field or file (board .field .err), its warning mark beside it. */
+.dpg .dpgu-err {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.dpg .dpgu-err svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgu-badinp {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.dpg .dpgu-ta {
+  min-height: 96px;
+  padding: 12px 16px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+/* G11's form (board .card with .gform, .gfs and the documents' .row). */
+.dpg .dpgu-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dpg .dpgu-fs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpg .dpgu-fs legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.dpg .dpgu-docrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.dpg .dpgu-docrow:first-child {
+  border-top: 0;
+}
+.dpg .dpgu-doctxt {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.dpg .dpgu-doctxt label {
+  display: block;
+  font-weight: 700;
+}
+.dpg .dpgu-doctxt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgu-docrow .dpgu-err {
+  flex: 1 1 100%;
+}
+
+/* What was sent (board .kv, then the documents as papers, .gdocs .gdoc). */
+.dpg .dpgu-kv {
+  margin: 0;
+  padding: 4px 18px;
+  border-radius: 22px;
+  background: var(--card);
+}
+.dpg .dpgu-kv div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  justify-content: space-between;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpg .dpgu-kv div:first-child {
+  border-top: 0;
+}
+.dpg .dpgu-kv dt {
+  color: var(--sub);
+}
+.dpg .dpgu-kv dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgu-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 40px 16px;
+  padding-top: 26px;
+}
+.dpg .dpgu-paper {
+  min-width: 0;
+  padding: 26px 16px 14px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.1),
+    0 1px 1px rgba(0, 0, 0, 0.14),
+    0 6px 10px -4px rgba(0, 0, 0, 0.28),
+    0 24px 36px -18px rgba(0, 0, 0, 0.5);
+  transform: rotate(var(--r, 0deg));
+}
+.dpg .dpgu-paper .doc-preview__caption {
+  font-size: 13px;
+  font-weight: var(--weight-quiet);
+}
+
+/* G12's price and G14's route name, big (board .gbig, .gword; 12 Dec type rule): sized by the
+   panel, never wider than it (--n is the length). */
+.dpg .dpgu-big {
+  display: block;
+  max-width: 100%;
+  margin: 14px 0 0 -0.03em;
+  font-weight: 600;
+  font-size: min(clamp(56px, 9cqi, 110px), calc(100cqi / (var(--n, 6) * 0.6)));
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+.dpg .dpgu-cur {
+  margin-right: 0.06em;
+  font-weight: 600;
+  font-size: 0.46em;
+  vertical-align: 0.7em;
+}
+.dpg .dpgu-word {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: min(clamp(40px, 7cqi, 84px), calc(100cqi / (var(--n, 6) * 0.58)));
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+.dpg .dpgu-route {
+  margin: 12px 0 0;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: 18px;
+}
+.dpg .dpgu-month {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* G12's choices (board .gchk, .gfs). */
+.dpg .dpgu-chk {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpg .dpgu-chk input {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: #7a32f9;
+}
+.dpg .dpgu-chk small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpgu-chk:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+/* G13's form: today's bank picker and code field in the panel, on the base scene's field edge. */
+.dpg .dpgu-bankform {
+  --border-field: var(--fld);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dpg .dpgu-bankform .tm-field {
+  min-width: 0;
+}
+.dpg .dpgu-found {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--ok);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.dpg .dpgu-checking {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* A failed read: today's slip and Try again, drawn as the board's (a paper slip, a black pill). */
+.dpg .dpgu-failed .tm-slip {
+  padding: 16px 16px 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpg .dpgu-failed .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dpg .dpgu-failed .tm-button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpg .dpgu-now .dpgu-lamp::after {
+    animation: none;
+  }
+}
