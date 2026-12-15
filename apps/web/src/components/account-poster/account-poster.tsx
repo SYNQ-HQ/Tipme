@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Wordmark } from '@/components/brand';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
-import './account-poster.css';
+import { AccountPosterStyles } from './account-poster-styles';
 
 // The poster account pages (the account board, approved with its board-question defaults on 15 Dec
 // 2026: account.css .acs, .acp, .acc, .acpr, .acgo, .acdone; account1.js poster, card, proms, stage,
@@ -12,7 +12,8 @@ import './account-poster.css';
 //
 // Shared by every account page in the poster style (the claim link, email confirmation, recovery,
 // page reset and referral link here; sign in, sign up and the welcome can use the same frame).
-// Styles: account-poster.css, every rule under main.ap or the logo-only header (.ap-topwrap).
+// Styles: account-poster.css, every rule under main.ap or the logo-only header (.ap-topwrap), loaded
+// through AccountPosterStyles so a prefetch of these routes never preloads it.
 
 /** The board's line icons (the reference's P.check, P.arrow and GI.warn). Decoration. */
 export const ICON = {
@@ -48,6 +49,7 @@ export function AccountPosterFrame({
 }) {
   return (
     <>
+      <AccountPosterStyles />
       <div className="ap-topwrap">
         <header className="ap-top">
           <Link href="/" className="ap-logo" aria-label="TipMe home">
