@@ -119,6 +119,26 @@ test.describe('with the switch on', () => {
 
   test.describe('motion on, lite off', () => {
     test.use({ reducedMotion: 'no-preference' });
+    // No WebGL in these tests: the poster's 3D stage is not under test, and on CI's software
+    // renderer it starves the page (late timers, slow navigation, "not stable" clicks). The stage
+    // then keeps the still poster, as on a browser without WebGL; every hint behaves the same.
+    test.beforeEach(async ({ context }) => {
+      await context.addInitScript(() => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (
+          this: HTMLCanvasElement,
+          kind: string,
+          ...rest: unknown[]
+        ) {
+          if (kind === 'webgl' || kind === 'webgl2') return null;
+          return (get as (...a: unknown[]) => unknown).call(
+            this,
+            kind,
+            ...rest,
+          );
+        } as typeof get;
+      });
+    });
 
     test('@alone H1: beside Your balance, one nudge per visit, gone after the hold; then H2', async ({
       page,
