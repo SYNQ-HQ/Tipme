@@ -122,6 +122,10 @@ test('@alone G16 owner on Giving Pro: the list, its menu, editing, archive and d
   await expect(edit).toHaveCount(0);
   await expect(names(panel).first()).toHaveText('Tithes');
   await expect(rows.nth(0).getByRole('status')).toHaveText('Saved.');
+  // Focus goes back to the row's Edit once its form has gone.
+  await expect(
+    panel.getByRole('button', { name: 'Edit Tithes' }),
+  ).toBeFocused();
 
   // Archive: the unsure slip opens on Yes, keeps Tab inside, and Escape is its Cancel.
   const thanks = await openMenu(panel, 'Thanksgiving');
@@ -177,6 +181,9 @@ test('@alone G16 Giving Free, not verified: the limit on a 7th, and Address whil
   await expect(edit.getByLabel('Address')).toHaveValue('offering');
   await edit.getByRole('button', { name: 'Cancel' }).click();
   await expect(edit).toHaveCount(0);
+  await expect(
+    panel.getByRole('button', { name: 'Edit Offering' }),
+  ).toBeFocused();
 
   const add = panel.getByRole('form', { name: 'Add a category' });
   await add.getByLabel('Name').fill('Youth');

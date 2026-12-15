@@ -17,6 +17,7 @@ import {
   Field,
   ListBody,
   Say,
+  useFocusBack,
   Status,
 } from './poster-giving-list-parts';
 
@@ -116,6 +117,7 @@ function Row(props: BranchRowProps) {
   } = useBranchRow(props);
   const closeKey = useRef<HTMLButtonElement>(null);
   const editKey = useRef<HTMLButtonElement>(null);
+  useFocusBack(editing, editKey);
   return (
     <li className="dpgbr-li" data-testid="giving-branch">
       <div className="dpglist-row">
@@ -187,10 +189,7 @@ function Row(props: BranchRowProps) {
             <button
               type="button"
               className="dp-pill dpglist-sm dpglist-ghost"
-              onClick={() => {
-                setEditing(false);
-                requestAnimationFrame(() => editKey.current?.focus());
-              }}
+              onClick={() => setEditing(false)}
             >
               {COPY.cancel}
             </button>

@@ -45,7 +45,7 @@ function CanWithdraw({
     admin,
   });
   return (
-    <span className="dpgadm-can">
+    <div className="dpgadm-can">
       <label
         className="dpgadm-sw"
         htmlFor={fieldId}
@@ -68,7 +68,7 @@ function CanWithdraw({
         />
       </label>
       <Status line={line} id={`${fieldId}-line`} />
-    </span>
+    </div>
   );
 }
 
@@ -152,7 +152,7 @@ export function PosterAdmins({ organisation }: SectionHandles) {
                 </span>
                 {(showsCanWithdraw(admin) ||
                   (admin.role !== 'owner' && confirm !== admin.adminId)) && (
-                  <span className="dpglist-keys">
+                  <div className="dpglist-keys">
                     {showsCanWithdraw(admin) && (
                       <CanWithdraw
                         organisationId={organisation.id}
@@ -173,7 +173,7 @@ export function PosterAdmins({ organisation }: SectionHandles) {
                         {WORDS.remove}
                       </button>
                     )}
-                  </span>
+                  </div>
                 )}
               </div>
               {admin.role !== 'owner' && confirm === admin.adminId && (
@@ -184,12 +184,12 @@ export function PosterAdmins({ organisation }: SectionHandles) {
                   yes={WORDS.confirm}
                   busy={busy}
                   onYes={() => void remove(admin)}
-                  onCancel={() => {
-                    setConfirm(null);
-                    // The Remove key is drawn again once the slip has gone: focus goes back to it.
-                    requestAnimationFrame(() =>
-                      removeKeys.current.get(admin.adminId)?.focus(),
-                    );
+                  onCancel={() => setConfirm(null)}
+                  // The Remove key is drawn again once the slip has gone: focus goes back to it.
+                  returnTo={{
+                    get current() {
+                      return removeKeys.current.get(admin.adminId) ?? null;
+                    },
                   }}
                 />
               )}

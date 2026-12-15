@@ -91,3 +91,15 @@
 .dpg .dpgcat-edit {
   padding: 6px 0 0;
 }
+
+/* Forced colours (Windows contrast themes) drop backgrounds: More shows its word again. */
+@media (forced-colors: active) {
+  .dpg .dpgcat .row-menu__button {
+    border: 2px solid ButtonText;
+    color: ButtonText;
+    font-size: 14px;
+  }
+  .dpg .dpgcat .row-menu__button::before {
+    content: none;
+  }
+}

@@ -127,6 +127,28 @@ export function Status({
   );
 }
 
+/** Focus went nowhere (the thing holding it has gone). */
+const focusLost = () =>
+  !document.activeElement || document.activeElement === document.body;
+
+/**
+ * When a form or slip in a row closes (cancelled, saved or refused) and took focus with it, focus
+ * goes back to the row's key (board: menus and confirms return focus).
+ */
+export function useFocusBack(
+  open: boolean,
+  key: RefObject<HTMLElement | null>,
+) {
+  const was = useRef(open);
+  useEffect(() => {
+    if (was.current && !open)
+      requestAnimationFrame(() => {
+        if (focusLost()) key.current?.focus();
+      });
+    was.current = open;
+  }, [open, key]);
+}
+
 /** The buttons a confirm slip may move between: the slip's own, enabled ones. */
 const keysIn = (box: HTMLElement | null) =>
   Array.from(
@@ -166,6 +188,19 @@ export function ConfirmSlip({
   useEffect(() => {
     if (!boxRef) keysIn(own.current)[0]?.focus();
   }, [boxRef]);
+  // Closed any other way (a Yes refused, or done): focus back to its key if it is still there.
+  const back = useRef(returnTo);
+  useEffect(() => {
+    back.current = returnTo;
+  });
+  useEffect(
+    () => () => {
+      requestAnimationFrame(() => {
+        if (focusLost()) back.current?.current?.focus();
+      });
+    },
+    [],
+  );
   const cancel = () => {
     onCancel();
     if (returnTo) requestAnimationFrame(() => returnTo.current?.focus());

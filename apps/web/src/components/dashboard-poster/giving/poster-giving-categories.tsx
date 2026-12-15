@@ -1,4 +1,5 @@
 'use client';
+import { useRef } from 'react';
 import {
   GIVING_ICONS,
   type GivingCategoryRow,
@@ -25,6 +26,7 @@ import {
   ListBody,
   Say,
   Status,
+  useFocusBack,
 } from './poster-giving-list-parts';
 
 // The poster Categories (the Giving board's G16, 15 Dec 2026), the body of its row under the Giving
@@ -88,6 +90,8 @@ function Row(props: CategoryRowProps) {
     cancelConfirm,
     cancelEdit,
   } = useCategoryRow(props);
+  const editKey = useRef<HTMLButtonElement>(null);
+  useFocusBack(editing, editKey);
   return (
     <li className="dpgcat-li" data-testid="giving-category">
       <div className="dpglist-row">
@@ -103,6 +107,7 @@ function Row(props: CategoryRowProps) {
         {editable && !category.archived && !editing && !confirm && (
           <span className="dpglist-keys">
             <button
+              ref={editKey}
               type="button"
               className="dp-pill dpglist-sm dpglist-ghost"
               aria-label={WORDS.editLabel(category.name)}

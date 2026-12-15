@@ -84,6 +84,9 @@ test('@alone G17 branches on: the list, the close confirm, a name missing, added
   await edit.getByRole('button', { name: 'Save branch' }).click();
   await expect(edit).toHaveCount(0);
   await expect(rows.nth(0).getByRole('status')).toHaveText('Saved.');
+  await expect(
+    panel.getByRole('button', { name: 'Edit North branch' }),
+  ).toBeFocused();
 
   // Add: a name missing, then added.
   const add = panel.getByRole('form', { name: 'Add a branch' });

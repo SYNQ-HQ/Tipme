@@ -86,3 +86,16 @@
     transition: none;
   }
 }
+
+/* Forced colours (Windows contrast themes) drop backgrounds: the switch keeps its track and knob. */
+@media (forced-colors: active) {
+  .dpg .dpgadm-sw input {
+    border: 2px solid ButtonText;
+  }
+  .dpg .dpgadm-sw input::after {
+    background: ButtonText;
+  }
+  .dpg .dpgadm-sw input:checked {
+    background: Highlight;
+  }
+}
