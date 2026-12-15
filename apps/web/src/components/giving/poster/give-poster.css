@@ -1260,3 +1260,212 @@ html:has(
     outline-offset: 2px;
   }
 }
+
+/* ===== G7, the giver's receipt (the Giving board, 15 Dec 2026): L1 calm on the same base scene,
+   light or dark as the device is, behind the dashboard_poster switch (board rcpt in g.pub, .gslip,
+   .pill.ghost.sm, g.skeleton with .card, .row and .gsk). The paper itself is gift-receipt-paper.css
+   (.gkp, shared with the dashboard's printable receipt); the heads with no receipt (can't reach
+   TipMe, link incomplete, Lost.) are the poster head above (.gvp-hd). */
+.gvp .gvr {
+  /* The board's amber for "taking longer" (the base scene's --warn), light and dark. */
+  --warn: #9a4405;
+  --warnbg: #fdf0dc;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 60px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .gvp .gvr {
+    --warn: #fbbf24;
+    --warnbg: rgba(251, 191, 36, 0.12);
+  }
+}
+
+/* Notices on paper (board .gslip): "Connection lost" over the receipt, "taking longer" under it. */
+.gvp .gvr-slip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  max-width: 32rem;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+.gvp .gvr-conn {
+  margin: 20px auto 0;
+}
+.gvp .gvr-slow {
+  margin: 14px auto 0;
+}
+.gvp .gvr-slip__ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+}
+.gvp .gvr-slip__ic svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gvp .gvr-slip--error .gvr-slip__ic {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.gvp .gvr-slip--waiting .gvr-slip__ic {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.gvp .gvr-slip__txt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gvp .gvr-slip__txt b {
+  font-size: 15.5px;
+}
+.gvp .gvr-slip__txt > span {
+  color: var(--sub);
+  font-weight: 500;
+}
+.gvp .gvr-slip__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+/* Check again (board .pill.ghost.sm): a 2px edge at ≥3:1 on the slip. */
+.gvp .gvr-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--fld);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gvp .gvr-ghost:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+/* The poster pill as a button ("Check again"): the link's look, without the button's own. */
+.gvp button.gvp-pill {
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* Loading (board g.skeleton): a card of six shimmering rows. */
+.gvp .gvr-wait {
+  box-sizing: border-box;
+  max-width: 32rem;
+  margin: 40px auto 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+}
+.gvp .gvr-wait__row {
+  display: flex;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.gvp .gvr-wait__row:first-of-type {
+  border-top: 0;
+}
+.gvp .gvr-sk {
+  display: block;
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--chip) 0 40%,
+    var(--card2) 50%,
+    var(--chip) 60% 100%
+  );
+  background-size: 300% 100%;
+  animation: gvr-sk 1.6s ease-in-out infinite;
+}
+.gvp .gvr-sk--end {
+  width: 70px;
+  margin-left: auto;
+}
+@keyframes gvr-sk {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+.gvp .gvr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Without scripts (board note): today's sentence, plainly. */
+.gvp .gvr-noscript {
+  max-width: 32rem;
+  margin: 24px auto 0;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gvp .gvr-sk {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .gvp .gvr-slip,
+  .gvp .gvr-ghost,
+  .gvp .gvr-wait {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Printing the giver's receipt: the paper alone, without the header, notices or actions. */
+@media print {
+  .gvp-topwrap:has(+ main.gvp[data-give-poster='receipt']),
+  main.gvp[data-give-poster='receipt']
+    :is(.gvr-slip, .gkp-give, .gkp-btns, .gkp-hint) {
+    display: none;
+  }
+
+  main.gvp[data-give-poster='receipt'] {
+    background: none;
+  }
+}

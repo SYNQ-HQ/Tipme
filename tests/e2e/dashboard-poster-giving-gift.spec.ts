@@ -324,7 +324,7 @@ test.describe('with the switch on', () => {
     );
     await setTheme(page, 'light');
 
-    // Keyboard: the receipt is reached with Tab, and opens today's receipt (G7, not remade yet).
+    // Keyboard: the receipt is reached with Tab, and opens the poster receipt (G7) on its paper.
     await page.setViewportSize(DESKTOP);
     await page.locator('body').focus();
     for (let i = 0; i < 40; i += 1) {
@@ -337,8 +337,9 @@ test.describe('with the switch on', () => {
       new RegExp(`/dashboard/giving/gifts/${collect.giftId}/receipt\\?org=`),
     );
     await expect(
-      page.locator('.gift-receipt__card').getByRole('heading', { level: 1 }),
+      page.locator('.dpgk .gkp').getByRole('heading', { level: 1 }),
     ).toBeVisible();
+    await expect(page.locator('.gift-receipt__card')).toHaveCount(0);
 
     // Direct: paid to the organisation's bank.
     const direct = await gift('successful');

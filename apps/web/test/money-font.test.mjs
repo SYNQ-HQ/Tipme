@@ -155,6 +155,9 @@ const POSTER_MANROPE = [
   'components/dashboard-poster/studio/',
   'components/dashboard-poster/business/',
   'components/dashboard-poster/giving/',
+  // The poster Gift receipt's paper (Giving board G7, 15 Dec 2026), shared by the dashboard and the
+  // giver's page: its giant amount in Manrope, as the poster Giving's. Its rows keep <Money>.
+  'components/giving/poster/gift-receipt-paper.tsx',
 ];
 
 /** Every place a page writes an amount as text outside the money face: "file:line text". */

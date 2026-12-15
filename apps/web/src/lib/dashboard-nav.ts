@@ -1,4 +1,5 @@
 import { isGivingGiftPath } from './poster-giving-gift.ts';
+import { isGivingReceiptPath } from './poster-giving-receipt.ts';
 
 // The dashboard's navigation, shared by today's bar and the poster frame (plan
 // 2026-12-12-dashboard-home-fidelity, Task 1). Relative imports only: node --test reads this file.
@@ -207,6 +208,9 @@ const isGivingSettlement = (pathname: string) =>
 /** A gift (the Giving board's G4): the base scene, built for light and dark. Not its receipt (G7).
  * The poster page's own check, so the frame's theme and the page never disagree. */
 const isGivingGift = isGivingGiftPath;
+/** A gift's receipt (the Giving board's G7): the base scene, built for light and dark. The poster
+ * page's own check, so the frame's theme and the page never disagree. */
+const isGivingReceipt = isGivingReceiptPath;
 
 /** Giving's Reports (the Giving board's G5): purple, the same in light and dark (board Q1). */
 const isGivingReports = (pathname: string) =>
@@ -232,7 +236,8 @@ const isDarkReady = (pathname: string) =>
   isBusiness(pathname) ||
   isGivingTransactions(pathname) ||
   isGivingSettlement(pathname) ||
-  isGivingGift(pathname);
+  isGivingGift(pathname) ||
+  isGivingReceipt(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(

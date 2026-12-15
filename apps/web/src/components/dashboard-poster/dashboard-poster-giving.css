@@ -2494,3 +2494,177 @@
   font-weight: 700;
   font-size: 15px;
 }
+
+/* ===== G7, Gift receipt (the Giving board, 15 Dec 2026): "Organisation: printable receipt", L1
+   calm, the receipt on paper, on the calm base scene, light and dark (board giving.css: .ghd with
+   .gback and .gorgline, .spec, .gbtns with .pill.p, rcpt's .paper.gpaper.rc). The paper is shared
+   with the giver's page and drawn by gift-receipt-paper.css (.gkp), a fixed cream material in either
+   theme. The root is div.dp.dpg.dpgk on the frame's own scene; its tokens are the frame's, but for
+   the board's base values where the frame's would fall under 4.5:1 (--mute). The class is doubled
+   to outweigh the frame's own hand-back (.dps:not([data-scene]) .dp, --mute: inherit). */
+.dpg.dpgk.dpgk.dp {
+  --mute: #67635b;
+  /* Today's components inside (the skeleton, a failed read) read the @tipme/ui tokens. */
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  padding-bottom: 60px;
+}
+.dps[data-theme='dark'] .dpg.dpgk.dpgk.dp {
+  --mute: #9a968f;
+  color-scheme: dark;
+}
+
+/* The head (board .ghd, .gback, .gorgline). */
+.dpg .dpgk-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgk-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpgk-back svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpgk-org {
+  margin: -14px 0 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpgk-wait {
+  margin-top: 0;
+}
+
+/* Print or save as PDF (board .gbtns with .pill.p): the purple pill at the board's base size. */
+.dpg .dpgk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dpg .dp-pill.dpgk-pill {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+/* The shared pill's ring is white (it sits on purple); on the base scene it is the scene's own. */
+.dpg.dpgk .dp-pill:focus-visible,
+.dpg .dpgk-back:focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .dpg .dp-pill.dpgk-pill {
+    flex: 1 1 auto;
+    padding: 0 18px;
+  }
+}
+
+/* The receipt sits under the clip's room (board rcpt: margin 40px auto 0, inside .gpaper). */
+.dpg .dpgk-sheet {
+  min-width: 0;
+}
+
+/* Gift not found (board g.lost): the chip as the heading, the giant word, the way back. */
+.dpg .dpgk-lost {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: clamp(26px, 3.4vw, 46px);
+}
+.dpg .dpgk-lost-h {
+  margin: 0;
+  font: inherit;
+}
+.dpg .dpgk-word {
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: min(clamp(64px, 15vw, 230px), calc((100vw - 44px) / 2.9));
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* A failed read: today's slip and Try again, drawn as the board's (loadFailed: a paper slip and a
+   black pill). */
+.dpg .dpgk-failed .tm-slip {
+  padding: 16px 16px 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 15px;
+}
+.dpg .dpgk-failed .tm-slip::before {
+  content: none;
+}
+.dpg .dpgk-failed .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+.dpg .dpgk-failed .tm-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* On paper for real (today's receipt prints too): the receipt alone on an A5 page, without the
+   head or the print button (print-hide); flat and upright, its ink on cream. */
+@media print {
+  /* The frame around it steps aside: gift-receipt-paper.css, which only a receipt loads. */
+  .dpg.dpgk.dpgk.dp {
+    padding: 0;
+  }
+
+  .dpg .dpgk-sheet {
+    page: gift-receipt-poster;
+  }
+
+  @page gift-receipt-poster {
+    size: A5;
+    margin: 12mm;
+  }
+}
