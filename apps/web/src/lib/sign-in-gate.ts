@@ -2,7 +2,7 @@
 // can't read the browser's signed-in note (lib/signed-in-hint), so a head script does, before
 // first paint: with the note, <html> gets SIGN_IN_WAIT_CLASS and CSS (globals.css, .signin-gate)
 // hides the form (its box stays) behind a waiting line until the session check decides
-// (sign-in-gate.tsx). Without the note, nothing changes. The script leaves its start time, so the
+// (sign-in-view.tsx). Without the note, nothing changes. The script leaves its start time, so the
 // check keeps the same deadline: after SIGN_IN_WAIT_MS the form shows, and is never hidden again.
 
 /** On <html> while /sign-in waits for the session check. */
@@ -28,25 +28,16 @@ export const SIGN_IN_GATE_SCRIPT = `(function () {
   setTimeout(function () { root.classList.remove('${SIGN_IN_WAIT_CLASS}'); }, ${SIGN_IN_WAIT_MS});
 })();`;
 
-type GateWindow = Record<string, unknown>;
-type GateRoot = { classList: { toggle(name: string, on: boolean): unknown } };
-
 /**
- * The check's start on mounting: how long the form may stay hidden. A full load takes the head
- * script's start time (and leaves the class as the script set it, so a form already shown is never
- * hidden again). A client navigation, where the script didn't run, starts now and sets the class
- * from the note. The start time is used once, so the next visit starts fresh.
+ * Whether the card may keep waiting now: only on the page load the head script started, and only
+ * inside its time limit. The check never adds the waiting state, it only takes it away (on a 401,
+ * a failed check, or here): so a form already shown is never hidden again, and a waiting state left
+ * on <html> by an earlier visit (a client navigation back) never outlives the limit.
  */
-export function beginSignInWait(
-  win: GateWindow,
-  root: GateRoot,
-  hinted: boolean,
+export function keepWaiting(
+  win: Record<string, unknown>,
   now: number,
-): number {
+): boolean {
   const started = win[SIGN_IN_GATE_STARTED];
-  delete win[SIGN_IN_GATE_STARTED];
-  if (typeof started === 'number')
-    return Math.max(0, started + SIGN_IN_WAIT_MS - now);
-  root.classList.toggle(SIGN_IN_WAIT_CLASS, hinted);
-  return SIGN_IN_WAIT_MS;
+  return typeof started === 'number' && now - started < SIGN_IN_WAIT_MS;
 }

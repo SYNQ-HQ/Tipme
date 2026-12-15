@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import {
-  beginSignInWait,
+  keepWaiting,
   SIGN_IN_GATE_SCRIPT,
   SIGN_IN_GATE_STARTED,
   SIGN_IN_WAIT_CLASS,
@@ -65,41 +65,17 @@ test('without the note, or with storage blocked, the form shows as today', () =>
   }
 });
 
-function root(initial = false) {
-  const classes = new Set(initial ? [SIGN_IN_WAIT_CLASS] : []);
-  return {
-    classes,
-    classList: {
-      toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
-    },
-  };
-}
-
-test('full load: the check keeps the script’s deadline and never re-hides a shown form', () => {
-  // Hydrated 1 s after the script: 2 s left, class untouched.
+test('the check keeps waiting only on the script’s own page load, within the limit', () => {
   const win = { [SIGN_IN_GATE_STARTED]: 10_000 };
-  const r = root(true);
-  assert.equal(beginSignInWait(win, r, true, 11_000), SIGN_IN_WAIT_MS - 1000);
-  assert.ok(r.classes.has(SIGN_IN_WAIT_CLASS));
-  // Used once: the next visit (a client navigation) starts fresh.
-  assert.equal(SIGN_IN_GATE_STARTED in win, false);
-  // Hydrated after the limit: the form, already shown, stays shown.
-  const late = root(false);
-  assert.equal(
-    beginSignInWait({ [SIGN_IN_GATE_STARTED]: 10_000 }, late, true, 14_500),
-    0,
-  );
-  assert.equal(late.classes.has(SIGN_IN_WAIT_CLASS), false);
-});
-
-test('client navigation: the note decides now, with a full time limit', () => {
-  const member = root(false);
-  assert.equal(beginSignInWait({}, member, true, 0), SIGN_IN_WAIT_MS);
-  assert.ok(member.classes.has(SIGN_IN_WAIT_CLASS));
-  // A stale class from an earlier visit is dropped for a signed-out browser.
-  const visitor = root(true);
-  assert.equal(beginSignInWait({}, visitor, false, 0), SIGN_IN_WAIT_MS);
-  assert.equal(visitor.classes.has(SIGN_IN_WAIT_CLASS), false);
+  // Hydrated 1 s after the script: may keep waiting for its answer.
+  assert.equal(keepWaiting(win, 11_000), true);
+  // Hydrated after the limit (a slow phone): the form, already shown by the script's timer,
+  // is never hidden again; the check only ever takes the waiting state away.
+  assert.equal(keepWaiting(win, 10_000 + SIGN_IN_WAIT_MS), false);
+  // A client navigation (no script ran on this visit): a waiting state left from an earlier
+  // visit is taken away at once.
+  assert.equal(keepWaiting({}, 11_000), false);
+  assert.equal(keepWaiting({ [SIGN_IN_GATE_STARTED]: 'x' }, 11_000), false);
 });
 
 const css = readFileSync(
@@ -117,5 +93,10 @@ test('CSS: the waiting line is hidden unless waiting; waiting keeps the form’s
   assert.match(
     css,
     /html\.tm-signin-wait \.signin-wait \{[^}]*position: absolute;/,
+  );
+  // Without this the line stays display: none while waiting, so nothing shows at all.
+  assert.match(
+    css,
+    /html\.tm-signin-wait \.signin-wait \{[^}]*display: block;/,
   );
 });

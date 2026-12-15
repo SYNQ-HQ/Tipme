@@ -4796,7 +4796,8 @@ html:has(
 }
 
 /* /sign-in for a signed-in browser (lib/sign-in-gate.ts): the form keeps its box but is hidden,
-   and a waiting line sits over it, until the session check decides. Visitors never see it. */
+   and a waiting line sits over it, until the session check decides. Visitors never see it. The
+   line keeps to the top of the box, so it stays put while the form streams in below it. */
 .signin-wait {
   display: none;
 }
@@ -4807,12 +4808,11 @@ html.tm-signin-wait .signin-gate > :not(.signin-wait) {
   visibility: hidden;
 }
 html.tm-signin-wait .signin-wait {
+  display: block;
   position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  inset: 0 0 auto;
   margin: 0;
+  padding-top: var(--space-5);
   color: var(--text-secondary);
   font-weight: var(--weight-quiet);
   text-align: center;

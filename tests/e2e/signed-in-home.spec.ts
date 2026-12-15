@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signOutOfDashboard, signUpRecipient } from './helpers';
+import {
+  signInWithEmail,
+  signOutOfDashboard,
+  signUpRecipient,
+} from './helpers';
 
 // Owner, 15 Dec 2026: "the landing page shows sign in and claim handle even when the user is
 // signed in". Signed in, Home's nav offers Open dashboard and the hero's claim form becomes Go to
@@ -226,4 +230,20 @@ test('signing out from the dashboard lands on the form, with no waiting line', a
     timeout: 2_000,
   });
   await expect(waiting(page)).toBeHidden();
+});
+
+// CI, 15 Dec 2026: with nothing on /sign-in reading the address, the router rewrote it to plain
+// /sign-in and `next` was lost before the form used it (staff landed on /sign-up, not /ops).
+test('signing in through the form still goes to next, after a session ended', async ({
+  page,
+  context,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo, { live: false });
+  await context.clearCookies();
+  await signInWithEmail(
+    page,
+    who.email,
+    '/sign-in?next=%2Fdashboard%2Fsettings',
+  );
+  await page.waitForURL(/\/dashboard\/settings$/);
 });
