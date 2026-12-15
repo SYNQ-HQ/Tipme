@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { signOutOfDashboard, signUpRecipient } from './helpers';
 
 // Owner, 15 Dec 2026: "the landing page shows sign in and claim handle even when the user is
 // signed in". Signed in, Home's nav offers Open dashboard and the hero's claim form becomes Go to
@@ -200,9 +200,30 @@ test('an ended session on /sign-in: the form, and the note is cleared', async ({
   // The session ends (cookies gone) but this browser's note still says signed in.
   await context.clearCookies();
   await page.goto('/sign-in');
-  await expect(page.getByLabel('Email address')).toBeVisible();
+  // Under the 3 s limit: the 401 itself shows the form.
+  await expect(page.getByLabel('Email address')).toBeVisible({
+    timeout: 2_000,
+  });
   await expect(waiting(page)).toBeHidden();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('tipme:signed-in')))
     .toBeNull();
+});
+
+test('signing out from the dashboard lands on the form, with no waiting line', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  await page.goto('/sign-in');
+  await page.waitForURL(/\/dashboard$/);
+  // A client navigation back to /sign-in: the head script doesn't run; the gate decides.
+  await signOutOfDashboard(page);
+  await page.waitForURL(/\/sign-in$/);
+  // By role: during a client navigation Suspense keeps a hidden copy of the form for a moment.
+  await expect(
+    page.getByRole('textbox', { name: 'Email address' }),
+  ).toBeVisible({
+    timeout: 2_000,
+  });
+  await expect(waiting(page)).toBeHidden();
 });

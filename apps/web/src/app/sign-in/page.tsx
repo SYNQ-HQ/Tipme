@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
 import { AuthStage } from '@/components/account/auth-stage';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { SIGN_IN_GATE_SCRIPT } from '@/lib/sign-in-gate';
+import { SignInGate } from './sign-in-gate';
 import { SignInView } from './sign-in-view';
 
 export const metadata: Metadata = {
@@ -22,11 +22,11 @@ export default function SignInPage() {
         <p className="signin-wait" role="status">
           Opening your dashboard…
         </p>
-        <Suspense>
-          <ReleaseFlagsSlot fallback={<SignInView />}>
-            {(flags) => <SignInView businessSignup={flags.businessSignup} />}
-          </ReleaseFlagsSlot>
-        </Suspense>
+        <SignInGate />
+        {/* The fallback form is in the prerendered page, so the card never grows as it streams. */}
+        <ReleaseFlagsSlot fallback={<SignInView />}>
+          {(flags) => <SignInView businessSignup={flags.businessSignup} />}
+        </ReleaseFlagsSlot>
       </div>
     </AuthStage>
   );

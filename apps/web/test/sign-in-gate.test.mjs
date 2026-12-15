@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import {
+  beginSignInWait,
   SIGN_IN_GATE_SCRIPT,
+  SIGN_IN_GATE_STARTED,
   SIGN_IN_WAIT_CLASS,
   SIGN_IN_WAIT_MS,
 } from '../src/lib/sign-in-gate.ts';
@@ -31,15 +33,18 @@ function run(note, { throws = false } = {}) {
       },
     },
     setTimeout: (fn, ms) => timers.push({ fn, ms }),
+    Date: { now: () => 1000 },
   };
   sandbox.window = sandbox;
   vm.runInNewContext(SIGN_IN_GATE_SCRIPT, sandbox);
-  return { classes, timers };
+  return { classes, timers, win: sandbox };
 }
 
 test('with the signed-in note, the card waits; never longer than the time limit', () => {
-  const { classes, timers } = run('1');
+  const { classes, timers, win } = run('1');
   assert.ok(classes.has(SIGN_IN_WAIT_CLASS));
+  // The start time the check keeps as its own deadline.
+  assert.equal(win[SIGN_IN_GATE_STARTED], 1000);
   assert.equal(timers.length, 1);
   assert.equal(timers[0].ms, SIGN_IN_WAIT_MS);
   assert.ok(SIGN_IN_WAIT_MS <= 3000);
@@ -58,6 +63,43 @@ test('without the note, or with storage blocked, the form shows as today', () =>
     assert.equal(classes.size, 0, String(note));
     assert.equal(timers.length, 0, String(note));
   }
+});
+
+function root(initial = false) {
+  const classes = new Set(initial ? [SIGN_IN_WAIT_CLASS] : []);
+  return {
+    classes,
+    classList: {
+      toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
+    },
+  };
+}
+
+test('full load: the check keeps the script’s deadline and never re-hides a shown form', () => {
+  // Hydrated 1 s after the script: 2 s left, class untouched.
+  const win = { [SIGN_IN_GATE_STARTED]: 10_000 };
+  const r = root(true);
+  assert.equal(beginSignInWait(win, r, true, 11_000), SIGN_IN_WAIT_MS - 1000);
+  assert.ok(r.classes.has(SIGN_IN_WAIT_CLASS));
+  // Used once: the next visit (a client navigation) starts fresh.
+  assert.equal(SIGN_IN_GATE_STARTED in win, false);
+  // Hydrated after the limit: the form, already shown, stays shown.
+  const late = root(false);
+  assert.equal(
+    beginSignInWait({ [SIGN_IN_GATE_STARTED]: 10_000 }, late, true, 14_500),
+    0,
+  );
+  assert.equal(late.classes.has(SIGN_IN_WAIT_CLASS), false);
+});
+
+test('client navigation: the note decides now, with a full time limit', () => {
+  const member = root(false);
+  assert.equal(beginSignInWait({}, member, true, 0), SIGN_IN_WAIT_MS);
+  assert.ok(member.classes.has(SIGN_IN_WAIT_CLASS));
+  // A stale class from an earlier visit is dropped for a signed-out browser.
+  const visitor = root(true);
+  assert.equal(beginSignInWait({}, visitor, false, 0), SIGN_IN_WAIT_MS);
+  assert.equal(visitor.classes.has(SIGN_IN_WAIT_CLASS), false);
 });
 
 const css = readFileSync(
