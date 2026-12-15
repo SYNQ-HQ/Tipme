@@ -103,7 +103,7 @@ test("@alone with the switch off: no hints, nothing kept, and today's Withdraw f
   expect(
     await page.evaluate(
       ([k, s]) => [localStorage.getItem(k), sessionStorage.getItem(s)],
-      [KEY, SESSION_KEY],
+      [KEY, SESSION_KEY] as const,
     ),
   ).toEqual([null, null]);
 });
