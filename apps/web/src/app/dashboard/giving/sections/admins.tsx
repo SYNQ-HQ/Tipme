@@ -1,168 +1,66 @@
 'use client';
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import {
-  GIVING_INVITED_ROLES,
-  type GivingAdminRow,
-  type GivingBranchRow,
-  type GivingInvitationRow,
-} from '@tipme/contracts';
+import type { GivingAdminRow } from '@tipme/contracts';
 import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
-import { GIVING_PRO_ROLES } from '@tipme/domain';
 import { Button, InputField, Skeleton, StateLine } from '@tipme/ui';
 import { dateOf } from '@/lib/lagos-time';
-import { setAdminMayWithdraw } from '@/lib/giving/giving-settlement-api';
-import {
-  inviteGivingAdmin,
-  listGivingAdmins,
-  listGivingBranches,
-  listGivingInvitations,
-  refusalOf,
-  removeGivingAdmin,
-  revokeGivingInvitation,
-} from '@/lib/giving/setup-api';
 import type { SectionProps } from '../giving-shell';
+import {
+  useCanWithdraw,
+  useGivingAdmins,
+  type InvitedRole,
+} from './use-giving-admins';
 
 const COPY = GIVING_COPY.setup;
 const WORDS = COPY.admins;
-type Line = { tone: 'error' | 'status'; text: string };
-const quiet: Line = { tone: 'status', text: '' };
-type Invited = (typeof GIVING_INVITED_ROLES)[number];
-
-type Loaded = {
-  admins: GivingAdminRow[];
-  invitations: GivingInvitationRow[];
-  branches: GivingBranchRow[];
-};
 
 /**
  * Admins (spec §3, §7): who helps run the organisation, the open invitations, and inviting someone
  * by email or by a one-time link (Task 4). Free has the owner and one admin; Pro adds more, branch
  * admins, Finance and Viewers. The owner is never removed. Names only: never an email or a phone.
+ * Its state and actions are useGivingAdmins(), shared with the poster Admins.
  */
 export function AdminsSection({ organisation }: SectionProps) {
-  const id = useId();
-  const pro = organisation.plan === 'pro';
-  const [loaded, setLoaded] = useState<Loaded | null | undefined>(undefined);
-  const [attempt, setAttempt] = useState(0);
-  const [role, setRole] = useState<Invited>('hq_admin');
-  const [branchId, setBranchId] = useState('');
-  const [how, setHow] = useState<'email' | 'link'>('email');
-  const [email, setEmail] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [line, setLine] = useState<Line>(quiet);
-  const [link, setLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    void Promise.all([
-      listGivingAdmins(organisation.id),
-      listGivingInvitations(organisation.id),
-      listGivingBranches(organisation.id),
-    ]).then(([admins, invitations, branches]) => {
-      if (!live) return;
-      setLoaded(
-        admins.ok && invitations.ok
-          ? {
-              admins: admins.data,
-              invitations: invitations.data,
-              branches: branches.ok ? branches.data : [],
-            }
-          : null,
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [organisation.id, attempt]);
+  const {
+    id,
+    pro,
+    loaded,
+    retry,
+    role,
+    setRole,
+    branchId,
+    setBranchId,
+    how,
+    setHow,
+    email,
+    setEmail,
+    errors,
+    line,
+    link,
+    copied,
+    busy,
+    confirm,
+    setConfirm,
+    branchName,
+    roles,
+    openBranches,
+    open,
+    remove,
+    withdraw,
+    invite,
+    copy,
+    showsCanWithdraw,
+  } = useGivingAdmins(organisation);
 
   if (loaded === undefined) return <Skeleton label={COPY.loading} />;
   if (loaded === null)
     return (
       <div className="business-managers">
         <StateLine tone="error">{COPY.loadFailed}</StateLine>
-        <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+        <Button variant="secondary" onClick={retry}>
           {COPY.tryAgain}
         </Button>
       </div>
     );
-
-  const branchName = (branch?: string) =>
-    loaded.branches.find((entry) => entry.id === branch)?.name ?? '';
-  const roles = GIVING_INVITED_ROLES.filter(
-    (r) => pro || !GIVING_PRO_ROLES.includes(r),
-  );
-  const openBranches = loaded.branches.filter((branch) => !branch.closed);
-  const open = loaded.invitations.filter((entry) => entry.state === 'open');
-  const reload = () => setAttempt((n) => n + 1);
-
-  const remove = async (admin: GivingAdminRow) => {
-    setBusy(true);
-    setLine(quiet);
-    const result = await removeGivingAdmin(organisation.id, admin.adminId);
-    setBusy(false);
-    setConfirm(null);
-    if (result.ok) {
-      setLine({ tone: 'status', text: WORDS.removed(admin.name) });
-      reload();
-    } else setLine({ tone: 'error', text: refusalOf(result).form });
-  };
-  const withdraw = async (invitation: GivingInvitationRow) => {
-    setBusy(true);
-    setLine(quiet);
-    const result = await revokeGivingInvitation(organisation.id, invitation.id);
-    setBusy(false);
-    if (result.ok) {
-      setLine({ tone: 'status', text: WORDS.withdrawn });
-      reload();
-    } else setLine({ tone: 'error', text: refusalOf(result).form });
-  };
-  const invite = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setErrors({});
-    setLine(quiet);
-    setLink(null);
-    setCopied('');
-    const result = await inviteGivingAdmin(organisation.id, {
-      role,
-      ...(role === 'branch_admin' ? { branchId } : {}),
-      target: how === 'email' ? { kind: 'email', email } : { kind: 'link' },
-    });
-    setBusy(false);
-    if (result.ok) {
-      if (result.data.link)
-        setLink(new URL(result.data.link, window.location.origin).toString());
-      else setLine({ tone: 'status', text: WORDS.sent(email) });
-      setEmail('');
-      reload();
-      return;
-    }
-    const told = refusalOf(result, {
-      'target.email': COPY.fields.email,
-      email: COPY.fields.email,
-      branchId: COPY.fields.branch,
-    });
-    setErrors({
-      ...(told.fields['target.email'] || told.fields['email']
-        ? { email: COPY.fields.email }
-        : {}),
-      ...(told.fields['branchId'] ? { branchId: COPY.fields.branch } : {}),
-    });
-    if (told.form) setLine({ tone: 'error', text: told.form });
-  };
-  const copy = async () => {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(WORDS.copied);
-    } catch {
-      setCopied('');
-    }
-  };
 
   return (
     <div className="business-managers">
@@ -193,7 +91,7 @@ export function AdminsSection({ organisation }: SectionProps) {
                 </span>
               )}
             </span>
-            {organisation.role === 'owner' && admin.role === 'hq_admin' && (
+            {showsCanWithdraw(admin) && (
               <CanWithdrawSwitch
                 organisationId={organisation.id}
                 admin={admin}
@@ -277,7 +175,7 @@ export function AdminsSection({ organisation }: SectionProps) {
             className="tm-input"
             value={role}
             aria-describedby={`${id}-role-hint`}
-            onChange={(event) => setRole(event.target.value as Invited)}
+            onChange={(event) => setRole(event.target.value as InvitedRole)}
           >
             {roles.map((r) => (
               <option key={r} value={r}>
@@ -371,7 +269,8 @@ export function AdminsSection({ organisation }: SectionProps) {
 
 /**
  * The owner's "Can withdraw" switch on an HQ admin (spec §8): only the owner sees it, and only an
- * HQ admin can be allowed. The switch moves at once; the server's answer keeps it, or puts it back.
+ * HQ admin can be allowed. The switch moves at once; the server's answer keeps it, or puts it back
+ * (useCanWithdraw, shared with the poster Admins).
  */
 function CanWithdrawSwitch({
   organisationId,
@@ -381,30 +280,10 @@ function CanWithdrawSwitch({
   admin: GivingAdminRow;
 }) {
   const A = GIVING_SETTLEMENT_COPY.admins;
-  const fieldId = useId();
-  const [on, setOn] = useState(admin.mayWithdraw);
-  const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<Line>(quiet);
-  const change = async (next: boolean) => {
-    setOn(next);
-    setBusy(true);
-    setLine(quiet);
-    const result = await setAdminMayWithdraw(
-      organisationId,
-      admin.adminId,
-      next,
-    );
-    setBusy(false);
-    if (result.ok)
-      setLine({
-        tone: 'status',
-        text: next ? A.allowed(admin.name) : A.stopped(admin.name),
-      });
-    else {
-      setOn(!next);
-      setLine({ tone: 'error', text: A.notSaved });
-    }
-  };
+  const { fieldId, on, busy, line, change } = useCanWithdraw({
+    organisationId,
+    admin,
+  });
   return (
     <div className="giving-can-withdraw">
       <label
