@@ -35,10 +35,10 @@ import {
 import { dateOf, dateTimeOf } from '@/lib/lagos-time';
 
 const COPY = GIVING_COPY.dashboard;
-const KINDS = ['week', 'month', 'quarter', 'custom'] as const;
+export const KINDS = ['week', 'month', 'quarter', 'custom'] as const;
 
 /** A period's days as bars; past two months, weeks instead, so the bars stay readable. */
-function trendBars(trend: GivingOverview['trend']): Bar[] {
+export function trendBars(trend: GivingOverview['trend']): Bar[] {
   const groups: { key: string; days: typeof trend }[] = [];
   const weekly = trend.length > 62;
   for (const [index, day] of trend.entries()) {
@@ -98,16 +98,11 @@ export function RecentGifts({
 }
 
 /**
- * The Giving view (spec §6.5): cards, then the trend, then the breakdowns, then recent gifts.
- * Confirmed gifts only. The Paid out card (slice 3b) is read apart and never mixes with these
- * totals; it links to the Settlement view.
+ * The Giving view's period and its read, shared by today's overview and the poster Giving home
+ * (moved out of GivingOverviewSection unchanged): the period kinds, the custom range and its 92-day
+ * Free check, and the overview read for the period.
  */
-export function GivingOverviewSection({
-  organisation,
-}: {
-  organisation: GivingOrganisationDetail;
-}) {
-  const id = useId();
+export function useGivingOverview(organisation: GivingOrganisationDetail) {
   const [today] = useState(() => lagosToday());
   const [kind, setKind] = useState<PeriodKind>('month');
   const [custom, setCustom] = useState(() => periodRange('month', today));
@@ -130,6 +125,49 @@ export function GivingOverviewSection({
     setCustom(draft);
   };
   const longRefused = failedStatus === 409 || tooLong;
+  const choose = (option: PeriodKind) => {
+    setTooLong(false);
+    setKind(option);
+  };
+  return {
+    today,
+    kind,
+    choose,
+    draft,
+    setDraft,
+    period,
+    data,
+    error,
+    reload,
+    showCustom,
+    longRefused,
+  };
+}
+
+/**
+ * The Giving view (spec §6.5): cards, then the trend, then the breakdowns, then recent gifts.
+ * Confirmed gifts only. The Paid out card (slice 3b) is read apart and never mixes with these
+ * totals; it links to the Settlement view.
+ */
+export function GivingOverviewSection({
+  organisation,
+}: {
+  organisation: GivingOrganisationDetail;
+}) {
+  const id = useId();
+  const {
+    today,
+    kind,
+    choose,
+    draft,
+    setDraft,
+    period,
+    data,
+    error,
+    reload,
+    showCustom,
+    longRefused,
+  } = useGivingOverview(organisation);
 
   return (
     <section
@@ -145,10 +183,7 @@ export function GivingOverviewSection({
               key={option}
               variant={kind === option ? 'primary' : 'secondary'}
               aria-pressed={kind === option}
-              onClick={() => {
-                setTooLong(false);
-                setKind(option);
-              }}
+              onClick={() => choose(option)}
             >
               {COPY.periods[option]}
             </Button>

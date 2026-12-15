@@ -56,6 +56,9 @@ import '@/components/dashboard-poster/dashboard-poster-studio.css';
 // The poster Business (Create your business and the business home), the same way: all under .dpb,
 // linked here only (dashboard-poster-business-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-business.css';
+// The poster Giving (the Giving board, 15 Dec 2026), the same way: all under .dpg, linked here only
+// (dashboard-poster-giving-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-giving.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

@@ -19,10 +19,27 @@ const everything = links('ada', {
   referrals: true,
 });
 
-test('posterTabs keeps the reference’s seven in order', () => {
+test('posterTabs keeps the reference’s seven in order, Giving before Settings for those who run an organisation', () => {
   const tabs = posterTabs(everything);
+  // Giving board Q4 (owner, 15 Dec 2026): Giving in the desktop tabs, only for people who help run
+  // an organisation.
   assert.deepEqual(
     tabs.map((link) => link.label),
+    [
+      'Home',
+      'Tips',
+      'Earnings',
+      'Withdraw',
+      'Campaigns',
+      'My QR',
+      'Giving',
+      'Settings',
+    ],
+  );
+  assert.deepEqual(
+    posterTabs(
+      links('ada', { business: true, work: false, giving: false }),
+    ).map((link) => link.label),
     ['Home', 'Tips', 'Earnings', 'Withdraw', 'Campaigns', 'My QR', 'Settings'],
   );
   assert.equal(
@@ -88,6 +105,11 @@ test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, 
   assert.equal(sceneFor('/dashboard/business'), 'ink');
   assert.equal(sceneFor('/dashboard/business/apply'), 'ink');
   assert.equal(sceneFor('/dashboard/business/codes/print'), null);
+  // The Giving home is ink (Giving board Q1); its other pages are not remade yet.
+  assert.equal(sceneFor('/dashboard/giving'), 'ink');
+  assert.equal(sceneFor('/dashboard/giving/'), 'ink');
+  assert.equal(sceneFor('/dashboard/giving/transactions'), null);
+  assert.equal(sceneFor('/dashboard/giving/register'), null);
 });
 
 test('isCurrent unchanged', () => {
