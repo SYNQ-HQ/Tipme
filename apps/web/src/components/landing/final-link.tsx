@@ -15,7 +15,11 @@ export function FinalLink() {
   const handle = useSyncExternalStore(subscribeHandle, getHandle, server);
   const href = claimHref(handle) ?? '/sign-up';
   return (
-    <Link href={href} className="pill pill-white finalcta" id="finalCta">
+    <Link
+      href={href}
+      className="pill pill-white finalcta for-guest"
+      id="finalCta"
+    >
       Claim <HandleText kind="h" /> →
     </Link>
   );

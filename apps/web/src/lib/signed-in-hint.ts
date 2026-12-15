@@ -6,7 +6,9 @@
  * the API's own address and can't be read here, so this is only a hint: the API is the truth, and
  * every call to it keeps the hint right (session-client). It holds no name, number or token.
  */
-const KEY = 'tipme:signed-in';
+/** The storage key. Home's head script reads it before first paint (lib/landing/member.ts). */
+export const SIGNED_IN_HINT_KEY = 'tipme:signed-in';
+const KEY = SIGNED_IN_HINT_KEY;
 export const SIGNED_IN_HINT_CHANGED = 'tipme:signed-in-hint';
 
 export function readSignedInHint(): boolean {

@@ -2,7 +2,7 @@
 // imports, no eval. It mirrors resolveContext, resolveLite and resolveTheme; the test runs it
 // against them. On client navigation it does not run, so root-state.ts applies the same state.
 // Sets window.tmLite, window.tmContext and, on <html>: .lite, .js, .tm-landing, data-theme,
-// data-period, data-special.
+// data-period, data-special, and .tm-member when the browser's signed-in hint is set (member.ts).
 export const LANDING_HEAD_SCRIPT = `(function () {
   var root = document.documentElement;
   var q = new URLSearchParams(location.search);
@@ -48,5 +48,8 @@ export const LANDING_HEAD_SCRIPT = `(function () {
   root.setAttribute('data-theme', theme);
   root.setAttribute('data-period', period);
   if (special) root.setAttribute('data-special', special);
+  var member = false;
+  try { member = localStorage.getItem('tipme:signed-in') === '1'; } catch (e) {}
+  if (member) root.classList.add('tm-member');
   root.classList.add('js', 'tm-landing');
 })();`;

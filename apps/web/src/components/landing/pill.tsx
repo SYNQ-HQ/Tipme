@@ -11,10 +11,13 @@ export function Pill({
   href,
   variant = 'ink',
   className,
+  prefetch,
   children,
   ...rest
 }: {
   href?: string;
+  /** Passed to the link: false where the target's payload would be preloaded and unused. */
+  prefetch?: boolean;
   variant?: PillVariant;
   className?: string;
   children: ReactNode;
@@ -26,7 +29,11 @@ export function Pill({
   const cls = ['pill', `pill-${variant}`, className].filter(Boolean).join(' ');
   if (href !== undefined)
     return (
-      <Link href={href} className={cls}>
+      <Link
+        href={href}
+        className={cls}
+        {...(prefetch === false ? { prefetch: false } : {})}
+      >
         {children}
       </Link>
     );
