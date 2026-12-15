@@ -77,10 +77,12 @@ const setPlan = (database, plan) =>
   ]);
 
 /** A newer plan-rate row in force from now (rates are history: a new row, never an edit). */
+// In force from this millisecond: the reads pass a JavaScript Date (whole milliseconds), so a
+// microsecond start read back in the same millisecond (a fast CI runner) would not be in force yet.
 const newRates = (database, freeBps, proBps) =>
   database.pool.query(
     `INSERT INTO plan_fee_rates (id, free_bps, pro_bps, effective_from, reason, created_at)
-     VALUES (gen_random_uuid(), $1, $2, clock_timestamp(), 'Test: new rates', clock_timestamp())`,
+     VALUES (gen_random_uuid(), $1, $2, date_trunc('milliseconds', clock_timestamp()), 'Test: new rates', clock_timestamp())`,
     [freeBps, proBps],
   );
 
