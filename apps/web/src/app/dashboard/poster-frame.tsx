@@ -44,6 +44,7 @@ import {
   wipeTarget,
 } from '@/lib/dashboard-fx';
 import { stickersShown } from '@/lib/sticker-bomb';
+import { EverywhereHints } from '@/components/dashboard-poster/hints';
 import {
   isCurrent,
   TABBAR_HREFS,
@@ -447,6 +448,11 @@ export function PosterFrame({
         {/* The poster's own footer line and giant wordmark: the site footer is not shown here. */}
         <PosterFooter />
       </div>
+      {/* The dashboard's "Everywhere" hints (owner, 15 Dec 2026): + Sticker, sound, money moments
+          and the heart cursor. Not in the admin, and not on the welcome (no top row there). */}
+      {pathname.startsWith('/dashboard') && !welcome && (
+        <EverywhereHints pathname={pathname} />
+      )}
       {!welcome && (
         <nav className="dps-tabbar" aria-label={navLabel}>
           {tabbar ? (

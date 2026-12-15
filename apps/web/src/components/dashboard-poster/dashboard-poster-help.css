@@ -306,6 +306,74 @@
   font-weight: 700;
 }
 
+/* S2, "Hold, drag, throw." (hints board, owner 15 Dec 2026): every hidden move, under the quick
+   answers. One column; two from 900px (board .hb-moves). */
+.dph .dph-moves-card {
+  margin-top: 16px;
+}
+.dph .dph-moves-card .dph-h2 {
+  margin: 0;
+}
+.dph .dph-moves-sub {
+  margin: 4px 0 6px;
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--sub);
+}
+.dph .dph-moves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dph .dph-moves li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.dph .dph-moves li:last-child {
+  border-bottom: 0;
+}
+.dph .dph-moves-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dph .dph-moves-ic svg {
+  width: 19px;
+  height: 19px;
+}
+.dph .dph-moves b {
+  display: block;
+  font-size: 15.5px;
+}
+.dph .dph-moves li span:not(.dph-moves-ic) {
+  display: block;
+  margin-top: 2px;
+  font-weight: 500;
+  font-size: 14.5px;
+  color: var(--sub);
+}
+@media (min-width: 900px) {
+  .dph .dph-moves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+  /* The last row of two has no rule under it. */
+  .dph .dph-moves li:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
+  }
+}
+
 @media (max-width: 860px) {
   .dph .dph-grid {
     grid-template-columns: 1fr;

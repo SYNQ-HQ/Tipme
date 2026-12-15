@@ -16,6 +16,7 @@ import { usePlanFees } from '@/lib/use-plan-fees';
 import { NavIcon } from '../nav-icons';
 import { PosterSticker } from '../poster-sticker';
 import { PosterToast } from '../withdraw/toast';
+import { HintMoves } from './hint-moves';
 
 const Mail = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -209,6 +210,7 @@ export function PosterHelp() {
           </section>
         )}
       </div>
+      <HintMoves id={id} />
 
       <p className="dph-mail">
         You can also email{' '}

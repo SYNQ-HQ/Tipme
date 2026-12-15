@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRef, type CSSProperties } from 'react';
 import { HOLD_SLOP_PX } from '@/app/dashboard/use-hold';
+import { hintDone } from './hints';
 
 type Spot = { x: string; y: string; r: number };
 
@@ -75,6 +76,7 @@ export function NotePaper({
           if (Math.hypot(dx, dy) <= HOLD_SLOP_PX) return;
           p.dragging = true;
           dragged.current = true;
+          hintDone('H4');
           e.currentTarget.setPointerCapture(e.pointerId);
           e.currentTarget.classList.add('dp-drag');
           top += 1;

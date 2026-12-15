@@ -8,6 +8,7 @@ import {
   type SoundName,
 } from '@/lib/dashboard-sound';
 import { NavIcon } from './nav-icons';
+import { hintDone } from './hints';
 
 // The poster frame's speaker toggle and the one sound player behind it (tipme-dashboard MOTION §8).
 
@@ -73,7 +74,9 @@ export function SoundToggle() {
       className="dps-icon"
       aria-label="Sound"
       aria-pressed={on}
+      data-sound-toggle=""
       onClick={() => {
+        hintDone('H11');
         setOn(!on);
         // As the reference: a coin when it comes on, so the person hears it work.
         if (!on) playSound('coin');

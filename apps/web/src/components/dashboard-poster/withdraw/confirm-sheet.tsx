@@ -19,6 +19,8 @@ import { bankLabel } from '@/lib/withdrawal-bank';
 import { buzz } from '../effects';
 import { PosterSheet } from '../poster-sheet';
 import { playSound } from '../sound-toggle';
+import { ghostHold, hintDone, HintTip, useHint } from '../hints';
+import { HINT_WORDS } from '@/lib/dashboard-hints';
 
 /**
  * "Check and confirm" (reference withdrawReview, COMPONENTS §15): what is withdrawn, where it goes,
@@ -78,10 +80,20 @@ export function ConfirmSheet({
     if (result.kind === 'blocked') onBlocked();
   };
 
-  const { attach, handlers } = useHold(() => void finish(), canHold, {
-    ms: WITHDRAW_HOLD_MS,
-    keys: 'hold',
-  });
+  const { attach, holding, handlers } = useHold(
+    () => {
+      // H8's move: a completed hold. Only the hint's record; the send below is today's.
+      hintDone('H8');
+      void finish();
+    },
+    canHold,
+    {
+      ms: WITHDRAW_HOLD_MS,
+      keys: 'hold',
+    },
+  );
+  // H8 (hints board): just above the bar; it hides the moment the bar is pressed.
+  const h8 = useHint('H8', canHold);
 
   if (!derived || derived.chosen === null || derived.figures === null)
     return null;
@@ -140,6 +152,22 @@ export function ConfirmSheet({
           {error}
         </p>
       )}
+      {h8 && (
+        <div className="dphx-center">
+          <HintTip
+            id="H8"
+            text={HINT_WORDS.H8}
+            hide={holding}
+            nudge={() =>
+              ghostHold(
+                document.querySelector<HTMLElement>('dialog[open] .dpw-hold'),
+                0.2,
+                1000,
+              )
+            }
+          />
+        </div>
+      )}
       <button
         ref={attach}
         type="button"
@@ -148,6 +176,7 @@ export function ConfirmSheet({
           online ? '' : `. ${OFFLINE_WITHDRAW}`
         }`}
         title={online ? undefined : OFFLINE_WITHDRAW}
+        aria-describedby={h8 ? 'dphx-H8' : undefined}
         aria-busy={busy || undefined}
         disabled={!canHold}
         {...handlers}

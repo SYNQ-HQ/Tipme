@@ -23,6 +23,7 @@ import {
 } from '@/lib/sticker-bomb';
 import { shake } from './effects';
 import { playSound } from './sound-toggle';
+import { hintDone } from './hints';
 
 // The sticker bomb (COMPONENTS §8): "+ Sticker" slaps a random sticker somewhere on the page; drag
 // one to move it, drop it on "Drop here to remove" (shown only while dragging) or double-click it
@@ -113,6 +114,7 @@ const reducedMotion = () =>
 
 /** Peels a sticker off: a short peel and the tap sound, then it is gone from the list. */
 function peel(id: string, node: HTMLElement | null) {
+  hintDone('H10');
   playSound('tap');
   if (!node || reducedMotion()) {
     write(peelSticker(read(), id));
@@ -224,9 +226,11 @@ function BombItem({
             d.oy + (e.clientY - d.sy) / innerHeight,
           ),
         );
+        hintDone('H10');
       }}
       onPointerCancel={end}
       onDoubleClick={() => {
+        hintDone('H10');
         write(peelSticker(read(), sticker.id));
         playSound('whoosh');
       }}
@@ -281,6 +285,8 @@ function StickerLayer() {
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     setFreshId(id);
     write(addSticker(read(), Math.random, id));
+    // After the write: the hints see the first sticker and hand H9's place to H10.
+    hintDone('H9');
     navigator.vibrate?.(12);
   }, []);
   const hooks: DragHooks = {

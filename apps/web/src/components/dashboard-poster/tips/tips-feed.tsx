@@ -33,6 +33,8 @@ import { HEART_PATH } from '../lower/icons';
 import { TipCard, type CardTip } from './tip-card';
 import { OFFLINE_REASON } from './tips-bar';
 import { useRopeMode } from './use-rope-mode';
+import { hintDone, HintTip, useHint } from '../hints';
+import { HINT_WORDS } from '@/lib/dashboard-hints';
 
 const noSubscribe = () => () => {};
 
@@ -58,11 +60,14 @@ export function Ropes({
   now,
   lite,
   onOpen,
+  swingFirstRef,
 }: {
   items: CardTip[];
   now: number;
   lite: boolean;
   onOpen: (tipId: string, from?: HTMLElement) => void;
+  /** Set to a way to swing the first card out, like a breeze (H5's nudge). */
+  swingFirstRef?: { current: (() => boolean) | null };
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -195,6 +200,14 @@ export function Ropes({
       }
     };
     kick.current = start;
+    if (swingFirstRef)
+      swingFirstRef.current = () => {
+        const first = swing.current[0];
+        if (!first) return false;
+        first.s.v += 70;
+        start();
+        return true;
+      };
     const onScroll = () => {
       scrollAcc += window.scrollY - lastY;
       lastY = window.scrollY;
@@ -224,6 +237,7 @@ export function Ropes({
     };
     const onLetGo = () => {
       if (!grab) return;
+      hintDone('H5');
       if (releaseSwing(grab.s, grab.g)) {
         playSound('whoosh');
         flung = performance.now();
@@ -252,6 +266,7 @@ export function Ropes({
     start();
     return () => {
       kick.current = () => {};
+      if (swingFirstRef) swingFirstRef.current = null;
       cancelAnimationFrame(raf);
       observer.disconnect();
       window.removeEventListener('scroll', onScroll);
@@ -264,7 +279,7 @@ export function Ropes({
       root.removeEventListener('click', onFlungClick, true);
       if (grab) grab.s.held = false;
     };
-  }, [lite, reduced]);
+  }, [lite, reduced, swingFirstRef]);
 
   const rows: CardTip[][] = [];
   for (let at = 0; at < items.length; at += columns)
@@ -369,6 +384,28 @@ export function TipsFeed({
     () => readDashboardLite(window),
     () => false,
   );
+  // H5 (hints board): mouse and pen only, on the ropes, not reduced or lite (the notes hang still
+  // there). Hidden from screen readers: each note is already a button that opens the tip.
+  const fine = useSyncExternalStore(
+    noSubscribe,
+    () => matchMedia('(hover: hover) and (pointer: fine)').matches,
+    () => false,
+  );
+  const still = useSyncExternalStore(
+    subscribeReduced,
+    reducedMotion,
+    () => true,
+  );
+  const swingFirstRef = useRef<(() => boolean) | null>(null);
+  const h5 = useHint(
+    'H5',
+    phase === 'list' &&
+      ropes &&
+      fine &&
+      !still &&
+      !lite &&
+      Boolean(model.items?.length),
+  );
   return (
     <div className="dpt-feed" aria-busy={phase === 'loading'}>
       {model.newTips && !model.inPlace && (
@@ -407,12 +444,26 @@ export function TipsFeed({
       {phase === 'list' &&
         model.items &&
         (ropes ? (
-          <Ropes
-            items={model.items}
-            now={model.now}
-            lite={lite}
-            onOpen={onOpen}
-          />
+          <>
+            {h5 && (
+              <div className="dphx-row">
+                <HintTip
+                  id="H5"
+                  text={HINT_WORDS.H5}
+                  srHidden
+                  delay={900}
+                  nudge={() => swingFirstRef.current?.() ?? false}
+                />
+              </div>
+            )}
+            <Ropes
+              items={model.items}
+              now={model.now}
+              lite={lite}
+              onOpen={onOpen}
+              swingFirstRef={swingFirstRef}
+            />
+          </>
         ) : (
           <Wall items={model.items} now={model.now} onOpen={onOpen} />
         ))}

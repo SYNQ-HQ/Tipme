@@ -8,6 +8,7 @@ import {
 } from '@/lib/poster-withdraw';
 import { buzz, shake } from '../effects';
 import { useFillHold } from './use-fill-hold';
+import { ghostHold, hintDone, useHint, useHintWatch } from '../hints';
 
 const HINT_START = 'Hold to fill it up. Let go at the amount you want.';
 const HINT_MORE = 'Keep holding for more.';
@@ -75,6 +76,8 @@ export function HoldCircle({
     },
     onRelease: (p) => {
       last.current = BigInt(-1);
+      // H7's move: a hold that filled some way.
+      if (p > 0) hintDone('H7');
       if (p >= 1) return;
       const v = circleAmount(p, withdrawable);
       if (v > zero) {
@@ -94,6 +97,15 @@ export function HoldCircle({
       }
       setHint(HINT_START);
       if (ref.current) shake(ref.current);
+    },
+  });
+
+  // H7 (hints board): no words, the line under it says it; the ring fills to 15% and drains once.
+  const h7 = useHint('H7', !disabled);
+  useHintWatch(ref, 'H7', h7, {
+    nudge: () => {
+      if (state !== 'idle') return false;
+      ghostHold(ref.current, 0.15, 1300);
     },
   });
 

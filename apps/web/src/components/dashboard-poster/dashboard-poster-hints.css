@@ -1,0 +1,296 @@
+/*
+ * The dashboard hints (owner, 15 Dec 2026; hints board .claude/hints-design-15dec/hints.css):
+ * the pill, the floating hints and slips, and the nudges. Every rule sits under .dphx (its own root
+ * class); the field's look on Withdraw (W1) is in Withdraw's own sheet, and the Get help list (S2)
+ * in Get help's. Linked by both the dashboard and the admin layouts.
+ */
+
+/* The hint pill: a small black tape label, stuck on by hand (board .hx-tip). Never takes a tap. */
+.dphx-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 5px 13px 5px 10px;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: normal;
+  transform: rotate(-1.5deg);
+  box-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.dphx-tip svg {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  color: #b58cff;
+}
+.dphx-tip.dphx-hide {
+  visibility: hidden;
+}
+/* On the dark base, the ink scene and dark sheets the pill turns white (board PAIRS). */
+.dps[data-theme='dark']:not([data-scene='purple']):not([data-scene='lilac'])
+  .dphx-tip,
+.dps[data-scene='ink'] .dphx-tip,
+.dps[data-theme='dark'] dialog .dphx-tip {
+  background: #fff;
+  color: #0b0b0b;
+}
+.dps[data-theme='dark']:not([data-scene='purple']):not([data-scene='lilac'])
+  .dphx-tip
+  svg,
+.dps[data-scene='ink'] .dphx-tip svg,
+.dps[data-theme='dark'] dialog .dphx-tip svg {
+  color: #7a32f9;
+}
+
+/* Places on the page. */
+.dphx-lrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.dphx-center {
+  display: flex;
+  justify-content: center;
+}
+.dphx-row {
+  margin: 0 0 16px;
+}
+/* H4: in the gap above the pile, at its left edge. */
+.dphx-pile {
+  position: absolute;
+  left: 0;
+  top: -44px;
+  z-index: 6;
+}
+/* H14: under the giant word, at the left. */
+.dphx-under {
+  display: flex;
+  margin: 4px 0 6px;
+}
+/* H15: under the first hold pill, right-aligned to it. */
+.dphx-pillwrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: 100%;
+}
+
+/* Floating hints (Everywhere): over the page, on its own layer, so nothing moves. Always the black
+   pill with a white ring, whatever the scene under it. */
+.dphx-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 62;
+  /* On the page's own layer, outside the frame: its type set here. */
+  font-family: var(--font-manrope), system-ui, sans-serif;
+}
+.dphx-float {
+  position: absolute;
+  z-index: 62;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.dphx-float .dphx-tip {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 14px 28px -12px rgba(0, 0, 0, 0.6);
+}
+.dphx-slipbox {
+  position: fixed;
+  left: 16px;
+  bottom: 24px;
+  z-index: 62;
+  max-width: min(360px, calc(100vw - 32px));
+  animation: dphx-rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (max-width: 700px) {
+  /* Above the phone's tab bar. */
+  .dphx-slipbox {
+    bottom: 104px;
+  }
+}
+.dphx-slip {
+  display: flex;
+  align-items: center;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+  padding: 10px 10px 10px 16px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 18px 34px -14px rgba(0, 0, 0, 0.6);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.3;
+  transform: rotate(-1.2deg);
+}
+.dphx-slip svg {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  color: #b58cff;
+}
+.dphx-say {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.dphx-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 800;
+  font-size: 13.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dphx-go:focus-visible {
+  outline: 3px solid #b58cff;
+  outline-offset: 3px;
+}
+
+/* The nudges: once, silent, never with reduced motion (board hints.css). Properties of their own
+   (scale, rotate, translate) so they add to a control's transform rather than replace it. */
+@keyframes dphx-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-8deg) scale(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-1.5deg) scale(1);
+  }
+}
+.dphx-pop {
+  animation: dphx-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes dphx-rise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes dphx-press {
+  0%,
+  100% {
+    scale: 1;
+  }
+  35% {
+    scale: 0.975;
+  }
+}
+.dphx-press {
+  animation: dphx-press 0.55s ease;
+}
+/* H1: the hold bar shows while the pretend hold fills it. */
+.dp .dp-hold.dphx-g::after {
+  opacity: 1;
+}
+@keyframes dphx-blink {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+.dphx-blink svg {
+  animation: dphx-blink 0.26s ease 2;
+}
+@keyframes dphx-lift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40% {
+    translate: 0 -12px;
+  }
+}
+.dphx-lift {
+  animation: dphx-lift 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes dphx-wob {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  30% {
+    rotate: -7deg;
+    scale: 1.06;
+  }
+  65% {
+    rotate: 7deg;
+  }
+}
+.dphx-wob {
+  animation: dphx-wob 0.6s ease;
+}
+@keyframes dphx-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(181, 140, 255, 0.85);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(181, 140, 255, 0);
+  }
+}
+.dphx-ring {
+  animation: dphx-ring 0.9s ease-out 2;
+}
+/* H16: the first switch's knob nudges 5px towards the other side, twice. */
+@keyframes dphx-knob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  45% {
+    translate: var(--dphx-knob, 5px) 0;
+  }
+}
+.dps .ops-sw.dphx-knob::after {
+  animation: dphx-knob 0.6s ease 2;
+}
+.dps .ops-sw.dphx-knob[aria-checked='true'] {
+  --dphx-knob: -5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dphx-pop,
+  .dphx-slipbox,
+  .dphx-press,
+  .dphx-blink svg,
+  .dphx-lift,
+  .dphx-wob,
+  .dphx-ring,
+  .dps .ops-sw.dphx-knob::after {
+    animation: none;
+  }
+}

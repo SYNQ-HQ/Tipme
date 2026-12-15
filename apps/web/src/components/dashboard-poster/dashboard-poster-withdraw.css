@@ -51,11 +51,14 @@
 /* The giant amount (reference .amtin 325–329, .wmain .amtin 598–600, html.ltype 806): the field
    Manrope 800 -.075em, the ₦ Manrope 600, raised. */
 .dpw .dpw-amt {
+  position: relative;
   display: flex;
   align-items: baseline;
   justify-content: flex-start;
   gap: 4px;
   max-width: 100%;
+  /* W1: room for the underline under the number. */
+  padding-bottom: 12px;
   font-weight: 600;
   letter-spacing: -0.06em;
   line-height: 1;
@@ -82,6 +85,7 @@
   letter-spacing: -0.075em;
   line-height: 0.9;
   text-align: left;
+  caret-color: #fff;
 }
 .dpw .dpw-amt input::placeholder {
   color: inherit;
@@ -90,10 +94,55 @@
 .dpw .dpw-amt input:focus {
   outline: none;
 }
-.dpw .dpw-amt:focus-within {
+/* W1 (hints board, owner 15 Dec 2026): the field says "type me". A thin 70% white underline at
+   rest (3.56:1 on the purple), solid white and 4px while focused (5.75:1), black and 4px when the
+   amount is refused (3.42:1). The ring shows for keyboard focus only (3px white, 8px out). */
+.dpw .dpw-amt::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.7);
+  transform-origin: left;
+  transition:
+    height 0.15s ease,
+    background-color 0.15s ease;
+}
+.dpw .dpw-amt:focus-within::after {
+  height: 4px;
+  background: #fff;
+}
+.dpw .dpw-main:has(.dpw-hint[data-bad]) .dpw-amt::after {
+  height: 4px;
+  background: #0b0b0b;
+}
+.dpw .dpw-amt[data-kbd]:focus-within {
   outline: 3px solid #fff;
-  outline-offset: 6px;
-  border-radius: 12px;
+  outline-offset: 8px;
+  border-radius: 14px;
+}
+/* H6's nudge: the underline draws in from the left, once. */
+@keyframes dpw-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.dpw .dpw-amt.dpw-draw::after {
+  animation: dpw-draw 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpw .dpw-amt::after {
+    transition: none;
+  }
+  .dpw .dpw-amt.dpw-draw::after {
+    animation: none;
+  }
 }
 
 /* Quick amounts (reference .chips/.chipbtn 136–138, on the purple scene's dark card set); 44px
@@ -137,8 +186,26 @@
   font-size: 13px;
   color: rgba(255, 255, 255, 0.86);
 }
+/* W1: a refusal is a black slip with white words (19.68:1) and a red dot (7.12:1 on the black);
+   the red line on purple it replaces was 2.08:1. */
 .dpw .dpw-hint[data-bad] {
-  color: #f87171;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpw .dpw-hint[data-bad]::before {
+  content: '';
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f87171;
 }
 .dpw .dpw-fine {
   margin: 0;

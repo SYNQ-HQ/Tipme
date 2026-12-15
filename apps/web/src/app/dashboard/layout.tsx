@@ -18,6 +18,9 @@ import '@/components/dashboard-poster/dashboard-poster-shell.css';
 import '@/components/dashboard-poster/dashboard-poster-lower.css';
 // The landing's wordmark band, which the poster footer reuses (its rules sit under .lp or .dps).
 import '@/components/landing/styles/wordmark.css';
+// The dashboard hints (owner, 15 Dec 2026): the pill, the floating hints and their nudges, all
+// under .dphx, which only poster screens draw. The admin's layout links it too.
+import '@/components/dashboard-poster/dashboard-poster-hints.css';
 // The poster Withdraw's two sheets (top half; states and lower half), the same way: all under
 // .dpw, linked here only (dashboard-poster-withdraw-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-withdraw.css';
