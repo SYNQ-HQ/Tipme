@@ -1,5 +1,5 @@
-import { isGivingGiftPath } from './poster-giving-gift.ts';
-import { isGivingReceiptPath } from './poster-giving-receipt.ts';
+import * as givingScreens from './giving-poster-routes/index.ts';
+import type { GivingPosterRoute } from './giving-poster-routes/route.ts';
 
 // The dashboard's navigation, shared by today's bar and the poster frame (plan
 // 2026-12-12-dashboard-home-fidelity, Task 1). Relative imports only: node --test reads this file.
@@ -193,29 +193,12 @@ const isWeekReport = (pathname: string) =>
 /** Business: the business home and Create your business (not the print page). */
 const isBusiness = (pathname: string) =>
   /^\/dashboard\/business(\/apply)?\/?$/.test(pathname);
-/** The Giving home (the Giving board's G1); its other pages are still today's. */
-const isGivingHome = (pathname: string) =>
-  pathname === '/dashboard/giving' || pathname === '/dashboard/giving/';
-/** Giving's Transactions (the Giving board's G3): the base scene, built for light and dark. */
-const isGivingTransactions = (pathname: string) =>
-  pathname === '/dashboard/giving/transactions' ||
-  pathname === '/dashboard/giving/transactions/';
-/** Giving's Settlement (the Giving board's G6): purple, its withdraw sheet on the theme's colours,
- * so it is built for light and dark as Withdraw is. */
-const isGivingSettlement = (pathname: string) =>
-  pathname === '/dashboard/giving/settlement' ||
-  pathname === '/dashboard/giving/settlement/';
-/** A gift (the Giving board's G4): the base scene, built for light and dark. Not its receipt (G7).
- * The poster page's own check, so the frame's theme and the page never disagree. */
-const isGivingGift = isGivingGiftPath;
-/** A gift's receipt (the Giving board's G7): the base scene, built for light and dark. The poster
- * page's own check, so the frame's theme and the page never disagree. */
-const isGivingReceipt = isGivingReceiptPath;
-
-/** Giving's Reports (the Giving board's G5): purple, the same in light and dark (board Q1). */
-const isGivingReports = (pathname: string) =>
-  pathname === '/dashboard/giving/reports' ||
-  pathname === '/dashboard/giving/reports/';
+/** The Giving poster screen a page belongs to (giving-poster-routes/: one file per screen). Every
+ * other Giving page is still today's: the cream, light. */
+const GIVING_SCREENS: readonly GivingPosterRoute[] =
+  Object.values(givingScreens);
+export const givingScreenFor = (pathname: string): GivingPosterRoute | null =>
+  GIVING_SCREENS.find((screen) => screen.matches(pathname)) ?? null;
 
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
@@ -234,10 +217,7 @@ const isDarkReady = (pathname: string) =>
   isWeekReport(pathname) ||
   isMonthRecap(pathname) ||
   isBusiness(pathname) ||
-  isGivingTransactions(pathname) ||
-  isGivingSettlement(pathname) ||
-  isGivingGift(pathname) ||
-  isGivingReceipt(pathname);
+  givingScreenFor(pathname)?.dark === true;
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
@@ -248,31 +228,26 @@ export function themeFor(
 }
 
 /**
- * The frame's scene per page: Home, Withdraw, What's new, Pro, a weekly report and Giving's Reports
- * are purple posters,
+ * The frame's scene per page: a Giving poster screen's own (giving-poster-routes/); Home, Withdraw,
+ * What's new, Pro and a weekly report are purple posters,
  * Tips (and a tip's link), My QR and Page Studio lilac (reference `studio: 'lilac'`), Earnings,
  * Campaigns, a monthly recap and Business ink (DESIGN §5 scene table; the reference's scene map,
  * week purple, month and business ink); every other page keeps the cream, Settings included (its
  * base scene, SCREENS.md §8).
  */
 export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
+  const giving = givingScreenFor(pathname);
+  if (giving) return giving.scene;
   if (isCampaigns(pathname)) return 'ink';
   if (
     pathname === '/dashboard' ||
     pathname === '/dashboard/withdraw' ||
     pathname === '/dashboard/whats-new' ||
     pathname === PRO ||
-    isWeekReport(pathname) ||
-    isGivingSettlement(pathname) ||
-    isGivingReports(pathname)
+    isWeekReport(pathname)
   )
     return 'purple';
-  if (
-    isEarnings(pathname) ||
-    isMonthRecap(pathname) ||
-    isBusiness(pathname) ||
-    isGivingHome(pathname)
-  )
+  if (isEarnings(pathname) || isMonthRecap(pathname) || isBusiness(pathname))
     return 'ink';
   return isTips(pathname) || isQr(pathname) || pathname === STUDIO
     ? 'lilac'

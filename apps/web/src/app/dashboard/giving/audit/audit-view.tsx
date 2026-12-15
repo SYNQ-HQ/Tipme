@@ -1,23 +1,19 @@
 'use client';
-import { useState } from 'react';
-import type {
-  GivingAuditRow,
-  GivingOrganisationDetail,
-  GivingPage,
-} from '@tipme/contracts';
+import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, EmptySlip, Skeleton } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { usePanel } from '@/components/dashboard/use-panel';
-import { auditPath } from '@/lib/giving/dashboard-api';
 import { dateTimeOf } from '@/lib/lagos-time';
-import { apiFetch } from '@/lib/session-client';
 import { GivingMoneyPage } from '../money-page';
+import { useGivingAudit, who } from './use-giving-audit';
 
 const COPY = GIVING_COPY.dashboard;
 const A = COPY.audit;
 
-/** The organisation's audit log (spec §6.5): who changed what, and when. Ids only, never values. */
+/**
+ * The organisation's audit log (spec §6.5): who changed what, and when. Ids only, never values. Its
+ * reads are useGivingAudit(), shared with the poster Audit log.
+ */
 export function GivingAuditView() {
   return (
     <GivingMoneyPage className="giving-audit">
@@ -26,32 +22,9 @@ export function GivingAuditView() {
   );
 }
 
-const who = (row: GivingAuditRow) => (row.you ? A.you : (row.actor ?? A.tipme));
-
 function Audit({ organisation }: { organisation: GivingOrganisationDetail }) {
-  const path = auditPath(organisation.id);
-  const { data, error, reload } = usePanel<GivingPage<GivingAuditRow>>(path);
-  const [more, setMore] = useState<{
-    rows: GivingAuditRow[];
-    next: string | null;
-  } | null>(null);
-  const rows = data ? [...data.rows, ...(more?.rows ?? [])] : null;
-  const next = more ? more.next : (data?.next ?? null);
-  // A later page that fails says so; the button stays, to try again.
-  const [moreFailed, setMoreFailed] = useState(false);
-  const showMore = async () => {
-    if (!next) return;
-    setMoreFailed(false);
-    const result = await apiFetch<GivingPage<GivingAuditRow>>(
-      auditPath(organisation.id, next),
-    );
-    if (result.ok)
-      setMore({
-        rows: [...(more?.rows ?? []), ...result.data.rows],
-        next: result.data.next,
-      });
-    else setMoreFailed(true);
-  };
+  const { data, error, reload, rows, next, moreFailed, showMore } =
+    useGivingAudit(organisation);
   return (
     <>
       <h1>{A.title}</h1>

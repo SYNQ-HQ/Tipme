@@ -1,0 +1,115 @@
+/* ===== G8, Register an organisation (the Giving board, 15 Dec 2026): L1 calm form on the base scene,
+   light and dark (board giving.css: .ghd, .spec, .card, .gfs, .gform, .field, .inp, .gbtns,
+   .pill.p, .gstatus, .gslip). The root is div.dp.dpg.dpgt.dpgn: Transactions' root (.dpgt, the
+   base) gives it the base scene's tokens, the fields (.dpgt-form, .dpgt-field, .dpgt-inp,
+   .dpgt-hint) and the status line; the rules here are only this form's own pieces. */
+
+/* The head (board .ghd). */
+.dpg .dpgn-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+
+/* The form on its card (board .card with .gfs): two groups, 22px apart. */
+.dpg .dpgn-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.dpg .dpgn-fs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpg .dpgn-fs legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.dpg .dpgn-note {
+  margin-top: -6px;
+}
+/* About: the board's textarea (.inp, rows 3), the field's own box. */
+.dpg .dpgn-ta {
+  min-height: 96px;
+  padding: 12px 16px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+/* A refused field (board .inp.bad, .field .err): a red edge and today's words under it. */
+.dpg .dpgn-bad {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+/* Focused, it keeps the red and gains an ink ring, so the field a refusal moves focus to is seen. */
+.dpg .dpgn-bad:focus {
+  box-shadow: inset 0 0 0 2px var(--bad);
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.dpg .dpgn-err {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.dpg .dpgn-err svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Register organisation and the form's line (board .gbtns .pill.p, .gstatus.bad). */
+.dpg .dpgn-send {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.dpg .dp-pill.dpgn-pill {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+.dpg .dp-pill.dpgn-pill:disabled {
+  cursor: progress;
+}
+
+/* Email not confirmed (board .gslip.unsure with Go to Settings). */
+.dpg .dpgn-slip {
+  align-items: flex-start;
+}
+.dpg .dpgn-sliptxt {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dpg .dpgn-sliptxt p {
+  flex: none;
+}
+.dpg .dpgn-sliptitle {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: 0;
+}
+.dpg .dp-pill.dpgn-go {
+  align-self: flex-start;
+  margin-top: 8px;
+}

@@ -1,118 +1,37 @@
 'use client';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
-import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, StateLine } from '@tipme/ui';
-import { track } from '@/lib/analytics';
-import { useWebOrigin } from '@/lib/business/codes-api';
-import {
-  SIGN_STYLES,
-  drawLocationSign,
-  printedLink,
-  type SignLogo,
-} from '@/lib/business-sign';
-import { givingSignWords, type GivingCode } from '@/lib/giving/codes';
-import {
-  loadGivingCodes,
-  loadGivingOrganisation,
-} from '@/lib/giving/setup-api';
-import type { QrStyle } from '@/lib/qr-render';
-import { useGivingSignLogo } from '../../sections/codes';
+import { SIGN_STYLES } from '@/lib/business-sign';
+import { FORMATS, Sheet } from './sheet';
+import { useGivingCodesPrint } from './use-giving-codes-print';
 
 const WORDS = GIVING_COPY.setup.codes;
-const FORMATS = ['sign', 'tent'] as const;
-type Format = (typeof FORMATS)[number];
-
-function Sheet({
-  code,
-  organisation,
-  format,
-  style,
-  logo,
-}: {
-  code: GivingCode;
-  organisation: GivingOrganisationDetail;
-  format: Format;
-  style: QrStyle;
-  logo: SignLogo | null | undefined;
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (!canvas.current || logo === undefined) return;
-    drawLocationSign(canvas.current, {
-      ...givingSignWords(code, organisation),
-      style,
-      // About 200 dpi on A5, more on A6: crisp on paper.
-      width: 1240,
-      logo,
-    });
-  }, [code, organisation, style, logo]);
-  const caption = `${organisation.name} · ${code.label}`;
-  return (
-    <figure
-      className={`business-print__sheet business-print__sheet--${format}`}
-    >
-      <canvas
-        ref={canvas}
-        className="business-print__canvas"
-        role="img"
-        aria-label={WORDS.signLabel(caption, printedLink(code.url))}
-      />
-      <figcaption className="print-hide">{caption}</figcaption>
-    </figure>
-  );
-}
 
 /**
  * The print view for an organisation's giving codes (Task 10, as Business's): an A5 sign or an A6
  * table tent per code, one per printed page. `?code=` prints just one. Only a verified
- * organisation prints.
+ * organisation prints. Its reads and choices are useGivingCodesPrint(), and its sheets Sheet,
+ * shared with the poster Print your codes.
  */
 export function GivingCodesPrintView() {
-  const params = useSearchParams();
-  const organisationId = params.get('org') ?? '';
-  const only = params.get('code');
-  const id = useId();
-  const origin = useWebOrigin();
-  const [answer, setAnswer] = useState<
-    | { organisation: GivingOrganisationDetail; codes: GivingCode[] | null }
-    | 'failed'
-    | null
-  >(null);
-  const [format, setFormat] = useState<Format>('sign');
-  const [styleId, setStyleId] = useState(SIGN_STYLES[0]!.id);
-  const style =
-    SIGN_STYLES.find((entry) => entry.id === styleId) ?? SIGN_STYLES[0]!;
-
-  useEffect(() => {
-    if (!origin) return;
-    void (async () => {
-      const detail = organisationId
-        ? await loadGivingOrganisation(organisationId)
-        : null;
-      if (!detail?.ok) return setAnswer('failed');
-      setAnswer({
-        organisation: detail.data,
-        codes:
-          detail.data.status === 'verified'
-            ? await loadGivingCodes(detail.data, origin)
-            : null,
-      });
-    })();
-  }, [organisationId, origin]);
-  const organisation =
-    answer && answer !== 'failed' ? answer.organisation : null;
-  const logo = useGivingSignLogo(
-    organisation?.status === 'verified' ? organisation.logoPath : null,
-  );
+  const {
+    id,
+    origin,
+    answer,
+    format,
+    setFormat,
+    styleId,
+    setStyleId,
+    style,
+    logo,
+    backHref,
+    sheets,
+    print,
+  } = useGivingCodesPrint();
 
   const back = (
-    <Link
-      className="tm-button tm-button--secondary"
-      href={`/dashboard/giving?org=${encodeURIComponent(organisationId)}#codes`}
-    >
+    <Link className="tm-button tm-button--secondary" href={backHref}>
       {WORDS.back}
     </Link>
   );
@@ -135,11 +54,6 @@ export function GivingCodesPrintView() {
       </div>
     );
 
-  const sheets = answer.codes.filter((code) => !only || code.path === only);
-  const print = () => {
-    track('qr_printed', { surface: 'qr' });
-    window.print();
-  };
   return (
     <div className="print-card business-print">
       <h1 className="print-hide">{WORDS.printTitle}</h1>
