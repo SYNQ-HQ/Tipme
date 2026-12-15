@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './helpers';
 import { giftsOf, seedOrganisation } from './giving-fixtures';
+import { sql } from './ops-helpers';
 import { setPosterSwitch } from './poster-switch';
 
 // The poster public giving page behind the dashboard_poster switch (the Giving board's G2, approved
@@ -408,5 +409,53 @@ test.describe('with the switch on', () => {
     await page.keyboard.press('Enter');
     await expect(step(page, 'Anything to add?')).toBeFocused();
     expect(await fits(page)).toBe(true);
+  });
+  // The live payments hold (#481): every page reads closed, in general words that blame nobody (the
+  // board's "Paying online opens here soon"). Today's code path decides; last, so the hold can't touch
+  // the others. Closed directly (the API keeps the switch 15 s), and open again before it ends.
+  test('@alone during the live payments hold: paying online opens here soon', async ({
+    page,
+  }) => {
+    await givePosterShows(page, true);
+    await page.setViewportSize(DESKTOP);
+    const holdTo = (enabled: boolean) =>
+      sql(
+        `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+           VALUES ('live_payments', $1, 'staff', now(), 'e2e: the hold')
+           ON CONFLICT (key) DO UPDATE SET enabled = $1, source = 'staff'`,
+        [enabled],
+      );
+    const main = page.getByRole('main');
+    await holdTo(false);
+    try {
+      await expect(async () => {
+        const org = await seedOrganisation();
+        await page.goto(`/give/${org.slug}`);
+        await expect(step(page, 'Paying online opens here soon.')).toBeVisible({
+          timeout: 3_000,
+        });
+      }).toPass({ timeout: 60_000 });
+      await expect(page.locator('main.gvp')).toHaveAttribute(
+        'data-give-poster',
+        'closed',
+      );
+      await expect(
+        main.getByText('Please check back here later.'),
+      ).toBeVisible();
+      await expect(main.getByText(/isn’t taking gifts/)).toHaveCount(0);
+      await expect(main.getByRole('button')).toHaveCount(0);
+      await expectPosterHeader(page);
+      await expectAccessible(page);
+      await atBothWidths(page, '09-paying-opens-soon');
+    } finally {
+      await holdTo(true);
+      await expect(async () => {
+        const org = await seedOrganisation();
+        await page.goto(`/give/${org.slug}`);
+        await expect(
+          step(page, 'What would you like to give towards?'),
+        ).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 60_000 });
+    }
   });
 });

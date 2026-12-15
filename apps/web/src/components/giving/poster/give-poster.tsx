@@ -168,7 +168,7 @@ export function GivePosterPage({
               giveEnabled
             />
           ) : (
-            <GivingUnavailable organisation={organisation.name} />
+            <GivingUnavailable organisation={organisation} />
           )}
         </div>
         <nav className="gvp-foot" aria-label="Legal">
