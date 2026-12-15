@@ -197,6 +197,11 @@ const isGivingHome = (pathname: string) =>
 const isGivingTransactions = (pathname: string) =>
   pathname === '/dashboard/giving/transactions' ||
   pathname === '/dashboard/giving/transactions/';
+/** Giving's Settlement (the Giving board's G6): purple, its withdraw sheet on the theme's colours,
+ * so it is built for light and dark as Withdraw is. */
+const isGivingSettlement = (pathname: string) =>
+  pathname === '/dashboard/giving/settlement' ||
+  pathname === '/dashboard/giving/settlement/';
 
 /** The remade pages, built for the dark theme. Every other page is still today's screen with no
  * dark tokens, so it stays light until it is remade. */
@@ -215,7 +220,8 @@ const isDarkReady = (pathname: string) =>
   isWeekReport(pathname) ||
   isMonthRecap(pathname) ||
   isBusiness(pathname) ||
-  isGivingTransactions(pathname);
+  isGivingTransactions(pathname) ||
+  isGivingSettlement(pathname);
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */
 export function themeFor(
@@ -239,7 +245,8 @@ export function sceneFor(pathname: string): 'purple' | 'lilac' | 'ink' | null {
     pathname === '/dashboard/withdraw' ||
     pathname === '/dashboard/whats-new' ||
     pathname === PRO ||
-    isWeekReport(pathname)
+    isWeekReport(pathname) ||
+    isGivingSettlement(pathname)
   )
     return 'purple';
   if (
