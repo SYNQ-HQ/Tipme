@@ -1,16 +1,15 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type Ref } from 'react';
+import type { Ref } from 'react';
 import type { GivingVerificationView } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Skeleton, Slip } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { DocumentPreview } from '@/components/giving/document-preview';
 import { dateOf } from '@/lib/lagos-time';
-import { loadGivingVerification } from '@/lib/giving/setup-api';
-import { documentSize, latestDocument } from '@/lib/giving/get-ready';
-import { useDocumentBlobs } from '@/lib/giving/use-document-blobs';
+import { documentSize } from '@/lib/giving/get-ready';
 import type { SectionProps } from '../giving-shell';
+import { useOwnerVerification, useSentDocuments } from './use-verification';
 import { VerificationForm } from './verification-form';
 
 const COPY = GIVING_COPY.setup.verification;
@@ -85,11 +84,7 @@ function SentDocuments({
   documents: GivingVerificationView['documents'];
   kinds: GivingVerificationView['requiredDocuments'];
 }) {
-  const blobs = useDocumentBlobs(organisationId, documents);
-  const sent = kinds.flatMap((kind) => {
-    const document = latestDocument({ documents }, kind);
-    return document ? [{ kind, document }] : [];
-  });
+  const { blobs, sent } = useSentDocuments(organisationId, documents, kinds);
   return (
     <div className="giving-verification__documents">
       <h3 className="sr-only">{COPY.documentsLegend}</h3>
@@ -118,38 +113,16 @@ function SentDocuments({
   );
 }
 
+/** The owner's verification: its state and read are useOwnerVerification(), shared with the poster. */
 function OwnerVerification({ organisation, onChange }: SectionProps) {
-  const [view, setView] = useState<GivingVerificationView | null | undefined>(
-    undefined,
+  const { view, setView, retry, sentLine, onSent } = useOwnerVerification(
+    organisation,
+    onChange,
   );
-  const [attempt, setAttempt] = useState(0);
-  // Send replaces the form with "TipMe is checking": focus follows, so it is heard and not lost.
-  const justSent = useRef(false);
-  const sentLine = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (!justSent.current || view?.state !== 'submitted') return;
-    justSent.current = false;
-    sentLine.current?.focus();
-  }, [view]);
-
-  useEffect(() => {
-    let live = true;
-    void loadGivingVerification(organisation.id).then((result) => {
-      if (live) setView(result.ok ? result.data : null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [organisation.id, attempt]);
 
   if (view === undefined) return <Skeleton label={SETUP.loading} />;
   if (view === null)
-    return (
-      <LoadFailed
-        title={SETUP.loadFailed}
-        onRetry={async () => setAttempt((n) => n + 1)}
-      />
-    );
+    return <LoadFailed title={SETUP.loadFailed} onRetry={retry} />;
 
   if (view.state === 'submitted' || view.state === 'approved') {
     const rows: [string, string | null][] = [
@@ -210,11 +183,7 @@ function OwnerVerification({ organisation, onChange }: SectionProps) {
         organisation={organisation}
         view={view}
         onView={setView}
-        onSent={(next) => {
-          justSent.current = true;
-          setView(next);
-          onChange({ ...organisation, verification: next.state });
-        }}
+        onSent={onSent}
       />
     </div>
   );
