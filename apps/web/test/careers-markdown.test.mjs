@@ -149,8 +149,10 @@ test('each block knows the line it starts on', () => {
 });
 
 // Review M-1: the heading pattern backtracked over long runs of spaces (about n³: 2,000 spaces
-// took 4 s). Every line is now read in one pass.
-test('lines with 50,000 spaces are read in under 100 ms', async () => {
+// took 4 s). Every line is now read in one pass. The old pattern would take hours on 50,000
+// spaces, so a 1 s budget still catches it while leaving room for a busy machine (100 ms failed
+// pre-push at 150–205 ms when several builds ran at once).
+test('lines with 50,000 spaces are read in under 1 s', async () => {
   const { parseRoleFile } = await import('../src/lib/careers/role-file.ts');
   const spaces = ' '.repeat(50_000);
   for (const line of [
@@ -164,13 +166,13 @@ test('lines with 50,000 spaces are read in under 100 ms', async () => {
     const source = `${line}\nnext line\n\n${line}`;
     let start = performance.now();
     parseMarkdown(source);
-    assert.ok(performance.now() - start < 100, `parse: ${line.slice(0, 6)}…`);
+    assert.ok(performance.now() - start < 1000, `parse: ${line.slice(0, 6)}…`);
     start = performance.now();
     parseRoleFile(
       'tester.md',
       `---\ntitle: T\n---\n\nIntro.\n\n## How to apply\n\n${source}\n\nEnd.\n`,
     );
-    assert.ok(performance.now() - start < 100, `check: ${line.slice(0, 6)}…`);
+    assert.ok(performance.now() - start < 1000, `check: ${line.slice(0, 6)}…`);
   }
 });
 
