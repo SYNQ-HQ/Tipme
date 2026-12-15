@@ -93,8 +93,9 @@ export function NotePaper({
         press.current = null;
         e.currentTarget.classList.remove('dp-drag');
       }}
-      onClick={(e) => {
-        // A drag is not a tap: the note stays where it was put.
+      onClickCapture={(e) => {
+        // A drag is not a tap: the note stays where it was put. In the capture phase, so the
+        // screen wipe (its own capture listener on <main>) sees the click handled and leaves it.
         if (dragged.current) {
           e.preventDefault();
           dragged.current = false;

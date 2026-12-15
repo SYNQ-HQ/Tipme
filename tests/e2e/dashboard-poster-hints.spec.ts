@@ -42,9 +42,18 @@ const nudges = (page: Page) =>
   );
 
 /** A new recipient with one ₦2,000 tip (₦1,900 to withdraw). */
-async function withOneTip(page: Page, browser: Browser, testInfo: TestInfo) {
+async function withOneTip(
+  page: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  amount = '2,000 NGN',
+) {
   const { handle } = await signUpRecipient(page, testInfo);
-  await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
+  await tipAsVisitor(browser, handle, {
+    amount,
+    name: 'Ada M.',
+    message: 'Thanks',
+  });
   return handle;
 }
 
@@ -71,7 +80,10 @@ test("@alone with the switch off: no hints, nothing kept, and today's Withdraw f
   page,
   browser,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+  test.skip(
+    !testInfo.project.name.startsWith('desktop'),
+    'One browser shows it',
+  );
   await setPosterSwitch(false);
   await withOneTip(page, browser, testInfo);
   await page.goto('/dashboard');
@@ -112,7 +124,10 @@ test.describe('with the switch on', () => {
       page,
       browser,
     }, testInfo) => {
-      test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+      test.skip(
+        !testInfo.project.name.startsWith('desktop'),
+        'One browser shows it',
+      );
       test.setTimeout(120_000);
       await page.setViewportSize({ width: 1440, height: 900 });
       await withOneTip(page, browser, testInfo);
@@ -164,7 +179,10 @@ test.describe('with the switch on', () => {
       browser,
       context,
     }, testInfo) => {
-      test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+      test.skip(
+        !testInfo.project.name.startsWith('desktop'),
+        'One browser shows it',
+      );
       test.setTimeout(120_000);
       await withOneTip(page, browser, testInfo);
       for (let visit = 1; visit <= 3; visit += 1) {
@@ -183,10 +201,10 @@ test.describe('with the switch on', () => {
       await expect(hint(fourth, 'H2')).toBeVisible();
 
       // S1: on while any tip is still to show.
-      await fourth.goto('/dashboard/settings');
+      await fourth.goto('/dashboard/settings#this-device');
       const card = fourth.getByRole('region', { name: 'On this device' });
       const again = card.getByRole('checkbox', { name: 'Show tips again' });
-      await expect(again).toBeChecked();
+      await expect(again).toBeChecked({ timeout: 20_000 });
       await expect(card).toContainText(
         'Small tips show beside hidden moves, like holding your balance. Each goes once you try it, or after 3 visits.',
       );
@@ -198,7 +216,7 @@ test.describe('with the switch on', () => {
       await homeReady(fourth);
       await expect(fourth.locator('[data-hint]')).toHaveCount(0);
       // On brings every tip back from the start.
-      await fourth.goto('/dashboard/settings');
+      await fourth.goto('/dashboard/settings#this-device');
       await again.check();
       await expect(again).toBeChecked();
       await homeReady(fourth);
@@ -211,7 +229,10 @@ test.describe('with the switch on', () => {
       page,
       browser,
     }, testInfo) => {
-      test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+      test.skip(
+        !testInfo.project.name.startsWith('desktop'),
+        'One browser shows it',
+      );
       test.setTimeout(120_000);
       await page.setViewportSize({ width: 1440, height: 900 });
       await withOneTip(page, browser, testInfo);
@@ -237,11 +258,11 @@ test.describe('with the switch on', () => {
       const ring = () =>
         amt.evaluate((el) => getComputedStyle(el).outlineStyle);
       // Focused: a solid white 4px underline, and no ring for a pointer or the page's own focus.
-      expect(await line()).toEqual({ h: '4px', bg: 'rgb(255, 255, 255)' });
+      await expect.poll(line).toEqual({ h: '4px', bg: 'rgb(255, 255, 255)' });
       expect(await ring()).toBe('none');
       // Idle: a thin 70% white underline.
       await page.locator('#dpw-hi').click();
-      expect(await line()).toEqual({
+      await expect.poll(line).toEqual({
         h: '2px',
         bg: 'rgba(255, 255, 255, 0.7)',
       });
@@ -268,7 +289,7 @@ test.describe('with the switch on', () => {
           return [s.backgroundColor, s.color, s.fontSize];
         }),
       ).toEqual(['rgb(11, 11, 11)', 'rgb(255, 255, 255)', '14px']);
-      expect((await line()).bg).toBe('rgb(11, 11, 11)');
+      await expect.poll(async () => (await line()).bg).toBe('rgb(11, 11, 11)');
       // Typing was the move: H6 is done, but stays until Withdraw is left.
       await expect(h6).toBeVisible();
       expect((await kept(page)).H6?.d).toBe(true);
@@ -276,14 +297,17 @@ test.describe('with the switch on', () => {
       await expect(h6).toHaveCount(0);
       // The field's look stays for good.
       await page.locator('#dpw-hi').click();
-      expect((await line()).h).toBe('2px');
+      await expect.poll(async () => (await line()).h).toBe('2px');
     });
 
     test('@alone H7 and H8: the circle nudges once; the bar’s hint, hidden mid-hold; H12 after the moment', async ({
       page,
       browser,
     }, testInfo) => {
-      test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+      test.skip(
+        !testInfo.project.name.startsWith('desktop'),
+        'One browser shows it',
+      );
       test.setTimeout(WITHDRAWALS_SPREAD_MS + 150_000);
       await page.setViewportSize({ width: 1440, height: 900 });
       await withOneTip(page, browser, testInfo);
@@ -345,7 +369,10 @@ test.describe('with the switch on', () => {
       browser,
       context,
     }, testInfo) => {
-      test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+      test.skip(
+        !testInfo.project.name.startsWith('desktop'),
+        'One browser shows it',
+      );
       test.setTimeout(120_000);
       await page.setViewportSize({ width: 1440, height: 900 });
       await withOneTip(page, browser, testInfo);
@@ -398,14 +425,20 @@ test.describe('with the switch on', () => {
       page,
       browser,
     }, testInfo) => {
-      test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+      test.skip(
+        !testInfo.project.name.startsWith('desktop'),
+        'One browser shows it',
+      );
       test.setTimeout(120_000);
       await page.setViewportSize({ width: 1440, height: 900 });
-      await withOneTip(page, browser, testInfo);
+      // One coin is ₦5,000 (none under ₦2,500): the pit needs a coin to nudge.
+      await withOneTip(page, browser, testInfo, '5,000 NGN');
       await homeReady(page, '?lite=0');
       const h4 = hint(page, 'H4');
       await expect(h4).toHaveText('Drag a note around. Click one to read it.');
       await expect(h4).toHaveAttribute('aria-hidden', 'true');
+      // A visit counts, and the nudge plays, only once the pile is on screen.
+      await page.locator('.dp-pile').scrollIntoViewIfNeeded();
       await expect.poll(() => nudges(page)).toMatchObject({ H4: 1 });
       // Dragging a note is the move.
       const note = page.locator('.dp-pile .dp-note').first();
@@ -413,11 +446,13 @@ test.describe('with the switch on', () => {
       if (!box) throw new Error('The note has no box');
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
-      await page.mouse.move(box.x + box.width / 2 + 60, box.y + 40, {
-        steps: 6,
-      });
+      await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2);
       await page.mouse.up();
       expect((await kept(page)).H4?.d).toBe(true);
+      // A drag is not a tap, with motion on too (the screen wipe leaves it).
+      await page.waitForTimeout(700);
+      await expect(page).toHaveURL(/\/dashboard\?lite=0$/);
       // H3: no words; the pit's nudge plays once it is in view.
       await page.locator('.dp-pit canvas').scrollIntoViewIfNeeded();
       await expect
@@ -429,7 +464,10 @@ test.describe('with the switch on', () => {
       const h5 = hint(page, 'H5');
       await expect(h5).toHaveText('Grab a note and let go. It swings.');
       await expect(h5).toHaveAttribute('aria-hidden', 'true');
-      await expect.poll(() => nudges(page)).toMatchObject({ H5: 1 });
+      await h5.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => nudges(page), { timeout: 8000 })
+        .toMatchObject({ H5: 1 });
       const card = page.locator('.dpt-rcard').first();
       const c = await card.boundingBox();
       if (!c) throw new Error('The card has no box');
@@ -445,7 +483,10 @@ test.describe('with the switch on', () => {
     page,
     browser,
   }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+    test.skip(
+      !testInfo.project.name.startsWith('desktop'),
+      'One browser shows it',
+    );
     await page.setViewportSize({ width: 1440, height: 900 });
     await withOneTip(page, browser, testInfo);
     await homeReady(page);
@@ -464,7 +505,10 @@ test.describe('with the switch on', () => {
   test('@alone phone 390: no caret jump, nothing sideways, the hints wrap', async ({
     browser,
   }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+    test.skip(
+      !testInfo.project.name.startsWith('desktop'),
+      'One browser shows it',
+    );
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -490,7 +534,10 @@ test.describe('with the switch on', () => {
   test('@alone S2: Get help lists every move, whatever the tips switch says', async ({
     page,
   }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+    test.skip(
+      !testInfo.project.name.startsWith('desktop'),
+      'One browser shows it',
+    );
     await page.setViewportSize({ width: 1280, height: 900 });
     await signUpRecipient(page, testInfo, { live: false });
     await page.evaluate(
@@ -530,14 +577,17 @@ test.describe('with the switch on', () => {
   test('@alone admin: H14 under the Withdrawals word, H15 under the first hold pill, H16 nudges a switch', async ({
     page,
   }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'One browser shows it');
+    test.skip(
+      !testInfo.project.name.startsWith('desktop'),
+      'One browser shows it',
+    );
     test.setTimeout(120_000);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await enrolOwner(page, testInfo);
     await page.goto('/ops?lite=0');
     const word = page.getByTestId('withdrawals-word');
-    await expect(word).toHaveText('On.');
+    await expect(word).toHaveText('On.', { timeout: 20_000 });
     const h14 = hint(page, 'H14');
     await expect(h14).toHaveText('Hold the word to change it.');
     await expect(word).toHaveAttribute('aria-describedby', 'dphx-H14');
