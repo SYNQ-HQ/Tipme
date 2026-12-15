@@ -1588,6 +1588,7 @@ main.acx {
   background: #ece9e3;
   box-shadow: none;
   color: #0b0b0b;
+  font-weight: var(--weight-quiet);
   font-size: 13px;
 }
 

@@ -517,9 +517,26 @@ test.describe('with the switch on', () => {
     await signInWithEmail(page, who.email, null);
     await page.waitForURL(/\/dashboard\/settings$/);
 
-    // Already signed in: /sign-in sends them on (#506), to a safe ?next.
+    // Already signed in: /sign-in waits (#506) — the line shows, the form stays hidden — then sends
+    // them on, to a safe ?next.
+    let letCheck!: () => void;
+    const checked = new Promise<void>((resolve) => (letCheck = resolve));
+    await page.route('**/v1/me/profile', async (route) => {
+      await checked;
+      await route.continue();
+    });
+    // The browser's signed-in note, written by the dashboard's own calls once they answer.
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('tipme:signed-in')))
+      .toBe('1');
     await page.goto('/sign-in?next=/dashboard/tips');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Opening your dashboard…' }),
+    ).toBeVisible();
+    await expect(card(page).getByLabel('Email address')).toBeHidden();
+    letCheck();
     await page.waitForURL(/\/dashboard\/tips$/);
+    await page.unroute('**/v1/me/profile');
 
     // An address off the site is never followed: the dashboard instead.
     for (const next of [
@@ -531,6 +548,17 @@ test.describe('with the switch on', () => {
       await page.waitForURL(/\/dashboard$/);
       expect(new URL(page.url()).origin).toBe(WEB_ORIGIN);
     }
+
+    // A check that says signed out shows the form, as today.
+    await page.route('**/v1/me/profile', (route) =>
+      route.fulfill({
+        status: 401,
+        json: { error: { code: 'UNAUTHENTICATED' } },
+      }),
+    );
+    await page.goto('/sign-in');
+    await expect(card(page).getByLabel('Email address')).toBeVisible();
+    await page.unroute('**/v1/me/profile');
 
     // Signed out again: an off-site ?next through the form lands on the dashboard too.
     await context.clearCookies();

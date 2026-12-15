@@ -211,8 +211,8 @@ export function PosterFrame({
   // the same ones follow the person from screen to screen.
   // Not on the welcome either: its board (account entry A7) allows three effects only, none of them
   // the stickers.
-  const modalOpen = useModalOpen();
-  const stickers = !welcome && stickersShown({ pathname, modalOpen });
+  const stickers =
+    stickersShown({ pathname, modalOpen: useModalOpen() }) && !welcome;
   // Sparks and the tap sound on every pill, tab, icon button and sticker in the frame (MOTION §2).
   const view = useRef<HTMLDivElement>(null);
   useEffect(() => {
