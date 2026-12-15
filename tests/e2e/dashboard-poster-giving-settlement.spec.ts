@@ -682,13 +682,21 @@ test.describe('with the switch on', () => {
       'border-bottom-color',
       'rgb(122, 50, 249)',
     );
-    // The sheet keeps focus: Tab never leaves it.
-    for (let i = 0; i < 8; i += 1) await page.keyboard.press('Tab');
-    expect(
-      await page.evaluate(
-        () => !!document.activeElement?.closest('dialog.dpgs-sheet'),
-      ),
-    ).toBe(true);
+    // The sheet keeps focus: the page behind is inert, so Tab only ever reaches the sheet's own
+    // controls (or, past the last, the browser's own bar, which leaves the document on its body).
+    const where: string[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      await page.keyboard.press('Tab');
+      where.push(
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body) return 'browser';
+          return el.closest('dialog.dpgs-sheet') ? 'sheet' : 'page';
+        }),
+      );
+    }
+    expect(where).not.toContain('page');
+    expect(where).toContain('sheet');
     await atBothWidths(page, 'g6-10-sheet-ready');
     // Everything: the most that can go now.
     await sheet.getByRole('button', { name: W.everything }).click();
@@ -881,9 +889,16 @@ test.describe('with the switch on', () => {
       sheet.getByRole('status').filter({ hasText: W.refusedTitle }),
     ).toContainText(W.refusals.GIVING_WITHDRAW_NOT_ALLOWED);
     await expect(sheet.getByLabel(W.amountLabel)).toHaveCount(0);
-    await expect(sheet.getByRole('button', { name: W.close })).toBeFocused();
+    await expect(
+      sheet
+        .getByRole('button', { name: W.close, exact: true })
+        .and(sheet.locator('.dpgs-ghost')),
+    ).toBeFocused();
     await atBothWidths(page, 'g6-19-sheet-refused');
-    await sheet.getByRole('button', { name: W.close }).click();
+    await sheet
+      .getByRole('button', { name: W.close, exact: true })
+      .and(sheet.locator('.dpgs-ghost'))
+      .click();
     await expect(sheet).toBeHidden();
 
     // A request that may have arrived: the words say to check, and the same key goes again.
