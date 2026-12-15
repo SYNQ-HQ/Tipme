@@ -8,6 +8,62 @@
   "generated": "2026-12-08"
  },
  "files": {
+  "desktop-alone|dashboard-poster-business.spec.ts": {
+   "seconds": 66.6,
+   "tests": 13
+  },
+  "desktop-alone|dashboard-poster-campaigns.spec.ts": {
+   "seconds": 57.0,
+   "tests": 10
+  },
+  "desktop-alone|dashboard-poster-earnings.spec.ts": {
+   "seconds": 44.9,
+   "tests": 9
+  },
+  "desktop-alone|dashboard-poster-home.spec.ts": {
+   "seconds": 238.9,
+   "tests": 40
+  },
+  "desktop-alone|dashboard-poster-notifs.spec.ts": {
+   "seconds": 40.5,
+   "tests": 6
+  },
+  "desktop-alone|dashboard-poster-pro.spec.ts": {
+   "seconds": 49.1,
+   "tests": 11
+  },
+  "desktop-alone|dashboard-poster-qr.spec.ts": {
+   "seconds": 98.6,
+   "tests": 19
+  },
+  "desktop-alone|dashboard-poster-reports.spec.ts": {
+   "seconds": 56.4,
+   "tests": 11
+  },
+  "desktop-alone|dashboard-poster-settings.spec.ts": {
+   "seconds": 94.3,
+   "tests": 22
+  },
+  "desktop-alone|dashboard-poster-small1.spec.ts": {
+   "seconds": 77.7,
+   "tests": 6
+  },
+  "desktop-alone|dashboard-poster-studio.spec.ts": {
+   "seconds": 46.7,
+   "tests": 8
+  },
+  "desktop-alone|dashboard-poster-tips.spec.ts": {
+   "seconds": 203.5,
+   "tests": 29
+  },
+  "desktop-alone|dashboard-poster-withdraw.spec.ts": {
+   "seconds": 306.1,
+   "tests": 41
+  },
+  "desktop-alone|dashboard-preview.spec.ts": {
+   "seconds": 20.0,
+   "tests": 3
+  },
   "desktop-alone|fee-waiver.spec.ts": {
    "seconds": 27.4,
    "tests": 1
