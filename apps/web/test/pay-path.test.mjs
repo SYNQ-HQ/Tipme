@@ -44,7 +44,7 @@ test('nothing in the web app opens a checkout another way', () => {
     if (/checkoutUrl/.test(text) && file !== formPath && file !== giveFormPath)
       assert.match(
         name,
-        /(^|\/)(pro-[\w-]+\.ts|sections\/(use-)?plan\.tsx?|dashboard-poster\/giving\/poster-giving-plan\.tsx)$/,
+        /(^|\/)(pro-[\w-]+\.ts|sections\/(plan\.tsx|use-plan\.ts)|dashboard-poster\/giving\/poster-giving-plan\.tsx)$/,
         name,
       );
   }

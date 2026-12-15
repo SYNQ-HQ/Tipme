@@ -218,7 +218,11 @@ test.describe('with the switch on', () => {
     page,
   }, testInfo) => {
     let state: State = 'checking';
-    await standIn(page, () => state);
+    await standIn(
+      page,
+      () => state,
+      () => 'GIVING_BANK_NAME_MISMATCH',
+    );
     const { organisationId } = await personAt(page, testInfo);
     const show = async (next: State, photo: string, words: RegExp) => {
       state = next;
@@ -247,6 +251,24 @@ test.describe('with the switch on', () => {
     // Change bank account opens the form; Cancel puts it away.
     await ready.getByRole('button', { name: 'Change bank account' }).click();
     await expect(ready.getByLabel('Account number')).toBeVisible();
+    // A new account whose name is refused while one is on file: today's refusal still says why.
+    await ready.getByRole('button', { name: 'Bank' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Choose your bank' });
+    await sheet
+      .getByRole('combobox', { name: 'Search your bank' })
+      .fill('guaranty');
+    await sheet.getByRole('option', { name: 'Guaranty Trust Bank' }).click();
+    await ready.getByLabel('Account number').fill('0123456789');
+    await expect(ready.getByLabel('Name on the account')).toHaveValue(
+      'GRACE ASSEMBLY TRUSTEES',
+    );
+    await ready.getByRole('button', { name: 'Email me a code' }).click();
+    await ready.getByLabel('6-digit code').fill('123456');
+    await ready.getByRole('button', { name: 'Save bank account' }).click();
+    await expect(ready.getByTestId('giving-bank-refused')).toContainText(
+      'That bank account wasn’t added',
+    );
+    await expect(ready.getByLabel('Account number')).toHaveValue('');
     await ready.getByRole('button', { name: 'Cancel' }).click();
     await expect(ready.getByLabel('Account number')).toHaveCount(0);
     await show(

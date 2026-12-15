@@ -159,6 +159,16 @@ export function PosterBank({ organisation, bank }: SectionHandles) {
       >
         {shown.body}
       </Slip>
+      {/* Today's refusal shows whatever is on file, so changing a bank that is refused says why. */}
+      {refused && state.kind !== 'none' && (
+        <Slip
+          tone="unsure"
+          title={WORDS.refused.title}
+          testId="giving-bank-refused"
+        >
+          <span>{WORDS.refused.body}</span>
+        </Slip>
+      )}
       {!mayChange && <p className="dpgu-hint">{WORDS.readOnly.ownerOnly}</p>}
       {formOpen && (
         <form

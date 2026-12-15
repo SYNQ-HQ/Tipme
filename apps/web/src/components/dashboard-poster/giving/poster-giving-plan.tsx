@@ -192,6 +192,7 @@ export function PosterPlan({ organisation, onChange }: SectionHandles) {
           }
         >
           <span>{WORDS.confirmingBody}</span>
+          {refused}
         </Slip>
       ) : view.kind === 'grace' ? (
         <Slip tone="unsure" title={WORDS.graceTitle}>
