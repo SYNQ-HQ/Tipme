@@ -39,9 +39,14 @@ test('nothing in the web app opens a checkout another way', () => {
     // a checkout link or another site.
     assert.doesNotMatch(text, /<form[^>]*\saction=(?!"\/[\w-]+")/, name);
     // Pro plan purchases have their own checkout (Settings > Plan, lib/pro-buy.ts); a tip's
-    // checkout link is read only by the tip form.
+    // checkout link is read only by the tip form. Giving Pro's buy flow moved unchanged into
+    // sections/use-plan.ts, which today's Plan and the poster Plan (G12) both use.
     if (/checkoutUrl/.test(text) && file !== formPath && file !== giveFormPath)
-      assert.match(name, /(^|\/)(pro-[\w-]+\.ts|sections\/plan\.tsx)$/, name);
+      assert.match(
+        name,
+        /(^|\/)(pro-[\w-]+\.ts|sections\/(plan\.tsx|use-plan\.ts)|dashboard-poster\/giving\/poster-giving-plan\.tsx)$/,
+        name,
+      );
   }
 });
 

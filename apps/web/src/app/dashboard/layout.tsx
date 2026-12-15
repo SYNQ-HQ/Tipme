@@ -71,6 +71,7 @@ import '@/components/dashboard-poster/giving/poster-giving-receipt.css';
 import '@/components/dashboard-poster/giving/poster-giving-register.css';
 import '@/components/dashboard-poster/giving/poster-giving-reports.css';
 import '@/components/dashboard-poster/giving/poster-giving-settlement.css';
+import '@/components/dashboard-poster/giving/poster-giving-setup.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
