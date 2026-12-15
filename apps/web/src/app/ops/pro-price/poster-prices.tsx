@@ -24,6 +24,7 @@ import {
 } from '@/components/ops/pro-price-card';
 import { mergedHistory, PLANS, usePrices } from '@/components/ops/use-prices';
 import { when } from '@/lib/ops-client';
+import { oldPriceFromInput } from '@/lib/ops-old-price';
 
 // The admin Prices in the poster style (plan 2026-12-14-ops-poster-money; reference/admin.html
 // SCREENS.prices and OHOLD.price). Presentation only: the reads, the ₦500 steps within the server's
@@ -200,6 +201,8 @@ export function PosterPriceCard({
   );
   const [asking, setAsking] = useState(false);
   const oldArg = withOld ? oldText : undefined;
+  // What the confirm sheet says of the old price (the hold checked it before the sheet opens).
+  const oldAsked = withOld ? oldPriceFromInput(oldText, change.shown) : null;
 
   return (
     <div className="ops-c6">
@@ -271,7 +274,7 @@ export function PosterPriceCard({
           </div>
           {withOld && (
             <div className="ops-field">
-              <label htmlFor={`${id}-old`}>Old price (₦, optional)</label>
+              <label htmlFor={`${id}-old`}>Old price in naira (optional)</label>
               <input
                 id={`${id}-old`}
                 name="oldPrice"
@@ -333,10 +336,19 @@ export function PosterPriceCard({
                 It is <Money minor={live} /> now.
               </>
             )}
-            {withOld &&
-              (oldText.trim() === ''
-                ? ' No old price shown.'
-                : ` Old price shown struck through: ₦${oldText.trim().replace(/^₦/, '')}.`)}
+            {oldAsked && oldAsked.ok && (
+              <>
+                {oldAsked.oldMinor === null ? (
+                  ' No old price shown.'
+                ) : (
+                  <>
+                    {' '}
+                    Old price shown struck through:{' '}
+                    <Money minor={oldAsked.oldMinor} />.
+                  </>
+                )}
+              </>
+            )}
           </>
         }
         yes="Yes, ask for it"
