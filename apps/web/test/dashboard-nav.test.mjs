@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  givingScreenFor,
   isCurrent,
   links,
   moreLinks,
@@ -105,22 +106,7 @@ test('sceneFor: purple on Home, Withdraw, a week and Pro, lilac on Tips, a tip, 
   assert.equal(sceneFor('/dashboard/business'), 'ink');
   assert.equal(sceneFor('/dashboard/business/apply'), 'ink');
   assert.equal(sceneFor('/dashboard/business/codes/print'), null);
-  // The Giving home is ink (Giving board Q1); its other pages are not remade yet.
-  assert.equal(sceneFor('/dashboard/giving'), 'ink');
-  assert.equal(sceneFor('/dashboard/giving/'), 'ink');
-  // Transactions (G3) is the calm base scene, light or dark; the rest are not remade yet.
-  assert.equal(sceneFor('/dashboard/giving/transactions'), null);
-  // Settlement (G6) is purple, its withdraw sheet on the theme's colours (Giving board Q1).
-  assert.equal(sceneFor('/dashboard/giving/settlement'), 'purple');
-  assert.equal(sceneFor('/dashboard/giving/settlement/'), 'purple');
-  // Reports (G5) is purple, the same in light and dark (Giving board Q1), as the ink Giving home.
-  assert.equal(sceneFor('/dashboard/giving/reports'), 'purple');
-  assert.equal(sceneFor('/dashboard/giving/reports/'), 'purple');
-  assert.equal(sceneFor('/dashboard/giving/register'), null);
-  // A gift (G4) is the calm base scene, light or dark.
-  assert.equal(sceneFor('/dashboard/giving/gifts/abc'), null);
-  // A gift's receipt (G7) is the calm base scene, light or dark.
-  assert.equal(sceneFor('/dashboard/giving/gifts/abc/receipt'), null);
+  // Giving's screens: each its own test file (giving-poster-route-<screen>.test.mjs).
 });
 
 test('isCurrent unchanged', () => {
@@ -149,15 +135,6 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/reports/month/2026-11',
     '/dashboard/business',
     '/dashboard/business/apply',
-    '/dashboard/giving/transactions',
-    // Settlement (G6): purple, but its withdraw sheet follows the theme, as Withdraw's does.
-    '/dashboard/giving/settlement',
-    // A gift (the Giving board's G4) is built for light and dark.
-    '/dashboard/giving/gifts/abc',
-    '/dashboard/giving/gifts/abc/',
-    // A gift's receipt (the Giving board's G7, drawn in dark too) is built for light and dark.
-    '/dashboard/giving/gifts/abc/receipt',
-    '/dashboard/giving/gifts/abc/receipt/',
   ]) {
     assert.equal(themeFor(page, 'dark'), 'dark', page);
     assert.equal(themeFor(page, 'light'), 'light', page);
@@ -167,9 +144,6 @@ test("themeFor: Home, Withdraw, Tips, My QR, Earnings, Campaigns, What's new, He
     '/dashboard/qr/print',
     '/dashboard/campaigns/abc',
     '/dashboard/business/codes/print',
-    '/dashboard/giving/register',
-    // A purple scene looks the same in both; the frame stays light, as on the ink Giving home.
-    '/dashboard/giving/reports',
   ])
     assert.equal(themeFor(page, 'dark'), 'light', page);
 });
@@ -185,4 +159,37 @@ test('moreLinks: TipMe Pro sits in the More sheet before Business, as the refere
   // Without Business, Work or Giving it still comes before Settings.
   const plain = moreLinks(links('ada')).map((link) => link.label);
   assert.equal(plain.indexOf('TipMe Pro'), plain.indexOf('Settings') - 1);
+});
+
+// Giving's poster screens (lib/giving-poster-routes/, one file each): each screen's own scene and
+// theme are checked in its own giving-poster-route-<screen>.test.mjs.
+const GIVING_PAGES = [
+  '/dashboard/giving',
+  '/dashboard/giving/',
+  '/dashboard/giving/transactions',
+  '/dashboard/giving/settlement',
+  '/dashboard/giving/reports',
+  '/dashboard/giving/register',
+  '/dashboard/giving/audit',
+  '/dashboard/giving/codes/print',
+  '/dashboard/giving/gifts/abc',
+  '/dashboard/giving/gifts/abc/receipt',
+];
+
+test('no page belongs to two Giving screens', async () => {
+  const screens = Object.values(
+    await import('../src/lib/giving-poster-routes/index.ts'),
+  );
+  for (const page of GIVING_PAGES)
+    assert.ok(
+      screens.filter((screen) => screen.matches(page)).length <= 1,
+      page,
+    );
+});
+
+test('a Giving page no screen claims is today’s: the cream, light', () => {
+  const page = '/dashboard/giving/not-a-screen';
+  assert.equal(givingScreenFor(page), null);
+  assert.equal(sceneFor(page), null);
+  assert.equal(themeFor(page, 'dark'), 'light');
 });

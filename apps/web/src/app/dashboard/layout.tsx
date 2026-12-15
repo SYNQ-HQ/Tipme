@@ -57,8 +57,17 @@ import '@/components/dashboard-poster/dashboard-poster-studio.css';
 // linked here only (dashboard-poster-business-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-business.css';
 // The poster Giving (the Giving board, 15 Dec 2026), the same way: all under .dpg, linked here only
-// (dashboard-poster-giving-css.test.mjs).
-import '@/components/dashboard-poster/dashboard-poster-giving.css';
+// (dashboard-poster-giving-css.test.mjs), one file per screen. The Giving home and Transactions come
+// first: their .dpg-* and .dpgt-* pieces are the base the other screens reuse. Every other screen's
+// file holds only rules under its own class (.dpgd, .dpgk, ...), so their order does not matter: a
+// new screen adds its file and one line, alphabetically, to the list below the first two.
+import '@/components/dashboard-poster/giving/poster-giving-home.css';
+import '@/components/dashboard-poster/giving/poster-giving-transactions.css';
+// Alphabetical.
+import '@/components/dashboard-poster/giving/poster-giving-gift.css';
+import '@/components/dashboard-poster/giving/poster-giving-receipt.css';
+import '@/components/dashboard-poster/giving/poster-giving-reports.css';
+import '@/components/dashboard-poster/giving/poster-giving-settlement.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
