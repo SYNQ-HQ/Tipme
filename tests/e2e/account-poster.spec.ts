@@ -446,11 +446,15 @@ test.describe('with the switch on', () => {
     await page.route(`${API_ORIGIN}/v1/auth/code`, (route) =>
       route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED' } } }),
     );
-    await typeEmail(page, who.email);
-    await card(page).getByRole('button', { name: 'Send code' }).click();
-    await expect(card(page).getByRole('alert')).toHaveText(
-      'Too many codes were requested. Please wait a while and try again.',
-    );
+    // A press before hydration reloads the empty form (seen beside other tests): press again.
+    await expect(async () => {
+      await typeEmail(page, who.email);
+      await card(page).getByRole('button', { name: 'Send code' }).click();
+      await expect(card(page).getByRole('alert')).toHaveText(
+        'Too many codes were requested. Please wait a while and try again.',
+        { timeout: 3_000 },
+      );
+    }).toPass({ timeout: 30_000 });
     await atBothWidths(page, 'a1-limited');
     await page.unroute(`${API_ORIGIN}/v1/auth/code`);
     await page.route(`${API_ORIGIN}/v1/auth/code`, (route) => route.abort());

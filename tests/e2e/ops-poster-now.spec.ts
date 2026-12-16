@@ -68,6 +68,7 @@ test.describe('with the switch on', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enrolOwner(page, testInfo);
     const other = await secondOwner(browser, testInfo);
+    await posterOn(other.page);
     await other.page.setViewportSize({ width: 1440, height: 900 });
     await askForFee(page, handle, '4');
 
@@ -170,6 +171,7 @@ test.describe('with the switch on', () => {
     await enrolOwner(page, testInfo);
     // Someone to decide it, so the close always waits.
     const other = await secondOwner(browser, testInfo);
+    await posterOn(other.page);
     await mismatchedTip(request, 'tobi');
 
     await page.goto('/ops/issues');

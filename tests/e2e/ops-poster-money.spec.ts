@@ -231,6 +231,7 @@ test.describe('with the switch on', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const owner = await enrolOwner(page, testInfo);
     const second = await secondOwner(browser, testInfo);
+    await posterOn(second.page);
     await page.goto('/ops/plan-fees');
     await expect(poster(page)).toHaveAttribute('data-scene', 'ink');
     const top = head(page, 'Fees');
