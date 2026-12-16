@@ -93,6 +93,10 @@ const PUBLIC_REVIEWED = [
   'POST /v1/referrals/check',
   'POST /v1/referrals/pending',
   'POST /v1/referrals/visit',
+  // Public API test mode (step 2): the pretend pay page for test checkouts. Test tables only, 404
+  // while developer_test_mode is off, rate-limited per address; the 24-character id is the key.
+  'GET /v1/test-checkouts/{id}',
+  'POST /v1/test-checkouts/{id}',
   'POST /v1/tip-intents',
   'POST /v1/tip-quotes',
   'POST /v1/vitals',

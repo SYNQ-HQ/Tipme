@@ -73,22 +73,33 @@ export class PublicPagesController {
       throw new PublicApiException('NOT_FOUND');
     }
     const db = this.database.db;
+    const test = key.mode === 'test';
     const page = await publicProfile(db, handle, {
       adultLinks: await featureOn(db, 'adult_platform_links'),
       recognition: false,
       studio: false,
-      ...tipReadiness(db, this.config.PAYMENT_PROVIDER),
+      // Test mode reads no live state: not the payout account's readiness (step 2, decision 2).
+      ...(test ? {} : tipReadiness(db, this.config.PAYMENT_PROVIDER)),
     });
     if (!page) throw new PublicApiException('NOT_FOUND');
-    return { data: await this.shape(page) };
+    return { data: await this.shape(page, test) };
   }
 
-  private async shape(page: PublicProfile): Promise<PublicApiPage> {
+  /**
+   * In test mode the page's public details are the same (anyone sees them on usetipme.xyz), but
+   * `tipping_open` is the simulator's answer, always open for the key's own page: a test checkout
+   * depends on no live state (readiness, the live checkout list, the live payments hold).
+   */
+  private async shape(
+    page: PublicProfile,
+    test: boolean,
+  ): Promise<PublicApiPage> {
     const open =
-      page.acceptingTips !== false &&
-      liveCheckoutOpenFor(this.config, page.handle.toLowerCase()) &&
-      // Closed during the live payments hold (spec 2026-12-14), as the tip page is.
-      (await featureOn(this.database.db, 'live_payments'));
+      test ||
+      (page.acceptingTips !== false &&
+        liveCheckoutOpenFor(this.config, page.handle.toLowerCase()) &&
+        // Closed during the live payments hold (spec 2026-12-14), as the tip page is.
+        (await featureOn(this.database.db, 'live_payments')));
     return {
       object: 'page',
       handle: page.handle,

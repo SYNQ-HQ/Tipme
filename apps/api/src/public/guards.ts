@@ -33,7 +33,18 @@ export function accessRuleOf(
   throw new PublicApiException('NOT_FOUND');
 }
 
-/** `developer_api` off (the default everywhere): every route but health answers API_CLOSED. */
+/** The key in the request's `Authorization` header, if it is one (shape and checksum only). */
+export const bearerKeyOf = (request: PublicRequest): string | undefined => {
+  const given = /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1];
+  return given && parseApiKey(given) ? given : undefined;
+};
+
+/**
+ * Each mode has its own switch, both off by default everywhere: `developer_api` opens live keys,
+ * `developer_test_mode` test keys (step 2), so test mode can open while the live side stays closed.
+ * The mode comes from the key's prefix, before any database read. A call with no usable key passes
+ * while either side is open (the key guard then answers 401). Health is always open.
+ */
 @Injectable()
 export class DeveloperApiOpenGuard implements CanActivate {
   constructor(
@@ -43,8 +54,18 @@ export class DeveloperApiOpenGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (!accessRuleOf(this.reflector, context)) return true;
-    if (!(await featureOn(this.database.db, 'developer_api')))
-      throw new PublicApiException('API_CLOSED');
+    const request = context.switchToHttp().getRequest<PublicRequest>();
+    const key = bearerKeyOf(request);
+    const mode = key ? parseApiKey(key)?.mode : undefined;
+    const db = this.database.db;
+    const open =
+      mode === 'test'
+        ? await featureOn(db, 'developer_test_mode')
+        : mode === 'live'
+          ? await featureOn(db, 'developer_api')
+          : (await featureOn(db, 'developer_api')) ||
+            (await featureOn(db, 'developer_test_mode'));
+    if (!open) throw new PublicApiException('API_CLOSED');
     return true;
   }
 }
@@ -64,11 +85,8 @@ export class ApiKeyGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (!accessRuleOf(this.reflector, context)) return true;
     const request = context.switchToHttp().getRequest<PublicRequest>();
-    const given = /^Bearer (\S+)$/.exec(
-      request.headers.authorization ?? '',
-    )?.[1];
-    if (!given || !parseApiKey(given))
-      throw new PublicApiException('UNAUTHENTICATED');
+    const given = bearerKeyOf(request);
+    if (!given) throw new PublicApiException('UNAUTHENTICATED');
     const key = await findApiKeyByHash(this.database.db, hashApiKey(given));
     if (!key || key.revokedAt || !key.ownerActive)
       throw new PublicApiException('UNAUTHENTICATED');

@@ -6252,6 +6252,8 @@ export const apiKeys = pgTable(
     scopes: text('scopes').array().notNull(),
     // Publishable keys only: the exact origins (scheme://host[:port]) they may be used from.
     allowedOrigins: text('allowed_origins').array().notNull().default([]),
+    // Where a checkout made with this key may send the supporter back to (exact match, step 2).
+    returnUrls: text('return_urls').array().notNull().default([]),
     createdAt: createdAt(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
@@ -6329,5 +6331,132 @@ export const developerLimits = pgTable(
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
+  ],
+);
+
+/*
+ * Public developer API test mode (step 2; spec "Test and live isolation"). Only test keys reach these
+ * tables and they reach nothing else that holds money: no ledger link, no tip, intent, quote or
+ * attempt, no payment partner. The table is the mode: no live route names them. Rows older than 30
+ * days are deleted by the public app's sweep.
+ */
+export const devTestCheckouts = pgTable(
+  'dev_test_checkouts',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: currency(),
+    supporterName: text('supporter_name'),
+    message: text('message'),
+    returnUrl: text('return_url'),
+    metadata: jsonb('metadata')
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    status: text('status').notNull().default('pending'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'dev_test_checkouts_status',
+      sql`${table.status} IN ('pending', 'paid', 'failed', 'expired')`,
+    ),
+    check('dev_test_checkouts_amount', sql`${table.amountMinor} > 0`),
+    check('dev_test_checkouts_currency', sql`${table.currency} = 'NGN'`),
+    index('dev_test_checkouts_user').on(table.userId, table.createdAt.desc()),
+    index('dev_test_checkouts_due')
+      .on(table.expiresAt)
+      .where(sql`status = 'pending'`),
+    index('dev_test_checkouts_created').on(table.createdAt),
+  ],
+);
+
+/** A paid test checkout's pretend tip: amounts only, never a ledger posting. */
+export const devTestTips = pgTable(
+  'dev_test_tips',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    checkoutId: uuid('checkout_id')
+      .notNull()
+      .unique()
+      .references(() => devTestCheckouts.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    profileId: uuid('profile_id').notNull(),
+    tipMinor: minor('tip_minor').notNull(),
+    feeMinor: minor('fee_minor').notNull(),
+    netMinor: minor('net_minor').notNull(),
+    currency: currency(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'dev_test_tips_amounts',
+      sql`${table.tipMinor} > 0 AND ${table.feeMinor} >= 0 AND ${table.netMinor} = ${table.tipMinor} - ${table.feeMinor}`,
+    ),
+    index('dev_test_tips_created').on(table.createdAt),
+  ],
+);
+
+/**
+ * Test events, recorded for delivery (step 5) and reading (step 4). The type and the object's id
+ * only: the body is drawn from the object when sent. One of each type per object.
+ */
+export const devTestEvents = pgTable(
+  'dev_test_events',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id').notNull(),
+    type: text('type').notNull(),
+    objectId: text('object_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'dev_test_events_type',
+      sql`${table.type} IN ('checkout.expired', 'tip.paid')`,
+    ),
+    unique('dev_test_events_once').on(table.type, table.objectId),
+    index('dev_test_events_user').on(table.userId, table.createdAt.desc()),
+    index('dev_test_events_created').on(table.createdAt),
+  ],
+);
+
+/**
+ * Public API `Idempotency-Key`s (spec "Conventions"): per caller (account and mode, so test and live
+ * never share one), 24 hours, with a hash of the request and the first answer.
+ */
+export const apiIdempotencyKeys = pgTable(
+  'api_idempotency_keys',
+  {
+    userId: uuid('user_id').notNull(),
+    mode: text('mode').notNull(),
+    key: text('key').notNull(),
+    requestHash: bytea('request_hash').notNull(),
+    responseStatus: integer('response_status'),
+    responseBody: jsonb('response_body'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.mode, table.key] }),
+    check('api_idempotency_keys_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'api_idempotency_keys_key',
+      sql`char_length(${table.key}) BETWEEN 1 AND 255`,
+    ),
+    index('api_idempotency_keys_created').on(table.createdAt),
   ],
 );

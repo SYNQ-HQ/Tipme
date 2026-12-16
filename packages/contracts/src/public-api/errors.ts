@@ -16,6 +16,11 @@ export const PUBLIC_API_ERROR_CODES = [
   'INTERNAL_ERROR',
   'API_CLOSED',
   'DEPENDENCY_UNAVAILABLE',
+  // Step 2 (test mode): checkouts and idempotency.
+  'IDEMPOTENCY_KEY_REQUIRED',
+  'RETURN_URL_NOT_ALLOWED',
+  'AMOUNT_BELOW_MINIMUM',
+  'IDEMPOTENCY_CONFLICT',
 ] as const;
 export type PublicApiErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number];
 
@@ -76,6 +81,26 @@ export const PUBLIC_API_ERRORS: Record<
   DEPENDENCY_UNAVAILABLE: {
     status: 503,
     message: 'TipMe is briefly unavailable. Try again in a few seconds.',
+  },
+  IDEMPOTENCY_KEY_REQUIRED: {
+    status: 400,
+    message:
+      'Send an `Idempotency-Key` header, up to 255 printable characters, with every POST.',
+  },
+  RETURN_URL_NOT_ALLOWED: {
+    status: 400,
+    message:
+      'The `return_url` must exactly match one of the return URLs registered on this key.',
+  },
+  AMOUNT_BELOW_MINIMUM: {
+    status: 400,
+    message:
+      'The amount is below this page’s minimum tip. Read the page’s `minimum_amount`.',
+  },
+  IDEMPOTENCY_CONFLICT: {
+    status: 409,
+    message:
+      'This `Idempotency-Key` was already used with a different request. Use a new key for a new request.',
   },
 };
 

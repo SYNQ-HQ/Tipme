@@ -160,6 +160,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/referrals/r/{code}` | n/a (read) | `referral_visits (page loads only)` | – |
 | POST | `/v1/referrals/visit` | yes | `referral_visits` | – |
 | GET | `/v1/studio-images/{profileId}/{imageId}/{version}/{file}` | n/a (read) | – | – |
+| GET | `/v1/test-checkouts/{id}` | n/a (read) | `test_checkouts` | – |
+| POST | `/v1/test-checkouts/{id}` | – | `test_checkouts` | – |
 | POST | `/v1/tip-intents` | – | `intents` | – |
 | POST | `/v1/tip-quotes` | – | `quotes` | – |
 | POST | `/v1/vitals` | – | `analytics` | – |
