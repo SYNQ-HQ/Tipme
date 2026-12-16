@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import NotFound from '@/app/not-found';
+// The site's not-found content itself: the root not-found page (app/not-found.tsx) may take the
+// public poster, which belongs only to an address no page has.
+import { SiteNotFound as NotFound } from '@/components/site-not-found';
 import { GiveForm } from '@/components/giving/give-form';
 import { GivingHeader } from '@/components/giving/giving-header';
 import { GivingLook } from '@/components/giving/giving-look';

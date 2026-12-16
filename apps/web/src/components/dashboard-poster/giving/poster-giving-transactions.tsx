@@ -6,7 +6,9 @@ import type { GiftRow, GivingOrganisationDetail } from '@tipme/contracts';
 import { GIFT_STATUSES } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Skeleton } from '@tipme/ui';
-import NotFound from '@/app/not-found';
+// The site's not-found content itself: the root not-found page (app/not-found.tsx) may take the
+// public poster, which belongs only to an address no page has.
+import { SiteNotFound as NotFound } from '@/components/site-not-found';
 import { useGivingTransactions } from '@/app/dashboard/giving/transactions/use-giving-transactions';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';

@@ -1,13 +1,24 @@
 'use client';
 import Link from 'next/link';
+import { lazy, Suspense } from 'react';
 import { Button } from '@tipme/ui';
 import { QuietScreen } from '@/components/quiet-screen';
+import { usePosterSwitchOn } from '@/components/public-poster/use-poster-switch-on';
+
+// Loaded only once the switch is known to be on (its sheet with it).
+const BrokePoster = lazy(
+  () => import('@/components/public-poster/broke-poster'),
+);
 
 /**
  * Any page that fails unexpectedly: header and footer stay, and the person gets a way back. The
  * reference is the `digest` Next puts on a server failure and writes to the server log with the
  * error itself, so support can find the failure from it. A failure in the browser has none, so
  * none is shown: an id that appears in no log is no use to anyone.
+ *
+ * The poster screen (the public pages board's E2.1–E2.2) once the web server says the
+ * dashboard_poster switch is on (an error boundary has no server read of its own:
+ * usePosterSwitchOn); today's screen until then, and whenever it is off or unreadable.
  */
 export default function AppError({
   error,
@@ -16,7 +27,8 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  return (
+  const poster = usePosterSwitchOn();
+  const today = (
     <QuietScreen
       title="This page didn’t load."
       action={
@@ -38,5 +50,11 @@ export default function AppError({
         tip, nothing was charged without your confirmation.
       </p>
     </QuietScreen>
+  );
+  if (!poster) return today;
+  return (
+    <Suspense fallback={today}>
+      <BrokePoster kind="page" digest={error.digest} reset={reset} />
+    </Suspense>
   );
 }

@@ -1,25 +1,10 @@
 'use client';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import type { MyPro } from '@tipme/contracts';
 import { ActionLink, Button, Skeleton, Slip } from '@tipme/ui';
 import { dateOf } from '@/lib/lagos-time';
-import {
-  ASK_FOR_PRO,
-  PLAN_HREF,
-  readMyPro,
-  readPrice,
-  startPurchase,
-  type PriceState,
-} from '@/lib/pro-buy';
-import { readSignedInHint } from '@/lib/signed-in-hint';
+import { ASK_FOR_PRO, PLAN_HREF } from '@/lib/pro-buy';
 import { Money } from '@/components/money';
-
-const SIGN_IN = '/sign-in?next=%2Fpro';
-
-type Viewer =
-  | { kind: 'unknown' }
-  | { kind: 'signed-out' }
-  | { kind: 'signed-in'; pro: MyPro };
+import { PRO_SIGN_IN as SIGN_IN, useProOffer } from './use-pro-offer';
 
 /**
  * The /pro page's price block and, on a phone, its foot key (ProPage board). The price is read from
@@ -32,33 +17,21 @@ export function ProOffer({
   freePercent: number;
   proPercent: number;
 }) {
-  const [price, setPrice] = useState<PriceState>({ kind: 'loading' });
-  const [viewer, setViewer] = useState<Viewer>({ kind: 'unknown' });
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
+  const {
+    price,
+    viewer,
+    busy,
+    problem,
+    load,
+    buy,
+    amount,
+    mine,
+    onPro,
+    billingOn,
+    settled,
+  } = useProOffer();
   const [blockInView, setBlockInView] = useState(true);
   const block = useRef<HTMLElement>(null);
-
-  const load = async () => {
-    const read = await readPrice();
-    setPrice(read);
-    // Only the API knows who is signed in (the hint can lag a fresh sign-in). Ask it when it
-    // matters: buying is open, or this browser says someone is signed in.
-    const buying = read.kind === 'price' && read.price.billingOn;
-    if (!buying && !readSignedInHint()) {
-      setViewer({ kind: 'signed-out' });
-      return;
-    }
-    const mine = await readMyPro();
-    setViewer(
-      mine.ok ? { kind: 'signed-in', pro: mine.data } : { kind: 'signed-out' },
-    );
-  };
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- nothing is set before the await
-    void load();
-  }, []);
 
   useEffect(() => {
     const node = block.current;
@@ -69,26 +42,6 @@ export function ProOffer({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-
-  const amount = price.kind === 'price' ? price.price.amountMinor : null;
-  const mine = viewer.kind === 'signed-in' ? viewer.pro : null;
-  const onPro = mine?.plan === 'pro';
-  const billingOn =
-    price.kind === 'price' &&
-    price.price.billingOn &&
-    (mine ? mine.billingOn : true);
-  const settled = price.kind !== 'loading' && viewer.kind !== 'unknown';
-
-  const buy = async () => {
-    if (!amount) return;
-    setBusy(true);
-    setProblem('');
-    const result = await startPurchase(amount);
-    if (result.ok) return;
-    setBusy(false);
-    setProblem(result.message);
-    if (result.priceChanged) void load();
-  };
 
   const getPro = (label: ReactNode, className?: string) =>
     viewer.kind === 'signed-in' ? (

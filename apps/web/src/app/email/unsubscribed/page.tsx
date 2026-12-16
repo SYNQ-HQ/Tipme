@@ -1,7 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AuthStage } from '@/components/account/auth-stage';
+import {
+  AccountPosterFrame,
+  AccountStage,
+} from '@/components/account-poster/account-poster';
+import { PublicPosterStyles } from '@/components/public-poster/public-poster-styles';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { UnsubscribeConfirm } from './unsubscribe-confirm';
+import { UNSUBSCRIBE_POSTER, UnsubscribePoster } from './unsubscribe-poster';
 
 export const metadata: Metadata = {
   title: 'Email settings',
@@ -10,7 +17,30 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
-export default function UnsubscribedPage() {
+// The page waits for the dashboard_poster switch (kept 15 seconds per web instance, as for /give),
+// so it is rendered for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
+/**
+ * The poster page (the public pages board's U1, 16 Dec 2026: the account frame, purple poster
+ * beside one calm card) while the dashboard_poster switch is on, or for a person on the preview list
+ * who chose it; today's page otherwise, and on a failed read (getGivePosterOn, as /give). Both run
+ * useUnsubscribe, so the token and the one request are the same.
+ */
+export default async function UnsubscribedPage() {
+  if (await getGivePosterOn())
+    return (
+      <AccountPosterFrame set="link" label="unsubscribe">
+        <PublicPosterStyles />
+        <Suspense
+          fallback={
+            <AccountStage poster={UNSUBSCRIBE_POSTER}>{null}</AccountStage>
+          }
+        >
+          <UnsubscribePoster />
+        </Suspense>
+      </AccountPosterFrame>
+    );
   return (
     <AuthStage
       title="Turn off this email?"
