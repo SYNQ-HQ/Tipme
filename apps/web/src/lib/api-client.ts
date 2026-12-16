@@ -8,6 +8,7 @@ import type {
   PublicProPrice,
   TipIntentCreated,
   TipQuote,
+  TestCheckoutView,
   TipStatusView,
 } from '@tipme/contracts';
 import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
@@ -174,6 +175,16 @@ export const mockCheckoutPay = (
   call<{ returnUrl: string }>(
     `/v1/mock-provider/checkout/${encodeURIComponent(reference)}`,
     json(method ? { outcome, method } : { outcome }),
+  );
+
+/** The pretend pay page for public API test checkouts (step 2): no real money. */
+export const testCheckoutRead = (id: string) =>
+  call<TestCheckoutView>(`/v1/test-checkouts/${encodeURIComponent(id)}`, {});
+
+export const testCheckoutDecide = (id: string, outcome: 'pay' | 'fail') =>
+  call<TestCheckoutView>(
+    `/v1/test-checkouts/${encodeURIComponent(id)}`,
+    json({ outcome }),
   );
 
 /** The pretend partner's account set-up page (Giving): where the account stands, and moving it. */

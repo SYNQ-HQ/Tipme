@@ -26,6 +26,8 @@ const CROSS_ORIGIN_PATHS = [
   // is read with a bearer token. Never credentialed.
   '/v1/gifts',
   '/v1/mock-provider/',
+  // The pretend pay page for public API test checkouts (step 2): test tables only, never credentialed.
+  '/v1/test-checkouts/',
   '/v1/events',
   '/v1/vitals',
   // Reporting a page from its public page (PR-013); profile reads are public data anyway.
