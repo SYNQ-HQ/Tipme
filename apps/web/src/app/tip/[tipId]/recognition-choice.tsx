@@ -1,8 +1,6 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
 import { Button, StateLine } from '@tipme/ui';
-import { stopRecognition } from '@/lib/api-client';
-import { dropSupporterKey } from '@/lib/supporter-keys';
+import { useRecognitionChoice } from './use-recognition-choice';
 
 /**
  * "Stop {name} recognising me" (repeat supporters), on the receipt of a recognised tip. A sibling of
@@ -20,31 +18,11 @@ export function RecognitionChoice({
   /** The recipient's first name. */
   name: string;
 }) {
-  const [state, setState] = useState<'idle' | 'pending' | 'done' | 'failed'>(
-    'idle',
+  const { state, doneLine, stop } = useRecognitionChoice<HTMLParagraphElement>(
+    tipId,
+    token,
+    handle,
   );
-  const doneLine = useRef<HTMLParagraphElement>(null);
-
-  useEffect(() => {
-    if (state === 'done') doneLine.current?.focus();
-  }, [state]);
-
-  const stop = async () => {
-    if (state === 'pending') return;
-    setState('pending');
-    const result = await stopRecognition(tipId, token);
-    if (!result.ok) {
-      setState('failed');
-      return;
-    }
-    // The next tip to this recipient starts afresh: this browser's key for them goes too.
-    try {
-      dropSupporterKey(localStorage, handle);
-    } catch {
-      // No storage: nothing kept to drop.
-    }
-    setState('done');
-  };
 
   if (state === 'done')
     return (
