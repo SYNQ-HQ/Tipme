@@ -64,6 +64,8 @@ test(
   'the reference renders GET /v1/me and GET /v1/pages/{handle}',
   { skip },
   () => {
+    for (const page of ['reference/get-me', 'reference/get-pages-handle'])
+      assert.ok(existsSync(join(out, page, 'index.html')), page);
     const reference = files(join(out, 'reference')).filter((f) =>
       f.endsWith('.html'),
     );

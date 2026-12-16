@@ -25,6 +25,6 @@ On the server, point `current` at an earlier release (the last 3 are kept):
 cd /srv/tipme-edge/docs && ls -1t releases && ln -sfn releases/<version> current.tmp && mv -Tf current.tmp current
 ```
 
-## Change the API reference source
+## The API reference
 
-The reference is generated from one file, set in `apps/docs/lib/openapi-source.mjs`. It points at a placeholder (`apps/docs/openapi/public-openapi.json`) until the public API's own `docs/api/public-openapi.json` exists; then change the value to `../../docs/api/public-openapi.json` and delete the placeholder.
+The reference is generated at build time from the public API's own file, `docs/api/public-openapi.json` (`pnpm api:public-openapi`), set in `apps/docs/lib/openapi-source.mjs`. `apps/docs/lib/public-document.mjs` adds what people need and the generated file leaves out: the public host, a plain title and description per route (the API file's own words win when it has them), and only the `/v1` routes. A new route shows up on the next docs build; give it words in `OPERATION_TEXT` there, or it is titled by its method and path.

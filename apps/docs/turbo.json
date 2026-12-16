@@ -3,7 +3,14 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/api/public-openapi.json"
+      ],
       "outputs": ["out/**", ".next/**", "!.next/cache/**"]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/api/public-openapi.json"]
     }
   }
 }

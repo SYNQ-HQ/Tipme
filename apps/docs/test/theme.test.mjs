@@ -40,7 +40,8 @@ test('the logo is the web app wordmark, drawn from its two masks', () => {
 });
 
 test('the reference reads the one OpenAPI source value, with Try it off', () => {
-  assert.match(read('lib/openapi.ts'), /input:\s*\[OPENAPI_SOURCE\]/);
+  assert.match(read('lib/openapi.ts'), /readFile\(OPENAPI_SOURCE/);
+  assert.match(read('lib/openapi.ts'), /publicDocument\(/);
   assert.match(
     read('components/api-page.tsx'),
     /playground:\s*\{\s*enabled:\s*false\s*\}/,
