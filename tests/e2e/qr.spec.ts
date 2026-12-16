@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Locator } from '@playwright/test';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { makePagePro } from './ops-helpers';
+import { PAPER, printedPages } from './printed-pages';
 import { WEB_ORIGIN } from './stack';
 
 const WEB_HOST = new URL(WEB_ORIGIN).host;
@@ -373,6 +374,8 @@ test('the Free card prints its link once, and paper hides the dashboard notices,
   await page.emulateMedia({ media: 'screen' });
   await expect(attention).toBeVisible();
   await expectAccessible(page);
+  // "Prints on A6": one A6 page in Chrome too (it printed on Letter: Chromium ignores `A6`).
+  expect(await printedPages(page)).toEqual([PAPER.A6]);
 });
 
 test('a Pro page chooses a format by its paper picture, and small formats print with a cut line', async ({
@@ -432,5 +435,23 @@ test('a Pro page chooses a format by its paper picture, and small formats print 
     'outline-style',
     'none',
   );
+  await page.emulateMedia({ media: 'screen' });
+  // On paper, each format on the page its label names: A6 in Chrome too, or its own size.
+  for (const [id, name, paper] of [
+    ['counter', 'Counter card', PAPER.A6],
+    ['poster', 'Poster', PAPER.A6],
+    ['sticker', 'Round sticker', PAPER.sticker],
+    ['ticket', 'Ticket', PAPER.A6],
+    ['receipt', 'Receipt slip', PAPER.A6],
+    ['lock', 'Phone lock screen', PAPER.A6],
+    ['business', 'Business card', PAPER.card],
+    ['hang', 'Hang tag', PAPER.A6],
+  ] as const) {
+    await formats.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
+    await expect(
+      page.locator(`.qr-format--${id} .qr-format__code`),
+    ).toBeVisible();
+    expect(await printedPages(page), name).toEqual([paper]);
+  }
   await context.close();
 });

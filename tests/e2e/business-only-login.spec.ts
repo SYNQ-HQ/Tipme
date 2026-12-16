@@ -164,3 +164,25 @@ test('a manager invitation link opened by a login with no page is accepted from 
   });
   await expectNoSignUp(visited);
 });
+
+test('“Register an organisation” in the account menu opens the form, not the business', async ({
+  page,
+}, testInfo) => {
+  // TipMe Giving registers any signed-in login (spec §6.2), and the menu offers it to this one: the
+  // dashboard used to send a login with no page back to its business from every Giving address.
+  await businessOnlyOwner(page, testInfo);
+  await page.goto('/dashboard/business');
+  await page.getByRole('button', { name: /^Account:/ }).click();
+  await page
+    .getByRole('menu', { name: 'Switch account' })
+    .getByRole('menuitem', { name: /^Register an organisation/ })
+    .click();
+  await page.waitForURL(/\/dashboard\/giving\/register$/);
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('heading', { level: 1, name: 'Register an organisation' }),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel('Organisation name')).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/dashboard/giving/register');
+});

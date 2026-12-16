@@ -10,6 +10,10 @@ const ALLOWED = [
   '/dashboard/work',
   // Every account can refer (spec 2026-12-08 §8): the link belongs to the login, not a page.
   '/dashboard/referrals',
+  // TipMe Giving registers any signed-in login (spec 2026-11-23 §6.2), and the account menu offers
+  // "Register an organisation" and each organisation to this login too: sending it to the business
+  // turned those links back.
+  '/dashboard/giving',
 ];
 
 /**

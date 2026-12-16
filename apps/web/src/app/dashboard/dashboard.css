@@ -3873,6 +3873,12 @@
     outline-offset: 3mm;
   }
 
+  /* The slip is tall: a smaller code keeps it, its cut line and its link on one A6 page (it ran
+     2 px onto a second). The code still reads at this size (about 47 mm across). */
+  .qr-format--receipt .qr-format__code {
+    width: 80%;
+  }
+
   .print-size--tent,
   .qr-format--tent {
     width: 74mm;
@@ -3926,6 +3932,83 @@
   .qr-format * {
     animation: none !important;
     transition: none !important;
+  }
+
+  /* My QR's card ("Prints on A6") on a named A6 page (globals.css @page qr-card), not the site's
+     default page, which Chrome prints on Letter. The Business card and the sticker keep theirs. */
+  .print-card:not(.business-print) {
+    page: qr-card;
+  }
+
+  /* A print page (My QR's card, a business's or an organisation's codes) starts at the paper's
+     edge: today's dashboard padding and side margins step aside, as the poster's frame does. Its
+     padding printed a blank page, and its margins pushed the card and the codes off centre. */
+  body:has(
+      .print-card:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    .dashboard-page:not(.dps) {
+    padding: 0;
+  }
+
+  body:has(
+      .print-card:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    .dashboard-page:not(.dps)
+    .tm-container {
+    width: auto;
+    margin: 0;
+  }
+
+  /* The poster's My QR print page: the frame around the card (its top row, tab bar, footer,
+     banners and stickers) steps aside, as on the poster's codes and receipt (giving-codes-print.css). */
+  body:has(
+      .print-card:not(
+        .business-print,
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    main.dps
+    :is(
+      .dps-wrap,
+      .dps-tabbar,
+      .dps-foot,
+      .dp-banner,
+      .dp-stklayer,
+      .dp-stkfab,
+      .dps-view > :not(.print-card, :has(.print-card))
+    ) {
+    display: none !important;
+  }
+
+  body:has(
+      .print-card:not(
+        .business-print,
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+    )
+    :is(main.dps, main.dps .dps-view) {
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    /* Important over the frame's own padding, as the poster's codes (giving-codes-print.css). */
+    padding: 0 !important;
+    background: none;
   }
 }
 

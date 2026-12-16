@@ -5,6 +5,7 @@ import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 import { posterOn } from './poster-preview';
+import { PAPER, printedPages } from './printed-pages';
 
 // The poster My QR behind the dashboard_poster switch (plan 2026-12-13-dashboard-qr-fidelity):
 // /dashboard/qr picks it on the server while the switch is on, and today's page otherwise.
@@ -700,6 +701,8 @@ test.describe('with the switch on', () => {
     await open.click();
     await page.waitForURL(/\/dashboard\/qr\/print\?size=tent$/);
     await expect(page.locator('.print-size--tent canvas')).toBeVisible();
+    // One A6 page in Chrome too (it printed on Letter: Chromium ignores the `A6` keyword).
+    expect(await printedPages(page)).toEqual([PAPER.A6]);
     await page.goto('/dashboard/qr');
     await page.getByRole('button', { name: 'Print card' }).click();
     await dialog
@@ -709,10 +712,12 @@ test.describe('with the switch on', () => {
     await dialog.getByRole('link', { name: 'Open the print page' }).click();
     await page.waitForURL(/\/dashboard\/qr\/print\?size=sticker$/);
     await expect(page.locator('.print-size--sticker canvas')).toBeVisible();
+    expect(await printedPages(page)).toEqual([PAPER.sticker]);
     // Today's address is unchanged: A6 and no size box.
     await page.goto('/dashboard/qr/print');
     await expect(page.locator('canvas.print-card__canvas')).toBeVisible();
     await expect(page.locator('.print-size')).toHaveCount(0);
+    expect(await printedPages(page)).toEqual([PAPER.A6]);
   });
 
   test('a Pro design prints as a table tent or a sticker from the sheet', async ({
@@ -726,6 +731,24 @@ test.describe('with the switch on', () => {
     await page.goto('/dashboard/qr/print?size=tent');
     await expect(page.locator('.qr-format--tent')).toBeVisible();
     await expect(page.getByRole('radio', { name: /Table tent/ })).toBeChecked();
+    // On paper, every format on its own page: A6 in Chrome too, or the card's and sticker's size.
+    for (const [id, name, paper] of [
+      ['tent', 'Table tent', PAPER.A6],
+      ['counter', 'Counter card', PAPER.A6],
+      ['poster', 'Poster', PAPER.A6],
+      ['sticker', 'Round sticker', PAPER.sticker],
+      ['ticket', 'Ticket', PAPER.A6],
+      ['receipt', 'Receipt slip', PAPER.A6],
+      ['lock', 'Phone lock screen', PAPER.A6],
+      ['business', 'Business card', PAPER.card],
+      ['hang', 'Hang tag', PAPER.A6],
+    ] as const) {
+      await page.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
+      await expect(
+        page.locator(`.qr-format--${id} .qr-format__code`),
+      ).toBeVisible();
+      expect(await printedPages(page), name).toEqual([paper]);
+    }
     await page.goto('/dashboard/qr/print?size=sticker');
     await expect(page.locator('.qr-format--sticker')).toBeVisible();
     // Today's page lists its eight formats and no tent.
