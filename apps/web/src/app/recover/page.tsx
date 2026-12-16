@@ -30,7 +30,7 @@ const LEDE =
 export default async function RecoverPage() {
   if (await getGivePosterOn())
     return (
-      <AccountPosterFrame label="recover">
+      <AccountPosterFrame set="link" label="recover">
         <AccountStage
           poster={{ ink: true, title: TITLE, highlight: 'email?', lede: LEDE }}
         >

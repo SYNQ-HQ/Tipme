@@ -23,7 +23,7 @@ export const instant = false;
 export default async function VerifyEmailPage() {
   if (await getGivePosterOn())
     return (
-      <AccountPosterFrame label="verify-email">
+      <AccountPosterFrame set="link" label="verify-email">
         <VerifyEmailPoster />
       </AccountPosterFrame>
     );

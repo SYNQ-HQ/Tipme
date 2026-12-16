@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import {
-  EntryFrame,
-  EntryPoster,
-  EntrySkeleton,
-  EntryStage,
-} from '@/components/account/poster/entry-poster';
+  AccountPosterFrame,
+  AccountStage,
+  CardSkeleton,
+  SIGN_UP_PROMISES,
+} from '@/components/account-poster/account-poster';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { PosterSignUpFlow } from './poster-sign-up-flow';
 
@@ -14,23 +14,21 @@ import { PosterSignUpFlow } from './poster-sign-up-flow';
  */
 export function PosterSignUp({ todayLede }: { todayLede: ReactNode }) {
   return (
-    <EntryFrame label="sign-up">
+    <AccountPosterFrame set="entry" label="sign-up">
       <ReleaseFlagsSlot
         fallback={
-          <EntryStage
-            promises
-            poster={
-              <EntryPoster
-                chip="Create your page"
-                title="Your page, in a minute."
-                highlight="minute."
-                titleId="sign-up-title"
-                lede={todayLede}
-              />
-            }
+          <AccountStage
+            promises={SIGN_UP_PROMISES}
+            poster={{
+              chip: 'Create your page',
+              title: 'Your page, in a minute.',
+              highlight: 'minute.',
+              titleId: 'sign-up-title',
+              lede: todayLede,
+            }}
           >
-            <EntrySkeleton label="Checking whether you’re signed in" />
-          </EntryStage>
+            <CardSkeleton label="Checking whether you’re signed in" />
+          </AccountStage>
         }
       >
         {(flags) => (
@@ -40,6 +38,6 @@ export function PosterSignUp({ todayLede }: { todayLede: ReactNode }) {
           />
         )}
       </ReleaseFlagsSlot>
-    </EntryFrame>
+    </AccountPosterFrame>
   );
 }

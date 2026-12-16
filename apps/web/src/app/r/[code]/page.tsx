@@ -42,9 +42,9 @@ function Stage({ children }: { children?: ReactNode }) {
  */
 function PosterStage({ children }: { children?: ReactNode }) {
   return (
-    <AccountPosterFrame label="referral">
-      <div className="ap-ref" role="status">
-        <span className="ap-ref__heart" aria-hidden="true">
+    <AccountPosterFrame set="link" label="referral">
+      <div className="acx-ref" role="status">
+        <span className="acx-ref__heart" aria-hidden="true">
           <svg viewBox="0 0 32 30" width="64" height="60" focusable="false">
             <path
               fill="currentColor"

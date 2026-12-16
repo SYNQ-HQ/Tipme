@@ -3,15 +3,16 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { InputField } from '@tipme/ui';
 import {
+  AccountProgress,
+  AccountStage,
+  CardSkeleton,
   CheckIcon,
-  EntryPoster,
-  EntryProgress,
-  EntrySkeleton,
-  EntryStage,
   GoButton,
   HandleLink,
-} from '@/components/account/poster/entry-poster';
-import { PosterEmailCodeForm } from '@/components/account/poster/poster-email-code-form';
+  SIGN_UP_PROMISES,
+  type PosterProps,
+} from '@/components/account-poster/account-poster';
+import { PosterEmailCodeForm } from '@/components/account-poster/poster-email-code-form';
 import { useHandleClaim } from '@/components/account/use-handle-claim';
 import { useSiteHost } from '@/lib/site-host';
 import { PosterBusinessSteps } from './poster-business-steps';
@@ -50,7 +51,7 @@ export function PosterSignUpFlow({
   const host = useSiteHost();
 
   const progress = (
-    <EntryProgress
+    <AccountProgress
       label={business ? 'Signing up your business' : 'Creating your page'}
       steps={steps}
       current={current}
@@ -63,29 +64,26 @@ export function PosterSignUpFlow({
       <HandleStage initial={hint} onClaimed={onClaimed} progress={progress} />
     );
 
-  const poster = (
-    <EntryPoster
-      ink={business}
-      chip={business ? 'For businesses' : 'Create your page'}
-      title={intro.title}
-      highlight={business ? 'TipMe.' : 'minute.'}
-      titleId={TITLE_ID}
-      lede={intro.lede}
-      sticker={!business}
-      // From the landing claim (?handle=): the link to come, while they do the email and the code
-      // (board question 8). Only once the check is done: the handle is read in the browser.
-      after={
-        hint && !business && step === 'email' ? (
-          <HandleLink host={host} handle={hint} />
-        ) : undefined
-      }
-    />
-  );
+  const poster: PosterProps = {
+    ink: business,
+    chip: business ? 'For businesses' : 'Create your page',
+    title: intro.title,
+    highlight: business ? 'TipMe.' : 'minute.',
+    titleId: TITLE_ID,
+    lede: intro.lede,
+    sticker: !business,
+    // From the landing claim (?handle=): the link to come, while they do the email and the code
+    // (board question 8). Only once the check is done: the handle is read in the browser.
+    after:
+      hint && !business && step === 'email' ? (
+        <HandleLink host={host} handle={hint} />
+      ) : undefined,
+  };
 
   return (
-    <EntryStage poster={poster} promises>
+    <AccountStage poster={poster} promises={SIGN_UP_PROMISES}>
       {step === 'checking' ? (
-        <EntrySkeleton label="Checking whether you’re signed in" />
+        <CardSkeleton label="Checking whether you’re signed in" />
       ) : step === 'fork' ? (
         <PosterSignUpFork onChoose={choose} />
       ) : (
@@ -107,7 +105,7 @@ export function PosterSignUpFlow({
           )}
         </>
       )}
-    </EntryStage>
+    </AccountStage>
   );
 }
 
@@ -128,17 +126,15 @@ function HandleStage({
   const { id, host, raw, type, available, message, error, busy, claim } =
     useHandleClaim({ onClaimed, initial });
   return (
-    <EntryStage
-      promises
-      poster={
-        <EntryPoster
-          chip="Your username"
-          title="Your page, in a minute."
-          titleId={TITLE_ID}
-          srTitle
-          mid={<HandleLink host={host} handle={raw.trim()} />}
-        />
-      }
+    <AccountStage
+      promises={SIGN_UP_PROMISES}
+      poster={{
+        chip: 'Your username',
+        title: 'Your page, in a minute.',
+        titleId: TITLE_ID,
+        srTitle: true,
+        mid: <HandleLink host={host} handle={raw.trim()} />,
+      }}
     >
       {progress}
       <form className="acx-form" onSubmit={claim} noValidate>
@@ -166,6 +162,6 @@ function HandleStage({
           {available ? `Claim @${available}` : 'Claim username'}
         </GoButton>
       </form>
-    </EntryStage>
+    </AccountStage>
   );
 }

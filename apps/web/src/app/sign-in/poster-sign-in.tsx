@@ -1,9 +1,8 @@
 import { Suspense } from 'react';
 import {
-  EntryFrame,
-  EntryPoster,
-  EntryStage,
-} from '@/components/account/poster/entry-poster';
+  AccountPosterFrame,
+  AccountStage,
+} from '@/components/account-poster/account-poster';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { SIGN_IN_GATE_SCRIPT } from '@/lib/sign-in-gate';
 import { PosterSignInView } from './poster-sign-in-view';
@@ -17,17 +16,15 @@ import { PosterSignInView } from './poster-sign-in-view';
  */
 export function PosterSignIn() {
   return (
-    <EntryFrame label="sign-in">
-      <EntryStage
-        poster={
-          <EntryPoster
-            chip="Sign in"
-            title="Welcome back."
-            highlight="back."
-            titleId="sign-in-title"
-            lede="Use the email you signed up with, and we’ll send you a code."
-          />
-        }
+    <AccountPosterFrame set="entry" label="sign-in">
+      <AccountStage
+        poster={{
+          chip: 'Sign in',
+          title: 'Welcome back.',
+          highlight: 'back.',
+          titleId: 'sign-in-title',
+          lede: 'Use the email you signed up with, and we’ll send you a code.',
+        }}
       >
         {/* Before the form is parsed: a signed-in browser waits instead of seeing it (sign-in-gate). */}
         <script dangerouslySetInnerHTML={{ __html: SIGN_IN_GATE_SCRIPT }} />
@@ -43,7 +40,7 @@ export function PosterSignIn() {
             </ReleaseFlagsSlot>
           </Suspense>
         </div>
-      </EntryStage>
-    </EntryFrame>
+      </AccountStage>
+    </AccountPosterFrame>
   );
 }
