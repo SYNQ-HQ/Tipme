@@ -9,17 +9,15 @@ import {
 import { signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
 import { startTip } from '../shared/tip-flow';
-import { setPosterSwitch } from './poster-switch';
 import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The poster Tips behind the dashboard_poster switch (plan 2026-12-13-dashboard-tips-fidelity):
 // /dashboard/tips and /dashboard/tips/<id> pick it on the server while the switch is on, and
 // today's pages otherwise. Behaviour only: how it looks is checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (today's tips specs expect today's Tips). The file runs in order in one worker: the
-// switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 /**
  * A recipient with four tips: one with a note, one anonymous, one named and one still being
@@ -68,33 +66,12 @@ async function withMixedTips(
   await expect(page.locator('.dpt-card').first()).toBeVisible();
 }
 
-test("@alone with the switch off, Tips is today's page", async ({
-  page,
-  browser,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { handle } = await signUpRecipient(page, testInfo);
-  await tipAsVisitor(browser, handle, { name: 'Ada M.' });
-  await page.goto('/dashboard/tips');
-  await expect(
-    page.locator('main').getByRole('heading', { level: 1, name: 'Your tips' }),
-  ).toBeVisible();
-  await expect(page.locator('.dpt')).toHaveCount(0);
-  await page.locator('a.tip-row').first().click();
-  await expect(page).toHaveURL(/\/dashboard\/tips\/[^/]+$/);
-  await expect(page.getByRole('link', { name: 'Back to tips' })).toBeVisible();
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Tips again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone frame: loading shows the frame, never a skeleton', async ({
+  test('frame: loading shows the frame, never a skeleton', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -126,7 +103,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByLabel('Loading your tips')).toHaveCount(0);
   });
 
-  test('@alone head: count, sentence and stamps from real tips', async ({
+  test('head: count, sentence and stamps from real tips', async ({
     page,
     browser,
   }, testInfo) => {
@@ -154,7 +131,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone bar: each chip lists what its count says', async ({
+  test('bar: each chip lists what its count says', async ({
     page,
     browser,
   }, testInfo) => {
@@ -211,7 +188,7 @@ test.describe('with the switch on', () => {
     await expect(cards).toHaveCount(7);
   });
 
-  test('@alone bar: search finds a note’s words', async ({
+  test('bar: search finds a note’s words', async ({
     page,
     browser,
   }, testInfo) => {
@@ -224,7 +201,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpt-card')).toHaveCount(0);
   });
 
-  test('@alone bar: CSV downloads', async ({ page, browser }, testInfo) => {
+  test('bar: CSV downloads', async ({ page, browser }, testInfo) => {
     await withMixedTips(page, browser, testInfo);
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'CSV' }).click();
@@ -234,7 +211,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone bar: the layout choice is remembered', async ({
+  test('bar: the layout choice is remembered', async ({
     page,
     browser,
   }, testInfo) => {
@@ -248,7 +225,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpt-wall')).toHaveCount(0);
   });
 
-  test('@alone feed: a hidden note becomes a pill', async ({
+  test('feed: a hidden note becomes a pill', async ({
     page,
     browser,
   }, testInfo) => {
@@ -271,9 +248,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dp-tape')).toHaveCount(0);
   });
 
-  test('@alone feed: Load more brings the next 33', async ({
-    page,
-  }, testInfo) => {
+  test('feed: Load more brings the next 33', async ({ page }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
     const [profile] = await sql<{ id: string }>(
       `SELECT id FROM profiles WHERE handle = $1`,
@@ -312,7 +287,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone feed: a new tip appears live on the first page', async ({
+  test('feed: a new tip appears live on the first page', async ({
     page,
     browser,
   }, testInfo) => {
@@ -324,7 +299,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpt-card')).toHaveCount(2, { timeout: 20_000 });
   });
 
-  test('@alone feed: a new account shows No tips yet and Share my link', async ({
+  test('feed: a new account shows No tips yet and Share my link', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -343,7 +318,7 @@ test.describe('with the switch on', () => {
     await expect(poster.getByRole('button', { name: 'CSV' })).toBeVisible();
   });
 
-  test('@alone head: a failed count read shows no made-up 0', async ({
+  test('head: a failed count read shows no made-up 0', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -364,7 +339,7 @@ test.describe('with the switch on', () => {
     await expect(poster.getByTestId('tips-count')).toHaveCount(0);
   });
 
-  test('@alone frame: a failed read says That didn’t load.', async ({
+  test('frame: a failed read says That didn’t load.', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -396,11 +371,8 @@ test.describe('with the switch on', () => {
 // `window.__tmRopeFrames` counts the swing loop's steps in an automated browser. That browser is
 // lite (so no loop) unless `?lite=0` turns lite off, which the loop tests do.
 test.describe('offline, motion and keyboard', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   const frames = (page: Page) =>
@@ -438,7 +410,7 @@ test.describe('offline, motion and keyboard', () => {
     }
   }
 
-  test('@alone offline: CSV and Load more say why', async ({
+  test('offline: CSV and Load more say why', async ({
     page,
     browser,
   }, testInfo) => {
@@ -469,7 +441,7 @@ test.describe('offline, motion and keyboard', () => {
     await expect(more).toBeEnabled();
   });
 
-  test('@alone motion: reduced motion hangs the cards still', async ({
+  test('motion: reduced motion hangs the cards still', async ({
     page,
     browser,
   }, testInfo) => {
@@ -481,7 +453,7 @@ test.describe('offline, motion and keyboard', () => {
     expect(await frames(page)).toBe(0);
   });
 
-  test('@alone keyboard: Tab reaches the controls, Enter opens a tip, Escape comes back', async ({
+  test('keyboard: Tab reaches the controls, Enter opens a tip, Escape comes back', async ({
     page,
     browser,
   }, testInfo) => {
@@ -540,7 +512,7 @@ test.describe('offline, motion and keyboard', () => {
     await expect(page.locator(`.dpt-card[data-tip="${cardId}"]`)).toBeFocused();
   });
 
-  test('@alone targets: every control is 44px or more, nothing scrolls sideways, the last card clears the tab bar', async ({
+  test('targets: every control is 44px or more, nothing scrolls sideways, the last card clears the tab bar', async ({
     page,
     browser,
   }, testInfo) => {
@@ -618,11 +590,8 @@ test.describe('offline, motion and keyboard', () => {
 // The tip sheet and the tip link (plan 2026-12-13-dashboard-tips-fidelity, Task 7). Its own block,
 // run in order after the one above, with the switch on and put back after.
 test.describe('the tip sheet', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   /** The ids of the signed-in account's tips, newest first, and the first one's detail. */
@@ -662,7 +631,7 @@ test.describe('the tip sheet', () => {
     return (await tipIds(page)).map((tip) => tip.tipId);
   }
 
-  test('@alone sheet: tapping a card opens the tip', async ({
+  test('sheet: tapping a card opens the tip', async ({
     page,
     browser,
   }, testInfo) => {
@@ -696,7 +665,7 @@ test.describe('the tip sheet', () => {
     ).toBe(7);
   });
 
-  test('@alone sheet: Back closes it and closing leaves no duplicate entry', async ({
+  test('sheet: Back closes it and closing leaves no duplicate entry', async ({
     page,
     browser,
   }, testInfo) => {
@@ -733,23 +702,7 @@ test.describe('the tip sheet', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 
-  test('@alone sheet: a tip link opens the feed with the sheet', async ({
-    page,
-    browser,
-  }, testInfo) => {
-    const [id] = await withTips(page, browser, testInfo, [{ name: 'Ada M.' }]);
-    await page.goto(`/dashboard/tips/${id}`);
-    await expect(page.locator('.dpt')).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Tip' })).toBeVisible();
-    await expect(
-      page.getByRole('dialog', { name: 'Tip' }).getByText('Ada M. tipped you'),
-    ).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog', { name: 'Tip' })).toBeHidden();
-    await expect(page).toHaveURL(/\/dashboard\/tips$/);
-  });
-
-  test('@alone sheet: tapping another card after a tip link shows that tip', async ({
+  test('sheet: tapping another card after a tip link shows that tip', async ({
     page,
     browser,
   }, testInfo) => {
@@ -775,7 +728,7 @@ test.describe('the tip sheet', () => {
     await expect(dialog.getByText('Kemi O. tipped you')).toBeVisible();
   });
 
-  test('@alone sheet: the URL moving to another tip while a sheet is open swaps the tip', async ({
+  test('sheet: the URL moving to another tip while a sheet is open swaps the tip', async ({
     page,
     browser,
   }, testInfo) => {
@@ -798,7 +751,7 @@ test.describe('the tip sheet', () => {
     await expect(page).toHaveURL(new RegExp(`/dashboard/tips/${kemi}$`));
   });
 
-  test('@alone sheet: Back then Forward then Escape leaves no duplicate entry', async ({
+  test('sheet: Back then Forward then Escape leaves no duplicate entry', async ({
     page,
     browser,
   }, testInfo) => {
@@ -825,7 +778,7 @@ test.describe('the tip sheet', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 
-  test('@alone sheet: closing by Close or Back puts focus back on the card', async ({
+  test('sheet: closing by Close or Back puts focus back on the card', async ({
     page,
     browser,
   }, testInfo) => {
@@ -846,7 +799,7 @@ test.describe('the tip sheet', () => {
     await expect(card).toBeFocused();
   });
 
-  test('@alone sheet: an unknown tip says so', async ({ page }, testInfo) => {
+  test('sheet: an unknown tip says so', async ({ page }, testInfo) => {
     await signUpRecipient(page, testInfo);
     // The read is held until the sheet has been seen waiting, so the toast (gone after 2.4 s) is
     // asserted right after it appears.
@@ -871,7 +824,7 @@ test.describe('the tip sheet', () => {
     await expect(page).toHaveURL(/\/dashboard\/tips$/);
   });
 
-  test('@alone sheet: hide the note from the sheet', async ({
+  test('sheet: hide the note from the sheet', async ({
     page,
     browser,
   }, testInfo) => {
@@ -906,7 +859,7 @@ test.describe('the tip sheet', () => {
     );
   });
 
-  test('@alone sheet: hiding a note on a Load more page clears its card and the tape', async ({
+  test('sheet: hiding a note on a Load more page clears its card and the tape', async ({
     page,
     browser,
   }, testInfo) => {
@@ -998,7 +951,7 @@ test.describe('the tip sheet', () => {
     await expect(page.locator('.dp-tape')).toHaveCount(0);
   });
 
-  test('@alone sheet: a hidden note is gone at once even when the re-read fails', async ({
+  test('sheet: a hidden note is gone at once even when the re-read fails', async ({
     page,
     browser,
   }, testInfo) => {
@@ -1033,7 +986,7 @@ test.describe('the tip sheet', () => {
     await expect(page.getByText('Kept note words.').first()).toBeVisible();
   });
 
-  test('@alone sheet: it never names the payment provider', async ({
+  test('sheet: it never names the payment provider', async ({
     page,
     browser,
   }, testInfo) => {

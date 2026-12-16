@@ -2,9 +2,15 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BusinessHeader } from '@/components/business/business-header';
 import { BusinessUnavailable } from '@/components/business/business-unavailable';
+import { PosterLocation } from '@/components/business/poster/business-poster';
+import {
+  PosterRetry,
+  PosterUnavailable,
+} from '@/components/business/poster/business-poster-frame';
 import { StaffPicker } from '@/components/business/staff-picker';
 import { PageRetry } from '@/components/profile/page-retry';
 import { loadPublicLocation, withQrSource } from '@/lib/business/public-api';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 
 // A business location page (`/b/<business>/<location>`, PR B4): the printed location code opens
 // it. Unknown, waiting, paused or closed shows the "isn't taking tips" state, 200 and noindex (M11).
@@ -38,12 +44,20 @@ export default async function BusinessLocationPage({
 }: Props) {
   const { business, location } = await params;
   const query = await searchParams;
-  const page = await loadPublicLocation(business, location);
+  // The poster page (the public pages board's B2, 16 Dec 2026) while the dashboard_poster switch
+  // is on, or for a person on the preview list who chose it; today's page otherwise.
+  const [page, poster] = await Promise.all([
+    loadPublicLocation(business, location),
+    getGivePosterOn(),
+  ]);
   if (page === 'unreachable')
-    return (
+    return poster ? (
+      <PosterRetry href={withQrSource(`/b/${business}/${location}`, query)} />
+    ) : (
       <PageRetry href={withQrSource(`/b/${business}/${location}`, query)} />
     );
-  if (!page) return <BusinessUnavailable />;
+  if (!page) return poster ? <PosterUnavailable /> : <BusinessUnavailable />;
+  if (poster) return <PosterLocation page={page} qr={query['src'] === 'qr'} />;
   return (
     <main id="main" tabIndex={-1} className="business-public">
       <div className="business-public__sheet">

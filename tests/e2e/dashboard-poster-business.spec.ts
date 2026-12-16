@@ -18,7 +18,7 @@ import {
 } from './business-fixtures';
 import { sql, withDatabase } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Business behind the dashboard_poster switch (the reference's #/business on the ink
 // scene): /dashboard/business and /dashboard/business/apply pick it on the server while the switch
@@ -26,10 +26,10 @@ import { setPosterSwitch } from './poster-switch';
 // useApplyForm, today's sections). Behaviour only: how it looks is checked by eye on the PR's
 // screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (today's business specs expect today's pages). The file runs in order in one worker:
-// the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+
+test.describe.configure({ timeout: 120_000 });
 
 type Decode = (
   data: Uint8ClampedArray,
@@ -139,39 +139,12 @@ async function ownerWithTips(
   return { who, business, memberId };
 }
 
-test("@alone with the switch off, Business and Create your business are today's pages", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await quietEvents(page);
-  const who = await signUpRecipient(page, testInfo);
-  const { userId } = await accountOf(who.email);
-  await page.goto('/dashboard/business/apply');
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Create your business' }),
-  ).toBeVisible();
-  await expect(page.locator('.dpb')).toHaveCount(0);
-  await seedBusiness({ owner: userId, name: 'The Yellow Chilli' });
-  await page.goto('/dashboard/business');
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'The Yellow Chilli' }),
-  ).toBeVisible();
-  await expect(page.getByTestId('business-status')).toHaveText(
-    'Verified business',
-  );
-  await expect(page.locator('.dpb')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Business again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone home: the week across every place, ranked stamps, places and staff', async ({
+  test('home: the week across every place, ranked stamps, places and staff', async ({
     page,
   }, testInfo) => {
     const { business } = await ownerWithTips(page, testInfo);
@@ -246,7 +219,7 @@ test.describe('with the switch on', () => {
     await expectAccessible(page);
   });
 
-  test('@alone home: the business’s naira with its count; a quiet place keeps the other place’s private', async ({
+  test('home: the business’s naira with its count; a quiet place keeps the other place’s private', async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -302,7 +275,7 @@ test.describe('with the switch on', () => {
     await expect(stamps.nth(1)).toContainText('amount private this week');
   });
 
-  test('@alone home: a business waiting to be verified draws no codes and says why', async ({
+  test('home: a business waiting to be verified draws no codes and says why', async ({
     page,
   }, testInfo) => {
     await ownerWithTips(page, testInfo, { status: 'pending' });
@@ -321,7 +294,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone home: a failed week offers Try again, never a made-up 0', async ({
+  test('home: a failed week offers Try again, never a made-up 0', async ({
     page,
   }, testInfo) => {
     await ownerWithTips(page, testInfo);
@@ -340,7 +313,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('business-week')).toHaveText('3tips');
   });
 
-  test('@alone home: with reduced motion the count shows its final number at once', async ({
+  test('home: with reduced motion the count shows its final number at once', async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -349,7 +322,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('business-week')).toHaveText('3tips');
   });
 
-  test('@alone no business: the create head leads to Create your business', async ({
+  test('no business: the create head leads to Create your business', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -369,7 +342,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone create: the table card follows the form, and the request is today’s', async ({
+  test('create: the table card follows the form, and the request is today’s', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -437,7 +410,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone create: a refusal marks the field and moves focus to it', async ({
+  test('create: a refusal marks the field and moves focus to it', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -460,7 +433,7 @@ test.describe('with the switch on', () => {
     ).toBeFocused();
   });
 
-  test('@alone location manager: one place, no Add a location', async ({
+  test('location manager: one place, no Add a location', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -504,7 +477,7 @@ test.describe('with the switch on', () => {
     ).toHaveCount(0);
   });
 
-  test('@alone a share proposed below shows in the staff card at once, as a proposal', async ({
+  test('a share proposed below shows in the staff card at once, as a proposal', async ({
     page,
   }, testInfo) => {
     const { business } = await ownerWithTips(page, testInfo);
@@ -533,7 +506,7 @@ test.describe('with the switch on', () => {
     await expect(tobi.locator('.dpb-pct')).toHaveCount(0);
   });
 
-  test('@alone a staff member’s answer reaches the staff card live (owner, 13 Dec)', async ({
+  test('a staff member’s answer reaches the staff card live (owner, 13 Dec)', async ({
     page,
   }, testInfo) => {
     const { business } = await ownerWithTips(page, testInfo, { live: true });
@@ -596,7 +569,7 @@ test.describe('with the switch on', () => {
     await expect(tobi).toContainText('They suggest 10%');
   });
 
-  test('@alone a place’s stamp shows its naira and opens that place’s week (owner, 13 Dec)', async ({
+  test('a place’s stamp shows its naira and opens that place’s week (owner, 13 Dec)', async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

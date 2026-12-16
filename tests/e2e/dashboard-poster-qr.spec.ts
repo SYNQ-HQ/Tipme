@@ -3,17 +3,15 @@ import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The poster My QR behind the dashboard_poster switch (plan 2026-12-13-dashboard-qr-fidelity):
 // /dashboard/qr picks it on the server while the switch is on, and today's page otherwise.
 // Behaviour only: how it looks is checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (today's QR specs expect today's page). The file runs in order in one worker: the
-// switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const WEB_HOST = new URL(WEB_ORIGIN).host;
 
@@ -136,27 +134,9 @@ test.beforeEach(async ({ page }) => {
   await quietEvents(page);
 });
 
-test("@alone with the switch off, My QR is today's page", async ({
+test("with the switch off, a look saved from the poster does not change today's page", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
-  await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard/qr');
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'My QR code' }),
-  ).toBeVisible();
-  await expect(page.locator('.dpq')).toHaveCount(0);
-  await expect(page.getByRole('radio', { name: /Purple/ })).toBeChecked();
-  await expect(
-    page.getByRole('button', { name: 'Show full screen' }),
-  ).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Print card' })).toBeVisible();
-});
-
-test("@alone with the switch off, a look saved from the poster does not change today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
   const { handle } = await signUpRecipient(page, testInfo);
   await sql(
     `UPDATE profiles SET qr_code_colour = 'purple', qr_card_colour = 'black', qr_show_handle = false
@@ -176,15 +156,11 @@ test("@alone with the switch off, a look saved from the poster does not change t
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's page again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone the code leads to the same address as today’s page', async ({
+  test('the code leads to the same address as today’s page', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -199,7 +175,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpq .dpq-card .dpq-qrbox')).toBeVisible();
   });
 
-  test('@alone styles: a free style saves and is still chosen after a reload', async ({
+  test('styles: a free style saves and is still chosen after a reload', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -222,7 +198,7 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('@alone styles: a Pro design is a preview on a Free page, and a free style brings focus back', async ({
+  test('styles: a Pro design is a preview on a Free page, and a free style brings focus back', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -254,7 +230,7 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('@alone Show full screen opens the code full screen and Close ends it', async ({
+  test('Show full screen opens the code full screen and Close ends it', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -283,7 +259,7 @@ test.describe('with the switch on', () => {
     ).toBeFocused();
   });
 
-  test('@alone Print card opens the sheet with the card, and a way to the print page', async ({
+  test('Print card opens the sheet with the card, and a way to the print page', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -312,7 +288,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone Copy link copies the page link and says so', async ({
+  test('Copy link copies the page link and says so', async ({
     page,
     context,
   }, testInfo) => {
@@ -326,7 +302,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone which link: the code, the label, the copied link and the print sheet follow the pick', async ({
+  test('which link: the code, the label, the copied link and the print sheet follow the pick', async ({
     page,
     context,
   }, testInfo) => {
@@ -370,7 +346,7 @@ test.describe('with the switch on', () => {
       .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
   });
 
-  test('@alone which link: a campaign ending "page" is its own link, and a stale print link falls back to the page', async ({
+  test('which link: a campaign ending "page" is its own link, and a stale print link falls back to the page', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -391,7 +367,7 @@ test.describe('with the switch on', () => {
       .toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
   });
 
-  test('@alone which link: a Pro design asks the server for that campaign’s code', async ({
+  test('which link: a Pro design asks the server for that campaign’s code', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -418,7 +394,7 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('alt', /QR code for .*Heart modules design/);
   });
 
-  test('@alone which link: a stopped campaign stays, marked (stopped), and its code is still drawn', async ({
+  test('which link: a stopped campaign stays, marked (stopped), and its code is still drawn', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -465,7 +441,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone Share image is the paper card as shown, and it reads the link', async ({
+  test('Share image is the paper card as shown, and it reads the link', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -500,7 +476,7 @@ test.describe('with the switch on', () => {
     expect(at(40, 40)).toBe('255,255,255');
   });
 
-  test('@alone Share image on the black card keeps four modules of white round the code, and reads', async ({
+  test('Share image on the black card keeps four modules of white round the code, and reads', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -555,7 +531,7 @@ test.describe('with the switch on', () => {
     expect(x - whiteStart).toBeGreaterThanOrEqual(Math.floor(4 * moduleMax));
   });
 
-  test('@alone colours: code colour, card colour and the lettering switch save and survive a reload', async ({
+  test('colours: code colour, card colour and the lettering switch save and survive a reload', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -619,7 +595,7 @@ test.describe('with the switch on', () => {
     ]);
   });
 
-  test('@alone colours: a code colour recolours a Pro design on the card and in its download', async ({
+  test('colours: a code colour recolours a Pro design on the card and in its download', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -676,7 +652,7 @@ test.describe('with the switch on', () => {
     await asked;
   });
 
-  test('@alone SVG for print downloads the code as a vector that still reads the link', async ({
+  test('SVG for print downloads the code as a vector that still reads the link', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -700,7 +676,7 @@ test.describe('with the switch on', () => {
     ).toBe(`${WEB_ORIGIN}/@${handle}?src=qr`);
   });
 
-  test('@alone print sizes: A6 stays the default, and Table tent and Sticker are extra', async ({
+  test('print sizes: A6 stays the default, and Table tent and Sticker are extra', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -739,7 +715,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.print-size')).toHaveCount(0);
   });
 
-  test('@alone a Pro design prints as a table tent or a sticker from the sheet', async ({
+  test('a Pro design prints as a table tent or a sticker from the sheet', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);

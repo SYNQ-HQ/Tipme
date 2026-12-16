@@ -8,8 +8,8 @@ import {
 } from '@playwright/test';
 import { fitsViewport, signUpRecipient, tipAsVisitor } from './helpers';
 import { enrolOwner } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { WITHDRAWALS_SPREAD_MS } from '../../apps/web/src/lib/live-timing';
+import { posterOn } from './poster-preview';
 
 // The dashboard hints behind the dashboard_poster switch (owner, 15 Dec 2026; hints board H1–H16,
 // S1, S2, W1): a small tip beside each hidden move, one gentle nudge, gone for good on this device
@@ -17,9 +17,8 @@ import { WITHDRAWALS_SPREAD_MS } from '../../apps/web/src/lib/live-timing';
 // again" (Settings, On this device) brings them back. Behaviour only: how they look is checked by
 // eye on the PR's photos. No real money: the test stack's pretend provider pays.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, so nothing may run
-// beside these. Serial in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const KEY = 'tm-dp-hints';
 const SESSION_KEY = 'tm-dp-hints-s';
@@ -76,7 +75,7 @@ async function newVisit(context: BrowserContext) {
   return context.newPage();
 }
 
-test("@alone with the switch off: no hints, nothing kept, and today's Withdraw field", async ({
+test("with the switch off: no hints, nothing kept, and today's Withdraw field", async ({
   page,
   browser,
 }, testInfo) => {
@@ -84,7 +83,6 @@ test("@alone with the switch off: no hints, nothing kept, and today's Withdraw f
     !testInfo.project.name.startsWith('desktop'),
     'One browser shows it',
   );
-  await setPosterSwitch(false);
   await withOneTip(page, browser, testInfo);
   await page.goto('/dashboard');
   await expect(page.locator('.dashboard-bar')).toBeVisible();
@@ -109,12 +107,8 @@ test("@alone with the switch off: no hints, nothing kept, and today's Withdraw f
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's dashboard again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   test.describe('motion on, lite off', () => {
@@ -140,7 +134,7 @@ test.describe('with the switch on', () => {
       });
     });
 
-    test('@alone H1: beside Your balance, one nudge per visit, gone after the hold; then H2', async ({
+    test('H1: beside Your balance, one nudge per visit, gone after the hold; then H2', async ({
       page,
       browser,
     }, testInfo) => {
@@ -194,7 +188,7 @@ test.describe('with the switch on', () => {
       await expect(page.locator('.dp-bal-label [data-hint]')).toHaveCount(0);
     });
 
-    test('@alone H1: gone after 3 visits; Show tips again brings every tip back, and ends them', async ({
+    test('H1: gone after 3 visits; Show tips again brings every tip back, and ends them', async ({
       page,
       browser,
       context,
@@ -245,7 +239,7 @@ test.describe('with the switch on', () => {
       await fourth.close();
     });
 
-    test('@alone W1 and H6: the field’s look, the caret on desktop, the hint and the black too-much slip', async ({
+    test('W1 and H6: the field’s look, the caret on desktop, the hint and the black too-much slip', async ({
       page,
       browser,
     }, testInfo) => {
@@ -320,7 +314,7 @@ test.describe('with the switch on', () => {
       await expect.poll(async () => (await line()).h).toBe('2px');
     });
 
-    test('@alone H7 and H8: the circle nudges once; the bar’s hint, hidden mid-hold; H12 after the moment', async ({
+    test('H7 and H8: the circle nudges once; the bar’s hint, hidden mid-hold; H12 after the moment', async ({
       page,
       browser,
     }, testInfo) => {
@@ -384,7 +378,7 @@ test.describe('with the switch on', () => {
       expect((await kept(page)).H12?.d).toBe(true);
     });
 
-    test('@alone Everywhere: + Sticker, then peel; sound in the next visit; the heart cursor after', async ({
+    test('Everywhere: + Sticker, then peel; sound in the next visit; the heart cursor after', async ({
       page,
       browser,
       context,
@@ -441,7 +435,7 @@ test.describe('with the switch on', () => {
       await third.close();
     });
 
-    test('@alone H3, H4 and H5: the pit nudges, the notes’ hint is hidden from screen readers, the ropes’ hint goes after a swing', async ({
+    test('H3, H4 and H5: the pit nudges, the notes’ hint is hidden from screen readers, the ropes’ hint goes after a swing', async ({
       page,
       browser,
     }, testInfo) => {
@@ -501,7 +495,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone reduced motion and lite: the words without a nudge, no hints for the still toys', async ({
+  test('reduced motion and lite: the words without a nudge, no hints for the still toys', async ({
     page,
     browser,
   }, testInfo) => {
@@ -524,7 +518,7 @@ test.describe('with the switch on', () => {
     await expect(hint(page, 'H5')).toHaveCount(0);
   });
 
-  test('@alone phone 390: no caret jump, nothing sideways, the hints wrap', async ({
+  test('phone 390: no caret jump, nothing sideways, the hints wrap', async ({
     browser,
   }, testInfo) => {
     test.skip(
@@ -537,6 +531,7 @@ test.describe('with the switch on', () => {
       isMobile: true,
       reducedMotion: 'reduce',
     });
+    await posterOn(context);
     const page = await context.newPage();
     await withOneTip(page, browser, testInfo);
     await homeReady(page);
@@ -553,7 +548,7 @@ test.describe('with the switch on', () => {
     await context.close();
   });
 
-  test('@alone S2: Get help lists every move, whatever the tips switch says', async ({
+  test('S2: Get help lists every move, whatever the tips switch says', async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -596,7 +591,7 @@ test.describe('with the switch on', () => {
     ).toBe(2);
   });
 
-  test('@alone admin: H14 under the Withdrawals word, H15 under the first hold pill, H16 nudges a switch', async ({
+  test('admin: H14 under the Withdrawals word, H15 under the first hold pill, H16 nudges a switch', async ({
     page,
   }, testInfo) => {
     test.skip(

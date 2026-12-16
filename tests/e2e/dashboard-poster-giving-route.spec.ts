@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { setPosterSwitch } from './poster-switch';
 import {
   atBothWidths,
   freshLoad,
@@ -7,6 +6,7 @@ import {
   personAt,
   PHONE,
 } from './giving-poster-setup';
+import { posterOn } from './poster-preview';
 
 // The poster "How gifts reach you" behind the dashboard_poster switch (the Giving board's G14,
 // approved 15 Dec 2026 with its big words "You collect" and "Direct"): under the Giving home's
@@ -15,8 +15,9 @@ import {
 // (useGivingRoute). The route and account calls stand in for the server in its shapes: nothing
 // reaches our payment partner, and set-up is refused rather than opened.
 //
-// @alone: the switch changes the dashboard for every account on the lane. Serial: switch off first.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 type Account = 'none' | 'setting_up' | 'needs_action' | 'ready' | 'unavailable';
@@ -69,29 +70,12 @@ async function standIn(
 
 const ROW = 'How gifts reach you';
 
-test("@alone with the switch off, How gifts reach you is today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await standIn(page, () => ({ route: 'collect', account: null }));
-  const { organisationId } = await personAt(page, testInfo);
-  await page.goto(`/dashboard/giving?org=${organisationId}`);
-  const section = page.locator('section.giving-section#route');
-  await expect(section.locator('.giving-route')).toContainText(
-    'TipMe collects your gifts and pays them out to you.',
-  );
-  await expect(page.locator('.dpgu')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone the owner: You collect, then Direct in each of its account’s states', async ({
+  test('the owner: You collect, then Direct in each of its account’s states', async ({
     page,
   }, testInfo) => {
     let now:
@@ -181,7 +165,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone an HQ admin: told the owner sets it up, and may check again', async ({
+  test('an HQ admin: told the owner sets it up, and may check again', async ({
     page,
   }, testInfo) => {
     let now: { route: 'direct' | 'collect'; account: Account | null } = {

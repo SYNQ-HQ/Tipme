@@ -32,6 +32,8 @@ export const stackEnv = {
 /** Shared by the e2e API and web servers so profile changes refresh cached pages. */
 export const E2E_REVALIDATE_SECRET =
   'e2e-only-revalidate-secret-32-characters!';
+/** The e2e API's AUTH_CODE_SECRET; poster-preview.ts seals preview tickets with it. */
+export const E2E_AUTH_CODE_SECRET = 'e2e-only-auth-code-secret-32-characters!!';
 // Seals staff authenticator secrets in end-to-end runs only (ADR-0010).
 export const E2E_OPS_TOTP_KEY = Buffer.alloc(32, 9).toString('base64');
 export const E2E_MAIL_SEAL_KEY = Buffer.alloc(32, 8).toString('base64');

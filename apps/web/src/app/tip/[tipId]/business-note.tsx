@@ -1,33 +1,10 @@
 'use client';
-import { useId, useState, useSyncExternalStore, type FormEvent } from 'react';
-import {
-  BUSINESS_NOTE_LIMIT,
-  BUSINESS_NOTE_TAGS,
-  cleanThanksLine,
-  hasContactDetails,
-  hasLink,
-  type BusinessNoteTag,
-} from '@tipme/contracts';
+import { useId } from 'react';
+import { BUSINESS_NOTE_LIMIT, BUSINESS_NOTE_TAGS } from '@tipme/contracts';
 import { Button, StateLine, Surface, TextareaField } from '@tipme/ui';
-import { sendBusinessNote } from '@/lib/business/notes-api';
+import { useBusinessNote } from './use-business-note';
 
-/** Skipping hides the block for this receipt, in this tab only. */
-export const noteSkipKey = (tipId: string) =>
-  `tipme:business-note-skip:${tipId}`;
-
-const noSubscription = () => () => undefined;
-function wasSkipped(tipId: string): boolean {
-  try {
-    return sessionStorage.getItem(noteSkipKey(tipId)) === '1';
-  } catch {
-    // No session storage: the block simply shows.
-    return false;
-  }
-}
-
-const codePoints = (text: string) => Array.from(text).length;
-const TEXT_REFUSED = 'Links, emails and phone numbers can’t be sent.';
-const NOTHING = 'Choose what stood out, or write a few words.';
+export { noteSkipKey } from './use-business-note';
 
 /**
  * PR B5, board screen 3: after a paid tip made at a business, an optional note about the person,
@@ -46,22 +23,21 @@ export function BusinessNote({
   business: string;
 }) {
   const id = useId();
-  const [tags, setTags] = useState<BusinessNoteTag[]>([]);
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
-  // Skipped earlier in this tab (session storage), or just now.
-  const skippedBefore = useSyncExternalStore(
-    noSubscription,
-    () => wasSkipped(tipId),
-    () => false,
-  );
-  const [skippedNow, setSkippedNow] = useState(false);
-  const skipped = skippedBefore || skippedNow;
-  const [error, setError] = useState<{
-    field: 'tags' | 'body' | 'form';
-    text: string;
-  } | null>(null);
+  const {
+    tags,
+    body,
+    busy,
+    sent,
+    skipped,
+    count,
+    tagsError,
+    bodyError,
+    formError,
+    toggle,
+    skip,
+    send,
+    changeBody,
+  } = useBusinessNote(tipId, token);
 
   if (skipped) return null;
   if (sent)
@@ -76,73 +52,6 @@ export function BusinessNote({
       </Surface>
     );
 
-  const cleaned = cleanThanksLine(body);
-  const count = codePoints(cleaned);
-  const toggle = (tag: BusinessNoteTag) => {
-    setError(null);
-    setTags((current) =>
-      current.includes(tag)
-        ? current.filter((t) => t !== tag)
-        : [...current, tag],
-    );
-  };
-  const skip = () => {
-    try {
-      sessionStorage.setItem(noteSkipKey(tipId), '1');
-    } catch {
-      // Hidden for now all the same.
-    }
-    setSkippedNow(true);
-  };
-  const send = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (tags.length === 0 && cleaned === '') {
-      setError({ field: 'tags', text: NOTHING });
-      return;
-    }
-    if (count > BUSINESS_NOTE_LIMIT) {
-      setError({
-        field: 'body',
-        text: `At most ${BUSINESS_NOTE_LIMIT} characters.`,
-      });
-      return;
-    }
-    if (cleaned !== '' && (hasLink(cleaned) || hasContactDetails(cleaned))) {
-      setError({ field: 'body', text: TEXT_REFUSED });
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const result = await sendBusinessNote(tipId, token, {
-      tags,
-      ...(cleaned ? { body: cleaned } : {}),
-    });
-    setBusy(false);
-    if (result.ok) {
-      setSent(true);
-      return;
-    }
-    if (result.code === 'VALIDATION_FAILED' && result.fields?.includes('body'))
-      setError({ field: 'body', text: TEXT_REFUSED });
-    else if (result.code === 'NOTE_NOT_OPEN')
-      setError({
-        field: 'form',
-        text: 'A note can’t be added to this tip any more. Your tip is unchanged.',
-      });
-    else if (result.code === 'RATE_LIMITED')
-      setError({
-        field: 'form',
-        text: 'Too many notes from here just now. Try again later.',
-      });
-    else
-      setError({
-        field: 'form',
-        text: 'Your note wasn’t sent. Check your connection and try again. Your tip is unchanged.',
-      });
-  };
-
-  const tagsError = error?.field === 'tags' ? error.text : undefined;
-  const bodyError = error?.field === 'body' ? error.text : undefined;
   return (
     <Surface
       material="paper"
@@ -184,10 +93,7 @@ export function BusinessNote({
           hint={`${count} of ${BUSINESS_NOTE_LIMIT}`}
           value={body}
           error={bodyError}
-          onChange={(event) => {
-            setBody(event.target.value);
-            if (error?.field === 'body') setError(null);
-          }}
+          onChange={(event) => changeBody(event.target.value)}
           aria-describedby={`${id}-readers`}
         />
         <p className="tm-hint" id={`${id}-readers`}>
@@ -201,9 +107,7 @@ export function BusinessNote({
             Skip
           </Button>
         </div>
-        <StateLine tone="error">
-          {error?.field === 'form' ? error.text : null}
-        </StateLine>
+        <StateLine tone="error">{formError}</StateLine>
       </form>
     </Surface>
   );

@@ -2,76 +2,27 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
 import { codeFor, codeWentStale, enrolOwner, sql } from './ops-helpers';
-import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin in the poster style behind the dashboard_poster switch (plan 2026-12-14-ops-poster-shell).
 // Behaviour only: how it looks is checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, and these tests
-// switch all withdrawals off and on, so nothing may run beside them. Serial in one worker: the
-// switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite. The Overview tests that switch all
+// withdrawals off and on, or hold live payments, change every page on the lane: those stay @alone.
 
 const REASON = 'e2e: checking the poster Overview switch';
 
-/** As dashboard-poster-home.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
-
-test("@alone with the switch off, /ops is today's admin", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await enrolOwner(page, testInfo);
-  await page.goto('/ops');
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-  await expect(page.locator('.ops-frame')).toBeVisible();
-  await expect(page.locator('.ops-frame__side')).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.dp')).toHaveCount(0);
-  await expect(
-    page.getByTestId('withdrawals-switch').getByText('Withdrawals: on.'),
-  ).toBeVisible();
-  await expect(
-    page.getByTestId('withdrawals-switch').getByRole('button', {
-      name: 'Switch off all withdrawals…',
-    }),
-  ).toBeVisible();
-  await page.goto('/ops/audit');
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.ops-frame__content')).toBeVisible();
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
   // Runs even when a test fails: today's admin, and withdrawals on, for the lane's later tests.
   test.afterAll(async () => {
     await sql(`UPDATE withdrawals_switch SET paused = false`);
-    await setPosterSwitch(false);
   });
 
-  test('@alone the admin draws the poster frame: strip, pill tabs, ink scene, All screens', async ({
+  test('the admin draws the poster frame: strip, pill tabs, ink scene, All screens', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -350,7 +301,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone phone: the tab bar with the raised Approvals, nothing sideways, lite and reduced motion', async ({
+  test('phone: the tab bar with the raised Approvals, nothing sideways, lite and reduced motion', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });

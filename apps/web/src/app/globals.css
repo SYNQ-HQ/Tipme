@@ -7850,8 +7850,10 @@ body:has(
     margin: 0;
   }
 
+  /* In millimetres: Chromium drops `size: A6` (not a keyword it knows), and the tents then printed
+     on Letter, 9 pages for 7 codes. */
   @page business-tent {
-    size: A6;
+    size: 105mm 148mm;
     margin: 0;
   }
 

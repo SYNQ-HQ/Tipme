@@ -8798,6 +8798,12 @@ body:has(
     display: block;
   }
 
+  /* Each sheet fills its page edge to edge, so the page's own padding (unnamed, after the last
+     sheet) printed one blank page more, at the default size (as the poster's, giving-codes-print.css). */
+  .dashboard-page:has(.business-print__sheets) {
+    padding: 0;
+  }
+
   .business-print__sheet {
     max-width: none;
     break-after: page;

@@ -3,17 +3,16 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Reports behind the dashboard_poster switch: /dashboard/reports/<week> (the reference's
 // #/week, purple) and /dashboard/reports/month/<month> (#/month, ink) pick them on the server while
 // the switch is on, and today's pages otherwise. Behaviour only: how they look is checked by eye on
 // the PR's screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial' });
 
 const WEEK = '2026-W49'; // 30 Nov to 6 Dec 2026
 const MONTH = '2026-11';
@@ -95,10 +94,9 @@ function isoWeekOf(at: Date): string {
   return `${day.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-test("@alone with the switch off, the week and the month are today's pages", async ({
+test("with the switch off, the week and the month are today's pages", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await quietEvents(page);
   const { handle } = await signUpRecipient(page, testInfo);
   await seedWeek(handle);
@@ -134,15 +132,11 @@ test("@alone with the switch off, the week and the month are today's pages", asy
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's reports again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone week: the purple poster with the report’s own numbers', async ({
+  test('week: the purple poster with the report’s own numbers', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -188,7 +182,7 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('href', '/dashboard/tips');
   });
 
-  test('@alone week: the card sheet shows the total until it is switched off; Escape gives focus back', async ({
+  test('week: the card sheet shows the total until it is switched off; Escape gives focus back', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -236,7 +230,7 @@ test.describe('with the switch on', () => {
     await expect(open).toBeFocused();
   });
 
-  test('@alone week: a quiet week says the link is still live', async ({
+  test('week: a quiet week says the link is still live', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -266,7 +260,7 @@ test.describe('with the switch on', () => {
     await expect(root.getByTestId('report-facts')).toHaveCount(0);
   });
 
-  test('@alone week: a week with no report says so, with a way back', async ({
+  test('week: a week with no report says so, with a way back', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -281,7 +275,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test("@alone week: this week's notes run on the tape and hang on the ropes; a note opens its tip", async ({
+  test("week: this week's notes run on the tape and hang on the ropes; a note opens its tip", async ({
     page,
     browser,
   }, testInfo) => {
@@ -337,7 +331,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpr')).toHaveCount(0);
   });
 
-  test('@alone week: a phone has no sideways scroll and 44px targets', async ({
+  test('week: a phone has no sideways scroll and 44px targets', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -370,7 +364,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone month: a phone has no sideways scroll and 44px pills', async ({
+  test('month: a phone has no sideways scroll and 44px pills', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -394,7 +388,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone month: the ink poster with the recap’s own numbers; the total is on the card until switched off', async ({
+  test('month: the ink poster with the recap’s own numbers; the total is on the card until switched off', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -473,7 +467,7 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('aria-checked', 'false');
   });
 
-  test('@alone month: a recap not made yet is said neutrally; a failed read offers Try again', async ({
+  test('month: a recap not made yet is said neutrally; a failed read offers Try again', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -509,7 +503,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone month: on Free the recap says it is part of Pro', async ({
+  test('month: on Free the recap says it is part of Pro', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);

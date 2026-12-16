@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
 import { enrolOwner, sql, takeGrantedOwners } from './ops-helpers';
-import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin's Staff group in the poster style behind the dashboard_poster switch (plan
 // 2026-12-14-ops-poster-staff): Staff members (/ops/staff/people), Roles (/ops/staff/roles) and Your
@@ -10,33 +10,10 @@ import { API_ORIGIN } from './stack';
 // People and roles are seeded as ops-staff.spec.ts seeds them; removing a person is answered here
 // with page.route, so nobody seeded is really removed by the poster.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, so nothing may run
-// beside these. Serial in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const REASON = 'Checked with the person on a call today';
-
-/** As ops-poster.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 // Owners granted by a test go when it ends (ops-staff.spec.ts): exactly the addresses it granted.
 test.beforeEach(() => {
@@ -103,64 +80,12 @@ async function seedPerson(roleId: string, email: string) {
   };
 }
 
-test("@alone with the switch off, Staff members, Roles and Your access are today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await enrolOwner(page, testInfo);
-  const main = page.getByRole('main');
-
-  await page.goto('/ops/staff/people');
-  await expect(
-    main.getByRole('heading', { name: 'Staff members', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByText(
-      'Effective access is the role’s permissions, plus additions, minus removals. You can’t give what you don’t hold, or change your own access.',
-    ),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('button', { name: 'Add a person…' }),
-  ).toBeVisible();
-  await expect(main.getByRole('article').first()).toBeVisible();
-  await expect(
-    main.getByRole('article').first().getByRole('button', { name: 'Remove…' }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.ops-frame__content')).toBeVisible();
-
-  await page.goto('/ops/staff/roles');
-  await expect(
-    main.getByRole('heading', { name: 'Roles', level: 1 }),
-  ).toBeVisible();
-  await expect(main.getByRole('button', { name: 'New role…' })).toBeVisible();
-  await expect(
-    main.getByRole('article').filter({ hasText: 'Built in' }).first(),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/staff');
-  await expect(
-    main.getByRole('heading', { name: 'Your access', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('heading', { name: 'Your role: Owner', level: 2 }),
-  ).toBeVisible();
-  await expect(main.getByRole('link', { name: 'People' })).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails: today's admin for the lane's later tests.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Staff members: the count, a person’s sheet, held Remove (answered here) and Reset', async ({
+  test('Staff members: the count, a person’s sheet, held Remove (answered here) and Reset', async ({
     page,
   }, testInfo) => {
     const roleName = `Support ${randomUUID().slice(0, 6)}`;
@@ -302,7 +227,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Staff members: Enter opens the Are you sure?; after Remove’s own 503 the list is read again, the person changed, so the confirm closes and its refusal is said in their sheet', async ({
+  test('Staff members: Enter opens the Are you sure?; after Remove’s own 503 the list is read again, the person changed, so the confirm closes and its refusal is said in their sheet', async ({
     page,
   }, testInfo) => {
     const roleId = await seedRole(`Stale ${randomUUID().slice(0, 6)}`, [
@@ -358,7 +283,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Roles: the matrix, a tick opens today’s editor with it made, New role… and a held Delete', async ({
+  test('Roles: the matrix, a tick opens today’s editor with it made, New role… and a held Delete', async ({
     page,
   }, testInfo) => {
     const name = `Impact ${randomUUID().slice(0, 6)}`;
@@ -500,7 +425,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Your access: Owner., every permission and what it lets you do', async ({
+  test('Your access: Owner., every permission and what it lets you do', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -529,7 +454,7 @@ test.describe('with the switch on', () => {
     expect(await fitsViewport(page)).toBe(true);
   });
 
-  test('@alone a role without staff permissions sees no invite, remove, role-change or role-edit actions', async ({
+  test('a role without staff permissions sees no invite, remove, role-change or role-edit actions', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });

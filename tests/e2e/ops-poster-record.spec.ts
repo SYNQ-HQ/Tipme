@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
 import { enrolOwner, sql, takeGrantedOwners } from './ops-helpers';
 import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin's Record group in the poster style behind the dashboard_poster switch (plan
 // 2026-12-14-ops-poster-record): Audit log, Changelog and Announcements. Behaviour only: how they
@@ -10,33 +11,10 @@ import { API_ORIGIN } from './stack';
 // server's shape; changelog entries are seeded as ops-changelog.spec.ts does; an announcement is
 // written for real, but asking to send it is answered here (202, waiting), so nothing is ever sent.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, so nothing may run
-// beside these. Serial in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const REASON = 'January review: agreed with the owner today';
-
-/** As ops-poster.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 // Owners granted by a test go when it ends (ops-staff.spec.ts): exactly the addresses it granted.
 test.beforeEach(() => {
@@ -152,58 +130,12 @@ async function seedEntry(
   return number;
 }
 
-test("@alone with the switch off, Audit log, Changelog and Announcements are today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await enrolOwner(page, testInfo);
-  const main = page.getByRole('main');
-
-  await page.goto('/ops/audit');
-  await expect(
-    main.getByRole('heading', { name: 'Audit log', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByText(
-      'Who did what, when and why. Entries cannot be changed or removed.',
-    ),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('region', { name: 'Audit entries' }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.ops-frame__content')).toBeVisible();
-
-  await page.goto('/ops/changelog');
-  await expect(
-    main.getByRole('heading', { name: 'Changelog', level: 1 }),
-  ).toBeVisible();
-  await expect(main.getByRole('group', { name: 'Show' })).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/announcements');
-  await expect(
-    main.getByRole('heading', { name: 'Announcements', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('button', { name: 'New announcement' }),
-  ).toBeVisible();
-  await expect(main.getByLabel('Subject')).toBeVisible();
-  await expect(main.getByTestId('announcement-daily-limit')).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails: today's admin for the lane's later tests.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Audit log: Kept., the newest first, a row’s sheet and Show older', async ({
+  test('Audit log: Kept., the newest first, a row’s sheet and Show older', async ({
     page,
   }, testInfo) => {
     const cursors = await holdAudit(page, { failOlderOnce: true });
@@ -292,7 +224,7 @@ test.describe('with the switch on', () => {
     await expect(poster(page).getByRole('table')).toHaveCount(0);
   });
 
-  test('@alone Changelog: the drafts count, the views, a row’s sheet and its entry on the card', async ({
+  test('Changelog: the drafts count, the views, a row’s sheet and its entry on the card', async ({
     page,
   }, testInfo) => {
     const draft = await seedEntry(
@@ -377,7 +309,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Announcements: one written in the sheet, held to ask (answered here: nothing is sent), Enter to cancel', async ({
+  test('Announcements: one written in the sheet, held to ask (answered here: nothing is sent), Enter to cancel', async ({
     page,
   }, testInfo) => {
     const asked: unknown[] = [];
@@ -466,7 +398,7 @@ test.describe('with the switch on', () => {
     ).toHaveText('Cancelled');
   });
 
-  test('@alone Changelog: a failed Show older keeps the rows and the pager under today’s words', async ({
+  test('Changelog: a failed Show older keeps the rows and the pager under today’s words', async ({
     page,
   }, testInfo) => {
     const number = await seedEntry(
@@ -517,7 +449,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Announcements: asking before the saved draft’s reload lands still opens, closes and reopens the sheet', async ({
+  test('Announcements: asking before the saved draft’s reload lands still opens, closes and reopens the sheet', async ({
     page,
   }, testInfo) => {
     const subject = `Early ask ${randomUUID().slice(0, 6)}`;
@@ -570,7 +502,7 @@ test.describe('with the switch on', () => {
     await expect(sheet).toBeHidden();
   });
 
-  test('@alone Announcements: the Are you sure? closes when someone else changed the announcement', async ({
+  test('Announcements: the Are you sure? closes when someone else changed the announcement', async ({
     page,
   }, testInfo) => {
     const subject = `Stale ask ${randomUUID().slice(0, 6)}`;
@@ -619,7 +551,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone a role without the Record permissions sees no change actions', async ({
+  test('a role without the Record permissions sees no change actions', async ({
     page,
   }, testInfo) => {
     await holdAudit(page);
