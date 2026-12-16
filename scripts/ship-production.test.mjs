@@ -244,3 +244,14 @@ test('a setting with a default in the Caddyfile never stops the ship', () => {
   assert.doesNotMatch(log(), /printenv DOCS_HOST/);
   assert.equal(readFileSync(join(edge, 'Caddyfile'), 'utf8'), caddyfile);
 });
+
+// A changed compose.edge.yml is applied by hand; the docs mount needs its folder first, owned by the
+// deploy user (deploy/scripts/ship-docs.sh writes there), or Docker creates it as root.
+test('a changed compose.edge.yml notice says to create the docs folder before recreating the edge', () => {
+  const { run } = stage();
+  const result = run(['abcdef123456']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /compose\.edge\.yml changed and was NOT applied/);
+  assert.match(result.stdout, /mkdir -p '[^']*\/docs\/releases'/);
+  assert.match(result.stdout, /chown/);
+});

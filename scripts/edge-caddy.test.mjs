@@ -386,7 +386,8 @@ test('edge.env.example names every setting the Caddyfile reads', () => {
     [...caddyfile.matchAll(/\{\$([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]),
   );
   const named = new Set(
-    [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]),
+    // An optional setting (one with a default in the Caddyfile) may be named commented out.
+    [...example.matchAll(/^(?:#\s*)?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]),
   );
   assert.deepEqual(
     [...read].filter((n) => !named.has(n)),
@@ -924,15 +925,37 @@ test(
   },
 );
 
+// The headers block deletes Server, which defers it; a 404 goes through handle_errors, so the
+// same headers must be set there too (deploy/edge/Caddyfile, the docs_headers snippet).
 test(
-  'the docs host sends strict security headers and no Server header',
+  'the docs host sends strict security headers and no Server header, on a 404 too',
   { skip },
   async () => {
-    const { headers } = await get(DOCS_HOST, '/');
-    assert.equal(headers['x-frame-options'], 'DENY');
-    assert.equal(headers['x-content-type-options'], 'nosniff');
-    assert.match(headers['content-security-policy'], /frame-ancestors 'none'/);
-    assert.match(headers['content-security-policy'], /default-src 'self'/);
-    assert.equal(headers.server, undefined);
+    for (const path of ['/', '/quick-start/', '/nope', '/api/search']) {
+      const { headers } = await get(DOCS_HOST, path);
+      assert.equal(headers['x-frame-options'], 'DENY', path);
+      assert.equal(headers['x-content-type-options'], 'nosniff', path);
+      assert.match(
+        headers['content-security-policy'] ?? '',
+        /frame-ancestors 'none'/,
+        path,
+      );
+      assert.match(
+        headers['content-security-policy'] ?? '',
+        /default-src 'self'/,
+        path,
+      );
+      assert.match(
+        headers['strict-transport-security'] ?? '',
+        /max-age=/,
+        path,
+      );
+      assert.equal(headers.server, undefined, path);
+    }
   },
 );
+
+test('the docs search index is served as JSON', { skip }, async () => {
+  const { headers } = await get(DOCS_HOST, '/api/search');
+  assert.match(headers['content-type'] ?? '', /^application\/json/);
+});

@@ -81,7 +81,9 @@ else
 fi
 if ! cmp -s '$edge/incoming/compose.edge.yml' '$edge/compose.edge.yml'; then
   echo 'NOTICE: compose.edge.yml changed and was NOT applied (it would restart the edge).'
-  echo \"Apply it by hand: cp '$edge/incoming/compose.edge.yml' '$edge/compose.edge.yml' && docker compose -p tipme-edge -f '$edge/compose.edge.yml' up -d\"
+  # The docs mount (compose.edge.yml) needs its folder first, owned by the deploy user, or Docker
+  # creates it as root and deploy/scripts/ship-docs.sh cannot write there.
+  echo \"Apply it by hand: mkdir -p '$edge/docs/releases' && chown -R \$(id -un) '$edge/docs' && cp '$edge/incoming/compose.edge.yml' '$edge/compose.edge.yml' && docker compose -p tipme-edge -f '$edge/compose.edge.yml' up -d\"
 fi"
 
 echo "==> Copying the production deploy files for $version"

@@ -91,3 +91,47 @@ test('ship-docs keeps the three newest releases and switches back and forth clea
   // current is a link, never a folder that a later link was moved into.
   assert.equal(existsSync(join(docs, 'current', 'current.tmp')), false);
 });
+
+// Re-running the deploy for the build already serving must never take the live folder away.
+test('ship-docs for the version already serving leaves the live files in place', () => {
+  const { run, docs, out } = stage();
+  assert.equal(run(['abcdef123456', out]).status, 0);
+  const live = join(docs, 'releases', 'abcdef123456', 'index.html');
+  writeFileSync(join(out, 'index.html'), '<!doctype html>rebuilt');
+  const again = run(['abcdef123456', out]);
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /already serves abcdef123456/);
+  assert.equal(readFileSync(live, 'utf8'), '<!doctype html>home');
+  assert.equal(readlinkSync(join(docs, 'current')), 'releases/abcdef123456');
+});
+
+test('ship-docs replaces an older copy of a version that is not serving', () => {
+  const { run, docs, out } = stage();
+  assert.equal(run(['abcdef123456', out]).status, 0);
+  assert.equal(run(['bbbbbbb2', out]).status, 0);
+  writeFileSync(join(out, 'index.html'), '<!doctype html>rebuilt');
+  assert.equal(run(['abcdef123456', out]).status, 0);
+  assert.equal(readlinkSync(join(docs, 'current')), 'releases/abcdef123456');
+  assert.equal(
+    readFileSync(join(docs, 'current', 'index.html'), 'utf8'),
+    '<!doctype html>rebuilt',
+  );
+  assert.equal(
+    existsSync(join(docs, 'releases', 'abcdef123456.incoming')),
+    false,
+  );
+});
+
+test('ship-docs stops with a clear message when the docs folder is not writable', () => {
+  const { run, docs, out } = stage();
+  chmodSync(docs, 0o555);
+  try {
+    const result = run(['abcdef123456', out]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /not writable/);
+    assert.match(result.stderr, /mkdir -p .*docs\/releases/);
+    assert.equal(existsSync(join(docs, 'current')), false);
+  } finally {
+    chmodSync(docs, 0o755);
+  }
+});

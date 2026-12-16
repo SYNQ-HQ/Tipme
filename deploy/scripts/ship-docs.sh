@@ -24,17 +24,31 @@ ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes)
 echo "==> Copying the docs build $version"
 tar -C "$out" -cz . |
   ssh "${ssh_opts[@]}" "$target" "set -e
-rm -rf '$docs/releases/$version.incoming'
-mkdir -p '$docs/releases/$version.incoming'
-tar -C '$docs/releases/$version.incoming' -xz
-rm -rf '$docs/releases/$version'
-mv '$docs/releases/$version.incoming' '$docs/releases/$version'
+# The folder is created once by the edge's owner (docs/runbooks/docs-site.md); the deploy user only
+# writes inside it.
+if ! mkdir -p '$docs/releases' 2>/dev/null || [ ! -w '$docs' ] || [ ! -w '$docs/releases' ]; then
+  cat >/dev/null
+  echo \"ERROR: $docs is not writable by \$(id -un). As the edge's owner: mkdir -p '$docs/releases' && chown -R \$(id -un) '$docs'\" >&2
+  exit 1
+fi
 cd '$docs'
+if [ \"\$(readlink current 2>/dev/null)\" = 'releases/$version' ]; then
+  # Re-running for the build already serving: never touch the live folder.
+  cat >/dev/null
+  echo 'Docs already serves $version; nothing changed.'
+  exit 0
+fi
+rm -rf 'releases/$version.incoming'
+mkdir 'releases/$version.incoming'
+tar -C 'releases/$version.incoming' -xz
+# Not serving (checked above), so an older copy of this version can go.
+rm -rf 'releases/$version'
+mv 'releases/$version.incoming' 'releases/$version'
 ln -sfn 'releases/$version' current.tmp
 # GNU mv -T (the server); BSD mv -h where -T does not exist. Either renames the link itself.
 mv -Tf current.tmp current 2>/dev/null || mv -hf current.tmp current
 # Keep the 3 newest releases, never the one now serving.
-ls -1t releases | grep -v '\.incoming$' | tail -n +4 | while read -r old; do
+ls -1t releases | grep -v '\\.incoming\$' | tail -n +4 | while read -r old; do
   [ \"\$old\" = '$version' ] || rm -rf \"releases/\$old\"
 done
 echo \"Docs now serve \$(readlink current).\""
