@@ -18,8 +18,11 @@ import {
 } from '@tipme/contracts';
 import {
   createTestCheckout,
+  developerLimits,
+  developerPlanOf,
   findTestCheckout,
   normaliseHandle,
+  openTestCheckoutsOf,
   pageHandleExists,
   testCheckoutPage,
   withIdempotency,
@@ -96,8 +99,8 @@ export class PublicCheckoutsController {
     const answer = await withIdempotency<PublicApiData<PublicApiCheckout>>(
       this.database.db,
       {
-        userId: key.userId,
-        mode: key.mode,
+        // Per API key: a publishable key's holder can't claim a key its owner's server will send.
+        keyId: key.uuid,
         key: idempotencyKey,
         requestHash: requestHash('POST', '/v1/checkouts', body),
         now,
@@ -121,6 +124,13 @@ export class PublicCheckoutsController {
           !key.returnUrls.includes(body.return_url)
         )
           throw new PublicApiException('RETURN_URL_NOT_ALLOWED');
+        // Read in the transaction, not the 60 s cache: a lowered limit applies to the next checkout.
+        const { open_checkouts: allowed } = await developerLimits(
+          tx,
+          await developerPlanOf(tx, key.userId),
+        );
+        if ((await openTestCheckoutsOf(tx, key.uuid, now)) >= allowed)
+          throw new PublicApiException('TOO_MANY_OPEN_CHECKOUTS');
         const record = await createTestCheckout(tx, {
           userId: key.userId,
           keyUuid: key.uuid,
