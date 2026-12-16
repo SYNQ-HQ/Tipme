@@ -16,6 +16,7 @@ import {
   type TestCheckoutRecord,
 } from '@tipme/database';
 import { z } from 'zod';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -59,6 +60,7 @@ export class TestCheckoutController {
   }
 
   @Get(':id')
+  @RateLimit('test_checkouts')
   async view(
     @Param('id') id: string,
   ): Promise<ApiDataResponse<TestCheckoutView>> {
@@ -70,6 +72,7 @@ export class TestCheckoutController {
 
   /** "Pay (test)" or "Fail (test)". First wins; an expired checkout can't be decided. */
   @Post(':id')
+  @RateLimit('test_checkouts')
   @HttpCode(200)
   async decide(
     @Param('id') id: string,
