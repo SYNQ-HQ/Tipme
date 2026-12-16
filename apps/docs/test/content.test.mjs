@@ -71,3 +71,13 @@ test('no page names a provider, carries a badge or claims an approval', () => {
     );
   }
 });
+
+// A key-shaped value in a curl header trips secret scanners (gitleaks curl-auth-header) and teaches
+// pasting keys into commands: examples read the key from an environment variable instead.
+test('no example puts a key in an Authorization header', () => {
+  for (const file of files(content)) {
+    const text = readFileSync(file, 'utf8');
+    assert.doesNotMatch(text, /Bearer\s+tm_/, relative(content, file));
+  }
+  assert.match(page('quick-start'), /Bearer \$TIPME_SECRET_KEY/);
+});

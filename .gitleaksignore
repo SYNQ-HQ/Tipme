@@ -18,3 +18,8 @@ da348d4d61d0931d518d5dce2db33717b82bd1fa:packages/payments/test/bachs-disputes.t
 # False positive on feat/design-rework: the design tool's page id (a UUID in a data-key attribute) on a dead
 # loader script in the exported homepage board; the line has since been removed.
 4bb462e2aec5e1672db0de5a041cbe5ac9c511f6:docs/design/redesign/boards/HomepageV2.dc.html:generic-api-key:17
+# False positives on feat/public-api-docs-site: made-up placeholder keys (tm_test_sk_your_test_key) in the docs'
+# curl examples; the examples now read $TIPME_SECRET_KEY instead.
+bbca3a4f802551bf80413deb6834d28e43fa5806:apps/docs/content/docs/guides/api-keys.mdx:curl-auth-header:30
+bbca3a4f802551bf80413deb6834d28e43fa5806:apps/docs/content/docs/quick-start.mdx:curl-auth-header:51
+bbca3a4f802551bf80413deb6834d28e43fa5806:apps/docs/content/docs/quick-start.mdx:curl-auth-header:58

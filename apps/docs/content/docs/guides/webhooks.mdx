@@ -42,22 +42,30 @@ TipMe-Signature: t=1765900000,v1=5f2b…
 ```js
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+// rawBody: the request body exactly as received (a string), before any JSON parsing.
 export function verifyTipMeSignature(
   rawBody,
   header,
   secret,
   now = Date.now(),
 ) {
-  const parts = Object.fromEntries(header.split(',').map((p) => p.split('=')));
-  const t = Number(parts.t);
-  if (!Number.isFinite(t) || Math.abs(now / 1000 - t) > 300) return false;
-  const expected = createHmac('sha256', secret)
+  if (typeof header !== 'string') return false;
+  let t;
+  const given = [];
+  for (const part of header.split(',')) {
+    const [key, value = ''] = part.trim().split('=');
+    if (key === 't') t = Number(value);
+    // While a secret is rolling, a delivery carries two v1 values: keep them all.
+    if (key === 'v1' && /^[0-9a-f]{64}$/.test(value))
+      given.push(Buffer.from(value, 'hex'));
+  }
+  if (!Number.isInteger(t) || given.length === 0) return false;
+  if (Math.abs(now / 1000 - t) > 300) return false;
+  const wanted = createHmac('sha256', secret)
     .update(`${t}.${rawBody}`)
-    .digest('hex');
-  const given = Buffer.from(parts.v1 ?? '', 'hex');
-  const wanted = Buffer.from(expected, 'hex');
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
+    .digest();
+  return given.some((v1) => timingSafeEqual(v1, wanted));
 }
 ```
 
-While a secret is being rolled, a delivery may carry two `v1` values; accept either.
+While a secret is being rolled, a delivery carries two `v1` values, one per secret; the check above accepts either.

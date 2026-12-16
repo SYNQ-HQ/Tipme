@@ -3,14 +3,28 @@
   "info": {
     "title": "TipMe API",
     "version": "v1-preview",
-    "description": "A placeholder for the docs site, matching the design's first two routes. The public API's own generated file (docs/api/public-openapi.json) replaces it. The API is not open yet."
+    "description": "The TipMe API: take tips through TipMe from your own site, app or platform. It is not open yet."
   },
   "x-placeholder": true,
-  "servers": [{ "url": "https://open.usetipme.xyz" }],
-  "security": [{ "bearerKey": [] }],
+  "servers": [
+    {
+      "url": "https://open.usetipme.xyz"
+    }
+  ],
+  "security": [
+    {
+      "bearerKey": []
+    }
+  ],
   "tags": [
-    { "name": "Account", "description": "The account behind a key or token." },
-    { "name": "Pages", "description": "Public tip pages." }
+    {
+      "name": "Account",
+      "description": "The account behind a key or token."
+    },
+    {
+      "name": "Pages",
+      "description": "Public tip pages."
+    }
   ],
   "paths": {
     "/v1/me": {
@@ -19,7 +33,11 @@
         "tags": ["Account"],
         "summary": "Check a key and see its account",
         "description": "Answers with the account the key or token belongs to, its plan, the mode (test or live) and its limits. The first call in the quick start.",
-        "security": [{ "bearerKey": [] }],
+        "security": [
+          {
+            "bearerKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "The key's account.",
@@ -29,7 +47,9 @@
                   "type": "object",
                   "required": ["data"],
                   "properties": {
-                    "data": { "$ref": "#/components/schemas/Me" }
+                    "data": {
+                      "$ref": "#/components/schemas/Me"
+                    }
                   }
                 },
                 "example": {
@@ -48,8 +68,12 @@
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" }
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
@@ -59,14 +83,21 @@
         "tags": ["Pages"],
         "summary": "Read a public tip page",
         "description": "Name, photo, preset amounts, minimum tip, currency and whether tipping is open: enough to draw your own button. Public data only.",
-        "security": [{ "bearerKey": [] }],
+        "security": [
+          {
+            "bearerKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "handle",
             "in": "path",
             "required": true,
             "description": "The page's handle, without the @.",
-            "schema": { "type": "string", "example": "ada" }
+            "schema": {
+              "type": "string",
+              "example": "ada"
+            }
           }
         ],
         "responses": {
@@ -78,7 +109,9 @@
                   "type": "object",
                   "required": ["data"],
                   "properties": {
-                    "data": { "$ref": "#/components/schemas/Page" }
+                    "data": {
+                      "$ref": "#/components/schemas/Page"
+                    }
                   }
                 },
                 "example": {
@@ -95,9 +128,15 @@
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Error" },
-          "404": { "$ref": "#/components/responses/Error" },
-          "429": { "$ref": "#/components/responses/Error" }
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     }
@@ -107,7 +146,7 @@
       "bearerKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key (tm_test_sk_…, tm_live_sk_…, or a publishable key where allowed) or an access token."
+        "description": "An API key (tm_test_sk_\u2026, tm_live_sk_\u2026, or a publishable key where allowed) or an access token."
       }
     },
     "schemas": {
@@ -127,17 +166,36 @@
           "limits"
         ],
         "properties": {
-          "handle": { "type": "string" },
-          "display_name": { "type": "string" },
-          "plan": { "type": "string", "enum": ["free", "pro", "business_pro"] },
-          "mode": { "type": "string", "enum": ["test", "live"] },
-          "scopes": { "type": "array", "items": { "type": "string" } },
+          "handle": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string",
+            "enum": ["free", "pro", "business_pro"]
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["test", "live"]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "limits": {
             "type": "object",
             "required": ["requests_per_minute", "requests_per_day"],
             "properties": {
-              "requests_per_minute": { "type": "integer" },
-              "requests_per_day": { "type": "integer" }
+              "requests_per_minute": {
+                "type": "integer"
+              },
+              "requests_per_day": {
+                "type": "integer"
+              }
             }
           }
         }
@@ -153,20 +211,33 @@
           "tipping_open"
         ],
         "properties": {
-          "handle": { "type": "string" },
-          "display_name": { "type": "string" },
-          "photo_url": { "type": ["string", "null"], "format": "uri" },
+          "handle": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "photo_url": {
+            "type": ["string", "null"],
+            "format": "uri"
+          },
           "currency": {
             "type": "string",
             "description": "ISO 4217 code.",
             "example": "NGN"
           },
-          "minimum_tip": { "$ref": "#/components/schemas/Money" },
+          "minimum_tip": {
+            "$ref": "#/components/schemas/Money"
+          },
           "preset_amounts": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/Money" }
+            "items": {
+              "$ref": "#/components/schemas/Money"
+            }
           },
-          "tipping_open": { "type": "boolean" }
+          "tipping_open": {
+            "type": "boolean"
+          }
         }
       },
       "Error": {
@@ -177,11 +248,25 @@
             "type": "object",
             "required": ["code", "message", "request_id", "doc_url"],
             "properties": {
-              "code": { "type": "string" },
-              "message": { "type": "string" },
-              "fields": { "type": "array", "items": { "type": "object" } },
-              "request_id": { "type": "string" },
-              "doc_url": { "type": "string", "format": "uri" }
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "doc_url": {
+                "type": "string",
+                "format": "uri"
+              }
             }
           }
         }
@@ -192,7 +277,9 @@
         "description": "An error. See https://docs.usetipme.xyz/errors.",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/Error" }
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
           }
         }
       }

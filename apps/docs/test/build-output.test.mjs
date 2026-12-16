@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, extname, join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { forbiddenIn } from './forbidden.mjs';
@@ -82,20 +82,25 @@ test('search works from a static index', { skip }, () => {
   assert.match(JSON.stringify(index), /Quick start/);
 });
 
+// What a reader can see: every page's visible text and the search index. Library code and licence
+// banners in the scripts are not copy, and words like "striped" would trip the provider pattern.
 test(
-  'no page, script, index or text file names a provider, carries a badge or claims an approval',
+  'no page or search entry names a provider, carries a badge or claims an approval',
   { skip },
   () => {
-    const textual = files(out).filter((f) =>
-      ['.html', '.txt', '.json', '.js', '.css', ''].includes(extname(f)),
+    const pages = files(out).filter((f) => f.endsWith('.html'));
+    assert.ok(pages.length > 10);
+    for (const file of pages)
+      assert.deepEqual(
+        forbiddenIn(visible(readFileSync(file, 'utf8'))),
+        [],
+        relative(out, file),
+      );
+    assert.deepEqual(
+      forbiddenIn(readFileSync(join(out, 'api', 'search'), 'utf8')),
+      [],
+      'api/search',
     );
-    assert.ok(textual.length > 10);
-    for (const file of textual) {
-      const text = file.endsWith('.html')
-        ? visible(readFileSync(file, 'utf8'))
-        : readFileSync(file, 'utf8');
-      assert.deepEqual(forbiddenIn(text), [], relative(out, file));
-    }
   },
 );
 

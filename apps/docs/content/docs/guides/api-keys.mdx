@@ -24,11 +24,11 @@ You will make keys in your TipMe dashboard, under Developers.
 - **Publishable keys** can only read a public tip page and start a checkout. They can never read tips, balances or payouts.
 - A full key is shown **once**, when you make it. TipMe keeps only a fingerprint of it.
 
-Send a key in the `Authorization` header:
+Send a key in the `Authorization` header. Keep it in an environment variable (here `TIPME_SECRET_KEY`), never in your code:
 
 ```bash
 curl https://open.usetipme.xyz/v1/me \
-  -H "Authorization: Bearer tm_test_sk_your_test_key"
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
 ```
 
 ## Scopes

@@ -45,18 +45,18 @@ In your dashboard, under Developers, you will make a **test** secret key. Test k
 
 ### Make your first request (Coming soon)
 
-Check your key works and see your account, plan, mode and limits:
+Keep the key out of your code: put it in an environment variable, `TIPME_SECRET_KEY`, on your server. Then check it works and see your account, plan, mode and limits:
 
 ```bash
 curl https://open.usetipme.xyz/v1/me \
-  -H "Authorization: Bearer tm_test_sk_your_test_key"
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
 ```
 
 Then read any public tip page, enough to draw your own button:
 
 ```bash
 curl https://open.usetipme.xyz/v1/pages/yourhandle \
-  -H "Authorization: Bearer tm_test_sk_your_test_key"
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
 ```
 
 Both routes are in the [API reference](/reference).
