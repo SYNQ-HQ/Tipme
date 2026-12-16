@@ -6230,3 +6230,104 @@ export const givingLimitSettings = pgTable(
     ),
   ],
 );
+
+/*
+ * Public developer API (spec 2026-12-16-public-api-design, step 1). A key belongs to one TipMe account
+ * and is stored only as the SHA-256 of the whole key: the key itself is shown once and never kept.
+ * `public_id` (`key_…`) is the only id the API shows; the UUID stays inside.
+ */
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    name: text('name').notNull(),
+    mode: text('mode').notNull(),
+    kind: text('kind').notNull(),
+    secretHash: bytea('secret_hash').notNull().unique(),
+    last4: text('last4').notNull(),
+    scopes: text('scopes').array().notNull(),
+    // Publishable keys only: the exact origins (scheme://host[:port]) they may be used from.
+    allowedOrigins: text('allowed_origins').array().notNull().default([]),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
+    check('api_keys_kind', sql`${table.kind} IN ('secret', 'publishable')`),
+    check('api_keys_name', sql`char_length(${table.name}) BETWEEN 1 AND 60`),
+    check('api_keys_hash', sql`octet_length(${table.secretHash}) = 32`),
+    check('api_keys_last4', sql`char_length(${table.last4}) = 4`),
+    check(
+      'api_keys_publishable_scopes',
+      sql`${table.kind} = 'secret' OR ${table.scopes} <@ ARRAY['pages:read', 'checkouts:write']::text[]`,
+    ),
+    index('api_keys_user')
+      .on(table.userId)
+      .where(sql`revoked_at IS NULL`),
+  ],
+);
+
+/**
+ * One row per authenticated public API call, for the developer's request log (30 days, then deleted
+ * by the public app). The route is its pattern (`/v1/pages/:handle`), never the URL: no query
+ * strings, no bodies, no headers.
+ */
+export const apiRequestLog = pgTable(
+  'api_request_log',
+  {
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id),
+    userId: uuid('user_id').notNull(),
+    mode: text('mode').notNull(),
+    method: text('method').notNull(),
+    route: text('route').notNull(),
+    status: integer('status').notNull(),
+    requestId: text('request_id').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+  },
+  (table) => [
+    index('api_request_log_user_at').on(table.userId, table.at.desc()),
+    index('api_request_log_at').on(table.at),
+  ],
+);
+
+/**
+ * Public API limits per plan (spec "Limits by plan"), admin-settable: a row here wins over the
+ * contract default (DEVELOPER_LIMIT_DEFAULTS). Step 1 has no Ops screen for it (step 10).
+ */
+export const developerLimits = pgTable(
+  'developer_limits',
+  {
+    plan: text('plan').notNull(),
+    name: text('name').notNull(),
+    value: integer('value').notNull(),
+    reason: text('reason').notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    changedBy: uuid('changed_by').references(() => users.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.plan, table.name] }),
+    check(
+      'developer_limits_plan',
+      sql`${table.plan} IN ('free', 'pro', 'business_pro')`,
+    ),
+    check(
+      'developer_limits_name',
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day')`,
+    ),
+    check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
+    check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
+  ],
+);
