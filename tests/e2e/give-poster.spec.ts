@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './helpers';
 import { giftsOf, seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster public giving page behind the dashboard_poster switch (the Giving board's G2, approved
 // 15 Dec 2026): /give/<org> picks it on the server while the switch is on, and today's page otherwise.
@@ -12,9 +12,9 @@ import { setPosterSwitch } from './poster-switch';
 // e2e stack runs PAYMENT_PROVIDER=mock; no real payment, no partner API). How it looks is checked by
 // eye on the PR's photos (GIVE_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes pages for every visitor on the lane, so nothing may run beside these
-// tests. The file runs in order in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial', timeout: 150_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 150_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -83,8 +83,7 @@ async function givePosterShows(page: Page, on: boolean) {
     .toBe(on ? 1 : 0);
 }
 
-test("@alone with the switch off, /give is today's page", async ({ page }) => {
-  await setPosterSwitch(false);
+test("with the switch off, /give is today's page", async ({ page }) => {
   await givePosterShows(page, false);
   await page.setViewportSize(DESKTOP);
   const org = await seedOrganisation({
@@ -117,15 +116,11 @@ test("@alone with the switch off, /give is today's page", async ({ page }) => {
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's page again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone branch → category → amount (too low, then ₦5,000) → details → check → the pretend checkout', async ({
+  test('branch → category → amount (too low, then ₦5,000) → details → check → the pretend checkout', async ({
     page,
   }) => {
     await givePosterShows(page, true);
@@ -254,7 +249,7 @@ test.describe('with the switch on', () => {
     await page.unroute('**/v1/gifts');
   });
 
-  test('@alone a gift that hasn’t started, and a category closed while the page was open', async ({
+  test('a gift that hasn’t started, and a category closed while the page was open', async ({
     page,
   }) => {
     await givePosterShows(page, true);
@@ -321,7 +316,7 @@ test.describe('with the switch on', () => {
     expect(await giftsOf(org.organisationId)).toHaveLength(0);
   });
 
-  test('@alone no categories, not taking gifts, an unknown organisation, and another Look', async ({
+  test('no categories, not taking gifts, an unknown organisation, and another Look', async ({
     page,
   }) => {
     await givePosterShows(page, true);
@@ -387,7 +382,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, '16-look-stage');
   });
 
-  test('@alone keyboard alone: a category, a quick amount and Continue', async ({
+  test('keyboard alone: a category, a quick amount and Continue', async ({
     page,
   }) => {
     await givePosterShows(page, true);
@@ -413,7 +408,7 @@ test.describe('with the switch on', () => {
   // The live payments hold (#481): every page reads closed, in general words that blame nobody (the
   // board's "Paying online opens here soon"). Today's code path decides; last, so the hold can't touch
   // the others. Closed directly (the API keeps the switch 15 s), and open again before it ends.
-  test('@alone during the live payments hold: paying online opens here soon', async ({
+  test('during the live payments hold: paying online opens here soon', async ({
     page,
   }) => {
     await givePosterShows(page, true);

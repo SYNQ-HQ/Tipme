@@ -8,8 +8,8 @@ import {
   passClaimMoment,
   signInWithEmail,
 } from './helpers';
-import { setPosterSwitch } from './poster-switch';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
+import { clearCookiesKeepPoster, posterOn } from './poster-preview';
 
 // The poster account pages behind the dashboard_poster switch (the account entry board A1–A7,
 // approved with every board-question default on 15 Dec 2026): /sign-in, /sign-up (with the
@@ -19,9 +19,9 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 // redirects), so these walk them end to end in the poster. How it looks is checked by eye on the
 // PR's photos (ACCOUNT_POSTER_SCREENS names a folder for them; never a baseline, never in CI).
 //
-// @alone: the switch changes pages for every visitor on the lane, so nothing may run beside these
-// tests. The file runs in order in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 180_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -170,75 +170,23 @@ const smallestText = (scope: Locator) =>
     return min;
   });
 
-test("@alone with the switch off, /sign-in, /sign-up and the welcome are today's pages", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await entryPosterShows(page, false);
-  await page.setViewportSize(DESKTOP);
-
-  await page.goto('/sign-in');
-  await expect(page.locator('main.auth-page')).toHaveCount(1);
-  await expect(page.locator('.auth-card')).toBeVisible();
-  await expect(page.locator('main.acx, .acx-topwrap')).toHaveCount(0);
-  await expect(page.locator('header.site-header')).toBeVisible();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Welcome back.' }),
-  ).toBeVisible();
-  // The poster's sheet is not even linked: nothing on today's page can change.
-  expect(
-    await page.evaluate(() =>
-      [...document.styleSheets].some((sheet) => {
-        try {
-          return [...sheet.cssRules].some((rule) =>
-            rule.cssText.includes('.acx-'),
-          );
-        } catch {
-          return false;
-        }
-      }),
-    ),
-  ).toBe(false);
-
-  await page.goto('/sign-up');
-  await expect(page.locator('main.auth-page')).toHaveCount(1);
-  await expect(page.locator('main.acx')).toHaveCount(0);
-  await expect(
-    page.getByRole('radiogroup', { name: 'What brings you to TipMe?' }),
-  ).toBeVisible();
-
-  // Today's three steps to today's welcome and claim moment.
-  const who = identity(testInfo);
-  await signInWithEmail(page, who.email, '/sign-up');
-  await expect(page.locator('main.acx')).toHaveCount(0);
-  await page.getByLabel('Username').fill(who.handle);
-  await expect(page.getByText(`@${who.handle} is available`)).toBeVisible();
-  await page.getByRole('button', { name: `Claim @${who.handle}` }).click();
-  await page.waitForURL(/\/dashboard\/welcome$/);
-  await expect(page.locator('.claim-moment')).toBeVisible();
-  await expect(page.locator('.acx')).toHaveCount(0);
-  await passClaimMoment(page, who.handle);
-  await expect(page.locator('section.welcome--hello')).toBeVisible();
-  await expect(page.locator('.acx')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's pages again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  // In order: the A1 test signs in to the page the A3 test makes.
+  test.describe.configure({ mode: 'serial' });
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   let made: { email: string; handle: string } | null = null;
 
-  test('@alone A3 → A2 → A5 → A6 → A7: the fork, the code, the username, the moment and the welcome to done', async ({
+  test('A3 → A2 → A5 → A6 → A7: the fork, the code, the username, the moment and the welcome to done', async ({
     page,
   }, testInfo) => {
     await entryPosterShows(page, true);
     await page.setViewportSize(DESKTOP);
     const who = identity(testInfo);
+    // Signed up by hand here (not signInWithEmail): the dashboard wants this email listed too.
+    await posterOn(page, who.email);
 
     // A3: the purple poster, the fork in the card, the three promises.
     await page.goto('/sign-up');
@@ -462,9 +410,8 @@ test.describe('with the switch on', () => {
     made = who;
   });
 
-  test('@alone A1: signing in goes to a safe ?next, never off the site; signed in already goes straight on', async ({
+  test('A1: signing in goes to a safe ?next, never off the site; signed in already goes straight on', async ({
     page,
-    context,
   }) => {
     test.skip(!made, 'needs the page made by the test above');
     const who = made!;
@@ -561,7 +508,7 @@ test.describe('with the switch on', () => {
     await page.unroute('**/v1/me/profile');
 
     // Signed out again: an off-site ?next through the form lands on the dashboard too.
-    await context.clearCookies();
+    await clearCookiesKeepPoster(page);
     await page.evaluate(() => localStorage.clear());
     await page.goto(
       `/sign-in?next=${encodeURIComponent('https://evil.example/x')}`,
@@ -572,7 +519,7 @@ test.describe('with the switch on', () => {
     expect(new URL(page.url()).origin).toBe(WEB_ORIGIN);
   });
 
-  test('@alone A3 with ?handle= and A4 the business path on ink, to the business in the dashboard', async ({
+  test('A3 with ?handle= and A4 the business path on ink, to the business in the dashboard', async ({
     page,
   }, testInfo) => {
     await entryPosterShows(page, true);
@@ -588,6 +535,7 @@ test.describe('with the switch on', () => {
 
     // ?for=business: the ink poster, no sticker, four steps.
     const who = identity(testInfo);
+    await posterOn(page, who.email);
     const slug = `suya-${randomUUID().slice(0, 8)}`;
     await page.goto('/sign-up?for=business');
     await expect(page.locator('.acx-p--ink')).toBeVisible();

@@ -11,8 +11,8 @@ import {
   withAxe,
 } from './helpers';
 import { sql, withDatabase } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { WEB_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The poster account pages behind the dashboard_poster switch (the account board's A8–A12, approved
 // with its board-question defaults on 15 Dec 2026): the claim link, the email confirmation, account
@@ -21,9 +21,9 @@ import { WEB_ORIGIN } from './stack';
 // both views share), so most board states are reached by answering the API here; a few run for real.
 // How it looks is checked by eye on the PR's photos (ACCOUNT_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes these pages for every visitor on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest on.
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 180_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -223,8 +223,7 @@ async function claimLinkFor(prefix: string, digits: string) {
   return { name, path };
 }
 
-test("@alone with the switch off, every page is today's", async ({ page }) => {
-  await setPosterSwitch(false);
+test("with the switch off, every page is today's", async ({ page }) => {
   await posterShows(page, false);
 
   // A9: today's lone card, its words, and the token out of the address bar.
@@ -291,15 +290,11 @@ test("@alone with the switch off, every page is today's", async ({ page }) => {
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's pages again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone A8 claim link: every state, on purple or (closed) on ink', async ({
+  test('A8 claim link: every state, on purple or (closed) on ink', async ({
     page,
   }) => {
     await posterShows(page, true);
@@ -453,7 +448,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone A8 for real: a new person claims a kept name through the poster', async ({
+  test('A8 for real: a new person claims a kept name through the poster', async ({
     page,
   }, testInfo) => {
     await posterShows(page, true);
@@ -480,7 +475,7 @@ test.describe('with the switch on', () => {
     await expect(posterBlock(page)).toHaveClass(/acx-p--ink/);
   });
 
-  test('@alone A9 confirm your email: confirming, verified with the tick, and a link that fails', async ({
+  test('A9 confirm your email: confirming, verified with the tick, and a link that fails', async ({
     page,
   }) => {
     await posterShows(page, true);
@@ -545,9 +540,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'a9-broken');
   });
 
-  test('@alone A10 recovery: every step on ink, today’s words', async ({
-    page,
-  }) => {
+  test('A10 recovery: every step on ink, today’s words', async ({ page }) => {
     await posterShows(page, true);
     await page.goto('/recover');
     await expect(poster(page)).toHaveAttribute(
@@ -683,7 +676,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone A11 page reset: the choice in red, every answer, and the token kept out of addresses', async ({
+  test('A11 page reset: the choice in red, every answer, and the token kept out of addresses', async ({
     page,
   }) => {
     await posterShows(page, true);
@@ -900,7 +893,7 @@ test.describe('with the switch on', () => {
     expect(urls.filter((url) => url.includes(TOKEN))).toEqual([]);
   });
 
-  test('@alone A12 referral link: one beating heart and one line, then on', async ({
+  test('A12 referral link: one beating heart and one line, then on', async ({
     page,
   }) => {
     await posterShows(page, true);
@@ -945,7 +938,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'a12-going');
   });
 
-  test('@alone the heart sticker spins on a press, and not under reduced motion', async ({
+  test('the heart sticker spins on a press, and not under reduced motion', async ({
     page,
   }) => {
     await posterShows(page, true);

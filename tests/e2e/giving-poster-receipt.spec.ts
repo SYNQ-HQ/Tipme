@@ -13,7 +13,7 @@ import {
 import { accountOf } from './business-fixtures';
 import { giftTokenFor, seedGift, seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Gift receipt behind the dashboard_poster switch (the Giving board's G7, approved 15 Dec
 // 2026, on the base scene in light and dark), on both of its pages: the organisation's printable copy
@@ -22,10 +22,9 @@ import { setPosterSwitch } from './poster-switch';
 // action is today's (useGivingGiftReceipt, useGiftReceipt). Behaviour only: how it looks is checked
 // by eye on the PR's photos (GIVING_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes the dashboard and the giving pages for every visitor on the lane, so
-// nothing may run beside these tests. The file runs in order in one worker: the switch-off test
-// first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 180_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -242,10 +241,9 @@ async function stubPrint(page: Page) {
 const printed = (page: Page) =>
   page.evaluate(() => (window as unknown as { printed: number }).printed);
 
-test("@alone with the switch off, both receipts are today's pages", async ({
+test("with the switch off, both receipts are today's pages", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   const { organisationId, gift } = await personAtOrganisation(page, testInfo);
   const { giftId, link } = await gift('successful');
 
@@ -283,15 +281,11 @@ test("@alone with the switch off, both receipts are today's pages", async ({
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's pages again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone organisation: the printable receipt on paper, light and dark, printed alone', async ({
+  test('organisation: the printable receipt on paper, light and dark, printed alone', async ({
     page,
   }, testInfo) => {
     const { organisationId, gift } = await personAtOrganisation(page, testInfo);
@@ -390,7 +384,7 @@ test.describe('with the switch on', () => {
     await page.emulateMedia({ media: 'screen' });
   });
 
-  test('@alone organisation: pending, failed and refunded receipts say so; a viewer reads it too', async ({
+  test('organisation: pending, failed and refunded receipts say so; a viewer reads it too', async ({
     page,
   }, testInfo) => {
     const { organisationId, gift } = await personAtOrganisation(
@@ -432,7 +426,7 @@ test.describe('with the switch on', () => {
     await nothingOfTheGiver(page, '.dpgk');
   });
 
-  test('@alone organisation: not found, loading, and a failed read that tries again', async ({
+  test('organisation: not found, loading, and a failed read that tries again', async ({
     page,
   }, testInfo) => {
     const { organisationId, gift } = await personAtOrganisation(page, testInfo);
@@ -490,7 +484,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone giver: confirmed, with the logo-only header, the copy link and nothing of the giver', async ({
+  test('giver: confirmed, with the logo-only header, the copy link and nothing of the giver', async ({
     page,
   }) => {
     await giverPosterShows(page, true);
@@ -552,7 +546,7 @@ test.describe('with the switch on', () => {
     await page.emulateMedia({ media: 'screen' });
   });
 
-  test('@alone giver: checking until the server reads it back, then confirmed in the same live region', async ({
+  test('giver: checking until the server reads it back, then confirmed in the same live region', async ({
     page,
   }) => {
     await giverPosterShows(page, true);
@@ -581,7 +575,7 @@ test.describe('with the switch on', () => {
     await expect(paper(page).locator('.gkp-stamp')).toBeVisible();
   });
 
-  test('@alone giver: failed offers another try; refunded says so', async ({
+  test('giver: failed offers another try; refunded says so', async ({
     page,
   }) => {
     await giverPosterShows(page, true);
@@ -614,7 +608,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g7-8-giver-refunded', 'giver');
   });
 
-  test('@alone giver: connection lost over the receipt, and taking longer under it', async ({
+  test('giver: connection lost over the receipt, and taking longer under it', async ({
     page,
   }) => {
     await giverPosterShows(page, true);
@@ -670,7 +664,7 @@ test.describe('with the switch on', () => {
     await expect(slow).toHaveCount(0);
   });
 
-  test('@alone giver: can’t reach TipMe, link incomplete, not found, loading, and without scripts', async ({
+  test('giver: can’t reach TipMe, link incomplete, not found, loading, and without scripts', async ({
     page,
     browser,
   }) => {
@@ -722,6 +716,7 @@ test.describe('with the switch on', () => {
     // Link incomplete: a fresh tab (no session) with the bare address has no token.
     const origin = new URL(page.url()).origin;
     const other = await browser.newContext();
+    await posterOn(other);
     const bare = await other.newPage();
     await bare.goto(`${origin}/gift/${giftId}`);
     await expect(
@@ -756,6 +751,7 @@ test.describe('with the switch on', () => {
 
     // Without scripts: today's sentence (a noscript block, which text locators pass over).
     const plain = await browser.newContext({ javaScriptEnabled: false });
+    await posterOn(plain);
     const still = await plain.newPage();
     await still.goto(`${origin}${link}`);
     const noScript = still.locator('main.gvp p.gvr-noscript');
