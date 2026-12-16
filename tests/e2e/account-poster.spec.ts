@@ -243,7 +243,7 @@ test.describe('with the switch on', () => {
     // A3: the purple poster, the fork in the card, the three promises.
     await page.goto('/sign-up');
     await expect(
-      page.locator('main.acx[data-entry-poster="sign-up"]'),
+      page.locator('main.acx[data-account-poster="sign-up"]'),
     ).toBeVisible();
     await expectPosterHeader(page);
     await expectHeadline(
@@ -385,7 +385,7 @@ test.describe('with the switch on', () => {
     await passClaimMoment(page, who.handle);
 
     // A7 hello: the purple poster; the header is the logo alone, no tabs, no stickers.
-    const hello = page.locator('[data-entry-poster="welcome-hello"]');
+    const hello = page.locator('[data-account-poster="welcome-hello"]');
     await expect(hello).toBeVisible();
     await expect(page.locator('.dps-nav .dps-logo')).toBeVisible();
     await expect(page.locator('.dps-tabs, .dps-tabbar')).toHaveCount(0);
@@ -442,7 +442,7 @@ test.describe('with the switch on', () => {
     await page.getByRole('button', { name: 'Make my page live' }).click();
 
     // Done: the poster with the tick and their name; the link and the way to the dashboard.
-    const done = page.locator('[data-entry-poster="welcome-done"]');
+    const done = page.locator('[data-account-poster="welcome-done"]');
     await expect(done).toBeVisible();
     await expectHeadline(
       page,
@@ -474,7 +474,7 @@ test.describe('with the switch on', () => {
     // A1 on its own: the poster, the card, the same two links as today.
     await page.goto('/sign-in?next=/dashboard/settings');
     await expect(
-      page.locator('main.acx[data-entry-poster="sign-in"]'),
+      page.locator('main.acx[data-account-poster="sign-in"]'),
     ).toBeVisible();
     await expectPosterHeader(page);
     await expectHeadline(page, 'Welcome back.', 'back.', 'rgb(11, 11, 11)');

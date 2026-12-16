@@ -2,9 +2,9 @@
 import { useRef } from 'react';
 import { InputField, StateLine } from '@tipme/ui';
 import {
-  EntrySkeleton,
+  CardSkeleton,
   GoButton,
-} from '@/components/account/poster/entry-poster';
+} from '@/components/account-poster/account-poster';
 import type { SetupField } from '@/lib/business/setup-form';
 import { useBusinessSteps } from './use-business-steps';
 
@@ -39,7 +39,7 @@ export function PosterBusinessSteps({
   } = useBusinessSteps({ onStepChange });
   const file = useRef<HTMLInputElement>(null);
 
-  if (!account) return <EntrySkeleton label="Loading your account" />;
+  if (!account) return <CardSkeleton label="Loading your account" />;
 
   const field = (
     key: keyof typeof form,

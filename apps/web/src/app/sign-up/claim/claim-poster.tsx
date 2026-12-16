@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { EmailCodeForm } from '@/components/account/email-code-form';
 import {
   AccountStage,
-  BusyDots,
   CardSkeleton,
   CardSlip,
+  GoButton,
 } from '@/components/account-poster/account-poster';
 import { claimClosedWords, claimLinkDay, useClaimLink } from './use-claim-link';
 
@@ -47,7 +47,7 @@ export function ClaimPoster() {
       >
         <h2>{words.title}</h2>
         <p>{words.text}</p>
-        <p className="ap-sw">
+        <p className="acx-sw">
           <Link href="/sign-in">Sign in</Link> or{' '}
           <Link href="/sign-up">create a page</Link> with a username of your
           own.
@@ -74,9 +74,9 @@ export function ClaimPoster() {
             ? ` Links and QR codes with @${view.previous} keep leading to it.`
             : ''}
         </p>
-        <button type="button" className="ap-go" onClick={toDashboard}>
+        <GoButton type="button" onClick={toDashboard}>
           Go to your dashboard
-        </button>
+        </GoButton>
       </AccountStage>
     );
 
@@ -98,7 +98,7 @@ export function ClaimPoster() {
       {view.step === 'sign-in' ? (
         <>
           <EmailCodeForm onSignedIn={signedIn} />
-          <p className="ap-sw">
+          <p className="acx-sw">
             New or already on TipMe, use your email: we’ll sign you in or make
             your account.
           </p>
@@ -116,16 +116,9 @@ export function ClaimPoster() {
               {error}
             </CardSlip>
           )}
-          <button
-            type="button"
-            className="ap-go"
-            onClick={() => void claim()}
-            disabled={busy}
-            aria-busy={busy}
-          >
-            {busy && <BusyDots />}
+          <GoButton type="button" busy={busy} onClick={() => void claim()}>
             Claim @{view.name}
-          </button>
+          </GoButton>
         </>
       )}
     </AccountStage>

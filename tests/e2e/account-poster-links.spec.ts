@@ -32,9 +32,9 @@ const DESKTOP = { width: 1440, height: 900 };
 const CLAIM = 'ABCDEFGHIJKLMNOPQRSTUVWX';
 const TOKEN = 'e2eposterresettokenAAAAAAAAAAAAAAAAAAAAAAAA'.slice(0, 43);
 
-const poster = (page: Page) => page.locator('main.ap');
-const card = (page: Page) => poster(page).locator('.ap-card');
-const posterBlock = (page: Page) => poster(page).locator('.ap-poster');
+const poster = (page: Page) => page.locator('main.acx');
+const card = (page: Page) => poster(page).locator('.acx-c');
+const posterBlock = (page: Page) => poster(page).locator('.acx-p');
 const title = (page: Page) =>
   posterBlock(page).getByRole('heading', { level: 1 });
 
@@ -96,9 +96,9 @@ async function atBothWidths(page: Page, name: string) {
 
 /** The logo-only header: the site's header and footer step aside. */
 async function logoOnly(page: Page) {
-  await expect(page.locator('.ap-top').getByRole('link')).toHaveCount(1);
+  await expect(page.locator('.acx-top').getByRole('link')).toHaveCount(1);
   await expect(
-    page.locator('.ap-top').getByRole('link', { name: 'TipMe home' }),
+    page.locator('.acx-top').getByRole('link', { name: 'TipMe home' }),
   ).toBeVisible();
   await expect(page.locator('header.site-header')).toBeHidden();
   await expect(page.locator('.site-footer')).toBeHidden();
@@ -331,8 +331,8 @@ test.describe('with the switch on', () => {
     checking.release();
     await expect(title(page)).toHaveText(`@${name} is waiting for you.`);
     await expect(title(page).locator('em')).toHaveText(`@${name}`);
-    await expect(posterBlock(page)).not.toHaveClass(/ap-poster--ink/);
-    await expect(posterBlock(page).locator('.dp-stk')).toBeVisible();
+    await expect(posterBlock(page)).not.toHaveClass(/acx-p--ink/);
+    await expect(posterBlock(page).locator('.acx-stk')).toBeVisible();
     await expect(
       poster(page).getByRole('list', { name: 'What to expect' }).locator('li'),
     ).toHaveText([
@@ -387,9 +387,9 @@ test.describe('with the switch on', () => {
     await claim.click();
     await expect(claim).toHaveAttribute('aria-busy', 'true');
     await expect(claim).toBeDisabled();
-    await expect(claim.locator('.ap-dots')).toBeVisible();
+    await expect(claim.locator('.acx-dots')).toBeVisible();
     claiming.release();
-    const refused = card(page).locator('.ap-slip--error');
+    const refused = card(page).locator('.acx-slip--error');
     await expect(refused).toHaveAttribute('role', 'alert');
     await expect(refused).toContainText('Not claimed');
     await expect(refused).toContainText(
@@ -402,7 +402,7 @@ test.describe('with the switch on', () => {
     );
     await claim.click();
     await expect(title(page)).toHaveText(`@${name} is yours.`);
-    await expect(posterBlock(page).locator('.ap-done')).toBeVisible();
+    await expect(posterBlock(page).locator('.acx-done')).toBeVisible();
     await expect(card(page)).toContainText(
       `Your page is now at /@${name}. Links and QR codes with @ada keep leading to it.`,
     );
@@ -440,8 +440,8 @@ test.describe('with the switch on', () => {
       await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(
         words,
       );
-      await expect(posterBlock(page)).toHaveClass(/ap-poster--ink/);
-      await expect(posterBlock(page).locator('.dp-stk')).toHaveCount(0);
+      await expect(posterBlock(page)).toHaveClass(/acx-p--ink/);
+      await expect(posterBlock(page).locator('.acx-stk')).toHaveCount(0);
       await expect(title(page)).toHaveText('Claim your username');
       await expect(
         card(page).getByRole('link', { name: 'Sign in' }),
@@ -477,7 +477,7 @@ test.describe('with the switch on', () => {
     await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(
       'This link has been used',
     );
-    await expect(posterBlock(page)).toHaveClass(/ap-poster--ink/);
+    await expect(posterBlock(page)).toHaveClass(/acx-p--ink/);
   });
 
   test('@alone A9 confirm your email: confirming, verified with the tick, and a link that fails', async ({
@@ -497,7 +497,7 @@ test.describe('with the switch on', () => {
       'verify-email',
     );
     await expect(title(page)).toHaveText('Confirm your email');
-    await expect(posterBlock(page).locator('.dp-stk')).toHaveCount(0);
+    await expect(posterBlock(page).locator('.acx-stk')).toHaveCount(0);
     await expect(card(page).getByRole('status')).toHaveAccessibleName(
       'Confirming your email',
     );
@@ -506,7 +506,7 @@ test.describe('with the switch on', () => {
     confirming.release();
     await expect(title(page)).toHaveText('Your email is verified.');
     await expect(title(page).locator('em')).toHaveText('verified.');
-    await expect(posterBlock(page).locator('.ap-done')).toBeVisible();
+    await expect(posterBlock(page).locator('.acx-done')).toBeVisible();
     await expect(card(page)).toContainText(
       'We’ll email you when a tip is confirmed. You can also use this address to recover your account.',
     );
@@ -520,13 +520,13 @@ test.describe('with the switch on', () => {
     // The tick pops once; under reduced motion (this suite's default) it is shown still.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await fresh(page, '/verify-email#v=e2e-verify-token');
-    await expect(posterBlock(page).locator('.ap-done')).toHaveCSS(
+    await expect(posterBlock(page).locator('.acx-done')).toHaveCSS(
       'animation-name',
-      'ap-pop',
+      'acx-pop',
     );
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await fresh(page, '/verify-email#v=e2e-verify-token');
-    await expect(posterBlock(page).locator('.ap-done')).toHaveCSS(
+    await expect(posterBlock(page).locator('.acx-done')).toHaveCSS(
       'animation-name',
       'none',
     );
@@ -535,7 +535,7 @@ test.describe('with the switch on', () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await fresh(page, '/verify-email#v=not-a-real-token');
     await expect(title(page)).toHaveText('This link doesn’t work');
-    await expect(posterBlock(page)).toHaveClass(/ap-poster--ink/);
+    await expect(posterBlock(page)).toHaveClass(/acx-p--ink/);
     await expect(card(page)).toContainText(
       'It may have expired or already been used. Ask for a new one in your settings.',
     );
@@ -554,10 +554,10 @@ test.describe('with the switch on', () => {
       'data-account-poster',
       'recover',
     );
-    await expect(posterBlock(page)).toHaveClass(/ap-poster--ink/);
+    await expect(posterBlock(page)).toHaveClass(/acx-p--ink/);
     await expect(title(page)).toHaveText('Can’t get into your email?');
     await expect(title(page).locator('em')).toHaveText('email?');
-    await expect(posterBlock(page).locator('.ap-chip')).toHaveCount(0);
+    await expect(posterBlock(page).locator('.acx-chip')).toHaveCount(0);
     await logoOnly(page);
     await expect(
       card(page).getByRole('link', { name: 'support@usetipme.xyz' }),
@@ -650,7 +650,7 @@ test.describe('with the switch on', () => {
       'That address is already on another TipMe account. Start again with a different one.',
     );
     await move.click();
-    const moved = card(page).locator('.ap-slip--done');
+    const moved = card(page).locator('.acx-slip--done');
     await expect(moved).toHaveAttribute('role', 'status');
     await expect(moved).toContainText('Your account will move in 24 hours');
     await expect(moved).toContainText(
@@ -698,8 +698,8 @@ test.describe('with the switch on', () => {
     await api(page, PREVIEW, checking.promise);
     await page.goto(`/account/reset#r=${TOKEN}`);
     await expect(poster(page)).toHaveAttribute('data-account-poster', 'reset');
-    await expect(posterBlock(page)).toHaveClass(/ap-poster--ink/);
-    await expect(posterBlock(page).locator('.dp-stk')).toHaveCount(0);
+    await expect(posterBlock(page)).toHaveClass(/acx-p--ink/);
+    await expect(posterBlock(page).locator('.acx-stk')).toHaveCount(0);
     await expect(title(page)).toHaveText('Reset your page?');
     await expect(title(page).locator('em')).toHaveText('page?');
     await expect(posterBlock(page)).toContainText('Checking your link.');
@@ -747,7 +747,7 @@ test.describe('with the switch on', () => {
     ]);
     // No Giving line (owner, 3 Dec 2026).
     await expect(card(page)).not.toContainText(/giving/i);
-    await expect(card(page).locator('.ap-alarm')).toContainText(
+    await expect(card(page).locator('.acx-alarm')).toContainText(
       "This can't be undone.Once you confirm, what's listed above is gone for good.",
     );
     const reset = card(page).getByRole('button', { name: 'Reset my page' });
@@ -764,7 +764,7 @@ test.describe('with the switch on', () => {
     await expect(reset).toBeDisabled();
     await expect(keep).toBeDisabled();
     confirmFails.release();
-    const nothing = card(page).locator('.ap-slip--error');
+    const nothing = card(page).locator('.acx-slip--error');
     await expect(nothing).toContainText('Nothing changed');
     await expect(nothing).toContainText(
       'We couldn’t reset your page. Please try again.',
@@ -777,8 +777,8 @@ test.describe('with the switch on', () => {
     );
     await reset.click();
     await expect(title(page)).toHaveText('Your page is ready to set up again');
-    await expect(posterBlock(page)).not.toHaveClass(/ap-poster--ink/);
-    await expect(posterBlock(page).locator('.ap-done')).toBeVisible();
+    await expect(posterBlock(page)).not.toHaveClass(/acx-p--ink/);
+    await expect(posterBlock(page).locator('.acx-done')).toBeVisible();
     await expect(
       card(page).getByRole('link', { name: 'Set up your page' }),
     ).toHaveAttribute('href', '/dashboard');
@@ -812,7 +812,7 @@ test.describe('with the switch on', () => {
     await expect(title(page)).toHaveText('Nothing on your page changed.');
     await expect(
       card(page).getByRole('link', { name: 'Go to your dashboard' }),
-    ).toHaveClass(/ap-go--sec/);
+    ).toHaveClass(/acx-go--sec/);
 
     const ends: Array<[string, Answer, string, string]> = [
       [
@@ -845,7 +845,7 @@ test.describe('with the switch on', () => {
       await api(page, PREVIEW, reply);
       await page.goto(`/account/reset#r=${TOKEN}`);
       await expect(title(page)).toHaveText(heading);
-      await expect(posterBlock(page)).toHaveClass(/ap-poster--ink/);
+      await expect(posterBlock(page)).toHaveClass(/acx-p--ink/);
       await expect(posterBlock(page)).toContainText(words);
       await expect(
         card(page).getByRole('link', { name: 'Go to your dashboard' }),
@@ -896,7 +896,7 @@ test.describe('with the switch on', () => {
     );
     await expect(
       card(page).getByRole('link', { name: 'Go to your dashboard' }),
-    ).not.toHaveClass(/ap-go--sec/);
+    ).not.toHaveClass(/acx-go--sec/);
     expect(urls.filter((url) => url.includes(TOKEN))).toEqual([]);
   });
 
@@ -921,7 +921,7 @@ test.describe('with the switch on', () => {
       /code|referral|invalid|not found/i,
     );
     await logoOnly(page);
-    await expect(poster(page).locator('.ap-ref__heart')).not.toHaveCSS(
+    await expect(poster(page).locator('.acx-ref__heart')).not.toHaveCSS(
       'animation-name',
       'none',
     );
@@ -938,7 +938,7 @@ test.describe('with the switch on', () => {
     );
     await page.route(/\/v1\/referrals\/(config|visit)$/, () => {});
     await page.goto('/r/NOSUCHCODE');
-    await expect(poster(page).locator('.ap-ref__heart')).toHaveCSS(
+    await expect(poster(page).locator('.acx-ref__heart')).toHaveCSS(
       'animation-name',
       'none',
     );
@@ -962,15 +962,15 @@ test.describe('with the switch on', () => {
     });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto(`/sign-up/claim#claim=${CLAIM}`);
-    const sticker = posterBlock(page).locator('.dp-stk');
+    const sticker = posterBlock(page).locator('.acx-stk');
     await expect(sticker).toHaveAttribute('aria-hidden', 'true');
     await sticker.dispatchEvent('pointerdown');
-    await expect(sticker).toHaveClass(/dp-spin/);
+    await expect(sticker).toHaveClass(/acx-spin/);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await fresh(page, `/sign-up/claim#claim=${CLAIM}`);
-    await posterBlock(page).locator('.dp-stk').dispatchEvent('pointerdown');
-    await expect(posterBlock(page).locator('.dp-stk')).not.toHaveClass(
-      /dp-spin/,
+    await posterBlock(page).locator('.acx-stk').dispatchEvent('pointerdown');
+    await expect(posterBlock(page).locator('.acx-stk')).not.toHaveClass(
+      /acx-spin/,
     );
   });
 });

@@ -4,11 +4,10 @@ import { InputField, Slip, TextareaField } from '@tipme/ui';
 import { STANDARD_TIP_PRESETS_MINOR } from '@tipme/domain';
 import { ClaimMoment } from '@/components/account/claim-moment';
 import {
+  AccountStage,
   CheckIcon,
-  EntryPoster,
-  EntryStage,
   GoButton,
-} from '@/components/account/poster/entry-poster';
+} from '@/components/account-poster/account-poster';
 import { Money } from '@/components/money';
 import { useDarkReadyPage } from '../dark-ready';
 import { TemplateLinkCards } from '../studio/template-link-cards';
@@ -72,7 +71,7 @@ function PhonePreview({
  * and done on the purple poster, the three steps beside the live page in a phone frame. The steps
  * are today's (useWelcome): the same claim-moment marker, saves, retries, go-live request, copy and
  * focus moves. The claim moment is today's ClaimMoment (it plays once, after the server confirmed
- * the claim), drawn in the poster style by entry-poster.css.
+ * the claim), drawn in the poster style by account-poster.css.
  */
 export function PosterWelcome() {
   useDarkReadyPage();
@@ -147,28 +146,29 @@ export function PosterWelcome() {
 
   if (step === 'hello')
     return (
-      <div className="acx acx--in" data-entry-poster="welcome-hello">
+      <div
+        className="acx acx--entry acx--in"
+        data-account-poster="welcome-hello"
+      >
         {moment && (
           <ClaimMoment handle={profile.handle} host={host} onDone={endMoment} />
         )}
         <div className="acx-w" inert={moment}>
-          <EntryStage
-            poster={
-              <EntryPoster
-                chip="You’re in"
-                title="Welcome to TipMe."
-                highlight="TipMe."
-                titleId={`${id}-title`}
-                titleRef={heading}
-                lede={
-                  <>
-                    <strong>@{profile.handle}</strong> is yours now. Let’s make
-                    your page feel like you. It takes about a minute, and you
-                    can skip anything.
-                  </>
-                }
-              />
-            }
+          <AccountStage
+            poster={{
+              chip: 'You’re in',
+              title: 'Welcome to TipMe.',
+              highlight: 'TipMe.',
+              titleId: `${id}-title`,
+              titleRef: heading,
+              lede: (
+                <>
+                  <strong>@{profile.handle}</strong> is yours now. Let’s make
+                  your page feel like you. It takes about a minute, and you can
+                  skip anything.
+                </>
+              ),
+            }}
           >
             <ol className="acx-plan">
               <li className="is-done">
@@ -194,7 +194,7 @@ export function PosterWelcome() {
             <Link className="acx-later" href="/dashboard">
               I’ll do this later
             </Link>
-          </EntryStage>
+          </AccountStage>
         </div>
       </div>
     );
@@ -204,30 +204,30 @@ export function PosterWelcome() {
       ? `You’re all set${firstName ? `, ${firstName}` : ''}.`
       : `You’re set up${firstName ? `, ${firstName}` : ''}.`;
     return (
-      <div className="acx acx--in" data-entry-poster="welcome-done">
+      <div
+        className="acx acx--entry acx--in"
+        data-account-poster="welcome-done"
+      >
         <div className="acx-w">
-          <EntryStage
-            poster={
-              <EntryPoster
-                chip="Welcome"
-                pre={
-                  <span className="acx-done" aria-hidden="true">
-                    <CheckIcon />
-                  </span>
-                }
-                title={title}
-                // The one highlighted word: their name, as on the board; with no name, the last word.
-                highlight={title.split(' ').at(-1)}
-                titleId={`${id}-title`}
-                titleRef={heading}
-                sticker={false}
-                lede={
-                  live
-                    ? 'Your page is live. Anyone with your link or QR code can tip you now.'
-                    : 'Your page is ready but not online yet. You can put it online from Settings whenever you like.'
-                }
-              />
-            }
+          <AccountStage
+            poster={{
+              chip: 'Welcome',
+              // The entry board's tick (a lighter stroke than the link pages' `done`).
+              pre: (
+                <span className="acx-done" aria-hidden="true">
+                  <CheckIcon />
+                </span>
+              ),
+              title,
+              // The one highlighted word: their name, as on the board; with no name, the last word.
+              highlight: title.split(' ').at(-1),
+              titleId: `${id}-title`,
+              titleRef: heading,
+              sticker: false,
+              lede: live
+                ? 'Your page is live. Anyone with your link or QR code can tip you now.'
+                : 'Your page is ready but not online yet. You can put it online from Settings whenever you like.',
+            }}
           >
             <div className="acx-share">
               <p>Your link</p>
@@ -267,7 +267,7 @@ export function PosterWelcome() {
                 />
               </svg>
             </Link>
-          </EntryStage>
+          </AccountStage>
           {/* Below the share card, so its arrival never moves what is already on screen. */}
           {offer && !skipped && (
             <section className="acx-tpl" aria-labelledby={`${id}-templates`}>
@@ -297,7 +297,10 @@ export function PosterWelcome() {
   }
 
   return (
-    <div className="acx acx--in" data-entry-poster={`welcome-${step}`}>
+    <div
+      className="acx acx--entry acx--in"
+      data-account-poster={`welcome-${step}`}
+    >
       <div className="acx-w">
         <div className="acx-wl">
           <section className="acx-c" aria-labelledby={`${id}-title`}>

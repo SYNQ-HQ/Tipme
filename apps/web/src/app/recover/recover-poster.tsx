@@ -3,23 +3,8 @@ import { useId } from 'react';
 import Link from 'next/link';
 import { InputField } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
-import { BusyDots, CardSlip } from '@/components/account-poster/account-poster';
+import { CardSlip, GoButton } from '@/components/account-poster/account-poster';
 import { recoverMovesOn, useRecoverFlow } from './use-recover-flow';
-
-/** The card's main button (board go): purple, with the dots while a request is out. */
-function Go({ busy, children }: { busy: boolean; children: string }) {
-  return (
-    <button
-      type="submit"
-      className="ap-go"
-      disabled={busy}
-      aria-busy={busy || undefined}
-    >
-      {busy && <BusyDots />}
-      {children}
-    </button>
-  );
-}
 
 /**
  * Moving an account to a new email, in the poster style (the account board's A10, approved 15 Dec
@@ -59,7 +44,7 @@ export function RecoverPoster() {
   if (step === 'email')
     return (
       <form
-        className="ap-form"
+        className="acx-form"
         aria-label="Recovery"
         onSubmit={(e) => void start(e)}
         noValidate
@@ -74,12 +59,12 @@ export function RecoverPoster() {
           error={error || undefined}
           hint="The one you can’t get into. If it has a recovery email, we’ll send a code there."
         />
-        <Go busy={busy}>Send recovery code</Go>
-        <p className="ap-sw">
+        <GoButton busy={busy}>Send recovery code</GoButton>
+        <p className="acx-sw">
           No recovery email? Contact{' '}
           <a href="mailto:support@usetipme.xyz">support@usetipme.xyz</a> and
           we’ll check it’s you. Already spoke to us?{' '}
-          <button type="button" className="ap-glink" onClick={fromSupport}>
+          <button type="button" className="acx-glink" onClick={fromSupport}>
             Enter the code we sent to your new email
           </button>
           <br />
@@ -90,7 +75,7 @@ export function RecoverPoster() {
   if (step === 'code')
     return (
       <form
-        className="ap-form"
+        className="acx-form"
         aria-label="Recovery code"
         onSubmit={(e) => void propose(e)}
         noValidate
@@ -117,12 +102,12 @@ export function RecoverPoster() {
           onChange={(e) => setNewEmail(e.target.value)}
           error={error || undefined}
         />
-        <Go busy={busy}>Send code to new email</Go>
+        <GoButton busy={busy}>Send code to new email</GoButton>
       </form>
     );
   return (
     <form
-      className="ap-form"
+      className="acx-form"
       aria-label="New email code"
       onSubmit={(e) => void confirm(e)}
       noValidate
@@ -152,9 +137,9 @@ export function RecoverPoster() {
         onChange={setNewCode}
         error={error || undefined}
       />
-      <Go busy={busy}>Move my account</Go>
+      <GoButton busy={busy}>Move my account</GoButton>
       {fromStaff && (
-        <p className="ap-sw">
+        <p className="acx-sw">
           Codes last 10 minutes. If yours has run out, ask support to send a new
           one.
         </p>

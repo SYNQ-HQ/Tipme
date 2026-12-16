@@ -26,7 +26,7 @@ export const instant = false;
 export default async function AccountResetPage() {
   if (await getGivePosterOn())
     return (
-      <AccountPosterFrame label="reset">
+      <AccountPosterFrame set="link" label="reset">
         <ResetPoster />
       </AccountPosterFrame>
     );

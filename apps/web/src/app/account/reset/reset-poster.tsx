@@ -2,9 +2,9 @@
 import { EmailCodeForm } from '@/components/account/email-code-form';
 import {
   AccountStage,
-  BusyDots,
   CardSkeleton,
   CardSlip,
+  GoButton,
   GoLink,
   ICON,
   Icon,
@@ -49,9 +49,9 @@ export function ResetPoster() {
             : 'We couldn’t check your link. Please try again.',
         )}
       >
-        <button type="button" className="ap-go" onClick={retry}>
+        <GoButton type="button" onClick={retry}>
           Try again
-        </button>
+        </GoButton>
       </AccountStage>
     );
 
@@ -78,32 +78,32 @@ export function ResetPoster() {
     case 'open':
       return (
         <AccountStage poster={ink(view.lede, view.heading)}>
-          <section className="ap-sec" aria-labelledby="reset-clears">
-            <h2 id="reset-clears" className="ap-sec__h">
+          <section className="acx-sec" aria-labelledby="reset-clears">
+            <h2 id="reset-clears" className="acx-sec__h">
               {view.clearsHeading}
             </h2>
-            <ul className="ap-list">
+            <ul className="acx-list">
               {view.clears.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
           </section>
-          <section className="ap-sec" aria-labelledby="reset-keeps">
-            <h2 id="reset-keeps" className="ap-sec__h">
+          <section className="acx-sec" aria-labelledby="reset-keeps">
+            <h2 id="reset-keeps" className="acx-sec__h">
               {view.keepsHeading}
             </h2>
-            <ul className="ap-list">
+            <ul className="acx-list">
               {view.keeps.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
           </section>
           {/* Today's StandingWarning is a status; the board's alarm keeps that role. */}
-          <div className="ap-alarm" role="status">
-            <span className="ap-alarm__ic">
+          <div className="acx-alarm" role="status">
+            <span className="acx-alarm__ic">
               <Icon d={ICON.warn} />
             </span>
-            <span className="ap-alarm__txt">
+            <span className="acx-alarm__txt">
               <b>{view.alarm.title}</b>
               <span>{view.alarm.text}</span>
             </span>
@@ -113,27 +113,25 @@ export function ResetPoster() {
               {screen.error}
             </CardSlip>
           )}
-          <div className="ap-row2">
-            <button
+          <div className="acx-row2">
+            <GoButton
               type="button"
-              className="ap-go ap-go--red"
+              className="acx-go--red"
               onClick={() => void confirm()}
               disabled={busy !== null}
-              aria-busy={busy === 'confirm'}
+              busy={busy === 'confirm'}
             >
-              {busy === 'confirm' && <BusyDots />}
               {view.confirm}
-            </button>
-            <button
+            </GoButton>
+            <GoButton
               type="button"
-              className="ap-go ap-go--sec"
+              className="acx-go--sec"
               onClick={() => void decline()}
               disabled={busy !== null}
-              aria-busy={busy === 'decline'}
+              busy={busy === 'decline'}
             >
-              {busy === 'decline' && <BusyDots />}
               {view.decline}
-            </button>
+            </GoButton>
           </div>
         </AccountStage>
       );

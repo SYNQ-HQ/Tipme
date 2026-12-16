@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { PosterEmailCodeForm } from '@/components/account/poster/poster-email-code-form';
+import { PosterEmailCodeForm } from '@/components/account-poster/poster-email-code-form';
 import { useSignIn } from './use-sign-in';
 
 /**

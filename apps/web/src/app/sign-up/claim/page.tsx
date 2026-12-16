@@ -24,7 +24,7 @@ export const instant = false;
 export default async function ClaimPage() {
   if (await getGivePosterOn())
     return (
-      <AccountPosterFrame label="claim">
+      <AccountPosterFrame set="link" label="claim">
         <ClaimPoster />
       </AccountPosterFrame>
     );

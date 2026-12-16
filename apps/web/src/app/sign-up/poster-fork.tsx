@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useId, useState, type FormEvent } from 'react';
-import { GoButton } from '@/components/account/poster/entry-poster';
+import { GoButton } from '@/components/account-poster/account-poster';
 import type { ForkChoice } from './fork';
 
 /**

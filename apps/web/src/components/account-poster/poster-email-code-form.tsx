@@ -5,7 +5,7 @@ import { InputField } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
 import { ReferralField } from '@/components/account/referral-field';
 import { useEmailCode } from '@/components/account/use-email-code';
-import { GoButton } from './entry-poster';
+import { GoButton } from './account-poster';
 
 /**
  * The email, then the 6-digit code (account entry board A1 and A2), in the poster card. The steps
