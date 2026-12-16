@@ -67,8 +67,8 @@ Every API copy and worker works out its own pool from the server's limit. There 
 **The rule** (`planBudget`, `packages/database/src/connection-budget.ts`):
 
 ```text
-usable = max_connections - reserved - margin
-         (and no more than the role's or database's own CONNECTION LIMIT)
+usable = max_connections - reserved - margin   (no more than the role's or database's own CONNECTION LIMIT)
+         - fixed
 unit   = usable / (api_processes x 1 + worker_processes x 2)
 API pool    = floor(unit)     clamped to 1..10
 worker pool = floor(unit x 2) clamped to 1..4
@@ -76,6 +76,8 @@ worker pool = floor(unit x 2) clamped to 1..4
 
 - `reserved` is read from the server: `superuser_reserved_connections` plus `reserved_connections` where the version has it.
 - `margin` is `DATABASE_BUDGET_MARGIN`, default 7: Aiven's own sessions (5 measured, 2 November 2026, an assumption until `backend_type` is checked, below) and 2 for one-off tasks.
+- `fixed` is `DATABASE_BUDGET_FIXED_CONNECTIONS`: pools of a fixed size outside this rule. Production says 4, for the public developer API (`public-api-blue` and `public-api-green`, `DATABASE_POOL_MAX` 2 each, both up during a deploy); staging says 2. `scripts/production-compose.test.mjs` fails if it stops matching their pools.
+- If the pools don't fit at the worst moment, every process logs `database.budget` at **error** level with `overcommitted: true`, at startup and each time the numbers change. No plan size is assumed: the check uses the server's own limit.
 - `api_processes` and `worker_processes` are stated in Compose for the worst moment, not guessed: production says 6 (both colours, 3 copies each) and 2. `scripts/production-compose.test.mjs` fails if they stop matching the replicas.
 
 | `max_connections` | usable | API pool | worker pool | steady (3 copies) | mid-deploy (6 copies) | fits?                             |
@@ -85,7 +87,7 @@ worker pool = floor(unit x 2) clamped to 1..4
 | 50                | 40     | 4        | 4           | 20                | 32                    | Yes                               |
 | 100               | 90     | 9        | 4           | 35                | 62                    | Yes                               |
 
-These assume 3 reserved. Aiven says some services reserve 6; the server's own setting decides.
+These assume 3 reserved and no fixed pools. Aiven says some services reserve 6; the server's own setting decides. With the public API's 4 fixed connections, 20 no longer fits during a deploy (usable 6 for minimum pools of 8): the processes log it as an error.
 
 ### Every source of connections in production
 
@@ -94,6 +96,8 @@ These assume 3 reserved. Aiven says some services reserve 6; the server's own se
 | API copies, serving colour                                            | `tipme_runtime`  | 3 x API pool    | always                                                           |
 | API copies, other colour                                              | `tipme_runtime`  | 3 x API pool    | a deploy or rollback only                                        |
 | `worker-a`, `worker-b`                                                | `tipme_runtime`  | 2 x worker pool | always; replaced one at a time, so never 3                       |
+| `public-api-<colour>` (developer API), serving colour                 | `tipme_runtime`  | 2 (fixed)       | always                                                           |
+| `public-api-<colour>`, other colour                                   | `tipme_runtime`  | 2 (fixed)       | a deploy or rollback only                                        |
 | `db-roles`                                                            | Aiven's admin    | 1               | deploy, before and after migrating, before the new colour starts |
 | `migrate`                                                             | `tipme_migrator` | 1               | deploy, before the new colour starts                             |
 | `ops:grant-owner`, `set-email`, `move-photos-to-r2` and other scripts | as run           | 1 each          | by hand: from the margin                                         |

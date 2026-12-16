@@ -80,6 +80,8 @@ compose_agrees_on_live() {
 # the move has no website in its compose file, and runs as it always did.
 web_image() { echo "tipme-web-$TIPME_STACK:$1"; }
 has_web() { grep -q 'image: tipme-web-' "$RELEASES/$1/$COMPOSE_FILE" 2>/dev/null; }
+# The public developer API (spec 2026-12-16): versions from before it have no such service.
+has_public_api() { grep -q '^  public-api' "$RELEASES/$1/$COMPOSE_FILE" 2>/dev/null; }
 
 # Going back to a version from before the website ran here would stop it (that version's compose
 # file has no website), so a rollback from a version that has it refuses one that doesn't.
@@ -318,7 +320,7 @@ attach_edge() {
 app_services() {
   local defined
   defined=$(compose_for "$1" config --services)
-  for service in api worker backup retention web; do
+  for service in api public-api worker backup retention web; do
     grep -qx "$service" <<<"$defined" && printf '%s ' "$service"
   done
 }
@@ -399,6 +401,11 @@ set_colour_version() {
   if [[ "$1" == blue ]]; then blue_version=$2; else green_version=$2; fi
 }
 
+# The version <colour> runs, from the recorded state; empty when it runs none.
+colour_version() {
+  if [[ "$1" == blue ]]; then printf '%s' "${blue_version:-}"; else printf '%s' "${green_version:-}"; fi
+}
+
 # Records which version each colour runs and which one serves, in one rename.
 record_colours() {
   {
@@ -414,6 +421,7 @@ colour_services() {
   local version=$1 colour=$2
   printf '%s' "api-$colour"
   if has_web "$version"; then printf ' %s' "web-$colour"; fi
+  if has_public_api "$version"; then printf ' %s' "public-api-$colour"; fi
 }
 
 # Brings <version> up on the idle colour (its API and website together) and waits until the public
@@ -455,8 +463,9 @@ drain_web() {
 # covers their drain) and replace the workers one at a time onto the same version. A worker
 # paused for the migrations is stopped already: `up` recreates it on the new version all the same.
 switch_to_idle() {
-  local version=$1 old=$active_colour
+  local version=$1 old=$active_colour old_version
   local -a services
+  old_version=$(colour_version "$active_colour")
   active_colour=$(idle_colour)
   record_colours
   if [[ -n "$old" ]]; then
@@ -466,6 +475,12 @@ switch_to_idle() {
     has_web "$version" && drain_web "$version" "$old"
     echo "==> Stopping ${services[*]}"
     compose_for "$version" stop -t 20 "${services[@]}"
+    # A rollback to a version from before the public API: its file has no public-api-<colour>, so
+    # the old colour's copy is stopped through the file of the version that colour was running.
+    if ! has_public_api "$version" && [[ -n "$old_version" ]] && has_public_api "$old_version"; then
+      echo "==> Stopping public-api-$old (from $old_version)"
+      compose_for "$old_version" stop -t 20 "public-api-$old"
+    fi
   fi
   for worker in worker-a worker-b; do
     echo "==> Replacing $worker"

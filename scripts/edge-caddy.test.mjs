@@ -42,6 +42,9 @@ const APEX_HOST = 'apex.edge.test';
 const SPRAY_API_HOST = 'spray.edge.test';
 // The developer docs: static files from a read-only mount (as compose.edge.yml mounts docs/).
 const DOCS_HOST = 'docs.edge.test';
+// The public developer API (spec 2026-12-16-public-api-design): its own host per stack.
+const STAGING_PUBLIC_HOST = 'staging-open.edge.test';
+const PRODUCTION_PUBLIC_HOST = 'open.edge.test';
 const EDGE_ENV = [
   'ACME_EMAIL=ops@edge.test',
   `STAGING_API_HOST=http://${STAGING_HOST}`,
@@ -51,6 +54,8 @@ const EDGE_ENV = [
   `PRODUCTION_APEX_HOST=http://${APEX_HOST}`,
   `SPRAY_API_HOST=http://${SPRAY_API_HOST}`,
   `DOCS_HOST=http://${DOCS_HOST}`,
+  `STAGING_PUBLIC_API_HOST=http://${STAGING_PUBLIC_HOST}`,
+  `PRODUCTION_PUBLIC_API_HOST=http://${PRODUCTION_PUBLIC_HOST}`,
 ];
 const CADDY_IMAGE = 'caddy:2.10.2-alpine';
 const NODE_IMAGE = 'node:24.22.0-alpine';
@@ -270,6 +275,8 @@ before(async () => {
   upstream('staging', 'staging-api');
   for (const n of [1, 2, 3])
     upstream(`blue-${n}`, `tipme-production-api-blue-${n}`);
+  upstream('staging-public', 'staging-public-api');
+  upstream('public-blue', 'tipme-production-public-api-blue-1');
   web('staging-web', 'staging-web');
   // Both website colours, as while a deploy overlaps them.
   web('web-blue', 'tipme-production-web-blue-1');
@@ -653,6 +660,16 @@ test(
     assert.match((await get(WEB_HOST)).body, /^web-blue$/);
   },
 );
+
+test('the public API hosts route to their own copies', { skip }, async () => {
+  await waitFor(
+    async () => (await get(PRODUCTION_PUBLIC_HOST)).status === 200,
+    'production public API',
+  );
+  assert.equal((await get(STAGING_PUBLIC_HOST)).body, 'staging-public');
+  // Only the blue copy runs here: the green name does not resolve and gets no traffic.
+  assert.equal((await get(PRODUCTION_PUBLIC_HOST)).body, 'public-blue');
+});
 
 test('both hosts route to their own project', { skip }, async () => {
   assert.equal((await get(STAGING_HOST)).body, 'staging');

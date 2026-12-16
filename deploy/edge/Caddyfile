@@ -61,6 +61,44 @@
 	}
 }
 
+# --- The public developer API (spec 2026-12-16-public-api-design) ---
+# Its own Nest app from the same image (apps/api/dist/public/main.js), one copy per stack (per
+# colour in production, moved with the colour by the deploy). It answers nothing but health until
+# staff turn on the developer_api switch. Never the app API's cookie: a separate host. The hosts
+# default to TipMe's own, so the server's edge.env needs no new line; their DNS records must exist
+# before this file reaches the edge, or the certificate requests fail and back off.
+{$STAGING_PUBLIC_API_HOST:open.staging.usetipme.xyz} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	reverse_proxy staging-public-api:4000 {
+		health_uri /health/live
+	}
+}
+
+{$PRODUCTION_PUBLIC_API_HOST:open.usetipme.xyz} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	reverse_proxy {
+		to tipme-production-public-api-blue-1:4000 tipme-production-public-api-green-1:4000
+		lb_policy round_robin
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		health_uri /health/ready
+		health_interval 2s
+		health_timeout 3s
+		health_fails 2
+		health_status 200
+	}
+}
+
 # --- Websites (Next.js, deploy/web.Dockerfile) ---
 # The app sets its own security headers (next.config.ts: CSP, X-Frame-Options, nosniff, Referrer-
 # and Permissions-Policy); the edge adds only HSTS (Vercel sent max-age=63072000) and drops Server.

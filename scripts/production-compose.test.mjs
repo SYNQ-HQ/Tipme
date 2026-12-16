@@ -78,7 +78,7 @@ test(
       'ANNOUNCEMENT_SENDS_PER_MINUTE',
     ]);
     const services = {
-      api: ['api-blue', 'api-green'],
+      api: ['api-blue', 'api-green', 'public-api-blue', 'public-api-green'],
       worker: ['worker-a', 'worker-b'],
     };
     for (const [kind, names] of Object.entries(services)) {
@@ -123,6 +123,9 @@ test(
       'api-green',
       'db-roles',
       'migrate',
+      // The public developer API, one copy per colour (spec 2026-12-16-public-api-design).
+      'public-api-blue',
+      'public-api-green',
       'redis',
       'web-blue',
       'web-green',
@@ -515,12 +518,26 @@ test(
       (sum, name) => sum + config.services[name].deploy.replicas,
       0,
     );
+    // The public API copies have fixed pools: both colours' at the worst moment, counted by the others.
+    const fixed = ['public-api-blue', 'public-api-green'].reduce(
+      (sum, name) =>
+        sum +
+        (config.services[name].deploy?.replicas ?? 1) *
+          Number(config.services[name].environment.DATABASE_POOL_MAX),
+      0,
+    );
+    assert.equal(fixed, 4);
     for (const name of [...colours, ...workers]) {
       const { environment } = config.services[name];
       assert.equal(Number(environment.DATABASE_BUDGET_API_PROCESSES), copies);
       assert.equal(
         Number(environment.DATABASE_BUDGET_WORKER_PROCESSES),
         workers.length,
+      );
+      assert.equal(
+        Number(environment.DATABASE_BUDGET_FIXED_CONNECTIONS),
+        fixed,
+        name,
       );
     }
   },

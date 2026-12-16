@@ -35,6 +35,7 @@ export class DatabaseProvider implements OnModuleInit, OnApplicationShutdown {
         apiProcesses: config.DATABASE_BUDGET_API_PROCESSES,
         workerProcesses: config.DATABASE_BUDGET_WORKER_PROCESSES,
         margin: config.DATABASE_BUDGET_MARGIN,
+        fixedConnections: config.DATABASE_BUDGET_FIXED_CONNECTIONS,
       },
       log: (level, entry) => logger[level](entry),
     });
