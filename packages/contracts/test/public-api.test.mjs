@@ -113,9 +113,21 @@ test('every public error code has a status, a message and a docs link, and names
 test('limits by plan are the spec’s defaults', () => {
   assert.deepEqual([...DEVELOPER_PLANS], ['free', 'pro', 'business_pro']);
   assert.deepEqual(DEVELOPER_LIMIT_DEFAULTS, {
-    free: { requests_per_minute: 60, requests_per_day: 5_000 },
-    pro: { requests_per_minute: 300, requests_per_day: 50_000 },
-    business_pro: { requests_per_minute: 600, requests_per_day: 200_000 },
+    free: {
+      requests_per_minute: 60,
+      requests_per_day: 5_000,
+      open_checkouts: 100,
+    },
+    pro: {
+      requests_per_minute: 300,
+      requests_per_day: 50_000,
+      open_checkouts: 1_000,
+    },
+    business_pro: {
+      requests_per_minute: 600,
+      requests_per_day: 200_000,
+      open_checkouts: 2_000,
+    },
   });
   assert.equal(TEST_MODE_REQUESTS_PER_MINUTE, 60);
 });

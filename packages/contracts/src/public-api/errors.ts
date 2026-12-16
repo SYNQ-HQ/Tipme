@@ -21,6 +21,7 @@ export const PUBLIC_API_ERROR_CODES = [
   'RETURN_URL_NOT_ALLOWED',
   'AMOUNT_BELOW_MINIMUM',
   'IDEMPOTENCY_CONFLICT',
+  'TOO_MANY_OPEN_CHECKOUTS',
 ] as const;
 export type PublicApiErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number];
 
@@ -101,6 +102,11 @@ export const PUBLIC_API_ERRORS: Record<
     status: 409,
     message:
       'This `Idempotency-Key` was already used with a different request. Use a new key for a new request.',
+  },
+  TOO_MANY_OPEN_CHECKOUTS: {
+    status: 429,
+    message:
+      'This key has as many unpaid checkouts open as its plan allows. Wait until some are paid or expire, then try again.',
   },
 };
 

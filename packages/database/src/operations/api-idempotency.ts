@@ -1,4 +1,3 @@
-import type { ApiKeyMode } from '@tipme/contracts';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { apiIdempotencyKeys } from '../schema.js';
@@ -8,8 +7,8 @@ import { OperationError } from './errors.js';
 export const IDEMPOTENCY_KEEP_MS = 24 * 60 * 60 * 1000;
 
 export interface IdempotencyCaller {
-  userId: string;
-  mode: ApiKeyMode;
+  /** The API key's internal id: keys are never shared between API keys, even of one account. */
+  keyId: string;
   key: string;
   /** SHA-256 of the request (method, route, body): the same key with another request conflicts. */
   requestHash: Buffer;
@@ -20,7 +19,8 @@ export interface IdempotencyCaller {
  * Runs `run` once per caller and `Idempotency-Key` and stores its answer in the same transaction, so
  * a refusal (anything `run` throws) stores nothing and may be retried. A second request with the same
  * key waits on the first's row (the insert's lock), then replays its stored answer; with a different
- * request it is IDEMPOTENCY_CONFLICT. The mode is part of the key: test and live never share one.
+ * request it is IDEMPOTENCY_CONFLICT. Kept per API key: a publishable key (public by design) can never
+ * claim a secret key's, and test and live keys never share one.
  */
 export async function withIdempotency<T>(
   db: Database,
@@ -29,8 +29,7 @@ export async function withIdempotency<T>(
 ): Promise<{ status: number; body: T; replayed: boolean }> {
   return db.transaction(async (tx) => {
     const where = and(
-      eq(apiIdempotencyKeys.userId, caller.userId),
-      eq(apiIdempotencyKeys.mode, caller.mode),
+      eq(apiIdempotencyKeys.keyId, caller.keyId),
       eq(apiIdempotencyKeys.key, caller.key),
     );
     // An expired key is free again.
@@ -48,8 +47,7 @@ export async function withIdempotency<T>(
     const claimed = await tx
       .insert(apiIdempotencyKeys)
       .values({
-        userId: caller.userId,
-        mode: caller.mode,
+        keyId: caller.keyId,
         key: caller.key,
         requestHash: caller.requestHash,
         createdAt: caller.now,

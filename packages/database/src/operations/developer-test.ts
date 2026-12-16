@@ -202,6 +202,7 @@ export async function expireTestCheckouts(
         ),
       )
       .returning({
+        id: devTestCheckouts.id,
         publicId: devTestCheckouts.publicId,
         userId: devTestCheckouts.userId,
       });
@@ -213,6 +214,7 @@ export async function expireTestCheckouts(
             id: newId(),
             publicId: publicIdOf('evt'),
             userId: row.userId,
+            checkoutId: row.id,
             type: 'checkout.expired',
             objectId: row.publicId,
             createdAt: now,
@@ -297,6 +299,7 @@ export async function decideTestCheckout(
         id: newId(),
         publicId: publicIdOf('evt'),
         userId: decided.userId,
+        checkoutId: decided.id,
         type: 'tip.paid',
         objectId: tipPublicId,
         createdAt: now,
@@ -306,24 +309,49 @@ export async function decideTestCheckout(
   return readTestCheckout(db, publicId);
 }
 
-/** Deletes test events, tips and checkouts made before `before` (30 days), in batches. */
+/**
+ * Deletes test checkouts made before `before` (30 days), in batches; their tips and events go with
+ * them (ON DELETE CASCADE), so an event recorded after its checkout never outlives it. Returns how
+ * many checkouts.
+ */
 export async function purgeDeveloperTestData(
   db: Database,
   before: Date,
   batch = 5_000,
 ): Promise<number> {
   let total = 0;
-  for (const table of [devTestEvents, devTestCheckouts] as const) {
-    for (;;) {
-      // Tips go with their checkout (ON DELETE CASCADE).
-      const deleted = await db.execute(sql`
-        DELETE FROM ${table} WHERE id IN (
-          SELECT id FROM ${table} WHERE created_at < ${before} LIMIT ${batch}
-        )`);
-      const count = deleted.rowCount ?? 0;
-      total += count;
-      if (count < batch) break;
-    }
+  for (;;) {
+    const deleted = await db.execute(sql`
+      DELETE FROM ${devTestCheckouts} WHERE id IN (
+        SELECT id FROM ${devTestCheckouts} WHERE created_at < ${before} LIMIT ${batch}
+      )`);
+    const count = deleted.rowCount ?? 0;
+    total += count;
+    if (count < batch) return total;
   }
-  return total;
+}
+
+/**
+ * How many unpaid, unexpired checkouts a key holds, under a lock on that key until the transaction
+ * ends, so two checkouts made at once can't both pass the cap (spec "Limits by plan").
+ */
+export async function openTestCheckoutsOf(
+  tx: Tx,
+  keyUuid: string,
+  now: Date,
+): Promise<number> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`dev_test_open:${keyUuid}`}, 0))`,
+  );
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(devTestCheckouts)
+    .where(
+      and(
+        eq(devTestCheckouts.keyId, keyUuid),
+        eq(devTestCheckouts.status, 'pending'),
+        sql`${devTestCheckouts.expiresAt} > ${now}`,
+      ),
+    );
+  return row?.n ?? 0;
 }
