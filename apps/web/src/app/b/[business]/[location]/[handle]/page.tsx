@@ -4,11 +4,17 @@ import { redirect } from 'next/navigation';
 import { AppreciationForm } from '@/components/appreciation-form';
 import { BusinessHeader } from '@/components/business/business-header';
 import { BusinessUnavailable } from '@/components/business/business-unavailable';
+import { PosterStaff } from '@/components/business/poster/business-poster';
+import {
+  PosterRetry,
+  PosterUnavailable,
+} from '@/components/business/poster/business-poster-frame';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PageRetry } from '@/components/profile/page-retry';
 import { TipsNotReady } from '@/components/profile/tips-not-ready';
 import { TippingOpensSoon } from '@/components/tipping-opens-soon';
 import { loadStaffTipPage, withQrSource } from '@/lib/business/public-api';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDisplaySettings } from '@/lib/display-settings-api';
 import { getPaymentMode } from '@/lib/payment-mode-api';
 import { profileTippingClosed } from '@/lib/payment-mode';
@@ -52,14 +58,18 @@ export default async function BusinessStaffPage({
 }: Props) {
   const { business, location, handle } = await params;
   const query = await searchParams;
-  const page = await loadStaffTipPage(business, location, handle);
-  if (page === 'unreachable')
-    return (
-      <PageRetry
-        href={withQrSource(`/b/${business}/${location}/${handle}`, query)}
-      />
-    );
-  if (!page) return <BusinessUnavailable />;
+  // The poster page (the public pages board's B3, 16 Dec 2026) while the dashboard_poster switch
+  // is on, or for a person on the preview list who chose it; today's page otherwise. Presentation
+  // only: the tip panel below is built once and is the same element either way.
+  const [page, poster] = await Promise.all([
+    loadStaffTipPage(business, location, handle),
+    getGivePosterOn(),
+  ]);
+  if (page === 'unreachable') {
+    const retry = withQrSource(`/b/${business}/${location}/${handle}`, query);
+    return poster ? <PosterRetry href={retry} /> : <PageRetry href={retry} />;
+  }
+  if (!page) return poster ? <PosterUnavailable /> : <BusinessUnavailable />;
   // Temporary: they may work here again, and the printed code should follow.
   if ('redirectTo' in page) redirect(withQrSource(page.redirectTo, query));
   const { profile, person } = page;
@@ -72,6 +82,53 @@ export default async function BusinessStaffPage({
   );
   const opensSoon = !copy.payable || profileTippingClosed(mode, profile);
   const firstName = person.shownName;
+  const someoneElse = withQrSource(
+    `/b/${page.business.slug}/${page.location.slug}`,
+    query,
+  );
+  const panel = opensSoon ? (
+    <TippingOpensSoon handle={profile.handle} name={firstName} />
+  ) : profile.acceptingTips === false ? (
+    <TipsNotReady recipient={firstName} />
+  ) : (
+    <AppreciationForm
+      surface="profile"
+      paymentMode={mode}
+      {...(pilotShown
+        ? {
+            pilotNotice: <PilotNotice />,
+            barNotice: (
+              <>
+                {PILOT_NOTICE_TEXT}{' '}
+                <a href={`mailto:${PILOT_NOTICE_SUPPORT_EMAIL}`}>
+                  {PILOT_NOTICE_SUPPORT_EMAIL}
+                </a>
+              </>
+            ),
+          }
+        : {})}
+      recipient={firstName}
+      handle={profile.handle}
+      {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
+      business={{
+        memberId: person.memberId,
+        name: page.business.name,
+        slug: page.business.slug,
+        ...(page.share
+          ? {
+              share: {
+                personKeepsPercent: page.share.personKeepsPercent,
+                businessPercent: page.share.businessPercent,
+              },
+            }
+          : {}),
+      }}
+    />
+  );
+  if (poster)
+    return (
+      <PosterStaff page={page} panel={panel} someoneElseHref={someoneElse} />
+    );
   return (
     <main id="main" tabIndex={-1} className="profile-page business-staff">
       <div className="profile-sheet business-public__sheet">
@@ -90,57 +147,10 @@ export default async function BusinessStaffPage({
           aria-label={`Tip ${firstName}`}
           data-tip-panel
         >
-          {opensSoon ? (
-            <TippingOpensSoon handle={profile.handle} name={firstName} />
-          ) : profile.acceptingTips === false ? (
-            <TipsNotReady recipient={firstName} />
-          ) : (
-            <AppreciationForm
-              surface="profile"
-              paymentMode={mode}
-              {...(pilotShown
-                ? {
-                    pilotNotice: <PilotNotice />,
-                    barNotice: (
-                      <>
-                        {PILOT_NOTICE_TEXT}{' '}
-                        <a href={`mailto:${PILOT_NOTICE_SUPPORT_EMAIL}`}>
-                          {PILOT_NOTICE_SUPPORT_EMAIL}
-                        </a>
-                      </>
-                    ),
-                  }
-                : {})}
-              recipient={firstName}
-              handle={profile.handle}
-              {...(profile.tipAmounts
-                ? { tipAmounts: profile.tipAmounts }
-                : {})}
-              business={{
-                memberId: person.memberId,
-                name: page.business.name,
-                slug: page.business.slug,
-                ...(page.share
-                  ? {
-                      share: {
-                        personKeepsPercent: page.share.personKeepsPercent,
-                        businessPercent: page.share.businessPercent,
-                      },
-                    }
-                  : {}),
-              }}
-            />
-          )}
+          {panel}
         </aside>
         <footer className="business-public__foot">
-          <Link
-            href={withQrSource(
-              `/b/${page.business.slug}/${page.location.slug}`,
-              query,
-            )}
-          >
-            Someone else at {page.location.name}
-          </Link>
+          <Link href={someoneElse}>Someone else at {page.location.name}</Link>
           <Link href="/legal/privacy">Privacy</Link>
           <Link href="/legal/terms">Terms</Link>
         </footer>
