@@ -2,24 +2,30 @@ import { mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { UI_CHECKS, violationLines, withAxe } from './helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 import { WEB_ORIGIN } from './stack';
 
 // TipMe's own public pages in the poster look (the public pages board, approved 16 Dec 2026): P1
 // /pro, E1 not found and "page not available", E2 the error screens, U1 email unsubscribed. Each
-// takes the poster only while the dashboard_poster switch is on; with it off every page is today's.
+// takes the poster only while the dashboard_poster switch is on (or for a browser with a preview
+// ticket); otherwise every page is today's.
 // The price, plan, purchase and unsubscribe answers are given here (every request and word is
 // today's: the hooks both views share). How it looks is checked by eye on the PR's photos
 // (PUBLIC_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes these pages for every visitor on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest on.
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+// The poster is turned on per browser (posterOn, poster-preview.ts), never with the global switch,
+// so these tests run beside the others. The error screens read it through app/api/poster-switch,
+// which honours the same preview ticket (getGivePosterOn).
+test.describe.configure({ timeout: 180_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
 
-const poster = (page: Page) => page.locator('main.pbx');
+/**
+ * The shown poster. "Page not available" streams into a Suspense boundary whose fallback is the same
+ * poster (PaymentModeSlot), so for a moment a hidden copy sits beside the shown one.
+ */
+const poster = (page: Page) => page.locator('main.pbx:visible');
 const title = (page: Page) => poster(page).getByRole('heading', { level: 1 });
 
 /** No sideways scroll. */
@@ -150,34 +156,11 @@ const ON_PRO = {
   },
 };
 
-/** Waits until /pro shows the poster (or today's): the web keeps the switch 15 seconds. */
-async function posterShows(page: Page, on: boolean) {
-  await expect
-    .poll(
-      async () => {
-        await page.goto('/pro');
-        return poster(page).count();
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on ? 1 : 0);
-  // The error screens ask the web's own route, which keeps the switch apart (15 seconds too).
-  await expect
-    .poll(
-      async () =>
-        (
-          (await (await page.request.get('/api/poster-switch')).json()) as {
-            on: boolean;
-          }
-        ).on,
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
-
-test("@alone with the switch off, every page is today's", async ({ page }) => {
-  await setPosterSwitch(false);
-  await posterShows(page, false);
+// Today's pages themselves are checked in pro-page, shell, quality and gaps; this guards the gate:
+// a browser with no preview ticket (the lane's switch is off) is told no, and gets no poster styles.
+test('with no preview ticket, the pages are today’s and load no poster styles', async ({
+  page,
+}) => {
   const css = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('style, link[rel="stylesheet"]')].some(
@@ -191,61 +174,35 @@ test("@alone with the switch off, every page is today's", async ({ page }) => {
     );
 
   // P1: today's /pro.
+  await page.goto('/pro');
   await expect(page.locator('main.pro-sell')).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'TipMe Pro price' }),
-  ).toBeVisible();
+  await expect(poster(page)).toHaveCount(0);
   expect(await css()).toBe(false);
 
-  // E1: today's 404s.
-  const missing = await page.goto('/no-such-page-here');
-  expect(missing?.status()).toBe(404);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'We can’t find that page.',
-  );
-  await page.goto('/@ada/no/such/page');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'We can’t find @ada.',
-  );
-  await page.goto('/@nobody-here-e2e');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'This page isn’t available right now',
-  );
-  await expect(poster(page)).toHaveCount(0);
-
-  // E2: today's error screen, its reference, and still today's once the switch is asked.
+  // E2: the error screen asks the web's route, which says no; today's screen stays.
   const asked = page.waitForResponse('**/api/poster-switch');
   await page.goto('/dev/crash');
   expect(await (await asked).json()).toEqual({ on: false });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'This page didn’t load.',
   );
-  await expect(page.getByText(/^Reference: /)).toBeVisible();
   await expect(poster(page)).toHaveCount(0);
   expect(await css()).toBe(false);
 
   // U1: today's card.
   await page.goto('/email/unsubscribed?t=not-a-real-token');
   await expect(page.locator('.auth-card')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Turn off this email' }),
-  ).toHaveClass(/tm-button/);
   await expect(page.locator('main.acx')).toHaveCount(0);
 });
 
-test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+test.describe('with the poster on in this browser', () => {
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone P1 /pro: every state on the purple poster, today’s lists below', async ({
+  test('P1 /pro: every state on the purple poster, today’s lists below', async ({
     page,
   }) => {
-    await posterShows(page, true);
-
     // P1.1 signed out, buying on: Get Pro signs in first.
     await page.unroute('**');
     await api(page, '/v1/pro/price', { data: PRICE });
@@ -384,7 +341,7 @@ test.describe('with the switch on', () => {
     await expect(poster(page).getByTestId('pro-price')).toContainText('₦3,000');
   });
 
-  test('@alone E1 not found: the site 404, a missing @username, and a page not available', async ({
+  test('E1 not found: the site 404, a missing @username, and a page not available', async ({
     page,
   }) => {
     const missing = await page.goto('/no-such-page-here');
@@ -431,7 +388,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'e1-unavail');
   });
 
-  test('@alone E2 something broke: with a reference, in the browser, a person’s page, the whole frame', async ({
+  test('E2 something broke: with a reference, in the browser, a person’s page, the whole frame', async ({
     page,
   }) => {
     await page.goto('/dev/crash');
@@ -466,7 +423,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'e2-global');
   });
 
-  test('@alone U1 email unsubscribed: asks first, busy, failed, done, and a link that doesn’t work', async ({
+  test('U1 email unsubscribed: asks first, busy, failed, done, and a link that doesn’t work', async ({
     page,
   }) => {
     const turn = held({ status: 500 });
