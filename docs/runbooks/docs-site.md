@@ -1,0 +1,30 @@
+# Developer docs site (docs.usetipme.xyz)
+
+The developer docs (`apps/docs`, Fumadocs) are a static export: plain files, no running process. The edge Caddy serves them from `/srv/tipme-edge/docs/current` (`deploy/edge/Caddyfile`, the `DOCS_HOST` site). Spec: `docs/superpowers/specs/2026-12-16-public-api-design.md`, "Docs site".
+
+## Once, before the first deploy (owner)
+
+1. **DNS:** an `A` record (and `AAAA` if the server has IPv6) for `docs.usetipme.xyz` pointing at the app server, the same address as `usetipme.xyz`. Caddy requests the certificate itself once the record resolves; before that it retries and backs off, and the other sites are unaffected.
+2. **Edge mount:** the next production deploy copies the new `compose.edge.yml` to the server but does not apply it (that restarts the edge, a few seconds in which staging and production don't answer). Apply it at a quiet moment, as the edge's owner:
+
+   ```bash
+   cd /srv/tipme-edge && mkdir -p docs/releases && cp incoming/compose.edge.yml compose.edge.yml && docker compose -p tipme-edge -f /srv/tipme-edge/compose.edge.yml up -d
+   ```
+
+3. **Host (optional):** `DOCS_HOST` in `/srv/tipme-edge/edge.env` changes the host; without it the site answers on `docs.usetipme.xyz`.
+
+## Deploy
+
+Actions → **Deploy docs** → Run workflow (from `main`; waits for the production environment's approval). It builds and tests `apps/docs`, then `deploy/scripts/ship-docs.sh` unpacks the files into `/srv/tipme-edge/docs/releases/<version>` and switches `current` to them. Nothing restarts.
+
+## Go back
+
+On the server, point `current` at an earlier release (the last 3 are kept):
+
+```bash
+cd /srv/tipme-edge/docs && ls -1t releases && ln -sfn releases/<version> current.tmp && mv -Tf current.tmp current
+```
+
+## Change the API reference source
+
+The reference is generated from one file, set in `apps/docs/lib/openapi-source.mjs`. It points at a placeholder (`apps/docs/openapi/public-openapi.json`) until the public API's own `docs/api/public-openapi.json` exists; then change the value to `../../docs/api/public-openapi.json` and delete the placeholder.

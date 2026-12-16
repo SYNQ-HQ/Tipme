@@ -224,9 +224,23 @@ test('the ship asks the running edge for every setting the new Caddyfile reads',
   const { run, log } = stage();
   assert.equal(run(['abcdef123456']).status, 0);
   const caddyfile = readFileSync(resolve('deploy/edge/Caddyfile'), 'utf8');
+  // Only settings with no default: `{$NAME:default}` loads with its default when the edge lacks it.
   const keys = new Set(
-    [...caddyfile.matchAll(/\{\$([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]),
+    [...caddyfile.matchAll(/\{\$([A-Z][A-Z0-9_]*)\}/g)].map((m) => m[1]),
   );
+  assert.ok(keys.size > 0);
   for (const key of keys)
     assert.match(log(), new RegExp(`exec -T caddy printenv ${key}\\b`), key);
+});
+
+// The docs host (deploy/edge/Caddyfile, DOCS_HOST) defaults to docs.usetipme.xyz, so an edge created
+// before it existed takes the new Caddyfile without being recreated first.
+test('a setting with a default in the Caddyfile never stops the ship', () => {
+  const { run, edge, log } = stage();
+  const caddyfile = readFileSync(resolve('deploy/edge/Caddyfile'), 'utf8');
+  assert.match(caddyfile, /\{\$DOCS_HOST:docs\.usetipme\.xyz\}/);
+  const result = run(['abcdef123456'], { FAKE_EDGE_ENV_MISSING: 'DOCS_HOST' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(log(), /printenv DOCS_HOST/);
+  assert.equal(readFileSync(join(edge, 'Caddyfile'), 'utf8'), caddyfile);
 });
