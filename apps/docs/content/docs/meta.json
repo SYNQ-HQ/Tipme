@@ -1,0 +1,15 @@
+{
+  "title": "TipMe developers",
+  "pages": [
+    "---Start here---",
+    "index",
+    "quick-start",
+    "---Guides---",
+    "...guides",
+    "---Reference---",
+    "...reference",
+    "errors",
+    "---Updates---",
+    "whats-new"
+  ]
+}
