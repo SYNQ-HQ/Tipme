@@ -216,12 +216,20 @@ if [[ "$last" == "config" ]]; then
   [[ -z "$said" ]] || printf '    environment:\\n      PAYMENTS_LIVE_ENABLED: "%b"\\n' "$said"
   exit 0
 fi
+# As Compose: naming a public API copy the file does not define fails (\"no such service\").
+file=; prev=
+for arg in "$@"; do [[ "$prev" == "-f" ]] && file=$arg; prev=$arg; done
+for name in "$@"; do
+  if [[ "$name" == public-api-* ]] && ! grep -q "^  $name:" "$file" 2>/dev/null; then
+    echo "no such service: $name" >&2; exit 1
+  fi
+done
 if [[ " $* " == *" up "* ]]; then
   # Every service named (a colour's API and website start together).
   for name in "$@"; do
     case "$name" in
-      api-blue|web-blue) v=$TIPME_BLUE_VERSION ;;
-      api-green|web-green) v=$TIPME_GREEN_VERSION ;;
+      api-blue|web-blue|public-api-blue) v=$TIPME_BLUE_VERSION ;;
+      api-green|web-green|public-api-green) v=$TIPME_GREEN_VERSION ;;
       worker-a|worker-b) echo "$TIPME_VERSION" > "$FAKE_STATE/$name"; continue ;;
       *) continue ;;
     esac
@@ -245,7 +253,7 @@ fi
 # for a service with no container (as Compose does) or when FAKE_START_FAILS is set.
 if [[ " $* " == *" stop "* || " $* " == *" start "* ]]; then
   for name in "$@"; do
-    [[ "$name" == api-* || "$name" == web-* || "$name" == worker-* ]] || continue
+    [[ "$name" == api-* || "$name" == web-* || "$name" == worker-* || "$name" == public-api-* ]] || continue
     if [[ " $* " == *" stop "* ]]; then
       [[ ! -f "$FAKE_STATE/$name" ]] || mv "$FAKE_STATE/$name" "$FAKE_STATE/$name.stopped"
     else

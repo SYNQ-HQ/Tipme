@@ -1,0 +1,461 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TipMe developer API",
+    "version": "1",
+    "description": "The public TipMe API at https://open.usetipme.xyz (generated: pnpm api:public-openapi). Send an API key as `Authorization: Bearer <key>`. Money is integer minor units as strings plus an ISO currency. Errors carry a stable code, a request id and a link to the docs."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "Health.live",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "Health.live_2",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "Health.ready",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "Me.me",
+        "tags": [
+          "Me"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "object": {
+                          "type": "string",
+                          "const": "me"
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "test",
+                            "live"
+                          ]
+                        },
+                        "key": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^key_[0-9A-Za-z]{24}$"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "secret",
+                                "publishable"
+                              ]
+                            },
+                            "scopes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "pages:read",
+                                  "checkouts:write",
+                                  "tips:read",
+                                  "tips.messages:read",
+                                  "balance:read",
+                                  "payouts:read",
+                                  "events:read"
+                                ]
+                              }
+                            },
+                            "last4": {
+                              "type": "string",
+                              "minLength": 4,
+                              "maxLength": 4
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "kind",
+                            "scopes",
+                            "last4"
+                          ]
+                        },
+                        "account": {
+                          "type": "object",
+                          "properties": {
+                            "handle": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "plan": {
+                              "type": "string",
+                              "enum": [
+                                "free",
+                                "pro",
+                                "business_pro"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "handle",
+                            "plan"
+                          ]
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "requests_per_minute": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "requests_per_day": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "requests_per_minute",
+                            "requests_per_day"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "object",
+                        "mode",
+                        "key",
+                        "account",
+                        "limits"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret"
+        ],
+        "x-tipme-scopes": [],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/v1/pages/{handle}": {
+      "get": {
+        "operationId": "Pages.page",
+        "tags": [
+          "Pages"
+        ],
+        "parameters": [
+          {
+            "name": "handle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "object": {
+                          "type": "string",
+                          "const": "page"
+                        },
+                        "handle": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "photo_url": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "url": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "const": "NGN"
+                        },
+                        "preset_amounts": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}$"
+                          }
+                        },
+                        "minimum_amount": {
+                          "type": "string",
+                          "pattern": "^\\d{1,12}$"
+                        },
+                        "tipping_open": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "object",
+                        "handle",
+                        "name",
+                        "photo_url",
+                        "url",
+                        "currency",
+                        "preset_amounts",
+                        "minimum_amount",
+                        "tipping_open"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret",
+          "publishable"
+        ],
+        "x-tipme-scopes": [
+          "pages:read"
+        ],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "tm_{test|live}_{sk|pk}_…",
+        "description": "A TipMe API key. Secret keys (`sk`) only from servers; publishable keys (`pk`) only from the website origins listed on the key."
+      }
+    },
+    "schemas": {
+      "DataResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {}
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "request_id",
+              "doc_url"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED",
+                  "UNAUTHENTICATED",
+                  "SECRET_KEY_IN_BROWSER",
+                  "ORIGIN_NOT_ALLOWED",
+                  "KEY_KIND_NOT_ALLOWED",
+                  "INSUFFICIENT_SCOPE",
+                  "PAGE_NOT_YOURS",
+                  "NOT_FOUND",
+                  "PAYLOAD_TOO_LARGE",
+                  "RATE_LIMITED",
+                  "INTERNAL_ERROR",
+                  "API_CLOSED",
+                  "DEPENDENCY_UNAVAILABLE"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Where the request was not valid: paths only."
+              },
+              "request_id": {
+                "type": "string",
+                "pattern": "^req_[0-9A-Za-z]{24}$"
+              },
+              "doc_url": {
+                "type": "string",
+                "format": "uri"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

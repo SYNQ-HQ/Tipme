@@ -54,6 +54,10 @@ export const FEATURE_SWITCHES = [
   // Live payments hold (spec 2026-12-14, owner's answers): an emergency stop for all new money in. It
   // can only close: PAYMENTS_LIVE_ENABLED and LIVE_CHECKOUT_HANDLES still decide everything else.
   'live_payments',
+  // Public developer API (spec 2026-12-16-public-api-design, step 1): the whole public host. Off
+  // everywhere; it opens only when the owner turns it on, after the partner's and legal's written
+  // confirmation for the live side.
+  'developer_api',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -313,6 +317,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     seed: true,
     env: null,
     closesAlone: true,
+  },
+  developer_api: {
+    label: 'Developer API',
+    description:
+      'The public developer API at open.usetipme.xyz answers keys. Off, every call there is refused as not open yet; nothing else changes.',
+    money: false,
+    default: false,
+    env: null,
   },
 };
 

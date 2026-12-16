@@ -32,6 +32,8 @@ export interface BudgetCounts {
   apiProcesses: number;
   workerProcesses: number;
   margin: number;
+  /** Connections held by fixed-size pools outside this rule (the public API copies, worst moment). */
+  fixedConnections?: number;
 }
 
 export interface BudgetPlan {
@@ -50,9 +52,11 @@ export function planBudget(
   counts: BudgetCounts,
 ): BudgetPlan {
   const room = limits.maxConnections - limits.reserved - counts.margin;
+  // The fixed pools use the same role, so they come out of its own limit as well.
   const usable = Math.max(
     0,
-    limits.ownLimit === null ? room : Math.min(room, limits.ownLimit),
+    (limits.ownLimit === null ? room : Math.min(room, limits.ownLimit)) -
+      (counts.fixedConnections ?? 0),
   );
   const unit =
     usable /
@@ -130,7 +134,10 @@ export function adaptPoolToServer(
     counts: BudgetCounts;
     override?: number | undefined;
     refreshMs: number;
-    log: (level: 'info' | 'warn', entry: Record<string, unknown>) => void;
+    log: (
+      level: 'info' | 'warn' | 'error',
+      entry: Record<string, unknown>,
+    ) => void;
   },
 ): AdaptiveBudget {
   const { pool } = handle;
@@ -188,13 +195,15 @@ export function adaptPoolToServer(
       usable: plan?.usable ?? null,
       api_processes: input.counts.apiProcesses,
       worker_processes: input.counts.workerProcesses,
+      fixed_connections: input.counts.fixedConnections ?? 0,
       worst_total: plan?.worstTotal ?? null,
       overcommitted: plan?.overcommitted ?? null,
     };
     const text = JSON.stringify(entry);
     if (text !== logged) {
       logged = text;
-      input.log(plan?.overcommitted ? 'warn' : 'info', {
+      // Loud: the pools don't fit the server at the worst moment, so a deploy can be refused.
+      input.log(plan?.overcommitted ? 'error' : 'info', {
         event: 'database.budget',
         ...entry,
       });

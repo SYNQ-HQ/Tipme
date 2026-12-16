@@ -28,7 +28,7 @@ services:
         './apps/api/dist/instrument.js',
         'apps/api/dist/main.js',
       ]
-    environment:
+    environment: &api-env
       DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-production}
       SHUTDOWN_DRAIN_MS: ${SHUTDOWN_DRAIN_MS:-5000}
       PREVIEW_PASSWORD: ${PREVIEW_PASSWORD:-}
@@ -43,6 +43,7 @@ services:
       # Staging's own Postgres, one API and one worker: its pools size themselves to that.
       DATABASE_BUDGET_API_PROCESSES: '1'
       DATABASE_BUDGET_WORKER_PROCESSES: '1'
+      DATABASE_BUDGET_FIXED_CONNECTIONS: '2' # public-api, 2
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-1}
@@ -81,6 +82,8 @@ services:
       BACHS_PREVIOUS_WEBHOOK_SECRET: ${BACHS_PREVIOUS_WEBHOOK_SECRET:-}
       BACHS_PLATFORM_ORGANIZATION_ID: ${BACHS_PLATFORM_ORGANIZATION_ID:-}
       WEB_ORIGIN: ${WEB_ORIGIN:?set WEB_ORIGIN}
+      # This API's own address: the public developer API builds photo links on it.
+      API_PUBLIC_ORIGIN: https://${API_HOST:?set API_HOST}
       STATUS_TOKEN_SECRET: ${STATUS_TOKEN_SECRET:?}
       # The release check's staff address: lifted code limit on this test copy (as .example).
       MAIL_PRETEND_DOMAINS: ${MAIL_PRETEND_DOMAINS:-release-check.usetipme.xyz}
@@ -133,6 +136,42 @@ services:
     # network. edge-staging is how the edge, and the website's server, reach this API.
     networks:
       edge-staging: { aliases: [staging-api] }
+      egress:
+      internal:
+
+  # The public developer API (spec 2026-12-16-public-api-design): the same image and settings as the
+  # API, its own process (apps/api/dist/public/main.js). Until staff turn on developer_api it answers
+  # nothing but health. A small fixed pool, taken from the budget's margin. The edge reaches it as
+  # staging-public-api on edge-staging; `egress` is for Sentry.
+  public-api:
+    <<: *app
+    command:
+      [
+        'node',
+        '--import',
+        './apps/api/dist/instrument.js',
+        'apps/api/dist/public/main.js',
+      ]
+    environment:
+      <<: *api-env
+      DATABASE_POOL_MAX: '2'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 256m
+    networks:
+      edge-staging: { aliases: [staging-public-api] }
       egress:
       internal:
 
@@ -198,6 +237,7 @@ services:
       DATABASE_URL: postgres://tipme_runtime:${POSTGRES_RUNTIME_PASSWORD:?}@postgres:5432/tipme
       DATABASE_BUDGET_API_PROCESSES: '1'
       DATABASE_BUDGET_WORKER_PROCESSES: '1'
+      DATABASE_BUDGET_FIXED_CONNECTIONS: '2' # public-api, 2
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-1}
