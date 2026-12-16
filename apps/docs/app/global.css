@@ -1,0 +1,152 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+@import 'fumadocs-openapi/css/preset.css';
+
+/*
+ * TipMe's brand on Fumadocs' tokens: the landing page's colours (.claude/skills/tipme-landing
+ * DESIGN.md §2): cream ground, near-black text, one loud colour, TipMe purple #7A32F9. In dark mode
+ * purple text on black is the lavender #b58cff (DESIGN.md "Support colours"), which keeps AA
+ * contrast where #7A32F9 would not.
+ */
+@theme {
+  --color-fd-background: #f4f2ee;
+  --color-fd-foreground: #0b0b0b;
+  --color-fd-muted: #e8e5df;
+  --color-fd-muted-foreground: #45423d;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #0b0b0b;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #0b0b0b;
+  --color-fd-border: rgba(11, 11, 11, 0.16);
+  --color-fd-primary: #7a32f9;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #e8e5df;
+  --color-fd-secondary-foreground: #0b0b0b;
+  --color-fd-accent: #e9ddff;
+  --color-fd-accent-foreground: #4a16b5;
+  --color-fd-ring: #7a32f9;
+  --color-fd-info: #7a32f9;
+}
+
+.dark {
+  --color-fd-background: #0b0b0b;
+  --color-fd-foreground: #ffffff;
+  --color-fd-muted: #262626;
+  --color-fd-muted-foreground: #c9c6c0;
+  --color-fd-popover: #171717;
+  --color-fd-popover-foreground: #ffffff;
+  --color-fd-card: #171717;
+  --color-fd-card-foreground: #ffffff;
+  --color-fd-border: rgba(255, 255, 255, 0.16);
+  --color-fd-primary: #b58cff;
+  --color-fd-primary-foreground: #0b0b0b;
+  --color-fd-secondary: #262626;
+  --color-fd-secondary-foreground: #ffffff;
+  --color-fd-accent: #1d1d1d;
+  --color-fd-accent-foreground: #b58cff;
+  --color-fd-ring: #b58cff;
+  --color-fd-info: #b58cff;
+}
+
+html {
+  font-family:
+    var(--font-manrope), var(--font-glyph-fallback), ui-sans-serif, system-ui,
+    sans-serif;
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+/* Big type is weight 500 with tight tracking (DESIGN.md §3). */
+h1,
+h2 {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+/* The logo, as apps/web/src/app/globals.css draws it. */
+.wordmark {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  aspect-ratio: 1383 / 380;
+  forced-color-adjust: none;
+  print-color-adjust: exact;
+}
+
+.wordmark::before,
+.wordmark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--logo-ink, #000);
+  mask: url('/brand/tipme-wordmark-ink.png') center / contain no-repeat;
+}
+
+.wordmark::after {
+  background-color: var(--logo-accent, #7a32f9);
+  mask-image: url('/brand/tipme-wordmark-accent.png');
+}
+
+.dark .wordmark {
+  --logo-ink: #fff;
+}
+
+@media (forced-colors: active) {
+  .wordmark::before,
+  .wordmark::after {
+    background-color: CanvasText;
+  }
+}
+
+.tm-nav-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tm-nav-wordmark {
+  height: 1.75rem;
+  width: auto;
+}
+
+.tm-nav-label {
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.tm-preview {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 999px;
+  background: var(--color-fd-accent);
+  color: var(--color-fd-accent-foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.tm-not-found {
+  margin: 0 auto;
+  padding: 6rem 1.25rem;
+  max-width: 40rem;
+  text-align: center;
+}
+
+.tm-not-found h1 {
+  font-size: clamp(2rem, 4vw, 3.375rem);
+  line-height: 1.02;
+  margin-bottom: 1rem;
+}
+
+.tm-not-found a {
+  color: var(--color-fd-primary);
+  font-weight: 700;
+  text-decoration: underline;
+}

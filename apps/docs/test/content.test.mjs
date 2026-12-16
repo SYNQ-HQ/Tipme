@@ -21,13 +21,14 @@ export const PAGES = [
   'index',
   'quick-start',
   'errors',
+  'reference/index',
   'guides/button-and-widget',
   'guides/tip-links-and-qr',
   'guides/api-keys',
   'guides/test-mode',
   'guides/webhooks',
   'guides/connect-with-tipme',
-  'whats-new/index',
+  'whats-new',
 ];
 
 for (const slug of PAGES) {
