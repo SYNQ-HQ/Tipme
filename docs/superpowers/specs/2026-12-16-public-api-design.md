@@ -24,11 +24,22 @@ So TipMe needs a small, stable, documented public API, three ways to sign in, a 
 5. **Status page:** hosted away from TipMe's server (for example Upptime on GitHub Pages, free), so it stays up when the box is down.
 6. **Costs:** the web app is self-hosted on the app server; keep running costs near zero.
 
+### The owner's answers to the design's questions (16 Dec 2026: "go with your picks")
+
+7. **Keys:** API keys and publishable keys work only for the key owner's own pages (their creator page, or a business or organisation they manage). Anyone can still be tipped through the no-code button and links.
+8. **App fees, who:** an app's fee can only be added to tips for TipMe users who connected that app and saw the fee on the consent screen; never on anyone else's tips.
+9. **App earnings:** app fees go to a separate "App earnings" balance (`app_payable`) in Developers → Apps, with its own Withdraw button, limits and verification; never mixed with the tip balance.
+10. **App fees, which recipients:** only You collect recipients for now, so app fees wait for You collect in production.
+11. **Refunds:** the app fee is refunded the same way as TipMe's own fee.
+12. **Custom rates** for big platforms never go below the 2% Ops floor.
+13. **Free plan webhooks:** Free gets one live webhook endpoint; Pro and Business Pro get more.
+14. **Hosts:** `open.usetipme.xyz` (API), `docs.usetipme.xyz` (docs), `status.usetipme.xyz` (status page).
+
 ## Must be confirmed before launch
 
 **The payment partner and legal must confirm, in writing, that an open API fits TipMe's current collection setup:** anyone collecting tips through TipMe from their own sites, and platforms adding their own fee on top of a tip. Until then the live side stays off (switches below). Docs and the status page can ship before. Test mode can be built before too, but stays on staging until the owner opens it in production (switches below).
 
-**TipMe's real margin per tip must be checked against the payment partner's current rates** before any number that depends on processing costs is set: the app-fee cap, who pays processing on the app fee, and any custom rate below the Ops floor. This design invents none of those numbers. The Ops card-cost settings (`apps/api/src/ops/card-costs.controller.ts`) are where the current costs are recorded.
+**TipMe's real margin per tip must be checked against the payment partner's current rates** before any number that depends on processing costs is set: the app-fee cap, and who pays processing on the app fee. This design invents none of those numbers. The Ops card-cost settings (`apps/api/src/ops/card-costs.controller.ts`) are where the current costs are recorded.
 
 ## Goals
 
@@ -73,7 +84,7 @@ So TipMe needs a small, stable, documented public API, three ways to sign in, a 
 
 ### Host, app and versioning (Claude's proposal)
 
-- **Host:** `https://open.usetipme.xyz/v1/...` (name to confirm with the owner). A new Caddy site in `deploy/edge/Caddyfile` routes it to a `public-api` container built from `deploy/Dockerfile`.
+- **Host:** `https://open.usetipme.xyz/v1/...` (owner, 16 Dec 2026). A new Caddy site in `deploy/edge/Caddyfile` routes it to a `public-api` container built from `deploy/Dockerfile`.
 - **App:** `apps/api/src/public/` holds `PublicApiModule` and its own entry point. It imports domain services (checkout, profiles, ledger reads) but none of today's controllers. It shares Postgres and Redis.
 - **Versioning:** `/v1` is frozen once live. Allowed in v1: new routes, new optional fields and parameters, new error codes, new webhook events. Anything else is `/v2`, with v1 kept at least 12 months after v2 ships and a deprecation header on v1 responses.
 - **Public OpenAPI:** generated from the public app into `docs/api/public-openapi.json`, with `pnpm api:public-openapi --check` in CI beside `pnpm api:openapi --check`. Request and response shapes live in `packages/contracts/src/public-api/`. Today's builder (`apps/api/src/openapi/document.ts`) is written for the one internal app: it creates that app itself and knows only its guards (session, CSRF, staff, Ops permission). It must be generalised to take any Nest app and a list of guard describers, so the public app's key and token guards, scopes and security schemes appear in the public file (Claude's proposal).
@@ -91,7 +102,7 @@ So TipMe needs a small, stable, documented public API, three ways to sign in, a 
 
 - **Format (Claude's proposal):** `tm_live_sk_…`, `tm_test_sk_…`, `tm_live_pk_…`, `tm_test_pk_…`, followed by 32 random bytes in base62 and a 6-character checksum. The fixed prefix and checksum let GitHub secret scanning and TipMe's own checks spot real keys without a database call.
 - **Storage:** only a SHA-256 hash of the secret, plus prefix, last four characters, scopes, mode, created and last-used times. The full key is shown once. Keys are high-entropy, so a fast hash is enough; comparison is constant time (as in `apps/api/src/http/bearer.ts`).
-- **Owner of a key:** one TipMe account: a person's page, or a business (made by its owner). Giving organisations get no keys in v1. Which pages a key may create checkouts for is OPEN (open item Q2).
+- **Owner of a key:** one TipMe account. **Decided by the owner (16 Dec 2026):** a key, secret or publishable, works only for its owner's own pages: their creator page, or a business or organisation they manage. Creating a checkout for anyone else's page is refused. Anyone can still be tipped through the no-code button and links. Giving organisations wait until Giving is in the API (non-goal for v1).
 - **Secret keys** work only from servers. A secret key sent with a browser `Origin` header is refused (`SECRET_KEY_IN_BROWSER`) and the owner is emailed, because it has probably leaked.
 - **Publishable keys** may only read a public tip page and create a checkout, and only from the origins the owner lists. They can never read tips, balances or payouts.
 - **Scopes (shared with OAuth):** `pages:read`, `checkouts:write`, `tips:read`, `tips.messages:read`, `balance:read`, `payouts:read`, `events:read`. Messages are a separate scope because they are private to the recipient.
@@ -114,12 +125,12 @@ So TipMe needs a small, stable, documented public API, three ways to sign in, a 
 | Checkouts created per hour (live)     | 60    | 600    | 1,200        |
 | Open pending checkouts per key or app | 100   | 1,000  | 2,000        |
 | Live secret keys                      | 2     | 10     | 20           |
-| Live webhook endpoints                | none  | 5      | 10           |
+| Live webhook endpoints                | 1     | 5      | 10           |
 | CSV export in the dashboard           | no    | yes    | yes          |
 | OAuth apps owned                      | 1     | 5      | 10           |
 
 - Test mode: 60 requests per minute for everyone, and test webhooks for everyone, so a Free developer can build the whole thing before deciding.
-- Free polls `GET /v1/events` instead of receiving live webhooks; the widget's own "paid" message covers simple sites. Whether Free gets one live endpoint is an open item.
+- Free gets one live webhook endpoint (owner, 16 Dec 2026). The Pro and Business Pro numbers above are Claude's proposal, admin-settable. Anyone can also poll `GET /v1/events`.
 - OAuth apps have their own limits by review state: unreviewed apps 60 per minute and the app owner's own account only; reviewed apps 600 per minute across all connected users; more by agreement.
 - Per-supporter-address limits, `UNFINISHED_INTENTS_PER_ADDRESS` and the You collect holding cap apply when the supporter presses Pay on TipMe's page, so they key on the supporter, not on the developer's server (see "Checkouts: hosted pending checkout").
 
@@ -150,7 +161,7 @@ So TipMe needs a small, stable, documented public API, three ways to sign in, a 
 - Unpaid pending checkouts never count against a page's holding cap. Each key or app has a cap on open pending checkouts (limits table).
 - After payment the supporter sees TipMe's receipt, then a "Back to <app or site>" link to the return URL. The return URL must match one registered on the key or app; anything else is refused when the checkout is created.
 - When a pending checkout expires unpaid, `checkout.expired` fires. Once Pay is pressed, the normal quote expiry and payment flow take over.
-- Which pages a key or app may create checkouts for is OPEN (open item Q2).
+- **Whose pages (owner, 16 Dec 2026):** a key only for its owner's own pages; an app only for TipMe users who connected it, and its fee only on their tips.
 
 ## Checkout through the API: rules that apply unchanged
 
@@ -200,10 +211,10 @@ When the supporter presses Pay, the same checkout service as the tip page runs (
 - **What the supporter sees:** "Tip ₦5,000 · Example App's fee ₦250 · Total ₦5,250" on the tip page before the partner's checkout, and on the receipt.
 - **Ledger (Claude's proposal):** on `tip.paid`, the posting credits the recipient's payable with the tip minus TipMe's fee, TipMe's revenue with its fee, and a new `app_payable` account for the app with its fee. One balanced, append-only posting, keyed to the tip, as today.
 - **Processing on the app fee:** TipMe's fee rates include processing on the tip. Processing on the platform's extra amount is a real cost. Claude's proposal: deduct it from the app's fee at the rate recorded in Ops card costs, and show the app its net per tip. To be confirmed after the margin check.
-- **Which recipients:** only recipients whose tips TipMe collects (You collect), because the money is already on TipMe's account. A direct-route recipient can still be tipped through an app, but without an app fee (`APP_FEE_UNAVAILABLE`), until the owner decides otherwise. You collect is off in production today, so app fees are off until it is on.
-- **Paying the platform:** the app's owner is a TipMe account (person or business). Whether app earnings are a separate balance or join the owner's tip balance is OPEN (open item Q3). Either way, money only leaves through TipMe's withdrawal checks and the ₦50 fee.
-- **Refunds and chargebacks (Claude's proposal, mirrors TipMe's own rule):** a staff refund keeps the app fee, as TipMe keeps its own. A chargeback takes the app fee back from `app_payable`; below zero holds its withdrawals until later fees cover it (the existing `BALANCE_BELOW_ZERO` rule).
-- **Custom TipMe rates by agreement:** set per app in Ops, inside the plan-fee bounds (2–10%) unless the owner says otherwise. A two-person serious action, audited, for new quotes only.
+- **Who can be charged an app fee (owner, 16 Dec 2026):** only TipMe users who connected that app and saw the fee on the consent screen, never anyone else's tips; and only You collect recipients for now, because the money is already on TipMe's account. A connected direct-route recipient can still be tipped through the app, but without an app fee (`APP_FEE_UNAVAILABLE`). You collect is off in production today, so app fees wait for it.
+- **Paying the platform (owner, 16 Dec 2026):** the app's owner is a TipMe account (person or business). App fees go to a separate "App earnings" balance (`app_payable`) in Developers → Apps, with its own Withdraw button, limits and verification, never mixed with the tip balance. It still pays out through TipMe's withdrawal machinery and the ₦50 fee. Its exact limits and verification are open (payee item below).
+- **Refunds (owner, 16 Dec 2026):** the app fee is refunded the same way as TipMe's own fee: a staff refund keeps it, as TipMe keeps its own; a chargeback gives it back, taken from `app_payable`. How that works in practice is Claude's proposal: below zero holds App earnings withdrawals until later fees cover it (the existing `BALANCE_BELOW_ZERO` rule).
+- **Custom TipMe rates by agreement:** set per app in Ops, inside the plan-fee bounds (2–10%), never below the 2% floor (owner, 16 Dec 2026). A two-person serious action, audited, for new quotes only.
 - **Switch:** `developer_app_fees`, a money switch, off by default; first turned on only after a sandbox test with real partner sandbox flows.
 
 ## Developer dashboard screens (to design later in the single existing artifact `WuaZC9HXBo6ezBisVDKGG3`)
@@ -215,7 +226,7 @@ No design is made here, and no new artifact. Each screen is drawn in the existin
 3. **Webhooks:** endpoints, events, secret, "Send a test event", delivery log with Resend.
 4. **Request log:** last 30 days: time, method, route, status, key or app, request id. No bodies.
 5. **Usage and limits:** today's and this month's calls against the plan's limits; upgrade hint.
-6. **Apps:** list; app settings (details, redirects, scopes, fee, webhook); credentials; submit for review; connected accounts count; Earnings (shape depends on Q3).
+6. **Apps:** list; app settings (details, redirects, scopes, fee, webhook); credentials; submit for review; connected accounts count; App earnings with its own Withdraw.
 7. **Button & links:** the widget and link builder with live preview.
 8. **Settings → Connected apps** (every user): apps allowed, permissions, last use, Revoke.
 9. **OAuth consent screen** (public, signed-in).
@@ -279,24 +290,15 @@ Going live needs: the "must be confirmed before launch" item settled, developer 
 
 ## Open items for the owner, partner or legal
 
-Two owner questions are deliberately not settled in this design:
-
-- **Q2 (OPEN, owner): which pages may a key or app create checkouts for?** Claude's recommendation: API keys and publishable keys only for the key owner's own pages (a person, business or organisation they manage). OAuth apps only for users who connected the app and saw its fee on the consent screen; no app fee on anyone else's tips. Any page can still be tipped through the no-code button and links.
-- **Q3 (OPEN, owner): are app earnings a separate balance?** Claude's recommendation: yes, a separate app-earnings balance (`app_payable`) with its own Withdraw button in Developers → Apps, its own limits and verification, never mixed with the tip balance.
-
-Other open items:
+The owner's answers of 16 Dec 2026 (decisions 7–14 above) closed the design questions. Still open:
 
 1. **Partner and legal (blocks live):** confirm an open API and app fees fit TipMe's collection setup.
 2. **Margin check:** TipMe's real margin per API tip at the partner's current rates; then the app-fee cap and who pays processing on the app fee.
-3. **App fees need You collect,** which is off in production. Keep app fees for You collect recipients only, or find a route for direct recipients?
-4. **App fee on refunds and chargebacks:** keep the proposed mirror of TipMe's own rule?
-5. **Platforms as payees:** does a platform need business verification or extra checks beyond today's withdrawal checks, and a written agreement?
-6. **Developer terms, API acceptable use and privacy policy changes** (apps reading tips and messages; D-07). The Terms' acceptable-use section is still only a heading.
-7. **Custom rates:** may an agreed rate go below the 2% Ops floor?
-8. **Free plan webhooks:** none (proposed), or one live endpoint?
-9. **Names:** `open.usetipme.xyz`, `docs.usetipme.xyz`, `status.usetipme.xyz`.
-10. **GitHub:** enrol in the secret scanning partner programme; a public status repository on the org.
-11. **Scope later:** Giving and Business management through the API, and official SDKs.
+3. **Refund and chargeback detail** beyond decision 11, if the partner's refund and dispute flows need more.
+4. **App payees:** verification and limits for App earnings withdrawals, and a written agreement with platforms.
+5. **Developer terms, API acceptable use and privacy policy changes** (apps reading tips and messages; D-07). The Terms' acceptable-use section is still only a heading.
+6. **GitHub:** enrol in the secret scanning partner programme; a public status repository on the org.
+7. **Scope later:** Giving and Business management through the API, and official SDKs.
 
 ## Left to the builder
 
