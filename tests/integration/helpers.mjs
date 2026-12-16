@@ -350,3 +350,51 @@ export async function setSwitch(pool, key, on) {
   );
   invalidateFeatureSwitches();
 }
+
+/**
+ * The public developer API (spec 2026-12-16-public-api-design) in this process, on its own port, with
+ * the same settings startStack gives the app API. No worker: the public app queues nothing yet.
+ */
+export async function startPublicStack({
+  prefix = uniquePrefix(),
+  databaseUrl = DATABASE_URL,
+  apiEnv = {},
+} = {}) {
+  const { createPublicApp } =
+    await import('../../apps/api/dist/public/public-app.factory.js');
+  const { loadApiConfig } = await import('../../apps/api/dist/config.js');
+  const logs = [];
+  const logDestination = new Writable({
+    write(chunk, _encoding, done) {
+      for (const line of chunk.toString().trim().split('\n'))
+        logs.push(JSON.parse(line));
+      done();
+    },
+  });
+  const app = await createPublicApp(
+    loadApiConfig({
+      NODE_ENV: 'test',
+      REDIS_URL,
+      QUEUE_PREFIX: prefix,
+      LOG_LEVEL: 'info',
+      MAIL_SEAL_KEY,
+      DATABASE_URL: databaseUrl,
+      DATABASE_POOL_MAX: process.env.TEST_DATABASE_POOL_MAX ?? '',
+      MOCK_PROVIDER_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      STATUS_TOKEN_SECRET,
+      AUTH_CODE_SECRET,
+      WEB_REVALIDATE_SECRET: 'integration-revalidate-secret-32-characters',
+      OPS_TOTP_KEY,
+      ...apiEnv,
+    }),
+    { logDestination },
+  );
+  await app.listen(0, '127.0.0.1');
+  return {
+    api: await app.getUrl(),
+    app,
+    prefix,
+    logs,
+    stop: () => app.close(),
+  };
+}

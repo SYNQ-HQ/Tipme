@@ -78,6 +78,9 @@ export const apiConfigSchema = z
     WEB_ORIGIN: z
       .url({ protocol: /^https?$/ })
       .default('http://localhost:3000'),
+    // This API's own public address (https://api.usetipme.xyz). The public developer API builds a
+    // page's photo link on it, since photos are served here; unset, those links are null.
+    API_PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
     // Derives receipt (status) tokens; never logged.
     STATUS_TOKEN_SECRET: z.string().min(32),
     // Per client IP, per minute (fixed window). Tests raise them; production keeps the defaults.
