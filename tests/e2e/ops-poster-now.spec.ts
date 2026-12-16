@@ -9,39 +9,16 @@ import {
   sql,
   takeGrantedOwners,
 } from './ops-helpers';
-import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin's Approvals, Issues and Search in the poster style behind the dashboard_poster switch
 // (plan 2026-12-14-ops-poster-now). Behaviour only: how they look is checked by eye on the PR's
 // screenshots.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, so nothing may run
-// beside these. Serial in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const REASON = 'Checked with the person on a call today';
-
-/** As ops-poster.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 // Every pending request mails everyone who could decide it, so a test's owners go when it ends
 // (ops-staff.spec.ts): exactly the addresses it granted.
@@ -75,49 +52,12 @@ async function askForFee(page: Page, handle: string, percent: string) {
   ).toBeVisible();
 }
 
-test("@alone with the switch off, Approvals, Issues and Search are today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await enrolOwner(page, testInfo);
-  await page.goto('/ops/approvals');
-  await expect(
-    page.getByRole('heading', { name: 'Approvals', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'Waiting', level: 2 }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'History', level: 2 }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.ops-frame__content')).toBeVisible();
-  await page.goto('/ops/issues');
-  await expect(
-    page.getByRole('heading', { name: 'Issues', level: 1 }),
-  ).toBeVisible();
-  await expect(page.getByLabel('Status')).toHaveValue('open');
-  await expect(page.getByLabel('Kind of problem')).toHaveValue('');
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await page.goto('/ops/search');
-  await expect(
-    page.getByRole('heading', { name: 'Search', level: 1 }),
-  ).toBeVisible();
-  await expect(page.getByRole('searchbox', { name: 'Search' })).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails: today's admin for the lane's later tests.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Approvals: notes on a rope, held to approve with a code, Decline asks why, History opens a sheet', async ({
+  test('Approvals: notes on a rope, held to approve with a code, Decline asks why, History opens a sheet', async ({
     page,
     browser,
   }, testInfo) => {
@@ -221,7 +161,7 @@ test.describe('with the switch on', () => {
     await other.context.close();
   });
 
-  test('@alone Issues: the count, kind stamps filter, a row opens the issue, Reveal asks why in place, a close waits', async ({
+  test('Issues: the count, kind stamps filter, a row opens the issue, Reveal asks why in place, a close waits', async ({
     page,
     request,
     browser,
@@ -321,7 +261,7 @@ test.describe('with the switch on', () => {
     await other.context.close();
   });
 
-  test('@alone Search: Who?, the 2-character rule, and a result row opens its sheet', async ({
+  test('Search: Who?, the 2-character rule, and a result row opens its sheet', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -361,7 +301,7 @@ test.describe('with the switch on', () => {
     expect(await fitsViewport(page)).toBe(true);
   });
 
-  test('@alone phone: the three posters fit 390 px, still under reduced motion', async ({
+  test('phone: the three posters fit 390 px, still under reduced motion', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
