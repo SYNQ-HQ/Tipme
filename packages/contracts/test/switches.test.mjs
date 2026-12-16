@@ -28,6 +28,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'campaign_pages',
     'dashboard_poster',
     'developer_api',
+    'developer_test_mode',
     'giving',
     'giving_collect',
     'live_payments',
@@ -49,8 +50,12 @@ test('the registered switches, page_studio and refund_fee_return included for th
     assert.ok(entry.label.length > 2, key);
     assert.ok(entry.description.length > 10, key);
     // live_payments replaced no variable (spec 2026-12-14): it has none.
-    // developer_api (spec 2026-12-16) replaced none either.
-    if (key === 'live_payments' || key === 'developer_api')
+    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either.
+    if (
+      key === 'live_payments' ||
+      key === 'developer_api' ||
+      key === 'developer_test_mode'
+    )
       assert.equal(entry.env, null);
     else assert.match(entry.env.name, /^[A-Z][A-Z0-9_]+$/);
   }

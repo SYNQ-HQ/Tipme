@@ -58,6 +58,9 @@ export const FEATURE_SWITCHES = [
   // everywhere; it opens only when the owner turns it on, after the partner's and legal's written
   // confirmation for the live side.
   'developer_api',
+  // Its test mode (step 2): test keys, test checkouts and the pretend pay page, on test tables only.
+  // Off everywhere; staff turn it on in staging, and in production only when the owner opens it.
+  'developer_test_mode',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -321,7 +324,15 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   developer_api: {
     label: 'Developer API',
     description:
-      'The public developer API at open.usetipme.xyz answers keys. Off, every call there is refused as not open yet; nothing else changes.',
+      'The live side of the public developer API at open.usetipme.xyz answers live keys. Off, every call with a live key is refused as not open yet; test mode has its own switch.',
+    money: false,
+    default: false,
+    env: null,
+  },
+  developer_test_mode: {
+    label: 'Developer API test mode',
+    description:
+      'Test keys work on the public developer API: test checkouts and the pretend pay page, with no money, no ledger and no payment partner. Off, every call with a test key is refused as not open yet.',
     money: false,
     default: false,
     env: null,
