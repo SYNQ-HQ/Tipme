@@ -210,7 +210,10 @@ export function PosterFrame({
   // The sticker bomb on every screen but Withdraw, and not while a sheet or dialog is open
   // (owner, 13 Dec 2026: DESIGN §13 item 2, option A). The stickers are kept in this browser, so
   // the same ones follow the person from screen to screen.
-  const stickers = stickersShown({ pathname, modalOpen: useModalOpen() });
+  // Not on the welcome either: its board (account entry A7) allows three effects only, none of them
+  // the stickers.
+  const stickers =
+    stickersShown({ pathname, modalOpen: useModalOpen() }) && !welcome;
   // Sparks and the tap sound on every pill, tab, icon button and sticker in the frame (MOTION §2).
   const view = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -352,7 +355,17 @@ export function PosterFrame({
   return (
     <StickerFrame.Provider value={true}>
       {strip}
-      {/* The welcome is a moment of its own: no top row around it (as in today's shell). */}
+      {/* The welcome is a moment of its own: no top row around it (as in today's shell), only the
+          TipMe logo (account entry board A7: the header is the logo). */}
+      {welcome && (
+        <div className="dps-wrap">
+          <header className="dps-nav">
+            <Link className="dps-logo" href={logo.href} aria-label={logo.label}>
+              <Wordmark label={null} />
+            </Link>
+          </header>
+        </div>
+      )}
       {!welcome && (
         <div className="dps-wrap">
           <header className="dps-nav">
@@ -445,8 +458,9 @@ export function PosterFrame({
         <PosterOnContext.Provider value={true}>
           {children}
         </PosterOnContext.Provider>
-        {/* The poster's own footer line and giant wordmark: the site footer is not shown here. */}
-        <PosterFooter />
+        {/* The poster's own footer line and giant wordmark: the site footer is not shown here. Not
+            on the welcome, whose board draws none. */}
+        {!welcome && <PosterFooter />}
       </div>
       {/* The dashboard's "Everywhere" hints (owner, 15 Dec 2026): + Sticker, sound, money moments
           and the heart cursor. Not in the admin, and not on the welcome (no top row there). */}

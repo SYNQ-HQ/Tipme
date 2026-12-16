@@ -77,3 +77,12 @@ export const getGivePosterOn = cache(async (): Promise<boolean> => {
     return false;
   }
 });
+
+/**
+ * The same choice for the poster account pages a signed-out person meets (the account entry board,
+ * A1–A5: /sign-in and /sign-up), read exactly as /give reads it: the switch kept per web instance
+ * for 15 seconds, and the preview list asked only when this browser still holds a preview ticket
+ * (nobody is signed in here, so the switch alone decides for almost everyone). Anything unreadable
+ * is today's page.
+ */
+export const getEntryPosterOn = getGivePosterOn;
