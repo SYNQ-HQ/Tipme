@@ -17,6 +17,7 @@ export const collectBankRefused = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Add a bank account in your name',
         heading: `${data.firstName}, add a bank account in your name`,
         preheader: 'Add an account in your name to withdraw.',

@@ -38,6 +38,8 @@ export const businessInvitation = defineMailType({
       : `${data.businessName} invites you to help manage it on TipMe`;
     return letter(
       {
+        tone: 'ink',
+        poster: { tag: data.businessName, lead: 'card' },
         subject,
         // Fixed and data-free, like every other type's preview line.
         preheader: staff

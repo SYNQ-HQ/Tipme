@@ -2,6 +2,7 @@
 // (docs/design/redesign/boards/Email*.dc.html). Run `pnpm --filter @tipme/mail build` first.
 // Writes <id>.html, <id>.txt and an index.html that shows each at the boards' two widths.
 // MAIL_PREVIEW_DIR changes the folder (default: packages/mail/.preview, which git ignores).
+// MAIL_POSTER=1 renders the poster letter (the dashboard_poster switch on; boards M0–M6).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ for (const id of ids) {
     unsubscribeUrl: type.preference
       ? 'https://usetipme.xyz/dashboard/settings?ml=email_settings#emails'
       : null,
+    poster: process.env.MAIL_POSTER === '1',
   });
   writeFileSync(join(dir, `${id}.html`), out.html);
   writeFileSync(

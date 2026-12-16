@@ -164,6 +164,7 @@ export const announcement = defineMailType({
       });
     return letter(
       {
+        tone: 'purple',
         subject: data.subject,
         heading: data.subject,
         preheader,
@@ -202,6 +203,7 @@ export const serviceNotice = defineMailType({
       });
     return letter(
       {
+        tone: 'purple',
         subject: data.subject,
         heading: data.subject,
         preheader:

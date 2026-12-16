@@ -14,6 +14,7 @@ export const recoveryLink = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Get back into TipMe',
         heading: 'Get back into TipMe',
         blocks: [

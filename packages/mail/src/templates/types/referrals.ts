@@ -49,6 +49,7 @@ export const referralBrmMade = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'You’re now a TipMe Business Relationship Manager',
         heading: `${data.firstName}, you’re a Business Relationship Manager`,
         preheader: 'Your Referrals page is ready.',
@@ -88,6 +89,7 @@ export const referralBrmEnded = defineMailType({
       : `Your BRM role ends on ${dayShort(data.endsOn)}`;
     return letter(
       {
+        tone: 'purple',
         subject: title,
         heading: title,
         preheader: 'Your link still works.',
@@ -173,6 +175,7 @@ export const referralSummary = defineMailType({
       p.name === null ? NO_NAME : p.kind === 'person' ? `@${p.name}` : p.name;
     return letter(
       {
+        tone: 'purple',
         subject: `Your referrals on ${dayLong(data.day)}`,
         heading: 'Your referrals',
         preheader: `${countsLine(data.today)} on ${dayLong(data.day)}.`,

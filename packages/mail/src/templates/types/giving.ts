@@ -53,6 +53,8 @@ export const givingAdminInvitation = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
+        poster: { tag: data.organisationName, lead: 'card' },
         subject: `${data.organisationName} invites you to help run its giving on TipMe`,
         // Fixed and data-free, like every other type's preview line.
         preheader: 'Accept or decline after signing in to TipMe.',
@@ -115,6 +117,7 @@ export const givingVerificationOutcome = defineMailType({
     letter(
       data.outcome === 'verified'
         ? {
+            tone: 'purple',
             subject: `${data.organisationName} is verified on TipMe Giving`,
             preheader: 'Your giving page can take gifts now.',
             heading: 'Your organisation is verified',
@@ -137,6 +140,7 @@ export const givingVerificationOutcome = defineMailType({
               'You get this email because you own an organisation on TipMe Giving.',
           }
         : {
+            tone: 'ink',
             subject: `TipMe needs a little more from ${data.organisationName}`,
             preheader: 'Add what TipMe asked for and send it again.',
             heading: 'TipMe needs a little more',
@@ -210,6 +214,7 @@ export const giftReceipt = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Your gift receipt',
         // Fixed and data-free, like every other type's preview line.
         preheader: 'Thank you for giving. Your receipt is inside.',
@@ -258,6 +263,7 @@ export const givingFirstGift = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: `${data.organisationName} received its first gift on TipMe`,
         preheader: 'See it on your dashboard.',
         heading: 'Your first gift has arrived',
@@ -326,6 +332,7 @@ export const givingProReminder = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject:
           data.daysLeft === 1
             ? `${data.organisationName}’s Giving Pro month ends tomorrow`
@@ -379,6 +386,7 @@ export const givingProGraceStarted = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: `${data.organisationName}’s Giving Pro month has ended`,
         heading: 'Your Giving Pro month has ended',
         preheader: 'Renew during the grace period to keep Giving Pro.',
@@ -418,6 +426,7 @@ export const givingProEnded = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: `${data.organisationName} is on Giving Free now`,
         heading: 'Your organisation is on Giving Free',
         preheader: 'Nothing is deleted.',
@@ -480,6 +489,7 @@ export const givingProReceipt = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: `Your Giving Pro receipt for ${data.organisationName}`,
         heading: 'Thank you for Giving Pro',
         preheader: 'Your receipt is inside.',
@@ -544,6 +554,8 @@ export const givingWeeklySummary = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
+        poster: { amount: naira(data.totalMinor) },
         subject: `${data.organisationName}’s week of giving`,
         heading: 'Last week’s giving',
         preheader: 'Your weekly summary from TipMe Giving.',

@@ -24,6 +24,7 @@ export function codeMail(input: {
     render: (data, ctx) =>
       letter(
         {
+          tone: 'purple',
           // The code never goes in the subject, which shows on lock screens and in logs.
           subject: input.subject,
           heading: input.heading,

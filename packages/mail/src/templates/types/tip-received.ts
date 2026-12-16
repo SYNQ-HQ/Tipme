@@ -62,6 +62,7 @@ export const tipReceived = defineMailType({
     ];
     return letter(
       {
+        tone: 'purple',
         // The amount is the one private detail a subject carries (owner, 5 Nov 2026).
         subject: `You got a ${naira(data.netMinor)} tip on TipMe`,
         heading: `${data.firstName}, you got a tip.`,

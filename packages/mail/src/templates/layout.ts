@@ -1,5 +1,6 @@
 import type { MailContext, RenderedMail } from './define.js';
 import { escapeHtml as e } from './escape.js';
+import { posterHtml } from './layout-poster.js';
 
 // The email boards' materials (docs/design/redesign/boards/Email*.dc.html), as constants: email
 // HTML is inline-styled, so these cannot be tokens. Rgba borders become solid colours for Outlook.
@@ -94,6 +95,20 @@ export interface Letter {
   tag?: 'safety';
   /** The purple slab with a large amount, in place of the white card's heading (the tip email). */
   slab?: { amount: string; line: string };
+  /**
+   * The poster letter's slab (dashboard_poster switch on): purple for good news; ink (black) for
+   * security, business, failures and account trouble (owner, 16 Dec 2026).
+   */
+  tone: 'purple' | 'ink';
+  /** Poster letter only; today's letter ignores it. */
+  poster?: {
+    /** A small line above the heading on the slab (a business's name). */
+    tag?: string;
+    /** A giant amount under the heading. */
+    amount?: string;
+    /** Keep the opening sentence in the card instead of moving it onto the slab. */
+    lead?: 'card';
+  };
 }
 
 // The logo (apps/web/public/email, drawn from the owner's files by scripts/design/brand-assets.mjs):
@@ -359,7 +374,13 @@ export function letter(input: Letter, ctx: MailContext): RenderedMail {
 
   // Hidden filler after the preheader keeps clients from running the body text into the preview.
   const filler = '&#847;&zwnj;&nbsp;'.repeat(40);
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(input.subject)}</title>${STYLE}</head><body class="tm-paper" style="margin:0;padding:0;background:${PAPER};"><div data-preheader style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:${PAPER};">${e(preheader)}${filler}</div>${table(`<tr><td class="tm-outer" align="center" style="padding:28px 12px 36px;">${table(`${logoHtml(ctx)}${body}${footer}`, ' style="max-width:600px;"')}</td></tr>`, ` class="tm-paper" bgcolor="${PAPER}" style="background:${PAPER};"`)}</body></html>`;
+  const html = ctx.poster
+    ? posterHtml(input, ctx, {
+        preheader,
+        logo: logoHtml(ctx),
+        classic: blockHtml,
+      })
+    : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(input.subject)}</title>${STYLE}</head><body class="tm-paper" style="margin:0;padding:0;background:${PAPER};"><div data-preheader style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:${PAPER};">${e(preheader)}${filler}</div>${table(`<tr><td class="tm-outer" align="center" style="padding:28px 12px 36px;">${table(`${logoHtml(ctx)}${body}${footer}`, ' style="max-width:600px;"')}</td></tr>`, ` class="tm-paper" bgcolor="${PAPER}" style="background:${PAPER};"`)}</body></html>`;
 
   const text = [
     ...(input.tag ? [SAFETY, ''] : []),

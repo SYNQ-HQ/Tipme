@@ -30,6 +30,7 @@ import {
   type OpsSeriousPending,
 } from '@tipme/contracts';
 import {
+  featureOn,
   announcementMailData,
   announcementMailType,
   askToSendAnnouncement,
@@ -113,10 +114,12 @@ export class OpsAnnouncementsController {
   @HttpCode(200)
   @RateLimit('ops_read')
   @OpsPermission('announcements.send')
-  preview(
+  async preview(
     @Body(new ZodValidationPipe(opsAnnouncementDraftSchema))
     body: OpsAnnouncementDraft,
-  ): ApiDataResponse<OpsAnnouncementPreview> {
+  ): Promise<ApiDataResponse<OpsAnnouncementPreview>> {
+    // The letter the worker sends: the poster one while the dashboard_poster switch is on.
+    const poster = await featureOn(this.database.db, 'dashboard_poster');
     const { subject, html, text } = renderMail(
       announcementMailType(body.kind),
       announcementMailData(body),
@@ -126,6 +129,7 @@ export class OpsAnnouncementsController {
           '/email/unsubscribed?t=preview',
           this.config.WEB_ORIGIN,
         ).toString(),
+        poster,
       },
     );
     return { data: { subject, html, text } };

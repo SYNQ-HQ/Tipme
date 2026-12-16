@@ -13,6 +13,7 @@ export const phoneChangeWarning = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe number is about to change',
         heading: 'Your number changes in 24 hours',
         tag: 'safety',

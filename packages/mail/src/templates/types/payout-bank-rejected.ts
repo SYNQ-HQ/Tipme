@@ -17,6 +17,7 @@ export const payoutBankRejected = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your bank account wasn’t accepted',
         heading: `${data.firstName}, your bank account wasn’t accepted`,
         preheader: 'Add another account to withdraw.',
