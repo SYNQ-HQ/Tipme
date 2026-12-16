@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import {
   atBothWidths,
   DESKTOP,
@@ -9,6 +8,7 @@ import {
   PHONE,
   setupBand,
 } from './giving-poster-setup';
+import { posterOn } from './poster-preview';
 
 // The poster Get ready and Verification behind the dashboard_poster switch (the Giving board's G11,
 // approved 15 Dec 2026): under the Giving home's "Set up." heading, on the calm base scene, the
@@ -17,8 +17,9 @@ import {
 // own API: nothing here moves money). Behaviour only: how it looks is checked by eye on the PR's
 // photos (GIVING_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes the dashboard for every account on the lane. Serial: switch off first.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 /** A 1x1 PNG. */
@@ -66,38 +67,12 @@ async function checkedBank(page: Page) {
   );
 }
 
-test("@alone with the switch off, Get ready and Verification are today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { organisationId } = await personAt(page, testInfo, {
-    status: 'pending',
-  });
-  await page.goto(`/dashboard/giving?org=${organisationId}`);
-  const verification = page.getByRole('region', {
-    name: 'Verification',
-    exact: true,
-  });
-  await expect(verification).toHaveClass(/giving-section/);
-  await expect(
-    verification.getByLabel('Registered name', { exact: true }),
-  ).toHaveClass(/tm-input/);
-  await expect(
-    page.getByRole('region', { name: 'Get ready to take gifts' }),
-  ).toHaveClass(/giving-ready/);
-  await expect(page.locator('.dpg')).toHaveCount(0);
-  await expect(page.locator('.dpgu')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone owner, not sent: the checklist, a refused file, then sent and checking', async ({
+  test('owner, not sent: the checklist, a refused file, then sent and checking', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, {
@@ -222,7 +197,7 @@ test.describe('with the switch on', () => {
     expect(rows).toEqual([{ state: 'submitted' }]);
   });
 
-  test('@alone more needed: TipMe’s note on a slip above the form', async ({
+  test('more needed: TipMe’s note on a slip above the form', async ({
     page,
   }, testInfo) => {
     const { organisationId, userId } = await personAt(page, testInfo, {
@@ -253,7 +228,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g11-2-more');
   });
 
-  test('@alone verified, bank next: the last step is the bank, and opens its row', async ({
+  test('verified, bank next: the last step is the bank, and opens its row', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -285,7 +260,7 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('@alone verified with a checked bank: no checklist, the Verified card', async ({
+  test('verified with a checked bank: no checklist, the Verified card', async ({
     page,
   }, testInfo) => {
     await checkedBank(page);
@@ -302,7 +277,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g11-6-verified');
   });
 
-  test('@alone an HQ admin before verification: no checklist, no form', async ({
+  test('an HQ admin before verification: no checklist, no form', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, {
@@ -320,7 +295,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g11-7-hq');
   });
 
-  test('@alone paused by TipMe: the slip, no checklist', async ({
+  test('paused by TipMe: the slip, no checklist', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, {

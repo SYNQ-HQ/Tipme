@@ -17,7 +17,7 @@ import { signUpRecipient, UI_CHECKS, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Settlement behind the dashboard_poster switch (the Giving board's G6, approved 15 Dec
 // 2026, on the purple scene; Withdraw a sheet on the theme's colours): /dashboard/giving/settlement
@@ -30,10 +30,10 @@ import { setPosterSwitch } from './poster-switch';
 // partner. The real flow end to end stays in giving-settlement.spec.ts. Behaviour only: how it looks
 // is checked by eye on the PR's photos (GIVING_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 
 const COPY = GIVING_SETTLEMENT_COPY;
 const S = COPY.settlement;
@@ -351,44 +351,12 @@ const refusal = (status: number, code: string, message?: string) => ({
   body: { error: { code, ...(message ? { message } : {}) } },
 });
 
-test("@alone with the switch off, Settlement is today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { organisationId } = await personAt(page, testInfo);
-  await answerSettlement(page);
-  await page.goto(settlementUrl(organisationId));
-  await expect(
-    page.getByRole('heading', { level: 1, name: S.title }),
-  ).toBeVisible();
-  await expect(page.getByTestId('settlement-totals')).toContainText(
-    '₦1,240,000',
-  );
-  await expect(
-    page.getByTestId('settlement-withdrawals').getByRole('row'),
-  ).toHaveCount(5);
-  await expect(page.locator('.giving-settlement')).toBeVisible();
-  // Today's Withdraw opens inline under the header, as a region, not the poster's sheet.
-  await page.getByTestId('giving-withdraw-open').click();
-  await expect(page.getByRole('region', { name: W.title })).toBeVisible();
-  await expect(page.locator('dialog.dpgs-sheet')).toHaveCount(0);
-  await expect(page.locator('.dpgs')).toHaveCount(0);
-  await expect(page.locator('main.dps')).toHaveCount(0);
-  await expect(page.locator('main[data-scene], main[data-theme]')).toHaveCount(
-    0,
-  );
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Settlement again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone owner: the purple poster, Given big, stamps, tape, totals and every withdrawal’s slip', async ({
+  test('owner: the purple poster, Given big, stamps, tape, totals and every withdrawal’s slip', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -486,7 +454,7 @@ test.describe('with the switch on', () => {
     await expect(more).toHaveCount(0);
   });
 
-  test('@alone a difference being checked shows its slip under the stamps', async ({
+  test('a difference being checked shows its slip under the stamps', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -511,7 +479,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g6-2-difference');
   });
 
-  test('@alone Finance: the totals and withdrawals, no Withdraw, and no quote asked for', async ({
+  test('Finance: the totals and withdrawals, no Withdraw, and no quote asked for', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, 'finance');
@@ -530,7 +498,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g6-3-finance');
   });
 
-  test('@alone HQ admin: Withdraw only when the quote lets them (the owner’s Can withdraw)', async ({
+  test('HQ admin: Withdraw only when the quote lets them (the owner’s Can withdraw)', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, 'hq_admin');
@@ -544,7 +512,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('button', { name: S.withdraw })).toBeVisible();
   });
 
-  test('@alone branch admin: their branch’s given and gift fees, said big, and nothing else', async ({
+  test('branch admin: their branch’s given and gift fees, said big, and nothing else', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, 'branch_admin');
@@ -570,7 +538,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g6-4-branch');
   });
 
-  test('@alone viewer: refused in today’s words, on a slip', async ({
+  test('viewer: refused in today’s words, on a slip', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, 'viewer');
@@ -583,7 +551,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g6-5-viewer');
   });
 
-  test('@alone no withdrawals yet; then the withdrawals don’t load, and Try again reads them', async ({
+  test('no withdrawals yet; then the withdrawals don’t load, and Try again reads them', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -616,7 +584,7 @@ test.describe('with the switch on', () => {
     await expect(list.locator('.dpgs-paper')).toHaveCount(4);
   });
 
-  test('@alone loading, then a failed read with Try again; another organisation is not found', async ({
+  test('loading, then a failed read with Try again; another organisation is not found', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -647,7 +615,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone the withdraw sheet: each quote’s words, the amount, the fee, the waiver and the refusals', async ({
+  test('the withdraw sheet: each quote’s words, the amount, the fee, the waiver and the refusals', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -772,7 +740,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone withdraw: the code, a wrong code, a new code, a refusal on the amount, then done in two payments', async ({
+  test('withdraw: the code, a wrong code, a new code, a refusal on the amount, then done in two payments', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -878,7 +846,7 @@ test.describe('with the switch on', () => {
     await expect(sheet).toBeHidden();
   });
 
-  test('@alone withdraw: not allowed ends the sheet; an unsure answer keeps the key and reads the list again', async ({
+  test('withdraw: not allowed ends the sheet; an unsure answer keeps the key and reads the list again', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);

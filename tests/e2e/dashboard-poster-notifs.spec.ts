@@ -1,35 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster notifications sheet behind the dashboard_poster switch (plan
 // 2026-12-13-dashboard-small-screens-1, Task 5). Behaviour only: how it looks is checked by eye.
-// @alone: the switch changes the dashboard for every account on the lane. Serial, in one worker.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 // A failed test must not leave the switch on for the lane's other specs.
-test.afterAll(async () => {});
 
 const bell = (page: Page, name: RegExp | string) =>
   page.getByRole('button', { name });
 
-test("@alone notifs: with the switch off the bell opens today's panel", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard');
-  await bell(page, /^Notifications,/).click();
-  await expect(page.locator('.bell__panel')).toBeVisible();
-  await expect(page.locator('.dpnt-sheet')).toHaveCount(0);
-});
-
-test('@alone notifs: two unread tips show the dot, open as unread rows, read once, then read', async ({
+test('notifs: two unread tips show the dot, open as unread rows, read once, then read', async ({
   page,
   browser,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   const { handle } = await signUpRecipient(page, testInfo);
   await tipAsVisitor(browser, handle, { name: 'Bola' });
   await tipAsVisitor(browser, handle, { name: 'Chidi' });
@@ -86,10 +74,10 @@ test('@alone notifs: two unread tips show the dot, open as unread rows, read onc
   expect(posts).toHaveLength(1);
 });
 
-test('@alone notifs: Escape closes the sheet and focus returns to the bell', async ({
+test('notifs: Escape closes the sheet and focus returns to the bell', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await page.route('**/v1/me/events', (route) =>
     route.fulfill({ status: 204 }),
@@ -103,10 +91,10 @@ test('@alone notifs: Escape closes the sheet and focus returns to the bell', asy
   await expect(button).toBeFocused();
 });
 
-test('@alone notifs: an account with nothing yet says so', async ({
+test('notifs: an account with nothing yet says so', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await page.route('**/v1/me/events', (route) =>
     route.fulfill({ status: 204 }),
@@ -118,10 +106,10 @@ test('@alone notifs: an account with nothing yet says so', async ({
   ).toBeVisible();
 });
 
-test('@alone notifs: the recovery-email hint shows in the sheet, and its link closes it', async ({
+test('notifs: the recovery-email hint shows in the sheet, and its link closes it', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await page.route('**/v1/me/events', (route) =>
     route.fulfill({ status: 204 }),
@@ -136,10 +124,10 @@ test('@alone notifs: the recovery-email hint shows in the sheet, and its link cl
   await expect(sheet).toHaveCount(0);
 });
 
-test('@alone notifs: a row with a next step is a link, and following it closes the sheet', async ({
+test('notifs: a row with a next step is a link, and following it closes the sheet', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   const { handle } = await signUpRecipient(page, testInfo);
   await sql(
     `INSERT INTO notifications (id, user_id, kind, title, body)

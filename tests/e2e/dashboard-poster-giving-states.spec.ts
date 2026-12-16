@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { seedOrganisation } from './giving-fixtures';
-import { setPosterSwitch } from './poster-switch';
 import {
   atBothWidths,
   ownerAt,
@@ -10,6 +9,7 @@ import {
   quietEvents,
   seedInvitation,
 } from './giving-poster-forms';
+import { posterOn } from './poster-preview';
 
 // The poster Giving home's empty, error and join states behind the dashboard_poster switch (the
 // Giving board's G22, approved 15 Dec 2026, with the giant "Give." on the empty screen): "Give." on
@@ -19,9 +19,9 @@ import {
 // This file also proves the switch off leaves today's page as it is. Photos for the PR when
 // GIVING_POSTER_SCREENS names a folder. No payment request is made.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. Serial in one worker: the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const frame = (page: Page) => page.locator('main.dps');
@@ -35,10 +35,9 @@ async function invitee(page: Page, testInfo: Parameters<typeof ownerAt>[1]) {
   return { organisationId, code };
 }
 
-test("@alone with the switch off, Giving's empty and join states are today's", async ({
+test("with the switch off, Giving's empty and join states are today's", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   const { code } = await invitee(page, testInfo);
   await page.goto(`/dashboard/giving#join=${code}`);
   // Today's join slip and today's empty slip under it; none of the poster's.
@@ -59,14 +58,11 @@ test("@alone with the switch off, Giving's empty and join states are today's", a
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone nobody’s organisation: "Give." on the ink, and the way to register one', async ({
+  test('nobody’s organisation: "Give." on the ink, and the way to register one', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -88,7 +84,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g22-1-none', '.dpg-hd');
   });
 
-  test('@alone an invitation on the base scene: Accept joins, and the organisation opens', async ({
+  test('an invitation on the base scene: Accept joins, and the organisation opens', async ({
     page,
   }, testInfo) => {
     const { code } = await invitee(page, testInfo);
@@ -112,7 +108,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g22-3-joined', '.dpgstate-join');
   });
 
-  test('@alone an invitation declined, and one that was used or withdrawn', async ({
+  test('an invitation declined, and one that was used or withdrawn', async ({
     page,
   }, testInfo) => {
     const { code } = await invitee(page, testInfo);
@@ -134,7 +130,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g22-5-invalid', '.dpgstate');
   });
 
-  test('@alone an invitation answered offline keeps Accept and Decline to try again', async ({
+  test('an invitation answered offline keeps Accept and Decline to try again', async ({
     page,
   }, testInfo) => {
     const { code } = await invitee(page, testInfo);
@@ -151,7 +147,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g22-6-offline', '.dpgstate');
   });
 
-  test('@alone the organisation didn’t load, still didn’t, then did', async ({
+  test('the organisation didn’t load, still didn’t, then did', async ({
     page,
   }, testInfo) => {
     let fail = true;
@@ -185,7 +181,7 @@ test.describe('with the switch on', () => {
     await expect(frame(page)).toHaveAttribute('data-scene', 'ink');
   });
 
-  test('@alone another organisation’s address is the dashboard’s 404, "Lost."', async ({
+  test('another organisation’s address is the dashboard’s 404, "Lost."', async ({
     page,
   }, testInfo) => {
     await ownerAt(page, testInfo, {}, false);
@@ -200,7 +196,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone loading: "Total given" and the ₦ alone on the ink', async ({
+  test('loading: "Total given" and the ₦ alone on the ink', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);

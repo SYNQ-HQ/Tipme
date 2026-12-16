@@ -11,7 +11,7 @@ import {
   withAxe,
 } from './helpers';
 import { tipFromProfile } from '../shared/tip-flow';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster tip receipt behind the dashboard_poster switch (the public board's R1, owner 16 Dec
 // 2026): the creator's Page Studio style (Classic when there is none), the TipMe logo only in the
@@ -22,9 +22,9 @@ import { setPosterSwitch } from './poster-switch';
 // Behaviour only: how it looks is checked by eye on the PR's photos (TIP_RECEIPT_SCREENS names a
 // folder for them).
 //
-// @alone: the switch changes the receipt for every visitor on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first.
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 180_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -177,65 +177,22 @@ async function noPartnerName(page: Page) {
     expect(text).not.toContain(name);
 }
 
-/**
- * Waits until /tip draws the poster (or today's page): the web keeps the switch for 15 seconds per
- * instance (getGivePosterOn), so a change shows within that, never at once.
- */
-async function posterShows(page: Page, on: boolean) {
-  await answer(page, 404);
-  await expect
-    .poll(
-      async () => {
-        await page.goto(receipt(randomUUID()));
-        return page.locator('.tpr').count();
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on ? 1 : 0);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
-}
-
 const live = (page: Page) => page.locator('[data-status-live]');
 const h1 = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { level: 1, name });
 
-test("@alone with the switch off, the receipt is today's page", async ({
-  page,
-}) => {
-  await setPosterSwitch(false);
-  await posterShows(page, false);
-  await answer(page, view('paid'));
-  await page.goto(receipt(randomUUID()));
-  await expect(h1(page, 'Ada Okafor got your tip.')).toBeVisible();
-  // Today's receipt: its own main, the site's header and footer (#317), and no poster sheet.
-  await expect(page.locator('main.tip-status-page')).toHaveCount(1);
-  await expect(page.locator('.tpr')).toHaveCount(0);
-  await expect(page.locator('.site-header')).toBeVisible();
-  await expect(page.locator('.site-footer')).toBeVisible();
-  await expect(page.locator('.tip-thanks__receipt')).toBeVisible();
-  const sheets = await page.evaluate(() =>
-    [...document.querySelectorAll('link[rel="stylesheet"]')].map(
-      (link) => (link as HTMLLinkElement).href,
-    ),
-  );
-  expect(sheets.join(' ')).not.toMatch(/tip-receipt/);
-});
-
-test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+test.describe('the poster, per browser', () => {
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone a real tip through the pretend checkout lands on the poster receipt, Classic', async ({
+  test('a real tip through the pretend checkout lands on the poster receipt, Classic', async ({
     page,
     browser,
   }, testInfo) => {
-    await posterShows(page, true);
     const who = await signUpRecipient(page, testInfo);
     const supporter = await (await browser.newContext()).newPage();
+    await posterOn(supporter);
     await allowClipboard(supporter);
     await supporter.goto(`/@${who.handle}`);
     await tipFromProfile(supporter);
@@ -267,7 +224,7 @@ test.describe('with the switch on', () => {
     await supporter.context().close();
   });
 
-  test('@alone paid: the thank-you card in Paper, Violet and Night; the tick pops once, still with reduced motion', async ({
+  test('paid: the thank-you card in Paper, Violet and Night; the tick pops once, still with reduced motion', async ({
     page,
   }) => {
     await lookOf(page);
@@ -319,7 +276,7 @@ test.describe('with the switch on', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
   });
 
-  test('@alone paid at a business: the note sends, says nothing was chosen, fails safely, and skips', async ({
+  test('paid at a business: the note sends, says nothing was chosen, fails safely, and skips', async ({
     page,
   }) => {
     await lookOf(page);
@@ -375,7 +332,7 @@ test.describe('with the switch on', () => {
     ).toHaveCount(0);
   });
 
-  test('@alone paid: "we see you", the choices, stopping recognition; paid to TipMe, refunded, pilot', async ({
+  test('paid: "we see you", the choices, stopping recognition; paid to TipMe, refunded, pilot', async ({
     page,
   }) => {
     await lookOf(page);
@@ -443,7 +400,7 @@ test.describe('with the switch on', () => {
     await noPartnerName(page);
   });
 
-  test('@alone not yet paid: checking, still checking, went through, didn’t go through, expired; one live region', async ({
+  test('not yet paid: checking, still checking, went through, didn’t go through, expired; one live region', async ({
     page,
   }) => {
     await lookOf(page);
@@ -499,7 +456,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'cancelled');
   });
 
-  test('@alone connection lost, offline, taking longer than usual', async ({
+  test('connection lost, offline, taking longer than usual', async ({
     page,
     context,
   }) => {
@@ -538,7 +495,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.tpr-more')).toHaveCount(0);
   });
 
-  test('@alone loading, can’t reach TipMe, link incomplete, tip not found', async ({
+  test('loading, can’t reach TipMe, link incomplete, tip not found', async ({
     page,
   }) => {
     await lookOf(page);
@@ -577,7 +534,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'not-found');
   });
 
-  test('@alone a tip made at a business wears the business look (ink); a personal tip keeps the creator’s style', async ({
+  test('a tip made at a business wears the business look (ink); a personal tip keeps the creator’s style', async ({
     page,
   }) => {
     let asked = 0;
@@ -634,7 +591,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone a creator’s Page Studio style swaps the receipt’s tokens; the paper stays', async ({
+  test('a creator’s Page Studio style swaps the receipt’s tokens; the paper stays', async ({
     page,
   }) => {
     await lookOf(page, {

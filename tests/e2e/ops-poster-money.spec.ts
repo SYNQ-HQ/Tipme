@@ -9,7 +9,7 @@ import {
   sql,
   takeGrantedOwners,
 } from './ops-helpers';
-import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin's Money group in the poster style behind the dashboard_poster switch (plan
 // 2026-12-14-ops-poster-money): Prices, Fees, Fee waivers, You collect and Split accounts. Behaviour
@@ -17,34 +17,10 @@ import { API_ORIGIN } from './stack';
 // waits for a second person, who declines it); the other money answers are held with page.route in
 // the server's shapes, as today's specs for these pages do, so nothing real changes.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, and the fee change
-// asks to change the rates every page uses, so nothing may run beside these. Serial in one worker:
-// the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const REASON = 'January review: agreed with the owner today';
-
-/** As ops-poster.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 // Every pending request mails everyone who could decide it, so a test's owners go when it ends
 // (ops-staff.spec.ts): exactly the addresses it granted.
@@ -162,71 +138,12 @@ async function answerCollect(page: Page, handle: string) {
   return asked;
 }
 
-test("@alone with the switch off, Prices, Fees, Fee waivers, You collect and Split accounts are today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await enrolOwner(page, testInfo);
-  const main = page.getByRole('main');
-
-  await page.goto('/ops/pro-price');
-  await expect(
-    main.getByRole('heading', { name: 'Prices', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main
-      .getByRole('region', { name: 'Personal Pro price' })
-      .getByRole('button', { name: 'Ask for approval' }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.ops-frame__content')).toBeVisible();
-
-  await page.goto('/ops/plan-fees');
-  await expect(
-    main.getByRole('heading', { name: 'Fees', level: 1 }),
-  ).toBeVisible();
-  await expect(main.getByTestId('plan-fees-live')).toBeVisible();
-  await expect(main.getByLabel('Free plan fee (%)')).toBeVisible();
-  await expect(main.getByRole('region', { name: 'Card costs' })).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/plan-fees/waivers');
-  await expect(
-    main.getByRole('heading', { name: 'Fee waivers', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('heading', { name: 'In force', exact: true }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/collect');
-  await expect(
-    main.getByRole('heading', { name: 'You collect', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('navigation', { name: 'You collect' }),
-  ).toBeVisible();
-  await expect(main.getByTestId('collect-overview')).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/split-accounts');
-  await expect(
-    main.getByRole('heading', { name: 'Split accounts', level: 1 }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails: today's admin for the lane's later tests.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Prices: the giant price, a change refused without a Why, then held, confirmed and sent for approval', async ({
+  test('Prices: the giant price, a change refused without a Why, then held, confirmed and sent for approval', async ({
     page,
   }, testInfo) => {
     const asked = await answerBusinessPrice(page);
@@ -306,7 +223,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone Fees: the giant fees and the ₦10,000 tip, today’s checks, then held with a fresh code and sent for approval', async ({
+  test('Fees: the giant fees and the ₦10,000 tip, today’s checks, then held with a fresh code and sent for approval', async ({
     page,
     browser,
   }, testInfo) => {
@@ -314,6 +231,7 @@ test.describe('with the switch on', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const owner = await enrolOwner(page, testInfo);
     const second = await secondOwner(browser, testInfo);
+    await posterOn(second.page);
     await page.goto('/ops/plan-fees');
     await expect(poster(page)).toHaveAttribute('data-scene', 'ink');
     const top = head(page, 'Fees');
@@ -424,7 +342,7 @@ test.describe('with the switch on', () => {
     await second.context.close();
   });
 
-  test('@alone Fees: a change that applies at once shows the new fees in the head and the boxes; a failed read after shows only the error', async ({
+  test('Fees: a change that applies at once shows the new fees in the head and the boxes; a failed read after shows only the error', async ({
     page,
   }, testInfo) => {
     // The fees in the server's shapes: today's read first, then what a lone admin's change leaves.
@@ -503,7 +421,7 @@ test.describe('with the switch on', () => {
     await expect(top.locator('.ops-big')).not.toContainText('%');
   });
 
-  test('@alone Prices: a failed read after a change shows only the error', async ({
+  test('Prices: a failed read after a change shows only the error', async ({
     page,
   }, testInfo) => {
     let failRead = false;
@@ -545,7 +463,7 @@ test.describe('with the switch on', () => {
     await expect(top.locator('.ops-big')).not.toContainText('₦');
   });
 
-  test('@alone Fee waivers: the rules in force, and a row opens its rule', async ({
+  test('Fee waivers: the rules in force, and a row opens its rule', async ({
     page,
   }, testInfo) => {
     const handle = `wv${randomUUID().slice(0, 6)}`;
@@ -663,7 +581,7 @@ test.describe('with the switch on', () => {
     await expect(sheet).toContainText(REASON);
   });
 
-  test('@alone You collect: the giant amount, links to every sub-page, a recipient’s sheet and the name change held and sent', async ({
+  test('You collect: the giant amount, links to every sub-page, a recipient’s sheet and the name change held and sent', async ({
     page,
   }, testInfo) => {
     const handle = `yc${randomUUID().slice(0, 6)}`;
@@ -761,7 +679,7 @@ test.describe('with the switch on', () => {
       .click({ trial: true, timeout: 5000 });
   });
 
-  test('@alone Split accounts: the count, partners never named, and a row’s sheet reads the balances now', async ({
+  test('Split accounts: the count, partners never named, and a row’s sheet reads the balances now', async ({
     page,
   }, testInfo) => {
     const handle = `sp${randomUUID().slice(0, 6)}`;
@@ -838,7 +756,7 @@ test.describe('with the switch on', () => {
     expect(read).toEqual([{ profileId }]);
   });
 
-  test('@alone a role without the money permissions sees no way to change a price, a fee or a verified name', async ({
+  test('a role without the money permissions sees no way to change a price, a fee or a verified name', async ({
     page,
   }, testInfo) => {
     const handle = `lr${randomUUID().slice(0, 6)}`;

@@ -9,7 +9,7 @@ import {
   seedMember,
 } from './business-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster business pages behind the dashboard_poster switch (the public pages board, B1–B3,
 // approved 16 Dec 2026): /b/<business>, /b/<business>/<location> and /b/<business>/<location>/<handle>
@@ -20,9 +20,9 @@ import { setPosterSwitch } from './poster-switch';
 // payment, no partner API). How it looks is checked by eye on the PR's photos
 // (BUSINESS_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes pages for every visitor on the lane, so nothing may run beside these
-// tests. The file runs in order in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 180_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -72,24 +72,9 @@ async function expectPosterHeader(page: Page) {
   await expect(header.getByRole('button')).toHaveCount(0);
 }
 
-/**
- * Waits until /b draws the poster (or today's page): the web keeps the switch for 15 seconds per
- * instance (getGivePosterOn), so a change shows within that, never at once.
- */
-async function posterShows(page: Page, on: boolean) {
-  await expect
-    .poll(
-      async () => {
-        await page.goto('/b/no-such-business-here');
-        return page.locator('main.bzp').count();
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on ? 1 : 0);
-}
-
 async function visitor(browser: Browser) {
   const context = await browser.newContext();
+  await posterOn(context);
   return { context, page: await context.newPage() };
 }
 
@@ -140,64 +125,15 @@ async function payOnMockCheckout(page: Page) {
   await page.waitForURL(/\/tip\/[0-9a-f-]{36}/);
 }
 
-test("@alone with the switch off, the business pages are today's", async ({
-  page,
-  browser,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await posterShows(page, false);
-  const staff = await business(page, testInfo);
-  const { slug } = staff.business;
-  const { context, page: supporter } = await visitor(browser);
-  for (const path of [
-    `/b/${slug}`,
-    `/b/${slug}/vi`,
-    `/b/${slug}/vi/${staff.handle}`,
-  ]) {
-    await supporter.goto(path);
-    await expect(supporter.locator('.business-public__sheet')).toBeVisible();
-    await expect(supporter.locator('main.bzp')).toHaveCount(0);
-    await expect(supporter.locator('header.bzp-top')).toHaveCount(0);
-    await expect(supporter.locator('header.site-header')).toBeVisible();
-    await expect(supporter.getByTestId('business-header')).toBeVisible();
-    // Today's page links no poster sheet.
-    expect(
-      await supporter.evaluate(() =>
-        [...document.querySelectorAll('link[rel="stylesheet"]')].some((l) =>
-          /business-poster/.test((l as HTMLLinkElement).href),
-        ),
-      ),
-    ).toBe(false);
-  }
-  await expect(
-    supporter.getByRole('heading', {
-      level: 1,
-      name: 'Tobi at The Yellow Chilli',
-    }),
-  ).toBeVisible();
-  // Not taking tips: today's quiet screen, not the poster's.
-  await supporter.goto('/b/no-such-business-here/vi');
-  await expect(supporter.locator('main.quiet-page')).toHaveCount(1);
-  await expect(
-    supporter.getByText('Not taking tips', { exact: true }),
-  ).toHaveCount(0);
-  await context.close();
-});
-
-test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
+test.describe('the poster, per browser', () => {
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
-  });
-
-  test('@alone B1: the places on ink, a note for managers only, and one place still goes straight there', async ({
+  test('B1: the places on ink, a note for managers only, and one place still goes straight there', async ({
     page,
     browser,
   }, testInfo) => {
-    await posterShows(page, true);
     const staff = await business(page, testInfo);
     const { slug } = staff.business;
     const { context, page: supporter } = await visitor(browser);
@@ -296,11 +232,10 @@ test.describe('with the switch on', () => {
     await context.close();
   });
 
-  test('@alone B2: who served you, searching here and across the business, and its refusals', async ({
+  test('B2: who served you, searching here and across the business, and its refusals', async ({
     page,
     browser,
   }, testInfo) => {
-    await posterShows(page, true);
     // Tobi works at Ikoyi: Victoria Island has nobody yet.
     const staff = await business(page, testInfo, { at: 1 });
     const { slug } = staff.business;
@@ -402,11 +337,10 @@ test.describe('with the switch on', () => {
     await context.close();
   });
 
-  test('@alone B3: the tip form on ink, the share told before paying, a refusal, and a paid tip', async ({
+  test('B3: the tip form on ink, the share told before paying, a refusal, and a paid tip', async ({
     page,
     browser,
   }, testInfo) => {
-    await posterShows(page, true);
     const staff = await business(page, testInfo);
     await seedAgreement({
       memberId: staff.memberId,
@@ -521,11 +455,10 @@ test.describe('with the switch on', () => {
     await context.close();
   });
 
-  test('@alone B3: not on shift, and a business not taking tips', async ({
+  test('B3: not on shift, and a business not taking tips', async ({
     page,
     browser,
   }, testInfo) => {
-    await posterShows(page, true);
     const staff = await business(page, testInfo, { onShift: false });
     const { slug } = staff.business;
     const { context, page: supporter } = await visitor(browser);

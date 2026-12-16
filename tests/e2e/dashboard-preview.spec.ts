@@ -8,8 +8,10 @@ import { API_ORIGIN } from './stack';
 // today's ("Try the new dashboard (preview)"), everyone else sees today's and never the toggle; with
 // the switch on everyone sees the new one, as before. Behaviour only.
 //
-// @alone: the last test turns the switch on for every account on the lane, so nothing may run
-// beside this file (dashboard*.spec.ts expects today's Home). Serial, switch-off tests first.
+// The switch-off tests run beside the rest of the suite: the switch is off on the lane. The last
+// test is @alone: it turns the real switch on for every account on the lane (dashboard*.spec.ts
+// expects today's Home), the one test that covers the global switch end to end; the other poster
+// specs turn the poster on per browser (poster-preview.ts).
 test.describe.configure({ mode: 'serial' });
 
 const REASON = 'e2e: dashboard preview';
@@ -97,10 +99,9 @@ test.afterAll(async () => {
   await clearList();
 });
 
-test('@alone switch off: someone not on the list sees today’s dashboard and never the toggle', async ({
+test('switch off: someone not on the list sees today’s dashboard and never the toggle', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await quietLive(page);
   const preview = page.waitForResponse(
     (r) => r.url().endsWith('/v1/me/dashboard-preview') && r.ok(),
@@ -118,10 +119,9 @@ test('@alone switch off: someone not on the list sees today’s dashboard and ne
   expect(await previewCookie(page)).toBeUndefined();
 });
 
-test('@alone switch off: a listed person starts on the new dashboard and can switch both ways', async ({
+test('switch off: a listed person starts on the new dashboard and can switch both ways', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await quietLive(page);
   const { email } = await signUpRecipient(page, testInfo);
   const entry = await listEmail(email);
