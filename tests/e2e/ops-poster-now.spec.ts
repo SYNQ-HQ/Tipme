@@ -73,6 +73,12 @@ test.describe('with the switch on', () => {
     await askForFee(page, handle, '4');
 
     const second = other.page;
+    // The queue is shared with every test on the lane: a live signal from another test's request
+    // would re-lay the rope under a held press (CI burn-in: the press landed on another note). This
+    // page reads the queue when it opens and after its own decisions only.
+    await second.route('**/v1/ops/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
     await second.goto('/ops/approvals');
     const main = second.locator('main.dps.ops-dps');
     await expect(main).toHaveAttribute('data-scene', 'purple');

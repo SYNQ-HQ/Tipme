@@ -175,7 +175,8 @@ export async function signInWithEmail(
   const fork = page.getByRole('radiogroup', {
     name: 'What brings you to TipMe?',
   });
-  await expect(emailField.or(fork)).toBeVisible();
+  // A busy lane can take a while to draw the first page (CI burn-in: past the 5 s default).
+  await expect(emailField.or(fork)).toBeVisible({ timeout: 15_000 });
   if (await fork.isVisible()) {
     await fork.getByRole('radio', { name: /^Get tipped/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();

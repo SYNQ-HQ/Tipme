@@ -32,7 +32,11 @@ const DESKTOP = { width: 1440, height: 900 };
 const CLAIM = 'ABCDEFGHIJKLMNOPQRSTUVWX';
 const TOKEN = 'e2eposterresettokenAAAAAAAAAAAAAAAAAAAAAAAA'.slice(0, 43);
 
-const poster = (page: Page) => page.locator('main.acx');
+/**
+ * The poster on screen. /r streams its body into a Suspense boundary whose fallback is the same
+ * poster, so for a moment a hidden copy sits beside the shown one (React holds the swap briefly).
+ */
+const poster = (page: Page) => page.locator('main.acx:visible');
 const card = (page: Page) => poster(page).locator('.acx-c');
 const posterBlock = (page: Page) => poster(page).locator('.acx-p');
 const title = (page: Page) =>

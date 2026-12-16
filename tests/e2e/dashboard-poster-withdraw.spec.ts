@@ -1246,7 +1246,8 @@ test.describe('held, then released', () => {
     page,
     browser,
   }, testInfo) => {
-    test.setTimeout(90_000);
+    // Two real tips through the pretend checkout: slow beside the rest of the suite.
+    test.setTimeout(150_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     // Motion on (the lane reduces it), so each beat is seen; lite keeps the coins away.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
