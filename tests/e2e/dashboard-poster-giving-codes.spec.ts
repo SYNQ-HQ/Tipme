@@ -13,6 +13,7 @@ import { signUpRecipient, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedOrganisation } from './giving-fixtures';
 import { setPosterSwitch } from './poster-switch';
+import { PAPER, printedPages } from './printed-pages';
 import { WEB_ORIGIN } from './stack';
 
 // The poster Print your codes behind the dashboard_poster switch (the Giving board's G10, approved 15
@@ -189,23 +190,7 @@ const sheets = (page: Page) =>
     .locator('.dpgc')
     .getByRole('img', { name: /^Code for Grace Assembly · / });
 
-// The printed pages' sizes in points, from Chromium's PDF of the page at the sheets' own paper.
-async function printedPages(page: Page): Promise<string[]> {
-  // A PDF follows emulated media, so paper is asked for by name, then the default comes back.
-  await page.emulateMedia({ media: 'print' });
-  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
-  await page.emulateMedia({ media: null });
-  return (pdf.match(/\/MediaBox\s*\[[^\]]*\]/g) ?? []).map((box) =>
-    box
-      .replace(/^\/MediaBox\s*\[\s*0 0 /, '')
-      .replace(/\s*\]$/, '')
-      .split(/\s+/)
-      .map((n) => Math.round(Number(n)))
-      .join('x'),
-  );
-}
-// A5 in points (148 × 210 mm), the sign's page (globals.css @page business-sign).
-const A5 = '420x595';
+const { A5, A6 } = PAPER;
 
 test("@alone with the switch off, Print your codes is today's page", async ({
   page,
@@ -224,6 +209,12 @@ test("@alone with the switch off, Print your codes is today's page", async ({
   await expect(page.locator('main.dps')).toHaveCount(0);
   // Today's paper: one A5 page per code (the poster's paper is held to the same).
   expect(await printedPages(page)).toEqual(Array(7).fill(A5));
+  // A table tent: one A6 page per code (it came out as 9 Letter pages: Chromium ignores `A6`).
+  await page.getByRole('radio', { name: /^Table tent/ }).check();
+  await expect(page.locator('figure.business-print__sheet--tent')).toHaveCount(
+    7,
+  );
+  expect(await printedPages(page)).toEqual(Array(7).fill(A6));
 });
 
 test.describe('with the switch on', () => {
@@ -327,7 +318,9 @@ test.describe('with the switch on', () => {
     // The frame's notes (here "Your page is offline") stay off the paper too.
     await expect(page.getByText('Your page is offline')).toBeHidden();
     await page.emulateMedia({ media: 'screen' });
-    // As today's: a Sign prints one A5 page per code, no blank page after the last.
+    // As today's: a Table tent prints one A6 page per code, and a Sign one A5 page per code, no
+    // blank page after the last.
+    expect(await printedPages(page)).toEqual(Array(7).fill(A6));
     await format.getByRole('radio', { name: /^Sign/ }).check();
     expect(await printedPages(page)).toEqual(Array(7).fill(A5));
   });
