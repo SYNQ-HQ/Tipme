@@ -7,6 +7,7 @@ import {
   usePosterCursor,
 } from '@/components/dashboard-poster/device-prefs';
 import type { PosterCursor } from '@/lib/dashboard-prefs';
+import { useHintsOn } from '@/components/dashboard-poster/hints';
 
 const CURSORS: readonly { value: PosterCursor; label: string }[] = [
   { value: 'heart', label: 'Heart' },
@@ -23,6 +24,9 @@ export function ThisDeviceSettings() {
   const id = useId();
   const [moments, setMoments] = useMomentsOn();
   const [cursor, setCursor] = usePosterCursor();
+  // S1 (hints board, owner 15 Dec 2026): on while any tip is still to show; on brings every tip
+  // back from the start, off ends them all now.
+  const [tipsOn, setTipsOn] = useHintsOn();
   if (!posterOn) return null;
   return (
     <Card
@@ -69,6 +73,24 @@ export function ThisDeviceSettings() {
           </label>
         ))}
       </fieldset>
+      <label className="tip-remember" htmlFor={`${id}-tips`}>
+        <input
+          id={`${id}-tips`}
+          type="checkbox"
+          checked={tipsOn}
+          aria-labelledby={`${id}-tips-label`}
+          aria-describedby={`${id}-tips-hint`}
+          onChange={(e) => setTipsOn(e.target.checked)}
+        />
+        <span>
+          <span id={`${id}-tips-label`}>Show tips again</span>
+          <small id={`${id}-tips-hint`}>
+            {tipsOn
+              ? 'Small tips show beside hidden moves, like holding your balance. Each goes once you try it, or after 3 visits.'
+              : 'Brings back the small tips beside hidden moves, like holding your balance.'}
+          </small>
+        </span>
+      </label>
     </Card>
   );
 }

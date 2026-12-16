@@ -11,6 +11,13 @@ import type {
 } from '@tipme/contracts';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { useHold } from '@/app/dashboard/use-hold';
+import {
+  ghostHold,
+  hintDone,
+  HintTip,
+  useHint,
+} from '@/components/dashboard-poster/hints';
+import { HINT_WORDS } from '@/lib/dashboard-hints';
 import { Banner, Chip, Pill, Stamp, Tape } from '@/components/dashboard-poster';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import type { TapeItem } from '@/components/dashboard-poster/tape';
@@ -99,19 +106,49 @@ function HeldWord({
   label: string;
   onDone: () => void;
 }) {
-  const { attach, holding, handlers } = useHold(onDone, true, { ms: HOLD_MS });
+  const { attach, holding, handlers } = useHold(
+    () => {
+      hintDone('H14');
+      onDone();
+    },
+    true,
+    { ms: HOLD_MS },
+  );
+  // H14 (hints board): under the giant word; the bar under it fills to a quarter and drains once.
+  const h14 = useHint('H14', true);
   return (
-    <div
-      ref={attach}
-      className={`ops-word ops-hold dp-rl${holding ? ' ops-on' : ''}`}
-      role="button"
-      tabIndex={0}
-      aria-label={label}
-      data-testid="withdrawals-word"
-      {...handlers}
-    >
-      {word}
-    </div>
+    <>
+      <div
+        ref={attach}
+        className={`ops-word ops-hold dp-rl${holding ? ' ops-on' : ''}`}
+        role="button"
+        tabIndex={0}
+        aria-label={label}
+        aria-describedby={h14 ? 'dphx-H14' : undefined}
+        data-testid="withdrawals-word"
+        {...handlers}
+      >
+        {word}
+      </div>
+      {h14 && (
+        <div className="dphx-under">
+          <HintTip
+            id="H14"
+            text={HINT_WORDS.H14}
+            nudge={() =>
+              ghostHold(
+                document.querySelector<HTMLElement>(
+                  '[data-testid="withdrawals-word"]',
+                ),
+                0.25,
+                1100,
+                'dphx-g',
+              )
+            }
+          />
+        </div>
+      )}
+    </>
   );
 }
 

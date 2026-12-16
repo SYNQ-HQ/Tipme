@@ -7,6 +7,7 @@ import { NavIcon } from '../nav-icons';
 import { playSound } from '../sound-toggle';
 import { burst } from './burst';
 import { countTo, flyCoins } from './money-act';
+import { hintMomentClosed } from '../hints';
 
 /** The reference's beat: coins leave 600ms after the act opens, and the balance counts 1.5s. */
 const TIP_FLIGHT_AT_MS = 600;
@@ -43,6 +44,8 @@ export function TipAct({
   onClose: () => void;
 }) {
   const titleId = useId();
+  // Closed (gone from the page): H12 may follow (hints board).
+  useEffect(() => hintMomentClosed, []);
   const [landed, setLanded] = useState(() => reducedMotion());
   const words = tipActWords(landed, {
     supporter: tip.supporter,

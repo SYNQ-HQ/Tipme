@@ -13,6 +13,14 @@ import { shake, sparks } from '@/components/dashboard-poster/effects';
 import { useCountUp } from '@/components/dashboard-poster/lower/use-count-up';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { playSound } from '@/components/dashboard-poster/sound-toggle';
+import {
+  ghostHold,
+  hintDone,
+  HintTip,
+  useFirstOnPage,
+  useHint,
+} from '@/components/dashboard-poster/hints';
+import { HINT_WORDS } from '@/lib/dashboard-hints';
 import type { StickerKind } from '@/components/landing/sticker';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import {
@@ -234,18 +242,40 @@ export function HoldPill({
   /** 'bad' for a destructive hold (reference .pill.bad: #c0262d, white label); the fill is the same. */
   tone?: 'purple' | 'bad';
 }) {
-  const { attach, holding, handlers } = useHold(onDone, true);
-  return (
+  const { attach, holding, handlers } = useHold(() => {
+    hintDone('H15');
+    onDone();
+  }, true);
+  // H15 (hints board): under the first hold pill on the page only, never on every row.
+  const self = useRef<HTMLButtonElement | null>(null);
+  const first = useFirstOnPage('H15', self, true);
+  const h15 = useHint('H15', first);
+  const pill = (
     <button
       type="button"
-      ref={attach}
+      ref={(node) => {
+        self.current = node;
+        attach(node);
+      }}
       className={`dp-pill ${tone === 'bad' ? 'ops-pill-bad' : 'dp-pill-purple'} ops-holdpill${holding ? ' ops-on' : ''}`}
       data-tone={tone}
       aria-label={name}
+      aria-describedby={h15 ? 'dphx-H15' : undefined}
       {...handlers}
     >
       {label}
     </button>
+  );
+  if (!h15) return pill;
+  return (
+    <span className="dphx-pillwrap">
+      {pill}
+      <HintTip
+        id="H15"
+        text={HINT_WORDS.H15}
+        nudge={() => ghostHold(self.current, 0.25, 1000)}
+      />
+    </span>
   );
 }
 

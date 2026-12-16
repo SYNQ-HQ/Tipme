@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { pitCoins, stillPile } from '@/lib/coin-pit';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { drawCoins, fitCanvas } from './coin-pit-draw';
+import { hintDone, useHint, useHintWatch } from '../hints';
 
 /** Still: lite, or motion reduced. Then the pile is drawn once and nothing moves. */
 const stillWanted = () =>
@@ -38,6 +39,17 @@ export function CoinPit({
   const canvas = useRef<HTMLCanvasElement>(null);
   const [still] = useState(stillWanted);
   const count = pitCoins(shownMinor, hidden);
+  // H3 (hints board): no words, the line already says it; the middle coin hops once. Never for a
+  // still or empty pit.
+  const hop = useRef<(() => void) | null>(null);
+  const h3 = useHint('H3', !still && count > 0);
+  useHintWatch(canvas, 'H3', h3, {
+    delay: 1900,
+    nudge: () => {
+      if (!hop.current) return false;
+      hop.current();
+    },
+  });
   useEffect(() => {
     const cv = canvas.current;
     if (!cv) return;
@@ -62,7 +74,13 @@ export function CoinPit({
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
       void import('./coin-pit-run').then(({ startPit }) => {
-        if (!gone) stop = startPit(cv, count, { onHit });
+        if (gone) return;
+        const pit = startPit(cv, count, {
+          onHit,
+          onGrab: () => hintDone('H3'),
+        });
+        stop = pit;
+        hop.current = pit.hop;
       });
     });
     observer.observe(cv);
@@ -70,6 +88,7 @@ export function CoinPit({
       gone = true;
       observer.disconnect();
       stop?.();
+      hop.current = null;
     };
   }, [still, count, onHit]);
   return (

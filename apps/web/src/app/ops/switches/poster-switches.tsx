@@ -3,6 +3,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { OpsFeatureSwitch } from '@tipme/contracts';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { useHold } from '@/app/dashboard/use-hold';
+import {
+  hintDone,
+  playOnce,
+  useFirstOnPage,
+  useHint,
+  useHintWatch,
+} from '@/components/dashboard-poster/hints';
 import { Banner } from '@/components/dashboard-poster';
 import { useCountUp } from '@/components/dashboard-poster/lower/use-count-up';
 import { ActionOutcome } from '@/components/ops/action-outcome';
@@ -242,11 +249,19 @@ function SwitchRow({
   const { outcome, change } = useSwitchChange(item, onChanged, (next) =>
     onSlam(hold.stamp(next.kind === 'waiting' ? 'waiting' : 'done')),
   );
-  const { attach, holding, handlers } = useHold(
-    () => onAsk({ item, change }),
-    hold.canHold,
-  );
+  const { attach, holding, handlers } = useHold(() => {
+    hintDone('H16');
+    onAsk({ item, change });
+  }, hold.canHold);
   const words = hold.to ? 'on' : 'off';
+  // H16 (hints board): no words, the page line says it; the first switch's knob nudges towards the
+  // other side twice.
+  const self = useRef<HTMLButtonElement | null>(null);
+  const first = useFirstOnPage('H16', self, hold.canHold);
+  const h16 = useHint('H16', first);
+  useHintWatch(self, 'H16', h16, {
+    nudge: () => playOnce(self.current, 'dphx-knob', 1300),
+  });
 
   return (
     <>
@@ -275,7 +290,10 @@ function SwitchRow({
         <button
           type="button"
           role="switch"
-          ref={attach}
+          ref={(node) => {
+            self.current = node;
+            attach(node);
+          }}
           aria-checked={item.on}
           aria-label={item.label}
           aria-describedby={hint}

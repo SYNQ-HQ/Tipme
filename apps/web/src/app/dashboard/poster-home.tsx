@@ -74,6 +74,14 @@ import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
 import { useHold } from './use-hold';
 import { useTipMoment } from './use-tip-moment';
 import { TipAct } from '@/components/dashboard-poster/withdraw/tip-act';
+import {
+  ghostHold,
+  hintDone,
+  HintTip,
+  playOnce,
+  useHint,
+} from '@/components/dashboard-poster/hints';
+import { HINT_WORDS } from '@/lib/dashboard-hints';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 
 const WITHDRAW = '/dashboard/withdraw';
@@ -302,9 +310,28 @@ export default function PosterHome() {
     state,
     withdrawable,
   });
-  const { attach, holding, handlers } = useHold(
-    () => router.push(WITHDRAW),
-    holdable,
+  const { attach, holding, handlers } = useHold(() => {
+    hintDone('H1');
+    router.push(WITHDRAW);
+  }, holdable);
+  // The hints (owner, 15 Dec 2026): H1 on the balance line while it can be held, then H2 (the eye)
+  // once H1 has gone, never both; H2 never starts while the balance is already hidden. H4 above the
+  // notes, mouse words with a mouse.
+  const [eyeTapped, setEyeTapped] = useState(false);
+  const h1 = useHint('H1', holdable);
+  const h2 = useHint('H2', settled && !h1 && (!hidden || eyeTapped));
+  // Never for a new account: its placeholder note can't be dragged.
+  const h4 = useHint(
+    'H4',
+    Boolean(summary) &&
+      story !== 'loading' &&
+      notesPile(story, notes) === 'notes' &&
+      notes?.state === 'read',
+  );
+  const fine = useSyncExternalStore(
+    noSubscribe,
+    () => matchMedia('(hover: hover) and (pointer: fine)').matches,
+    () => false,
   );
 
   if (state === 'failed')
@@ -546,12 +573,43 @@ export default function PosterHome() {
                 className="dp-eye"
                 aria-label="Hide balance"
                 aria-pressed={hidden}
-                onClick={() => writeHidden(!hidden)}
+                aria-describedby={h2 ? 'dphx-H2' : undefined}
+                onClick={() => {
+                  setEyeTapped(true);
+                  hintDone('H2');
+                  writeHidden(!hidden);
+                }}
               >
                 <EyeIcon hidden={hidden} />
               </button>
-              {holdable && (
-                <span className="dp-holdtip">Hold the number to withdraw</span>
+              {/* Today's permanent line became H1, and goes with it (board question 1). */}
+              {h1 && (
+                <HintTip
+                  id="H1"
+                  text={HINT_WORDS.H1}
+                  nudge={() => {
+                    const number = document.querySelector<HTMLElement>(
+                      '.dp .dp-hold[data-testid="balance"]',
+                    );
+                    if (!number || number.classList.contains('dp-on'))
+                      return false;
+                    playOnce(number, 'dphx-press', 600);
+                    ghostHold(number, 0.3, 1100, 'dphx-g');
+                  }}
+                />
+              )}
+              {!h1 && h2 && (
+                <HintTip
+                  id="H2"
+                  text={HINT_WORDS.H2}
+                  nudge={() =>
+                    playOnce(
+                      document.querySelector('.dp .dp-eye'),
+                      'dphx-blink',
+                      700,
+                    )
+                  }
+                />
               )}
             </div>
             {
@@ -569,6 +627,7 @@ export default function PosterHome() {
                     : undefined
                 }
                 aria-labelledby={holdable ? undefined : 'dp-balance-label'}
+                aria-describedby={h1 ? 'dphx-H1' : undefined}
                 data-testid="balance"
                 {...handlers}
               >
@@ -679,6 +738,22 @@ export default function PosterHome() {
                 <NotePaper
                   text="Your first note will land here."
                   spot={{ x: '10%', y: '20px', r: -4 }}
+                />
+              )}
+              {/* Last, so the notes' nth-child places on phones stay as they are. */}
+              {h4 && (
+                <HintTip
+                  id="H4"
+                  text={fine ? HINT_WORDS.H4mouse : HINT_WORDS.H4}
+                  srHidden
+                  className="dphx-pile"
+                  nudge={() =>
+                    playOnce(
+                      document.querySelector('.dp .dp-pile .dp-note'),
+                      'dphx-lift',
+                      800,
+                    )
+                  }
                 />
               )}
             </div>

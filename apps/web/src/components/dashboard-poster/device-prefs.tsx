@@ -7,6 +7,7 @@ import {
   writeMomentsOn,
   type PosterCursor,
 } from '@/lib/dashboard-prefs';
+import { hintDone } from './hints';
 
 // The poster dashboard's "On this device" choices (fix batch C, owner 14 Dec 2026): money moments
 // and the cursor, kept in this browser as the sound toggle keeps its own (sound-toggle.tsx). A
@@ -36,6 +37,7 @@ export function useMomentsOn(): [boolean, (on: boolean) => void] {
   const on = useSyncExternalStore(subscribe, momentsOnNow, () => true);
   const set = useCallback((next: boolean) => {
     writeMomentsOn(storage(), next);
+    hintDone('H12');
     tell();
   }, []);
   return [on, set];
@@ -51,6 +53,7 @@ export function usePosterCursor(): [PosterCursor, (c: PosterCursor) => void] {
   );
   const set = useCallback((next: PosterCursor) => {
     writeCursor(storage(), next);
+    hintDone('H13');
     tell();
   }, []);
   return [cursor, set];

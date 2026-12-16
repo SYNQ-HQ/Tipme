@@ -12,6 +12,9 @@ declare global {
   }
 }
 
+/** The running pit: stop it, or flick the coin nearest the middle (H3's nudge). */
+export type RunningPit = (() => void) & { hop: () => void };
+
 /**
  * The live coin pit (MOTION §5), loaded only when the device is not lite and motion is not reduced,
  * once the pit scrolls into view. Coins fall in, can be grabbed and thrown, jump when the page
@@ -21,8 +24,15 @@ declare global {
 export function startPit(
   canvas: HTMLCanvasElement,
   count: number,
-  { onHit }: { onHit?: () => void } = {},
-): () => void {
+  {
+    onHit,
+    onGrab,
+  }: {
+    onHit?: () => void;
+    /** A coin was grabbed (H3's move). */
+    onGrab?: () => void;
+  } = {},
+): RunningPit {
   let fit = fitCanvas(canvas);
   const coins: Coin[] = fit ? spawnCoins(count, fit.w, Math.random) : [];
   let drag: Coin | null = null;
@@ -72,6 +82,7 @@ export function startPit(
           // Capture is a nicety: the drag still follows while the pointer stays on the canvas.
         }
         onHit?.();
+        onGrab?.();
         event.preventDefault();
         break;
       }
@@ -130,7 +141,7 @@ export function startPit(
   observer.observe(canvas);
   schedule();
 
-  return () => {
+  const stop = () => {
     pause();
     observer.disconnect();
     canvas.removeEventListener('pointerdown', down);
@@ -141,4 +152,16 @@ export function startPit(
     window.removeEventListener('resize', resize);
     document.removeEventListener('visibilitychange', visibility);
   };
+  // H3's nudge (hints board): the coin nearest the middle hops up and lands, as if flicked.
+  const hop = () => {
+    if (!fit || !coins.length) return;
+    const mid = fit.w / 2;
+    const coin = coins.reduce((a, b) =>
+      Math.abs(b.x - mid) < Math.abs(a.x - mid) ? b : a,
+    );
+    coin.vy = -11;
+    coin.vx = (Math.random() - 0.5) * 2;
+    schedule();
+  };
+  return Object.assign(stop, { hop });
 }

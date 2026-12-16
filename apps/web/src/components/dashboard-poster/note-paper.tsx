@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRef, type CSSProperties } from 'react';
 import { HOLD_SLOP_PX } from '@/app/dashboard/use-hold';
+import { hintDone } from './hints';
 
 type Spot = { x: string; y: string; r: number };
 
@@ -75,6 +76,7 @@ export function NotePaper({
           if (Math.hypot(dx, dy) <= HOLD_SLOP_PX) return;
           p.dragging = true;
           dragged.current = true;
+          hintDone('H4');
           e.currentTarget.setPointerCapture(e.pointerId);
           e.currentTarget.classList.add('dp-drag');
           top += 1;
@@ -91,8 +93,9 @@ export function NotePaper({
         press.current = null;
         e.currentTarget.classList.remove('dp-drag');
       }}
-      onClick={(e) => {
-        // A drag is not a tap: the note stays where it was put.
+      onClickCapture={(e) => {
+        // A drag is not a tap: the note stays where it was put. In the capture phase, so the
+        // screen wipe (its own capture listener on <main>) sees the click handled and leaves it.
         if (dragged.current) {
           e.preventDefault();
           dragged.current = false;

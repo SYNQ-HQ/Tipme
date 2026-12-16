@@ -14,6 +14,8 @@ import '@/components/dashboard-poster/dashboard-poster-lower.css';
 // The landing's wordmark band, which the poster footer reuses since #486 (rules under .lp or .dps).
 import '@/components/landing/styles/wordmark.css';
 import '@/components/dashboard-poster/dashboard-poster-ops.css';
+// The hints (H14–H16), as the dashboard's layout links them: all under .dphx.
+import '@/components/dashboard-poster/dashboard-poster-hints.css';
 
 export const metadata: Metadata = {
   title: { default: 'Admin', template: '%s · Admin | TipMe' },
