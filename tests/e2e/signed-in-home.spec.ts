@@ -218,8 +218,37 @@ test('signing out from the dashboard lands on the form, with no waiting line', a
   page,
 }, testInfo) => {
   await signUpRecipient(page, testInfo, { live: false });
+  const events = (status: number) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/v1/me/events' &&
+        response.status() === status,
+    );
+  const streamOpen = events(200);
   await page.goto('/sign-in');
   await page.waitForURL(/\/dashboard$/);
+  await streamOpen;
+  // CI, 16 Dec 2026: signing out also ends this session's live stream, whose own check (a 401)
+  // sends the page to /sign-in?next=%2Fdashboard. On a Mac that check comes back first and Sign
+  // out's own move to /sign-in wins; in CI it sometimes came back last and won. Held here so it
+  // always comes back after Sign out has started its move, while the dashboard is still up.
+  const isSignIn = (url: string) => {
+    const { pathname, searchParams } = new URL(url);
+    return pathname === '/sign-in' && !searchParams.has('next');
+  };
+  const moving = page.waitForRequest(
+    (request) => isSignIn(request.url()) && Boolean(request.headers()['rsc']),
+  );
+  const probed = events(401);
+  // Set after the stream opened: only its check after Sign out goes through here.
+  await page.route('**/v1/me/events', async (route) => {
+    await moving;
+    await route.continue();
+  });
+  await page.route('**/sign-in?*', async (route) => {
+    if (isSignIn(route.request().url())) await probed;
+    await route.continue();
+  });
   // A client navigation back to /sign-in: the head script doesn't run; the gate decides.
   await signOutOfDashboard(page);
   await page.waitForURL(/\/sign-in$/);

@@ -286,7 +286,12 @@ export function DashboardShell({
   );
   const newUpdates = hasNewUpdates(whatsNew.status);
 
+  // Set by Sign out: the sign-out ends this session's live stream too, and that stream's own
+  // signed-out answer must not send the page to /sign-in?next=… after (or instead of) Sign out's
+  // own move to /sign-in, whichever of the two happens to land last (CI, 16 Dec 2026).
+  const signingOut = useRef(false);
   const signOut = async () => {
+    signingOut.current = true;
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
     // The new dashboard's preview ticket names this person: never left for the next one.
     await keepPreviewTicket(null);
@@ -295,6 +300,7 @@ export function DashboardShell({
 
   // A session ended elsewhere (sign out other devices): the same redirect as a signed-out load.
   const signedOutElsewhere = useCallback(() => {
+    if (signingOut.current) return;
     void keepPreviewTicket(null);
     router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
   }, [router, pathname]);
