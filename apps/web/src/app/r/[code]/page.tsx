@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense, type ReactNode } from 'react';
 import { safeNextPath } from '@tipme/contracts';
+import { AccountPosterFrame } from '@/components/account-poster/account-poster';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { referralLinkThrough } from '@/lib/referral-flow';
 import { ReferralVisit } from './referral-visit';
 
@@ -34,13 +36,45 @@ function Stage({ children }: { children?: ReactNode }) {
   );
 }
 
-/** The address is read inside Suspense, so the shell above is prerendered. */
-async function LinkBody({ params, query }: { params: Params; query: Query }) {
+/**
+ * The same, in the poster style (the account board's A12, approved 15 Dec 2026): the logo-only
+ * header, one beating heart (still under reduced motion) and the one line. Same for every code.
+ */
+function PosterStage({ children }: { children?: ReactNode }) {
+  return (
+    <AccountPosterFrame label="referral">
+      <div className="ap-ref" role="status">
+        <span className="ap-ref__heart" aria-hidden="true">
+          <svg viewBox="0 0 32 30" width="64" height="60" focusable="false">
+            <path
+              fill="currentColor"
+              d="M16 29C6 21 1 15 1 9a7.5 7.5 0 0 1 15-2 7.5 7.5 0 0 1 15 2c0 6-5 12-15 20z"
+            />
+          </svg>
+        </span>
+        <p>Taking you to TipMe…</p>
+        {children}
+      </div>
+    </AccountPosterFrame>
+  );
+}
+
+/** The address is read inside Suspense, so the page's frame shows at once. */
+async function LinkBody({
+  params,
+  query,
+  poster,
+}: {
+  params: Params;
+  query: Query;
+  poster: boolean;
+}) {
   const [{ code }, { next: asked }] = await Promise.all([params, query]);
   const next = safeNextPath(typeof asked === 'string' ? asked : null);
   const through = referralLinkThrough(API_ORIGIN, code, next);
+  const Frame = poster ? PosterStage : Stage;
   return (
-    <Stage>
+    <Frame>
       <noscript>
         <meta httpEquiv="refresh" content={`0;url=${through}`} />
         <a className="referral-visit__link" href={through}>
@@ -48,20 +82,30 @@ async function LinkBody({ params, query }: { params: Params; query: Query }) {
         </a>
       </noscript>
       <ReferralVisit code={code} next={next} through={through} />
-    </Stage>
+    </Frame>
   );
 }
 
-export default function ReferralLinkPage({
+// The page waits for the dashboard_poster switch (kept 15 seconds per web instance, as for /give),
+// so it is rendered for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
+/**
+ * The poster hand-off while the dashboard_poster switch is on, or for a person on the preview list
+ * who chose it; today's otherwise, and on a failed read (getGivePosterOn, as /give). The visit, the
+ * device script, the cookie link and the move on are the same in both (ReferralVisit).
+ */
+export default async function ReferralLinkPage({
   params,
   searchParams,
 }: {
   params: Params;
   searchParams: Query;
 }) {
+  const poster = await getGivePosterOn();
   return (
-    <Suspense fallback={<Stage />}>
-      <LinkBody params={params} query={searchParams} />
+    <Suspense fallback={poster ? <PosterStage /> : <Stage />}>
+      <LinkBody params={params} query={searchParams} poster={poster} />
     </Suspense>
   );
 }

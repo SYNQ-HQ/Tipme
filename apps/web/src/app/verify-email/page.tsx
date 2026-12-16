@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { Container, Surface } from '@tipme/ui';
+import { AccountPosterFrame } from '@/components/account-poster/account-poster';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { VerifyEmail } from './verify-email';
+import { VerifyEmailPoster } from './verify-email-poster';
 
 export const metadata: Metadata = {
   title: 'Confirm your email',
@@ -8,7 +11,22 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
-export default function VerifyEmailPage() {
+// The page waits for the dashboard_poster switch (kept 15 seconds per web instance, as for /give),
+// so it is rendered for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
+/**
+ * The poster page (the account board's A9, 15 Dec 2026) while the dashboard_poster switch is on, or
+ * for a person on the preview list who chose it; today's card otherwise, and on a failed read
+ * (getGivePosterOn, as /give). Both run useVerifyEmail, so the token is handled the same way.
+ */
+export default async function VerifyEmailPage() {
+  if (await getGivePosterOn())
+    return (
+      <AccountPosterFrame label="verify-email">
+        <VerifyEmailPoster />
+      </AccountPosterFrame>
+    );
   return (
     <main id="main" tabIndex={-1} className="auth-page">
       <Container>

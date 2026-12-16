@@ -1,0 +1,1128 @@
+/*
+ * The poster account pages (the account board, approved 15 Dec 2026): a poster block beside one calm
+ * card on the base scene, light or dark as the device is, behind the dashboard_poster switch. Values
+ * are ported from the board (account.css: .acs, .acp, .acchip, .ach1, .aclede, .acpr, .acc, .acf,
+ * .acerr, .acgo, .acdots, .acsw, .accode, .acsk, .aclist, .acsec, .acalarm, .acrow2, .acdone,
+ * .acref; the Giving board's .gf tokens, .gtop, .gw, .inp, .gsk, .gslip, .glink and .stk; the 12 Dec
+ * Manrope type rule). The board's container queries on its 1280-wide frame are viewport queries
+ * here, and its cqi units are vw. Every rule sits under main.ap or the logo-only header, so only a
+ * page drawing the poster is touched. Today's shared form pieces (the email-and-code form, fields,
+ * code cells) keep their markup: the board's look is put on them here.
+ */
+
+/* The page on screen is the poster: the site's header and footer step aside (the poster draws its
+   own logo-only header), and the page around it is the scene's colour. */
+body:has(
+    main.ap:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header,
+body:has(
+    main.ap:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  > .site-footer {
+  display: none;
+}
+
+html:has(
+  main.ap:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #f4f2ee;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has(
+    main.ap:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  ) {
+    background: #0b0b0b;
+    color-scheme: dark;
+  }
+}
+
+/* ---------- tokens: the base scene, light (board .gf) and dark (.gf[data-th="dark"]) ---------- */
+.ap,
+.ap-topwrap {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --fld: #8a857d;
+  --chip: #e8e5df;
+  --p: #7a32f9;
+  --pd: #5a22cc;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --ring: #7a32f9;
+  --ok: #137a3f;
+  --okbg: #e3f5ea;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-family: var(--font-manrope);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ap,
+  .ap-topwrap {
+    --bg: #0b0b0b;
+    --fg: #ffffff;
+    --sub: #c9c6c0;
+    --mute: #9a968f;
+    --card: #171717;
+    --card2: #121212;
+    --line: rgba(255, 255, 255, 0.12);
+    --fld: #77736c;
+    --chip: #262626;
+    --pl: #2a1a48;
+    --hl: #b58cff;
+    --ring: #b58cff;
+    --ok: #4ade80;
+    --okbg: rgba(74, 222, 128, 0.12);
+    --bad: #f87171;
+    --badbg: rgba(248, 113, 113, 0.12);
+    --paper: #1f1d1a;
+  }
+}
+
+.ap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 70vh;
+  background: var(--bg);
+  overflow-x: clip;
+}
+
+.ap:focus {
+  outline: none;
+}
+
+.ap .ap-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ap .ap-i {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- frame: the column and the logo-only header (board .gw, .gtop) ---------- */
+.ap-w {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.ap-topwrap {
+  padding: 0;
+  background: var(--bg);
+}
+
+.ap-top {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 18px 20px;
+}
+
+.ap-topwrap .ap-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.ap-topwrap .ap-logo:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.ap-topwrap .ap-mark {
+  height: 26px;
+  --logo-ink: var(--fg);
+  --logo-accent: var(--hl);
+}
+
+@media (max-width: 700px) {
+  .ap-w {
+    padding: 0 16px;
+  }
+
+  .ap-top {
+    padding: 14px 16px;
+  }
+}
+
+/* ---------- the stage: poster beside the card (board .acs) ---------- */
+.ap .ap-s {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'poster' 'card' 'proms';
+  gap: 14px;
+  padding: 4px 0 34px;
+}
+
+@media (min-width: 900px) {
+  .ap .ap-s {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+    grid-template-areas: 'poster card' 'proms card';
+    gap: 18px 22px;
+    align-items: start;
+    padding: 10px 0 50px;
+  }
+
+  .ap .ap-s--solo {
+    grid-template-columns: minmax(0, 640px);
+    grid-template-areas: 'poster' 'card';
+    justify-content: center;
+  }
+}
+
+/* ---------- the poster block (board .acp) ---------- */
+.ap .ap-poster {
+  grid-area: poster;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(24px, 4vw, 52px);
+  border-radius: 40px;
+  background: #7a32f9;
+  color: #ffffff;
+  --phl: #0b0b0b;
+}
+
+.ap .ap-poster--ink {
+  background: #0b0b0b;
+  --phl: #b58cff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ap .ap-poster--ink {
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+  }
+}
+
+@media (min-width: 900px) {
+  .ap .ap-poster {
+    min-height: 480px;
+    justify-content: flex-end;
+  }
+
+  .ap .ap-s--solo .ap-poster {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .ap .ap-poster {
+    border-radius: 32px;
+  }
+}
+
+/* The heart sticker (board .stk; spins on a press, never under reduced motion). */
+.ap .dp-stk-box {
+  display: contents;
+}
+
+.ap .ap-poster .dp-stk {
+  position: absolute;
+  top: clamp(14px, 2.4vw, 34px);
+  right: clamp(14px, 2.4vw, 34px);
+  z-index: 1;
+  width: clamp(54px, 8vw, 112px);
+  aspect-ratio: 1 / 1;
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
+  transform: rotate(var(--sr, -10deg));
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  cursor: pointer;
+}
+
+.ap .ap-poster .dp-stk svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ap .ap-poster .dp-stk:hover {
+    transform: rotate(calc(var(--sr, -10deg) * -1)) scale(1.12);
+  }
+}
+
+.ap .ap-poster .dp-stk.dp-spin {
+  animation: ap-stkspin 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes ap-stkspin {
+  from {
+    transform: rotate(var(--sr, -10deg)) scale(1);
+  }
+
+  50% {
+    transform: rotate(200deg) scale(1.2);
+  }
+
+  to {
+    transform: rotate(calc(var(--sr, -10deg) + 360deg)) scale(1);
+  }
+}
+
+.ap .ap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: rgba(11, 11, 11, 0.28);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.ap .ap-poster--ink .ap-chip {
+  background: #262626;
+}
+
+/* The giant headline: Manrope 500, -.05em (12 Dec type rule). Its one word is black on purple
+   (3.42:1, allowed at 40px and up) and lilac on ink. */
+.ap .ap-h1 {
+  margin: 0;
+  max-width: 12ch;
+  padding-right: clamp(40px, 6vw, 0px);
+  font-weight: 500;
+  font-size: clamp(40px, 6.4vw, 92px);
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+}
+
+.ap .ap-h1:focus {
+  outline: none;
+}
+
+.ap .ap-h1 em {
+  font-family: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  color: var(--phl);
+}
+
+.ap .ap-h1--s {
+  max-width: 16ch;
+  font-size: clamp(32px, 4.4vw, 62px);
+  line-height: 1;
+  overflow-wrap: break-word;
+}
+
+.ap .ap-lede {
+  margin: 0;
+  max-width: 34ch;
+  color: #ffffff;
+  font-weight: 500;
+  font-size: clamp(17px, 1.5vw, 20px);
+  line-height: 1.45;
+}
+
+.ap .ap-poster--ink .ap-lede {
+  color: #e4e1db;
+}
+
+/* The done tick (board .acdone): pops once and draws itself; still under reduced motion. */
+.ap .ap-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #7a32f9;
+}
+
+.ap .ap-poster--ink .ap-done {
+  background: #7a32f9;
+  color: #ffffff;
+}
+
+.ap .ap-done .ap-i {
+  width: 44px;
+  height: 44px;
+  stroke-width: 3.2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ap .ap-done {
+    animation: ap-pop 0.6s var(--spring) both;
+  }
+
+  .ap .ap-done .ap-i {
+    stroke-dasharray: 30;
+    animation: ap-draw 0.5s 0.25s var(--ease) both;
+  }
+}
+
+@keyframes ap-draw {
+  from {
+    stroke-dashoffset: 30;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ap-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* ---------- promises: three small stamps (board .acpr) ---------- */
+.ap .ap-promises {
+  grid-area: proms;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+
+.ap .ap-promises li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 18px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+  transform: rotate(-1.6deg);
+}
+
+.ap .ap-promises li:nth-child(2) {
+  background: #ffffff;
+  color: #0b0b0b;
+  transform: rotate(1.8deg);
+  box-shadow: inset 0 0 0 1.5px rgba(11, 11, 11, 0.2);
+}
+
+.ap .ap-promises li:nth-child(3) {
+  transform: rotate(-0.8deg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .ap .ap-promises li {
+    background: #262626;
+  }
+
+  .ap .ap-promises li:nth-child(2) {
+    background: #ffffff;
+  }
+}
+
+.ap .ap-promises .ap-i {
+  width: 16px;
+  height: 16px;
+  color: #b58cff;
+  stroke-width: 2.6;
+}
+
+.ap .ap-promises li:nth-child(2) .ap-i {
+  color: #7a32f9;
+}
+
+/* ---------- the card (board .acc): L1, calm ---------- */
+.ap .ap-card {
+  grid-area: card;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 30px 60px -44px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 700px) {
+  .ap .ap-card {
+    padding: 22px 18px;
+    border-radius: 28px;
+  }
+}
+
+.ap .ap-card h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.ap .ap-card h3,
+.ap .ap-card h2.ap-sec__h {
+  margin: 0;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: normal;
+}
+
+.ap .ap-card p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ap .ap-card a:not(.ap-go) {
+  color: var(--hl);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ap .ap-card a:focus-visible,
+.ap .ap-card button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The switch line under a form (board .acsw). */
+.ap .ap-card .ap-sw,
+.ap .ap-card .auth-switch {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.8;
+}
+
+/* A quiet text button (board .glink). */
+.ap .ap-card .ap-glink,
+.ap .ap-card .tm-button--quiet {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--hl);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transform: none;
+}
+
+/* ---------- the big round button (board .acgo): purple, red for a reset, outlined second ---------- */
+.ap .ap-go,
+.ap .ap-card .tm-button--continue {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #ffffff;
+  box-shadow: none;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 16.5px;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  filter: none;
+  transform: none;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease;
+}
+
+@media (hover: hover) {
+  .ap .ap-go:hover,
+  .ap .ap-card .tm-button--continue:hover {
+    background: #5a22cc;
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+.ap .ap-go:active,
+.ap .ap-card .tm-button--continue:active {
+  transform: scale(0.97);
+  box-shadow: none;
+}
+
+.ap .ap-go:focus-visible,
+.ap .ap-card .tm-button--continue:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.ap .ap-go[disabled],
+.ap .ap-card .tm-button--continue:disabled {
+  opacity: 0.45;
+  filter: none;
+  cursor: default;
+}
+
+.ap .ap-go[aria-busy='true'],
+.ap .ap-card .tm-button--continue[aria-busy='true'] {
+  opacity: 1;
+  background: #5a22cc;
+}
+
+.ap .ap-go--red,
+.ap .ap-go--red:hover {
+  background: #c0262d;
+  color: #ffffff;
+}
+
+@media (hover: hover) {
+  .ap .ap-go--red:hover {
+    background: #a11f25;
+  }
+}
+
+.ap .ap-go--red[aria-busy='true'] {
+  background: #a11f25;
+}
+
+.ap .ap-go--sec,
+.ap .ap-go--sec:hover {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--fld);
+}
+
+.ap .ap-go--sec[aria-busy='true'] {
+  background: transparent;
+}
+
+.ap .ap-go .ap-i {
+  width: 19px;
+  height: 19px;
+}
+
+.ap .ap-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.ap .ap-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ap .ap-dots i {
+    animation: ap-dot 1s ease-in-out infinite;
+  }
+
+  .ap .ap-dots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  .ap .ap-dots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+
+@keyframes ap-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.ap .ap-row2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ap .ap-row2 .ap-go {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+/* ---------- forms in the card: today's pieces, the board's look (.acf, .inp, .accode) ---------- */
+.ap .ap-card .auth-form,
+.ap .ap-card .ap-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+}
+
+.ap .ap-card .auth-form .auth-step-title {
+  margin: 0;
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.ap .ap-card .auth-form__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.ap .ap-card .tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ap .ap-card .tm-field > label {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: normal;
+}
+
+.ap .ap-card .tm-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.ap .ap-card .tm-input {
+  box-sizing: border-box;
+  height: 54px;
+  min-height: 54px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 16px;
+  transition: box-shadow 0.2s ease;
+}
+
+.ap .ap-card .tm-input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+  font-weight: 500;
+}
+
+.ap .ap-card .tm-input:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  background: var(--card2);
+}
+
+.ap .ap-card .tm-input.tm-input[aria-invalid='true'] {
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+/* The error under a field (board .acerr): red, bold, 14px. */
+.ap .ap-card .tm-field-error,
+.ap .ap-card .tm-field:has(.tm-input[aria-invalid='true']) > .tm-field-error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.ap .ap-card .tm-field-flag {
+  display: none;
+}
+
+.ap .ap-card .tm-input-wrap:has(.tm-field-flag) > .tm-input {
+  padding-inline-end: 16px;
+}
+
+/* The 6-digit code: one real input over six drawn cells (board .accode). */
+.ap .ap-card .tm-code-cells {
+  gap: 8px;
+}
+
+.ap .ap-card .tm-code-cell {
+  height: 64px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.ap .ap-card .tm-code-cell.is-now {
+  box-shadow: inset 0 0 0 2.5px var(--ring);
+}
+
+.ap .ap-card .tm-code-field__stage:focus-within .tm-code-cell.is-now {
+  border: 0;
+  box-shadow: inset 0 0 0 2.5px var(--ring);
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ap
+  .ap-card
+  .tm-code-field__stage:has(input[aria-invalid='true'])
+  .tm-code-cell {
+  border: 0;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+@media (max-width: 420px) {
+  .ap .ap-card .tm-code-cells {
+    gap: 6px;
+  }
+
+  .ap .ap-card .tm-code-cell {
+    height: 58px;
+    border-radius: 14px;
+    font-size: 25px;
+  }
+}
+
+/* The status line above a code (board .acp1). */
+.ap .ap-card .auth-form > p[role='status'] {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* ---------- the waiting card (board .acsk, .gsk) ---------- */
+.ap .ap-sk {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ap .ap-gsk {
+  display: block;
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--chip) 0 40%,
+    var(--card2) 50%,
+    var(--chip) 60% 100%
+  );
+  background-size: 300% 100%;
+}
+
+.ap .ap-sk .ap-gsk:nth-child(2) {
+  width: 55%;
+  height: 24px;
+}
+
+.ap .ap-gsk--f {
+  height: 54px;
+  border-radius: 16px;
+}
+
+.ap .ap-gsk--b {
+  height: 56px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ap .ap-gsk {
+    animation: ap-gsk 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes ap-gsk {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ---------- a notice in the card (board .gslip) ---------- */
+.ap .ap-slip {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+
+.ap .ap-slip__ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+}
+
+.ap .ap-slip--error .ap-slip__ic {
+  background: var(--badbg);
+  color: var(--bad);
+}
+
+.ap .ap-slip--done .ap-slip__ic {
+  background: var(--okbg);
+  color: var(--ok);
+}
+
+.ap .ap-slip__txt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap .ap-slip__txt b {
+  font-size: 15.5px;
+}
+
+.ap .ap-slip__txt > span {
+  color: var(--sub);
+  font-weight: 500;
+}
+
+/* ---------- the reset's choice (board .acsec, .aclist, .acalarm) ---------- */
+.ap .ap-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ap .ap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+  list-style: disc;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.ap .ap-alarm {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--badbg);
+  color: var(--fg);
+}
+
+.ap .ap-alarm__ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: #c0262d;
+  color: #ffffff;
+}
+
+.ap .ap-alarm__ic .ap-i {
+  width: 19px;
+  height: 19px;
+}
+
+.ap .ap-alarm b {
+  display: block;
+  color: var(--bad);
+  font-size: 15.5px;
+}
+
+.ap .ap-alarm__txt > span {
+  display: block;
+  font-weight: 500;
+  font-size: 14.5px;
+}
+
+/* ---------- the referral hand-off (board .acref): one beating heart, one line ---------- */
+.ap .ap-ref {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 520px;
+  text-align: center;
+}
+
+.ap .ap-ref p {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(24px, 3vw, 36px);
+  letter-spacing: -0.035em;
+}
+
+.ap .ap-ref__heart {
+  width: 64px;
+  height: 60px;
+  color: #7a32f9;
+}
+
+.ap .ap-ref__heart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ap .ap-ref__heart {
+    color: #b58cff;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ap .ap-ref__heart {
+    animation: ap-beat 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes ap-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.12);
+  }
+}
+
+.ap .ap-ref a {
+  color: var(--hl);
+  font-weight: 700;
+}
+
+.ap .ap-ref a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Reduced motion: nothing moves (the sticker's spin is skipped in its own driver). */
+@media (prefers-reduced-motion: reduce) {
+  .ap .ap-poster .dp-stk,
+  .ap .ap-go {
+    transition: none;
+  }
+}
+
+/* Windows high contrast: the drawn edges become real ones. */
+@media (forced-colors: active) {
+  .ap .ap-card,
+  .ap .ap-poster,
+  .ap .ap-slip,
+  .ap .ap-alarm,
+  .ap .ap-go,
+  .ap .ap-card .tm-input,
+  .ap .ap-card .tm-code-cell {
+    border: 1px solid CanvasText;
+  }
+}

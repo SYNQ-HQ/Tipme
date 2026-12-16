@@ -1,21 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
 import { ActionLink, Skeleton } from '@tipme/ui';
-import { apiFetch } from '@/lib/session-client';
+import { useVerifyEmail } from './use-verify-email';
 
-/** The link's token is in the fragment (#v=…), so it never reaches a server log. */
+/** Today's card. The token's handling lives in useVerifyEmail, shared with the poster page. */
 export function VerifyEmail() {
-  const [state, setState] = useState<'checking' | 'confirmed' | 'invalid'>(
-    'checking',
-  );
-  useEffect(() => {
-    const token = new URLSearchParams(location.hash.slice(1)).get('v') ?? '';
-    history.replaceState(null, '', location.pathname);
-    void apiFetch('/v1/auth/email/confirm', {
-      method: 'POST',
-      body: { token },
-    }).then((result) => setState(result.ok ? 'confirmed' : 'invalid'));
-  }, []);
+  const state = useVerifyEmail();
   if (state === 'checking') return <Skeleton label="Confirming your email" />;
   return state === 'confirmed' ? (
     <>
