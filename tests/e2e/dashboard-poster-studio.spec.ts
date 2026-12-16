@@ -1,18 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The poster Page Studio behind the dashboard_poster switch (reference every-screen.html #/studio):
 // /dashboard/studio picks it on the server while the switch is on, and today's editor otherwise.
 // Behaviour only: how it looks is checked by eye on the PR's screenshots. The `page_studio` switch
 // is on in the e2e stack.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (today's studio specs expect today's editor). The file runs in order in one worker:
-// the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 90_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+
+test.describe.configure({ timeout: 90_000 });
 
 async function setPlan(handle: string, plan: 'pro' | 'free') {
   await sql(
@@ -54,30 +54,12 @@ const toast = (page: Page) => page.locator('.dpsd .dpw-toast');
 const phone = (page: Page) =>
   page.frameLocator('iframe[title="Preview of your page"]');
 
-test("@alone with the switch off, Page Studio is today's editor", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await quietEvents(page);
-  await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard/studio');
-  await expect(
-    page.getByRole('heading', { name: 'Page Studio', level: 1 }),
-  ).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('.pst')).toBeVisible();
-  await expect(page.locator('.dpsd')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's editor again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone the name typed on the phone is saved to the profile, and nothing saves when nothing changed', async ({
+  test('the name typed on the phone is saved to the profile, and nothing saves when nothing changed', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -116,7 +98,7 @@ test.describe('with the switch on', () => {
     expect(patches).toBe(1);
   });
 
-  test('@alone Tab from the name to the bio: the name saves and the bio keeps its focus, its text and its new lines', async ({
+  test('Tab from the name to the bio: the name saves and the bio keeps its focus, its text and its new lines', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -147,7 +129,7 @@ test.describe('with the switch on', () => {
     expect((await myProfile(page)).displayName).toBe('Tab Poster');
   });
 
-  test('@alone Free: the amounts are the standard ones and say Pro; Pro types them in place', async ({
+  test('Free: the amounts are the standard ones and say Pro; Pro types them in place', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -187,7 +169,7 @@ test.describe('with the switch on', () => {
     expect((await myProfile(page)).tipAmounts.presetsMinor[0]).toBe('200000');
   });
 
-  test('@alone Cover and Page colour change the draft, Undo takes it back, and Free keeps the Pro animations locked', async ({
+  test('Cover and Page colour change the draft, Undo takes it back, and Free keeps the Pro animations locked', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -283,7 +265,7 @@ test.describe('with the switch on', () => {
       .not.toBe('pine');
   });
 
-  test('@alone a page colour and a reference cover reach the public page once published', async ({
+  test('a page colour and a reference cover reach the public page once published', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -322,7 +304,7 @@ test.describe('with the switch on', () => {
     }).toPass({ timeout: 100_000, intervals: [2000] });
   });
 
-  test('@alone the thank-you line saves; Violet and Night are Pro on Free', async ({
+  test('the thank-you line saves; Violet and Night are Pro on Free', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);
@@ -354,7 +336,7 @@ test.describe('with the switch on', () => {
     expect((await myProfile(page)).thanks?.style).toBe('paper');
   });
 
-  test('@alone Publish opens today’s publish dialog, and the Studio is gone from another page', async ({
+  test('Publish opens today’s publish dialog, and the Studio is gone from another page', async ({
     page,
   }, testInfo) => {
     await quietEvents(page);

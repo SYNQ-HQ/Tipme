@@ -2,9 +2,9 @@ import { expect } from '@playwright/test';
 import { sql } from './ops-helpers';
 import { API_ORIGIN } from './stack';
 
-// The dashboard_poster switch for the poster specs (dashboard-poster-home.spec.ts,
-// dashboard-poster-withdraw.spec.ts). Both are @alone and serial: the switch changes the dashboard
-// for every account on the lane.
+// The global dashboard_poster switch, for a test of the switch itself only: it changes every page
+// for every test on the lane, so such a test must be @alone. To show the poster in a test, use
+// posterOn (poster-preview.ts), which needs neither.
 
 /**
  * Sets the switch as staff would (written directly), then waits until the API answers with it: the

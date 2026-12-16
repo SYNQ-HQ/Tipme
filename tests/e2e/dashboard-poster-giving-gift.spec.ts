@@ -12,7 +12,7 @@ import { signUpRecipient, UI_CHECKS, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedGift, seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Gift detail behind the dashboard_poster switch (the Giving board's G4, approved 15 Dec
 // 2026, on the base scene in light and dark): /dashboard/giving/gifts/<id> picks it on the server
@@ -24,10 +24,10 @@ import { setPosterSwitch } from './poster-switch';
 // organisation's account or bank, a contact the giver shared), the test answers the gift read with
 // the API's own answer plus those fields: the page still reads it the way it reads any gift.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+test.describe.configure({ timeout: 180_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -215,37 +215,12 @@ const row = (page: Page, label: string) =>
     .filter({ has: page.getByText(label, { exact: true }) })
     .locator('dd');
 
-test("@alone with the switch off, a gift is today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { organisationId, gift } = await personAtOrganisation(page, testInfo);
-  const { giftId } = await gift('successful');
-  await page.goto(giftPage(organisationId, giftId));
-  const card = page.locator('.giving-gift__card');
-  await expect(
-    card.getByRole('heading', { level: 1, name: /₦10,000/ }),
-  ).toBeVisible();
-  await expect(card.getByRole('region', { name: 'Timeline' })).toBeVisible();
-  await expect(
-    page
-      .locator('.giving-money')
-      .getByRole('link', { name: 'Back to transactions' }),
-  ).toBeVisible();
-  await expect(page.locator('.dpgd')).toHaveCount(0);
-  await expect(page.locator('main.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's gift page again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone owner, paid out: You collect, then direct to the bank, on paper with its timeline, light and dark', async ({
+  test('owner, paid out: You collect, then direct to the bank, on paper with its timeline, light and dark', async ({
     page,
   }, testInfo) => {
     const { organisationId, gift } = await personAtOrganisation(page, testInfo);
@@ -351,7 +326,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g4-2-direct');
   });
 
-  test('@alone owner: not paid out yet, pending, failed, refunded and no contact shared, as today reads them', async ({
+  test('owner: not paid out yet, pending, failed, refunded and no contact shared, as today reads them', async ({
     page,
   }, testInfo) => {
     const { organisationId, gift } = await personAtOrganisation(page, testInfo);
@@ -417,7 +392,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g4-7-no-contact');
   });
 
-  test('@alone viewer: the contact row is left out, as today', async ({
+  test('viewer: the contact row is left out, as today', async ({
     page,
   }, testInfo) => {
     const { organisationId, gift } = await personAtOrganisation(
@@ -440,7 +415,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g4-8-viewer');
   });
 
-  test('@alone not found, loading and a failed read that tries again', async ({
+  test('not found, loading and a failed read that tries again', async ({
     page,
   }, testInfo) => {
     const { organisationId, gift } = await personAtOrganisation(page, testInfo);

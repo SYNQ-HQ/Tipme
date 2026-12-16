@@ -19,6 +19,9 @@ failed beside other tests.
 - **Measure layout with `document.documentElement.clientWidth`, never `innerWidth`.** Linux Chromium
   has a scrollbar gutter that `innerWidth` includes and a Mac doesn't, so an `innerWidth` check passes on a
   Mac and fails in CI.
+- **The poster design: per browser, never the global switch.** `posterOn(context)` (`poster-preview.ts`)
+  shows the `dashboard_poster` design in one browser through a preview ticket, so the test runs beside
+  the others, not `@alone`. Flip the real switch (`poster-switch.ts`) only in a test of the switch itself.
 - **Use the lane.** Set `E2E_LANE` in a worktree ([lanes](../../docs/runbooks/e2e-lanes.md)). Run the
   specs you add or touch, not the whole suite; CI runs everything.
 

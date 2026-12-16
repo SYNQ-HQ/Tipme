@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_CATEGORIES } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-lists';
+import { posterOn } from './poster-preview';
 
 // The poster Categories behind the dashboard_poster switch (the Giving board's G16, approved 15 Dec
 // 2026): the body of the Categories row under the Giving home's "Set up.", on the base scene. The
@@ -11,8 +11,9 @@ import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-lists';
 // (useGivingCategories, useCategoryRow, useAddCategory). The switch-off proof is in
 // dashboard-poster-giving-profile.spec.ts. Photos for the PR when GIVING_POSTER_SCREENS names one.
 //
-// @alone: the switch changes the dashboard for every account on the lane. Serial in one worker.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const BODY = '#categories-panel .dpglist';
@@ -41,11 +42,11 @@ async function tabStaysIn(page: Page, group: Locator) {
   await expect(yes).toBeFocused();
 }
 
-test.beforeAll(async () => {
-  await setPosterSwitch(true);
+test.beforeEach(async ({ context }) => {
+  await posterOn(context);
 });
 
-test('@alone G16 owner on Giving Pro: the list, its menu, editing, archive and delete confirms, a name missing', async ({
+test('G16 owner on Giving Pro: the list, its menu, editing, archive and delete confirms, a name missing', async ({
   page,
 }, testInfo) => {
   const { organisationId } = await personAt(page, testInfo, {
@@ -167,7 +168,7 @@ test('@alone G16 owner on Giving Pro: the list, its menu, editing, archive and d
   await atBothWidths(page, 'g16-adderr', 'categories', BODY);
 });
 
-test('@alone G16 Giving Free, not verified: the limit on a 7th, and Address while editing', async ({
+test('G16 Giving Free, not verified: the limit on a 7th, and Address while editing', async ({
   page,
 }, testInfo) => {
   await personAt(page, testInfo, { status: 'pending' });
@@ -198,7 +199,7 @@ test('@alone G16 Giving Free, not verified: the limit on a 7th, and Address whil
   await atBothWidths(page, 'g16-free', 'categories', BODY);
 });
 
-test('@alone G16 branch admin: the organisation’s categories read only, their branch’s to change', async ({
+test('G16 branch admin: the organisation’s categories read only, their branch’s to change', async ({
   page,
 }, testInfo) => {
   await personAt(page, testInfo, {

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { setPosterSwitch } from './poster-switch';
 import { atBothWidths, openRow, ownerAt, PHONE } from './giving-poster-forms';
+import { posterOn } from './poster-preview';
 
 // The poster Codes behind the dashboard_poster switch (the Giving board's G19, approved 15 Dec
 // 2026): the body of the Codes row under the Giving home's "Set up.", on the base scene, the first
@@ -10,17 +10,16 @@ import { atBothWidths, openRow, ownerAt, PHONE } from './giving-poster-forms';
 // a folder. (No organisation ever has no codes: its own code is always there, so the board's "No
 // codes" state is checked in the unit tests only.)
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. Serial in one worker: the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const BODY = '#codes-panel .dpgqr';
 
-test("@alone with the switch off, Codes is today's section", async ({
+test("with the switch off, Codes is today's section", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await ownerAt(page, testInfo);
   const codes = page.getByRole('region', { name: 'Codes', exact: true });
   // Today's markup: its list, its labelled buttons, no poster body.
@@ -34,14 +33,11 @@ test("@alone with the switch off, Codes is today's section", async ({
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone verified: the sign on paper, every code with Download and Print, Print every code', async ({
+  test('verified: the sign on paper, every code with Download and Print, Print every code', async ({
     page,
   }, testInfo) => {
     const { organisationId, slug } = await ownerAt(page, testInfo);
@@ -86,7 +82,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone not verified yet, and paused by TipMe: today’s words, nothing drawn', async ({
+  test('not verified yet, and paused by TipMe: today’s words, nothing drawn', async ({
     page,
   }, testInfo) => {
     await ownerAt(page, testInfo, { status: 'pending' });
@@ -120,7 +116,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone loading, then a failed read with Try again', async ({
+  test('loading, then a failed read with Try again', async ({
     page,
   }, testInfo) => {
     // Held: the codes' categories read answers only when the test lets it, then fails once.

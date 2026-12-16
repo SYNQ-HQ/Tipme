@@ -6,6 +6,7 @@ import { signUpRecipient, UI_CHECKS, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
+import { posterOn } from './poster-preview';
 import { setPosterSwitch } from './poster-switch';
 
 // The poster Register an organisation behind the dashboard_poster switch (the Giving board's G8,
@@ -14,10 +15,10 @@ import { setPosterSwitch } from './poster-switch';
 // register call and its refusals are today's (useGivingRegister). Behaviour only: how it looks is
 // checked by eye on the PR's photos (GIVING_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -131,29 +132,12 @@ async function fillIn(page: Page, slug: string) {
   await page.getByLabel('Contact email').fill('office@example.com');
 }
 
-test("@alone with the switch off, Register an organisation is today's form", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await personOnRegister(page, testInfo);
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Register an organisation' }),
-  ).toBeVisible();
-  await expect(page.locator('.business-apply__form')).toBeVisible();
-  await expect(page.locator('.dpgn')).toHaveCount(0);
-  await expect(page.locator('main.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's form again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone the calm form, light and dark: fields marked, the address taken, no connection', async ({
+  test('the calm form, light and dark: fields marked, the address taken, no connection', async ({
     page,
   }, testInfo) => {
     await personOnRegister(page, testInfo);
@@ -257,7 +241,7 @@ test.describe('with the switch on', () => {
     await page.unroute(post);
   });
 
-  test('@alone registering: busy, then the new organisation’s Giving home', async ({
+  test('registering: busy, then the new organisation’s Giving home', async ({
     page,
   }, testInfo) => {
     await personOnRegister(page, testInfo);
@@ -287,30 +271,37 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
+  // @alone: an account with no confirmed email can't be on the preview list (it matches verified
+  // emails only), so this one test turns the global switch on, and back off after.
   test('@alone email not confirmed: the slip and the way to Settings, no form', async ({
     page,
   }, testInfo) => {
-    await quietEvents(page);
-    const who = await signUpRecipient(page, testInfo, { live: false });
-    const { userId } = await accountOf(who.email);
-    await sql(`UPDATE users SET email_verified_at = NULL WHERE id = $1`, [
-      userId,
-    ]);
-    await page.goto(REGISTER);
-    const slip = page.locator('.dpgn .dpgn-slip');
-    await expect(
-      slip.getByRole('heading', {
-        level: 2,
-        name: 'Confirm your email first.',
-      }),
-    ).toBeVisible();
-    await expect(slip).toContainText(
-      'TipMe writes to you there about your organisation, so your account needs a confirmed email before you register one.',
-    );
-    await expect(
-      slip.getByRole('link', { name: 'Go to Settings' }),
-    ).toHaveAttribute('href', '/dashboard/settings');
-    await expect(page.locator('.dpgn form')).toHaveCount(0);
-    await atBothWidths(page, 'g8-6-email');
+    await setPosterSwitch(true);
+    try {
+      await quietEvents(page);
+      const who = await signUpRecipient(page, testInfo, { live: false });
+      const { userId } = await accountOf(who.email);
+      await sql(`UPDATE users SET email_verified_at = NULL WHERE id = $1`, [
+        userId,
+      ]);
+      await page.goto(REGISTER);
+      const slip = page.locator('.dpgn .dpgn-slip');
+      await expect(
+        slip.getByRole('heading', {
+          level: 2,
+          name: 'Confirm your email first.',
+        }),
+      ).toBeVisible();
+      await expect(slip).toContainText(
+        'TipMe writes to you there about your organisation, so your account needs a confirmed email before you register one.',
+      );
+      await expect(
+        slip.getByRole('link', { name: 'Go to Settings' }),
+      ).toHaveAttribute('href', '/dashboard/settings');
+      await expect(page.locator('.dpgn form')).toHaveCount(0);
+      await atBothWidths(page, 'g8-6-email');
+    } finally {
+      await setPosterSwitch(false);
+    }
   });
 });

@@ -1,15 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Settings behind the dashboard_poster switch (SCREENS.md §8): /dashboard/settings picks
 // it on the server while the switch is on, and today's Settings otherwise. Behaviour only: how it
 // looks is checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (today's settings specs expect today's Settings). The file runs in order in one
-// worker: the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 /** A balance read as the dashboard summary answers it, with `availableMinor` in the balance. */
 const summary = (availableMinor: string) => ({
@@ -86,35 +84,12 @@ async function openPoster(
   return who;
 }
 
-test("@alone with the switch off, Settings is today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  // Live events answered empty before sign-up, as on every poster spec (common rule 7).
-  await page.route('**/v1/me/events', (route) =>
-    route.fulfill({ status: 204 }),
-  );
-  await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard/settings');
-  await expect(
-    page.locator('main').getByRole('heading', { level: 1, name: 'Settings' }),
-  ).toBeVisible();
-  await expect(page.locator('.dpst')).toHaveCount(0);
-  await expect(page.locator('.settings-nav')).toBeVisible();
-  // Today's page shows every section at once, with the delete form inline.
-  await expect(page.getByLabel('Type DELETE to confirm')).toBeVisible();
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Settings again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone nav: a section link swaps the cards, and an old part link opens its section', async ({
+  test('nav: a section link swaps the cards, and an old part link opens its section', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -142,7 +117,7 @@ test.describe('with the switch on', () => {
     ).toHaveAttribute('aria-current', 'location');
   });
 
-  test('@alone drafts: typed, unsaved text survives a section switch until Settings is left', async ({
+  test('drafts: typed, unsaved text survives a section switch until Settings is left', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -184,7 +159,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone states: saving shows the toast; a Free username is Pro-locked and links to Plan', async ({
+  test('states: saving shows the toast; a Free username is Pro-locked and links to Plan', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -255,7 +230,7 @@ test.describe('with the switch on', () => {
     );
   }
 
-  test('@alone getting paid: the bank row shows the account holder with its state', async ({
+  test('getting paid: the bank row shows the account holder with its state', async ({
     page,
   }, testInfo) => {
     await bankSays(page, 'Chidi Okeke');
@@ -265,7 +240,7 @@ test.describe('with the switch on', () => {
     await expect(card.locator('small')).toHaveText(/^Chidi Okeke · \S/);
   });
 
-  test('@alone plan: Go Pro and every notice live on the tiles (mocked plan)', async ({
+  test('plan: Go Pro and every notice live on the tiles (mocked plan)', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -332,7 +307,7 @@ test.describe('with the switch on', () => {
     ).toHaveCount(0);
   });
 
-  test('@alone plan: a stored old price is struck on the Pro tile with Price drop; an old price that is not higher shows nothing', async ({
+  test('plan: a stored old price is struck on the Pro tile with Price drop; an old price that is not higher shows nothing', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -379,7 +354,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByText('Price drop')).toHaveCount(0);
   });
 
-  test('@alone plan: the Business card strikes the stored old Business price, only above the live one, with no tag', async ({
+  test('plan: the Business card strikes the stored old Business price, only above the live one, with no tag', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -408,7 +383,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpst .dpst-bizprice del')).toHaveCount(0);
   });
 
-  test('@alone plan: on a paid Pro month the tile has the date, auto-renew and the next month', async ({
+  test('plan: on a paid Pro month the tile has the date, auto-renew and the next month', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -473,7 +448,7 @@ test.describe('with the switch on', () => {
     ).toBe(true);
   });
 
-  test('@alone paid: a You collect bank says Verified only once the bank-name check has passed', async ({
+  test('paid: a You collect bank says Verified only once the bank-name check has passed', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -519,7 +494,7 @@ test.describe('with the switch on', () => {
     await expect(row.getByText('Verified', { exact: true })).toBeVisible();
   });
 
-  test('@alone close: with money in the balance the sheet says withdraw it first', async ({
+  test('close: with money in the balance the sheet says withdraw it first', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -545,7 +520,7 @@ test.describe('with the switch on', () => {
     await expect(open).toBeFocused();
   });
 
-  test('@alone close: a sheet left open when its section is hidden closes, and the page stays usable', async ({
+  test('close: a sheet left open when its section is hidden closes, and the page stays usable', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -574,7 +549,7 @@ test.describe('with the switch on', () => {
     await expect(sheet.getByLabel('Type CLOSE to confirm')).toHaveValue('');
   });
 
-  test('@alone close: an unreadable balance shows no close form, only a way to try again', async ({
+  test('close: an unreadable balance shows no close form, only a way to try again', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -593,7 +568,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone close: with nothing held the sheet is the close form, one word throughout, and a wrong word is refused', async ({
+  test('close: with nothing held the sheet is the close form, one word throughout, and a wrong word is refused', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -639,7 +614,7 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(/\/dashboard\/settings/);
   });
 
-  test('@alone codes: the new-email code is six boxes in a sheet, with keys, paste, a refusal and a success', async ({
+  test('codes: the new-email code is six boxes in a sheet, with keys, paste, a refusal and a success', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -689,7 +664,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByText(/^Your email was changed\./)).toBeVisible();
   });
 
-  test('@alone codes: Escape closes the sheet and focus goes back; the card button opens it again', async ({
+  test('codes: Escape closes the sheet and focus goes back; the card button opens it again', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -711,7 +686,7 @@ test.describe('with the switch on', () => {
     await expect(digitBoxes(sheet)[0]!).toBeFocused();
   });
 
-  test('@alone codes: adding a recovery email asks for its code in the sheet', async ({
+  test('codes: adding a recovery email asks for its code in the sheet', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -742,7 +717,7 @@ test.describe('with the switch on', () => {
     expect(body).toEqual({ email: 'r@code-sheet.example', code: '246810' });
   });
 
-  test('@alone codes: removing a confirmed recovery email asks for the sign-in code in the sheet', async ({
+  test('codes: removing a confirmed recovery email asks for the sign-in code in the sheet', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -778,7 +753,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone codes: after the recovery email is removed, focus lands on the line that says so', async ({
+  test('codes: after the recovery email is removed, focus lands on the line that says so', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -817,7 +792,7 @@ test.describe('with the switch on', () => {
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test('@alone phone: the sections are a scrolling pill row and nothing scrolls sideways', async ({
+    test('phone: the sections are a scrolling pill row and nothing scrolls sideways', async ({
       page,
     }, testInfo) => {
       await openPoster(page, testInfo);
@@ -841,16 +816,12 @@ test.describe('with the switch on', () => {
 // browser, in the Notifications section (#this-device opens it). Money moments can be turned off;
 // the cursor is Heart or Normal; the wipe and the heart run on calm screens like Settings too. Reduced motion, lite and touch still turn the effects off.
 //
-// @alone: the switch changes /dashboard for every account on the lane. The automated browser is
-// lite and the lane reduces motion, so the effect tests open with ?lite=0 and motion allowed. The
-// @alone run has one worker, so the tests run one after another; each stands on its own.
+// The automated browser is lite and the lane reduces motion, so the effect tests open with ?lite=0
+// and motion allowed. Each test stands on its own.
 
 test.describe('poster Settings, this device', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   const device = (page: Page) =>
@@ -861,7 +832,7 @@ test.describe('poster Settings, this device', () => {
     await expect(device(page)).toBeVisible({ timeout: 20_000 });
   }
 
-  test('@alone moments: turned off, a new tip plays no moment', async ({
+  test('moments: turned off, a new tip plays no moment', async ({
     page,
     browser,
   }, testInfo) => {
@@ -886,7 +857,7 @@ test.describe('poster Settings, this device', () => {
     ).toHaveCount(0);
   });
 
-  test('@alone the choices survive a reload', async ({ page }, testInfo) => {
+  test('the choices survive a reload', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signUpRecipient(page, testInfo);
     await openSettings(page);

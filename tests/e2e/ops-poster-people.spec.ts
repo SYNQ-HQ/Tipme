@@ -3,39 +3,16 @@ import { expect, test, type Page } from '@playwright/test';
 import { seedBusiness } from './business-fixtures';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { enrolOwner, secondOwner, sql, takeGrantedOwners } from './ops-helpers';
-import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin's People group in the poster style behind the dashboard_poster switch (plan
 // 2026-12-14-ops-poster-people): People, Businesses, Pages, Usernames and Referrals. Behaviour only:
 // how they look is checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, so nothing may run
-// beside these. Serial in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const REASON = 'Checked with the person on a call today';
-
-/** As ops-poster.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 // Every pending request mails everyone who could decide it, so a test's owners go when it ends
 // (ops-staff.spec.ts): exactly the addresses it granted.
@@ -84,10 +61,9 @@ const poster = (page: Page) => page.locator('main.dps.ops-dps');
 const head = (page: Page, title: string) =>
   poster(page).getByRole('region', { name: title });
 
-test("@alone with the switch off, People, Businesses, Pages, Usernames and Referrals are today's", async ({
+test("with the switch off, People, Businesses, Pages, Usernames and Referrals are today's", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await page.setViewportSize({ width: 1440, height: 900 });
   await enrolOwner(page, testInfo);
   await page.goto('/ops/users');
@@ -133,15 +109,11 @@ test("@alone with the switch off, People, Businesses, Pages, Usernames and Refer
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails: today's admin for the lane's later tests.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone People: the giant count, a row opens the person, and the email needs a reason', async ({
+  test('People: the giant count, a row opens the person, and the email needs a reason', async ({
     page,
   }, testInfo) => {
     const token = `pp${randomUUID().slice(0, 6)}`;
@@ -204,7 +176,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('person-sheet')).toContainText(`@${token}1`);
   });
 
-  test('@alone Businesses: the waiting count, a row opens the business, verify is held, then waits', async ({
+  test('Businesses: the waiting count, a row opens the business, verify is held, then waits', async ({
     page,
     browser,
   }, testInfo) => {
@@ -247,7 +219,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone Pages: the head, and a page opened from a link shows today’s cards in its sheet', async ({
+  test('Pages: the head, and a page opened from a link shows today’s cards in its sheet', async ({
     page,
     browser,
   }, testInfo) => {
@@ -278,7 +250,7 @@ test.describe('with the switch on', () => {
     await expectAccessible(page);
   });
 
-  test('@alone Usernames: check a name in the sheet, reserve it, and release it from its row', async ({
+  test('Usernames: check a name in the sheet, reserve it, and release it from its row', async ({
     page,
   }, testInfo) => {
     const name = `pposter${Date.now().toString().slice(-6)}`;
@@ -330,7 +302,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator(':focus')).toContainText('Released');
   });
 
-  test('@alone Referrals: the BRM head and table, and Make someone a BRM opens its sheet', async ({
+  test('Referrals: the BRM head and table, and Make someone a BRM opens its sheet', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -359,7 +331,7 @@ test.describe('with the switch on', () => {
     await expectAccessible(page);
   });
 
-  test('@alone a role without businesses.manage, referrals.manage or private.view sees no way to verify, make a BRM or reveal', async ({
+  test('a role without businesses.manage, referrals.manage or private.view sees no way to verify, make a BRM or reveal', async ({
     page,
   }, testInfo) => {
     const token = `pl${randomUUID().slice(0, 6)}`;

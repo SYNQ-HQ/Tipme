@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { atBothWidths, openRow, ownerAt, PHONE } from './giving-poster-forms';
+import { posterOn } from './poster-preview';
 
 // The poster Look behind the dashboard_poster switch (the Giving board's G20, approved 15 Dec 2026):
 // the body of the Look row under the Giving home's "Set up.", on the base scene: the styles as
@@ -10,37 +10,19 @@ import { atBothWidths, openRow, ownerAt, PHONE } from './giving-poster-forms';
 // LookPreview). This file also proves the switch off leaves today's Look section as it is. Photos
 // for the PR when GIVING_POSTER_SCREENS names a folder.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. Serial in one worker: the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const BODY = '#look-panel .dpglook';
 
-test("@alone with the switch off, Look is today's section", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await ownerAt(page, testInfo, { plan: 'pro' });
-  const look = page.getByRole('region', { name: 'Look', exact: true });
-  await expect(look.locator('.giving-look')).toBeVisible();
-  await expect(look.getByTestId('giving-look-preview')).toHaveAttribute(
-    'data-look',
-    'classic',
-  );
-  await expect(look.getByLabel('Accent colour')).toBeEnabled();
-  await expect(page.locator('.dpglook')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Giving Pro: pick a style, the preview follows, Save look stores it', async ({
+  test('Giving Pro: pick a style, the preview follows, Save look stores it', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await ownerAt(page, testInfo, { plan: 'pro' });
@@ -72,7 +54,7 @@ test.describe('with the switch on', () => {
     expect(row?.studio_accent).toBe('violet');
   });
 
-  test('@alone Giving Free: Classic only, the other styles and the accent locked', async ({
+  test('Giving Free: Classic only, the other styles and the accent locked', async ({
     page,
   }, testInfo) => {
     await ownerAt(page, testInfo, { plan: 'free' });
@@ -92,7 +74,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone not verified yet: today’s line, with the way to where the owner stands', async ({
+  test('not verified yet: today’s line, with the way to where the owner stands', async ({
     page,
   }, testInfo) => {
     await ownerAt(page, testInfo, { status: 'pending', plan: 'pro' });

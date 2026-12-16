@@ -3,7 +3,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
 import { seedGift, seedOrganisation, seedOwner } from './giving-fixtures';
 import { enrolOwner, noOtherStaff, sql } from './ops-helpers';
-import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin's Giving pages in the poster style behind the dashboard_poster switch (plan
 // 2026-12-14-ops-poster-giving): the organisations, an organisation, the verifications, the fees,
@@ -12,37 +12,14 @@ import { API_ORIGIN } from './stack';
 // giving-ops.spec.ts). Verify and Pause are real on seeded organisations (a lone admin acts at
 // once); the fee change is answered with page.route in the server's shapes, so no rate changes.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, and a lone admin's
-// verify needs nobody else on staff. Serial in one worker: the switch-off test first, then the
-// rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite, except the lone admin's verify: it needs
+// nobody else on staff (noOtherStaff), so it stays @alone.
 // Each test walks several pages with an accessibility scan on each.
 test.setTimeout(120_000);
 
 const REASON = 'Checked the registered name and number today';
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** As ops-poster.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 const poster = (page: Page) => page.locator('main.dps.ops-dps');
 const head = (page: Page, title: string) =>
@@ -136,10 +113,9 @@ const giftReference = () => {
   return `TMG-${part()}-${part()}`;
 };
 
-test("@alone with the switch off, every Giving page is today's", async ({
+test("with the switch off, every Giving page is today's", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await page.setViewportSize({ width: 1440, height: 900 });
   await enrolOwner(page, testInfo);
   const name = `Grace ${randomUUID().slice(0, 6)}`;
@@ -186,15 +162,11 @@ test("@alone with the switch off, every Giving page is today's", async ({
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails: today's admin for the lane's later tests.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Giving: the giant count, stamps, pills, a row’s sheet, then the organisation as a poster, paused when held', async ({
+  test('Giving: the giant count, stamps, pills, a row’s sheet, then the organisation as a poster, paused when held', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -202,25 +174,29 @@ test.describe('with the switch on', () => {
     const name = `Grace ${randomUUID().slice(0, 6)}`;
     const org = await seedOrganisation({ owner: await seedOwner(), name });
 
-    // The giant counts what its words say, as Verifications' own count of the same list.
+    // The giant counts what its words say, as Verifications' own count of the same list. The
+    // queue is shared with tests running beside this one, so both are read again until they agree.
     const sent = await sentOrganisation();
-    await page.goto('/ops/giving/verifications');
-    const queued = head(page, 'Verifications').locator(
-      '.ops-big span[aria-hidden="true"]',
-    );
-    await expect(queued).toHaveText(/^\d+$/);
-    const waiting = await queued.innerText();
-    expect(Number(waiting)).toBeGreaterThan(0);
-
-    await page.goto('/ops/giving');
-    await expect(poster(page)).toHaveAttribute('data-scene', 'lilac');
     const top = head(page, 'Giving');
-    await expect(
-      top.getByText('Sent, waiting for staff:', { exact: true }),
-    ).toBeVisible();
-    await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
-      waiting,
-    );
+    await expect(async () => {
+      await page.goto('/ops/giving/verifications');
+      const queued = head(page, 'Verifications').locator(
+        '.ops-big span[aria-hidden="true"]',
+      );
+      await expect(queued).toHaveText(/^\d+$/);
+      const waiting = await queued.innerText();
+      expect(Number(waiting)).toBeGreaterThan(0);
+
+      await page.goto('/ops/giving');
+      await expect(poster(page)).toHaveAttribute('data-scene', 'lilac');
+      await expect(
+        top.getByText('Sent, waiting for staff:', { exact: true }),
+      ).toBeVisible();
+      await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
+        waiting,
+        { timeout: 2_000 },
+      );
+    }).toPass({ timeout: 45_000 });
     await leaveQueue(sent.organisationId);
     await expect(top.getByTestId('giving-overview')).toContainText('Verified');
     // Today's "Waiting to be verified" tile (details sent or not) is the stamp that opens the queue.
@@ -368,7 +344,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Verifications: after Verify’s own 503 the queue is read again without the row, so the Why closes and its refusal is said', async ({
+  test('Verifications: after Verify’s own 503 the queue is read again without the row, so the Why closes and its refusal is said', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -414,7 +390,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Fees: the giant fees and the ₦10,000 gift, today’s checks, then held, confirmed and sent for approval', async ({
+  test('Fees: the giant fees and the ₦10,000 gift, today’s checks, then held, confirmed and sent for approval', async ({
     page,
   }, testInfo) => {
     const asked: unknown[] = [];
@@ -503,7 +479,7 @@ test.describe('with the switch on', () => {
     ).toContainText('Starting fees');
   });
 
-  test('@alone Gift lookup: today’s check, then the gift as a row that opens its sheet, never the giver', async ({
+  test('Gift lookup: today’s check, then the gift as a row that opens its sheet, never the giver', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -555,7 +531,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone Settings and Limits: the giant answers, and today’s checks before any sheet', async ({
+  test('Settings and Limits: the giant answers, and today’s checks before any sheet', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -620,7 +596,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone mid-send, Verify and Ask for more keep their sheet: Escape, Cancel and Close do nothing, one request, and its refusal is said', async ({
+  test('mid-send, Verify and Ask for more keep their sheet: Escape, Cancel and Close do nothing, one request, and its refusal is said', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -712,7 +688,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone a role without the Giving permissions sees no way to verify, pause, change a fee, a limit or a setting', async ({
+  test('a role without the Giving permissions sees no way to verify, pause, change a fee, a limit or a setting', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });

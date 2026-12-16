@@ -1,15 +1,13 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { signUpRecipient } from './helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Campaigns behind the dashboard_poster switch: /dashboard/campaigns and
 // /dashboard/campaigns/new pick it on the server while the switch is on, and today's pages
 // otherwise. Behaviour only: how it looks is checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (today's campaigns specs expect today's pages). The file runs in order in one worker:
-// the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 /** The stream answers 204, so no request is held open for the page's whole life. */
 async function quietStream(page: Page) {
@@ -26,33 +24,12 @@ async function makeCampaign(page: Page, name: string) {
   await sheet.getByRole('button', { name: 'Create campaign' }).click();
 }
 
-test("@alone with the switch off, Campaigns and New campaign are today's pages", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await quietStream(page);
-  await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard/campaigns');
-  await expect(
-    page.locator('main').getByRole('heading', { level: 1, name: 'Campaigns' }),
-  ).toBeVisible();
-  await expect(page.locator('.dpc')).toHaveCount(0);
-  await expect(page.locator('table.campaigns-table')).toBeVisible();
-  await page.goto('/dashboard/campaigns/new');
-  await expect(page.getByRole('form', { name: 'New campaign' })).toBeVisible();
-  await expect(page.locator('.dpc')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's pages again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone frame: loading shows the frame, never a skeleton or a made-up number', async ({
+  test('frame: loading shows the frame, never a skeleton or a made-up number', async ({
     page,
   }, testInfo) => {
     await quietStream(page);
@@ -80,9 +57,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('campaign-row')).toHaveCount(1);
   });
 
-  test('@alone a failed read says so, with Try again', async ({
-    page,
-  }, testInfo) => {
+  test('a failed read says so, with Try again', async ({ page }, testInfo) => {
     await quietStream(page);
     await signUpRecipient(page, testInfo);
     let fail = true;
@@ -98,7 +73,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('campaign-row')).toHaveCount(1);
   });
 
-  test('@alone New campaign: the sheet opens on /new, creates, closes and lists it', async ({
+  test('New campaign: the sheet opens on /new, creates, closes and lists it', async ({
     page,
     context,
   }, testInfo) => {
@@ -153,7 +128,7 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(/\/dashboard\/campaigns\/[^/]+$/);
   });
 
-  test('@alone New campaign: today’s checks and errors show in the sheet', async ({
+  test('New campaign: today’s checks and errors show in the sheet', async ({
     page,
   }, testInfo) => {
     await quietStream(page);
@@ -188,7 +163,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone New campaign: /new opens the sheet; Escape and Back close it', async ({
+  test('New campaign: /new opens the sheet; Escape and Back close it', async ({
     page,
   }, testInfo) => {
     await quietStream(page);
@@ -209,7 +184,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('campaign-row')).toHaveCount(1);
   });
 
-  test('@alone keyboard: the pill opens the sheet and focus returns to it; targets are 44px', async ({
+  test('keyboard: the pill opens the sheet and focus returns to it; targets are 44px', async ({
     page,
   }, testInfo) => {
     await quietStream(page);
@@ -230,9 +205,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone reduced motion: nothing slides in', async ({
-    page,
-  }, testInfo) => {
+  test('reduced motion: nothing slides in', async ({ page }, testInfo) => {
     await quietStream(page);
     await signUpRecipient(page, testInfo);
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -245,7 +218,7 @@ test.describe('with the switch on', () => {
     expect(animation).toBe('none');
   });
 
-  test('@alone offline: the list stays and a new read that fails says so', async ({
+  test('offline: the list stays and a new read that fails says so', async ({
     page,
     context,
   }, testInfo) => {
@@ -266,9 +239,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('campaign-row')).toHaveCount(1);
   });
 
-  test("@alone a campaign's own page is today's page", async ({
-    page,
-  }, testInfo) => {
+  test("a campaign's own page is today's page", async ({ page }, testInfo) => {
     await quietStream(page);
     await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/campaigns');

@@ -1,16 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // Small screens, batch 1, behind the dashboard_poster switch (plan
 // 2026-12-13-dashboard-small-screens-1): What's new, Get help and the in-dashboard 404. (The
 // notifications sheet has dashboard-poster-notifs.spec.ts.) Behaviour only: how it looks is checked
-// by eye. @alone: the switch changes the dashboard for every account on the lane; serial, in order.
-test.describe.configure({ mode: 'serial' });
-
-test.afterAll(async () => {
-  await setPosterSwitch(false);
-});
+// by eye.
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const quiet = (page: Page) =>
   page.route('**/v1/me/events', (route) => route.fulfill({ status: 204 }));
@@ -23,10 +20,9 @@ const entry = (number: number, line: string, pro: boolean, liveOn: string) => ({
   liveAt: `${liveOn}T10:00:00.000Z`,
 });
 
-test("@alone frame: with the switch off, What's new, Get help and a missing page are today's", async ({
+test("frame: with the switch off, What's new, Get help and a missing page are today's", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/whats-new');
   await expect(
@@ -52,10 +48,10 @@ test("@alone frame: with the switch off, What's new, Get help and a missing page
   await expect(page.locator('.dpl')).toHaveCount(0);
 });
 
-test('@alone news: two entries show the chip, the count, both lines on paper, a Pro tag and the tape; opening marks them seen', async ({
+test('news: two entries show the chip, the count, both lines on paper, a Pro tag and the tape; opening marks them seen', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await quiet(page);
   await page.route('**/v1/me/whats-new', (route) =>
@@ -103,10 +99,10 @@ test('@alone news: two entries show the chip, the count, both lines on paper, a 
   expect(JSON.parse((await seen).postData() ?? '{}')).toHaveProperty('through');
 });
 
-test('@alone news: with no entries it says nothing new yet', async ({
+test('news: with no entries it says nothing new yet', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await quiet(page);
   await page.route('**/v1/me/whats-new', (route) =>
@@ -119,10 +115,10 @@ test('@alone news: with no entries it says nothing new yet', async ({
   ).toBeVisible();
 });
 
-test('@alone help: a stamp opens the card and focuses the field; an empty send makes no request; a send shows the toast and the request; a fourth is refused', async ({
+test('help: a stamp opens the card and focuses the field; an empty send makes no request; a send shows the toast and the request; a fourth is refused', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await quiet(page);
   const posts: string[] = [];
@@ -179,10 +175,10 @@ test('@alone help: a stamp opens the card and focuses the field; an empty send m
   );
 });
 
-test('@alone help: quick answers open from the keyboard', async ({
+test('help: quick answers open from the keyboard', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await quiet(page);
   await page.goto('/dashboard/help');
@@ -199,10 +195,10 @@ test('@alone help: quick answers open from the keyboard', async ({
   await expect(answer).toHaveJSProperty('open', true);
 });
 
-test('@alone lost: the missing page says Lost., its two links go home and to tips, and real pages still work', async ({
+test('lost: the missing page says Lost., its two links go home and to tips, and real pages still work', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await signUpRecipient(page, testInfo);
   await quiet(page);
   await page.goto('/dashboard/nope');

@@ -96,6 +96,8 @@ test('the connection copy is used only on the tip form, receipt, sign-in and wel
     'components/appreciation-form.tsx',
     // The poster giver's receipt (Giving board G7): the same two receipt lines, in the board's slip.
     'components/giving/poster/gift-receipt-poster.tsx',
+    // The poster tip receipt (public board R1): today's two receipt lines, in the board's slip.
+    'components/tip-receipt-poster/tip-receipt-poster.tsx',
   ]);
   // The tip-only strings stay on the tip form.
   for (const file of users.filter((f) => !f.includes('appreciation-form')))

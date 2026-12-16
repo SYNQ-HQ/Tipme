@@ -6,7 +6,7 @@ import { signUpRecipient, UI_CHECKS, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedGift, seedGifts, seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Transactions behind the dashboard_poster switch (the Giving board's G3, approved 15 Dec
 // 2026, on the base scene in light and dark): /dashboard/giving/transactions picks it on the server
@@ -14,10 +14,10 @@ import { setPosterSwitch } from './poster-switch';
 // download is today's (useGivingOrganisation, useGivingTransactions). Behaviour only: how it looks
 // is checked by eye on the PR's photos (GIVING_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -203,33 +203,12 @@ const transactions = (organisationId: string) =>
 const table = (page: Page) =>
   page.getByRole('table', { name: 'Gifts, newest first' });
 
-test("@alone with the switch off, Transactions is today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { organisationId } = await personWithGifts(page, testInfo);
-  await page.goto(transactions(organisationId));
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Transactions' }),
-  ).toBeVisible();
-  await expect(table(page).locator('tbody tr')).toHaveCount(4);
-  await expect(
-    page.locator('.giving-transactions .giving-table'),
-  ).toBeVisible();
-  await expect(page.locator('.dpgt')).toHaveCount(0);
-  await expect(page.locator('main.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Transactions again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone owner: the base scene head, every status as the board draws it, filters, light and dark', async ({
+  test('owner: the base scene head, every status as the board draws it, filters, light and dark', async ({
     page,
   }, testInfo) => {
     const { organisationId, refs } = await personWithGifts(page, testInfo);
@@ -312,7 +291,7 @@ test.describe('with the switch on', () => {
     ).toHaveValue('');
   });
 
-  test('@alone CSV: preparing, downloaded with today’s file, and a failed file', async ({
+  test('CSV: preparing, downloaded with today’s file, and a failed file', async ({
     page,
   }, testInfo) => {
     const { organisationId, refs } = await personWithGifts(page, testInfo);
@@ -363,7 +342,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g3-7-csv-failed');
   });
 
-  test('@alone branch admin: no Branch filter or column, and no CSV, as today', async ({
+  test('branch admin: no Branch filter or column, and no CSV, as today', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
@@ -384,7 +363,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g3-8-branch-admin');
   });
 
-  test('@alone viewer: every gift, the filters, and no CSV', async ({
+  test('viewer: every gift, the filters, and no CSV', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
@@ -401,9 +380,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g3-9-viewer');
   });
 
-  test('@alone no gifts yet: today’s words on a slip', async ({
-    page,
-  }, testInfo) => {
+  test('no gifts yet: today’s words on a slip', async ({ page }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
       gifts: false,
     });
@@ -418,7 +395,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g3-4-no-gifts');
   });
 
-  test('@alone Show more: a page that fails says so and stays; the next try adds it', async ({
+  test('Show more: a page that fails says so and stays; the next try adds it', async ({
     page,
   }, testInfo) => {
     const { organisationId, categories } = await personWithGifts(
@@ -450,7 +427,7 @@ test.describe('with the switch on', () => {
     await expect(more).toHaveCount(0);
   });
 
-  test('@alone loading, then a failed read with Try again; another organisation is not found', async ({
+  test('loading, then a failed read with Try again; another organisation is not found', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo);

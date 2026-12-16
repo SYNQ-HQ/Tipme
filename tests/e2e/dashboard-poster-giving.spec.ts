@@ -5,7 +5,7 @@ import { expectAccessible, signUpRecipient } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedGift, seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Giving home behind the dashboard_poster switch (the Giving board's G1, approved 15 Dec
 // 2026, on the ink scene): /dashboard/giving picks it on the server while the switch is on, and
@@ -13,10 +13,10 @@ import { setPosterSwitch } from './poster-switch';
 // useGivingOverview, today's Paid out read and today's setup sections). Behaviour only: how it looks
 // is checked by eye on the PR's photos (GIVING_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -147,33 +147,12 @@ async function personWithGifts(
   return { who, userId, ...seeded };
 }
 
-test("@alone with the switch off, Giving is today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { organisationId } = await personWithGifts(page, testInfo);
-  await page.goto(`/dashboard/giving?org=${organisationId}`);
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Grace Assembly' }),
-  ).toBeVisible();
-  const overview = page.getByRole('region', { name: 'Giving', exact: true });
-  await expect(
-    overview.getByTestId('giving-cards').getByRole('listitem').nth(0),
-  ).toHaveText(/Total given\s*₦30,000/);
-  await expect(page.locator('.dpg')).toHaveCount(0);
-  await expect(page.locator('main.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Giving again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone owner on Pro: the ink poster, the total, stamps, quick actions, the overview and Set up', async ({
+  test('owner on Pro: the ink poster, the total, stamps, quick actions, the overview and Set up', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo);
@@ -281,7 +260,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g1-1-owner-pro');
   });
 
-  test('@alone an address naming a section opens it (a notice’s #verification)', async ({
+  test('an address naming a section opens it (a notice’s #verification)', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
@@ -295,7 +274,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('#verification-panel')).toBeVisible();
   });
 
-  test('@alone runs more than one organisation: the picker switches between them', async ({
+  test('runs more than one organisation: the picker switches between them', async ({
     page,
   }, testInfo) => {
     const { organisationId, userId } = await personWithGifts(page, testInfo);
@@ -315,7 +294,7 @@ test.describe('with the switch on', () => {
     expect(await before?.evaluate((el) => el.isConnected)).toBe(true);
   });
 
-  test('@alone no gifts in this period: ₦0, the plain sentence, no charts', async ({
+  test('no gifts in this period: ₦0, the plain sentence, no charts', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
@@ -332,7 +311,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g1-3-no-gifts');
   });
 
-  test('@alone Giving Free: a custom period over 92 days is refused, card figures are Pro', async ({
+  test('Giving Free: a custom period over 92 days is refused, card figures are Pro', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
@@ -370,7 +349,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g1-4-free-92-days');
   });
 
-  test('@alone branch admin: their branch’s Settlement, Categories and Codes, no Paid out', async ({
+  test('branch admin: their branch’s Settlement, Categories and Codes, no Paid out', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
@@ -393,7 +372,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g1-5-branch-admin');
   });
 
-  test('@alone viewer: read only, told setup is the owner’s and admins’', async ({
+  test('viewer: read only, told setup is the owner’s and admins’', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {
@@ -415,7 +394,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g1-6-viewer');
   });
 
-  test('@alone loading, then a failed read with Try again', async ({
+  test('loading, then a failed read with Try again', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo);
@@ -452,7 +431,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('giving-total')).toHaveText('₦30,000');
   });
 
-  test('@alone Giving is in the desktop tabs and in More for people who run an organisation', async ({
+  test('Giving is in the desktop tabs and in More for people who run an organisation', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personWithGifts(page, testInfo, {

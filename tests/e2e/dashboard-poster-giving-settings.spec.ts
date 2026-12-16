@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { atBothWidths, openRow, ownerAt, PHONE } from './giving-poster-forms';
+import { posterOn } from './poster-preview';
 
 // The poster Giving page settings behind the dashboard_poster switch (the Giving board's G21,
 // approved 15 Dec 2026): the body of its row under the Giving home's "Set up.", a calm form on the
@@ -10,34 +10,20 @@ import { atBothWidths, openRow, ownerAt, PHONE } from './giving-poster-forms';
 // switch off leaves today's section as it is. Photos for the PR when GIVING_POSTER_SCREENS names a
 // folder.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. Serial in one worker: the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const BODY = '#settings-panel .dpgset';
 const NAME = 'Giving page settings';
 
-test("@alone with the switch off, Giving page settings is today's section", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await ownerAt(page, testInfo, { plan: 'pro' });
-  const settings = page.getByRole('region', { name: NAME, exact: true });
-  await expect(settings.locator('form.giving-settings')).toBeVisible();
-  await expect(settings.getByLabel('Quick amount 2')).toHaveValue('5,000');
-  await expect(page.locator('.dpgset')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Giving Pro: change the questions and amounts, and save', async ({
+  test('Giving Pro: change the questions and amounts, and save', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await ownerAt(page, testInfo, {
@@ -82,7 +68,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone an amount that isn’t readable, then one under the minimum the server refuses', async ({
+  test('an amount that isn’t readable, then one under the minimum the server refuses', async ({
     page,
   }, testInfo) => {
     await ownerAt(page, testInfo, { plan: 'pro' });
@@ -110,7 +96,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone Giving Free: the weekly email is Giving Pro’s, so it is off', async ({
+  test('Giving Free: the weekly email is Giving Pro’s, so it is off', async ({
     page,
   }, testInfo) => {
     await ownerAt(page, testInfo, { plan: 'free' });

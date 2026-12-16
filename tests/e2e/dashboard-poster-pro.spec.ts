@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Pro behind the dashboard_poster switch (SCREENS §14): /dashboard/pro picks it on the
 // server while the switch is on, and goes to /pro (today's Pro page) otherwise. The price and the
@@ -8,9 +8,8 @@ import { setPosterSwitch } from './poster-switch';
 // purchase request is never answered with a checkout. Behaviour only: how it looks is checked by
 // eye on the PR's screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane. The file runs in order
-// in one worker: the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 const PROVIDER = /bachs|paystack|flutterwave|stripe/i;
 
@@ -94,10 +93,9 @@ async function openPro(
   await signUpRecipient(page, testInfo);
 }
 
-test("@alone with the switch off, /dashboard/pro goes to today's Pro page", async ({
+test("with the switch off, /dashboard/pro goes to today's Pro page", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/pro');
   await expect(page).toHaveURL(/\/pro$/);
@@ -110,15 +108,11 @@ test("@alone with the switch off, /dashboard/pro goes to today's Pro page", asyn
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's pages again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone free: the server’s saving, the amount in bold', async ({
+  test('free: the server’s saving, the amount in bold', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });
@@ -139,7 +133,7 @@ test.describe('with the switch on', () => {
     await expect(root).not.toContainText(PROVIDER);
   });
 
-  test('@alone pro: "Pro has kept" the server’s saving', async ({
+  test('pro: "Pro has kept" the server’s saving', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });
@@ -158,7 +152,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone a zero saving shows nothing', async ({ page }, testInfo) => {
+  test('a zero saving shows nothing', async ({ page }, testInfo) => {
     await answerPrice(page, { billingOn: true });
     await answerPlan(page, 'free', savings('0'));
     await openPro(page, testInfo);
@@ -168,7 +162,7 @@ test.describe('with the switch on', () => {
     await expect(root.getByTestId('pro-savings')).toHaveCount(0);
   });
 
-  test('@alone checkout: Go Pro opens the sheet, Escape closes it and focus returns', async ({
+  test('checkout: Go Pro opens the sheet, Escape closes it and focus returns', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });
@@ -193,7 +187,7 @@ test.describe('with the switch on', () => {
     await expect(sheet).toBeHidden();
   });
 
-  test('@alone payment refused: the price changed is said in the sheet, nothing is taken', async ({
+  test('payment refused: the price changed is said in the sheet, nothing is taken', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });
@@ -224,7 +218,7 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(/\/dashboard\/pro$/);
   });
 
-  test('@alone price not set: "Price coming soon", no Go Pro', async ({
+  test('price not set: "Price coming soon", no Go Pro', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, 'none');
@@ -237,7 +231,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('button', { name: 'Go Pro' })).toHaveCount(0);
   });
 
-  test('@alone price unreadable: a way to try again and no number', async ({
+  test('price unreadable: a way to try again and no number', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, 'error');
@@ -250,7 +244,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('button', { name: 'Go Pro' })).toHaveCount(0);
   });
 
-  test('@alone buying not open: coming soon to buy, Ask for Pro', async ({
+  test('buying not open: coming soon to buy, Ask for Pro', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: false });
@@ -269,7 +263,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('button', { name: 'Go Pro' })).toHaveCount(0);
   });
 
-  test('@alone already Pro: "You’re Pro.", the renewal date and Manage my plan', async ({
+  test('already Pro: "You’re Pro.", the renewal date and Manage my plan', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });
@@ -297,7 +291,7 @@ test.describe('with the switch on', () => {
     await expect(root.getByRole('button', { name: 'Go Pro' })).toHaveCount(0);
   });
 
-  test('@alone payment failed: the screen says so and keeps the plan', async ({
+  test('payment failed: the screen says so and keeps the plan', async ({
     page,
   }, testInfo) => {
     await answerPrice(page, { billingOn: true });

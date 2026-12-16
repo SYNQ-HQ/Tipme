@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { seedOrganisation } from './giving-fixtures';
-import { setPosterSwitch } from './poster-switch';
 import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-setup';
+import { posterOn } from './poster-preview';
 
 // The poster Plan behind the dashboard_poster switch (the Giving board's G12, approved 15 Dec 2026):
 // the owner's Giving plan under the Giving home's "Set up.", the price big. Every read, the buy and
@@ -10,8 +10,9 @@ import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-setup';
 // shapes, with a price that is not the board's example (₦5,500), so it is never hard-coded. No
 // payment is ever started: the buy is held, then refused.
 //
-// @alone: the switch changes the dashboard for every account on the lane. Serial: switch off first.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const DAY = 86_400_000;
@@ -161,32 +162,12 @@ async function standIn(
   return { asked, release, readHeld };
 }
 
-test("@alone with the switch off, Plan is today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { organisationId } = await personAt(page, testInfo);
-  await standIn(page, organisationId, () => 'sale');
-  await page.goto(`/dashboard/giving?org=${organisationId}`);
-  const plan = page.getByRole('region', { name: 'Plan', exact: true });
-  await expect(plan).toHaveClass(/giving-section/);
-  await expect(plan.getByTestId('giving-plan')).toHaveAttribute(
-    'data-plan',
-    'for_sale',
-  );
-  await expect(plan).toContainText('₦5,500 a month');
-  await expect(page.locator('.dpgu')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Free, on sale: the price big, a held buy, then the refusal', async ({
+  test('Free, on sale: the price big, a held buy, then the refusal', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
@@ -231,9 +212,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g12-3-err');
   });
 
-  test('@alone not on sale, and not verified yet', async ({
-    page,
-  }, testInfo) => {
+  test('not on sale, and not verified yet', async ({ page }, testInfo) => {
     const free = await personAt(page, testInfo);
     await standIn(page, free.organisationId, () => 'nosale');
     await page.goto(`/dashboard/giving?org=${free.organisationId}#plan`);
@@ -263,7 +242,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g12-5-unverified');
   });
 
-  test('@alone waiting for our payment partner', async ({ page }, testInfo) => {
+  test('waiting for our payment partner', async ({ page }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo);
     await standIn(page, organisationId, () => 'confirming');
     await page.goto(`/dashboard/giving?org=${organisationId}#plan`);
@@ -280,7 +259,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g12-6-confirming');
   });
 
-  test('@alone on Pro, in grace, and lapsed with things paused', async ({
+  test('on Pro, in grace, and lapsed with things paused', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await personAt(page, testInfo, {

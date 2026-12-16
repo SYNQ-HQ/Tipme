@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, fitsViewport } from './helpers';
 import { codeFor, enrolOwner, sql, takeGrantedOwners } from './ops-helpers';
-import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The admin's Platform group in the poster style behind the dashboard_poster switch (plan
 // 2026-12-14-ops-poster-platform): Switches, Providers, Email, Visibility and Market. Behaviour
@@ -10,33 +10,11 @@ import { API_ORIGIN } from './stack';
 // held with page.route in the server's shapes (a switch, a provider), so nothing real changes;
 // Market's observation is added and archived for real, as today's spec does.
 //
-// @alone: the switch changes /dashboard and /ops for every account on the lane, so nothing may run
-// beside these. Serial in one worker: the switch-off test first, then the rest with it on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite, except Live payments: it really holds
+// checkout for every page on the lane, so it stays @alone.
 
 const REASON = 'January review: agreed with the owner today';
-
-/** As ops-poster.spec.ts: written directly, then waited for (the API keeps it 15 s). */
-async function setPosterSwitch(on: boolean) {
-  if (on)
-    await sql(
-      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-       VALUES ('dashboard_poster', true, 'staff', now(), 'e2e: the poster admin')
-       ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
-    );
-  else await sql(`DELETE FROM feature_switches WHERE key = 'dashboard_poster'`);
-  await expect
-    .poll(
-      async () => {
-        const response = await fetch(`${API_ORIGIN}/health/release`);
-        return (
-          (await response.json()) as { data: { dashboardPoster: boolean } }
-        ).data.dashboardPoster;
-      },
-      { timeout: 40_000, intervals: [1000] },
-    )
-    .toBe(on);
-}
 
 // Owners granted by a test go when it ends (ops-staff.spec.ts): exactly the addresses it granted.
 test.beforeEach(() => {
@@ -181,73 +159,12 @@ async function holdProviders(page: Page, { lost = false } = {}) {
   return asked;
 }
 
-test("@alone with the switch off, Switches, Providers, Email, Visibility and Market are today's", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await enrolOwner(page, testInfo);
-  const main = page.getByRole('main');
-
-  await page.goto('/ops/switches');
-  await expect(
-    main.getByRole('heading', { name: 'Switches', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main
-      .getByTestId('switch-page_studio')
-      .getByRole('button', { name: /^Turn Page Studio (on|off)…$/ }),
-  ).toBeVisible();
-  await expect(main.getByRole('switch')).toHaveCount(0);
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.ops-frame__content')).toBeVisible();
-
-  await page.goto('/ops/providers');
-  await expect(
-    main.getByRole('heading', { name: 'Providers', level: 1 }),
-  ).toBeVisible();
-  await expect(main.getByTestId('failover')).toBeVisible();
-  await expect(main.getByTestId('payment-providers')).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/email');
-  await expect(
-    main.getByRole('heading', { name: 'Email', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('heading', { name: 'Every email created in this period' }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/visibility');
-  await expect(
-    main.getByRole('heading', { name: 'Visibility', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('figure', { name: /How visitors arrive/ }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-
-  await page.goto('/ops/market');
-  await expect(
-    main.getByRole('heading', { name: 'Market', level: 1 }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole('heading', { name: 'Add an observation' }),
-  ).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails: today's admin for the lane's later tests.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone Switches: the count, a switch held to Why and ON, a money switch sent for approval, Enter, and one that can’t be turned on', async ({
+  test('Switches: the count, a switch held to Why and ON, a money switch sent for approval, Enter, and one that can’t be turned on', async ({
     page,
   }, testInfo) => {
     const asked = await holdSwitches(page);
@@ -331,7 +248,7 @@ test.describe('with the switch on', () => {
     await expect(sheet).toContainText('setting.');
   });
 
-  test('@alone Switches: a lost answer that went through, or a failed re-read, closes the sheet; a fresh code goes through the same sheet', async ({
+  test('Switches: a lost answer that went through, or a failed re-read, closes the sheet; a fresh code goes through the same sheet', async ({
     page,
   }, testInfo) => {
     // The real read once, then held here. Each POST does what `next` says; a GET answers `reads`.
@@ -491,7 +408,7 @@ test.describe('with the switch on', () => {
     }
   });
 
-  test('@alone Providers: where mail goes now, the table, and a provider held to make active, sent for approval', async ({
+  test('Providers: where mail goes now, the table, and a provider held to make active, sent for approval', async ({
     page,
   }, testInfo) => {
     const asked = await holdProviders(page);
@@ -547,7 +464,7 @@ test.describe('with the switch on', () => {
     expect(asked).toEqual([{ provider: 'brevo', reason: REASON }]);
   });
 
-  test('@alone Providers: a lost answer that made the provider active takes its confirm away', async ({
+  test('Providers: a lost answer that made the provider active takes its confirm away', async ({
     page,
   }, testInfo) => {
     const asked = await holdProviders(page, { lost: true });
@@ -574,7 +491,7 @@ test.describe('with the switch on', () => {
     expect(asked).toEqual([{ provider: 'brevo', reason: REASON }]);
   });
 
-  test('@alone the provider test link keeps today’s page on the card', async ({
+  test('the provider test link keeps today’s page on the card', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -591,7 +508,7 @@ test.describe('with the switch on', () => {
     await expect(poster(page)).toHaveAttribute('data-scene', 'ink');
   });
 
-  test('@alone Email, Visibility and Market: their heads, an email’s sheet, the channels, and an observation added and archived', async ({
+  test('Email, Visibility and Market: their heads, an email’s sheet, the channels, and an observation added and archived', async ({
     page,
   }, testInfo) => {
     // A visit from a QR code, so there is at least one channel.
@@ -692,7 +609,7 @@ test.describe('with the switch on', () => {
     await expect(row).toHaveCount(0);
   });
 
-  test('@alone a role without the platform permissions sees no switch, no provider change and no way to add an observation', async ({
+  test('a role without the platform permissions sees no switch, no provider change and no way to add an observation', async ({
     page,
   }, testInfo) => {
     await holdProviders(page);
