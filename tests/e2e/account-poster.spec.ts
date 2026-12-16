@@ -446,8 +446,11 @@ test.describe('with the switch on', () => {
     await page.route(`${API_ORIGIN}/v1/auth/code`, (route) =>
       route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED' } } }),
     );
-    // A press before hydration reloads the empty form (seen beside other tests): press again.
+    // A press before hydration submits the form natively (seen beside other tests): the page
+    // comes back empty, without its ?next. Open it again and press again.
     await expect(async () => {
+      if (!page.url().includes('next='))
+        await page.goto('/sign-in?next=/dashboard/settings');
       await typeEmail(page, who.email);
       await card(page).getByRole('button', { name: 'Send code' }).click();
       await expect(card(page).getByRole('alert')).toHaveText(

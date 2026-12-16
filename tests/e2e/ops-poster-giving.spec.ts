@@ -174,25 +174,29 @@ test.describe('with the switch on', () => {
     const name = `Grace ${randomUUID().slice(0, 6)}`;
     const org = await seedOrganisation({ owner: await seedOwner(), name });
 
-    // The giant counts what its words say, as Verifications' own count of the same list.
+    // The giant counts what its words say, as Verifications' own count of the same list. The
+    // queue is shared with tests running beside this one, so both are read again until they agree.
     const sent = await sentOrganisation();
-    await page.goto('/ops/giving/verifications');
-    const queued = head(page, 'Verifications').locator(
-      '.ops-big span[aria-hidden="true"]',
-    );
-    await expect(queued).toHaveText(/^\d+$/);
-    const waiting = await queued.innerText();
-    expect(Number(waiting)).toBeGreaterThan(0);
-
-    await page.goto('/ops/giving');
-    await expect(poster(page)).toHaveAttribute('data-scene', 'lilac');
     const top = head(page, 'Giving');
-    await expect(
-      top.getByText('Sent, waiting for staff:', { exact: true }),
-    ).toBeVisible();
-    await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
-      waiting,
-    );
+    await expect(async () => {
+      await page.goto('/ops/giving/verifications');
+      const queued = head(page, 'Verifications').locator(
+        '.ops-big span[aria-hidden="true"]',
+      );
+      await expect(queued).toHaveText(/^\d+$/);
+      const waiting = await queued.innerText();
+      expect(Number(waiting)).toBeGreaterThan(0);
+
+      await page.goto('/ops/giving');
+      await expect(poster(page)).toHaveAttribute('data-scene', 'lilac');
+      await expect(
+        top.getByText('Sent, waiting for staff:', { exact: true }),
+      ).toBeVisible();
+      await expect(top.locator('.ops-big span[aria-hidden="true"]')).toHaveText(
+        waiting,
+        { timeout: 2_000 },
+      );
+    }).toPass({ timeout: 45_000 });
     await leaveQueue(sent.organisationId);
     await expect(top.getByTestId('giving-overview')).toContainText('Verified');
     // Today's "Waiting to be verified" tile (details sent or not) is the stamp that opens the queue.
