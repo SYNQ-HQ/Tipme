@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
+import { base62, formatApiKey } from '../../packages/contracts/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
   createApiKey,
@@ -7,7 +9,13 @@ import {
   revokeApiKey,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
-import { setSwitch, startPublicStack, WEB } from './helpers.mjs';
+import {
+  Redis,
+  REDIS_URL,
+  setSwitch,
+  startPublicStack,
+  WEB,
+} from './helpers.mjs';
 
 // Public developer API, step 1 (spec 2026-12-16-public-api-design): the switch, keys, scopes, limits,
 // the request log and the error shape, then GET /v1/me and GET /v1/pages/{handle}. Made-up pages
@@ -18,7 +26,9 @@ const SITE = 'https://shop.example.com';
 
 let database;
 let stack;
+let redis;
 before(async () => {
+  redis = new Redis(REDIS_URL);
   database = await openTestDatabase();
   await database.reset();
   await seedDemoProfiles(database.db);
@@ -31,6 +41,7 @@ before(async () => {
   });
 });
 after(async () => {
+  redis.disconnect();
   await stack.stop();
   await database.close();
 });
@@ -56,6 +67,40 @@ const keyFor = (profile, extra = {}) =>
     scopes: ['pages:read'],
     ...extra,
   });
+
+/** A new account with no page (plan free), so the limits this process keeps for it are this test's. */
+async function freshUser() {
+  const id = randomUUID();
+  await database.pool.query(
+    'INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())',
+    [id, `dev.${id.slice(0, 8)}@example.com`],
+  );
+  return { userId: id };
+}
+
+const setLimit = (name, value) =>
+  database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason)
+     VALUES ('free', $1, $2, 'Test')`,
+    [name, value],
+  );
+
+/** The request log rows for a key, once the answer's write has landed. */
+async function logRowsOf(id, atLeast = 1) {
+  let rows = [];
+  for (let i = 0; i < 50; i++) {
+    rows = (
+      await database.pool.query(
+        `SELECT l.* FROM api_request_log l JOIN api_keys k ON k.id = l.key_id
+          WHERE k.public_id = $1 ORDER BY l.id`,
+        [id],
+      )
+    ).rows;
+    if (rows.length >= atLeast) break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  return rows;
+}
 
 /** The public error shape: a public code, a fixed message, a request id and a docs link. */
 async function refused(response, status, code) {
@@ -286,4 +331,142 @@ test('tipping_open follows the live payments hold', async () => {
   }
   const { data } = await (await call('/v1/pages/ada', key)).json();
   assert.equal(data.tipping_open, true);
+});
+
+// --- Review of #519 ---
+
+test('another person’s page that is not live, deleted or suspended answers like an unknown handle', async () => {
+  const { key } = await keyFor(ADA);
+  const changes = [
+    [`page_state = 'not_live'`, `page_state = 'live'`],
+    [`page_state = 'deleted'`, `page_state = 'live'`],
+    [
+      `status = 'suspended', suspended_reason = 'Test'`,
+      `status = 'active', suspended_reason = NULL`,
+    ],
+  ];
+  for (const [set, reset] of changes) {
+    await database.pool.query(`UPDATE profiles SET ${set} WHERE id = $1`, [
+      TOBI.id,
+    ]);
+    try {
+      await refused(await call('/v1/pages/tobi', key), 404, 'NOT_FOUND');
+    } finally {
+      await database.pool.query(`UPDATE profiles SET ${reset} WHERE id = $1`, [
+        TOBI.id,
+      ]);
+    }
+  }
+  await refused(await call('/v1/pages/tobi', key), 403, 'PAGE_NOT_YOURS');
+});
+
+test('a suspended owner’s key stops working', async () => {
+  const { key } = await keyFor(TOBI);
+  // Known before (an earlier test may have used up Tobi's minute: 429, but not 401).
+  assert.notEqual((await call('/v1/me', key)).status, 401);
+  await database.pool.query(
+    `UPDATE profiles SET status = 'suspended', suspended_reason = 'Test' WHERE id = $1`,
+    [TOBI.id],
+  );
+  try {
+    await refused(await call('/v1/me', key), 401, 'UNAUTHENTICATED');
+  } finally {
+    await database.pool.query(
+      `UPDATE profiles SET status = 'active', suspended_reason = NULL WHERE id = $1`,
+      [TOBI.id],
+    );
+  }
+});
+
+test('one address over its limit is refused before any key is looked up', async () => {
+  // A well-formed key nobody holds: without the address limit it would be looked up and get 401.
+  const unknown = formatApiKey('live', 'secret', base62(randomBytes(32)));
+  const minute = Math.floor(Date.now() / 60_000);
+  const keys = [minute, minute + 1].map(
+    (window) => `rl:${stack.prefix}:public:ip:127.0.0.1:m:${window}`,
+  );
+  for (const k of keys) await redis.set(k, '1000000', 'EX', 120);
+  try {
+    const over = await call('/v1/me', unknown);
+    await refused(over, 429, 'RATE_LIMITED');
+    assert.ok(Number(over.headers.get('retry-after')) >= 1);
+  } finally {
+    await redis.del(...keys);
+  }
+  await refused(await call('/v1/me', unknown), 401, 'UNAUTHENTICATED');
+});
+
+test('refusals after the key is found count against the limit', async () => {
+  await setLimit('requests_per_minute', 2);
+  const user = await freshUser();
+  const { key } = await keyFor(user, { scopes: ['tips:read'] });
+  await refused(await call('/v1/pages/ada', key), 403, 'INSUFFICIENT_SCOPE');
+  await refused(await call('/v1/pages/ada', key), 403, 'INSUFFICIENT_SCOPE');
+  await refused(await call('/v1/pages/ada', key), 429, 'RATE_LIMITED');
+  await refused(
+    await call('/v1/me', key, { origin: SITE }),
+    429,
+    'RATE_LIMITED',
+  );
+});
+
+test('publishable keys have their own count: a copied public key cannot use up the secret quota', async () => {
+  await setLimit('requests_per_minute', 2);
+  const user = await freshUser();
+  const publishable = await keyFor(user, {
+    kind: 'publishable',
+    allowedOrigins: [SITE],
+  });
+  const secret = await keyFor(user);
+  for (let i = 0; i < 2; i++)
+    await refused(
+      await call('/v1/pages/ada', publishable.key, { origin: SITE }),
+      403,
+      'PAGE_NOT_YOURS',
+    );
+  await refused(
+    await call('/v1/pages/ada', publishable.key, { origin: SITE }),
+    429,
+    'RATE_LIMITED',
+  );
+  assert.equal((await call('/v1/me', secret.key)).status, 200);
+});
+
+test('refused calls are sampled in the log and do not mark the key used', async () => {
+  const user = await freshUser();
+  const { key, id } = await keyFor(user, { scopes: ['tips:read'] });
+  for (let i = 0; i < 4; i++)
+    await refused(await call('/v1/pages/ada', key), 403, 'INSUFFICIENT_SCOPE');
+  await new Promise((r) => setTimeout(r, 300));
+  const rows = await logRowsOf(id);
+  assert.equal(rows.length, 1, 'one row a minute per key and answer');
+  assert.equal(rows[0].status, 403);
+  const [{ last_used_at }] = (
+    await database.pool.query(
+      'SELECT last_used_at FROM api_keys WHERE public_id = $1',
+      [id],
+    )
+  ).rows;
+  assert.equal(last_used_at, null);
+});
+
+test('over the day’s limit, the RateLimit headers describe the day, as Retry-After does', async () => {
+  await setLimit('requests_per_day', 2);
+  const user = await freshUser();
+  const { key } = await keyFor(user);
+  const first = await call('/v1/me', key);
+  assert.equal(first.status, 200);
+  // The tighter window is the one described: one call left today.
+  assert.equal(first.headers.get('ratelimit-limit'), '2');
+  assert.equal(first.headers.get('ratelimit-remaining'), '1');
+  assert.equal((await call('/v1/me', key)).status, 200);
+  const over = await call('/v1/me', key);
+  await refused(over, 429, 'RATE_LIMITED');
+  const retryAfter = Number(over.headers.get('retry-after'));
+  assert.equal(over.headers.get('ratelimit-limit'), '2');
+  assert.equal(over.headers.get('ratelimit-remaining'), '0');
+  assert.equal(Number(over.headers.get('ratelimit-reset')), retryAfter);
+  // The day's reset, not the minute's (unless the day ends within the minute).
+  const toMidnight = Math.ceil((86_400_000 - (Date.now() % 86_400_000)) / 1000);
+  assert.ok(Math.abs(retryAfter - toMidnight) <= 2, `${retryAfter}`);
 });

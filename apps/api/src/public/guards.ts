@@ -51,20 +51,18 @@ export class DeveloperApiOpenGuard implements CanActivate {
 
 /**
  * The API key (spec "Keys"): shape and checksum first, so noise never reaches the database; then the
- * stored hash; then where it is used from (a secret key never from a browser, a publishable key only
- * from its listed origins); then the route's kinds and scopes.
+ * stored hash, its revocation and its owner. What the key may do is checked after the account's
+ * limit has counted the call (PublicPermissionGuard), so refusals cost the caller like any call.
  */
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
-    @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const rule = accessRuleOf(this.reflector, context);
-    if (!rule) return true;
+    if (!accessRuleOf(this.reflector, context)) return true;
     const request = context.switchToHttp().getRequest<PublicRequest>();
     const given = /^Bearer (\S+)$/.exec(
       request.headers.authorization ?? '',
@@ -75,6 +73,27 @@ export class ApiKeyGuard implements CanActivate {
     if (!key || key.revokedAt || !key.ownerActive)
       throw new PublicApiException('UNAUTHENTICATED');
     request.apiKey = key;
+    return true;
+  }
+}
+
+/**
+ * Where the key is used from (a secret key never from a browser, a publishable key only from its
+ * listed origins), then the route's kinds and scopes. Runs after the account's limit.
+ */
+@Injectable()
+export class PublicPermissionGuard implements CanActivate {
+  constructor(
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(LOGGER) private readonly logger: Logger,
+  ) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const rule = accessRuleOf(this.reflector, context);
+    if (!rule) return true;
+    const request = context.switchToHttp().getRequest<PublicRequest>();
+    const key = request.apiKey;
+    if (!key) throw new PublicApiException('UNAUTHENTICATED');
     const origin = request.headers.origin;
     if (key.kind === 'secret' && origin !== undefined) {
       // Probably leaked into a web page. The key id only; never the key or the origin.

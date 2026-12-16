@@ -9,6 +9,7 @@ import {
   hashApiKey,
   OperationError,
   ownPageOf,
+  pageHandleExists,
   purgeApiRequestLog,
   recordApiRequest,
   revokeApiKey,
@@ -205,4 +206,88 @@ test('the request log keeps 30 days: purge removes only older rows', async (t) =
     1,
   );
   assert.equal(await database.count('api_request_log'), 1);
+});
+
+// --- Review of #519 ---
+
+test('a suspended page’s owner is not active', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const { key } = await createApiKey(database.db, secret(userId));
+  await database.pool.query(
+    `UPDATE profiles SET status = 'suspended', suspended_reason = 'Test' WHERE id = $1`,
+    [ADA],
+  );
+  const found = await findApiKeyByHash(database.db, hashApiKey(key));
+  assert.equal(found.ownerActive, false);
+});
+
+test('a suspended business gives no Business Pro limits', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  await database.pool.query(`UPDATE profiles SET plan = 'free' WHERE id = $1`, [
+    ADA,
+  ]);
+  const business = randomUUID();
+  await database.pool.query(
+    `INSERT INTO businesses (id, slug, name, status, contact_name, contact_email, created_by, plan,
+                             verified_at, suspended_at, suspended_reason)
+     VALUES ($1, $2, 'Test Bar', 'suspended', 'Ada', 'ada@example.com', $3, 'pro', now(), now(), 'Test')`,
+    [business, `bar-${business.slice(0, 8)}`, userId],
+  );
+  await database.pool.query(
+    `INSERT INTO business_managers (id, business_id, user_id, role)
+     VALUES ($1, $2, $3, 'owner')`,
+    [randomUUID(), business, userId],
+  );
+  assert.equal(await developerPlanOf(database.db, userId), 'free');
+});
+
+test('only a live, active page counts as taken by someone', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const [{ handle_lower: handle }] = await rows(
+    database.pool,
+    `UPDATE profiles SET page_state = 'live', status = 'active' WHERE id = $1 RETURNING handle_lower`,
+    [ADA],
+  );
+  assert.equal(await pageHandleExists(database.db, handle), true);
+  for (const set of [
+    `page_state = 'not_live'`,
+    `page_state = 'deleted'`,
+    `page_state = 'live', status = 'suspended', suspended_reason = 'Test'`,
+  ]) {
+    await database.pool.query(`UPDATE profiles SET ${set} WHERE id = $1`, [
+      ADA,
+    ]);
+    assert.equal(await pageHandleExists(database.db, handle), false, set);
+  }
+});
+
+test('the purge keeps deleting in batches until the old rows are gone, within its time', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const { key } = await createApiKey(database.db, secret(userId));
+  const { uuid } = await findApiKeyByHash(database.db, hashApiKey(key));
+  const old = new Date(Date.now() - 31 * 86_400_000);
+  const insert = (count) =>
+    database.pool.query(
+      `INSERT INTO api_request_log (at, key_id, user_id, mode, method, route, status, request_id, duration_ms)
+       SELECT $1, $2, $3, 'live', 'GET', '/v1/me', 200, 'req_test', 1 FROM generate_series(1, $4)`,
+      [old, uuid, userId, count],
+    );
+  const before = new Date(Date.now() - 30 * 86_400_000);
+  await insert(12);
+  assert.equal(await purgeApiRequestLog(database.db, before, { batch: 5 }), 12);
+  assert.equal(await database.count('api_request_log'), 0);
+  // Out of time: one batch, and the rest next run.
+  await insert(12);
+  assert.equal(
+    await purgeApiRequestLog(database.db, before, { batch: 5, maxMs: 0 }),
+    5,
+  );
+  assert.equal(await database.count('api_request_log'), 7);
 });

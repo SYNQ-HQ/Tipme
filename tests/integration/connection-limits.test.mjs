@@ -354,6 +354,8 @@ test(
       assert.equal(api.usable, 0);
       assert.equal(api.pool_max, 1);
       assert.equal(api.overcommitted, true);
+      // Loud: an error, not a warning (review of #519).
+      assert.equal(api.level, 50);
       assert.equal(budgetLines(fleet, 'worker').at(-1).pool_max, 1);
       const { statuses } = await loadAndWatch(fleet, 4, 4);
       assert.deepEqual(

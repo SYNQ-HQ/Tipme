@@ -101,7 +101,7 @@ export interface ApiKeyRecord {
   allowedOrigins: string[];
   last4: string;
   revokedAt: Date | null;
-  /** The owner's account is active and not deleted. */
+  /** The owner's account is active and not deleted, and their page is not suspended. */
   ownerActive: boolean;
 }
 
@@ -121,7 +121,11 @@ export async function findApiKeyByHash(
       allowedOrigins: apiKeys.allowedOrigins,
       last4: apiKeys.last4,
       revokedAt: apiKeys.revokedAt,
-      ownerActive: sql<boolean>`(${users.status} = 'active' AND ${users.deletedAt} IS NULL)`,
+      // A suspended page is TipMe's stop on the account (profiles.status, set by staff): its keys
+      // stop with it.
+      ownerActive: sql<boolean>`(${users.status} = 'active' AND ${users.deletedAt} IS NULL
+        AND NOT EXISTS (SELECT 1 FROM ${profiles} WHERE ${profiles.userId} = ${users.id}
+                        AND ${profiles.status} = 'suspended'))`,
     })
     .from(apiKeys)
     .innerJoin(users, eq(users.id, apiKeys.userId))
@@ -196,17 +200,26 @@ export async function recordApiRequest(
   await db.insert(apiRequestLog).values(row);
 }
 
-/** Deletes up to `batch` log rows older than `before`; returns how many. */
+/**
+ * Deletes log rows older than `before` in batches of `batch` (short statements, short locks) until a
+ * batch comes back short or `maxMs` has passed; the rest waits for the next run. Returns how many.
+ */
 export async function purgeApiRequestLog(
   db: Database,
   before: Date,
-  batch = 5_000,
+  { batch = 5_000, maxMs = 30_000 }: { batch?: number; maxMs?: number } = {},
 ): Promise<number> {
-  const deleted = await db.execute<{ id: number }>(sql`
-    DELETE FROM ${apiRequestLog} WHERE id IN (
-      SELECT id FROM ${apiRequestLog} WHERE at < ${before} ORDER BY at LIMIT ${batch}
-    ) RETURNING id`);
-  return deleted.rows.length;
+  const started = Date.now();
+  let total = 0;
+  for (;;) {
+    const deleted = await db.execute<{ id: number }>(sql`
+      DELETE FROM ${apiRequestLog} WHERE id IN (
+        SELECT id FROM ${apiRequestLog} WHERE at < ${before} ORDER BY at LIMIT ${batch}
+      ) RETURNING id`);
+    total += deleted.rows.length;
+    if (deleted.rows.length < batch || Date.now() - started >= maxMs)
+      return total;
+  }
 }
 
 /** The plan's limits: a stored row wins over the default. */
@@ -246,6 +259,8 @@ export async function developerPlanOf(
         eq(businessManagers.role, 'owner'),
         isNull(businessManagers.removedAt),
         eq(businesses.plan, 'pro'),
+        // A suspended business keeps its plan row but gives no Business Pro limits.
+        eq(businesses.status, 'verified'),
       ),
     )
     .limit(1);
@@ -271,7 +286,10 @@ export async function ownPageOf(
   return page ?? null;
 }
 
-/** Whether any page has this handle now (lower case). */
+/**
+ * Whether a live, active page has this handle now (lower case). A page that is not live, deleted or
+ * suspended answers as if the handle were free, so the API never tells such pages apart.
+ */
 export async function pageHandleExists(
   db: Database,
   handleLower: string,
@@ -279,7 +297,13 @@ export async function pageHandleExists(
   const [page] = await db
     .select({ id: profiles.id })
     .from(profiles)
-    .where(eq(profiles.handleLower, handleLower))
+    .where(
+      and(
+        eq(profiles.handleLower, handleLower),
+        eq(profiles.pageState, 'live'),
+        eq(profiles.status, 'active'),
+      ),
+    )
     .limit(1);
   return page !== undefined;
 }

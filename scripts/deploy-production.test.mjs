@@ -1133,3 +1133,26 @@ test('a version from before the public API starts only its API', () => {
   assert.equal(run('deploy-production.sh', [A]).status, 0);
   assert.equal(indexOf(lines(read), /public-api/), -1);
 });
+
+test('rolling back to a version without the public API still stops the old colour’s copy', () => {
+  const { run, read, ship, running } = stageProduction();
+  ship(A);
+  ship(B, WITH_PUBLIC_API);
+  assert.equal(run('deploy-production.sh', [A]).status, 0);
+  assert.equal(run('deploy-production.sh', [B]).status, 0);
+  assert.equal(running('public-api-green'), B);
+  const before = lines(read).length;
+  const result = run('rollback-production.sh');
+  assert.equal(result.status, 0, result.stderr);
+  const calls = lines(read).slice(before);
+  // Stopped through the file that defines it: the version that colour was running.
+  assert.ok(
+    calls.some((l) =>
+      /releases\/bbbbbbb2\/compose\.production\.yml .* stop -t 20 .*public-api-green/.test(
+        l,
+      ),
+    ),
+    calls.join('\n'),
+  );
+  assert.equal(running('public-api-green'), '');
+});

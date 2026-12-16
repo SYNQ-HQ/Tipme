@@ -24,5 +24,12 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
 /** Test mode: the same for everyone, so a Free developer can build everything first. */
 export const TEST_MODE_REQUESTS_PER_MINUTE = 60;
 
+/**
+ * Calls one address may make a minute, counted before any key is looked up, so made-up keys can't
+ * turn into database reads. Twice the highest plan's minute limit: one server calling for a Business
+ * Pro account, with its publishable traffic beside it, stays under it.
+ */
+export const PUBLIC_API_REQUESTS_PER_IP_PER_MINUTE = 1_200;
+
 /** What a stored limit may be. */
 export const DEVELOPER_LIMIT_BOUNDS = { min: 1, max: 1_000_000 } as const;

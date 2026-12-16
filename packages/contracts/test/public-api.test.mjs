@@ -11,6 +11,7 @@ import {
   PUBLIC_API_ERROR_CODES,
   PUBLIC_API_SCOPES,
   PUBLISHABLE_SCOPES,
+  PUBLIC_API_REQUESTS_PER_IP_PER_MINUTE,
   TEST_MODE_REQUESTS_PER_MINUTE,
   apiKeyChecksum,
   apiKeyPrefix,
@@ -117,6 +118,13 @@ test('limits by plan are the spec’s defaults', () => {
     business_pro: { requests_per_minute: 600, requests_per_day: 200_000 },
   });
   assert.equal(TEST_MODE_REQUESTS_PER_MINUTE, 60);
+});
+
+test('one address may make twice the highest plan’s minute, counted before any key lookup', () => {
+  assert.equal(
+    PUBLIC_API_REQUESTS_PER_IP_PER_MINUTE,
+    2 * DEVELOPER_LIMIT_DEFAULTS.business_pro.requests_per_minute,
+  );
 });
 
 test('developer_api is off by default and not a money switch', () => {

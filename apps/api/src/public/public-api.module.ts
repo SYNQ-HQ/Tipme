@@ -6,17 +6,26 @@ import { HealthController } from '../health/health.controller.js';
 import { ReadinessService } from '../health/readiness.service.js';
 import { InfraModule } from '../infra/infra.module.js';
 import { LOGGER } from '../tokens.js';
-import { ApiKeyGuard, DeveloperApiOpenGuard } from './guards.js';
+import {
+  ApiKeyGuard,
+  DeveloperApiOpenGuard,
+  PublicPermissionGuard,
+} from './guards.js';
 import { PublicMeController } from './me.controller.js';
 import { PublicPagesController } from './pages.controller.js';
-import { PublicLimits, PublicRateLimitGuard } from './rate-limit.js';
+import {
+  PublicAddressLimitGuard,
+  PublicLimits,
+  PublicRateLimitGuard,
+} from './rate-limit.js';
 import { RequestLogService } from './request-log.service.js';
 
 /**
  * The public developer API (spec 2026-12-16-public-api-design, "Architecture"): its own Nest app on
  * its own host, sharing Postgres, Redis and domain operations with the app API but none of its
  * controllers, so no internal route can be served here by mistake. Guards run in this order: the
- * `developer_api` switch, the key, then the account's rate limit.
+ * `developer_api` switch, the caller's address limit (before any database read), the key, the
+ * account's limit (so refusals count), then what the key may do.
  */
 @Module({})
 export class PublicApiModule {
@@ -36,8 +45,10 @@ export class PublicApiModule {
         PublicLimits,
         RequestLogService,
         { provide: APP_GUARD, useClass: DeveloperApiOpenGuard },
+        { provide: APP_GUARD, useClass: PublicAddressLimitGuard },
         { provide: APP_GUARD, useClass: ApiKeyGuard },
         { provide: APP_GUARD, useClass: PublicRateLimitGuard },
+        { provide: APP_GUARD, useClass: PublicPermissionGuard },
       ],
       exports: [API_CONFIG, LOGGER],
       global: true,

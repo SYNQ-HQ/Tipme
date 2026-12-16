@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
+  PUBLIC_API_REQUESTS_PER_IP_PER_MINUTE,
   TEST_MODE_REQUESTS_PER_MINUTE,
   type DeveloperPlan,
 } from '@tipme/contracts';
@@ -17,6 +18,7 @@ import {
 import type { Logger } from '@tipme/observability';
 import type { Response } from 'express';
 import type { Redis } from 'ioredis';
+import { rateLimitSubject } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { REDIS } from '../infra/infra.module.js';
@@ -67,10 +69,57 @@ export class PublicLimits {
   }
 }
 
+const secondsLeft = (now: number, windowMs: number) =>
+  Math.max(1, Math.ceil((windowMs - (now % windowMs)) / 1000));
+
 /**
- * Counts each call against its account and mode (never per key: more keys buy no more calls), per
- * minute and, live, per day. Fixed windows in Redis as the app's own limits; fails open when Redis
- * errors (availability first), and says so in the log.
+ * One address's calls a minute, before any key is looked up: random well-formed keys pass the
+ * checksum, so without this each would cost a database read. Fails open when Redis errors.
+ */
+@Injectable()
+export class PublicAddressLimitGuard implements CanActivate {
+  constructor(
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(LOGGER) private readonly logger: Logger,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (!accessRuleOf(this.reflector, context)) return true;
+    const request = context.switchToHttp().getRequest<PublicRequest>();
+    const now = Date.now();
+    const key = `rl:${this.config.QUEUE_PREFIX}:public:ip:${rateLimitSubject(request.ip)}:m:${Math.floor(now / MINUTE_MS)}`;
+    let count: number;
+    try {
+      const results =
+        (await this.redis
+          .multi()
+          .incr(key)
+          .expire(key, MINUTE_MS / 1000)
+          .exec()) ?? [];
+      if (results.some(([error]) => error))
+        throw new Error('rate limit count failed');
+      count = Number(results[0]?.[1]);
+    } catch {
+      this.logger.warn({ event: 'rate_limit.unavailable', route: 'public_ip' });
+      return true;
+    }
+    if (count > PUBLIC_API_REQUESTS_PER_IP_PER_MINUTE)
+      throw new PublicApiException('RATE_LIMITED', {
+        retryAfterSeconds: secondsLeft(now, MINUTE_MS),
+      });
+    return true;
+  }
+}
+
+/**
+ * Counts each call against its account, mode and key kind, per minute and, live, per day: more keys
+ * buy no more calls, and publishable keys (public by design: anyone can copy one from a web page)
+ * have their own count, so they can't use up the server's. Counted before the key's permissions are
+ * checked, so refusals count too. Fixed windows in Redis as the app's own limits; fails open when
+ * Redis errors (availability first), and says so in the log. The RateLimit headers describe the
+ * window closest to its limit, and on a 429 the one that tripped, as Retry-After does.
  */
 @Injectable()
 export class PublicRateLimitGuard implements CanActivate {
@@ -90,7 +139,7 @@ export class PublicRateLimitGuard implements CanActivate {
     if (!key) throw new PublicApiException('UNAUTHENTICATED');
     const limits = await this.limits.of(key);
     const now = Date.now();
-    const base = `rl:${this.config.QUEUE_PREFIX}:public:${key.mode}:${key.userId}`;
+    const base = `rl:${this.config.QUEUE_PREFIX}:public:${key.mode}:${key.kind}:${key.userId}`;
     const minuteKey = `${base}:m:${Math.floor(now / MINUTE_MS)}`;
     const dayKey = `${base}:d:${Math.floor(now / DAY_MS)}`;
     let minute: number;
@@ -111,30 +160,39 @@ export class PublicRateLimitGuard implements CanActivate {
       this.logger.warn({ event: 'rate_limit.unavailable', route: 'public' });
       return true;
     }
-    const minuteReset = Math.max(
-      1,
-      Math.ceil((MINUTE_MS - (now % MINUTE_MS)) / 1000),
-    );
-    response.setHeader('RateLimit-Limit', String(limits.requests_per_minute));
+    const windows = [
+      {
+        limit: limits.requests_per_minute,
+        used: minute,
+        reset: secondsLeft(now, MINUTE_MS),
+      },
+      ...(day !== null && limits.requests_per_day !== null
+        ? [
+            {
+              limit: limits.requests_per_day,
+              used: day,
+              reset: secondsLeft(now, DAY_MS),
+            },
+          ]
+        : []),
+    ];
+    const over = windows.filter((w) => w.used > w.limit);
+    // Over: the window that keeps it shut longest. Else the one with the fewest calls left.
+    const shown =
+      over.length > 0
+        ? over.reduce((a, b) => (b.reset > a.reset ? b : a))
+        : windows.reduce((a, b) =>
+            b.limit - b.used < a.limit - a.used ? b : a,
+          );
+    response.setHeader('RateLimit-Limit', String(shown.limit));
     response.setHeader(
       'RateLimit-Remaining',
-      String(Math.max(0, limits.requests_per_minute - minute)),
+      String(Math.max(0, shown.limit - shown.used)),
     );
-    response.setHeader('RateLimit-Reset', String(minuteReset));
-    if (minute > limits.requests_per_minute)
+    response.setHeader('RateLimit-Reset', String(shown.reset));
+    if (over.length > 0)
       throw new PublicApiException('RATE_LIMITED', {
-        retryAfterSeconds: minuteReset,
-      });
-    if (
-      day !== null &&
-      limits.requests_per_day !== null &&
-      day > limits.requests_per_day
-    )
-      throw new PublicApiException('RATE_LIMITED', {
-        retryAfterSeconds: Math.max(
-          1,
-          Math.ceil((DAY_MS - (now % DAY_MS)) / 1000),
-        ),
+        retryAfterSeconds: shown.reset,
       });
     return true;
   }
