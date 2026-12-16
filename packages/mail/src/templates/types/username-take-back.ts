@@ -56,6 +56,7 @@ export const usernameTakeBackNotice = defineMailType({
     data.kind === 'current'
       ? letter(
           {
+            tone: 'ink',
             subject: 'We need your TipMe username back',
             preheader: 'Please choose a new username for your page.',
             heading: 'We need your username back',
@@ -88,6 +89,7 @@ export const usernameTakeBackNotice = defineMailType({
         )
       : letter(
           {
+            tone: 'ink',
             subject: 'A link to your TipMe page will stop working',
             preheader: 'Update your links and QR codes when you can.',
             heading: 'An old link will stop working',
@@ -113,6 +115,7 @@ export const usernameTakeBackReminder = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: '2 days left to choose a new TipMe username',
         preheader: 'Choose a new username before the deadline.',
         heading: '2 days left to choose a new username',
@@ -186,6 +189,7 @@ export const usernameTakeBackDone = defineMailType({
       case 'assigned':
         return letter(
           {
+            tone: 'ink',
             subject: 'Your TipMe page has a new username',
             preheader: 'Your page, tips and balance are unchanged.',
             heading: 'Your page has a new username',
@@ -203,6 +207,7 @@ export const usernameTakeBackDone = defineMailType({
       case 'unreached':
         return letter(
           {
+            tone: 'ink',
             subject: 'Your TipMe page has a new username',
             preheader: 'Your page, tips and balance are unchanged.',
             heading: 'Your page has a new username',
@@ -220,6 +225,7 @@ export const usernameTakeBackDone = defineMailType({
       case 'without_notice':
         return letter(
           {
+            tone: 'ink',
             subject: 'We changed your TipMe username',
             preheader: 'Your page, tips and balance are unchanged.',
             heading: 'We changed your username',
@@ -237,6 +243,7 @@ export const usernameTakeBackDone = defineMailType({
       case 'user_chose':
         return letter(
           {
+            tone: 'ink',
             subject: 'Your new TipMe username is ready',
             preheader: 'Your page, tips and balance are unchanged.',
             heading: 'Your new username is ready',
@@ -253,6 +260,7 @@ export const usernameTakeBackDone = defineMailType({
       case 'old':
         return letter(
           {
+            tone: 'ink',
             subject: 'An old link to your TipMe page has stopped working',
             preheader: 'Update your links and QR codes when you can.',
             heading: 'An old link has stopped working',
@@ -280,6 +288,7 @@ export const usernameTakeBackCancelled = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'You can keep your TipMe username',
         preheader: 'Nothing changes for your page.',
         heading: 'You can keep your username',
@@ -309,6 +318,7 @@ export const usernameAssigned = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Your TipMe username has changed',
         preheader: 'TipMe changed the username on your account.',
         heading: 'Your username has changed',

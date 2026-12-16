@@ -15,6 +15,7 @@ export const emailVerificationLink = defineMailType({
     const link = mailLink(ctx, `/verify-email#v=${data.token}`, 'verify', true);
     return letter(
       {
+        tone: 'ink',
         subject: 'Confirm your email for TipMe',
         heading: 'Confirm your email',
         blocks: [

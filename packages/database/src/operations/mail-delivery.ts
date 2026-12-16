@@ -29,6 +29,7 @@ import {
   recordMailEvent,
   type MailSealing,
 } from './mail-queue.js';
+import { featureOn } from './feature-switches.js';
 import { writePretendMessage } from './pretend-outbox.js';
 import { openSecret, sealSecret } from './secret-box.js';
 import { canUnsubscribe, unsubscribeToken } from './mail-preferences.js';
@@ -530,6 +531,9 @@ export async function deliverDueMail(
     !(await deps.failover.fixed())
       ? deps.failover
       : null;
+  // The poster letter (boards M0–M6) while the dashboard_poster switch is on; today's otherwise.
+  // Read once a pass; never throws (a failed read keeps the last value, or off).
+  const poster = await featureOn(deps.db, 'dashboard_poster');
   // Set once the announcement provider says its allowance is used up: the rest of this pass's
   // announcements wait with it rather than each asking again.
   let quotaCode: string | null = null;
@@ -660,6 +664,7 @@ export async function deliverDueMail(
       rendered = renderMail(mail.type, mail.data, {
         webOrigin: deps.webOrigin,
         unsubscribeUrl,
+        poster,
       });
     } catch {
       await fail(routed, 'render_failed', true);

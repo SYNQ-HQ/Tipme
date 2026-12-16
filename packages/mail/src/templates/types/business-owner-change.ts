@@ -63,6 +63,7 @@ export const businessOwnerChange = defineMailType({
             };
     return letter(
       {
+        tone: 'ink',
         subject: lines.subject,
         heading: lines.heading,
         preheader: lines.preheader,

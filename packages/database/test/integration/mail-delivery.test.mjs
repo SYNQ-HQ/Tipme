@@ -5,6 +5,7 @@ import {
   createMockMailProvider,
   MAIL_TYPES,
   MailQuotaError,
+  renderMail,
   MailRejectedError,
   MailTemporaryError,
   senderAddress,
@@ -14,6 +15,7 @@ import {
   claimDueMail,
   deliverDueMail,
   enqueueMail,
+  invalidateFeatureSwitches,
   listPretendOutbox,
   MAIL_BACKOFF_MS,
   MAIL_QUOTA_RETRY_MS,
@@ -93,6 +95,52 @@ const mockProvider = (db) =>
       body: mail.text,
     }),
   );
+
+test('the worker sends the poster letter only while the dashboard_poster switch is on', async (t) => {
+  const { db, pool } = await fresh(t);
+  t.after(() => invalidateFeatureSwitches());
+  const ctx = { webOrigin: WEB, unsubscribeUrl: null };
+  const send = async (dedupeKey) => {
+    const { sent, provider } = scripted([]);
+    await enqueueMail(db, sealing, {
+      type: 'withdrawal_paid',
+      to: 'tobi@example.com',
+      data: { amountMinor: '250000' },
+      dedupeKey,
+    });
+    const result = await deliverDueMail(deps(db, provider), {
+      now: new Date(),
+      limit: 20,
+    });
+    assert.equal(result.sent, 1);
+    return sent[0];
+  };
+  const today = renderMail('withdrawal_paid', { amountMinor: '250000' }, ctx);
+  const poster = renderMail(
+    'withdrawal_paid',
+    { amountMinor: '250000' },
+    { ...ctx, poster: true },
+  );
+  assert.notEqual(today.html, poster.html);
+
+  // Off (the default): today's letter, byte for byte.
+  invalidateFeatureSwitches();
+  const off = await send('withdrawal_paid.off');
+  assert.equal(off.html, today.html);
+  assert.equal(off.text, today.text);
+
+  await pool.query(
+    `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+     VALUES ('dashboard_poster', true, 'staff', now(), 'Set by a test')
+     ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff', changed_at = now()`,
+  );
+  invalidateFeatureSwitches();
+  const on = await send('withdrawal_paid.on');
+  assert.equal(on.html, poster.html);
+  // The words are the same either way.
+  assert.equal(on.subject, today.subject);
+  assert.equal(on.text, today.text);
+});
 
 test('queued mail is sent and recorded', async (t) => {
   const { db, rows } = await fresh(t);

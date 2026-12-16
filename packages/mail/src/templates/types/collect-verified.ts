@@ -17,6 +17,7 @@ export const collectVerified = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Your bank details are verified',
         heading: `${data.firstName}, you're all set`,
         preheader: 'Your tips are on their way to you.',

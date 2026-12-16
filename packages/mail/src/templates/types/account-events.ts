@@ -15,6 +15,7 @@ export const staffAccessNotice = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject:
           data.change === 'granted'
             ? 'You now have TipMe staff access'
@@ -57,6 +58,7 @@ export const accountDeletedNotice = defineMailType({
   render: (_data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe account was deleted',
         heading: 'Your account was deleted',
         blocks: [
@@ -95,6 +97,7 @@ export const paymentAccountReady = defineMailType({
       : null;
     return letter(
       {
+        tone: 'purple',
         subject: 'You can receive tips on TipMe now',
         heading: 'You can receive tips now',
         blocks: [
@@ -136,6 +139,7 @@ export const paymentAccountActionNeeded = defineMailType({
   render: (_data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe payment account needs attention',
         heading: 'Your payment account needs attention',
         blocks: [
@@ -166,6 +170,7 @@ export const pagePaused = defineMailType({
   render: (_data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe page was paused',
         heading: 'Your page was paused',
         blocks: [
@@ -198,6 +203,7 @@ export const pageImageRemoved = defineMailType({
           : 'profile photo';
     return letter(
       {
+        tone: 'ink',
         subject: `We removed your page’s ${name}`,
         heading: `We removed your page’s ${name}`,
         blocks: [
@@ -228,6 +234,7 @@ export const pageRestored = defineMailType({
   render: (_data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Your TipMe page is back',
         heading: 'Your page is back',
         blocks: [
@@ -265,6 +272,8 @@ export const withdrawalPaid = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: data.businessName ? 'ink' : 'purple',
+        poster: { amount: naira(data.amountMinor) },
         subject: data.businessName
           ? 'Your business’s TipMe withdrawal was paid'
           : 'Your TipMe withdrawal was paid',
@@ -297,6 +306,8 @@ export const withdrawalFailed = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
+        poster: { amount: naira(data.amountMinor) },
         subject: data.businessName
           ? 'Your business’s TipMe withdrawal didn’t go through'
           : 'Your TipMe withdrawal didn’t go through',
@@ -342,6 +353,7 @@ export const tipReversed = defineMailType({
   render: (_data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'A refund or dispute on a TipMe tip',
         heading: 'A tip was refunded or disputed',
         blocks: [
@@ -373,6 +385,7 @@ export const disputeHold = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'A payment to you on TipMe is being questioned',
         heading: 'A payment is being questioned',
         // The amount stays out of the preview line.
@@ -405,6 +418,7 @@ export const milestone = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'A TipMe milestone',
         heading: 'You reached a milestone',
         // The first text names someone or something private; the preview line must not.

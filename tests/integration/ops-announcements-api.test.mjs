@@ -8,6 +8,7 @@ import {
   browserHeaders,
   openEventStream,
   opsSignIn,
+  setSwitch,
   startStack,
 } from './helpers.mjs';
 
@@ -72,6 +73,30 @@ test('the preview is the real email, light and dark, with the settings link', as
   assert.match(data.html, /<strong[^>]*>Free: 7%<\/strong>/);
   assert.match(data.html, />Email settings</);
   assert.match(data.text, /See the fees: http/);
+});
+
+test('with the dashboard_poster switch on, the preview is the poster letter with the same words', async () => {
+  const session = await opsSignIn(stack.api, database.db, phone());
+  const preview = async () =>
+    (
+      await (
+        await call(session, '/preview', { method: 'POST', body: draft })
+      ).json()
+    ).data;
+  const today = await preview();
+  // Today's letter: the heading in DM Serif on the white card, no slab.
+  assert.match(today.html, /<h1 class="tm-ink"[^>]*DM Serif/);
+  assert.doesNotMatch(today.html, /class="tm-slab/);
+  await setSwitch(database.pool, 'dashboard_poster', true);
+  try {
+    const poster = await preview();
+    assert.match(poster.html, /class="tm-slab" bgcolor="#7A32F9"/);
+    assert.doesNotMatch(poster.html, /DM Serif/);
+    assert.equal(poster.subject, today.subject);
+    assert.equal(poster.text, today.text);
+  } finally {
+    await setSwitch(database.pool, 'dashboard_poster', false);
+  }
 });
 
 test('a draft naming the payment partner is refused at the door', async () => {

@@ -23,6 +23,8 @@ export const staffInvitation = defineMailType({
       : 'Set up your TipMe admin authenticator again';
     return letter(
       {
+        tone: 'ink',
+        poster: { lead: 'card' },
         subject: title,
         heading: title,
         blocks: [
@@ -74,6 +76,7 @@ export const staffInvitationDeclined = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'A TipMe admin invitation was declined',
         heading: 'Invitation declined',
         // The first text names someone or something private; the preview line must not.
@@ -128,6 +131,7 @@ export const staffActedAlone = defineMailType({
     data.closedAlone
       ? letter(
           {
+            tone: 'ink',
             subject: `${data.closedAlone} was turned off by one TipMe admin`,
             heading: `${data.closedAlone} turned off`,
             // The first text names someone private; the preview line must not.
@@ -160,6 +164,7 @@ export const staffActedAlone = defineMailType({
         )
       : letter(
           {
+            tone: 'ink',
             subject: 'A serious TipMe admin action ran without a second person',
             heading: 'Done without a second person',
             // The first text names someone or something private; the preview line must not.
@@ -198,6 +203,7 @@ export const staffFreezeReleased = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'A TipMe withdrawal freeze was released',
         heading: 'A withdrawal freeze was released',
         // The first text names someone or something private; the preview line must not.
@@ -240,6 +246,7 @@ export const staffApprovalPending = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'A serious TipMe admin action is waiting for you',
         heading: 'Waiting for a second person',
         // The first text names someone or something private; the preview line must not.
@@ -277,6 +284,7 @@ export const staffLastApproverRemoved = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'A TipMe staff change removed the last second person',
         heading: 'No second person left',
         // The first text names someone or something private; the preview line must not.
@@ -325,6 +333,7 @@ export const staffApprovalOutcome = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your serious TipMe admin request has an outcome',
         heading: 'Your request has an outcome',
         // The first text names someone or something private; the preview line must not.

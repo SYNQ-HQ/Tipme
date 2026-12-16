@@ -13,6 +13,7 @@ export const welcome = defineMailType({
   render: (_data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Welcome to TipMe',
         heading: 'Welcome to TipMe',
         blocks: [
@@ -62,6 +63,7 @@ export const newSignInNotice = defineMailType({
     ];
     return letter(
       {
+        tone: 'ink',
         subject: 'New sign-in to your TipMe account',
         heading: 'A new device signed in',
         tag: 'safety',
@@ -103,6 +105,7 @@ export const emailChangedNotice = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe sign-in email changed',
         heading: 'Your sign-in email changed',
         tag: 'safety',
@@ -136,6 +139,7 @@ export const recoveryStartedNotice = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe account is being moved to a new email',
         heading: 'Someone is moving your account',
         tag: 'safety',
@@ -174,6 +178,7 @@ export const recoveryCompletedNotice = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe account moved to a new email',
         heading: 'Your account moved',
         tag: 'safety',
@@ -208,6 +213,7 @@ export const recoveryCancelledNotice = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe account recovery was cancelled',
         heading: 'Recovery cancelled',
         // The first text names someone or something private; the preview line must not.

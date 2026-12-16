@@ -45,6 +45,7 @@ export const proRenewalReminder = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject:
           data.daysLeft === 1
             ? 'Your TipMe Pro month ends tomorrow'
@@ -87,6 +88,7 @@ export const proGraceStarted = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe Pro month has ended',
         heading: 'Your Pro month has ended',
         preheader: 'Renew within 3 days to keep Pro.',
@@ -117,6 +119,7 @@ export const proEnded = defineMailType({
   render: (_data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe page is on Free now',
         heading: 'Your page is on Free',
         preheader: 'Nothing is deleted.',
@@ -163,6 +166,7 @@ export const proRenewalFailed = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe Pro didn’t renew',
         heading: 'Pro didn’t renew',
         preheader: 'Your saved card didn’t go through. Renew to keep Pro.',
@@ -209,6 +213,7 @@ export const proReceipt = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Your TipMe Pro receipt',
         heading: 'Thank you for Pro',
         preheader: 'Your Pro month is confirmed.',

@@ -21,6 +21,7 @@ export const collectReserveAlert = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: "TipMe's own money at our payment partner is critically low",
         heading: 'Top up TipMe’s balance',
         // The first text has amounts; the preview line must not.

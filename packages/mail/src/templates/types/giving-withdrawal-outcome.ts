@@ -54,6 +54,8 @@ export const givingWithdrawalPaid = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
+        poster: { amount: naira(data.amountMinor) },
         // The bank's last digits belong in the body, not the subject.
         subject: 'Your organisation’s TipMe withdrawal is on its way',
         heading: 'Your withdrawal is on its way',
@@ -94,6 +96,8 @@ export const givingWithdrawalFailed = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
+        poster: { amount: naira(data.amountMinor) },
         subject: `A withdrawal of ${naira(data.amountMinor)} didn’t go through`,
         heading: 'A withdrawal didn’t go through',
         preheader: 'The money is back in the organisation’s balance.',

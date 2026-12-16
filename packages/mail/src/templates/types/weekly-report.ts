@@ -20,6 +20,8 @@ export const weeklyReport = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
+        poster: { amount: naira(data.totalNetMinor) },
         subject: 'Your week on TipMe',
         heading: 'Your week on TipMe',
         // The first text is the week; the preview line says what to do instead.

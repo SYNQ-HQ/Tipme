@@ -31,6 +31,7 @@ export const givingRouteSwitched = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: titleOf(data.organisationName, data.route),
         preheader: 'Open your Giving page to see how gifts reach you.',
         heading: 'How gifts reach you has changed',
