@@ -159,3 +159,6 @@ export function receiptLook(
     preload: classic ? null : styleFontPreload(style, profile.displayName),
   };
 }
+
+// Kept in its own small file so the receipt page can use it without the look's font tables.
+export { receiptScene } from './receipt-scene.ts';

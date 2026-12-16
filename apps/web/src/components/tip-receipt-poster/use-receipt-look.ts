@@ -14,13 +14,15 @@ const LOOK_WAIT_MS = 2500;
  */
 export function useReceiptLook(
   handle: string | null,
+  /** False for a tip made at a business: it wears the business look, so nothing is asked. */
+  wanted = true,
 ): ReceiptLook | null | 'pending' {
   const [look, setLook] = useState<{
     handle: string;
     look: ReceiptLook | null;
   } | null>(null);
   useEffect(() => {
-    if (!handle || look) return;
+    if (!handle || !wanted || look) return;
     let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), LOOK_WAIT_MS);
@@ -46,7 +48,8 @@ export function useReceiptLook(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [handle, look]);
+  }, [handle, wanted, look]);
   if (!handle) return 'pending';
+  if (!wanted) return null;
   return look ? look.look : 'pending';
 }

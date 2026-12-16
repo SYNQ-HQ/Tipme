@@ -120,6 +120,51 @@ html:has(
   }
 }
 
+/* ---------- a tip made at a business: the business look, the /b poster on ink (owner, 16 Dec
+   2026), the same in light and dark (board scene "ink": .gf[data-sc="ink"]; Manrope headings, the
+   12 Dec type rule). A personal tip keeps the creator's style. The paper stays paper. ---------- */
+.tpr:has(.tpr-r[data-scene='ink']) {
+  --bg: #0b0b0b;
+  --card: #171717;
+  --card2: #121212;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #9a968f;
+  --line: rgba(255, 255, 255, 0.14);
+  --fld: #77736c;
+  --chip: #262626;
+  --acc: #7a32f9;
+  --accfg: #ffffff;
+  --hl: #b58cff;
+  --pl: #2a1a48;
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --ok: #4ade80;
+  --av: #ffffff;
+  --avfg: #0b0b0b;
+  --rdisp: var(--font-manrope);
+  --rdispw: 500;
+  --rui: var(--font-manrope);
+  color-scheme: dark;
+}
+
+.tpr:has(.tpr-r[data-scene='ink']) .tpr-r h1 {
+  letter-spacing: -0.04em;
+}
+
+html:has(
+  .tpr-r[data-scene='ink']:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #0b0b0b;
+}
+
 .tpr *,
 .tpr *::before,
 .tpr *::after {

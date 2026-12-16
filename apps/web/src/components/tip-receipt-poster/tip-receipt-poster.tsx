@@ -11,6 +11,8 @@ import { hasAvatar } from '@/lib/avatar-source';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { dateTimeOf } from '@/lib/lagos-time';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
+import { readPendingTip } from '@/lib/pending-tip';
+import { receiptScene } from '@/lib/receipt-scene';
 import {
   Icon,
   ReceiptNote,
@@ -28,6 +30,15 @@ import { useReceiptLook } from './use-receipt-look';
 // (useTipReceipt and the hooks beside it, moved out of today's view unchanged), and so is every
 // word. The frame around it (logo-only header, plain footer, Q1) is tip-receipt-frame.tsx; the
 // styles are tip-receipt-poster.css, under .tpr.
+
+/** The business the tip form noted on this device for this tip, if any (presentation only). */
+function pendingBusinessOf(tipId: string): string | null {
+  try {
+    return readPendingTip(sessionStorage, tipId).business;
+  } catch {
+    return null;
+  }
+}
 
 /** A screen with no tip to show (board quiet): the heading, the sentence and the way on. */
 function Quiet({
@@ -99,8 +110,14 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
     forget,
     checkAgain,
   } = useTipReceipt();
+  // A tip made at a business wears the business look (ink); a personal tip the creator's style.
+  const scene =
+    screen.kind === 'tip'
+      ? receiptScene(screen.view, pendingBusinessOf(tipId))
+      : 'studio';
   const look = useReceiptLook(
     screen.kind === 'tip' ? screen.view.recipient.handle : null,
+    scene === 'studio',
   );
 
   if (screen.kind === 'loading' && (noAnswer || stopped))
@@ -218,7 +235,7 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
   // expired and only its words change (as today's view).
   return (
     <>
-      {look && <style>{look.css}</style>}
+      {scene === 'studio' && look && <style>{look.css}</style>}
       {copy.receiptBanner && (
         <p className="tpr-pretend">{copy.receiptBanner}</p>
       )}
@@ -227,7 +244,8 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
         data-tpr="tip"
         data-state={tip.state}
         data-live={live}
-        data-look={look?.style ?? 'classic'}
+        data-scene={scene}
+        data-look={scene === 'studio' ? (look?.style ?? 'classic') : undefined}
       >
         <div>
           {paid ? (

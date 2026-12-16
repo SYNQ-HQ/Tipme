@@ -577,6 +577,63 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'not-found');
   });
 
+  test('@alone a tip made at a business wears the business look (ink); a personal tip keeps the creator’s style', async ({
+    page,
+  }) => {
+    let asked = 0;
+    await page.route('**/api/receipt-look/**', (route) => {
+      asked += 1;
+      return route.fulfill({
+        status: 200,
+        json: {
+          data: {
+            style: 'clear',
+            css: '.tpr.tpr{--bg:#ffffff;--fg:#1d1d1f;color-scheme:light;}',
+            preload: null,
+          },
+        },
+      });
+    });
+    // At a business: ink, the same in light and dark; the staff member's own style is not asked for.
+    await answer(
+      page,
+      view('paid', {
+        businessNote: {
+          open: true,
+          written: false,
+          person: 'Ada',
+          business: 'Example Café',
+        },
+      }),
+    );
+    await page.goto(receipt(randomUUID()));
+    await expect(h1(page, 'Ada Okafor got your tip.')).toBeVisible();
+    const tip = page.locator('[data-tpr="tip"]');
+    await expect(tip).toHaveAttribute('data-scene', 'ink');
+    await expect(page.locator('.tpr')).toHaveCSS(
+      'background-color',
+      'rgb(11, 11, 11)',
+    );
+    // The paper stays paper.
+    await expect(page.locator('.tpr-rc')).toHaveCSS(
+      'background-color',
+      'rgb(251, 250, 246)',
+    );
+    expect(asked).toBe(0);
+    await atBothWidths(page, 'biz-ink');
+    // A personal tip: the creator's style.
+    await page.unroute('**/v1/tips/*/status');
+    await answer(page, view('paid'));
+    await page.goto(receipt(randomUUID()));
+    await expect(h1(page, 'Ada Okafor got your tip.')).toBeVisible();
+    await expect(tip).toHaveAttribute('data-scene', 'studio');
+    await expect(tip).toHaveAttribute('data-look', 'clear');
+    await expect(page.locator('.tpr')).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)',
+    );
+  });
+
   test('@alone a creator’s Page Studio style swaps the receipt’s tokens; the paper stays', async ({
     page,
   }) => {

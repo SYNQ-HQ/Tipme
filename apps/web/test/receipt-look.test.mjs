@@ -164,3 +164,38 @@ test('only plain keys and values reach the sheet', () => {
   assert.equal(tokens['--line'], undefined);
   assert.equal(tokens['--acc'], '#7a32f9');
 });
+
+test('a tip made at a business wears the business look (ink); a personal tip keeps the creator’s style', async () => {
+  const { receiptScene } = await import('../src/lib/receipt-look.ts');
+  const personal = { state: 'waiting' };
+  assert.equal(receiptScene(personal, null), 'studio');
+  // The receipt's own business fields (owner, 16 Dec 2026).
+  assert.equal(
+    receiptScene(
+      {
+        state: 'paid',
+        businessNote: {
+          open: true,
+          written: false,
+          person: 'Ada',
+          business: 'X',
+        },
+      },
+      null,
+    ),
+    'ink',
+  );
+  assert.equal(
+    receiptScene(
+      { state: 'paid', team: { location: 'Lekki', people: 3 } },
+      null,
+    ),
+    'ink',
+  );
+  assert.equal(
+    receiptScene({ state: 'paid', share: { businessPercent: 10 } }, null),
+    'ink',
+  );
+  // Before it is paid, the tip form's note on this device says it was made at a business.
+  assert.equal(receiptScene(personal, 'example-cafe'), 'ink');
+});
