@@ -94,6 +94,8 @@ x-api-env: &api-env
   BACHS_LIVE_PREVIOUS_WEBHOOK_SECRET: ${BACHS_LIVE_PREVIOUS_WEBHOOK_SECRET:-}
   BACHS_PLATFORM_ORGANIZATION_ID: ${BACHS_PLATFORM_ORGANIZATION_ID:-}
   WEB_ORIGIN: ${WEB_ORIGIN:?set WEB_ORIGIN}
+  # This API's own address: the public developer API builds photo links on it.
+  API_PUBLIC_ORIGIN: https://${API_HOST:?set API_HOST}
   STATUS_TOKEN_SECRET: ${STATUS_TOKEN_SECRET:?}
   AUTH_CODE_SECRET: ${AUTH_CODE_SECRET:?}
   # No default: a forgotten value must stop the deploy, not send customers' mail to a pretend inbox.
