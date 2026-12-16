@@ -135,3 +135,15 @@ Decision: ADOPTED (pinned exact).
 - **Size:** measure at the heavy-check step (no build is run for this task).
 - **Tests:** `apps/web/test/landing-hero3d.test.mjs`.
 - **Decision:** ADOPTED (pinned exact).
+
+## Fumadocs for the developer docs site (public API step 11, 16 December 2026)
+
+`fumadocs-core` 17.0.1, `fumadocs-ui` 17.0.1, `fumadocs-mdx` 16.1.4 and `fumadocs-openapi` 13.0.0 (all MIT, https://github.com/fuma-nama/fumadocs), dependencies of `@tipme/docs` only (`apps/docs`), pinned exact. The owner chose Fumadocs on 16 Dec 2026 (spec `docs/superpowers/specs/2026-12-16-public-api-design.md`, decision 4). Development dependencies: `tailwindcss` and `@tailwindcss/postcss` 4.3.3, `postcss` 8.5.35, `@types/mdx` 2.0.14 (all MIT).
+- **Use:** the static site for `docs.usetipme.xyz`: layout, sidebar, search dialog and MDX components (ui), the page tree and the static search index (core), MDX content (mdx), and API reference pages generated at build time from one OpenAPI file (openapi; `apps/docs/lib/openapi-source.mjs`).
+- **Notable transitive licences** (checked in `node_modules`): `zbsearch` 4.0.4 (search index) and `@pierre/highlights` 0.7.0 (code highlighting) are Apache-2.0; `@base-ui/react` 1.9.0, `next-themes` 0.4.6, `@scalar/json-magic` 0.24.5, `@fumadocs/json-schema` 0.3.11, `@fumari/stf` 1.1.2 and `@fumadocs/tailwind` 0.1.5 are MIT.
+- **Hosting and size:** `next build` with `output: 'export'` writes plain files (about 8 MB, 6 MB of it hashed JavaScript chunks shared by every page); the edge Caddy serves them. No server process, no third-party script, font or analytics; the fonts and logo are copies of `apps/web`'s (byte-identical, tested).
+- **Search:** Fumadocs' static index (`/api/search`, written at build time), searched in the browser. No search service.
+- **"Try it":** fumadocs-openapi's request console is turned off (`playground: { enabled: false }`) until test mode exists (public API step 2).
+- **Accessibility and motion:** Fumadocs' layout is keyboard reachable (search on ⌘K / Ctrl K, skip link, focus rings); theme follows the system setting with a manual switch. Motion is limited to the library's short sidebar and dialog transitions.
+- **Tests:** `apps/docs/test/*.test.mjs` (assets, OpenAPI source, content, theme, the built export), `scripts/edge-caddy.test.mjs` (the docs host), `scripts/ship-docs.test.mjs`.
+- **Decision:** ADOPTED (pinned exact).
