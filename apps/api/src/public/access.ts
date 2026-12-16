@@ -1,4 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
+import type { z } from 'zod';
 import type { ApiKeyKind, PublicApiScope } from '@tipme/contracts';
 import type { ApiKeyRecord } from '@tipme/database';
 import type { Request } from 'express';
@@ -22,3 +23,9 @@ export const PublicAccess = (rule: Partial<PublicAccessRule> = {}) =>
   } satisfies PublicAccessRule);
 
 export type PublicRequest = Request & { apiKey?: ApiKeyRecord };
+
+export const PUBLIC_RESPONSE = 'tipme:public-response';
+
+/** The route's success body (inside `data`), for the public OpenAPI file. */
+export const PublicResponse = (schema: z.ZodType) =>
+  SetMetadata(PUBLIC_RESPONSE, schema);

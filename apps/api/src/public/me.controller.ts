@@ -1,8 +1,12 @@
 import { Controller, Get, Header, Inject, Req } from '@nestjs/common';
-import type { PublicApiData, PublicApiMe } from '@tipme/contracts';
+import {
+  publicApiMeSchema,
+  type PublicApiData,
+  type PublicApiMe,
+} from '@tipme/contracts';
 import { ownPageOf } from '@tipme/database';
 import { DatabaseProvider } from '../infra/database.js';
-import { PublicAccess, type PublicRequest } from './access.js';
+import { PublicAccess, PublicResponse, type PublicRequest } from './access.js';
 import { PublicApiException } from './errors.js';
 import { PublicLimits } from './rate-limit.js';
 
@@ -17,6 +21,7 @@ export class PublicMeController {
   @Get('me')
   @Header('Cache-Control', 'no-store')
   @PublicAccess({ kinds: ['secret'] })
+  @PublicResponse(publicApiMeSchema)
   async me(@Req() request: PublicRequest): Promise<PublicApiData<PublicApiMe>> {
     const key = request.apiKey;
     if (!key) throw new PublicApiException('UNAUTHENTICATED');

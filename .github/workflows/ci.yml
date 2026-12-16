@@ -138,6 +138,8 @@ jobs:
       - run: pnpm test
       - name: OpenAPI document is current
         run: pnpm api:openapi --check
+      - name: Public API OpenAPI document is current
+        run: pnpm api:public-openapi --check
 
   # The dependency audit and the secret scan. A pull request is scanned for secrets in its own
   # commits only: scanning every branch failed pull requests for another branch's finding. Every

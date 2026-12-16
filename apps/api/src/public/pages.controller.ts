@@ -1,8 +1,9 @@
 import { Controller, Get, Header, Inject, Param, Req } from '@nestjs/common';
-import type {
-  PublicApiData,
-  PublicApiPage,
-  PublicProfile,
+import {
+  publicApiPageSchema,
+  type PublicApiData,
+  type PublicApiPage,
+  type PublicProfile,
 } from '@tipme/contracts';
 import {
   featureOn,
@@ -16,7 +17,7 @@ import { liveCheckoutOpenFor } from '@tipme/payments';
 import { tipReadiness } from '../checkout/collection-mode.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DatabaseProvider } from '../infra/database.js';
-import { PublicAccess, type PublicRequest } from './access.js';
+import { PublicAccess, PublicResponse, type PublicRequest } from './access.js';
 import { PublicApiException } from './errors.js';
 
 /**
@@ -56,6 +57,7 @@ export class PublicPagesController {
   @Get('pages/:handle')
   @Header('Cache-Control', 'no-store')
   @PublicAccess({ scopes: ['pages:read'], kinds: ['secret', 'publishable'] })
+  @PublicResponse(publicApiPageSchema)
   async page(
     @Req() request: PublicRequest,
     @Param('handle') raw: string,
