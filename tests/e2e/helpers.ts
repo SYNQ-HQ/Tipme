@@ -9,10 +9,12 @@ import {
 import { resolve } from 'node:path';
 import { tipFromProfile } from '../shared/tip-flow';
 import { identityMaker } from './identity';
+import { listForPoster, posterBrowser } from './poster-preview';
 import { LANE } from './stack';
 import { UI_CHECKS } from './ui-checks';
 
 export { UI_CHECKS } from './ui-checks';
+export { posterOn } from './poster-preview';
 
 const UI_CHECKS_OFF =
   'skipped: TIPME_UI_CHECKS is not enforce (UI revamp, owner 10 Dec 2026)';
@@ -163,6 +165,9 @@ export async function signInWithEmail(
   email: string,
   start: string | null = '/sign-in',
 ) {
+  // A browser showing the poster (posterOn) keeps it once signed in: the dashboard wants the
+  // signed-in person on the preview list.
+  if (posterBrowser(page)) await listForPoster(email);
   const before = (await codeEmails(page, email)).length;
   if (start !== null) await page.goto(start);
   // With business sign-up on, a plain /sign-up asks "What brings you to TipMe?" first: these
