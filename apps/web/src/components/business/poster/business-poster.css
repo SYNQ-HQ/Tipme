@@ -1,0 +1,1346 @@
+/*
+ * The poster business pages (the public pages board, B1–B3, approved 16 Dec 2026): the poster look
+ * on ink (black), the same in light and dark (board scene "ink"), behind the dashboard_poster switch.
+ * Values are ported from the board (pb.css: .pbw, .pbtop, .pbhd, .pbchip, .pbh1, .pbsay, .pbacts,
+ * .pbbiz, .pbwho, .pbtile, .pbver, .pbname, .pbnote, .pbplaces, .pbplace, .pbask, .pbfootl, .pbpick,
+ * .pbsearch, .pbstaff, .pbpol, .pbface, .pbagain, .pbline, .pbempty, .pbmore, .pbform, .pbamts,
+ * .pbshare, .pbpartner, .pbpilot, .pbclosed, .pbquiet, .pbtb; the base board's .gf ink tokens, .pill,
+ * .inp, .acf, .acerr, .acgo, .acdots, .glink). The board's container units are the viewport's here:
+ * the page is the full width. Linked only by a page that shows the poster (business-poster-styles.tsx),
+ * and every rule sits under .bzp (or reads it from the document, with the shown-page guard).
+ * The staff page's tip form is today's AppreciationForm, unchanged: the board's look is put on it here.
+ */
+
+/* The page on screen is the poster: the site's header and footer step aside (the poster draws its
+   own logo-only header), and the page around it is ink. */
+body:has(
+    main.bzp:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header,
+body:has(
+    main.bzp:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  > .site-footer {
+  display: none;
+}
+
+html:has(
+  main.bzp:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #0b0b0b;
+  color-scheme: dark;
+}
+
+/* ---------- tokens: the ink scene (board .gf[data-sc="ink"]), and today's form tokens on it ---------- */
+.bzp,
+.bzp-topwrap {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #9a968f;
+  --card: #171717;
+  --card2: #121212;
+  --line: rgba(255, 255, 255, 0.14);
+  --fld: #77736c;
+  --chip: #262626;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  --ring: #b58cff;
+  /* Today's components read these: the same names, ink values. */
+  --canvas: #0b0b0b;
+  --text-primary: #ffffff;
+  --text-secondary: #c9c6c0;
+  --text-tertiary: #9a968f;
+  --surface-base: #0b0b0b;
+  --surface-raised: #171717;
+  --surface-recessed: #121212;
+  --surface-subtle: #1d1d1d;
+  --border-field: #77736c;
+  --border-material: #77736c;
+  --edge-hairline: rgba(255, 255, 255, 0.14);
+  --edge-light: transparent;
+  --state-danger: #f87171;
+  --edge-danger: #f87171;
+  --lamp-red: #f87171;
+  font-family: var(--font-manrope);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+main.bzp,
+main.bzp.profile-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 70vh;
+  background: var(--bg);
+  overflow-x: clip;
+}
+
+.bzp:focus {
+  outline: none;
+}
+
+.bzp :focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+/* ---------- frame: the column and the logo-only header (board .pbw, .pbtop) ---------- */
+.bzp-w {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.bzp-topwrap {
+  background: var(--bg);
+}
+
+.bzp-top {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 16px 20px;
+}
+
+.bzp-topwrap .bzp-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.bzp-topwrap .bzp-logo:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.bzp-topwrap .bzp-mark {
+  height: 27px;
+  --logo-ink: var(--fg);
+  --logo-accent: var(--hl);
+}
+
+@media (max-width: 700px) {
+  .bzp-w,
+  .bzp-top {
+    padding-inline: 16px;
+  }
+}
+
+.bzp .bzp-i {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- the poster header (board .pbhd) ---------- */
+.bzp .bzp-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(14px, 2.6vw, 36px) 0 clamp(36px, 5vw, 64px);
+}
+
+.bzp .bzp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+.bzp .bzp-h1 {
+  margin: 0;
+  max-width: 22ch;
+  font-weight: 500;
+  font-size: clamp(32px, 4vw, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  overflow-wrap: break-word;
+}
+
+.bzp .bzp-say {
+  margin: 0;
+  max-width: 25ch;
+  font-weight: 500;
+  font-size: clamp(23px, 2.5vw, 36px);
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+
+.bzp .bzp-say em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--hl);
+}
+
+.bzp .bzp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Pills (board .pill .pp, .ol; .pbacts .pill) */
+.bzp .bzp-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bzp .bzp-acts .bzp-pill {
+  height: 58px;
+  padding: 0 30px;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.bzp .bzp-pill--ol {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.bzp .bzp-pill[aria-busy='true'] {
+  opacity: 0.85;
+}
+
+.bzp .bzp-pill:disabled {
+  cursor: default;
+}
+
+.bzp .bzp-quietw {
+  max-width: 820px;
+}
+
+.bzp .bzp-quiet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.bzp .bzp-glink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--hl);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- business (/b): the two columns (board .pbbiz, .pbpick) ---------- */
+.bzp .bzp-biz {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 2px 0 40px;
+}
+
+@media (min-width: 960px) {
+  .bzp .bzp-biz {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 40px;
+    align-items: start;
+    padding-top: 12px;
+  }
+
+  .bzp .bzp-biz > .bzp-hd {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.bzp .bzp-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.bzp .bzp-pick h2 {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.bzp .bzp-who {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-width: 0;
+}
+
+.bzp .bzp-who__n {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bzp .bzp-who__n b {
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.bzp .bzp-who__n span {
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14.5px;
+}
+
+/* The tile: the business's initial on purple, or its uploaded logo (board .pbtile). */
+.bzp .bzp-tile {
+  display: flex;
+  flex: 0 0 60px;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #7a32f9;
+  color: #fff;
+  font-weight: 800;
+  font-size: 26px;
+}
+
+.bzp .bzp-tile--image {
+  background: #fff;
+}
+
+.bzp .bzp-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bzp .bzp-ver {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.bzp .bzp-ver b {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.14);
+  color: #4ade80;
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+.bzp .bzp-ver b .bzp-i {
+  width: 15px;
+  height: 15px;
+  stroke-width: 3;
+}
+
+.bzp .bzp-ver span {
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.bzp .bzp-name {
+  max-width: 100%;
+  margin: 0;
+  font-weight: 500;
+  font-size: min(
+    clamp(52px, 7vw, 104px),
+    calc((100vw - 40px) / (var(--n, 10) * 0.55))
+  );
+  line-height: 0.92;
+  letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 960px) {
+  .bzp .bzp-name {
+    font-size: min(
+      clamp(56px, 6vw, 96px),
+      calc((100vw * 0.4) / (var(--n, 10) * 0.55))
+    );
+  }
+}
+
+.bzp .bzp-name small {
+  display: block;
+  margin-top: 0.18em;
+  color: #b58cff;
+  font-weight: 600;
+  font-size: max(22px, 0.32em);
+  letter-spacing: -0.035em;
+}
+
+/* The person's first name, huge (board .pbword). Wide screens measure it against its column, so a
+   long name never runs under the form. */
+.bzp .bzp-word {
+  max-width: 100%;
+  margin: 6px 0 0;
+  font-weight: 500;
+  font-size: min(
+    clamp(96px, 19vw, 260px),
+    calc((100vw - 40px) / (var(--n, 5) * 0.6))
+  );
+  line-height: 0.86;
+  letter-spacing: -0.065em;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+@media (min-width: 960px) {
+  .bzp .bzp-word {
+    font-size: min(
+      260px,
+      calc((min(100vw, 1240px) * 0.4) / (var(--n, 5) * 0.6))
+    );
+  }
+}
+
+.bzp .bzp-ask {
+  max-width: 24ch;
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(23px, 2.5vw, 34px);
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+
+.bzp .bzp-ask em {
+  font-style: normal;
+  font-weight: 700;
+  color: #b58cff;
+}
+
+/* The managers' note: cream paper (board .pbnote). */
+.bzp .bzp-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.45;
+  transform: rotate(-0.8deg);
+}
+
+.bzp .bzp-quietw > .bzp-note {
+  margin-top: clamp(14px, 2.6vw, 36px);
+}
+
+.bzp .bzp-note p {
+  margin: 0;
+}
+
+.bzp .bzp-note .bzp-i {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin-top: 1px;
+  color: #7a32f9;
+}
+
+.bzp .bzp-note a {
+  color: #5a22cc;
+  font-weight: 800;
+}
+
+.bzp .bzp-note a:focus-visible {
+  outline-color: #5a22cc;
+}
+
+/* ---------- B1: the places as big tickets (board .pbplaces, .pbplace) ---------- */
+.bzp .bzp-places {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bzp .bzp-place {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 96px;
+  padding: 22px;
+  border-radius: 26px;
+  background: #fff;
+  color: #0b0b0b;
+  text-decoration: none;
+  transform: rotate(-0.6deg);
+}
+
+.bzp .bzp-pin {
+  display: flex;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #0b0b0b;
+  color: #fff;
+}
+
+.bzp .bzp-pin .bzp-i {
+  width: 22px;
+  height: 22px;
+}
+
+.bzp .bzp-place__w {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bzp .bzp-place__w b {
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 30px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.bzp .bzp-place__w span {
+  color: #45423d;
+  font-weight: 600;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.bzp .bzp-place > .bzp-i {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  color: #7a32f9;
+  stroke-width: 2.6;
+}
+
+.bzp .bzp-place:focus-visible {
+  outline-offset: 4px;
+}
+
+/* ---------- the legal links (board .pbfootl) ---------- */
+.bzp .bzp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 22px;
+  padding: 26px 0 8px;
+  border-top: 1px solid var(--line);
+}
+
+.bzp .bzp-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- B2: who served you (board .pbsearch, .pbstaff, .pbpol, .pbface, .pbagain) ---------- */
+.bzp .bzp-search {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.bzp .bzp-search label {
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.bzp .bzp-inp {
+  box-sizing: border-box;
+  width: 100%;
+  height: 56px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.bzp .bzp-inp:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.bzp .bzp-staff {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bzp .bzp-pol {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 10px 14px;
+  border-radius: 6px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  text-decoration: none;
+  transform: rotate(var(--r, -1.4deg));
+  box-shadow: 0 18px 30px -18px rgba(0, 0, 0, 0.7);
+}
+
+.bzp .bzp-staff li:nth-child(3n + 2) .bzp-pol {
+  --r: 1.6deg;
+}
+
+.bzp .bzp-staff li:nth-child(3n) .bzp-pol {
+  --r: -0.6deg;
+}
+
+.bzp .bzp-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #7a32f9;
+  color: #fff;
+  font-weight: 500;
+  font-size: 56px;
+  letter-spacing: -0.04em;
+}
+
+.bzp .bzp-staff li:nth-child(2n) .bzp-face {
+  background: #0b0b0b;
+}
+
+.bzp .bzp-face__img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bzp .bzp-pol b {
+  padding: 0 4px;
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.bzp .bzp-pol small {
+  margin-top: -6px;
+  padding: 0 4px;
+  color: #45423d;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.bzp .bzp-pol:focus-visible {
+  outline-offset: 4px;
+}
+
+.bzp .bzp-again {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 18px 12px 12px;
+  border-radius: 24px;
+  background: #b58cff;
+  color: #0b0b0b;
+  text-decoration: none;
+  transform: rotate(-1deg);
+}
+
+.bzp .bzp-again .bzp-face {
+  flex: 0 0 58px;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: #0b0b0b;
+  font-size: 26px;
+}
+
+.bzp .bzp-again b {
+  display: block;
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.bzp .bzp-again > span:last-child > span {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.bzp .bzp-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.bzp .bzp-line--bad {
+  color: var(--bad);
+}
+
+.bzp .bzp-line .bzp-i {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.bzp .bzp-line .bzp-dots {
+  color: #b58cff;
+}
+
+.bzp .bzp-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.bzp .bzp-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: bzp-dot 1s ease-in-out infinite;
+}
+
+.bzp .bzp-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.bzp .bzp-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes bzp-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.bzp .bzp-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: var(--card);
+}
+
+.bzp .bzp-empty b {
+  font-size: 17px;
+}
+
+.bzp .bzp-empty span {
+  color: var(--sub);
+  font-weight: 500;
+}
+
+.bzp .bzp-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.bzp .bzp-found {
+  width: 100%;
+}
+
+/* ---------- B3: today's tip panel as the board's calm card (board .pbform) ---------- */
+.bzp .bzp-panel.profile-composer {
+  position: static;
+  margin-top: 0;
+}
+
+.bzp .bzp-panel .appreciation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 26px;
+  border: 0;
+  border-radius: 32px;
+  background: var(--card);
+  box-shadow: none;
+  color: var(--fg);
+}
+
+.bzp .bzp-panel .appreciation-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (max-width: 700px) {
+  .bzp .bzp-panel .appreciation-card {
+    padding: 22px 18px;
+    border-radius: 28px;
+  }
+}
+
+.bzp .bzp-panel .appreciation-card h2 {
+  margin: 0;
+  padding: 0;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+/* "Choose an amount" and "Amounts are in NGN." shown on one line, as the board's legend (they
+   are already read out; only sight changes). */
+.bzp .bzp-panel fieldset {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bzp .bzp-panel fieldset > legend.sr-only,
+.bzp .bzp-panel fieldset > legend.sr-only + p.sr-only {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0 0 10px;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: normal;
+}
+
+.bzp .bzp-panel fieldset > legend.sr-only {
+  float: left;
+  margin-right: 0.3em;
+  padding: 0;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: 0;
+}
+
+.bzp .bzp-panel fieldset > legend.sr-only + p.sr-only {
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14.5px;
+}
+
+.bzp .bzp-panel .amount-fit {
+  clear: both;
+}
+
+.bzp .bzp-panel .amount-options {
+  gap: 8px;
+}
+
+.bzp .bzp-panel .amount-options .tm-amount-choice {
+  flex-basis: calc((100% - (var(--keys) - 1) * 8px) / var(--keys));
+}
+
+.bzp .bzp-panel .tm-amount-choice span {
+  min-height: 62px;
+  padding-inline: 4px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  transform: none;
+}
+
+.bzp .bzp-panel .tm-amount-choice input:checked + span {
+  border: 0;
+  background: #7a32f9;
+  box-shadow: none;
+  color: #fff;
+  transform: none;
+}
+
+.bzp .bzp-panel .tm-amount-choice input:checked + span::after {
+  content: none;
+}
+
+.bzp .bzp-panel .tm-amount-choice input:focus-visible + span {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.bzp .bzp-panel .tm-amount-choice[data-suggested='true'] > span {
+  outline: 2px solid #b58cff;
+  outline-offset: 2px;
+}
+
+/* Fields (board .acf, .inp) */
+.bzp .bzp-panel .tm-field {
+  gap: 7px;
+}
+
+.bzp .bzp-panel .tm-field label {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: 0;
+}
+
+.bzp .bzp-panel .tm-hint {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.bzp .bzp-panel .tm-input {
+  min-height: 54px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.bzp .bzp-panel textarea.tm-input {
+  height: 96px;
+  min-height: 96px;
+  padding: 14px 16px;
+  line-height: 1.45;
+  resize: none;
+}
+
+.bzp .bzp-panel select.tm-input {
+  color-scheme: dark;
+}
+
+.bzp .bzp-panel .tm-input::placeholder {
+  color: var(--mute);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.bzp .bzp-panel .tm-input:focus-visible {
+  background: var(--card2);
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.bzp .bzp-panel .tm-input.tm-input[aria-invalid='true'] {
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+.bzp .bzp-panel .tm-input:disabled {
+  opacity: 0.55;
+}
+
+.bzp .bzp-panel .tm-field-error,
+.bzp
+  .bzp-panel
+  .tm-field:has(.tm-input[aria-invalid='true'])
+  > .tm-field-error {
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.bzp .bzp-panel .tm-field-flag {
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* The optional details, the reason and the remember choices */
+.bzp .bzp-panel .composer-extras summary {
+  min-height: 44px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.bzp .bzp-panel .composer-extras__body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 8px;
+}
+
+.bzp .bzp-panel .tip-remember {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.bzp .bzp-panel .tip-remember small {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.bzp .bzp-panel .tip-remember input {
+  border-color: var(--fld);
+  background: var(--card2);
+  box-shadow: none;
+}
+
+.bzp .bzp-panel .tip-remember input:checked {
+  border-color: #7a32f9;
+  background: #7a32f9;
+  box-shadow: none;
+}
+
+.bzp .bzp-panel .tip-remember input:focus-visible {
+  outline: 3px solid var(--ring);
+}
+
+/* The share told before paying (board .pbshare) */
+.bzp .bzp-panel .tip-quote:empty {
+  display: none;
+}
+
+.bzp .bzp-panel .tip-quote__share {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--pl);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.bzp .bzp-panel .tip-quote__failed {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+/* The Tip key (board .acgo) and the secondary Try again (board .pill .ol) */
+.bzp .bzp-panel .composer-submit,
+.bzp .bzp-panel .composer-submit:hover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  box-shadow: none;
+  color: #fff;
+  font-weight: 800;
+  font-size: 16.5px;
+  overflow-wrap: anywhere;
+}
+
+.bzp .bzp-panel .composer-submit:disabled {
+  opacity: 0.85;
+}
+
+/* The board's key carries its words alone; today's arrow is decoration (aria-hidden). */
+.bzp .bzp-panel .composer-submit > svg[aria-hidden='true']:last-child {
+  display: none;
+}
+
+.bzp .bzp-panel .tm-button--secondary,
+.bzp .bzp-panel .tm-button--continue {
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentColor;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.bzp .bzp-panel .composer-action__partner {
+  margin: 10px 0 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.bzp .bzp-panel .composer-disclaimer,
+.bzp .bzp-panel .composer-trust {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* The pilot notice in its box (board .pbpilot) */
+.bzp .bzp-panel .composer-disclaimer:has(.pilot-notice) {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  text-align: left;
+}
+
+.bzp .bzp-panel .pilot-notice a,
+.bzp .bzp-panel .composer-action__notice a {
+  color: var(--hl);
+  font-weight: 800;
+}
+
+/* "Not sent yet" after a refusal: today's slip and words, drawn as the board's plain error line
+   (board .acerr, then the Try again pill). The stamp and the torn edge are decoration. */
+.bzp .bzp-panel .tm-slip {
+  gap: 6px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--badbg);
+  box-shadow: none;
+  color: var(--fg);
+  font-size: 14.5px;
+}
+
+.bzp .bzp-panel .tm-slip::before,
+.bzp .bzp-panel .tm-slip__stamp {
+  display: none;
+}
+
+.bzp .bzp-panel .tm-slip--stamped {
+  padding-right: 16px;
+}
+
+.bzp .bzp-panel .tm-slip__title {
+  color: var(--bad);
+  font: 700 14.5px / 1.4 var(--font-manrope);
+  letter-spacing: 0;
+}
+
+.bzp .bzp-panel .tm-slip__body,
+.bzp .bzp-panel .tm-slip__safe {
+  color: var(--fg);
+}
+
+/* Tipping closed or not set up yet (board .pbclosed) */
+.bzp .bzp-panel .tips-not-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px;
+  border: 0;
+  border-radius: 32px;
+  background: var(--card);
+  box-shadow: none;
+  color: var(--fg);
+}
+
+.bzp .bzp-panel .tips-not-ready h2 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--fg);
+}
+
+.bzp .bzp-panel .tips-not-ready p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+
+.bzp .bzp-panel .tips-not-ready .tips-not-ready__claim {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  box-shadow: none;
+  color: #fff;
+  font-weight: 800;
+  font-size: 16.5px;
+  text-decoration: none;
+}
+
+.bzp .bzp-panel .tips-not-ready .share-profile__status,
+.bzp .bzp-panel .tips-not-ready a:not(.tips-not-ready__claim),
+.bzp .bzp-panel .tips-not-ready button:not(.tips-not-ready__claim) {
+  color: var(--fg);
+}
+
+@media (max-width: 700px) {
+  .bzp .bzp-panel .tips-not-ready {
+    padding: 22px 18px;
+    border-radius: 28px;
+  }
+}
+
+/* The phone's Tip bar (today's, globals.css: the form's own submit button, fixed at the foot):
+   on ink (board .pbtb). */
+@supports selector(:has(*)) {
+  @media (max-width: 860px) and (min-height: 30rem) {
+    .bzp .bzp-panel .composer-action {
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      border-top: 0;
+      background: #0b0b0b;
+      box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .bzp .bzp-panel .composer-action .composer-submit {
+      min-height: 56px;
+    }
+
+    .bzp .bzp-panel .composer-action__partner,
+    .bzp .bzp-panel .composer-action__notice {
+      margin: 6px 0 0;
+      color: #c9c6c0;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .bzp .bzp-panel .composer-action__notice {
+      margin: 0 0 6px;
+    }
+
+    .bzp .bzp-panel .composer-action .tip-quote {
+      margin: 0 0 6px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bzp .bzp-dots i {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bzp .bzp-place,
+  .bzp .bzp-pol,
+  .bzp .bzp-again,
+  .bzp .bzp-note,
+  .bzp .bzp-inp,
+  .bzp .bzp-panel .appreciation-card,
+  .bzp .bzp-panel .tm-amount-choice span,
+  .bzp .bzp-panel .tm-input,
+  .bzp .bzp-pill--ol {
+    border: 1px solid CanvasText;
+  }
+
+  .bzp .bzp-panel .tm-amount-choice input:checked + span {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

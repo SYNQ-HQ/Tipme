@@ -4,8 +4,15 @@ import { redirect } from 'next/navigation';
 import { BusinessHeader } from '@/components/business/business-header';
 import { BusinessManagerNote } from '@/components/business/business-manager-note';
 import { BusinessUnavailable } from '@/components/business/business-unavailable';
+import { PosterBusinessHome } from '@/components/business/poster/business-poster';
+import {
+  PosterRetry,
+  PosterUnavailable,
+} from '@/components/business/poster/business-poster-frame';
+import { PosterManagerNote } from '@/components/business/poster/poster-manager-note';
 import { PageRetry } from '@/components/profile/page-retry';
 import { loadPublicBusiness, withQrSource } from '@/lib/business/public-api';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 
 // The business page (`/b/<business>`, BusinessProfile board Variant A, approved 6 Nov 2026): the
 // business and a card per open location, never a person. One open location sends people straight
@@ -53,11 +60,26 @@ function PlaceIcon() {
 export default async function BusinessPage({ params, searchParams }: Props) {
   const { business } = await params;
   const query = await searchParams;
-  const page = await loadPublicBusiness(business);
+  // The poster page (the public pages board's B1, 16 Dec 2026) while the dashboard_poster switch
+  // is on, or for a person on the preview list who chose it; today's page otherwise, and on a
+  // failed read. Read beside the page, never after it. Presentation only: the same reads, links
+  // and redirect.
+  const [page, poster] = await Promise.all([
+    loadPublicBusiness(business),
+    getGivePosterOn(),
+  ]);
   if (page === 'unreachable')
-    return <PageRetry href={withQrSource(`/b/${business}`, query)} />;
+    return poster ? (
+      <PosterRetry href={withQrSource(`/b/${business}`, query)} />
+    ) : (
+      <PageRetry href={withQrSource(`/b/${business}`, query)} />
+    );
   if (!page)
-    return (
+    return poster ? (
+      <PosterUnavailable
+        note={<PosterManagerNote business={business} shown="unavailable" />}
+      />
+    ) : (
       <BusinessUnavailable
         lead={<BusinessManagerNote business={business} shown="unavailable" />}
       />
@@ -68,6 +90,7 @@ export default async function BusinessPage({ params, searchParams }: Props) {
   // when its half-minute memory and this page's cache disagree.
   if (only && others.length === 0)
     redirect(withQrSource(`/b/${slug}/${only.slug}`, query));
+  if (poster) return <PosterBusinessHome page={page} />;
   const count = page.locations.length;
   return (
     <main id="main" tabIndex={-1} className="business-public business-home">
