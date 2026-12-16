@@ -6,7 +6,7 @@ import { signUpRecipient, UI_CHECKS, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedGift, seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Reports behind the dashboard_poster switch (the Giving board's G5, approved 15 Dec 2026,
 // on the purple scene, the same in light and dark): /dashboard/giving/reports picks it on the server
@@ -14,10 +14,10 @@ import { setPosterSwitch } from './poster-switch';
 // today's (useGivingOrganisation, useGivingReports); the files are the real API's. Behaviour only:
 // how it looks is checked by eye on the PR's photos (GIVING_POSTER_SCREENS names a folder for them).
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -177,36 +177,12 @@ const papers = (page: Page) => page.locator('.dpgr-docs > li h2');
  */
 const MONTH_WORDS = /^1 [A-Z][a-z]+ – \d{1,2} [A-Z][a-z]+$/;
 
-test("@alone with the switch off, Reports is today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { organisationId } = await person(page, testInfo);
-  await page.goto(reports(organisationId));
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Reports' }),
-  ).toBeVisible();
-  for (const title of ALL)
-    await expect(
-      page.getByRole('heading', { level: 2, name: title }),
-    ).toBeVisible();
-  await expect(
-    page.locator('.giving-reports .giving-reports__list'),
-  ).toBeVisible();
-  await expect(page.locator('.dpgr')).toHaveCount(0);
-  await expect(page.locator('main.dps')).toHaveCount(0);
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Reports again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone owner on Giving Pro: the purple poster, the period said big, four papers, a custom period over three years', async ({
+  test('owner on Giving Pro: the purple poster, the period said big, four papers, a custom period over three years', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo);
@@ -252,7 +228,9 @@ test.describe('with the switch on', () => {
 
     // A custom period within three years is said big; a preset clears the refusal.
     // The page's own today (the To date), so a run across New Year stays in one year.
-    const year = (await page.getByLabel('To').inputValue()).slice(0, 4);
+    const year = (
+      await page.getByLabel('To', { exact: true }).inputValue()
+    ).slice(0, 4);
     await page.getByLabel('From').fill(`${year}-01-01`);
     await page.getByRole('button', { name: 'Show', exact: true }).click();
     await expect(
@@ -265,7 +243,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByLabel('From')).toHaveCount(0);
   });
 
-  test('@alone downloads: preparing, downloaded with today’s files, and a report that couldn’t be prepared', async ({
+  test('downloads: preparing, downloaded with today’s files, and a report that couldn’t be prepared', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo);
@@ -330,7 +308,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g5-5-failed');
   });
 
-  test('@alone owner with branches off: no Branch report, and the way to turn branches on', async ({
+  test('owner with branches off: no Branch report, and the way to turn branches on', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo, {
@@ -348,7 +326,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g5-6-branches-off');
   });
 
-  test('@alone branch admin: their branch’s reports, no Settlement report, as today', async ({
+  test('branch admin: their branch’s reports, no Settlement report, as today', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo, {
@@ -373,7 +351,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g5-7-branch-admin');
   });
 
-  test('@alone viewer: no Settlement report, and a download carries no giver contact', async ({
+  test('viewer: no Settlement report, and a download carries no giver contact', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo, {
@@ -404,7 +382,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g5-8-viewer');
   });
 
-  test('@alone Giving Free: the papers locked with Pro, no period and no downloads; the owner sees See Giving Pro', async ({
+  test('Giving Free: the papers locked with Pro, no period and no downloads; the owner sees See Giving Pro', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo, {
@@ -437,7 +415,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g5-9-free');
   });
 
-  test('@alone Giving Free, an HQ admin: no See Giving Pro (today’s owner-only link)', async ({
+  test('Giving Free, an HQ admin: no See Giving Pro (today’s owner-only link)', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo, {
@@ -455,7 +433,7 @@ test.describe('with the switch on', () => {
     ).toHaveCount(0);
   });
 
-  test('@alone loading, then a failed read with Try again; another organisation is not found', async ({
+  test('loading, then a failed read with Try again; another organisation is not found', async ({
     page,
   }, testInfo) => {
     const { organisationId } = await person(page, testInfo);

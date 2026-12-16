@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { setPosterSwitch } from './poster-switch';
 import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-lists';
+import { posterOn } from './poster-preview';
 
 // The poster Branches behind the dashboard_poster switch (the Giving board's G17, approved 15 Dec
 // 2026): the body of the Branches row under the Giving home's "Set up.", on the base scene. The
@@ -9,21 +9,22 @@ import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-lists';
 // useBranchRow). The switch-off proof is in dashboard-poster-giving-profile.spec.ts. Photos for the
 // PR when GIVING_POSTER_SCREENS names a folder.
 //
-// @alone: the switch changes the dashboard for every account on the lane. Serial in one worker.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const BODY = '#branches-panel .dpglist';
 
-test.beforeAll(async () => {
-  await setPosterSwitch(true);
+test.beforeEach(async ({ context }) => {
+  await posterOn(context);
 });
 
 /** Today's line under the Add form (the section's one line), by its words. */
 const addLine = (page: Page) =>
   page.locator('#branches-panel form[aria-labelledby] .dpglist-send p');
 
-test('@alone G17 branches on: the list, the close confirm, a name missing, added, saved, then off', async ({
+test('G17 branches on: the list, the close confirm, a name missing, added, saved, then off', async ({
   page,
 }, testInfo) => {
   const { slug } = await personAt(page, testInfo, {
@@ -116,7 +117,7 @@ test('@alone G17 branches on: the list, the close confirm, a name missing, added
   await atBothWidths(page, 'g17-off', 'branches', BODY);
 });
 
-test('@alone G17 no branches yet', async ({ page }, testInfo) => {
+test('G17 no branches yet', async ({ page }, testInfo) => {
   await personAt(page, testInfo, { plan: 'pro' });
   const panel = await openRow(page, 'Branches', 'branches');
   await expect(panel.locator('.dpglist-empty')).toHaveText('No branches yet.');
@@ -126,7 +127,7 @@ test('@alone G17 no branches yet', async ({ page }, testInfo) => {
   await atBothWidths(page, 'g17-empty', 'branches', BODY);
 });
 
-test('@alone G17 Giving Free: locked, part of Giving Pro', async ({
+test('G17 Giving Free: locked, part of Giving Pro', async ({
   page,
 }, testInfo) => {
   await personAt(page, testInfo);

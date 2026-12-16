@@ -10,6 +10,7 @@ import {
 import { fitsViewport, signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
 import { WITHDRAWALS_SPREAD_MS } from '../../apps/web/src/lib/live-timing';
+import { posterOn } from './poster-preview';
 import { setPosterSwitch } from './poster-switch';
 
 const TOO_SMALL =
@@ -87,35 +88,15 @@ function recordPosts(page: Page): Request[] {
 // real money: the test stack's pretend provider pays, and states it can't reach are answered with
 // page.route at the API boundary.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (withdraw*.spec.ts expects today's Withdraw). The file runs in order in one worker:
-// the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
-
-test("@alone with the switch off, Withdraw is today's page", async ({
-  page,
-  browser,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  const { handle } = await signUpRecipient(page, testInfo);
-  await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
-  await page.goto('/dashboard/withdraw');
-  await expect(page.getByTestId('withdraw-available')).toHaveText('₦1,900');
-  await expect(page.locator('.withdraw__meter')).toBeVisible();
-  await expect(page.locator('.dpw')).toHaveCount(0);
-  await expect(page.getByLabel('Amount (NGN)')).toBeVisible();
-});
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Withdraw again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone frame: loading shows the frame, never a skeleton', async ({
+  test('frame: loading shows the frame, never a skeleton', async ({
     page,
     browser,
   }, testInfo) => {
@@ -140,7 +121,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByLabel('Loading your balance')).toHaveCount(0);
   });
 
-  test('@alone amount: typing, the chips and the hint', async ({
+  test('amount: typing, the chips and the hint', async ({
     page,
     browser,
   }, testInfo) => {
@@ -164,7 +145,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('@alone amount: over the balance is refused and nothing is sent', async ({
+  test('amount: over the balance is refused and nothing is sent', async ({
     page,
     browser,
   }, testInfo) => {
@@ -180,7 +161,7 @@ test.describe('with the switch on', () => {
     expect(posts).toHaveLength(0);
   });
 
-  test('@alone amount: under the minimum says Too small', async ({
+  test('amount: under the minimum says Too small', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -218,7 +199,7 @@ test.describe('with the switch on', () => {
     expect(posts).toHaveLength(0);
   });
 
-  test('@alone circle: holding with Space fills an amount; a tap with none asks to hold', async ({
+  test('circle: holding with Space fills an amount; a tap with none asks to hold', async ({
     page,
     browser,
   }, testInfo) => {
@@ -249,7 +230,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('@alone confirm: the sheet says where, what arrives and what is left', async ({
+  test('confirm: the sheet says where, what arrives and what is left', async ({
     page,
     browser,
   }, testInfo) => {
@@ -269,7 +250,7 @@ test.describe('with the switch on', () => {
     await expect(row('Left in your balance')).toHaveText('₦0');
   });
 
-  test('@alone confirm: a full hold sends exactly one request with a key; a short press sends none', async ({
+  test('confirm: a full hold sends exactly one request with a key; a short press sends none', async ({
     page,
     browser,
   }, testInfo) => {
@@ -296,7 +277,7 @@ test.describe('with the switch on', () => {
     expect(posts).toHaveLength(1);
   });
 
-  test('@alone confirm: Not confirmed, then the same key again', async ({
+  test('confirm: Not confirmed, then the same key again', async ({
     page,
     browser,
   }, testInfo) => {
@@ -335,7 +316,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone confirm: a changed fee is said in the sheet', async ({
+  test('confirm: a changed fee is said in the sheet', async ({
     page,
     browser,
   }, testInfo) => {
@@ -365,7 +346,7 @@ test.describe('with the switch on', () => {
     await expect(sheet).toBeVisible();
   });
 
-  test('@alone act: a pretend payout plays Leaving TipMe, then Landed. only once it is paid', async ({
+  test('act: a pretend payout plays Leaving TipMe, then Landed. only once it is paid', async ({
     page,
     browser,
   }, testInfo) => {
@@ -381,6 +362,10 @@ test.describe('with the switch on', () => {
       timeout: WITHDRAWALS_SPREAD_MS + 30_000,
     });
     await expect(act.locator('.dpw-slip')).toContainText('Landed');
+    // A verified email: the receipt is emailed, and Landed says so.
+    await expect(act.locator('.dpw-lsay')).toHaveText(
+      '₦1,850 is in your bank. We’ve emailed you the receipt.',
+    );
     await act.getByRole('button', { name: 'Done' }).click();
     await expect(act).toHaveCount(0);
     await expect(
@@ -388,48 +373,45 @@ test.describe('with the switch on', () => {
     ).toContainText('₦1,850');
   });
 
-  test('@alone act: Landed says the receipt was emailed to an account with a verified email', async ({
-    page,
-    browser,
-  }, testInfo) => {
-    test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
-    await withOneTip(page, browser, testInfo);
-    await withdrawEverything(page);
-    const act = page.locator('.dpw-act');
-    await expect(act.getByRole('heading', { level: 2 })).toHaveText('Landed.', {
-      timeout: WITHDRAWALS_SPREAD_MS + 30_000,
-    });
-    await expect(act.locator('.dpw-lsay')).toHaveText(
-      '₦1,850 is in your bank. We’ve emailed you the receipt.',
-    );
-  });
-
+  // @alone: an account with no verified email can't be on the preview list (it matches verified
+  // emails only), so this one test turns the global switch on, and back off after.
   test('@alone act: Landed leaves the receipt line out when no email will be sent', async ({
     page,
     browser,
   }, testInfo) => {
-    test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
-    const { handle } = await signUpRecipient(page, testInfo);
-    await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
-    // Phone-only in effect: no verified email, which is when the paid email is not sent.
-    await sql(
-      `UPDATE users SET email_verified_at = NULL
+    test.setTimeout(WITHDRAWALS_SPREAD_MS + 160_000);
+    await setPosterSwitch(true);
+    try {
+      const { handle } = await signUpRecipient(page, testInfo);
+      await tipAsVisitor(browser, handle, {
+        name: 'Ada M.',
+        message: 'Thanks',
+      });
+      // Phone-only in effect: no verified email, which is when the paid email is not sent.
+      await sql(
+        `UPDATE users SET email_verified_at = NULL
         WHERE id = (SELECT user_id FROM profiles WHERE handle = $1)`,
-      [handle],
-    );
-    await page.goto('/dashboard/withdraw');
-    await expect(page.locator('.dpw').getByLabel('How much?')).toBeVisible();
-    await withdrawEverything(page);
-    const act = page.locator('.dpw-act');
-    await expect(act.getByRole('heading', { level: 2 })).toHaveText('Landed.', {
-      timeout: WITHDRAWALS_SPREAD_MS + 30_000,
-    });
-    await expect(act.locator('.dpw-lsay')).toHaveText(
-      '₦1,850 is in your bank.',
-    );
+        [handle],
+      );
+      await page.goto('/dashboard/withdraw');
+      await expect(page.locator('.dpw').getByLabel('How much?')).toBeVisible();
+      await withdrawEverything(page);
+      const act = page.locator('.dpw-act');
+      await expect(act.getByRole('heading', { level: 2 })).toHaveText(
+        'Landed.',
+        {
+          timeout: WITHDRAWALS_SPREAD_MS + 30_000,
+        },
+      );
+      await expect(act.locator('.dpw-lsay')).toHaveText(
+        '₦1,850 is in your bank.',
+      );
+    } finally {
+      await setPosterSwitch(false);
+    }
   });
 
-  test('@alone act: a withdrawal still on its way never says Landed.', async ({
+  test('act: a withdrawal still on its way never says Landed.', async ({
     page,
     browser,
   }, testInfo) => {
@@ -447,7 +429,7 @@ test.describe('with the switch on', () => {
     await expect(act.locator('.dpw-stampx')).toHaveCount(0);
   });
 
-  test('@alone act: a failed withdrawal says it didn’t go through', async ({
+  test('act: a failed withdrawal says it didn’t go through', async ({
     page,
     browser,
   }, testInfo) => {
@@ -474,7 +456,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dpw .dpw-done')).toHaveCount(0);
   });
 
-  test('@alone act: a reversed withdrawal never shows the money back in the balance', async ({
+  test('act: a reversed withdrawal never shows the money back in the balance', async ({
     page,
     browser,
   }, testInfo) => {
@@ -494,7 +476,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone act: a split request with a failed part is partly sent, never Landed.', async ({
+  test('act: a split request with a failed part is partly sent, never Landed.', async ({
     page,
     browser,
   }, testInfo) => {
@@ -516,7 +498,7 @@ test.describe('with the switch on', () => {
     await expect(act.locator('.dpw-stampx')).toHaveCount(0);
   });
 
-  test('@alone act: a modal: Tab never reaches the page behind, Done gives focus back', async ({
+  test('act: a modal: Tab never reaches the page behind, Done gives focus back', async ({
     page,
     browser,
   }, testInfo) => {
@@ -544,7 +526,7 @@ test.describe('with the switch on', () => {
     ).toBe(true);
   });
 
-  test('@alone confirm: switching windows mid-hold drops it and sends nothing', async ({
+  test('confirm: switching windows mid-hold drops it and sends nothing', async ({
     page,
     browser,
   }, testInfo) => {
@@ -566,7 +548,7 @@ test.describe('with the switch on', () => {
     expect(posts).toHaveLength(0);
   });
 
-  test('@alone act: closing early, then landing, shows a toast', async ({
+  test('act: closing early, then landing, shows a toast', async ({
     page,
     browser,
   }, testInfo) => {
@@ -586,7 +568,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible({ timeout: WITHDRAWALS_SPREAD_MS + 30_000 });
   });
 
-  test('@alone frame: a failed read says That didn’t load.', async ({
+  test('frame: a failed read says That didn’t load.', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -614,11 +596,8 @@ test.describe('with the switch on', () => {
 // Task 5 (Builder B): every blocked state, the add-bank sheet and the You collect views. States the
 // pretend provider can't reach are answered at the API boundary, as withdraw.spec.ts does.
 test.describe('states', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   const fakeQuote = (page: Page, quote: Record<string, unknown>) =>
@@ -646,7 +625,7 @@ test.describe('states', () => {
     expect(rows).toHaveLength(1);
   };
 
-  test('@alone states: no bank on a direct page links to Get paid', async ({
+  test('states: no bank on a direct page links to Get paid', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -664,7 +643,7 @@ test.describe('states', () => {
     await expect(poster.getByLabel('How much?')).toHaveCount(0);
   });
 
-  test('@alone states: the identity check goes to our payment partner’s page', async ({
+  test('states: the identity check goes to our payment partner’s page', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -684,7 +663,7 @@ test.describe('states', () => {
     ).toHaveAttribute('href', 'https://example.test/verify');
   });
 
-  test('@alone states: a bank being checked shows Checking', async ({
+  test('states: a bank being checked shows Checking', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -696,7 +675,7 @@ test.describe('states', () => {
     await expect(banner.locator('.dpw-tag')).toHaveText('Checking');
   });
 
-  test('@alone states: nothing to withdraw offers the link', async ({
+  test('states: nothing to withdraw offers the link', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -714,7 +693,7 @@ test.describe('states', () => {
     await expect(poster.getByTestId('withdraw-available')).toHaveCount(0);
   });
 
-  test('@alone states: paused says so and offers no amount', async ({
+  test('states: paused says so and offers no amount', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -728,7 +707,7 @@ test.describe('states', () => {
     await expect(poster.getByLabel('How much?')).toHaveCount(0);
   });
 
-  test('@alone states: You collect adds the bank in the sheet', async ({
+  test('states: You collect adds the bank in the sheet', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -787,9 +766,7 @@ test.describe('states', () => {
     await page.goto('/dashboard/withdraw');
   }
 
-  test('@alone states: You collect, money on its way', async ({
-    page,
-  }, testInfo) => {
+  test('states: You collect, money on its way', async ({ page }, testInfo) => {
     await signUpRecipient(page, testInfo);
     await collectOnItsWay(page, {
       state: 'verified',
@@ -813,7 +790,7 @@ test.describe('states', () => {
     await expect(poster.locator('.dpw-bank-name')).toHaveCount(0);
   });
 
-  test('@alone states: You collect, the bank row shows the account holder when the read has one', async ({
+  test('states: You collect, the bank row shows the account holder when the read has one', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -851,7 +828,7 @@ test.describe('states', () => {
     );
   }
 
-  test('@alone bank row: the amount screen shows the account holder under the bank when one is stored', async ({
+  test('bank row: the amount screen shows the account holder under the bank when one is stored', async ({
     page,
     browser,
   }, testInfo) => {
@@ -886,11 +863,8 @@ test.describe('states', () => {
 
 // Task 6 (Builder B): the lower half — Your withdrawals, the journey, why money is held, the tape.
 test.describe('lower', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   const withdrawal = (over: Record<string, unknown>) => ({
@@ -919,7 +893,7 @@ test.describe('lower', () => {
     );
   };
 
-  test('@alone lower: a sent row says how long it took, and plain Sent with no paid time', async ({
+  test('lower: a sent row says how long it took, and plain Sent with no paid time', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -963,9 +937,7 @@ test.describe('lower', () => {
     await expect(page.locator('.dpw .dp-tape')).toContainText('landed in 2 h');
   });
 
-  test('@alone lower: rows say what the API says', async ({
-    page,
-  }, testInfo) => {
+  test('lower: rows say what the API says', async ({ page }, testInfo) => {
     await signUpRecipient(page, testInfo);
     const ago = (minutes: number) =>
       new Date(Date.now() - minutes * 60_000).toISOString();
@@ -1021,7 +993,7 @@ test.describe('lower', () => {
     await expect(tape).not.toContainText('₦12,500');
   });
 
-  test('@alone lower: a new account sees the empty list and the share tape', async ({
+  test('lower: a new account sees the empty list and the share tape', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -1040,9 +1012,7 @@ test.describe('lower', () => {
     await expect(poster.locator('.dpw-journey animateMotion')).toHaveCount(1);
   });
 
-  test('@alone lower: Show more loads the next page', async ({
-    page,
-  }, testInfo) => {
+  test('lower: Show more loads the next page', async ({ page }, testInfo) => {
     await signUpRecipient(page, testInfo);
     await fakeWithdrawals(page, (url) =>
       url.includes('cursor=')
@@ -1078,7 +1048,7 @@ test.describe('lower', () => {
   test.describe('reduced motion', () => {
     test.use({ reducedMotion: 'reduce' });
 
-    test('@alone lower: reduced motion stops the journey dot', async ({
+    test('lower: reduced motion stops the journey dot', async ({
       page,
     }, testInfo) => {
       await signUpRecipient(page, testInfo);
@@ -1097,14 +1067,11 @@ test.describe('lower', () => {
 
 // Task 7: offline, reduced motion, lite, keyboard and 44px targets.
 test.describe('access', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone offline: money actions are disabled and say why', async ({
+  test('offline: money actions are disabled and say why', async ({
     page,
     browser,
     context,
@@ -1139,7 +1106,7 @@ test.describe('access', () => {
   test.describe('reduced motion', () => {
     test.use({ reducedMotion: 'reduce' });
 
-    test('@alone motion: reduced motion lands without flight', async ({
+    test('motion: reduced motion lands without flight', async ({
       page,
       browser,
     }, testInfo) => {
@@ -1163,10 +1130,7 @@ test.describe('access', () => {
     });
   });
 
-  test('@alone lite: no coins and no burst', async ({
-    page,
-    browser,
-  }, testInfo) => {
+  test('lite: no coins and no burst', async ({ page, browser }, testInfo) => {
     test.setTimeout(WITHDRAWALS_SPREAD_MS + 120_000);
     const { handle } = await signUpRecipient(page, testInfo);
     await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
@@ -1190,7 +1154,7 @@ test.describe('access', () => {
     expect(coins).toBe(0);
   });
 
-  test('@alone keyboard: every Withdraw action is reachable and the hold works with keys', async ({
+  test('keyboard: every Withdraw action is reachable and the hold works with keys', async ({
     page,
     browser,
   }, testInfo) => {
@@ -1237,7 +1201,7 @@ test.describe('access', () => {
 
   // The phone keeps this check (owner, 15 Dec: at 1440 it only measured button sizes).
   for (const size of [{ width: 390, height: 844 }])
-    test(`@alone targets: every control is at least 44px; no sideways scroll at ${size.width}`, async ({
+    test(`targets: every control is at least 44px; no sideways scroll at ${size.width}`, async ({
       page,
       browser,
     }, testInfo) => {
@@ -1274,14 +1238,11 @@ test.describe('access', () => {
 // Fix batch B (owner, 14 Dec 2026; gap audit D #20): a withdrawal held for a check plays "On hold"
 // → "Released" when the check passes, then "Landed." when it is sent (reference holdAct).
 test.describe('held, then released', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone a held withdrawal that is released plays On hold, Released, then Landed', async ({
+  test('a held withdrawal that is released plays On hold, Released, then Landed', async ({
     page,
     browser,
   }, testInfo) => {

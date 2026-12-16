@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { setPosterSwitch } from './poster-switch';
 import {
   atBothWidths,
   openRow,
@@ -7,6 +6,7 @@ import {
   PHONE,
   seedPerson,
 } from './giving-poster-lists';
+import { posterOn } from './poster-preview';
 
 // The poster Admins behind the dashboard_poster switch (the Giving board's G18, approved 15 Dec
 // 2026): the body of the Admins row under the Giving home's "Set up.", on the base scene. The people
@@ -16,17 +16,18 @@ import {
 // switch-off proof is in dashboard-poster-giving-profile.spec.ts. Photos for the PR when
 // GIVING_POSTER_SCREENS names a folder.
 //
-// @alone: the switch changes the dashboard for every account on the lane. Serial in one worker.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const BODY = '#admins-panel .dpglist';
 
-test.beforeAll(async () => {
-  await setPosterSwitch(true);
+test.beforeEach(async ({ context }) => {
+  await posterOn(context);
 });
 
-test('@alone G18 Giving Pro owner: names only, Can withdraw on HQ rows, remove after a confirm, a link made, a lapse paused', async ({
+test('G18 Giving Pro owner: names only, Can withdraw on HQ rows, remove after a confirm, a link made, a lapse paused', async ({
   page,
 }, testInfo) => {
   const { organisationId, branches } = await personAt(page, testInfo, {
@@ -123,7 +124,7 @@ test('@alone G18 Giving Pro owner: names only, Can withdraw on HQ rows, remove a
   await atBothWidths(page, 'g18-paused', 'admins', BODY);
 });
 
-test('@alone G18 Giving Free: the Free limit said, and today’s refusal once it is reached', async ({
+test('G18 Giving Free: the Free limit said, and today’s refusal once it is reached', async ({
   page,
 }, testInfo) => {
   const { organisationId } = await personAt(page, testInfo);

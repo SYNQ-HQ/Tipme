@@ -107,3 +107,12 @@ export async function posterOn(
 
 /** Whether posterOn marked this page's browser (signInWithEmail lists its email then). */
 export const posterBrowser = (page: Page) => posterBrowsers.has(page.context());
+
+/**
+ * Signs this browser out by clearing its cookies, as context.clearCookies() does, but keeps the
+ * poster in a browser posterOn marked (clearing would drop its preview ticket too).
+ */
+export async function clearCookiesKeepPoster(page: Page) {
+  await page.context().clearCookies();
+  if (posterBrowser(page)) await posterOn(page);
+}

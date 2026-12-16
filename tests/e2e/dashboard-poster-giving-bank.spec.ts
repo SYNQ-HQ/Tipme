@@ -1,6 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { standInBanks } from './bank-fixtures';
-import { setPosterSwitch } from './poster-switch';
 import {
   atBothWidths,
   freshLoad,
@@ -8,6 +7,7 @@ import {
   personAt,
   PHONE,
 } from './giving-poster-setup';
+import { posterOn } from './poster-preview';
 
 // The poster "Your organisation's bank" behind the dashboard_poster switch (the Giving board's G13,
 // approved 15 Dec 2026): under the Giving home's "Set up.", the bank card and its state. Every read,
@@ -15,8 +15,9 @@ import {
 // wait are today's (useSettlementBank). Every money request here stands in for the server in its
 // shapes: nothing reaches a bank or our payment partner.
 //
-// @alone: the switch changes the dashboard for every account on the lane. Serial: switch off first.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 const BANK = {
@@ -91,10 +92,9 @@ async function standIn(
 
 const ROW = 'Your organisation’s bank';
 
-test("@alone with the switch off, the bank card is today's", async ({
+test("with the switch off, the bank card is today's", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   await standIn(page, () => 'ready');
   const { organisationId } = await personAt(page, testInfo);
   await page.goto(`/dashboard/giving?org=${organisationId}`);
@@ -110,14 +110,11 @@ test("@alone with the switch off, the bank card is today's", async ({
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone owner adds a bank: the picker, the name found, the code, a refusal, then the name refused', async ({
+  test('owner adds a bank: the picker, the name found, the code, a refusal, then the name refused', async ({
     page,
   }, testInfo) => {
     let state: State | 'loading' = 'loading';
@@ -214,7 +211,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g13-6-refused');
   });
 
-  test('@alone the bank’s states: checking, being set up, ready, accepted by staff, the 24-hour wait', async ({
+  test('the bank’s states: checking, being set up, ready, accepted by staff, the 24-hour wait', async ({
     page,
   }, testInfo) => {
     let state: State = 'checking';
@@ -283,7 +280,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone Finance: none yet, read only', async ({ page }, testInfo) => {
+  test('Finance: none yet, read only', async ({ page }, testInfo) => {
     await standIn(page, () => 'none');
     const { organisationId } = await personAt(page, testInfo, {
       role: 'finance',

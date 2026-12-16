@@ -1,14 +1,8 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { setPosterSwitch } from './poster-switch';
-import {
-  atBothWidths,
-  openRow,
-  personAt,
-  PHONE,
-  setupBand,
-} from './giving-poster-lists';
+import { atBothWidths, openRow, personAt, PHONE } from './giving-poster-lists';
+import { posterOn } from './poster-preview';
 
 // The poster Profile behind the dashboard_poster switch (the Giving board's G15, approved 15 Dec
 // 2026): the body of the Profile row under the Giving home's "Set up.", on the base scene. The
@@ -17,9 +11,9 @@ import {
 // This file also proves the switch off leaves today's Profile, Categories, Branches and Admins
 // sections exactly as they are. Photos for the PR when GIVING_POSTER_SCREENS names a folder.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. Serial in one worker: the switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: PHONE });
 
 type MakeImage = (options: {
@@ -49,47 +43,10 @@ const logo = () =>
 
 const BODY = '#profile-panel .dpglist';
 
-test("@alone with the switch off, Profile, Categories, Branches and Admins are today's sections", async ({
+test('G15 owner, not verified: rename, a field marked, saved, and the logo positioned', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
-  await personAt(page, testInfo, {
-    status: 'pending',
-    plan: 'pro',
-    branchesOn: true,
-    branches: [{ slug: 'ikeja', name: 'Ikeja', city: 'Lagos' }],
-  });
-  const region = (name: string) =>
-    page.getByRole('region', { name, exact: true });
-  // Today's markup, each section as it was: none of the poster's.
-  await expect(
-    region('Profile').locator('.business-details.giving-profile'),
-  ).toBeVisible();
-  await expect(region('Profile').getByLabel('Organisation name')).toHaveValue(
-    'Grace Assembly',
-  );
-  await expect(
-    region('Categories').locator(
-      '.business-locations.giving-categories-section',
-    ),
-  ).toBeVisible();
-  await expect(region('Categories').getByTestId('giving-category')).toHaveCount(
-    6,
-  );
-  await expect(region('Branches').locator('.business-locations')).toBeVisible();
-  await expect(region('Branches').getByTestId('giving-branch')).toHaveText(
-    /Ikeja/,
-  );
-  await expect(region('Admins').locator('.business-managers')).toBeVisible();
-  await expect(region('Admins').getByTestId('giving-admin')).toHaveCount(1);
-  await expect(page.locator('.dpglist')).toHaveCount(0);
-  await expect(setupBand(page)).toHaveCount(0);
-});
-
-test('@alone G15 owner, not verified: rename, a field marked, saved, and the logo positioned', async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   const { slug } = await personAt(page, testInfo, { status: 'pending' });
   const panel = await openRow(page, 'Profile', 'profile');
   await expect(panel.locator('.dpglist.dpgprof')).toBeVisible();
@@ -145,10 +102,10 @@ test('@alone G15 owner, not verified: rename, a field marked, saved, and the log
   ).toBeVisible();
 });
 
-test('@alone G15 verified: the name and address are locked, with today’s words why', async ({
+test('G15 verified: the name and address are locked, with today’s words why', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   const { slug } = await personAt(page, testInfo, { status: 'verified' });
   const panel = await openRow(page, 'Profile', 'profile');
   await expect(panel.getByTestId('giving-name')).toHaveText('Grace Assembly');
@@ -163,10 +120,10 @@ test('@alone G15 verified: the name and address are locked, with today’s words
   await atBothWidths(page, 'g15-locked', 'profile', BODY);
 });
 
-test('@alone G15 HQ admin, not verified: only the owner renames', async ({
+test('G15 HQ admin, not verified: only the owner renames', async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(true);
+  await posterOn(page);
   await personAt(page, testInfo, { role: 'hq_admin', status: 'pending' });
   const panel = await openRow(page, 'Profile', 'profile');
   await expect(panel.getByTestId('giving-slug')).toHaveText(

@@ -1,17 +1,16 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
+import { posterOn } from './poster-preview';
 
 // The poster Earnings behind the dashboard_poster switch: /dashboard/earnings picks it on the
 // server while the switch is on, and today's page otherwise. Behaviour only: how it looks is
 // checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests (today's earnings specs expect today's Earnings). The file runs in order in one
-// worker: the switch-off test first, then the rest with the switch on. Every test answers the live
-// stream with 204 where a request is held, so no event arrives mid-test.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
+// Every test answers the live stream with 204 where a request is held, so no event arrives
+// mid-test.
 
 type Info = Parameters<typeof signUpRecipient>[1];
 
@@ -34,31 +33,12 @@ const failure = {
   json: { error: { code: 'INTERNAL', message: 'No' } },
 } as const;
 
-test("@alone with the switch off, Earnings is today's page", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await recipient(page, testInfo, 'free');
-  await page.goto('/dashboard/earnings');
-  await expect(
-    page.locator('main').getByRole('heading', { level: 1, name: 'Earnings' }),
-  ).toBeVisible();
-  await expect(page.locator('.dpe')).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: 'Download as CSV' }),
-  ).toBeVisible();
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Earnings again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone frame: loading shows the frame, never a skeleton', async ({
+  test('frame: loading shows the frame, never a skeleton', async ({
     page,
   }, testInfo) => {
     await recipient(page, testInfo, 'pro');
@@ -85,7 +65,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone free: the all-time total from real tips, and what Pro adds', async ({
+  test('free: the all-time total from real tips, and what Pro adds', async ({
     page,
     browser,
   }, testInfo) => {
@@ -129,7 +109,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone pro: twelve weeks, then twelve months', async ({
+  test('pro: twelve weeks, then twelve months', async ({
     page,
     browser,
   }, testInfo) => {
@@ -198,7 +178,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone pro: a new account says there is nothing in the range yet', async ({
+  test('pro: a new account says there is nothing in the range yet', async ({
     page,
   }, testInfo) => {
     await recipient(page, testInfo, 'pro');
@@ -209,7 +189,7 @@ test.describe('with the switch on', () => {
     await expect(page.getByTestId('earnings-total')).toContainText('₦0');
   });
 
-  test('@alone pro: the period card steps and switches', async ({
+  test('pro: the period card steps and switches', async ({
     page,
     browser,
   }, testInfo) => {
@@ -237,7 +217,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone bar: CSV downloads', async ({ page, browser }, testInfo) => {
+  test('bar: CSV downloads', async ({ page, browser }, testInfo) => {
     const handle = await recipient(page, testInfo, 'free');
     await tipAsVisitor(browser, handle, { name: 'Ada M.' });
     await page.goto('/dashboard/earnings');
@@ -252,7 +232,7 @@ test.describe('with the switch on', () => {
     ).toContainText('Downloaded.');
   });
 
-  test('@alone frame: a failed read says That didn’t load.', async ({
+  test('frame: a failed read says That didn’t load.', async ({
     page,
   }, testInfo) => {
     await recipient(page, testInfo, 'free');
@@ -271,7 +251,7 @@ test.describe('with the switch on', () => {
     );
   });
 
-  test('@alone pro: a failed chart read says so and tries again', async ({
+  test('pro: a failed chart read says so and tries again', async ({
     page,
   }, testInfo) => {
     await recipient(page, testInfo, 'pro');

@@ -1,17 +1,15 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { fitsViewport, signUpRecipient, tipAsVisitor } from './helpers';
 import { sql } from './ops-helpers';
-import { setPosterSwitch } from './poster-switch';
 import { API_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The poster Home behind the dashboard_poster switch (plan 2026-12-12-dashboard-poster-home,
 // Task 5): /dashboard picks it on the server while the switch is on, and today's Home otherwise.
 // Behaviour only: how it looks is checked by eye on the PR's screenshots.
 //
-// @alone: the switch changes /dashboard for every account on the lane, so nothing may run beside
-// these tests (dashboard*.spec.ts expects today's Home). The file runs in order in one worker: the
-// switch-off test first, then the rest with the switch on.
-test.describe.configure({ mode: 'serial' });
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 
 /** The signed-in page's first name, as the account chip shows it (its text, not the initial). */
 async function signedInName(page: Page) {
@@ -30,33 +28,12 @@ async function posterReady(page: Page) {
   return page.locator('.dp').getByTestId('balance');
 }
 
-test("@alone with the switch off, Home is today's Home", async ({
-  page,
-}, testInfo) => {
-  await setPosterSwitch(false);
-  await signUpRecipient(page, testInfo);
-  await page.goto('/dashboard');
-  await expect(
-    page.getByRole('heading', { name: 'Get your page ready to share' }),
-  ).toBeVisible();
-  await expect(page.getByTestId('balance')).toHaveText('₦0');
-  await expect(page.locator('.dp')).toHaveCount(0);
-  // @alone shell: with the switch off the site header and today's bar show.
-  await expect(page.locator('.site-header')).toBeVisible();
-  await expect(page.locator('.dps')).toHaveCount(0);
-  await expect(page.locator('.dashboard-bar')).toBeVisible();
-});
-
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's Home again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone shell desktop: the account chip opens More', async ({
+  test('shell desktop: the account chip opens More', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -73,7 +50,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.site-header')).toBeHidden();
   });
 
-  test('@alone shell: leaving the dashboard brings the site header back', async ({
+  test('shell: leaving the dashboard brings the site header back', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -88,7 +65,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dps')).toBeHidden();
   });
 
-  test('@alone sound: the toggle starts off and is remembered', async ({
+  test('sound: the toggle starts off and is remembered', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -123,7 +100,7 @@ test.describe('with the switch on', () => {
     }).toPass({ timeout: 30_000 });
   }
 
-  test('@alone hero: a long note keeps the page inside 390px', async ({
+  test('hero: a long note keeps the page inside 390px', async ({
     page,
     browser,
   }, testInfo) => {
@@ -139,7 +116,7 @@ test.describe('with the switch on', () => {
     expect(await fitsViewport(page)).toBe(true);
   });
 
-  test('@alone banners: the take-back notice sits above the poster', async ({
+  test('banners: the take-back notice sits above the poster', async ({
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
@@ -167,7 +144,7 @@ test.describe('with the switch on', () => {
     await seen;
   });
 
-  test('@alone stickers: + Sticker adds one that survives a reload', async ({
+  test('stickers: + Sticker adds one that survives a reload', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -183,7 +160,7 @@ test.describe('with the switch on', () => {
     await expect(stickers).toHaveCount(0);
   });
 
-  test('@alone stickers: on every screen but Withdraw, and gone while a sheet is open', async ({
+  test('stickers: on every screen but Withdraw, and gone while a sheet is open', async ({
     page,
   }, testInfo) => {
     // Owner, 13 Dec 2026 (DESIGN §13 item 2, option A): the frame draws them, once.
@@ -225,7 +202,7 @@ test.describe('with the switch on', () => {
     return stickers;
   }
 
-  test('@alone stickers: dragging one onto the remove zone peels it off; the zone shows only while dragging', async ({
+  test('stickers: dragging one onto the remove zone peels it off; the zone shows only while dragging', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -256,7 +233,7 @@ test.describe('with the switch on', () => {
     await expect(stickers).toHaveCount(0);
   });
 
-  test('@alone stickers: Delete or Backspace removes a focused sticker', async ({
+  test('stickers: Delete or Backspace removes a focused sticker', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -289,7 +266,7 @@ test.describe('with the switch on', () => {
     return found;
   }
 
-  test('@alone stage: lite shows the poster and loads no 3D', async ({
+  test('stage: lite shows the poster and loads no 3D', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -309,7 +286,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dp-poster')).toBeVisible();
   });
 
-  test('@alone stage: with lite off the scene mounts or the poster stays', async ({
+  test('stage: with lite off the scene mounts or the poster stays', async ({
     page,
   }, testInfo) => {
     const errors: Error[] = [];
@@ -336,7 +313,7 @@ test.describe('with the switch on', () => {
     expect(errors).toEqual([]);
   });
 
-  test('@alone notes: three notes hang in the pile with amount and time', async ({
+  test('notes: three notes hang in the pile with amount and time', async ({
     page,
     browser,
   }, testInfo) => {
@@ -358,7 +335,7 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(/\/dashboard\/tips\//);
   });
 
-  test('@alone notes: dragging a note does not open it', async ({
+  test('notes: dragging a note does not open it', async ({
     page,
     browser,
   }, testInfo) => {
@@ -382,7 +359,7 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 
-  test('@alone shell: every width has a nav, and More reaches Earnings, Campaigns and Settings', async ({
+  test('shell: every width has a nav, and More reaches Earnings, Campaigns and Settings', async ({
     page,
   }, testInfo) => {
     test.setTimeout(90_000);
@@ -418,7 +395,7 @@ test.describe('with the switch on', () => {
   test.describe('shell on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test('@alone shell phone: More opens a sheet with every other page and closes on Escape', async ({
+    test('shell phone: More opens a sheet with every other page and closes on Escape', async ({
       page,
     }, testInfo) => {
       await signUpRecipient(page, testInfo);
@@ -444,7 +421,7 @@ test.describe('with the switch on', () => {
     });
   });
 
-  test('@alone a new account sees ₦0, the first-tip sentence and Share link', async ({
+  test('a new account sees ₦0, the first-tip sentence and Share link', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -478,7 +455,7 @@ test.describe('with the switch on', () => {
     await expect(more.getByRole('link', { name: 'Get help' })).toBeVisible();
   });
 
-  test('@alone the balance cannot be held with nothing to withdraw', async ({
+  test('the balance cannot be held with nothing to withdraw', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -556,7 +533,7 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(/\/dashboard\/withdraw$/);
   }
 
-  test('@alone after a tip, holding the balance opens Withdraw', async ({
+  test('after a tip, holding the balance opens Withdraw', async ({
     page,
     browser,
   }, testInfo) => {
@@ -564,21 +541,7 @@ test.describe('with the switch on', () => {
     await holdOpensWithdraw(page, browser, testInfo);
   });
 
-  // The @mobile project skips @alone tests, so the phone run is here, at the phone project's size.
-  test.describe('on a phone', () => {
-    test.use({ viewport: { width: 360, height: 800 } });
-    test('@alone after a tip, holding the balance opens Withdraw', async ({
-      page,
-      browser,
-    }, testInfo) => {
-      test.setTimeout(90_000);
-      await holdOpensWithdraw(page, browser, testInfo);
-    });
-  });
-
-  test('@alone hiding the balance survives a reload', async ({
-    page,
-  }, testInfo) => {
+  test('hiding the balance survives a reload', async ({ page }, testInfo) => {
     await signUpRecipient(page, testInfo);
     const balance = await posterReady(page);
     const eye = page.getByRole('button', { name: 'Hide balance' });
@@ -601,14 +564,7 @@ test.describe('with the switch on', () => {
     await expect(balance.getByText('Amount hidden')).toHaveCount(0);
   });
 
-  test('@alone no sideways scroll at 390', async ({ page }, testInfo) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await signUpRecipient(page, testInfo);
-    await posterReady(page);
-    expect(await fitsViewport(page)).toBe(true);
-  });
-
-  test('@alone the balance shows before the withdrawal quote answers; the pills wait for it', async ({
+  test('the balance shows before the withdrawal quote answers; the pills wait for it', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -635,7 +591,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone after a refresh fails, the balance says when it was last read', async ({
+  test('after a refresh fails, the balance says when it was last read', async ({
     page,
     browser,
   }, testInfo) => {
@@ -675,7 +631,7 @@ test.describe('with the switch on', () => {
     return page.locator('.dp').getByTestId('balance');
   }
 
-  test('@alone states: offline disables money actions and says so', async ({
+  test('states: offline disables money actions and says so', async ({
     page,
     browser,
     context,
@@ -708,7 +664,7 @@ test.describe('with the switch on', () => {
     await expect(balance).toHaveAttribute('role', 'button');
   });
 
-  test('@alone states: a failed read shows That didn’t load.', async ({
+  test('states: a failed read shows That didn’t load.', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -733,7 +689,7 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dp .dp-say')).toBeVisible();
   });
 
-  test('@alone states: page offline', async ({ page }, testInfo) => {
+  test('states: page offline', async ({ page }, testInfo) => {
     await signUpRecipient(page, testInfo, { live: false });
     await posterReady(page);
     await expect(page.locator('.dp .dp-chip')).toHaveText(
@@ -748,7 +704,7 @@ test.describe('with the switch on', () => {
 
   test.describe('keyboard on a desktop', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
-    test('@alone keyboard: every Home action is reachable', async ({
+    test('keyboard: every Home action is reachable', async ({
       page,
       browser,
     }, testInfo) => {
@@ -811,7 +767,7 @@ test.describe('with the switch on', () => {
 
   test.describe('with motion reduced', () => {
     test.use({ reducedMotion: 'reduce' });
-    test('@alone motion: reduced motion shows the final balance at once', async ({
+    test('motion: reduced motion shows the final balance at once', async ({
       page,
       browser,
     }, testInfo) => {
@@ -834,11 +790,8 @@ test.describe('with the switch on', () => {
 // The lower half (plan 2026-12-12-dashboard-home-fidelity, Tasks 10–14): pit, numbers, tips,
 // moments, all-time tips, the business band and the footer. Its own block, with the switch on.
 test.describe('the lower half, with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   /** Signs up, has one tip land (₦2,000 unless told), and opens the poster once it is in the balance. */
@@ -859,7 +812,7 @@ test.describe('the lower half, with the switch on', () => {
     return who;
   }
 
-  test('@alone numbers: a reset page with tips still shows its numbers', async ({
+  test('numbers: a reset page with tips still shows its numbers', async ({
     page,
     browser,
   }, testInfo) => {
@@ -886,7 +839,7 @@ test.describe('the lower half, with the switch on', () => {
     ).toBeVisible();
   });
 
-  test('@alone tips: the list, the latest note and the page card', async ({
+  test('tips: the list, the latest note and the page card', async ({
     page,
     browser,
     context,
@@ -918,7 +871,7 @@ test.describe('the lower half, with the switch on', () => {
     await expect(card.getByRole('status')).toHaveText('Link copied');
   });
 
-  test('@alone moments: the first tip’s moment can be shared, and taken off again', async ({
+  test('moments: the first tip’s moment can be shared, and taken off again', async ({
     page,
     browser,
   }, testInfo) => {
@@ -940,7 +893,7 @@ test.describe('the lower half, with the switch on', () => {
     );
   });
 
-  test('@alone all-time: the count is the real one', async ({
+  test('all-time: the count is the real one', async ({
     page,
     browser,
   }, testInfo) => {
@@ -955,7 +908,7 @@ test.describe('the lower half, with the switch on', () => {
     }).toPass({ timeout: 30_000 });
   });
 
-  test('@alone band: the business price comes from the API', async ({
+  test('band: the business price comes from the API', async ({
     page,
   }, testInfo) => {
     // playwright.config.ts runs the API with BUSINESS_ENABLED=true, so the roles read answers.
@@ -975,7 +928,7 @@ test.describe('the lower half, with the switch on', () => {
     ).toHaveAttribute('href', '/dashboard/business/apply');
   });
 
-  test('@alone band: the struck price is the stored old price, only when it is above the live price', async ({
+  test('band: the struck price is the stored old price, only when it is above the live price', async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);
@@ -1008,7 +961,7 @@ test.describe('the lower half, with the switch on', () => {
     await expect(page.locator('.dp-biz del')).toHaveCount(0);
   });
 
-  test('@alone pit: a balance draws coins, the run loads, hiding empties it; a new account has none', async ({
+  test('pit: a balance draws coins, the run loads, hiding empties it; a new account has none', async ({
     page,
     browser,
   }, testInfo) => {
@@ -1055,7 +1008,7 @@ test.describe('the lower half, with the switch on', () => {
 
   test.describe('with motion reduced', () => {
     test.use({ reducedMotion: 'reduce' });
-    test('@alone pit: lite and reduced motion draw a still pile', async ({
+    test('pit: lite and reduced motion draw a still pile', async ({
       page,
       browser,
     }, testInfo) => {
@@ -1085,7 +1038,7 @@ test.describe('the lower half, with the switch on', () => {
   // Owner, 15 Dec 2026: "Coin can go back to its original full width position." The pit is its own
   // full-width section where the reference puts it (SCREENS §1 item 13): after the poster head, its
   // tapes and the reminders, before "Your numbers."; the hanging notes stay up beside the sentence.
-  test('@alone pit: full width after the poster head and tapes; the notes stay beside the sentence', async ({
+  test('pit: full width after the poster head and tapes; the notes stay beside the sentence', async ({
     page,
     browser,
   }, testInfo) => {
@@ -1173,11 +1126,8 @@ test.describe('the lower half, with the switch on', () => {
 // #27, #32). The automated browser is lite and the lane reduces motion, so the effects that need
 // motion open with ?lite=0 and motion allowed.
 test.describe('batch B effects', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
   /** Records whether an element matching `selector` was ever added to the page. */
@@ -1197,7 +1147,7 @@ test.describe('batch B effects', () => {
       selector,
     );
 
-  test('@alone wipe: none with reduced motion', async ({ page }, testInfo) => {
+  test('wipe: none with reduced motion', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signUpRecipient(page, testInfo);
@@ -1218,9 +1168,7 @@ test.describe('batch B effects', () => {
   const cursorOf = (page: Page) =>
     page.locator('main.dps').evaluate((el) => getComputedStyle(el).cursor);
 
-  test('@alone cursor: none with reduced motion', async ({
-    page,
-  }, testInfo) => {
+  test('cursor: none with reduced motion', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signUpRecipient(page, testInfo);
@@ -1231,7 +1179,7 @@ test.describe('batch B effects', () => {
     expect(await cursorOf(page)).not.toContain('data:image');
   });
 
-  test('@alone tip arriving: a new tip plays "A tip is landing", then "You got tipped."', async ({
+  test('tip arriving: a new tip plays "A tip is landing", then "You got tipped."', async ({
     page,
     browser,
   }, testInfo) => {

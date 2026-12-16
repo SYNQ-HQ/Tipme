@@ -11,6 +11,7 @@ import { signUpRecipient, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedOrganisation } from './giving-fixtures';
 import { sql } from './ops-helpers';
+import { clearCookiesKeepPoster } from './poster-preview';
 
 // Shared by the poster Giving specs for the Giving board's G19–G22 (batch D: Codes, Look, Giving
 // page settings, and the empty, error and join states). G19–G21 are rows under the Giving home's
@@ -36,7 +37,7 @@ export async function ownerAt(
 ) {
   await quietEvents(page);
   // A second owner in one test starts signed out, so sign-up shows its email field.
-  await page.context().clearCookies();
+  await clearCookiesKeepPoster(page);
   const who = await signUpRecipient(page, testInfo, { live: false });
   const { userId } = await accountOf(who.email);
   const seeded = await seedOrganisation({ owner: userId, ...options });

@@ -12,9 +12,9 @@ import {
 import { signUpRecipient, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedOrganisation } from './giving-fixtures';
-import { setPosterSwitch } from './poster-switch';
 import { PAPER, printedPages } from './printed-pages';
 import { WEB_ORIGIN } from './stack';
+import { posterOn } from './poster-preview';
 
 // The poster Print your codes behind the dashboard_poster switch (the Giving board's G10, approved 15
 // Dec 2026, on the lilac scene like My QR): /dashboard/giving/codes/print picks it on the server
@@ -22,10 +22,10 @@ import { WEB_ORIGIN } from './stack';
 // and printing are today's (useGivingCodesPrint), and so are the printed sheets (Sheet). Behaviour
 // only: how it looks is checked by eye on the PR's photos (GIVING_POSTER_SCREENS names a folder).
 //
-// @alone: the switch changes the dashboard for every account on the lane, so nothing may run beside
-// these tests. The file runs in order in one worker: the switch-off test first, then the rest with
+// The poster is on per browser (posterOn, tests/e2e/poster-preview.ts), never the lane's global
+// switch, so these tests run beside the rest of the suite.
 // the switch on.
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ timeout: 120_000 });
 
 type Decode = (
   data: Uint8ClampedArray,
@@ -192,10 +192,9 @@ const sheets = (page: Page) =>
 
 const { A5, A6 } = PAPER;
 
-test("@alone with the switch off, Print your codes is today's page", async ({
+test("with the switch off, Print your codes is today's page", async ({
   page,
 }, testInfo) => {
-  await setPosterSwitch(false);
   const { organisationId } = await ownerOf(page, testInfo);
   await page.goto(codes(organisationId));
   await expect(
@@ -218,15 +217,11 @@ test("@alone with the switch off, Print your codes is today's page", async ({
 });
 
 test.describe('with the switch on', () => {
-  test.beforeAll(async () => {
-    await setPosterSwitch(true);
-  });
-  // Runs even when a test fails, so the lane's later tests see today's page again.
-  test.afterAll(async () => {
-    await setPosterSwitch(false);
+  test.beforeEach(async ({ context }) => {
+    await posterOn(context);
   });
 
-  test('@alone the lilac scene: every code as today’s sheet, Sign and Table tent, Black and Purple, printed alone', async ({
+  test('the lilac scene: every code as today’s sheet, Sign and Table tent, Black and Purple, printed alone', async ({
     page,
   }, testInfo) => {
     const { organisationId, slug } = await ownerOf(page, testInfo);
@@ -325,9 +320,7 @@ test.describe('with the switch on', () => {
     expect(await printedPages(page)).toEqual(Array(7).fill(A5));
   });
 
-  test('@alone one code only, and none to print', async ({
-    page,
-  }, testInfo) => {
+  test('one code only, and none to print', async ({ page }, testInfo) => {
     const { organisationId, slug } = await ownerOf(page, testInfo);
     // `?code=` is the code's path, as the Codes section's own Print link sends it.
     await page.goto(
@@ -350,7 +343,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g10-6-empty');
   });
 
-  test('@alone not verified yet, and paused by TipMe: no code goes up', async ({
+  test('not verified yet, and paused by TipMe: no code goes up', async ({
     page,
   }, testInfo) => {
     const pending = await ownerOf(page, testInfo, 'pending');
@@ -380,9 +373,7 @@ test.describe('with the switch on', () => {
     await atBothWidths(page, 'g10-4-paused');
   });
 
-  test('@alone loading, then codes that didn’t load', async ({
-    page,
-  }, testInfo) => {
+  test('loading, then codes that didn’t load', async ({ page }, testInfo) => {
     const { organisationId } = await ownerOf(page, testInfo);
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => {
