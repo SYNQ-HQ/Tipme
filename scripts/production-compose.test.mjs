@@ -78,7 +78,7 @@ test(
       'ANNOUNCEMENT_SENDS_PER_MINUTE',
     ]);
     const services = {
-      api: ['api-blue', 'api-green'],
+      api: ['api-blue', 'api-green', 'public-api-blue', 'public-api-green'],
       worker: ['worker-a', 'worker-b'],
     };
     for (const [kind, names] of Object.entries(services)) {
@@ -123,6 +123,9 @@ test(
       'api-green',
       'db-roles',
       'migrate',
+      // The public developer API, one copy per colour (spec 2026-12-16-public-api-design).
+      'public-api-blue',
+      'public-api-green',
       'redis',
       'web-blue',
       'web-green',

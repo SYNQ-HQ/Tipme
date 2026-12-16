@@ -80,6 +80,8 @@ compose_agrees_on_live() {
 # the move has no website in its compose file, and runs as it always did.
 web_image() { echo "tipme-web-$TIPME_STACK:$1"; }
 has_web() { grep -q 'image: tipme-web-' "$RELEASES/$1/$COMPOSE_FILE" 2>/dev/null; }
+# The public developer API (spec 2026-12-16): versions from before it have no such service.
+has_public_api() { grep -q '^  public-api' "$RELEASES/$1/$COMPOSE_FILE" 2>/dev/null; }
 
 # Going back to a version from before the website ran here would stop it (that version's compose
 # file has no website), so a rollback from a version that has it refuses one that doesn't.
@@ -318,7 +320,7 @@ attach_edge() {
 app_services() {
   local defined
   defined=$(compose_for "$1" config --services)
-  for service in api worker backup retention web; do
+  for service in api public-api worker backup retention web; do
     grep -qx "$service" <<<"$defined" && printf '%s ' "$service"
   done
 }
@@ -414,6 +416,7 @@ colour_services() {
   local version=$1 colour=$2
   printf '%s' "api-$colour"
   if has_web "$version"; then printf ' %s' "web-$colour"; fi
+  if has_public_api "$version"; then printf ' %s' "public-api-$colour"; fi
 }
 
 # Brings <version> up on the idle colour (its API and website together) and waits until the public

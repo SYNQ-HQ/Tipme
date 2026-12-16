@@ -159,6 +159,24 @@ x-api: &api
   # out to Aiven, Bachs, ZeptoMail, R2 and Sentry; it does not depend on the edge's network.
   networks: [edge-production, egress, internal]
 
+# The public developer API (spec 2026-12-16-public-api-design): the API's image and settings, its own
+# process, one copy per colour (tipme-production-public-api-<colour>-1), started and stopped with
+# the colour's API (deploy/scripts/lib.sh, colour_services). Until staff turn on developer_api it
+# answers nothing but health. A small fixed pool, taken from the budget's margin, not counted as an
+# API process.
+x-public-api: &public-api
+  <<: *api
+  command:
+    [
+      'node',
+      '--import',
+      './apps/api/dist/instrument.js',
+      'apps/api/dist/public/main.js',
+    ]
+  mem_limit: 256m
+  deploy:
+    replicas: 1
+
 x-worker: &worker
   <<: *app
   image: tipme-app:${TIPME_VERSION:?set TIPME_VERSION to the git sha}
@@ -293,6 +311,22 @@ services:
     environment:
       <<: *api-env
       GIT_SHA: ${TIPME_GREEN_VERSION:-none}
+
+  public-api-blue:
+    <<: *public-api
+    image: tipme-app:${TIPME_BLUE_VERSION:-none}
+    environment:
+      <<: *api-env
+      GIT_SHA: ${TIPME_BLUE_VERSION:-none}
+      DATABASE_POOL_MAX: '2'
+
+  public-api-green:
+    <<: *public-api
+    image: tipme-app:${TIPME_GREEN_VERSION:-none}
+    environment:
+      <<: *api-env
+      GIT_SHA: ${TIPME_GREEN_VERSION:-none}
+      DATABASE_POOL_MAX: '2'
 
   # The website's colours, switched with the API's (deploy/scripts/lib.sh, start_idle_colour).
   web-blue:

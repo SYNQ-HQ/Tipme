@@ -28,7 +28,7 @@ services:
         './apps/api/dist/instrument.js',
         'apps/api/dist/main.js',
       ]
-    environment:
+    environment: &api-env
       DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-production}
       SHUTDOWN_DRAIN_MS: ${SHUTDOWN_DRAIN_MS:-5000}
       PREVIEW_PASSWORD: ${PREVIEW_PASSWORD:-}
@@ -135,6 +135,42 @@ services:
     # network. edge-staging is how the edge, and the website's server, reach this API.
     networks:
       edge-staging: { aliases: [staging-api] }
+      egress:
+      internal:
+
+  # The public developer API (spec 2026-12-16-public-api-design): the same image and settings as the
+  # API, its own process (apps/api/dist/public/main.js). Until staff turn on developer_api it answers
+  # nothing but health. A small fixed pool, taken from the budget's margin. The edge reaches it as
+  # staging-public-api on edge-staging; `egress` is for Sentry.
+  public-api:
+    <<: *app
+    command:
+      [
+        'node',
+        '--import',
+        './apps/api/dist/instrument.js',
+        'apps/api/dist/public/main.js',
+      ]
+    environment:
+      <<: *api-env
+      DATABASE_POOL_MAX: '2'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 256m
+    networks:
+      edge-staging: { aliases: [staging-public-api] }
       egress:
       internal:
 
