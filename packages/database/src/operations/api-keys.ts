@@ -5,6 +5,8 @@ import {
   formatApiKey,
   isPublicApiScope,
   PUBLISHABLE_SCOPES,
+  RETURN_URLS_PER_KEY,
+  returnUrlProblem,
   type ApiKeyKind,
   type ApiKeyMode,
   type DeveloperLimits,
@@ -49,6 +51,8 @@ export interface CreateApiKeyInput {
   scopes: PublicApiScope[];
   /** Publishable keys: the exact origins they may be used from. */
   allowedOrigins?: string[];
+  /** Where checkouts made with this key may send the supporter back to (exact match). */
+  returnUrls?: string[];
 }
 
 /** Makes a key and returns it once, with its public id. */
@@ -59,6 +63,7 @@ export async function createApiKey(
   const name = input.name.trim();
   const scopes = [...new Set(input.scopes)];
   const origins = [...new Set(input.allowedOrigins ?? [])];
+  const returnUrls = [...new Set(input.returnUrls ?? [])];
   if (name.length < 1 || name.length > 60)
     throw new OperationError('INVALID_INPUT', 'name');
   if (scopes.length === 0 || !scopes.every(isPublicApiScope))
@@ -72,6 +77,11 @@ export async function createApiKey(
     throw new OperationError('INVALID_INPUT', 'allowedOrigins');
   if (!origins.every((origin) => ORIGIN.test(origin)))
     throw new OperationError('INVALID_INPUT', 'allowedOrigins');
+  if (
+    returnUrls.length > RETURN_URLS_PER_KEY ||
+    !returnUrls.every((url) => returnUrlProblem(url, input.mode) === null)
+  )
+    throw new OperationError('INVALID_INPUT', 'returnUrls');
   const key = formatApiKey(input.mode, input.kind, base62(randomBytes(32)));
   const id = newPublicKeyId();
   await db.insert(apiKeys).values({
@@ -85,6 +95,7 @@ export async function createApiKey(
     last4: key.slice(-4),
     scopes,
     allowedOrigins: origins,
+    returnUrls,
   });
   return { key, id };
 }
@@ -99,6 +110,7 @@ export interface ApiKeyRecord {
   kind: ApiKeyKind;
   scopes: PublicApiScope[];
   allowedOrigins: string[];
+  returnUrls: string[];
   last4: string;
   revokedAt: Date | null;
   /** The owner's account is active and not deleted, and their page is not suspended. */
@@ -119,6 +131,7 @@ export async function findApiKeyByHash(
       kind: apiKeys.kind,
       scopes: apiKeys.scopes,
       allowedOrigins: apiKeys.allowedOrigins,
+      returnUrls: apiKeys.returnUrls,
       last4: apiKeys.last4,
       revokedAt: apiKeys.revokedAt,
       // A suspended page is TipMe's stop on the account (profiles.status, set by staff): its keys
