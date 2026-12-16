@@ -161,6 +161,18 @@ async function posterShows(page: Page, on: boolean) {
       { timeout: 40_000, intervals: [1000] },
     )
     .toBe(on ? 1 : 0);
+  // The error screens ask the web's own route, which keeps the switch apart (15 seconds too).
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (await page.request.get('/api/poster-switch')).json()) as {
+            on: boolean;
+          }
+        ).on,
+      { timeout: 40_000, intervals: [1000] },
+    )
+    .toBe(on);
 }
 
 test("@alone with the switch off, every page is today's", async ({ page }) => {
