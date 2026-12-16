@@ -12,7 +12,7 @@ import {
 import { signUpRecipient, violationLines, withAxe } from './helpers';
 import { accountOf } from './business-fixtures';
 import { seedOrganisation } from './giving-fixtures';
-import { PAPER, printedPages } from './printed-pages';
+import { PAPER, printedPages, sideGaps } from './printed-pages';
 import { WEB_ORIGIN } from './stack';
 import { posterOn } from './poster-preview';
 
@@ -214,6 +214,10 @@ test("with the switch off, Print your codes is today's page", async ({
     7,
   );
   expect(await printedPages(page)).toEqual(Array(7).fill(A6));
+  // Edge to edge on the paper, as the poster's: no dashboard side padding around a tent.
+  expect(
+    await sideGaps(page.locator('figure.business-print__sheet--tent')),
+  ).toEqual(Array(7).fill([0, 0]));
 });
 
 test.describe('with the switch on', () => {
@@ -316,6 +320,10 @@ test.describe('with the switch on', () => {
     // As today's: a Table tent prints one A6 page per code, and a Sign one A5 page per code, no
     // blank page after the last.
     expect(await printedPages(page)).toEqual(Array(7).fill(A6));
+    // Edge to edge on the paper, as today's page now prints too.
+    expect(await sideGaps(page.locator('.dpgc figure'))).toEqual(
+      Array(7).fill([0, 0]),
+    );
     await format.getByRole('radio', { name: /^Sign/ }).check();
     expect(await printedPages(page)).toEqual(Array(7).fill(A5));
   });

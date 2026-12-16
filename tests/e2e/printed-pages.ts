@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 /**
  * The printed pages' sizes in whole points ("WxH"), from Chromium's PDF of the page at the paper
@@ -28,4 +28,26 @@ export const PAPER = {
   A6: '298x420',
   /** 85 × 55 mm: a staff badge (@page business-badge). */
   badge: '241x156',
+  /** 90 × 55 mm: My QR's Business card (@page business). */
+  card: '255x156',
+  /** 80 × 80 mm: My QR's Round sticker (@page sticker). */
+  sticker: '227x227',
 } as const;
+
+/**
+ * Each sheet's gap to the left and right edge of the paper, in whole CSS pixels, under print media.
+ * A sheet printed edge to edge is [0, 0]; one inside the page's side padding is not.
+ */
+export async function sideGaps(sheets: Locator): Promise<[number, number][]> {
+  const page = sheets.page();
+  await page.emulateMedia({ media: 'print' });
+  const gaps = await sheets.evaluateAll((all) =>
+    all.map((sheet): [number, number] => {
+      const box = sheet.getBoundingClientRect();
+      const paper = document.documentElement.clientWidth;
+      return [Math.round(box.left), Math.round(paper - box.right)];
+    }),
+  );
+  await page.emulateMedia({ media: null });
+  return gaps;
+}

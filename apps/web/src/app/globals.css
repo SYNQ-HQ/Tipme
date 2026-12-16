@@ -5543,6 +5543,13 @@ html:has(
     size: 80mm 80mm;
     margin: 0;
   }
+
+  /* My QR's A6 card, in millimetres: Chromium drops `size: A6` (not a keyword it knows), so the
+     default page above prints on Letter in Chrome. Named, so no other page's paper changes. */
+  @page qr-card {
+    size: 105mm 148mm;
+    margin: 6mm;
+  }
 }
 
 /* The bar wraps on small screens, leaving the bell anywhere in it: anchor to the whole bar. */

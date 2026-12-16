@@ -44,3 +44,16 @@ test('Referrals belongs to the login, so a login with no page keeps it (spec 202
     null,
   );
 });
+
+test('Giving belongs to the login, so a login with no page registers and runs organisations (spec §6.2)', () => {
+  // The account menu offers "Register an organisation" and each organisation to this login too.
+  for (const path of [
+    '/dashboard/giving/register',
+    '/dashboard/giving',
+    '/dashboard/giving/codes/print',
+  ]) {
+    assert.equal(accountOnlyRoute(path), null, path);
+    assert.equal(accountOnlyRoute(path, { manages: false }), null, path);
+  }
+  assert.equal(accountOnlyRoute('/dashboard/givings'), '/dashboard/business');
+});
