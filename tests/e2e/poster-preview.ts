@@ -4,6 +4,7 @@ import {
   signDashboardPreviewTicket,
 } from '../../apps/api/src/dashboard/dashboard-preview-ticket';
 import { DASHBOARD_PREVIEW_COOKIE } from '../../packages/contracts/src/dashboard-preview';
+import { markPosterBrowser, posterBrowser } from './poster-mode';
 import { E2E_AUTH_CODE_SECRET, WEB_ORIGIN } from './stack';
 
 /*
@@ -29,9 +30,7 @@ const REASON = 'e2e: the poster per browser (tests/e2e/poster-preview.ts)';
 /** One listed, verified account per lane whose ticket every poster browser carries. */
 const KEYHOLDER = 'poster-keyholder@e2e-poster.example';
 
-const posterBrowsers = new WeakSet<BrowserContext>();
-
-/** SQL without a load-time import of ops-helpers.ts, which imports helpers.ts (which imports this). */
+/** SQL without a load-time import of ops-helpers.ts, which imports helpers.ts. */
 async function sql<T = Record<string, unknown>>(
   text: string,
   values: unknown[] = [],
@@ -92,7 +91,9 @@ export async function posterOn(
   ...emails: string[]
 ) {
   const context = 'context' in target ? target.context() : target;
-  posterBrowsers.add(context);
+  markPosterBrowser(context, async (email) => {
+    await listForPoster(email);
+  });
   await listForPoster(...emails);
   await context.addCookies([
     {
@@ -104,9 +105,6 @@ export async function posterOn(
     },
   ]);
 }
-
-/** Whether posterOn marked this page's browser (signInWithEmail lists its email then). */
-export const posterBrowser = (page: Page) => posterBrowsers.has(page.context());
 
 /**
  * Signs this browser out by clearing its cookies, as context.clearCookies() does, but keeps the
