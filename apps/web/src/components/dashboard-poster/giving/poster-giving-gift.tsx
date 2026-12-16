@@ -8,7 +8,9 @@ import type {
 } from '@tipme/contracts';
 import { GIVING_COPY, GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { Skeleton } from '@tipme/ui';
-import NotFound from '@/app/not-found';
+// The site's not-found content itself: the root not-found page (app/not-found.tsx) may take the
+// public poster, which belongs only to an address no page has.
+import { SiteNotFound as NotFound } from '@/components/site-not-found';
 import { useGivingGift } from '@/app/dashboard/giving/gifts/[giftId]/use-giving-gift';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { Money } from '@/components/money';

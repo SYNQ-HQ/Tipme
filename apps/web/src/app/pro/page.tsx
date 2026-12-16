@@ -1,6 +1,8 @@
 import { CURRENT_FEE_POLICY, WITHDRAWAL_FEE_COPY_MINOR } from '@tipme/domain';
 import { Container, ProBadge } from '@tipme/ui';
 import { ProOffer } from '@/components/marketing/pro-offer';
+import { ProPoster } from '@/components/public-poster/pro-poster';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { formatNaira } from '@/lib/demo-amount';
 import { WITHDRAWAL_FEE_COPY, type PlanFeePercents } from '@/lib/fee-share';
 import { getPlanFees } from '@/lib/plan-fees-api';
@@ -12,6 +14,10 @@ export const metadata = marketingMetadata(
   'TipMe Pro: grow your appreciation. A page and QR code that look like you, your own tip amounts, up to 8 links, and more on the way.',
   '/pro',
 );
+
+// The page waits for the dashboard_poster switch (kept 15 seconds per web instance, as for /give),
+// so it is rendered for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
 
 // The ProPage board (approved 11 Nov 2026); its items live in lib/pro-features.ts, shared with the
 // poster Settings' Pro tile.
@@ -69,9 +75,22 @@ const Tick = () => (
 /**
  * The page that sells Pro, built to the ProPage board. The price is never in this code: the offer
  * reads the one staff set. Until buying is switched on, the offer says Pro is coming soon to buy.
+ * While the dashboard_poster switch is on (or for a person on the preview list who chose it), the
+ * poster /pro (the public pages board's P1, 16 Dec 2026) draws the same offer and the same lists;
+ * today's page otherwise, and on a failed read (getGivePosterOn, as /give).
  */
 export default async function ProPage() {
   const fees = await getPlanFees();
+  if (await getGivePosterOn())
+    return (
+      <ProPoster
+        freePercent={fees.freePercent}
+        proPercent={fees.proPercent}
+        groups={GROUPS}
+        keeps={freeKeeps(fees)}
+        faq={faq(fees)}
+      />
+    );
   return (
     <main id="main" tabIndex={-1} className="pro-sell marketing-page">
       <Container>
