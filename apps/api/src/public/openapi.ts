@@ -19,7 +19,7 @@ import { createPublicApp } from './public-app.factory.js';
 type Json = Record<string, unknown>;
 
 /** The public app's guards, as the document shows them: the key, its kinds and scopes. */
-function describePublicRoute({ handler }: OpenApiRoute): Json {
+function describePublicRoute({ handler, method }: OpenApiRoute): Json {
   const rule = Reflect.getMetadata(PUBLIC_ACCESS, handler) as
     PublicAccessRule | undefined;
   if (!rule) return { 'x-tipme-access': 'public' };
@@ -30,6 +30,8 @@ function describePublicRoute({ handler }: OpenApiRoute): Json {
     // Per account and mode, by plan (spec "Limits by plan").
     'x-tipme-rate-limit': 'account',
     security: [{ apiKey: [] }],
+    // Every POST needs an `Idempotency-Key` header (spec "Conventions").
+    ...(method === 'post' ? { 'x-tipme-idempotency-key': 'required' } : {}),
   };
 }
 

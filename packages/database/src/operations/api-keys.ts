@@ -14,7 +14,7 @@ import {
   type PublicApiScope,
 } from '@tipme/contracts';
 import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
-import type { Database } from '../client.js';
+import type { Database, Tx } from '../client.js';
 import {
   apiKeys,
   apiRequestLog,
@@ -304,7 +304,7 @@ export async function ownPageOf(
  * suspended answers as if the handle were free, so the API never tells such pages apart.
  */
 export async function pageHandleExists(
-  db: Database,
+  db: Database | Tx,
   handleLower: string,
 ): Promise<boolean> {
   const [page] = await db

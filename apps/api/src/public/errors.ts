@@ -10,7 +10,7 @@ import {
   type PublicApiErrorCode,
   type PublicApiErrorResponse,
 } from '@tipme/contracts';
-import { isDatabaseAvailabilityFailure } from '@tipme/database';
+import { isDatabaseAvailabilityFailure, OperationError } from '@tipme/database';
 import type { ErrorReporter, Logger } from '@tipme/observability';
 import type { Response } from 'express';
 import { ValidationFailedException } from '../http/zod-validation.pipe.js';
@@ -34,6 +34,9 @@ export function publicCodeOf(error: unknown): {
 } {
   if (error instanceof PublicApiException)
     return { code: error.code, ...error.detail };
+  // The idempotency store's refusal (step 2): the one internal code with a public twin.
+  if (error instanceof OperationError && error.code === 'IDEMPOTENCY_CONFLICT')
+    return { code: 'IDEMPOTENCY_CONFLICT' };
   if (error instanceof ValidationFailedException)
     return { code: 'VALIDATION_FAILED', fields: error.fields };
   if (isDatabaseAvailabilityFailure(error))

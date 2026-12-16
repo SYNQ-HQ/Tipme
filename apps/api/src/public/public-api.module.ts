@@ -11,6 +11,7 @@ import {
   DeveloperApiOpenGuard,
   PublicPermissionGuard,
 } from './guards.js';
+import { PublicCheckoutsController } from './checkouts.controller.js';
 import { PublicMeController } from './me.controller.js';
 import { PublicPagesController } from './pages.controller.js';
 import {
@@ -19,6 +20,7 @@ import {
   PublicRateLimitGuard,
 } from './rate-limit.js';
 import { RequestLogService } from './request-log.service.js';
+import { TestModeSweepService } from './test-mode-sweep.service.js';
 
 /**
  * The public developer API (spec 2026-12-16-public-api-design, "Architecture"): its own Nest app on
@@ -37,6 +39,7 @@ export class PublicApiModule {
         HealthController,
         PublicMeController,
         PublicPagesController,
+        PublicCheckoutsController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },
@@ -44,6 +47,7 @@ export class PublicApiModule {
         ReadinessService,
         PublicLimits,
         RequestLogService,
+        TestModeSweepService,
         { provide: APP_GUARD, useClass: DeveloperApiOpenGuard },
         { provide: APP_GUARD, useClass: PublicAddressLimitGuard },
         { provide: APP_GUARD, useClass: ApiKeyGuard },

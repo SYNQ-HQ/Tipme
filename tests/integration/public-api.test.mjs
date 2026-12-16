@@ -48,6 +48,8 @@ after(async () => {
 beforeEach(async () => {
   await database.pool.query('DELETE FROM developer_limits');
   await setSwitch(database.pool, 'developer_api', true);
+  // Step 2: test keys open with their own switch.
+  await setSwitch(database.pool, 'developer_test_mode', true);
 });
 
 const call = (path, key, headers = {}) =>
@@ -114,8 +116,9 @@ async function refused(response, status, code) {
   return error;
 }
 
-test('with developer_api off every route is closed, health stays open', async () => {
+test('with both switches off every route is closed, health stays open', async () => {
   await setSwitch(database.pool, 'developer_api', false);
+  await setSwitch(database.pool, 'developer_test_mode', false);
   const { key } = await keyFor(ADA);
   await refused(await call('/v1/me', key), 503, 'API_CLOSED');
   await refused(await call('/v1/pages/ada', key), 503, 'API_CLOSED');
