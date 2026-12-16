@@ -1,0 +1,1084 @@
+/*
+ * The poster tip receipt (the public board's R1, owner 16 Dec 2026), behind the dashboard_poster
+ * switch. Values are ported from the board (pb.css: .pbcl, .pbw, .pbtop, .pbfootl, .pbr, .pbav,
+ * .pbty, .pbrc, .pbrec, .pbch, .pbown, .pbwait, .pbpulse, .pbside, .pbnot, .pbslipc, .pbbn, .pbtags,
+ * .pbpilot, .pbacts, .pbsk; the base .paper, .pill, .glink and svg.i). The defaults are Classic's
+ * (the fallback), light or dark as the device is; a creator's Page Studio style swaps the tokens and
+ * faces only (lib/receipt-look.ts writes them on .tpr.tpr). Paper is a fixed material: the same in
+ * light and dark. Only the receipt page loads this sheet (tip-receipt-styles.tsx), and every rule
+ * sits under .tpr (or reads it from the document, with the shown-page guard).
+ */
+
+/* The page on screen is the poster receipt: the site's header and footer step aside (Q1: the logo
+   only, and the receipt's own one-line footer), and the page around it is the style's colour. */
+body:has(
+    .tpr:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  .site-header,
+body:has(
+    .tpr:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  > .site-footer {
+  display: none;
+}
+
+html:has(
+  .tpr:not(
+    [style*='display: none'],
+    [style*='display:none'],
+    [style*='display: none'] *,
+    [style*='display:none'] *
+  )
+) {
+  background: #f3f2ee;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has(
+    .tpr:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  ) {
+    background: #141210;
+  }
+}
+
+/* ---------- tokens: Classic (board .pbcl), light, then dark ---------- */
+.tpr {
+  --bg: #f3f2ee;
+  --card: #fffefa;
+  --card2: #eeede8;
+  --fg: #000000;
+  --sub: #46433e;
+  --mute: #5d5a54;
+  --line: #d4d3cf;
+  --fld: #8a857d;
+  --chip: #e6e4de;
+  --acc: #7a32f9;
+  --accfg: #ffffff;
+  --hl: #7a32f9;
+  --pl: #efe6ff;
+  --bad: #b3261e;
+  --badbg: #fbe3e4;
+  --warn: #9a4405;
+  --warnbg: #fdf0dc;
+  --ok: #137a3f;
+  --av: #0b0b0b;
+  --avfg: #ffffff;
+  --rdisp: var(--font-dm-serif);
+  --rdispw: 400;
+  --rui: var(--font-manrope);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  color-scheme: light;
+  container: tpr / inline-size;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--rui);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+@media (prefers-color-scheme: dark) {
+  .tpr {
+    --bg: #141210;
+    --card: #1e1b18;
+    --card2: #2a2622;
+    --fg: #f3f2ee;
+    --sub: #dcd8cf;
+    --mute: #a39e94;
+    --line: #353331;
+    --fld: #77736c;
+    --chip: #2a2622;
+    --acc: #c8aeff;
+    --accfg: #141210;
+    --hl: #c8aeff;
+    --pl: #2e2346;
+    --bad: #ff8f87;
+    --badbg: rgba(255, 143, 135, 0.12);
+    --warn: #fbbf24;
+    --warnbg: rgba(251, 191, 36, 0.12);
+    --ok: #4ade80;
+    --av: #f3f2ee;
+    --avfg: #141210;
+    color-scheme: dark;
+  }
+}
+
+.tpr *,
+.tpr *::before,
+.tpr *::after {
+  box-sizing: border-box;
+}
+
+/* Amounts keep their figures even (the .money face's rule), in the page's own face (12 Dec). */
+.tpr .money {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.tpr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tpr :focus-visible {
+  outline: 3px solid var(--hl);
+  outline-offset: 3px;
+}
+
+.tpr-main:focus {
+  outline: none;
+}
+
+/* ---------- frame: .pbw, .pbtop, .pbfootl ---------- */
+.tpr-w {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+@container tpr (max-width: 700px) {
+  .tpr-w {
+    padding: 0 16px;
+  }
+}
+
+.tpr-top {
+  display: flex;
+  align-items: center;
+  padding: 16px 0;
+}
+
+.tpr-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: auto;
+  border-radius: 8px;
+}
+
+.tpr-mark {
+  height: 26px;
+  --logo-ink: var(--fg);
+  --logo-accent: var(--hl);
+}
+
+.tpr-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 26px 0 8px;
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+}
+
+.tpr-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* While the tip loads, the page is the skeleton alone (board: no footer). */
+.tpr:has([data-tpr='loading']) .tpr-foot {
+  display: none;
+}
+
+.tpr-noscript {
+  margin: 0 0 16px;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+/* ---------- controls: .pill, .glink, svg.i ---------- */
+.tpr-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease;
+}
+
+.tpr-pill:hover {
+  transform: scale(1.07) rotate(-2deg);
+}
+
+.tpr-pill:active {
+  transform: scale(0.96);
+}
+
+.tpr-pill[disabled] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.tpr-pill[aria-busy='true'] {
+  opacity: 0.85;
+}
+
+.tpr-pill--ol {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.tpr-pill--pp {
+  background: #7a32f9;
+  color: #ffffff;
+}
+
+.tpr-glink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tpr-i {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Paper grain (fractal noise, multiply, 50%) and the binder clip (the base .paper). */
+.tpr-paper {
+  position: relative;
+  isolation: isolate;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.1),
+    0 1px 1px rgba(0, 0, 0, 0.14),
+    0 6px 10px -4px rgba(0, 0, 0, 0.28),
+    0 24px 36px -18px rgba(0, 0, 0, 0.5);
+}
+
+.tpr-paper::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background:
+    linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0) 40%,
+      rgba(0, 0, 0, 0.07) 100%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .28 0 0 0 0 .25 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.tpr-paper::after {
+  content: '';
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  width: 60px;
+  height: 54px;
+  margin-left: -30px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.35))
+    drop-shadow(0 8px 10px rgba(0, 0, 0, 0.25));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 72'%3E%3Cdefs%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233a3a3f'/%3E%3Cstop offset='.35' stop-color='%23141416'/%3E%3Cstop offset='1' stop-color='%23050505'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%238a8a90'/%3E%3Cstop offset='.5' stop-color='%23f4f4f6'/%3E%3Cstop offset='1' stop-color='%238a8a90'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M25 40 19 7q-1-5 4-5h34q5 0 4 5l-6 33' fill='none' stroke='url(%23w)' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M8 36h64l-6 32q-1 3-4 3H18q-3 0-4-3z' fill='url(%23b)'/%3E%3Crect x='6' y='32' width='68' height='8' rx='4' fill='%23222226'/%3E%3Crect x='10' y='33.5' width='60' height='2' rx='1' fill='%23fff' opacity='.35'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+
+/* The paper's words sit above its grain. */
+.tpr-paper > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- the test-mode line (today's receipt banner) ---------- */
+.tpr-pretend {
+  display: flex;
+  width: fit-content;
+  max-width: 560px;
+  margin: 6px auto 0;
+  padding: 4px 14px;
+  min-height: 34px;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+/* ---------- layout: .pbr ---------- */
+.tpr-r {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 6px 0 60px;
+}
+
+@container tpr (min-width: 960px) {
+  .tpr-r {
+    max-width: 1040px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+    gap: 56px;
+    align-items: start;
+    padding-top: 28px;
+  }
+
+  .tpr-r.tpr-r--one {
+    max-width: 640px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tpr-r > div {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.tpr-r h1 {
+  margin: 0;
+  font-family: var(--rdisp);
+  font-weight: var(--rdispw);
+  font-size: clamp(38px, 4.6cqi, 60px);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+}
+
+/* ---------- paid: the tick (.pbav), the heading, the line ---------- */
+.tpr-av {
+  position: relative;
+  width: 120px;
+  height: 120px;
+}
+
+.tpr-av__face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  overflow: hidden;
+  object-fit: cover;
+  background: var(--av);
+  color: var(--avfg);
+  font-family: var(--rdisp);
+  font-size: 56px;
+}
+
+.tpr-av i {
+  position: absolute;
+  right: -4px;
+  bottom: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--acc);
+  color: var(--accfg);
+  box-shadow: 0 0 0 4px var(--bg);
+  /* Q7: one pop when the API says paid; no burst, no sound. */
+  animation: tpr-pop 0.6s var(--spring) both;
+}
+
+.tpr-av i .tpr-i {
+  width: 24px;
+  height: 24px;
+  stroke-width: 3;
+}
+
+@keyframes tpr-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.tpr-lead .tpr-live {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tpr-lead .tpr-live p {
+  margin: 0;
+  max-width: 40ch;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* ---------- the thank-you card (.pbty): Paper, Violet, Night ---------- */
+.tpr-ty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 34px 6px 6px;
+  padding: 34px 24px 22px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(1.4deg);
+}
+
+.tpr-ty[data-style='violet'] {
+  background: #7a32f9;
+  color: #ffffff;
+}
+
+.tpr-ty[data-style='night'] {
+  background: #0b0b0b;
+  color: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 24px 36px -18px rgba(0, 0, 0, 0.5);
+}
+
+/* Grain multiplies to nothing on the dark cards. */
+.tpr-ty[data-style='night']::before {
+  opacity: 0;
+}
+
+.tpr-ty blockquote {
+  margin: 0;
+}
+
+.tpr-ty p {
+  margin: 0;
+  font-family: var(--rdisp);
+  font-weight: var(--rdispw);
+  font-size: clamp(26px, 2.6cqi, 32px);
+  line-height: 1.1;
+  overflow-wrap: break-word;
+}
+
+.tpr-ty p::before {
+  content: '“';
+}
+
+.tpr-ty p::after {
+  content: '”';
+}
+
+.tpr-ty figcaption {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* ---------- the receipt paper (.pbrc), torn at the foot ---------- */
+.tpr-rc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 22px 34px;
+  border-radius: 3px 3px 0 0;
+  background: #fbfaf6;
+  color: #0b0b0b;
+  transform: rotate(-0.8deg);
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.14),
+    0 24px 36px -18px rgba(0, 0, 0, 0.45);
+  -webkit-mask-image:
+    linear-gradient(#000, #000),
+    radial-gradient(circle at 8px 100%, transparent 6px, #000 6.5px);
+  -webkit-mask-size:
+    100% calc(100% - 7px),
+    16px 8px;
+  -webkit-mask-position:
+    top,
+    bottom left;
+  -webkit-mask-repeat: no-repeat, repeat-x;
+  mask-image:
+    linear-gradient(#000, #000),
+    radial-gradient(circle at 8px 100%, transparent 6px, #000 6.5px);
+  mask-size:
+    100% calc(100% - 7px),
+    16px 8px;
+  mask-position:
+    top,
+    bottom left;
+  mask-repeat: no-repeat, repeat-x;
+}
+
+.tpr-rc :focus-visible {
+  outline-color: #5a22cc;
+}
+
+.tpr-rc h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+
+.tpr-rc h2 span {
+  font-weight: 600;
+  color: #45423d;
+}
+
+.tpr-rc__amt {
+  font-weight: 600;
+  font-size: clamp(52px, 6cqi, 72px);
+  letter-spacing: -0.06em;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tpr-rc dl {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-top: 1.5px dashed #b9b4ab;
+}
+
+.tpr-rc dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e4e0d8;
+  font-size: 15px;
+}
+
+.tpr-rc dt {
+  font-weight: 600;
+  color: #45423d;
+}
+
+.tpr-rc dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.tpr-rc__paid,
+.tpr-rc__refund {
+  margin: 0;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.tpr-rc__refund {
+  color: #9a4405;
+}
+
+.tpr-rc .tpr-pill {
+  width: 100%;
+  height: 52px;
+  font-size: 15.5px;
+  font-weight: 800;
+}
+
+.tpr-rc .tpr-pill--ol {
+  color: #0b0b0b;
+  box-shadow: inset 0 0 0 2px #0b0b0b;
+}
+
+.tpr-rc .tpr-glink {
+  color: #0b0b0b;
+  font-size: 14.5px;
+}
+
+/* Today's pilot notice (PilotNotice) as the board's .pbpilot: on paper, then on the page. */
+.tpr .pilot-notice {
+  display: block;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card2);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+}
+
+.tpr .pilot-notice a {
+  color: var(--hl);
+  font-weight: 800;
+}
+
+.tpr-rc .pilot-notice {
+  background: #f1eee7;
+  color: #0b0b0b;
+  box-shadow: inset 0 0 0 1.5px #8a857d;
+}
+
+.tpr-rc .pilot-notice a {
+  color: #5a22cc;
+}
+
+/* "We see you" (.pbrec) and the supporter's choices (.pbch). */
+.tpr-rec {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.tpr-rec span {
+  color: #b58cff;
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.tpr-rec p {
+  margin: 0;
+}
+
+.tpr-ch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1.5px dashed #b9b4ab;
+}
+
+.tpr-ch p {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+
+.tpr-ch .tpr-glink {
+  align-self: flex-start;
+  min-height: 40px;
+}
+
+.tpr-ch .tpr-err {
+  margin: 0;
+  color: #b3261e;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.tpr-own {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tpr-forgot {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14.5px;
+}
+
+/* ---------- not yet paid: the card (.pbwait) and the figures beside it (.pbside) ---------- */
+.tpr-wait {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 24px;
+  border-radius: 28px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.tpr-wait .tpr-live {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tpr-wait h1 {
+  font-size: clamp(34px, 4cqi, 48px);
+}
+
+.tpr-wait p {
+  margin: 0;
+  max-width: 44ch;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 16.5px;
+  line-height: 1.5;
+}
+
+.tpr-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.tpr-acts .tpr-pill {
+  height: 58px;
+  padding: 0 30px;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.tpr-acts .tpr-glink {
+  font-size: 15px;
+}
+
+.tpr-pulse {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 0 6px var(--warnbg);
+  animation: tpr-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes tpr-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tpr-sk {
+  display: inline-block;
+  border-radius: 0.2em;
+  background: currentColor;
+  opacity: 0.18;
+  animation: tpr-sk 1.4s ease-in-out infinite;
+}
+
+@keyframes tpr-sk {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  50% {
+    opacity: 0.26;
+  }
+}
+
+.tpr-side {
+  position: relative;
+}
+
+.tpr-big {
+  margin: 0;
+  font-weight: 600;
+  font-size: clamp(64px, 8cqi, 104px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tpr-ref {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tpr-side .tpr-pill {
+  height: 54px;
+  font-size: 15.5px;
+  font-weight: 800;
+}
+
+.tpr-side .tpr-pill--pp {
+  background: var(--acc);
+  color: var(--accfg);
+}
+
+.tpr-side .tpr-pill--ol {
+  color: var(--fg);
+}
+
+.tpr-more {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.tpr-not {
+  position: absolute;
+  top: -8px;
+  right: 4px;
+  padding: 6px 14px;
+  border: 4px solid var(--bad);
+  border-radius: 12px;
+  color: var(--bad);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transform: rotate(-10deg);
+}
+
+.tpr-slip {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--badbg);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.tpr-slip b {
+  display: block;
+  color: var(--bad);
+}
+
+.tpr-slip .tpr-i {
+  flex: 0 0 18px;
+  margin-top: 1px;
+  color: var(--bad);
+}
+
+/* ---------- the note after a tip at a business (.pbbn, .pbtags) ---------- */
+.tpr-bn {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 30px;
+  padding: 34px 22px 22px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(0.6deg);
+}
+
+.tpr-bn :focus-visible {
+  outline-color: #5a22cc;
+}
+
+.tpr-bn h2 {
+  margin: 0;
+  font-family: var(--rdisp);
+  font-weight: var(--rdispw);
+  font-size: 28px;
+  line-height: 1.05;
+}
+
+.tpr-bn > p {
+  margin: 0;
+  color: #45423d;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.tpr-bn fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tpr-bn legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.tpr-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tpr-tags button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0b0b0b;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  box-shadow: inset 0 0 0 1.5px #8a857d;
+  cursor: pointer;
+}
+
+.tpr-tags button[aria-pressed='true'] {
+  background: #7a32f9;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.tpr-bn__words {
+  margin-top: 14px;
+}
+
+.tpr-bn label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.tpr-bn textarea {
+  width: 100%;
+  height: 88px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #0b0b0b;
+  font: inherit;
+  font-size: 16px;
+  resize: none;
+  box-shadow: inset 0 0 0 1.5px #8a857d;
+}
+
+.tpr-bn textarea[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2px #b3261e;
+}
+
+.tpr-hint {
+  margin: 4px 0 0;
+  color: #5d5a54;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.tpr-bn .tpr-err {
+  margin: 6px 0 0;
+  color: #b3261e;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.tpr-bn .tpr-err--form:empty {
+  margin: 0;
+}
+
+.tpr-bn__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.tpr-bn .tpr-pill {
+  height: 50px;
+  font-weight: 800;
+}
+
+.tpr-bn .tpr-glink {
+  min-height: 44px;
+  color: #0b0b0b;
+}
+
+.tpr-sent {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: #137a3f;
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.tpr-sent .tpr-i {
+  width: 20px;
+  height: 20px;
+  stroke-width: 3;
+}
+
+/* ---------- reduced motion: nothing moves ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .tpr-av i,
+  .tpr-pulse,
+  .tpr-sk {
+    animation: none;
+  }
+
+  .tpr-pill,
+  .tpr-pill:hover,
+  .tpr-pill:active {
+    transition: none;
+    transform: none;
+  }
+}
