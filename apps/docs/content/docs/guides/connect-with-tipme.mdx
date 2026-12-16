@@ -1,0 +1,33 @@
+---
+title: Connect with TipMe
+description: Let your app act for TipMe users who allow it, with OAuth 2.0.
+---
+
+<Callout title="Coming soon">
+  Connect with TipMe is not available yet. This page describes it as it is being
+  built. Details may change before it opens.
+</Callout>
+
+## How it will work
+
+1. **Register your app** in your dashboard (Developers → Apps): name, logo, website, privacy policy, redirect addresses and the scopes you need. You get a client id starting with `app_` and, for server apps, a client secret starting with `tm_cs_`.
+2. **Send the user to TipMe** to allow your app. Every app uses the authorization code flow with PKCE (S256):
+
+   ```txt
+   https://usetipme.xyz/oauth/authorize
+   ```
+
+3. **The user sees a consent screen** with your app's name, website, review state and each permission in plain words, and chooses Allow or Cancel.
+4. **Swap the code for tokens** at:
+
+   ```txt
+   https://open.usetipme.xyz/oauth/token
+   ```
+
+## Revoking
+
+A user can disconnect your app at any time in their TipMe settings. Its tokens stop working at once, and your app receives `app.authorization.revoked`.
+
+## Review
+
+An app works in test mode and on its owner's own account straight away. Before it can connect anyone else, TipMe reviews it.

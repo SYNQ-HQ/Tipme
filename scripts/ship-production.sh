@@ -50,7 +50,8 @@ docker run --rm --env-file '$edge/edge.env' -v '$edge/incoming:/etc/caddy:ro' ca
 # Every setting the new Caddyfile reads must be in the running container, or the reload would load
 # it empty (validate above used edge.env itself, so it cannot tell).
 missing=''
-for key in \$(grep -oE '[{][\$][A-Z][A-Z0-9_]*' '$edge/incoming/Caddyfile' | cut -c3- | sort -u); do
+# Only {\$NAME} settings: one written {\$NAME:default} loads with its default when the edge lacks it.
+for key in \$(grep -oE '[{][\$][A-Z][A-Z0-9_]*[}]' '$edge/incoming/Caddyfile' | cut -c3- | tr -d '}' | sort -u); do
   docker compose -p tipme-edge -f '$edge/compose.edge.yml' exec -T caddy printenv \"\$key\" >/dev/null 2>&1 || missing=\"\$missing \$key\"
 done
 if [ -n \"\$missing\" ]; then
@@ -80,7 +81,9 @@ else
 fi
 if ! cmp -s '$edge/incoming/compose.edge.yml' '$edge/compose.edge.yml'; then
   echo 'NOTICE: compose.edge.yml changed and was NOT applied (it would restart the edge).'
-  echo \"Apply it by hand: cp '$edge/incoming/compose.edge.yml' '$edge/compose.edge.yml' && docker compose -p tipme-edge -f '$edge/compose.edge.yml' up -d\"
+  # The docs mount (compose.edge.yml) needs its folder first, owned by the deploy user, or Docker
+  # creates it as root and deploy/scripts/ship-docs.sh cannot write there.
+  echo \"Apply it by hand: mkdir -p '$edge/docs/releases' && chown -R \$(id -un) '$edge/docs' && cp '$edge/incoming/compose.edge.yml' '$edge/compose.edge.yml' && docker compose -p tipme-edge -f '$edge/compose.edge.yml' up -d\"
 fi"
 
 echo "==> Copying the production deploy files for $version"

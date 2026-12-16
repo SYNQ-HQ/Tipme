@@ -1,0 +1,65 @@
+---
+title: Quick start
+description: Five minutes from nothing to your first tip button and your first API call.
+---
+
+<Callout title="Coming soon">
+  The button and test keys are not available yet. This page shows the steps as
+  they will work, so you can plan. Today you can already share your [tip
+  link](/guides/tip-links-and-qr).
+</Callout>
+
+<Steps>
+<Step>
+
+### Get a TipMe page
+
+Sign up at [usetipme.xyz](https://usetipme.xyz) and pick your handle. Your page is `https://usetipme.xyz/@yourhandle`.
+
+</Step>
+<Step>
+
+### Add a tip button (Coming soon)
+
+Copy one line onto your site. It draws a button that opens your TipMe page, so card details are always entered on TipMe's checkout, never on your site.
+
+```html
+<script
+  src="https://usetipme.xyz/embed.js"
+  data-handle="yourhandle"
+  async
+></script>
+```
+
+The exact snippet, with its integrity hash, will come from your dashboard. See [Tip button and widget](/guides/button-and-widget).
+
+</Step>
+<Step>
+
+### Make a test key (Coming soon)
+
+In your dashboard, under Developers, you will make a **test** secret key. Test keys start with `tm_test_sk_` and never touch real money. See [API keys](/guides/api-keys) and [Test mode](/guides/test-mode).
+
+</Step>
+<Step>
+
+### Make your first request (Coming soon)
+
+Keep the key out of your code: put it in an environment variable, `TIPME_SECRET_KEY`, on your server. Then check it works and see your account, plan, mode and limits:
+
+```bash
+curl https://open.usetipme.xyz/v1/me \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
+```
+
+Then read any public tip page, enough to draw your own button:
+
+```bash
+curl https://open.usetipme.xyz/v1/pages/yourhandle \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
+```
+
+Both routes are in the [API reference](/reference).
+
+</Step>
+</Steps>
