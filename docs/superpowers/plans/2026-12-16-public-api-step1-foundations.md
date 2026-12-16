@@ -52,11 +52,13 @@
 ### Task 1: Public API contracts
 
 **Files:**
+
 - Create: `packages/contracts/src/public-api/keys.ts`, `scopes.ts`, `errors.ts`, `limits.ts`, `resources.ts`, `index.ts`
 - Modify: `packages/contracts/src/index.ts` (re-export), `packages/contracts/src/switches.ts` (add `developer_api`)
 - Test: `packages/contracts/test/public-api.test.mjs`; update switch counts in `packages/contracts/test/switches.test.mjs` if pinned, `packages/database/test/integration/feature-switches.test.mjs` (25 → 26)
 
 **Interfaces (produces):**
+
 - `API_KEY_MODES = ['test','live']`, `API_KEY_KINDS = ['secret','publishable']` (prefix part `sk`/`pk`), types `ApiKeyMode`, `ApiKeyKind`.
 - `apiKeyPrefix(mode, kind): string` → `tm_live_sk_`.
 - `apiKeyChecksum(prefixAndBody: string): string` — CRC-32 (pure TS table) of the text, base62, left-padded with `0` to 6.
@@ -80,17 +82,20 @@
 ### Task 2: Tables and key operations
 
 **Files:**
+
 - Modify: `packages/database/src/schema.ts` (tables `api_keys`, `api_request_log`, `developer_limits`)
 - Create: `packages/database/drizzle/0162_developer_api.sql` + journal entry (`when` later than 1797257828206) + snapshot via drizzle-kit
 - Create: `packages/database/src/operations/api-keys.ts`; export from operations index
 - Test: `packages/database/test/integration/api-keys.test.mjs`
 
 **Schema:**
+
 - `api_keys`: `id uuid pk`, `public_id text unique` (`key_` + 24 base62), `user_id uuid → users`, `name text (1..60)`, `mode text check in ('test','live')`, `kind text check in ('secret','publishable')`, `secret_hash bytea unique` (32 bytes), `last4 text`, `scopes text[]`, `allowed_origins text[] default '{}'`, `created_at`, `last_used_at`, `revoked_at`. Index on `user_id` where not revoked.
 - `api_request_log`: `id bigint identity pk`, `at timestamptz default now()`, `key_id uuid → api_keys`, `user_id uuid`, `mode`, `method`, `route` (the route pattern), `status int`, `request_id text`, `duration_ms int`. Index `(user_id, at desc)` and `(at)`.
 - `developer_limits`: pk `(plan, name)`, `value int`, `reason text`, `changed_at`, `changed_by uuid null`; checks on plan and name.
 
 **Interfaces (produces):**
+
 - `createApiKey(db, { userId, name, mode, kind, scopes, allowedOrigins? }): Promise<{ key: string; id: string }>` — refuses publishable keys with a scope outside `PUBLISHABLE_SCOPES` (`OperationError`); 32 random bytes from node:crypto.
 - `findApiKeyByHash(db, hash: Buffer): Promise<ApiKeyRecord | null>` where `ApiKeyRecord = { uuid, publicId, userId, name, mode, kind, scopes, allowedOrigins, last4, revokedAt, ownerActive: boolean }` (`ownerActive`: user not deleted, status active).
 - `revokeApiKey(db, publicId, userId): Promise<boolean>`.
@@ -109,6 +114,7 @@
 ### Task 3: Public app skeleton, key guard, scopes, rate limits, request log
 
 **Files (create under `apps/api/src/public/`):**
+
 - `public-api.module.ts` — `PublicApiModule.forRoot(config, logger)`: imports `InfraModule`; provides `API_CONFIG`, `LOGGER`, `RequestLogService`, `PublicRateLimiter`; global guards in order `DeveloperApiOpenGuard` → `ApiKeyGuard` → `PublicRateLimitGuard`; controllers `PublicHealthController` (`/health/live`, `/health/ready` with Postgres+Redis probes), `PublicMeController`, `PublicPagesController`.
 - `public-app.factory.ts` — `createPublicApp(config, { logDestination? })`: request id middleware (`req_` + 24 base62, header `Request-Id`, one allowlisted log line), CORS (origin reflected only for `GET`/`POST` with `authorization, content-type, idempotency-key`; never credentials; the guard decides), JSON body 16 kb, `PublicExceptionFilter`, 10 s timeouts as the app's.
 - `main.ts` — as `apps/api/src/main.ts` but `createPublicApp`.
@@ -142,6 +148,7 @@
 ### Task 5: OpenAPI generalised, public document and check
 
 **Files:**
+
 - Modify: `apps/api/src/openapi/document.ts` → `buildOpenApi(app, options?: OpenApiOptions)` where `OpenApiOptions = { info; describers: GuardDescriber[]; securitySchemes; errorSchema; otherAccess; pretendModules }` and `GuardDescriber = (ctx: { guards: unknown[]; handler; controller; method }) => Partial<{ access: string; security: Json[]; extensions: Json }> | undefined`. The internal defaults reproduce today's output byte for byte (`pnpm api:openapi --check` passes unchanged).
 - Create: `apps/api/src/public/openapi.ts` (`createPublicOpenApiApp()`, `buildPublicOpenApi(app)`: security scheme `apiKey` (http bearer), per operation `security`, `x-tipme-scopes`, `x-tipme-key-kinds`, public `ErrorResponse` with the public code enum), `apps/api/src/public/openapi-generate.ts` (writes/`--check`s `docs/api/public-openapi.json`).
 - Modify: root `package.json` (`api:public-openapi`), `.github/workflows/ci.yml` (step beside `api:openapi --check`), `apps/api/src/public/*` controllers' response docs.
