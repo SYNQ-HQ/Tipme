@@ -120,3 +120,29 @@ test('fail, and an expired checkout refused', async () => {
   );
   assert.equal(tips.rows[0].n, 1);
 });
+
+test('the pay page routes are rate-limited per address, by RATE_LIMIT_TEST_CHECKOUTS_PER_MIN', async () => {
+  const limited = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB, RATE_LIMIT_TEST_CHECKOUTS_PER_MIN: '2' },
+  });
+  try {
+    // The limiter fails open while Redis is still connecting; wait until the API is ready.
+    const deadline = Date.now() + 10_000;
+    while (
+      Date.now() < deadline &&
+      (await fetch(`${limited.api}/health/ready`)).status !== 200
+    )
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    const checkout = await make();
+    const statuses = [];
+    for (let i = 0; i < 3; i++)
+      statuses.push(
+        (await fetch(`${limited.api}/v1/test-checkouts/${checkout.publicId}`))
+          .status,
+      );
+    assert.deepEqual(statuses, [200, 200, 429]);
+  } finally {
+    await limited.stop();
+  }
+});
