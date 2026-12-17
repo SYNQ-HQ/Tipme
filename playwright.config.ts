@@ -203,6 +203,9 @@ export default defineConfig({
         // Every poster page a test opens (tests/e2e/poster-preview.ts) checks its preview ticket
         // from the web server's one address; the limit is the API's own (300 a minute).
         RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN: '10000',
+        // The test pay page's routes: every read and press comes from 127.0.0.1, and CI runs a
+        // changed spec five times at once; the limiter is covered by test-checkout-page.test.mjs.
+        RATE_LIMIT_TEST_CHECKOUTS_PER_MIN: '10000',
         // The Get paid card now checks a name on its own, so many tests check from 127.0.0.1.
         // The 10-a-day limit per person still applies (every test is a new person).
         RATE_LIMIT_BANK_RESOLVE_PER_HOUR: '10000',
