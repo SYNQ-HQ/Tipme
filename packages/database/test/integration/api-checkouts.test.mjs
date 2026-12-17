@@ -399,7 +399,7 @@ test('the receipt’s return link: once the tip is final, with checkout_id', asy
   );
 });
 
-test('a claim with no intent after 15 minutes is released by the sweep', async (t) => {
+test('a claim with no intent after 20 minutes is released by the sweep', async (t) => {
   const { database, make, quote, pay } = await setup(t);
   const now = new Date();
   const stale = await make(now);
@@ -418,7 +418,15 @@ test('a claim with no intent after 15 minutes is released by the sweep', async (
   );
   await pay(usedClaim);
   assert.equal(await releaseStaleApiCheckoutClaims(database.db, now), 0);
-  const later = new Date(now.getTime() + 16 * 60_000);
+  // Not while the quote could still be used (15 minutes), only after 20.
+  assert.equal(
+    await releaseStaleApiCheckoutClaims(
+      database.db,
+      new Date(now.getTime() + 16 * 60_000),
+    ),
+    0,
+  );
+  const later = new Date(now.getTime() + 21 * 60_000);
   assert.equal(await releaseStaleApiCheckoutClaims(database.db, later), 1);
   assert.equal(
     (await findApiCheckout(database.db, stale.publicId, { now: later })).status,

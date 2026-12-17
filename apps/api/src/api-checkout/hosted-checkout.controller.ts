@@ -13,7 +13,9 @@ import type {
   HostedCheckoutView,
 } from '@tipme/contracts';
 import {
+  API_CHECKOUT_ID,
   apiCheckoutIntentKey,
+  apiCheckoutKeyRevoked,
   cardTestingPause,
   claimApiCheckout,
   featureOn,
@@ -23,10 +25,25 @@ import {
   type ApiCheckoutRecord,
 } from '@tipme/database';
 import type { Request } from 'express';
+import type { Redis } from 'ioredis';
+import { randomUUID } from 'node:crypto';
+import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { REDIS } from '../infra/infra.module.js';
+
+/**
+ * A press holds its checkout's lock for at most this long: past the payment partner's start timeout
+ * (10 s) with room, so the lock never lapses while its press is still working.
+ */
+const PAY_LOCK_MS = 60_000;
+/** How long a second press waits for the first before answering PAYMENT_IN_PROGRESS. */
+const PAY_LOCK_WAIT_MS = 15_000;
+const PAY_LOCK_POLL_MS = 100;
+/** Deletes the lock only while it is still this press's. */
+const RELEASE = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0`;
 
 /** The return link: the registered URL with the checkout's id added, once there is an outcome. */
 export function hostedReturnLinkOf(record: ApiCheckoutRecord): string | null {
@@ -67,7 +84,10 @@ const viewOf = (record: ApiCheckoutRecord): HostedCheckoutView => ({
 export class HostedCheckoutController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
-    @Inject(CheckoutService) private readonly checkout: CheckoutService,
+    @Inject(CheckoutService)
+    private readonly checkout: Pick<CheckoutService, 'quote' | 'createIntent'>,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
   private async open(): Promise<void> {
@@ -97,16 +117,65 @@ export class HostedCheckoutController {
   @RateLimit('intents')
   async pay(
     @Param('id') id: string,
-    @Req() request: Request,
+    @Req() request: Pick<Request, 'ip'>,
   ): Promise<ApiDataResponse<HostedCheckoutPayment>> {
     await this.open();
+    if (!API_CHECKOUT_ID.test(id)) throw new NotFoundException();
+    // One press at a time per checkout (review of #526): a press may give its claim back only while
+    // no other press can be writing an intent for the same quote, or one checkout could make two
+    // tips. Every press, replays included, runs under this lock.
+    const token = await this.lock(id);
+    try {
+      return await this.payLocked(id, request.ip);
+    } finally {
+      await this.redis.eval(RELEASE, 1, this.lockKey(id), token).catch(() => 0);
+    }
+  }
+
+  private lockKey(id: string): string {
+    return `${this.config.QUEUE_PREFIX}:hosted-checkout-pay:${id}`;
+  }
+
+  /**
+   * Waits up to PAY_LOCK_WAIT_MS for the checkout's Pay lock. Busy for longer: PAYMENT_IN_PROGRESS
+   * (press again). Redis unreachable: refused, never run unlocked.
+   */
+  private async lock(id: string): Promise<string> {
+    const token = randomUUID();
+    const deadline = Date.now() + PAY_LOCK_WAIT_MS;
+    for (;;) {
+      let taken: string | null;
+      try {
+        taken = await this.redis.set(
+          this.lockKey(id),
+          token,
+          'PX',
+          PAY_LOCK_MS,
+          'NX',
+        );
+      } catch {
+        throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
+      }
+      if (taken === 'OK') return token;
+      if (Date.now() >= deadline)
+        throw new CodedHttpException(409, 'PAYMENT_IN_PROGRESS');
+      await new Promise((resolve) => setTimeout(resolve, PAY_LOCK_POLL_MS));
+    }
+  }
+
+  private async payLocked(
+    id: string,
+    ip: string | undefined,
+  ): Promise<ApiDataResponse<HostedCheckoutPayment>> {
     const db = this.database.db;
     let record = await findApiCheckout(db, id);
     if (!record) throw new NotFoundException();
-    // Card testing (spec "Abuse and security"): a paused key's checkouts take no Pay.
+    // A revoked key's checkouts, and a paused key's (card testing, spec "Abuse and security"), take
+    // no new Pay. A checkout already paying keeps its one tip.
     if (
       record.status === 'pending' &&
-      (await cardTestingPause(db, record.keyUuid, new Date()))
+      ((await apiCheckoutKeyRevoked(db, record.keyUuid)) ||
+        (await cardTestingPause(db, record.keyUuid, new Date())))
     )
       throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
     for (let attempt = 0; ; attempt++) {
@@ -116,6 +185,10 @@ export class HostedCheckoutController {
           amountMinor: record.amountMinor.toString(),
           currency: 'NGN',
         });
+        // The supporter pays exactly what the page showed, or nothing (review of #526).
+        const shown = record.amountMinor.toString();
+        if (quote.tipMinor !== shown || quote.payerTotalMinor !== shown)
+          throw new CodedHttpException(409, 'TIP_NOT_PAYABLE');
         record =
           (await claimApiCheckout(db, id, quote.quoteId, new Date())).record ??
           null;
@@ -137,11 +210,12 @@ export class HostedCheckoutController {
               : {}),
           },
           apiCheckoutIntentKey(record),
-          request.ip,
+          ip,
         );
         return { data: intent };
       } catch (error) {
-        // An intent for the claimed quote is the checkout's tip, whatever this answer was.
+        // An intent for the claimed quote is the checkout's tip, whatever this answer was. Under the
+        // lock no other press can be writing one, so "none" here stays true.
         if (!(await releaseApiCheckoutClaim(db, id, quoteId))) throw error;
         const retry =
           attempt === 0 &&

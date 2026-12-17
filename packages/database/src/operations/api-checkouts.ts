@@ -34,8 +34,11 @@ const publicIdOf = (prefix: 'chk' | 'tip' | 'evt'): string =>
 
 export const API_CHECKOUT_ID = /^chk_[0-9A-Za-z]{24}$/;
 
-/** A claim with no intent this long after Pay was pressed is released (the press died midway). */
-export const API_CHECKOUT_STALE_CLAIM_MS = 15 * 60_000;
+/**
+ * A claim with no intent this long after Pay was pressed is released (the press died midway). Longer
+ * than a quote lives (15 minutes), so no press can still be writing an intent for it.
+ */
+export const API_CHECKOUT_STALE_CLAIM_MS = 20 * 60_000;
 /** How long a key stays paused after too many failed payments (card testing). */
 export const API_KEY_PAUSE_MS = 24 * 3_600_000;
 const HOUR_MS = 3_600_000;
@@ -439,6 +442,18 @@ export async function apiCheckoutsMadeSince(
       and(eq(apiCheckouts.keyId, keyUuid), gte(apiCheckouts.createdAt, since)),
     );
   return { count: row?.n ?? 0, oldest: row?.oldest ?? null };
+}
+
+/** The checkout's key was revoked: its checkouts take no new Pay (review of #526). */
+export async function apiCheckoutKeyRevoked(
+  db: Database | Tx,
+  keyUuid: string,
+): Promise<boolean> {
+  const [key] = await db
+    .select({ revokedAt: apiKeys.revokedAt })
+    .from(apiKeys)
+    .where(eq(apiKeys.id, keyUuid));
+  return !key || key.revokedAt !== null;
 }
 
 /**
