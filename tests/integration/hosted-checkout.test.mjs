@@ -126,11 +126,34 @@ test('the view shows the tip, never the message, metadata or an internal id', as
     amountMinor: '500000',
     currency: 'NGN',
     recipientDisplayName: ADA.displayName,
+    // Who the tip is for, as the public page shows them (board C1). Not a business page.
+    recipientHandle: 'ada',
+    recipientAvatarPath: ADA.avatarPath,
+    recipientVerifiedBusiness: false,
     supporterName: 'Bola',
     returnUrl: null,
     returnHost: 'shop.example.com',
     expiresAt: checkout.expiresAt.toISOString(),
+    // The receipt's tip id only once paid (board C5).
+    tipId: null,
   });
+});
+
+test('a hidden page’s photo is never on the view', async () => {
+  const checkout = await make();
+  await database.pool.query(
+    `UPDATE profiles SET visibility = 'hidden' WHERE id = $1`,
+    [ADA.id],
+  );
+  try {
+    const { data } = await (await read(checkout.publicId)).json();
+    assert.equal(data.recipientAvatarPath, null);
+  } finally {
+    await database.pool.query(
+      `UPDATE profiles SET visibility = 'public' WHERE id = $1`,
+      [ADA.id],
+    );
+  }
 });
 
 test('Pay makes the quote and intent through today’s flow; paid comes from the partner’s signed event', async () => {
@@ -177,10 +200,12 @@ test('Pay makes the quote and intent through today’s flow; paid comes from the
   assert.equal(again.data.checkoutUrl, data.checkoutUrl);
   // The redirect proves nothing: still paying until the partner's signed event.
   assert.equal((await receipt(data.tipId, data.statusToken)).status, 200);
-  assert.equal(
-    (await (await receipt(data.tipId, data.statusToken)).json()).data.returnUrl,
-    undefined,
-  );
+  const waiting = (await (await receipt(data.tipId, data.statusToken)).json())
+    .data;
+  assert.equal(waiting.returnUrl, undefined);
+  // The receipt names the site from the start: a link back will appear (board C8).
+  assert.equal(waiting.returnHost, 'shop.example.com');
+  assert.equal((await (await read(checkout.publicId)).json()).data.tipId, null);
   assert.ok((await pretend(data.checkoutUrl, 'succeed')).ok);
   const paid = await statusOf(checkout.publicId, 'paid');
   assert.equal(paid.status, 'paid');
@@ -195,6 +220,10 @@ test('Pay makes the quote and intent through today’s flow; paid comes from the
   const hosted = (await (await read(checkout.publicId)).json()).data;
   assert.equal(hosted.status, 'paid');
   assert.equal(hosted.returnUrl, view.returnUrl);
+  assert.equal(view.returnHost, 'shop.example.com');
+  // Paid: the receipt's tip id, so the tab that paid can open it. Never its token.
+  assert.equal(hosted.tipId, data.tipId);
+  assert.doesNotMatch(JSON.stringify(hosted), new RegExp(data.statusToken));
 });
 
 test('two presses at once make one tip', async () => {
