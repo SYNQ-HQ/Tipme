@@ -1,10 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { CollectStatusView, PayoutBank } from '@tipme/contracts';
+import type { CollectStatusView } from '@tipme/contracts';
 import { COLLECT_NAME_RECHECK_NOTICE } from '@tipme/contracts/copy';
 import { Button, Card } from '@tipme/ui';
 import { CollectBankForm } from '@/app/dashboard/withdraw/collect-bank-form';
-import { apiFetch } from '@/lib/session-client';
+import { usePayoutBanks } from '@/lib/use-payout-banks';
 import type { SavedBankRow } from './get-paid-card';
 
 /**
@@ -24,17 +24,8 @@ export function CollectBankCard({
   /** As GetPaidCard's: how a caller draws the verified bank and Change. */
   savedRow?: SavedBankRow;
 }) {
-  const [banks, setBanks] = useState<PayoutBank[] | null>(null);
+  const { banks, failed: banksFailed, retry: retryBanks } = usePayoutBanks();
   const [changing, setChanging] = useState(false);
-  useEffect(() => {
-    let current = true;
-    void apiFetch<PayoutBank[]>('/v1/payout-banks').then((result) => {
-      if (current && result.ok) setBanks(result.data);
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
   // As GetPaidCard: this card draws after the browser looked for the anchor.
   useEffect(() => {
     if (location.hash === '#get-paid')
@@ -79,6 +70,8 @@ export function CollectBankCard({
             bank={null}
             read={collect}
             banks={banks}
+            banksFailed={banksFailed}
+            onRetryBanks={retryBanks}
             title="Change bank account"
             onCheckAgain={reload}
             onAdded={() => {
@@ -101,6 +94,8 @@ export function CollectBankCard({
           bank={collect.readdBank ? null : bank}
           read={collect}
           banks={banks}
+          banksFailed={banksFailed}
+          onRetryBanks={retryBanks}
           onCheckAgain={reload}
           onAdded={() => void reload()}
         />

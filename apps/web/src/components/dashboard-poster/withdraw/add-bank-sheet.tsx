@@ -30,6 +30,8 @@ export function AddBankSheet({
         bank={collect.readdBank ? null : collect.bank}
         read={collect}
         banks={model.banks}
+        banksFailed={model.banksFailed}
+        onRetryBanks={model.retryBanks}
         onCheckAgain={model.reloadCollect}
         onAdded={(state) => {
           void model.reloadCollect();

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type {
   CollectStatusView,
   DashboardSummary,
@@ -22,6 +22,7 @@ import { paymentModeCopy, type PaymentModeCopy } from '@/lib/payment-mode-copy';
 import { formatNaira } from '@/lib/demo-amount';
 import { parseNaira } from '@/lib/money';
 import { apiFetch } from '@/lib/session-client';
+import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   belowMinimum,
@@ -111,6 +112,8 @@ export interface WithdrawModel {
   collecting: boolean;
   reloadCollect: () => Promise<void>;
   banks: PayoutBank[] | null;
+  banksFailed: boolean;
+  retryBanks: () => void;
   allSet: boolean;
   reloadAll: () => void;
   history: {
@@ -191,17 +194,11 @@ export function useWithdraw(): WithdrawModel {
   const collecting =
     collect !== null && (!collect.verified || collect.readdBank);
   // The partner's bank list, only for the add-bank-details form, read once it is needed.
-  const [banks, setBanks] = useState<PayoutBank[] | null>(null);
-  useEffect(() => {
-    if (!collecting) return;
-    let current = true;
-    void apiFetch<PayoutBank[]>('/v1/payout-banks').then((result) => {
-      if (current && result.ok) setBanks(result.data);
-    });
-    return () => {
-      current = false;
-    };
-  }, [collecting]);
+  const {
+    banks,
+    failed: banksFailed,
+    retry: retryBanks,
+  } = usePayoutBanks(collecting);
   // Verified while this page was open: "You’re all set" stays for this visit.
   const [wasCollecting, setWasCollecting] = useState(false);
   if (collecting && !wasCollecting) setWasCollecting(true);
@@ -369,6 +366,8 @@ export function useWithdraw(): WithdrawModel {
     collecting,
     reloadCollect,
     banks,
+    banksFailed,
+    retryBanks,
     allSet,
     reloadAll,
     history: {
