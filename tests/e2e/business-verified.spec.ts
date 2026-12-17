@@ -17,7 +17,9 @@ test('waiting shows what happens next; after TipMe verifies, the first visit cel
     main.getByText('Waiting for TipMe to check your business.'),
   ).toBeVisible({ timeout: 20_000 });
   const next = main.getByRole('list', { name: 'What happens next' });
-  await expect(next.getByRole('listitem')).toHaveCount(4);
+  // Shares are on in the e2e stack, so the bank step is there: five steps.
+  await expect(next.getByRole('listitem')).toHaveCount(5);
+  await expect(next).toContainText('Add your bank account');
   await expect(next).toContainText('Sent to TipMe');
   await expect(next).toContainText('Print one for Admiralty Way.');
   await expect(
