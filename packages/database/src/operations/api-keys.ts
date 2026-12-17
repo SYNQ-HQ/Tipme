@@ -237,7 +237,7 @@ export async function purgeApiRequestLog(
 
 /** The plan's limits: a stored row wins over the default. */
 export async function developerLimits(
-  db: Database,
+  db: Database | Tx,
   plan: DeveloperPlan,
 ): Promise<DeveloperLimits> {
   const stored = await db
@@ -249,7 +249,11 @@ export async function developerLimits(
     .where(eq(developerLimitsTable.plan, plan));
   const limits = { ...DEVELOPER_LIMIT_DEFAULTS[plan] };
   for (const { name, value } of stored)
-    if (name === 'requests_per_minute' || name === 'requests_per_day')
+    if (
+      name === 'requests_per_minute' ||
+      name === 'requests_per_day' ||
+      name === 'open_checkouts'
+    )
       limits[name] = value;
   return limits;
 }
@@ -259,7 +263,7 @@ export async function developerLimits(
  * own page's plan.
  */
 export async function developerPlanOf(
-  db: Database,
+  db: Database | Tx,
   userId: string,
 ): Promise<DeveloperPlan> {
   const [business] = await db

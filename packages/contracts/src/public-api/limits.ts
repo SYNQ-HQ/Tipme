@@ -1,7 +1,7 @@
 /**
  * Public API limits by plan (spec "Limits by plan", Claude's proposal; admin-settable). These are the
- * defaults: a stored `developer_limits` row wins. Step 1 enforces the request limits only; the other
- * rows of the spec's table arrive with the steps that need them.
+ * defaults: a stored `developer_limits` row wins. Steps 1 and 2 enforce the request limits and open
+ * checkouts; the other rows of the spec's table arrive with the steps that need them.
  */
 export const DEVELOPER_PLANS = ['free', 'pro', 'business_pro'] as const;
 export type DeveloperPlan = (typeof DEVELOPER_PLANS)[number];
@@ -9,6 +9,8 @@ export type DeveloperPlan = (typeof DEVELOPER_PLANS)[number];
 export const DEVELOPER_LIMIT_NAMES = [
   'requests_per_minute',
   'requests_per_day',
+  // Unpaid, unexpired checkouts one key may hold at once (spec "Limits by plan"; step 2).
+  'open_checkouts',
 ] as const;
 export type DeveloperLimitName = (typeof DEVELOPER_LIMIT_NAMES)[number];
 
@@ -16,9 +18,21 @@ export type DeveloperLimits = Record<DeveloperLimitName, number>;
 
 export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
   {
-    free: { requests_per_minute: 60, requests_per_day: 5_000 },
-    pro: { requests_per_minute: 300, requests_per_day: 50_000 },
-    business_pro: { requests_per_minute: 600, requests_per_day: 200_000 },
+    free: {
+      requests_per_minute: 60,
+      requests_per_day: 5_000,
+      open_checkouts: 100,
+    },
+    pro: {
+      requests_per_minute: 300,
+      requests_per_day: 50_000,
+      open_checkouts: 1_000,
+    },
+    business_pro: {
+      requests_per_minute: 600,
+      requests_per_day: 200_000,
+      open_checkouts: 2_000,
+    },
   };
 
 /** Test mode: the same for everyone, so a Free developer can build everything first. */

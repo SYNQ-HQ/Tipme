@@ -27,6 +27,7 @@ test('the test mode error codes have their statuses and name no partner', () => 
     RETURN_URL_NOT_ALLOWED: 400,
     AMOUNT_BELOW_MINIMUM: 400,
     IDEMPOTENCY_CONFLICT: 409,
+    TOO_MANY_OPEN_CHECKOUTS: 429,
   };
   for (const [code, status] of Object.entries(expected)) {
     assert.equal(PUBLIC_API_ERRORS[code].status, status, code);
@@ -87,6 +88,13 @@ test('the create request is strict and bounded', () => {
     { ...ok, message: 'x'.repeat(281) },
     { ...ok, metadata: { 'bad key': 'v' } },
     { ...ok, metadata: { k: 'v'.repeat(501) } },
+    // 20 pairs at their longest pass one by one, but not together (4,096 characters in all).
+    {
+      ...ok,
+      metadata: Object.fromEntries(
+        Array.from({ length: 10 }, (_, i) => [`k${i}`, 'v'.repeat(500)]),
+      ),
+    },
     {
       ...ok,
       metadata: Object.fromEntries(

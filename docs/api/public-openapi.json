@@ -819,7 +819,8 @@
                   "IDEMPOTENCY_KEY_REQUIRED",
                   "RETURN_URL_NOT_ALLOWED",
                   "AMOUNT_BELOW_MINIMUM",
-                  "IDEMPOTENCY_CONFLICT"
+                  "IDEMPOTENCY_CONFLICT",
+                  "TOO_MANY_OPEN_CHECKOUTS"
                 ]
               },
               "message": {

@@ -17,6 +17,16 @@ export const OPERATION_TEXT = {
     description:
       "A page's name, photo, link, currency, preset amounts, minimum amount and whether tipping is open: enough to draw your own button. Public data only. Secret or publishable keys, for your own pages.",
   },
+  'Checkouts.create': {
+    summary: 'Start a checkout',
+    description:
+      'Makes a checkout for one of your own pages and answers with its url: send the supporter there to pay. An Idempotency-Key header is required, so a retry never makes a second checkout. Unpaid checkouts expire after 60 minutes. Test keys only for now: a test checkout moves no money. Secret or publishable keys.',
+  },
+  'Checkouts.read': {
+    summary: 'Read a checkout',
+    description:
+      "A checkout's current status (pending, paid, failed or expired), its amount and, once paid, its tip. Check it when the supporter comes back to your return URL. Secret keys only.",
+  },
 };
 
 const METHODS = [

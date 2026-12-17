@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { after, before, beforeEach, test } from 'node:test';
+import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
   createApiKey,
   DEMO_PROFILES,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
-import { setSwitch, startPublicStack, WEB } from './helpers.mjs';
+import {
+  Redis,
+  REDIS_URL,
+  setSwitch,
+  startPublicStack,
+  WEB,
+} from './helpers.mjs';
 
 // Public developer API step 2 (spec 2026-12-16-public-api-design, "Test and live isolation",
 // "Checkouts: hosted pending checkout"): test keys make and read test checkouts on test tables only,
@@ -38,6 +44,7 @@ beforeEach(async () => {
   await setSwitch(database.pool, 'developer_test_mode', true);
   await setSwitch(database.pool, 'live_payments', true);
 });
+afterEach(() => database.pool.query('DELETE FROM developer_limits'));
 
 const keyFor = (profile, extra = {}) =>
   createApiKey(database.db, {
@@ -330,4 +337,84 @@ test('the sweep records checkout.expired with nobody reading', async () => {
     [data.id],
   );
   assert.equal(row.rows[0].status, 'expired');
+});
+
+test('each key may hold only its plan’s open checkouts', async () => {
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason) VALUES ('free', 'open_checkouts', 2, 'Test')`,
+  );
+  const { key } = await keyFor(ADA);
+  assert.equal((await post('/v1/checkouts', key, checkoutBody())).status, 201);
+  const second = await (
+    await post('/v1/checkouts', key, checkoutBody())
+  ).json();
+  await refused(
+    await post('/v1/checkouts', key, checkoutBody()),
+    429,
+    'TOO_MANY_OPEN_CHECKOUTS',
+  );
+  // Expired ones no longer count; another key has its own allowance.
+  await database.pool.query(
+    `UPDATE dev_test_checkouts SET expires_at = now() - interval '1 second' WHERE public_id = $1`,
+    [second.data.id],
+  );
+  assert.equal((await post('/v1/checkouts', key, checkoutBody())).status, 201);
+  const other = await keyFor(ADA);
+  assert.equal(
+    (await post('/v1/checkouts', other.key, checkoutBody())).status,
+    201,
+  );
+});
+
+test('a publishable key can’t claim a secret key’s Idempotency-Key', async () => {
+  const publishable = await keyFor(ADA, {
+    kind: 'publishable',
+    allowedOrigins: [SITE],
+  });
+  const secret = await keyFor(ADA);
+  const idem = randomUUID();
+  const fromBrowser = await post(
+    '/v1/checkouts',
+    publishable.key,
+    checkoutBody(),
+    {
+      idem,
+      headers: { origin: SITE },
+    },
+  );
+  const fromServer = await post(
+    '/v1/checkouts',
+    secret.key,
+    checkoutBody({ amount: '600000' }),
+    { idem },
+  );
+  assert.equal(fromBrowser.status, 201);
+  assert.equal(fromServer.status, 201);
+  assert.notEqual(
+    (await fromBrowser.json()).data.id,
+    (await fromServer.json()).data.id,
+  );
+});
+
+test('the sweep never overlaps itself, nor another copy holding its lock', async () => {
+  const { TestModeSweepService } =
+    await import('../../apps/api/dist/public/test-mode-sweep.service.js');
+  const sweep = stack.app.get(TestModeSweepService);
+  const [a, b] = await Promise.all([
+    sweep.run(new Date()),
+    sweep.run(new Date()),
+  ]);
+  assert.deepEqual([a, b].sort(), [false, true]);
+  const redis = new Redis(REDIS_URL);
+  try {
+    const lock = `${stack.prefix}:public:test-mode-sweep`;
+    await redis.set(lock, 'another-copy', 'PX', 60_000);
+    assert.equal(await sweep.run(new Date()), false);
+    assert.equal(await redis.get(lock), 'another-copy');
+    await redis.del(lock);
+    assert.equal(await sweep.run(new Date()), true);
+    assert.equal(await redis.get(lock), null);
+  } finally {
+    redis.disconnect();
+  }
 });

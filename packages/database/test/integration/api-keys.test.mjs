@@ -139,6 +139,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
   assert.deepEqual(await developerLimits(database.db, 'free'), {
     requests_per_minute: 60,
     requests_per_day: 5_000,
+    open_checkouts: 100,
   });
   await database.pool.query(
     `INSERT INTO developer_limits (plan, name, value, reason)
@@ -147,6 +148,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
   assert.deepEqual(await developerLimits(database.db, 'pro'), {
     requests_per_minute: 450,
     requests_per_day: 50_000,
+    open_checkouts: 1_000,
   });
 });
 
