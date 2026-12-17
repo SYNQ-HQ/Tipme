@@ -16,6 +16,7 @@ You will add an endpoint (an `https` address on your server) in your dashboard, 
 
 | Event                       | When                                   |
 | --------------------------- | -------------------------------------- |
+| `checkout.paid`             | A checkout was paid.                   |
 | `checkout.expired`          | A checkout was not paid in time.       |
 | `tip.paid`                  | A tip was paid.                        |
 | `tip.refunded`              | A tip was refunded.                    |
@@ -28,6 +29,7 @@ You will add an endpoint (an `https` address on your server) in your dashboard, 
 - Delivery is **at least once**: the same event may arrive twice, so use its id to skip repeats.
 - Events can arrive **out of order**; each one carries the object's current status.
 - Failed deliveries are retried for about three days.
+- Missed one? `GET /v1/events` lists the last 30 days of events, each with its object as it stands now.
 
 ## Check the signature
 

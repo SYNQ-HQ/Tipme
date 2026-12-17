@@ -63,6 +63,7 @@ const liveOperationsNamed = (text) =>
 
 /** What the test mode operations may read or write: the test tables, pages and plan fee settings. */
 const OPERATIONS_SCHEMA = [
+  'apiKeys',
   'devTestCheckouts',
   'devTestEvents',
   'devTestTips',
@@ -182,9 +183,11 @@ const TEST_MODE_FILES = {
     'TestCheckoutRecord',
   ],
   'apps/api/src/public/test-mode-sweep.service.ts': [
+    'API_EVENT_DAYS',
     'expireApiCheckouts',
     'expireTestCheckouts',
     'IDEMPOTENCY_KEEP_MS',
+    'purgeApiEvents',
     'purgeDeveloperTestData',
     'purgeIdempotencyKeys',
     'releaseStaleApiCheckoutClaims',
@@ -276,4 +279,30 @@ test('the hosted page’s Pay is today’s checkout service, nothing else that m
   assert.match(text, /this\.checkout\.quote\(/);
   assert.match(text, /this\.checkout\.createIntent\(/);
   assert.deepEqual(liveOperationsNamed(text), []);
+});
+
+// --- Step 4: reads -------------------------------------------------------------------------------
+
+const READ_CONTROLLERS = [
+  'apps/api/src/public/tips.controller.ts',
+  'apps/api/src/public/balance.controller.ts',
+  'apps/api/src/public/payouts.controller.ts',
+  'apps/api/src/public/events.controller.ts',
+  'apps/api/src/public/reads.ts',
+];
+
+test('the read routes reach no money module and name no live write operation', () => {
+  for (const file of READ_CONTROLLERS) {
+    const text = read(file);
+    assert.deepEqual(liveModules(text), [], file);
+    assert.deepEqual(liveOperationsNamed(text), [], file);
+  }
+});
+
+test('the live reads and the live event catalogue name nothing from test mode', () => {
+  for (const file of [
+    'packages/database/src/operations/api-reads.ts',
+    'packages/database/src/operations/api-events.ts',
+  ])
+    assert.deepEqual(testModeNamed(read(file)), [], file);
 });

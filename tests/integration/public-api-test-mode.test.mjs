@@ -10,6 +10,7 @@ import {
 import {
   Redis,
   REDIS_URL,
+  revokeAllApiKeys,
   setSwitch,
   startPublicStack,
   WEB,
@@ -40,6 +41,7 @@ after(async () => {
   await database.close();
 });
 beforeEach(async () => {
+  await revokeAllApiKeys(database.pool);
   await setSwitch(database.pool, 'developer_api', true);
   await setSwitch(database.pool, 'developer_test_mode', true);
   await setSwitch(database.pool, 'live_payments', true);

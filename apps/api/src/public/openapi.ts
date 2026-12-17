@@ -11,6 +11,7 @@ import {
 } from '../openapi/document.js';
 import {
   PUBLIC_ACCESS,
+  PUBLIC_LIST,
   PUBLIC_RESPONSE,
   type PublicAccessRule,
 } from './access.js';
@@ -39,6 +40,19 @@ function publicSuccessSchema({ handler }: OpenApiRoute): Json | undefined {
   const schema = Reflect.getMetadata(PUBLIC_RESPONSE, handler) as
     z.ZodType | undefined;
   if (!schema) return undefined;
+  if (Reflect.getMetadata(PUBLIC_LIST, handler) === true)
+    return {
+      type: 'object',
+      required: ['data', 'next_cursor'],
+      properties: {
+        data: { type: 'array', items: jsonSchema(schema) },
+        next_cursor: {
+          type: ['string', 'null'],
+          description:
+            'Pass as `cursor` for the next page; null on the last page.',
+        },
+      },
+    };
   return {
     type: 'object',
     required: ['data'],

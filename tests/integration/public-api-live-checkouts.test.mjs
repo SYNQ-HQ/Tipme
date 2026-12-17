@@ -7,7 +7,12 @@ import {
   DEMO_PROFILES,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
-import { setSwitch, startPublicStack, WEB } from './helpers.mjs';
+import {
+  revokeAllApiKeys,
+  setSwitch,
+  startPublicStack,
+  WEB,
+} from './helpers.mjs';
 
 // Public developer API step 3 (spec 2026-12-16-public-api-design, "Checkouts: hosted pending
 // checkout"): live keys make and read live pending checkouts. Making one holds no quote, intent or
@@ -33,6 +38,7 @@ after(async () => {
   await database.close();
 });
 beforeEach(async () => {
+  await revokeAllApiKeys(database.pool);
   await setSwitch(database.pool, 'developer_api', true);
   await setSwitch(database.pool, 'developer_test_mode', true);
   await setSwitch(database.pool, 'live_payments', true);
