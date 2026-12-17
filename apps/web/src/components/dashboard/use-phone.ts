@@ -1,7 +1,11 @@
 'use client';
 import { useSyncExternalStore } from 'react';
 
-/** The dashboard's phone layout (the poster's max-width, dashboard-poster.css). */
+/**
+ * The dashboard's phone layout: the poster's phone width (dashboard-poster.css, 640px). The Home
+ * grid stacks up to 860px and has the to-do's row from there, but only a phone moves the to-do up:
+ * on a tablet (641 to 860px) it stays with the reminders, and a row without content has no height.
+ */
 const PHONE_QUERY = '(max-width: 640px)';
 
 const subscribe = (onChange: () => void) => {

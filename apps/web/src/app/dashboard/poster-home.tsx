@@ -14,7 +14,7 @@ import {
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
-import { usePhone } from '@/components/dashboard/use-phone';
+import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
 import { useLatestNotes } from '@/components/dashboard/week-notes';
@@ -329,9 +329,13 @@ export default function PosterHome() {
       notesPile(story, notes) === 'notes' &&
       notes?.state === 'read',
   );
-  // The add-bank to-do alone moves up under the greeting on a phone (splitBankTodo), so a new person
-  // sees it on the first screen. Drawn in one place only.
-  const phone = usePhone();
+  // The add-bank to-do alone moves up under the greeting on a phone, if it is known when the content
+  // first paints (decided once per visit, so it never pushes the content down); else it waits in
+  // Reminders. Drawn in exactly one place (bankTodoPlacement).
+  const bankPlace = useBankTodoPlace(
+    Boolean(summary) && story !== 'loading',
+    homeReminders(attention).some((item) => item.id === 'add_bank'),
+  );
   const fine = useSyncExternalStore(
     noSubscribe,
     () => matchMedia('(hover: hover) and (pointer: fine)').matches,
@@ -393,7 +397,10 @@ export default function PosterHome() {
   const hint = summary ? emptyHint(story) : null;
   const pile = story === 'loading' ? 'nothing' : notesPile(story, notes);
   const reminders = homeReminders(attention);
-  const { top: bankTop, rest: restReminders } = splitBankTodo(reminders, phone);
+  const { top: bankTop, rest: restReminders } = splitBankTodo(
+    reminders,
+    bankPlace,
+  );
   // When the figures on screen were last read: the older of the two that failed to refresh.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
@@ -574,7 +581,7 @@ export default function PosterHome() {
             kind="bell"
             style={stickerSpot(undefined, { right: '-1%', bottom: '30%' }, 8)}
           />
-          {bankTop && summary && sentence && (
+          {bankTop && (
             // Appears with the sentence below it, so nothing is pushed down after the first paint
             // for want of this notice.
             <section

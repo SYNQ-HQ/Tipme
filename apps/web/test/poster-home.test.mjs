@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   HIDE_BALANCE_KEY,
+  bankTodoPlacement,
   splitBankTodo,
   canHold,
   moneyActions,
@@ -432,15 +433,41 @@ test('moneyActions: offline turns the hold off and says why Withdraw waits', () 
   );
 });
 
-test('on a phone the add-bank to-do alone moves up under the balance; it is drawn in exactly one place', () => {
+test('the add-bank to-do is placed once per visit: on top only on a phone, only if known at the first content paint', () => {
+  const place = bankTodoPlacement;
+  // Desktop: always with the other reminders.
+  assert.equal(
+    place({ phone: false, contentShown: true, todoKnownAtFirstPaint: true }),
+    'reminders',
+  );
+  // Loading (no content yet) or a failed or unreadable summary (content never shown): Reminders,
+  // so the item is drawn somewhere whenever it is in attention.
+  assert.equal(
+    place({ phone: true, contentShown: false, todoKnownAtFirstPaint: null }),
+    'reminders',
+  );
+  assert.equal(
+    place({ phone: true, contentShown: false, todoKnownAtFirstPaint: true }),
+    'reminders',
+  );
+  // Known before the first paint of the content: on top for the rest of the visit.
+  assert.equal(
+    place({ phone: true, contentShown: true, todoKnownAtFirstPaint: true }),
+    'top',
+  );
+  // Arriving after the first paint: Reminders, so nothing above the content is pushed down.
+  assert.equal(
+    place({ phone: true, contentShown: true, todoKnownAtFirstPaint: false }),
+    'reminders',
+  );
+});
+
+test('splitBankTodo draws the add-bank item in exactly one place', () => {
   const bank = { id: 'add_bank' };
   const email = { id: 'add_recovery_email' };
   const all = [bank, email];
-  // Phone: the bank item on top, everything else where it was.
-  assert.deepEqual(splitBankTodo(all, true), { top: bank, rest: [email] });
-  // Wider: nothing moves.
-  assert.deepEqual(splitBankTodo(all, false), { top: null, rest: all });
-  // No bank item: nothing on top, at any width.
-  assert.deepEqual(splitBankTodo([email], true), { top: null, rest: [email] });
-  assert.deepEqual(splitBankTodo([], true), { top: null, rest: [] });
+  assert.deepEqual(splitBankTodo(all, 'top'), { top: bank, rest: [email] });
+  assert.deepEqual(splitBankTodo(all, 'reminders'), { top: null, rest: all });
+  assert.deepEqual(splitBankTodo([email], 'top'), { top: null, rest: [email] });
+  assert.deepEqual(splitBankTodo([], 'top'), { top: null, rest: [] });
 });

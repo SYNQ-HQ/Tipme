@@ -19,7 +19,7 @@ import { PageCard } from '@/components/dashboard/page-card';
 import { RecapTeaser } from '@/components/dashboard/recap-teaser';
 import { TrendChart } from '@/components/dashboard/trend-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
-import { usePhone } from '@/components/dashboard/use-phone';
+import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import {
   CollectHeldNotes,
   withAmount,
@@ -76,9 +76,6 @@ export default function DashboardHome() {
   // The shell reads the You collect status once for the whole dashboard (null for everyone not on it).
   const { profile, attention, paymentsNeedSetup, collect, collectKnown } =
     useRecipient();
-  // On a phone the add-bank to-do leads the page, above the setup card, so it is on the first
-  // screen; drawn in one place only (splitBankTodo).
-  const phone = usePhone();
   const copy = paymentModeCopy(usePaymentMode());
   // Referral links: null while the switch is off, and then More has no Referrals link.
   const referrals = useReferralConfig() !== null;
@@ -102,6 +99,13 @@ export default function DashboardHome() {
   );
   const summary = balance.data;
   const activity = recent.data;
+  // On a phone the add-bank to-do leads the page, above the setup card, if it is known when the page
+  // body first paints (decided once per visit, so it never pushes the page down); else it waits in
+  // the reminders. Drawn in exactly one place (bankTodoPlacement).
+  const bankPlace = useBankTodoPlace(
+    Boolean(summary && activity),
+    homeReminders(attention).some((item) => item.id === 'add_bank'),
+  );
   const { arriving, highlighted } = useArrivals(activity);
   const balanceRose = useBalanceRose(summary);
   const latestWeek = week.data?.[0] ?? null;
@@ -287,7 +291,7 @@ export default function DashboardHome() {
   // steps, never before them; the shell leaves it to Home.
   const { top: bankTop, rest: reminders } = splitBankTodo(
     homeReminders(attention),
-    phone,
+    bankPlace,
   );
   const bankTopSlip = bankTop && (
     <section
