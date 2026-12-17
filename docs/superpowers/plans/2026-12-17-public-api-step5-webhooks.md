@@ -32,11 +32,21 @@
 9. **Which events an endpoint gets.** Only events recorded after the endpoint was made, for the same account and mode, whose type is in its list (or `*`). Events recorded before this migration are marked as fanned out by the migration, so nothing old is sent.
 10. **Limits.** Live endpoints per account by plan in `developer_limits` (`webhook_endpoints`: Free 1, Pro 5, Business Pro 10; spec table and owner's decision 13). Test endpoints: 5 for everyone (Claude's proposal; the spec gives test webhooks to everyone but no number). Events per endpoint: up to 20 names. Over the limit: `409 WEBHOOK_ENDPOINT_LIMIT`.
 11. **Delivery log.** 30 days (spec), deleted in batches by the job. Each row: event id and type, status (`pending`, `succeeded`, `failed`), tries, last try time, last status code, last error (a fixed word: `timeout`, `refused_address`, `dns_failed`, `connection_failed`, `redirect`, `http_status`, `endpoint_disabled`), the first 1 KB of the last answer, next try time.
-12. **Resend.** For a delivery in the log (any status) of an enabled endpoint: back to `pending`, tries from zero, due now. Resending a delivery that is already pending and due changes nothing. A turned-off or deleted endpoint's delivery: `409 WEBHOOK_ENDPOINT_DISABLED`.
+12. **Resend.** For a delivery in the log (any status) of an enabled endpoint: back to `pending`, tries from zero, due now. Resending a delivery that is already pending and due, or may be in flight (its next try within one 5-minute lease of now), changes nothing. A turned-off or deleted endpoint's delivery: `409 WEBHOOK_ENDPOINT_DISABLED`.
 13. **Delete.** Soft delete: the endpoint stops getting events and its pending deliveries fail; its log stays for 30 days, then goes. Its secret is wiped at delete.
 14. **The job.** `developer.webhooks` every 30 seconds (`WEBHOOK_DELIVERY_INTERVAL_MS`, default 30,000; `0` turns delivery off and removes the schedule from Redis). Per run: fan out up to 500 events per mode, send up to 50 due deliveries, 5 at a time, each claimed with a 5-minute lease so two workers never send the same one at once. Each mode is skipped while its switch is off.
 15. **No "Send a test event" yet.** The `ping` event and the dashboard button come with the dashboard (step 6): `ping` is not in either event table and step 4 owns the catalogue.
 16. **New error codes (app API):** `WEBHOOK_ENDPOINT_NOT_FOUND` 404, `WEBHOOK_ENDPOINT_LIMIT` 409, `WEBHOOK_URL_REFUSED` 422 (reason: `url`, `host`, `address`, `dns`), `WEBHOOK_ENDPOINT_DISABLED` 409.
+
+## Review follow-ups (PR #528 review, 17 Dec)
+
+- A receiver's answer is stored without NUL bytes and with broken characters replaced, so recording a try can't fail; a record that fails anyway never stops the run or the purge.
+- Only port 443 is allowed, live and test, at registration (`url`) and at delivery (`refused_address`).
+- An endpoint is turned off only after three days of failing with no break: the spell goes on while a delivery is still retrying a failure, otherwise a failure starts a new spell.
+- The DNS lookup counts against the same 10-second limit.
+- An endpoint's `created_at` comes from the database clock.
+- With `WEBHOOK_DELIVERY_INTERVAL_MS=0` a run already queued does nothing.
+- Known limits, left as they are: the signing-secret key is derived from `MAIL_SEAL_KEY` (rotating that key needs every secret rolled), and the log is purged by `created_at` (a delivery resent near day 30 can go before its new retries end).
 
 ## Review Focus
 

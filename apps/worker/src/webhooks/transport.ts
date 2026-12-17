@@ -17,8 +17,9 @@ import {
  * The one way the worker sends a developer's webhook (public API step 5; spec "Webhooks", Safety).
  * The name is resolved once, here; every address must be public, or nothing is sent; the connection
  * goes to the address that was checked (the socket's own lookup answers with it), so a name that
- * changes its answer between the check and the connect can't reach an internal address. No redirect
- * is followed, the whole try has one time limit, and at most the first 1 KB of the answer is read.
+ * changes its answer between the check and the connect can't reach an internal address. Only port
+ * 443 is ever reached, so the worker can't be used to scan other ports. No redirect is followed, the
+ * whole try (the lookup included) has one time limit, and at most the first 1 KB of the answer is read.
  */
 
 export interface WebhookRequest {
@@ -43,6 +44,11 @@ export interface WebhookTransportOptions {
     | undefined;
   timeoutMs?: number | undefined;
   keepBytes?: number | undefined;
+  /**
+   * Tests only: the port to connect to instead of 443, to reach a local receiver. The URL itself
+   * must still be on port 443.
+   */
+  port?: number | undefined;
 }
 
 const failure = (
@@ -104,12 +110,23 @@ export async function sendWebhook(
   } catch {
     return failure('connection_failed');
   }
+  // Port 443 only (the URL parser drops the default port), as at registration.
+  if (url.protocol !== 'https:' || url.port !== '')
+    return failure('refused_address');
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
   const started = Date.now();
-  const checked = await resolve(host, lookup, isAllowed);
+  // The lookup counts against the same limit: a resolver that never answers is a timeout.
+  let lookupTimer: NodeJS.Timeout | undefined;
+  const checked = await Promise.race([
+    resolve(host, lookup, isAllowed),
+    new Promise<'timeout'>((settle) => {
+      lookupTimer = setTimeout(() => settle('timeout'), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(lookupTimer));
   if (typeof checked === 'string') return failure(checked);
   const target = checked[0]!;
-  const remaining = Math.max(1, timeoutMs - (Date.now() - started));
+  const remaining = timeoutMs - (Date.now() - started);
+  if (remaining <= 0) return failure('timeout');
   const body = Buffer.from(request.body, 'utf8');
   return new Promise<WebhookAttemptOutcome>((done) => {
     let settled = false;
@@ -128,7 +145,7 @@ export async function sendWebhook(
       outgoing = send(
         {
           host,
-          port: url.port ? Number(url.port) : 443,
+          port: options.port ?? 443,
           path: `${url.pathname}${url.search}`,
           method: 'POST',
           // A fresh connection to the checked address: never a pooled socket to another one.

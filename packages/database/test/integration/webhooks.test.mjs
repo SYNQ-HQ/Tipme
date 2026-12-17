@@ -653,3 +653,171 @@ test('the signing secrets a claim returns sign as receivers check: the new one f
   const [later] = await claim(new Date(now.getTime() + DAY + MIN));
   assert.deepEqual(later.secrets, [fresh]);
 });
+
+test('a receiver answer with NUL bytes or broken text is stored cleaned, and the try is recorded', async (t) => {
+  const { database, ada, endpoint, testEvent, claim } = await setup(t);
+  const { endpoint: ep } = await endpoint();
+  const now = new Date(Date.now() + MIN);
+  await testEvent(now);
+  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  const [claimed] = await claim(now);
+  const result = await recordWebhookAttempt(database.db, sealing, {
+    deliveryUuid: claimed.uuid,
+    outcome: {
+      ok: false,
+      statusCode: 500,
+      error: 'http_status',
+      response: 'bad\u0000answer\uD800!',
+    },
+    now,
+  });
+  assert.equal(result.status, 'pending');
+  const [logged] = await listWebhookDeliveries(database.db, ada.user_id, ep.id);
+  assert.equal(logged.attempts, 1);
+  assert.equal(logged.lastResponse, 'badanswer�!');
+});
+
+test('an endpoint with weeks between failures is not turned off: only three days failing with no break counts', async (t) => {
+  const { database, ada, endpoint, testEvent } = await setup(t);
+  const { endpoint: ep } = await endpoint();
+  const fail = {
+    ok: false,
+    statusCode: 503,
+    error: 'http_status',
+    response: null,
+  };
+  const failEveryTry = async (at) => {
+    await testEvent(at);
+    await fanOutWebhookEvents(database.db, { modes: ['test'], now: at });
+    const [{ id }] = await rows(
+      database.pool,
+      `SELECT id FROM webhook_deliveries WHERE status = 'pending' ORDER BY created_at DESC LIMIT 1`,
+    );
+    let when = at;
+    let last;
+    for (;;) {
+      last = await recordWebhookAttempt(database.db, sealing, {
+        deliveryUuid: id,
+        outcome: fail,
+        now: when,
+      });
+      if (last.status !== 'pending') return last;
+      const [row] = await rows(
+        database.pool,
+        'SELECT next_attempt_at FROM webhook_deliveries WHERE id = $1',
+        [id],
+      );
+      when = row.next_attempt_at;
+    }
+  };
+  const start = new Date(Date.now() + MIN);
+  // One event fails all nine tries (about 2.9 days): failing, not yet three days.
+  assert.equal((await failEveryTry(start)).disabled, false);
+  // Three weeks of nothing, then one more failure: a new failing spell, not three weeks of failing.
+  const weeksLater = new Date(start.getTime() + 21 * DAY);
+  await testEvent(weeksLater);
+  await fanOutWebhookEvents(database.db, {
+    modes: ['test'],
+    now: weeksLater,
+  });
+  const [{ id }] = await rows(
+    database.pool,
+    `SELECT id FROM webhook_deliveries WHERE status = 'pending'`,
+  );
+  const once = await recordWebhookAttempt(database.db, sealing, {
+    deliveryUuid: id,
+    outcome: fail,
+    now: weeksLater,
+  });
+  assert.equal(once.disabled, false);
+  const [view] = await listWebhookEndpoints(database.db, ada.user_id, 'test');
+  assert.equal(view.enabled, true);
+  const [row] = await rows(
+    database.pool,
+    'SELECT failing_since FROM webhook_endpoints WHERE public_id = $1',
+    [ep.id],
+  );
+  assert.equal(row.failing_since.getTime(), weeksLater.getTime());
+});
+
+test('resend leaves a delivery that is due or being sent as it is; one waiting for a later retry is due now', async (t) => {
+  const { database, ada, endpoint, testEvent, claim } = await setup(t);
+  const { endpoint: ep } = await endpoint();
+  const now = new Date(Date.now() + MIN);
+  await testEvent(now);
+  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  const state = async () =>
+    (
+      await rows(
+        database.pool,
+        'SELECT status, attempts, next_attempt_at, window_started_at FROM webhook_deliveries',
+      )
+    )[0];
+  const [delivery] = await listWebhookDeliveries(
+    database.db,
+    ada.user_id,
+    ep.id,
+  );
+  // Pending and due: nothing changes.
+  const due = await state();
+  const resentDue = await resendWebhookDelivery(
+    database.db,
+    ada.user_id,
+    delivery.id,
+    new Date(now.getTime() + 1_000),
+  );
+  assert.equal(resentDue.status, 'pending');
+  assert.deepEqual(await state(), due);
+  // Claimed (in flight, under its lease): nothing changes, so it can't be sent twice at once.
+  const [claimed] = await claim(now);
+  const leased = await state();
+  await resendWebhookDelivery(
+    database.db,
+    ada.user_id,
+    delivery.id,
+    new Date(now.getTime() + 2_000),
+  );
+  assert.deepEqual(await state(), leased);
+  // Failed six times, its next try 12 hours away: Resend makes it due now, tries from zero.
+  let when = now;
+  for (let i = 0; i < 6; i += 1) {
+    await recordWebhookAttempt(database.db, sealing, {
+      deliveryUuid: claimed.uuid,
+      outcome: {
+        ok: false,
+        statusCode: 500,
+        error: 'http_status',
+        response: null,
+      },
+      now: when,
+    });
+    when = (await state()).next_attempt_at;
+  }
+  const waiting = await state();
+  assert.equal(waiting.attempts, 6);
+  const at = new Date(waiting.next_attempt_at.getTime() - 11 * HOUR);
+  const resent = await resendWebhookDelivery(
+    database.db,
+    ada.user_id,
+    delivery.id,
+    at,
+  );
+  assert.equal(resent.attempts, 0);
+  assert.equal(new Date(resent.nextAttemptAt).getTime(), at.getTime());
+});
+
+test('an endpoint is stamped made by the database clock, not the API host clock', async (t) => {
+  const { database, endpoint } = await setup(t);
+  // The API host's clock is a year behind.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 365 * DAY });
+  try {
+    await endpoint();
+  } finally {
+    t.mock.timers.reset();
+  }
+  const [row] = await rows(
+    database.pool,
+    `SELECT abs(extract(epoch FROM now() - created_at)) AS skew FROM webhook_endpoints`,
+  );
+  assert.ok(Number(row.skew) < 60, String(row.skew));
+});

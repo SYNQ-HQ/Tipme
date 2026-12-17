@@ -8,6 +8,7 @@ import {
   fanOutWebhookEvents,
   purgeWebhookDeliveries,
   recordWebhookAttempt,
+  WEBHOOK_LEASE_MS,
   type ClaimedWebhookDelivery,
   type Database,
   type MailSealing,
@@ -31,8 +32,8 @@ export const DEVELOPER_WEBHOOKS_LOCK_TTL_MS = 25_000;
 const RUN_BUDGET_MS = 10_000;
 /** Claimed and sent together: each try is capped at 10 seconds, so a batch is too. */
 const BATCH = 10;
-/** A claim holds a delivery this long, so two workers never send it at once. */
-const LEASE_MS = 5 * 60_000;
+/** A claim holds a delivery this long, so two workers never send it at once (Resend honours it too). */
+const LEASE_MS = WEBHOOK_LEASE_MS;
 const DAY_MS = 24 * 3_600_000;
 
 interface Scheduler {
@@ -89,6 +90,8 @@ export async function handleDeveloperWebhooks(deps: {
   sealing: MailSealing;
   openModes: () => Promise<ApiKeyMode[]>;
   send: (request: WebhookRequest) => Promise<WebhookAttemptOutcome>;
+  /** `WEBHOOK_DELIVERY_INTERVAL_MS`: `0` means delivery is off, so a run already queued does nothing. */
+  intervalMs?: number;
   now?: () => Date;
   log?: (entry: { event: string } & Record<string, unknown>) => void;
   /** For tests: the operations have their own integration tests. */
@@ -106,6 +109,7 @@ export async function handleDeveloperWebhooks(deps: {
     disabled: 0,
     purged: 0,
   };
+  if (deps.intervalMs === 0) return result;
   const modes = await deps.openModes();
   if (modes.length > 0) {
     const fanned = await ops.fanOut(deps.db, { modes, now: now() });
@@ -157,11 +161,8 @@ export async function handleDeveloperWebhooks(deps: {
     result.sent += 1;
     if (outcome.ok) result.succeeded += 1;
     else result.failed += 1;
-    const recorded = await ops.record(deps.db, deps.sealing, {
-      deliveryUuid: delivery.uuid,
-      outcome,
-      now: now(),
-    });
+    const recorded = await recordSafely(delivery, outcome);
+    if (!recorded) return;
     if (recorded.disabled) result.disabled += 1;
     // Ids and fixed words only: never the URL, a secret or the receiver's answer.
     deps.log?.({
@@ -175,5 +176,34 @@ export async function handleDeveloperWebhooks(deps: {
       error: outcome.error,
       ...(recorded.disabled ? { endpoint_disabled: true } : {}),
     });
+  }
+
+  /**
+   * Records a try without ever throwing, so one bad delivery can't stop the others or the purge. A
+   * record that fails is tried once more without the receiver's answer (the likeliest cause); if that
+   * fails too, the delivery stays leased and is tried again after the lease.
+   */
+  async function recordSafely(
+    delivery: ClaimedWebhookDelivery,
+    outcome: WebhookAttemptOutcome,
+  ): Promise<{ disabled: boolean } | null> {
+    for (const attempt of [outcome, { ...outcome, response: null }])
+      try {
+        return await ops.record(deps.db, deps.sealing, {
+          deliveryUuid: delivery.uuid,
+          outcome: attempt,
+          now: now(),
+        });
+      } catch {
+        // Tried again below, then logged.
+      }
+    // Ids and fixed words only.
+    deps.log?.({
+      event: 'developer_webhooks.record_failed',
+      delivery_id: delivery.publicId,
+      event_id: delivery.eventId,
+      mode: delivery.mode,
+    });
+    return null;
   }
 }

@@ -151,7 +151,9 @@ export async function createWebhookEndpoint(
 ): Promise<{ endpoint: WebhookEndpointView; secret: string }> {
   assertStorableUrl(input.url);
   assertEvents(input.events);
-  const now = input.now ?? new Date();
+  // Stamped by the database clock unless a time is given (tests), so fan-out's "made before the
+  // event" doesn't depend on this host's clock.
+  const now = input.now ?? sql`now()`;
   const secret = newSecret();
   const row = await db.transaction(async (tx) => {
     // One account's creates in a mode go one at a time, so two can't both slip under the limit.
@@ -187,7 +189,7 @@ export async function createWebhookEndpoint(
       .returning(endpointColumns);
     return made!;
   });
-  return { endpoint: endpointView(row, now), secret };
+  return { endpoint: endpointView(row), secret };
 }
 
 /** The account's endpoints in a mode, oldest first. Never a secret. */
@@ -551,11 +553,19 @@ export interface WebhookAttemptOutcome {
   response: string | null;
 }
 
-/** At most `WEBHOOK_RESPONSE_KEEP_BYTES` of UTF-8, cut on a character boundary. */
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * At most `WEBHOOK_RESPONSE_KEEP_BYTES` of UTF-8, cut on a character boundary. A receiver's answer is
+ * whatever it sent: NUL bytes (which Postgres text can't hold) are dropped and broken characters
+ * become U+FFFD, so storing it can never fail the record.
+ */
 function keepResponse(text: string | null): string | null {
   if (text === null) return null;
-  const bytes = Buffer.from(text, 'utf8');
-  if (bytes.length <= WEBHOOK_RESPONSE_KEEP_BYTES) return text;
+  const clean = text.replaceAll('\u0000', '').replace(LONE_SURROGATE, '\uFFFD');
+  const bytes = Buffer.from(clean, 'utf8');
+  if (bytes.length <= WEBHOOK_RESPONSE_KEEP_BYTES) return clean;
   return bytes
     .subarray(0, WEBHOOK_RESPONSE_KEEP_BYTES)
     .toString('utf8')
@@ -565,7 +575,8 @@ function keepResponse(text: string | null): string | null {
 /**
  * Records one try. A 2xx ends the delivery and clears the endpoint's failure clock. A failure waits
  * for the next retry, or ends the delivery after the last one (or when it is too old). An endpoint
- * whose first failure since its last success is three days old is turned off, what waits for it is
+ * that has been failing for three days with no break (no success, and always a delivery still
+ * retrying) is turned off, what waits for it is
  * failed, and its owner is emailed once (in this transaction). A delivery no longer pending (resent,
  * turned off or deleted meanwhile) is left as it is.
  */
@@ -627,10 +638,21 @@ export async function recordWebhookAttempt(
           : new Date(now.getTime() + WEBHOOK_RETRY_DELAYS_MS[attempts - 1]!),
       })
       .where(eq(webhookDeliveries.id, deliveryUuid));
+    // The failing spell goes on while this delivery, or another of the endpoint's, is still
+    // retrying a failure (retries are at most a day apart). Otherwise this failure starts a new
+    // spell: an endpoint with weeks between failures is not "failing for three days".
+    const continues =
+      delivery.attempts > 0
+        ? sql`true`
+        : sql`EXISTS (SELECT 1 FROM ${webhookDeliveries} AS other
+            WHERE other.endpoint_id = ${delivery.endpointId}
+              AND other.id <> ${deliveryUuid}
+              AND other.status = 'pending' AND other.attempts > 0)`;
     const [endpoint] = await tx
       .update(webhookEndpoints)
       .set({
-        failingSince: sql`coalesce(${webhookEndpoints.failingSince}, ${now})`,
+        failingSince: sql`CASE WHEN ${webhookEndpoints.failingSince} IS NOT NULL AND ${continues}
+          THEN ${webhookEndpoints.failingSince} ELSE ${now}::timestamptz END`,
       })
       .where(eq(webhookEndpoints.id, delivery.endpointId))
       .returning({
@@ -740,9 +762,14 @@ export async function listWebhookDeliveries(
   return rows.map(deliveryView);
 }
 
+/** How long a claim holds a delivery; the worker claims with this lease. */
+export const WEBHOOK_LEASE_MS = 5 * 60_000;
+
 /**
  * Resend (spec "Log and replay"): a logged delivery goes back in the queue, due now, its tries and
- * retry window starting again. Only the account's own, and only while its endpoint is on.
+ * retry window starting again. Only the account's own, and only while its endpoint is on. A pending
+ * delivery that is due, or may be claimed and being sent right now (its next try within one lease),
+ * is left as it is, so it is never sent twice at once (plan decision 12).
  */
 export async function resendWebhookDelivery(
   db: Database,
@@ -751,11 +778,14 @@ export async function resendWebhookDelivery(
   now = new Date(),
   /** When given, the delivery must be this endpoint's. */
   endpointPublicId?: string,
+  leaseMs = WEBHOOK_LEASE_MS,
 ): Promise<WebhookDeliveryView> {
   return db.transaction(async (tx) => {
     const [found] = await tx
       .select({
         uuid: webhookDeliveries.id,
+        status: webhookDeliveries.status,
+        nextAttemptAt: webhookDeliveries.nextAttemptAt,
         enabled: webhookEndpoints.enabled,
         deletedAt: webhookEndpoints.deletedAt,
       })
@@ -781,6 +811,19 @@ export async function resendWebhookDelivery(
     if (!found) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
     if (!found.enabled || found.deletedAt)
       throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
+    // A claim sets the next try to (claim time + lease), so anything within a lease of now may be in
+    // flight; anything earlier is due. Both are left alone.
+    if (
+      found.status === 'pending' &&
+      found.nextAttemptAt &&
+      found.nextAttemptAt.getTime() <= now.getTime() + leaseMs
+    ) {
+      const [row] = await tx
+        .select(deliveryColumns)
+        .from(webhookDeliveries)
+        .where(eq(webhookDeliveries.id, found.uuid));
+      return deliveryView(row!);
+    }
     const [row] = await tx
       .update(webhookDeliveries)
       .set({

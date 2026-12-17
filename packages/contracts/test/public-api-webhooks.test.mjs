@@ -56,6 +56,17 @@ test('a webhook URL is https with no user info or fragment', () => {
     assert.equal(webhookUrlShapeProblem(url), 'url', url);
 });
 
+test('a webhook URL uses port 443 only, so the worker can never be used to scan other ports', () => {
+  assert.equal(webhookUrlShapeProblem('https://hooks.example.com:443/x'), null);
+  for (const url of [
+    'https://hooks.example.com:8443/x',
+    'https://hooks.example.com:80/x',
+    'https://hooks.example.com:22/x',
+    'https://93.184.215.14:6379/x',
+  ])
+    assert.equal(webhookUrlShapeProblem(url), 'url', url);
+});
+
 test('create: mode and URL required, every event by default, names by shape, at most 20', () => {
   const made = webhookEndpointCreateSchema.parse({
     mode: 'test',

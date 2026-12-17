@@ -1379,6 +1379,8 @@ export async function startJobWorker(
                     ];
                   },
                   send: (request) => sendWebhook(request),
+                  // 0 = delivery off: a run queued before the schedule was removed does nothing.
+                  intervalMs: config.WEBHOOK_DELIVERY_INTERVAL_MS,
                   log: (entry) => logger.info({ ...entry, ...fields }),
                 }),
             );

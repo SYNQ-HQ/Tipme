@@ -13,22 +13,20 @@ description: Signed messages to your server when something happens, such as a ch
 You add an endpoint in your dashboard: an `https` address on your server, the events it should get (or every event), and whether it is for test or live. You get a signing secret starting with `tm_whsec_`, shown once.
 
 - **Test endpoints get test events only, and live endpoints live events only.** Use a test endpoint while you build with test keys.
-- The address must be `https` and must be reachable on the public internet. Local, private and internal addresses (such as `localhost`, `10.x.x.x` or `192.168.x.x`) are refused, both when you add the endpoint and every time we send. To try webhooks on your own computer, use a tunnel that gives you a public `https` address.
+- The address must be `https` on the standard port (443); an address with any other port is refused. It must be reachable on the public internet. Local, private and internal addresses (such as `localhost`, `10.x.x.x` or `192.168.x.x`) are refused, both when you add the endpoint and every time we send. To try webhooks on your own computer, use a tunnel that gives you a public `https` address.
 - Free accounts get one live endpoint; Pro and Business Pro get more. Every account gets up to five test endpoints.
 - An endpoint gets the events that happen after you add it.
 
 ## Events
 
-| Event                       | When                                   |
-| --------------------------- | -------------------------------------- |
-| `checkout.expired`          | A checkout was not paid in time.       |
-| `tip.paid`                  | A tip was paid.                        |
-| `tip.refunded`              | A tip was refunded.                    |
-| `tip.reversed`              | A tip was reversed by the card holder. |
-| `payout.paid`               | A withdrawal reached the bank.         |
-| `payout.failed`             | A withdrawal failed.                   |
-| `app.authorization.revoked` | A user disconnected your app.          |
-| `ping`                      | A test event from your dashboard.      |
+| Event              | When                                   |
+| ------------------ | -------------------------------------- |
+| `checkout.expired` | A checkout was not paid in time.       |
+| `tip.paid`         | A tip was paid.                        |
+| `tip.refunded`     | A tip was refunded.                    |
+| `tip.reversed`     | A tip was reversed by the card holder. |
+| `payout.paid`      | A withdrawal reached the bank.         |
+| `payout.failed`    | A withdrawal failed.                   |
 
 Choosing "every event" also gets you events added later, with no change on your side.
 
@@ -66,11 +64,11 @@ The body names the object, never a supporter's details. Read the object with the
 
 A failed delivery is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, 12 hours, 24 hours and 24 hours: about three days in all. Then it is marked failed.
 
-If an endpoint fails every delivery for three days, we turn it off and email you. Fix it, then turn it back on in your dashboard. Events from while it was off are not sent to it later; read them with `GET /v1/events`.
+If an endpoint keeps failing for three days with no successful delivery in between, we turn it off and email you. Fix it, then turn it back on in your dashboard. Events from while it was off are not sent to it later; read them with `GET /v1/events`.
 
 ## Delivery log and Resend
 
-Your dashboard shows each endpoint's deliveries from the last 30 days: the event, its status, the number of tries, the last status code and when it was last tried. **Resend** sends a delivery again, as if new.
+Your dashboard shows each endpoint's deliveries from the last 30 days: the event, its status, the number of tries, the last status code and when it was last tried. **Resend** sends a delivery again, as if new. A delivery that is already waiting to be sent, or being sent, is left as it is.
 
 ## Check the signature
 

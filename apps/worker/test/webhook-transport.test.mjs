@@ -45,10 +45,16 @@ before(async () => {
 });
 after(() => new Promise((resolve) => server.close(resolve)));
 
-/** A registered https URL whose name the fake DNS points at the local receiver. */
-const urlFor = (path) => `https://hooks.example.com:${port}${path}`;
+/**
+ * A registered https URL (port 443, the only one allowed) whose name the fake DNS points at the
+ * local receiver; the tests-only `port` option sends the connection to the receiver's port.
+ */
+const urlFor = (path) => `https://hooks.example.com${path}`;
 const local = {
   request: http.request,
+  get port() {
+    return port;
+  },
   isAllowed: () => true,
   lookup: async (host) => {
     assert.equal(host, 'hooks.example.com');
@@ -154,8 +160,12 @@ test('by default a loopback, private or metadata address is refused before conne
   assert.equal(mixed.error, 'refused_address');
   // An IP literal in the URL is checked without a lookup.
   const literal = await sendWebhook(
-    { url: `https://127.0.0.1:${port}/never`, body: BODY, headers: {} },
-    { request: http.request, lookup: async () => assert.fail('no lookup') },
+    { url: 'https://127.0.0.1/never', body: BODY, headers: {} },
+    {
+      request: http.request,
+      port,
+      lookup: async () => assert.fail('no lookup'),
+    },
   );
   assert.equal(literal.error, 'refused_address');
   assert.equal(seen.length, before);
@@ -173,12 +183,8 @@ test('a name that does not resolve is dns_failed; a closed port is connection_fa
   const closedPort = closed.address().port;
   await new Promise((resolve) => closed.close(resolve));
   const refused = await sendWebhook(
-    {
-      url: `https://hooks.example.com:${closedPort}/x`,
-      body: BODY,
-      headers: {},
-    },
-    local,
+    { url: 'https://hooks.example.com/x', body: BODY, headers: {} },
+    { ...local, port: closedPort },
   );
   assert.equal(refused.error, 'connection_failed');
 });
@@ -194,5 +200,40 @@ test('the connection goes to the address that was checked, not a second lookup',
   assert.equal(outcome.ok, true);
   assert.equal(lookups, 1);
   const request = seen.find((entry) => entry.url === '/pinned');
-  assert.equal(request.headers.host, `hooks.example.com:${port}`);
+  assert.equal(request.headers.host, 'hooks.example.com');
+});
+
+test('a URL with a port other than 443 is refused before any lookup or connection', async () => {
+  const before = seen.length;
+  for (const url of [
+    `https://hooks.example.com:${port}/x`,
+    'https://hooks.example.com:8443/x',
+    'https://93.184.215.14:6379/x',
+  ]) {
+    const outcome = await sendWebhook(
+      { url, body: BODY, headers: {} },
+      { ...local, lookup: async () => assert.fail('no lookup') },
+    );
+    assert.deepEqual(
+      outcome,
+      { ok: false, statusCode: null, error: 'refused_address', response: null },
+      url,
+    );
+  }
+  assert.equal(seen.length, before);
+});
+
+test('a DNS lookup that never answers is a timeout within the same limit', async () => {
+  const started = Date.now();
+  const outcome = await send('/never', {
+    timeoutMs: 200,
+    lookup: () => new Promise(() => {}),
+  });
+  assert.deepEqual(outcome, {
+    ok: false,
+    statusCode: null,
+    error: 'timeout',
+    response: null,
+  });
+  assert.ok(Date.now() - started < 1_500);
 });

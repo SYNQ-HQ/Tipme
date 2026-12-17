@@ -81,7 +81,8 @@ export const WEBHOOK_URL_REFUSALS = ['url', 'host', 'address', 'dns'] as const;
 export type WebhookUrlRefusal = (typeof WEBHOOK_URL_REFUSALS)[number];
 
 /**
- * The URL's shape: `https`, no user info, no fragment, not too long. Hosts and addresses are checked
+ * The URL's shape: `https` on port 443 (no other port, so the worker can't be used to scan ports), no
+ * user info, no fragment, not too long. Hosts and addresses are checked
  * by the server (names, IP ranges, DNS), which this pure check can't do.
  */
 export function webhookUrlShapeProblem(url: string): WebhookUrlRefusal | null {
@@ -93,6 +94,8 @@ export function webhookUrlShapeProblem(url: string): WebhookUrlRefusal | null {
     return 'url';
   }
   if (parsed.protocol !== 'https:') return 'url';
+  // The URL parser drops the default port, so `:443` reads as no port.
+  if (parsed.port !== '') return 'url';
   if (parsed.username || parsed.password || url.includes('#')) return 'url';
   return null;
 }

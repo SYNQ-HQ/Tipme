@@ -52,6 +52,7 @@ let server;
 let port;
 let received = [];
 let answer = () => 200;
+let reply = 'thanks';
 const keys = {};
 
 before(async () => {
@@ -73,7 +74,7 @@ before(async () => {
     request.on('data', (chunk) => (body += chunk));
     request.on('end', () => {
       received.push({ path: request.url, headers: request.headers, body });
-      response.writeHead(answer(body)).end('thanks');
+      response.writeHead(answer(body)).end(reply);
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -86,13 +87,18 @@ after(async () => {
 beforeEach(async () => {
   received = [];
   answer = () => 200;
+  reply = 'thanks';
   await database.pool.query('DELETE FROM webhook_deliveries');
   await database.pool.query('DELETE FROM webhook_endpoints');
 });
 
-const URL_OF = () => `https://hooks.example.com:${port}/tipme`;
+// Registered on port 443 (the only one allowed); the tests-only `port` reaches the local receiver.
+const URL_OF = () => 'https://hooks.example.com/tipme';
 const toReceiver = {
   request: http.request,
+  get port() {
+    return port;
+  },
   isAllowed: () => true,
   lookup: async () => [{ address: '127.0.0.1', family: 4 }],
 };
@@ -163,7 +169,7 @@ test('a test event reaches a test endpoint signed as the guide checks it, and a 
   assert.equal(received.length, 1);
   const [delivery] = received;
   assert.equal(delivery.path, '/tipme');
-  assert.equal(delivery.headers.host, `hooks.example.com:${port}`);
+  assert.equal(delivery.headers.host, 'hooks.example.com');
   assert.equal(
     verifyTipMeSignature(
       delivery.body,
@@ -239,6 +245,7 @@ test('the worker’s own sender refuses an internal address even when DNS points
   await testEvent();
   const result = await run(['test'], {
     request: http.request,
+    port,
     lookup: async () => [{ address: '127.0.0.1', family: 4 }],
   });
   assert.equal(result.failed, 1);
@@ -249,4 +256,31 @@ test('the worker’s own sender refuses an internal address even when DNS points
     endpoint.id,
   );
   assert.equal(logged.lastError, 'refused_address');
+});
+
+test('a receiver that answers with a NUL byte gets one recorded try, not a loop, and the run goes on', async () => {
+  const { endpoint } = await createWebhookEndpoint(database.db, sealing, {
+    userId: ADA.userId,
+    mode: 'test',
+    url: URL_OF(),
+    events: ['*'],
+  });
+  await testEvent();
+  answer = () => 500;
+  reply = 'bad\u0000answer';
+  const result = await run(['test']);
+  assert.equal(result.sent, 1);
+  assert.equal(result.failed, 1);
+  assert.equal(result.purged, 0);
+  const [logged] = await listWebhookDeliveries(
+    database.db,
+    ADA.userId,
+    endpoint.id,
+  );
+  assert.equal(logged.attempts, 1);
+  assert.equal(logged.lastStatusCode, 500);
+  assert.equal(logged.lastResponse, 'badanswer');
+  // Its retry is a minute away: the next run doesn't send it again.
+  assert.equal((await run(['test'])).sent, 0);
+  assert.equal(received.length, 1);
 });

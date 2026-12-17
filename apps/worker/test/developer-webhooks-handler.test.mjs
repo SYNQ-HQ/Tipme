@@ -194,3 +194,55 @@ test('with delivery off (interval 0) the schedule is removed from Redis, not lef
   assert.deepEqual(removed, [DEVELOPER_WEBHOOKS_JOB]);
   assert.deepEqual(upserts, []);
 });
+
+test('a try whose record step throws never aborts the run: the rest are recorded and the log is purged', async () => {
+  const { calls, deps } = fakes({
+    claims: [[delivery(1), delivery(2)], [delivery(3)]],
+  });
+  const record = deps.ops.record;
+  const recordFailures = [];
+  deps.ops.record = async (db, sealing, input) => {
+    if (input.deliveryUuid === 'uuid-1') {
+      recordFailures.push(input.outcome.response);
+      throw new Error('invalid byte sequence for encoding "UTF8": 0x00');
+    }
+    return record(db, sealing, input);
+  };
+  const logged = [];
+  deps.log = (entry) => logged.push(entry);
+  const result = await handleDeveloperWebhooks(deps);
+  assert.equal(result.sent, 3);
+  assert.deepEqual(
+    calls.record.map((r) => r.deliveryUuid),
+    ['uuid-2', 'uuid-3'],
+  );
+  // Tried as received, then once more without the answer, before giving up on it for this run.
+  assert.deepEqual(recordFailures, ['ok', null]);
+  assert.equal(calls.purge.length, 1);
+  assert.ok(
+    logged.some(
+      (entry) =>
+        entry.event === 'developer_webhooks.record_failed' &&
+        entry.delivery_id === 'whd_1',
+    ),
+  );
+});
+
+test('with delivery off (interval 0) a run already queued does nothing at all', async () => {
+  const { calls, deps } = fakes({ claims: [[delivery(1)]] });
+  let asked = false;
+  deps.openModes = async () => {
+    asked = true;
+    return ['test', 'live'];
+  };
+  const result = await handleDeveloperWebhooks({ ...deps, intervalMs: 0 });
+  assert.equal(asked, false);
+  assert.deepEqual(calls, {
+    fanOut: [],
+    claim: [],
+    record: [],
+    purge: [],
+    sent: [],
+  });
+  assert.equal(result.sent, 0);
+});

@@ -123,16 +123,18 @@ test('create answers a we_ id and the tm_whsec_ secret once; the list never show
 });
 
 test('a URL that is not https is a validation error; a local, private or metadata host is refused', async () => {
-  await refused(
-    await create({ url: 'http://93.184.215.14/tipme' }),
-    400,
-    'VALIDATION_FAILED',
-  );
+  // Not https, or https on a port other than 443: refused by shape.
+  for (const url of [
+    'http://93.184.215.14/tipme',
+    'https://93.184.215.14:8443/tipme',
+    'https://hooks.example.com:22/tipme',
+  ])
+    await refused(await create({ url }), 400, 'VALIDATION_FAILED');
   for (const [url, reason] of [
     ['https://localhost/hook', 'host'],
     ['https://printer.local/hook', 'host'],
     ['https://10.0.0.1/hook', 'address'],
-    ['https://127.0.0.1:4000/hook', 'address'],
+    ['https://127.0.0.1/hook', 'address'],
     ['https://[::1]/hook', 'address'],
     ['https://169.254.169.254/latest/meta-data', 'address'],
     ['https://2130706433/hook', 'address'],
