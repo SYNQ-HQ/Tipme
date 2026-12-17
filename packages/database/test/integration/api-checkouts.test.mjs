@@ -1,0 +1,384 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import {
+  apiCheckoutIntentKey,
+  apiCheckoutPage,
+  apiCheckoutReturnLink,
+  apiCheckoutsMadeSince,
+  cardTestingPause,
+  claimApiCheckout,
+  createApiCheckout,
+  createApiKey,
+  createPaymentIntent,
+  createQuote,
+  developerLimits,
+  expireApiCheckouts,
+  findApiCheckout,
+  findApiKeyByHash,
+  hashApiKey,
+  openApiCheckoutsOf,
+  releaseApiCheckoutClaim,
+  releaseStaleApiCheckoutClaims,
+} from '../../dist/index.js';
+import { ADA, TOBI, useDatabase } from './helpers.mjs';
+
+// Public developer API step 3 (live checkouts): pending checkouts that hold no money until Pay claims
+// a quote made by today's checkout service; paid and failed read from that quote's tip.
+
+const rows = async (pool, text, values = []) =>
+  (await pool.query(text, values)).rows;
+const RETURN = 'https://shop.example.com/done';
+const HOUR = 3_600_000;
+
+async function setup(t) {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const [ada] = await rows(
+    database.pool,
+    'SELECT user_id, handle_lower FROM profiles WHERE id = $1',
+    [ADA],
+  );
+  const [tobi] = await rows(
+    database.pool,
+    'SELECT user_id FROM profiles WHERE id = $1',
+    [TOBI],
+  );
+  const { key } = await createApiKey(database.db, {
+    userId: ada.user_id,
+    name: 'Shop',
+    mode: 'live',
+    kind: 'secret',
+    scopes: ['checkouts:write'],
+    returnUrls: [RETURN],
+  });
+  const apiKey = await findApiKeyByHash(database.db, hashApiKey(key));
+  const page = await apiCheckoutPage(database.db, ada.user_id, 'ada');
+  const make = (now = new Date(), extra = {}) =>
+    createApiCheckout(database.db, {
+      userId: ada.user_id,
+      keyUuid: apiKey.uuid,
+      profileId: page.profileId,
+      amountMinor: 500_000n,
+      supporterName: 'Bola',
+      message: 'Thanks',
+      returnUrl: RETURN,
+      metadata: { order: 'A-1' },
+      now,
+      ...extra,
+    });
+  const quote = () =>
+    createQuote(database.db, {
+      handle: 'ada',
+      tipMinor: 500_000n,
+      currency: 'NGN',
+    });
+  /** Today's intent for a claimed checkout: the tip the hosted page's Pay makes. */
+  const pay = async (record) =>
+    createPaymentIntent(database.db, {
+      quoteId: record.quoteId,
+      idempotencyKey: apiCheckoutIntentKey(record),
+    });
+  return { database, ada, tobi, apiKey, page, make, quote, pay };
+}
+
+const setTip = (pool, tipId, status) =>
+  pool.query('UPDATE tips SET status = $2 WHERE id = $1', [tipId, status]);
+
+test('a live checkout is pending for 60 minutes and holds no money', async (t) => {
+  const { database, ada, tobi, make } = await setup(t);
+  const tipsBefore = await database.count('tips');
+  const now = new Date();
+  const record = await make(now);
+  assert.match(record.publicId, /^chk_[0-9A-Za-z]{24}$/);
+  assert.equal(record.status, 'pending');
+  assert.equal(record.expiresAt.getTime() - now.getTime(), HOUR);
+  assert.equal(record.quoteId, null);
+  assert.equal(record.tipPublicId, null);
+  assert.equal(record.handle, 'ada');
+  assert.equal(await database.count('tips'), tipsBefore);
+  assert.equal(await database.count('tip_quotes'), 0);
+  // Only its own account reads it.
+  assert.equal(
+    (await findApiCheckout(database.db, record.publicId, { userId: ada.user_id }))
+      ?.publicId,
+    record.publicId,
+  );
+  assert.equal(
+    await findApiCheckout(database.db, record.publicId, { userId: tobi.user_id }),
+    null,
+  );
+  assert.equal(await findApiCheckout(database.db, 'chk_nope'), null);
+});
+
+test('the page must be the account’s own, live and public', async (t) => {
+  const { database, ada, tobi } = await setup(t);
+  assert.equal((await apiCheckoutPage(database.db, ada.user_id, 'ada')).handle, 'ada');
+  assert.equal(await apiCheckoutPage(database.db, tobi.user_id, 'ada'), null);
+  await database.pool.query(
+    `UPDATE profiles SET visibility = 'hidden' WHERE id = $1`,
+    [ADA],
+  );
+  assert.equal(await apiCheckoutPage(database.db, ada.user_id, 'ada'), null);
+});
+
+test('expiry: once, with one checkout.expired, and a read never sees a stale pending', async (t) => {
+  const { database, make } = await setup(t);
+  const past = new Date(Date.now() - 2 * HOUR);
+  const record = await make(past);
+  const read = await findApiCheckout(database.db, record.publicId);
+  assert.equal(read.status, 'expired');
+  assert.equal(await expireApiCheckouts(database.db, new Date()), 0);
+  const events = await rows(
+    database.pool,
+    'SELECT type, object_id, public_id FROM api_events',
+  );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, 'checkout.expired');
+  assert.equal(events[0].object_id, record.publicId);
+  assert.match(events[0].public_id, /^evt_[0-9A-Za-z]{24}$/);
+  // The sweep path too.
+  await make(past);
+  assert.equal(await expireApiCheckouts(database.db, new Date()), 1);
+  assert.equal(await expireApiCheckouts(database.db, new Date()), 0);
+});
+
+test('Pay claims once: a second quote never replaces the first', async (t) => {
+  const { database, make, quote } = await setup(t);
+  const record = await make();
+  const first = await quote();
+  const second = await quote();
+  const won = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    first.quoteId,
+    new Date(),
+  );
+  assert.equal(won.claimed, true);
+  assert.equal(won.record.status, 'paying');
+  assert.equal(won.record.quoteId, first.quoteId);
+  const lost = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    second.quoteId,
+    new Date(),
+  );
+  assert.equal(lost.claimed, false);
+  assert.equal(lost.record.quoteId, first.quoteId);
+  // The intent key is stable for the claim and differs for another checkout or quote.
+  assert.equal(apiCheckoutIntentKey(won.record), apiCheckoutIntentKey(lost.record));
+  assert.match(apiCheckoutIntentKey(won.record), /^[0-9a-f-]{36}$/);
+});
+
+test('an expired checkout can’t be claimed', async (t) => {
+  const { database, make, quote } = await setup(t);
+  const record = await make(new Date(Date.now() - 2 * HOUR));
+  const claim = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    (await quote()).quoteId,
+    new Date(),
+  );
+  assert.equal(claim.claimed, false);
+  assert.equal(claim.record.status, 'expired');
+});
+
+test('release only while no intent uses the claimed quote', async (t) => {
+  const { database, make, quote, pay } = await setup(t);
+  const record = await make();
+  const q = await quote();
+  const { record: claimed } = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    q.quoteId,
+    new Date(),
+  );
+  assert.equal(
+    await releaseApiCheckoutClaim(database.db, record.publicId, q.quoteId),
+    true,
+  );
+  const released = await findApiCheckout(database.db, record.publicId);
+  assert.equal(released.status, 'pending');
+  assert.equal(released.quoteId, null);
+
+  const q2 = await quote();
+  const { record: again } = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    q2.quoteId,
+    new Date(),
+  );
+  assert.notEqual(apiCheckoutIntentKey(again), apiCheckoutIntentKey(claimed));
+  await pay(again);
+  assert.equal(
+    await releaseApiCheckoutClaim(database.db, record.publicId, q2.quoteId),
+    false,
+  );
+  assert.equal((await findApiCheckout(database.db, record.publicId)).status, 'paying');
+});
+
+test('paid and failed are read from the tip', async (t) => {
+  const { database, make, quote, pay } = await setup(t);
+  const record = await make();
+  const { record: claimed } = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    (await quote()).quoteId,
+    new Date(),
+  );
+  const intent = await pay(claimed);
+  let read = await findApiCheckout(database.db, record.publicId);
+  assert.equal(read.status, 'paying');
+  assert.equal(read.tipPublicId, null);
+  // A paying checkout never expires: the quote's own expiry has taken over.
+  await expireApiCheckouts(database.db, new Date(Date.now() + 2 * HOUR));
+  assert.equal((await findApiCheckout(database.db, record.publicId)).status, 'paying');
+  await setTip(database.pool, intent.tipId, 'SUCCEEDED');
+  read = await findApiCheckout(database.db, record.publicId);
+  assert.equal(read.status, 'paid');
+  assert.match(read.tipPublicId, /^tip_[0-9A-Za-z]{24}$/);
+
+  const other = await make();
+  const { record: otherClaim } = await claimApiCheckout(
+    database.db,
+    other.publicId,
+    (await quote()).quoteId,
+    new Date(),
+  );
+  const otherIntent = await pay(otherClaim);
+  await setTip(database.pool, otherIntent.tipId, 'FAILED');
+  const failed = await findApiCheckout(database.db, other.publicId);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.tipPublicId, null);
+});
+
+test('open checkouts count pending, unexpired ones only; made-this-hour counts all', async (t) => {
+  const { database, apiKey, make, quote } = await setup(t);
+  const now = new Date();
+  await make(now);
+  await make(new Date(now.getTime() - 2 * HOUR));
+  const claimedOne = await make(now);
+  await claimApiCheckout(database.db, claimedOne.publicId, (await quote()).quoteId, now);
+  const open = await database.db.transaction((tx) =>
+    openApiCheckoutsOf(tx, apiKey.uuid, now),
+  );
+  assert.equal(open, 1);
+  const made = await database.db.transaction((tx) =>
+    apiCheckoutsMadeSince(tx, apiKey.uuid, new Date(now.getTime() - HOUR)),
+  );
+  assert.equal(made.count, 2);
+  assert.equal(made.oldest.getTime(), now.getTime());
+});
+
+test('the new limits are read from developer_limits', async (t) => {
+  const { database } = await setup(t);
+  const free = await developerLimits(database.db, 'free');
+  assert.equal(free.checkouts_per_hour, 60);
+  assert.equal(free.failed_payments_per_hour, 10);
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason)
+     VALUES ('free', 'checkouts_per_hour', 7, 'Test'), ('free', 'failed_payments_per_hour', 2, 'Test')`,
+  );
+  const changed = await developerLimits(database.db, 'free');
+  assert.equal(changed.checkouts_per_hour, 7);
+  assert.equal(changed.failed_payments_per_hour, 2);
+});
+
+test('card testing: failed payments in an hour pause the key for 24 hours, with one issue', async (t) => {
+  const { database, apiKey, make, quote, pay } = await setup(t);
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason)
+     VALUES ('free', 'failed_payments_per_hour', 2, 'Test')`,
+  );
+  const now = new Date();
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), false);
+  for (let i = 0; i < 2; i++) {
+    const record = await make(now);
+    const { record: claimed } = await claimApiCheckout(
+      database.db,
+      record.publicId,
+      (await quote()).quoteId,
+      now,
+    );
+    const intent = await pay(claimed);
+    await setTip(database.pool, intent.tipId, 'FAILED');
+    if (i === 0)
+      assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), false);
+  }
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), true);
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), true);
+  const [key] = await rows(
+    database.pool,
+    'SELECT paused_until FROM api_keys WHERE id = $1',
+    [apiKey.uuid],
+  );
+  assert.equal(key.paused_until.getTime(), now.getTime() + 24 * HOUR);
+  const issues = await rows(
+    database.pool,
+    `SELECT severity, subject FROM issues WHERE kind = 'developer_key_paused'`,
+  );
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].severity, 'account');
+  assert.equal(issues[0].subject.apiKeyId, apiKey.publicId);
+  assert.doesNotMatch(JSON.stringify(issues[0].subject), /tm_live/);
+  assert.equal(
+    (await findApiKeyByHash(
+      database.db,
+      (await rows(database.pool, 'SELECT secret_hash FROM api_keys WHERE id = $1', [apiKey.uuid]))[0].secret_hash,
+    )).pausedUntil.getTime(),
+    now.getTime() + 24 * HOUR,
+  );
+  // The pause ends by itself; failures more than an hour old no longer count.
+  const later = new Date(now.getTime() + 25 * HOUR);
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, later), false);
+});
+
+test('the receipt’s return link: once the tip is final, with checkout_id', async (t) => {
+  const { database, make, quote, pay } = await setup(t);
+  const record = await make();
+  const { record: claimed } = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    (await quote()).quoteId,
+    new Date(),
+  );
+  const intent = await pay(claimed);
+  assert.equal(await apiCheckoutReturnLink(database.db, intent.tipId), null);
+  await setTip(database.pool, intent.tipId, 'SUCCEEDED');
+  assert.equal(
+    await apiCheckoutReturnLink(database.db, intent.tipId),
+    `${RETURN}?checkout_id=${record.publicId}`,
+  );
+  assert.equal(await apiCheckoutReturnLink(database.db, randomUUID()), null);
+  // No return URL, no link.
+  const bare = await make(new Date(), { returnUrl: null });
+  const { record: bareClaim } = await claimApiCheckout(
+    database.db,
+    bare.publicId,
+    (await quote()).quoteId,
+    new Date(),
+  );
+  const bareIntent = await pay(bareClaim);
+  await setTip(database.pool, bareIntent.tipId, 'FAILED');
+  assert.equal(await apiCheckoutReturnLink(database.db, bareIntent.tipId), null);
+});
+
+test('a claim with no intent after 15 minutes is released by the sweep', async (t) => {
+  const { database, make, quote, pay } = await setup(t);
+  const now = new Date();
+  const stale = await make(now);
+  await claimApiCheckout(database.db, stale.publicId, (await quote()).quoteId, now);
+  const used = await make(now);
+  const { record: usedClaim } = await claimApiCheckout(
+    database.db,
+    used.publicId,
+    (await quote()).quoteId,
+    now,
+  );
+  await pay(usedClaim);
+  assert.equal(await releaseStaleApiCheckoutClaims(database.db, now), 0);
+  const later = new Date(now.getTime() + 16 * 60_000);
+  assert.equal(await releaseStaleApiCheckoutClaims(database.db, later), 1);
+  assert.equal((await findApiCheckout(database.db, stale.publicId, { now: later })).status, 'pending');
+  assert.equal((await findApiCheckout(database.db, used.publicId, { now: later })).status, 'paying');
+});

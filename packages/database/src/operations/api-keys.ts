@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   base62,
   DEVELOPER_LIMIT_DEFAULTS,
+  DEVELOPER_LIMIT_NAMES,
   formatApiKey,
   isPublicApiScope,
   PUBLISHABLE_SCOPES,
@@ -9,6 +10,7 @@ import {
   returnUrlProblem,
   type ApiKeyKind,
   type ApiKeyMode,
+  type DeveloperLimitName,
   type DeveloperLimits,
   type DeveloperPlan,
   type PublicApiScope,
@@ -113,6 +115,8 @@ export interface ApiKeyRecord {
   returnUrls: string[];
   last4: string;
   revokedAt: Date | null;
+  /** Card testing (step 3): until when the key may make no live checkout. */
+  pausedUntil: Date | null;
   /** The owner's account is active and not deleted, and their page is not suspended. */
   ownerActive: boolean;
 }
@@ -134,6 +138,7 @@ export async function findApiKeyByHash(
       returnUrls: apiKeys.returnUrls,
       last4: apiKeys.last4,
       revokedAt: apiKeys.revokedAt,
+      pausedUntil: apiKeys.pausedUntil,
       // A suspended page is TipMe's stop on the account (profiles.status, set by staff): its keys
       // stop with it.
       ownerActive: sql<boolean>`(${users.status} = 'active' AND ${users.deletedAt} IS NULL
@@ -249,12 +254,8 @@ export async function developerLimits(
     .where(eq(developerLimitsTable.plan, plan));
   const limits = { ...DEVELOPER_LIMIT_DEFAULTS[plan] };
   for (const { name, value } of stored)
-    if (
-      name === 'requests_per_minute' ||
-      name === 'requests_per_day' ||
-      name === 'open_checkouts'
-    )
-      limits[name] = value;
+    if ((DEVELOPER_LIMIT_NAMES as readonly string[]).includes(name))
+      limits[name as DeveloperLimitName] = value;
   return limits;
 }
 
