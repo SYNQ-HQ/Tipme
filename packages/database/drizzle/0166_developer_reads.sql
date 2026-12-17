@@ -1,0 +1,29 @@
+CREATE TABLE "api_payout_ids" (
+	"payout_id" uuid PRIMARY KEY NOT NULL,
+	"public_id" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "api_payout_ids_public_id_unique" UNIQUE("public_id")
+);
+--> statement-breakpoint
+CREATE TABLE "api_tip_ids" (
+	"tip_id" uuid PRIMARY KEY NOT NULL,
+	"public_id" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "api_tip_ids_public_id_unique" UNIQUE("public_id")
+);
+--> statement-breakpoint
+ALTER TABLE "api_events" DROP CONSTRAINT "api_events_type";--> statement-breakpoint
+ALTER TABLE "dev_test_events" DROP CONSTRAINT "dev_test_events_type";--> statement-breakpoint
+ALTER TABLE "api_events" ALTER COLUMN "checkout_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "api_events" ADD COLUMN "tip_id" uuid;--> statement-breakpoint
+ALTER TABLE "api_events" ADD COLUMN "payout_id" uuid;--> statement-breakpoint
+ALTER TABLE "api_payout_ids" ADD CONSTRAINT "api_payout_ids_payout_id_payouts_id_fk" FOREIGN KEY ("payout_id") REFERENCES "public"."payouts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "api_tip_ids" ADD CONSTRAINT "api_tip_ids_tip_id_tips_id_fk" FOREIGN KEY ("tip_id") REFERENCES "public"."tips"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "api_events" ADD CONSTRAINT "api_events_tip_id_tips_id_fk" FOREIGN KEY ("tip_id") REFERENCES "public"."tips"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "api_events" ADD CONSTRAINT "api_events_payout_id_payouts_id_fk" FOREIGN KEY ("payout_id") REFERENCES "public"."payouts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "api_events" ADD CONSTRAINT "api_events_subject" CHECK (num_nonnulls("api_events"."checkout_id", "api_events"."tip_id", "api_events"."payout_id") <= 1
+        AND ("api_events"."type" NOT LIKE 'checkout.%' OR "api_events"."checkout_id" IS NOT NULL)
+        AND ("api_events"."type" NOT LIKE 'tip.%' OR "api_events"."tip_id" IS NOT NULL)
+        AND ("api_events"."type" NOT LIKE 'payout.%' OR "api_events"."payout_id" IS NOT NULL));--> statement-breakpoint
+ALTER TABLE "api_events" ADD CONSTRAINT "api_events_type" CHECK ("api_events"."type" IN ('checkout.expired', 'checkout.paid', 'tip.paid', 'tip.refunded', 'tip.reversed', 'payout.paid', 'payout.failed'));--> statement-breakpoint
+ALTER TABLE "dev_test_events" ADD CONSTRAINT "dev_test_events_type" CHECK ("dev_test_events"."type" IN ('checkout.expired', 'checkout.paid', 'tip.paid'));

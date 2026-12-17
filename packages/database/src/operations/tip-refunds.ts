@@ -55,6 +55,7 @@ import { markResolved, openIssue } from './issues.js';
 import { postLedgerTransaction } from './ledger.js';
 import { reverseTip } from './reversals.js';
 import { scheduleCollectRecover } from './share-transfers.js';
+import { recordTipEvent } from './api-events.js';
 import { recordTransition } from './transitions.js';
 
 /*
@@ -2156,7 +2157,7 @@ async function bookCollectRefund(
       ),
     );
   if (!payment) throw new Error('a collect tip has its payment posting');
-  if (lines.length > 0)
+  if (lines.length > 0) {
     await postLedgerTransaction(tx, {
       operationType: 'reversal',
       operationKey: `collect_refund.${row.id}`,
@@ -2166,6 +2167,9 @@ async function bookCollectRefund(
       traceId: activeTraceId(),
       lines,
     });
+    // Public API (step 4): the refund is booked, so the tip's money state is final.
+    await recordTipEvent(tx, { tipId: row.tipId, type: 'tip.refunded', now });
+  }
   // RC2: a lost dispute on the tip as well: both went out.
   const [lost] = await tx
     .select({ amountMinor: disputes.amountMinor })
@@ -2257,6 +2261,8 @@ export async function recordUnbookedRefund(
         refundFeeMinor: fee,
       }),
     });
+    // Public API (step 4): the refund is booked, so the tip's money state is final.
+    await recordTipEvent(tx, { tipId: row.tipId, type: 'tip.refunded', now });
     absorbed = refunded;
   } else {
     ({ absorbedMinor: absorbed } = await bookCollectRefund(

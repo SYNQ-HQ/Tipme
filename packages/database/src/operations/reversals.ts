@@ -18,6 +18,7 @@ import {
 } from '../schema.js';
 import { balanceIn, businessBalanceIn } from './balance.js';
 import { guarded, OperationError } from './errors.js';
+import { recordTipEvent } from './api-events.js';
 import { activeTraceId } from './ids.js';
 import { openIssue } from './issues.js';
 import { postLedgerTransaction } from './ledger.js';
@@ -292,6 +293,13 @@ export async function reverseTip(
       note: `Our payment partner refunded ${naira(excessMinor)} more than this tip's recipients received (${input.partnerReversalId}). TipMe keeps its fee (owner, 14 Nov 2026), so only what they received was taken back in TipMe; their partner account is short by ${naira(excessMinor)}. Settle it with the partner; nothing more is charged to them here.`,
     });
   }
+  // Public API (step 4): the reversal is posted, so the tip's money state is final.
+  if (posted.created)
+    await recordTipEvent(tx, {
+      tipId: tip.id,
+      type: refund ? 'tip.refunded' : 'tip.reversed',
+      now,
+    });
   const belowZero: BelowZero[] = [];
   const touched = new Set(lines.map(ownerKey));
   for (const profileId of people) {
