@@ -50,6 +50,12 @@ const DELIVERY_MAX_AGE_MS =
 
 const EVENT_TABLES = { test: devTestEvents, live: apiEvents } as const;
 
+/** How long a claim holds a delivery; the worker claims with this lease, and Resend honours it. */
+export const WEBHOOK_LEASE_MS = 5 * 60_000;
+
+/** Failures further apart than the longest retry delay (plus slack) are separate failing spells. */
+const FAILING_SPELL_GAP_MS = Math.max(...WEBHOOK_RETRY_DELAYS_MS) + 3_600_000;
+
 const publicIdOf = (prefix: 'we' | 'whd'): string =>
   `${prefix}_${base62(randomBytes(18)).slice(-24)}`;
 
@@ -482,7 +488,7 @@ export async function claimDueWebhookDeliveries(
     modes,
     now = new Date(),
     limit = 50,
-    leaseMs = 5 * 60_000,
+    leaseMs = WEBHOOK_LEASE_MS,
   }: {
     modes: readonly ApiKeyMode[];
     now?: Date;
@@ -596,6 +602,8 @@ export async function recordWebhookAttempt(
         attempts: webhookDeliveries.attempts,
         windowStartedAt: webhookDeliveries.windowStartedAt,
         endpointId: webhookDeliveries.endpointId,
+        lastAttemptAt: webhookDeliveries.lastAttemptAt,
+        lastError: webhookDeliveries.lastError,
       })
       .from(webhookDeliveries)
       .where(eq(webhookDeliveries.id, deliveryUuid))
@@ -638,16 +646,23 @@ export async function recordWebhookAttempt(
           : new Date(now.getTime() + WEBHOOK_RETRY_DELAYS_MS[attempts - 1]!),
       })
       .where(eq(webhookDeliveries.id, deliveryUuid));
-    // The failing spell goes on while this delivery, or another of the endpoint's, is still
-    // retrying a failure (retries are at most a day apart). Otherwise this failure starts a new
-    // spell: an endpoint with weeks between failures is not "failing for three days".
+    // The failing spell goes on while the endpoint failed a try (this delivery's last one, or any
+    // other's) within one retry gap: retries are at most a day apart, so a spell of failures is
+    // never broken by more. Otherwise this failure starts a new spell: an endpoint with weeks between
+    // failures is not "failing for three days". A Resend (tries back to zero) keeps the clock, so
+    // only a success clears it.
+    const recentFailure = new Date(now.getTime() - FAILING_SPELL_GAP_MS);
     const continues =
-      delivery.attempts > 0
+      delivery.lastError !== null &&
+      delivery.lastAttemptAt !== null &&
+      delivery.lastAttemptAt > recentFailure
         ? sql`true`
         : sql`EXISTS (SELECT 1 FROM ${webhookDeliveries} AS other
             WHERE other.endpoint_id = ${delivery.endpointId}
               AND other.id <> ${deliveryUuid}
-              AND other.status = 'pending' AND other.attempts > 0)`;
+              AND other.created_at > ${new Date(now.getTime() - WEBHOOK_LOG_DAYS * DAY_MS)}
+              AND other.last_error IS NOT NULL
+              AND other.last_attempt_at > ${recentFailure})`;
     const [endpoint] = await tx
       .update(webhookEndpoints)
       .set({
@@ -761,9 +776,6 @@ export async function listWebhookDeliveries(
     .limit(limit);
   return rows.map(deliveryView);
 }
-
-/** How long a claim holds a delivery; the worker claims with this lease. */
-export const WEBHOOK_LEASE_MS = 5 * 60_000;
 
 /**
  * Resend (spec "Log and replay"): a logged delivery goes back in the queue, due now, its tries and

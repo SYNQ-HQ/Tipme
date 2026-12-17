@@ -1,3 +1,8 @@
+-- Fail fast instead of queueing user, tip and payout writes behind a long transaction: the users
+-- foreign key and the new columns on api_events and dev_test_events below take locks. A timeout fails
+-- the deploy cleanly and it can be retried. LOCAL lasts until the migrator's transaction ends, so it
+-- is put back at the end of this file for any later migration in the same run.
+SET LOCAL lock_timeout = '10s';--> statement-breakpoint
 CREATE TABLE "webhook_deliveries" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"public_id" text NOT NULL,
@@ -61,5 +66,7 @@ CREATE INDEX "api_events_to_fan_out" ON "api_events" USING btree ("created_at") 
 CREATE INDEX "dev_test_events_to_fan_out" ON "dev_test_events" USING btree ("created_at") WHERE fanned_out_at IS NULL;--> statement-breakpoint
 ALTER TABLE "developer_limits" ADD CONSTRAINT "developer_limits_name" CHECK ("developer_limits"."name" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'webhook_endpoints'));--> statement-breakpoint
 -- Events recorded before webhooks existed had no endpoint to go to: mark them done, so none is sent.
+-- Not batched: both tables are small (the developer API switches are off in production).
 UPDATE "api_events" SET "fanned_out_at" = "created_at" WHERE "fanned_out_at" IS NULL;--> statement-breakpoint
-UPDATE "dev_test_events" SET "fanned_out_at" = "created_at" WHERE "fanned_out_at" IS NULL;
+UPDATE "dev_test_events" SET "fanned_out_at" = "created_at" WHERE "fanned_out_at" IS NULL;--> statement-breakpoint
+SET LOCAL lock_timeout TO DEFAULT;

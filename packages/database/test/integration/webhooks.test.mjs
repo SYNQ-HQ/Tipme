@@ -498,11 +498,13 @@ test('an endpoint failing every delivery for three days is turned off once, its 
   await testEvent(start);
   await fanOutWebhookEvents(database.db, { modes: ['test'], now: start });
   const [first] = await claim(start);
-  await recordWebhookAttempt(database.db, sealing, {
-    deliveryUuid: first.uuid,
-    outcome: fail,
-    now: start,
-  });
+  // Its tries keep failing, never more than a day apart.
+  for (const days of [0, 1, 2])
+    await recordWebhookAttempt(database.db, sealing, {
+      deliveryUuid: first.uuid,
+      outcome: fail,
+      now: new Date(start.getTime() + days * DAY),
+    });
   // Another event arrives and keeps failing; one still waits when the three days are up.
   const later = new Date(start.getTime() + 3 * DAY);
   await testEvent(new Date(later.getTime() - 2 * MIN));
@@ -820,4 +822,55 @@ test('an endpoint is stamped made by the database clock, not the API host clock'
     `SELECT abs(extract(epoch FROM now() - created_at)) AS skew FROM webhook_endpoints`,
   );
   assert.ok(Number(row.skew) < 60, String(row.skew));
+});
+
+test('a Resend never restarts the endpoint’s failing clock: only a success clears it', async (t) => {
+  const { database, ada, endpoint, testEvent } = await setup(t);
+  const { endpoint: ep } = await endpoint();
+  const fail = {
+    ok: false,
+    statusCode: 503,
+    error: 'http_status',
+    response: null,
+  };
+  const start = new Date(Date.now() + MIN);
+  await testEvent(start);
+  await fanOutWebhookEvents(database.db, { modes: ['test'], now: start });
+  const [{ id, public_id: deliveryId }] = await rows(
+    database.pool,
+    'SELECT id, public_id FROM webhook_deliveries',
+  );
+  const record = (now) =>
+    recordWebhookAttempt(database.db, sealing, {
+      deliveryUuid: id,
+      outcome: fail,
+      now,
+    });
+  // Failing since `start`, tried again within a day each time.
+  await record(start);
+  await record(new Date(start.getTime() + 20 * HOUR));
+  // As if it had run out of tries: Resend puts it back with tries from zero.
+  await database.pool.query(
+    `UPDATE webhook_deliveries SET status = 'failed', next_attempt_at = NULL WHERE id = $1`,
+    [id],
+  );
+  const resentAt = new Date(start.getTime() + 40 * HOUR);
+  const resent = await resendWebhookDelivery(
+    database.db,
+    ada.user_id,
+    deliveryId,
+    resentAt,
+  );
+  assert.equal(resent.attempts, 0);
+  await record(resentAt);
+  await record(new Date(start.getTime() + 60 * HOUR));
+  const [clock] = await rows(
+    database.pool,
+    'SELECT failing_since FROM webhook_endpoints WHERE public_id = $1',
+    [ep.id],
+  );
+  assert.equal(clock.failing_since.getTime(), start.getTime());
+  // Three days after the first failure, the endpoint is turned off as usual.
+  const off = await record(new Date(start.getTime() + 3 * DAY));
+  assert.equal(off.disabled, true);
 });
