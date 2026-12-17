@@ -97,7 +97,10 @@ export async function seedMember({
   return { memberId };
 }
 
-/** A paid pretend tip made at a business through the API: quote, intent with the member, mock pay. */
+/**
+ * A paid pretend tip made at a business through the API: quote and intent with the member, mock
+ * pay. Throws with the API's answer when the quote or the intent is refused.
+ */
 export async function payAtBusiness(
   request: APIRequestContext,
   {
@@ -106,20 +109,33 @@ export async function payAtBusiness(
     amountMinor = '200000',
   }: { handle: string; memberId?: string; amountMinor?: string },
 ): Promise<{ tipId: string; statusToken: string }> {
-  const quote = await (
-    await request.post(`${API_ORIGIN}/v1/tip-quotes`, {
-      data: { handle, amountMinor, currency: 'NGN' },
-    })
-  ).json();
-  const intent = await (
-    await request.post(`${API_ORIGIN}/v1/tip-intents`, {
-      headers: { 'idempotency-key': randomUUID() },
-      data: {
-        quoteId: quote.data.quoteId,
-        ...(memberId ? { businessMemberId: memberId } : {}),
-      },
-    })
-  ).json();
+  const quoteResponse = await request.post(`${API_ORIGIN}/v1/tip-quotes`, {
+    // As the business tip page quotes: with the member, so a share in force is in the quote
+    // (an intent against a quote without it is stale, QUOTE_EXPIRED, R2-C2).
+    data: {
+      handle,
+      amountMinor,
+      currency: 'NGN',
+      ...(memberId ? { businessMemberId: memberId } : {}),
+    },
+  });
+  const quote = await quoteResponse.json();
+  if (!quote?.data)
+    throw new Error(
+      `payAtBusiness: the quote answered ${quoteResponse.status()} ${JSON.stringify(quote)}`,
+    );
+  const intentResponse = await request.post(`${API_ORIGIN}/v1/tip-intents`, {
+    headers: { 'idempotency-key': randomUUID() },
+    data: {
+      quoteId: quote.data.quoteId,
+      ...(memberId ? { businessMemberId: memberId } : {}),
+    },
+  });
+  const intent = await intentResponse.json();
+  if (!intent?.data)
+    throw new Error(
+      `payAtBusiness: the tip intent answered ${intentResponse.status()} ${JSON.stringify(intent)}`,
+    );
   const reference = String(intent.data.checkoutUrl).split('/mock-checkout/')[1];
   await request.post(`${API_ORIGIN}/v1/mock-provider/checkout/${reference}`, {
     data: { outcome: 'succeed' },

@@ -38,6 +38,7 @@ The website ships and deploys with the API, on the same version (since 26 Nov 20
 2. **Website:** it rolls back with them (that version's `tipme-web-staging` image). A version from before the website ran on the server is refused, since going back to it would stop the site.
 3. **Prove it:** run the release check (`--expect-version <old sha>`, then `--full`).
 4. **Rolling back past PR-011** (to a version without point-in-time recovery) restarts Postgres with WAL archiving off; `rollback.sh` warns, and the staging watcher reports it within 15 minutes. Daily logical backups continue. Deploy a newer version again to turn it back on.
+5. **Rolling back past the Pro old price** (migration 0159): first cancel any waiting `pro_price.change` and `business_pro_price.change` requests in Approvals. Older code ignores the old price, so an approved request would set the price without the struck price its summary promised, and a request for the old price alone would fail. The column stays; older code writes it as empty.
 
 ## The rule that makes rollback safe
 

@@ -465,12 +465,29 @@ test('tip totals count only paid tips, at what the recipient received', async (t
   await database.fresh();
   const { db } = database;
   const paidTip = makePaidTip(db);
-  const at = (minutes) => new Date(Date.now() - minutes * 60_000);
-  const empty = await myTipTotals(db, TOBI.id);
+  const now = new Date();
+  const at = (minutes) => new Date(now.getTime() - minutes * 60_000);
+  // Today and this week are Lagos days (UTC+1 all year), the week from Monday, as the query reads
+  // them; worked out here from the same clock so the test holds near midnight and on a Monday.
+  const lagosDay = (date) =>
+    new Date(date.getTime() + 3_600_000).toISOString().slice(0, 10);
+  const today = lagosDay(now);
+  const weekStart = (() => {
+    const day = new Date(`${today}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    return day.toISOString().slice(0, 10);
+  })();
+  const empty = await myTipTotals(db, TOBI.id, now);
   assert.deepEqual(empty, {
     currency: 'NGN',
     receivedNetMinor: '0',
     paidTipCount: 0,
+    allCount: 0,
+    withNoteCount: 0,
+    anonymousCount: 0,
+    confirmingCount: 0,
+    today: { count: 0, keptMinor: '0' },
+    thisWeek: { count: 0, keptMinor: '0' },
   });
   const a = await paidTip('tobi', 400000n, at(30));
   const b = await paidTip('tobi', 200000n, at(20));
@@ -482,11 +499,32 @@ test('tip totals count only paid tips, at what the recipient received', async (t
     failed.tipId,
   ]);
   await paidTip('ada', 1000000n, at(5));
-  const totals = await myTipTotals(db, TOBI.id);
+  const totals = await myTipTotals(db, TOBI.id, now);
+  // The paid two, taken in today's and this week's figures when their Lagos day is in them.
+  const paid = [
+    { when: at(30), net: a.net },
+    { when: at(20), net: b.net },
+  ];
+  const within = (from) => {
+    const inside = paid.filter(
+      ({ when }) => lagosDay(when) >= from && lagosDay(when) <= today,
+    );
+    return {
+      count: inside.length,
+      keptMinor: inside.reduce((sum, { net }) => sum + net, 0n).toString(),
+    };
+  };
   assert.deepEqual(totals, {
     currency: 'NGN',
     receivedNetMinor: (a.net + b.net).toString(),
     paidTipCount: 2,
+    // The failed tip is not shown at all; the one still being confirmed is.
+    allCount: 3,
+    withNoteCount: 0,
+    anonymousCount: 3,
+    confirmingCount: 1,
+    today: within(today),
+    thisWeek: within(weekStart),
   });
   assert.equal(totals.receivedNetMinor, '570000');
   assert.equal((await myTipTotals(db, ADA.id)).paidTipCount, 1);

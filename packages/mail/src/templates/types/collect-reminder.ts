@@ -32,6 +32,7 @@ export const collectReminder = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Your tips are waiting for your bank details',
         heading: `${data.firstName}, add your bank details`,
         preheader: 'Add your bank details to withdraw your tips.',

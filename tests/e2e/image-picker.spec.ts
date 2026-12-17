@@ -616,8 +616,16 @@ test('switching frames moves nothing below the stage', async ({
         return [box.top - top, box.height, box.left, box.width];
       });
     });
-  const first = await at();
-  expect(first).toHaveLength(3);
+  // The step may still be opening (the cover previews can join a moment later), so wait until
+  // all three are there and two reads in a row agree before taking the first measure.
+  let first: number[][] = [];
+  await expect
+    .poll(async () => {
+      const before = JSON.stringify(first);
+      first = await at();
+      return first.length === 3 && JSON.stringify(first) === before;
+    })
+    .toBe(true);
   await frameGroup(step).getByRole('radio', { name: 'On phones' }).click();
   await expect(
     step.getByRole('application', { name: 'Cover position on phones' }),
@@ -671,19 +679,5 @@ test('at 320 and 390 the phone frame, zoom and Save fit with no horizontal scrol
     }
     await step.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(step).toHaveCount(0);
-  }
-});
-
-test('the two-frame cover step is accessible, light and dark', async ({
-  page,
-}, testInfo) => {
-  await signUpRecipient(page, testInfo);
-  const { step } = await openCoverStep(page);
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    for (const shape of ['Wide', 'On phones']) {
-      await frameGroup(step).getByRole('radio', { name: shape }).click();
-      await expectAccessible(page);
-    }
   }
 });

@@ -1,0 +1,50 @@
+---
+title: API keys and scopes
+description: Test and live keys, secret and publishable keys, and the actions each key may take.
+---
+
+<Callout title="Coming soon">
+  API keys can't be made yet. This page describes them as they are being built.
+  Details may change before the API opens.
+</Callout>
+
+## Kinds of key
+
+You will make keys in your TipMe dashboard, under Developers.
+
+| Key                  | Starts with   | Where it goes                                           |
+| -------------------- | ------------- | ------------------------------------------------------- |
+| Test secret key      | `tm_test_sk_` | Your server, while you build. Never touches real money. |
+| Live secret key      | `tm_live_sk_` | Your server. Keep it secret.                            |
+| Test publishable key | `tm_test_pk_` | A browser, while you build.                             |
+| Live publishable key | `tm_live_pk_` | A browser, only from the sites you list on the key.     |
+
+- A key works only for **your own pages**: your creator page, or a business you manage.
+- **Secret keys** only work from servers. A secret key sent from a browser is refused, because it has probably leaked.
+- **Publishable keys** can only read a public tip page and start a checkout. They can never read tips, balances or payouts.
+- A full key is shown **once**, when you make it. TipMe keeps only a fingerprint of it.
+
+Send a key in the `Authorization` header. Keep it in an environment variable (here `TIPME_SECRET_KEY`), never in your code:
+
+```bash
+curl https://open.usetipme.xyz/v1/me \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
+```
+
+## Scopes
+
+Each key is limited to the actions you pick.
+
+| Scope                | Lets the key                                      |
+| -------------------- | ------------------------------------------------- |
+| `pages:read`         | Read public tip pages.                            |
+| `checkouts:write`    | Start a checkout for one of your pages.           |
+| `tips:read`          | Read your tips.                                   |
+| `tips.messages:read` | Read the messages supporters left with your tips. |
+| `balance:read`       | Read your balance.                                |
+| `payouts:read`       | Read your withdrawals.                            |
+| `events:read`        | Read your recent events.                          |
+
+## If a key leaks
+
+Revoke it in your dashboard straight away and make a new one. Key prefixes are fixed so that leaked keys are easy to spot.

@@ -104,7 +104,7 @@ function moneyElement(element, sourceFile) {
     (attribute) =>
       ts.isJsxAttribute(attribute) &&
       attribute.name.getText(sourceFile) === 'className' &&
-      /(?<![\w-])money(?![\w-])/.test(
+      /(?<![\w-])(money|dp-amt)(?![\w-])/.test(
         attribute.initializer?.getText(sourceFile) ?? '',
       ),
   );
@@ -120,13 +120,53 @@ function inMoneyElement(node, sourceFile) {
 // The one exemption: the marketing home page sets its amounts in the prototype's own font, not
 // Inter (owner 11 Dec: home follows reference/index.html exactly). Every other page stays in the
 // money face.
+//
+// The second exemption: the dashboard poster's giant balance (.dp-amt) is Manrope 600 as the
+// dashboard skill sets it (DESIGN.md §type); its ₦ still comes from Inter through the glyph
+// fallback. Everything else on the poster stays in the money face. Only the `dp-amt` class
+// matches (see moneyElement), never a whole file.
 const LANDING_HOME = 'components/landing/';
+// The third (owner override 12 Dec 2026, "The reference and the dashboard skill wins"): the poster
+// Home's lower half sets its amounts in Manrope, as the skill's reference does. Named folder by
+// folder, so the rest of the poster and the app stay in the money face.
+// The poster Withdraw's amounts too, under the same override (its giant amount and act number),
+// the poster Tips' (its count and amounts), My QR's, the poster Earnings' (its total, stamps and
+// tiles), the poster Campaigns' (its table amounts), the poster Pro's (its price), the poster
+// Settings', the poster Reports' (the week's and the month's giant amount and stamps), the poster
+// Page Studio's (the phone's amounts and the receipt), the poster Business's (the Business price
+// in its chip) and the poster Giving's (its giant total, the tape and the branch bars; Giving board
+// Q11, 15 Dec 2026: the 12 Dec Manrope type rule).
+const POSTER_MANROPE = [
+  'components/dashboard-poster/lower/',
+  'components/dashboard-poster/withdraw/',
+  'components/dashboard-poster/tips/',
+  // The poster My QR shows no amount; named so that none could slip in in the money face's place.
+  'components/dashboard-poster/qr/',
+  'components/dashboard-poster/earnings/',
+  'components/dashboard-poster/campaigns/',
+  'components/dashboard-poster/notifs/',
+  'components/dashboard-poster/news/',
+  'components/dashboard-poster/help/',
+  'components/dashboard-poster/lost/',
+  'components/dashboard-poster/pro/',
+  // The poster Settings' close-account sheet ("Withdraw ₦X first"), under the same override.
+  'components/dashboard-poster/settings/',
+  'components/dashboard-poster/reports/',
+  'components/dashboard-poster/studio/',
+  'components/dashboard-poster/business/',
+  'components/dashboard-poster/giving/',
+  // The poster Gift receipt's paper (Giving board G7, 15 Dec 2026), shared by the dashboard and the
+  // giver's page: its giant amount in Manrope, as the poster Giving's. Its rows keep <Money>.
+  'components/giving/poster/gift-receipt-paper.tsx',
+];
 
 /** Every place a page writes an amount as text outside the money face: "file:line text". */
 function moneyOutsideTheFace() {
   const found = [];
   for (const url of files(src)) {
     if (url.pathname.includes(`/src/${LANDING_HOME}`)) continue;
+    if (POSTER_MANROPE.some((dir) => url.pathname.includes(`/src/${dir}`)))
+      continue;
     const text = readFileSync(url, 'utf8');
     const sourceFile = ts.createSourceFile(
       url.pathname,

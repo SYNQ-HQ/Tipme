@@ -1,17 +1,9 @@
 'use client';
-import Link from 'next/link';
-import { useId, useState, type FormEvent } from 'react';
-import type { OpsGiftRow } from '@tipme/contracts';
+import { useId, type FormEvent } from 'react';
 import { Button, Card, EmptyWell, InputField, Slip } from '@tipme/ui';
-import { Money } from '@/components/money';
-import {
-  isGiftReference,
-  lookUpGift,
-  OPS_GIFT_METHOD_WORDS,
-  OPS_GIFT_STATUS_WORDS,
-} from '@/lib/giving/ops-api';
-import { refusalWords } from '@/lib/ops-answers';
-import { when } from '@/lib/ops-client';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import { giftFacts, useGiftLookup } from './gift-parts';
+import { PosterGifts } from './poster-gifts';
 
 /**
  * A gift by its reference, for support (Task 16, spec §8): the giver reads it from their receipt.
@@ -19,30 +11,21 @@ import { when } from '@/lib/ops-client';
  * the gift, so staff can match it to whoever wrote in.
  */
 export default function GivingGiftLookupPage() {
+  // The dashboard_poster switch on: the poster Gift lookup (plan 2026-12-14-ops-poster-giving),
+  // with the same check and read.
+  if (useOpsPosterOn()) return <PosterGifts />;
+  return <TodaysGiftLookup />;
+}
+
+function TodaysGiftLookup() {
   const id = useId();
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  // undefined: nothing asked yet; null: no gift has that reference.
-  const [gift, setGift] = useState<OpsGiftRow | null | undefined>(undefined);
+  const { error, busy, gift, find: lookUp } = useGiftLookup();
 
   const find = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const reference = String(
-      new FormData(event.currentTarget).get('reference') ?? '',
-    ).trim();
-    if (!isGiftReference(reference)) {
-      setGift(undefined);
-      return setError('Write the whole reference, like TMG-7K2Q-9XJD.');
-    }
-    setBusy(true);
-    setError('');
-    const result = await lookUpGift(reference);
-    setBusy(false);
-    if (!result.ok) {
-      setGift(undefined);
-      return setError(refusalWords(result));
-    }
-    setGift(result.data);
+    await lookUp(
+      String(new FormData(event.currentTarget).get('reference') ?? ''),
+    );
   };
 
   return (
@@ -89,55 +72,7 @@ export default function GivingGiftLookupPage() {
           <section aria-labelledby={`${id}-gift`} data-testid="ops-gift">
             <h2 id={`${id}-gift`}>{gift.reference}</h2>
             <dl className="ops-facts">
-              {(
-                [
-                  ['Amount', <Money key="amount" minor={gift.amountMinor} />],
-                  ['Status', OPS_GIFT_STATUS_WORDS[gift.status]],
-                  [
-                    'Organisation',
-                    <Link
-                      key="organisation"
-                      href={`/ops/giving/organisations/${gift.organisation.id}`}
-                    >
-                      {gift.organisation.name}
-                    </Link>,
-                  ],
-                  ['Branch', gift.branch],
-                  ['Category', gift.category],
-                  [
-                    'Paid by',
-                    gift.method ? OPS_GIFT_METHOD_WORDS[gift.method] : null,
-                  ],
-                  [
-                    'Route',
-                    gift.route === 'collect'
-                      ? 'You collect'
-                      : 'Account collects',
-                  ],
-                  [
-                    'Fee',
-                    gift.feeMinor === null ? null : (
-                      <Money key="fee" minor={gift.feeMinor} />
-                    ),
-                  ],
-                  [
-                    'To the organisation',
-                    gift.organisationMinor === null ? null : (
-                      <Money
-                        key="to-organisation"
-                        minor={gift.organisationMinor}
-                      />
-                    ),
-                  ],
-                  ['Booked', gift.booked ? 'Booked' : 'Not booked'],
-                  ['Started', when(gift.createdAt)],
-                  [
-                    'Payment read back',
-                    gift.verifiedAt ? when(gift.verifiedAt) : 'Not yet',
-                  ],
-                  ['Receipt email', gift.emailHint ?? 'None kept'],
-                ] as [string, React.ReactNode][]
-              ).map(([label, value]) => (
+              {giftFacts(gift).map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>
                   <dd>{value ?? '—'}</dd>

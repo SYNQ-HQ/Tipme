@@ -7,7 +7,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { ApiDataResponse, PublicGivingPage } from '@tipme/contracts';
-import { publicGivingPage, type GiftCollections } from '@tipme/database';
+import {
+  featureOn,
+  publicGivingPage,
+  type GiftCollections,
+} from '@tipme/database';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { GIFT_COLLECTIONS } from './gift-collection.provider.js';
@@ -70,6 +74,19 @@ export class GivingPublicController {
     // that organisation." only while Giving is on, and the site's generic not-found otherwise.
     if (!page)
       throw new CodedHttpException(404, 'GIVING_ORGANISATION_NOT_FOUND');
+    // The live payments hold (spec 2026-12-14): no gift starts, so the page reads closed, marked as
+    // the hold so the giver reads general words, not that the organisation isn't taking gifts.
+    if (!(await featureOn(this.database.db, 'live_payments')))
+      return {
+        data: {
+          ...page,
+          organisation: {
+            ...page.organisation,
+            takingGifts: false,
+            paymentsHeld: true,
+          },
+        },
+      };
     return { data: page };
   }
 }

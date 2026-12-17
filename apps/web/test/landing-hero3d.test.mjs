@@ -70,16 +70,26 @@ test('three is imported only by hero-scene.ts', () => {
   assert.deepEqual(importers, ['src/components/landing/hero-scene.ts']);
 });
 
-test('hero-scene is reached only through import() in hero-stage.tsx', () => {
+test('hero-scene is reached only through import(), from the two stages', () => {
   const refs = SRC.filter(
     (f) =>
       f !== 'src/components/landing/hero-scene.ts' &&
       /hero-scene/.test(read(f)),
   );
-  assert.deepEqual(refs, ['src/components/landing/hero-stage.tsx']);
+  // The landing hero and the poster dashboard's 3D stage (plan 2026-12-12, Task 7).
+  assert.deepEqual(refs, [
+    'src/components/dashboard-poster/poster-stage.tsx',
+    'src/components/landing/hero-stage.tsx',
+  ]);
   const stage = read('src/components/landing/hero-stage.tsx');
   assert.match(stage, /import\(\s*['"]\.\/hero-scene['"]\s*\)/);
-  assert.doesNotMatch(stage, /^\s*import[^(\n]*hero-scene/m);
+  const poster = read('src/components/dashboard-poster/poster-stage.tsx');
+  assert.match(
+    poster,
+    /import\(\s*['"]@\/components\/landing\/hero-scene['"]\s*\)/,
+  );
+  for (const file of [stage, poster])
+    assert.doesNotMatch(file, /^\s*import[^(\n]*hero-scene/m);
 });
 
 test('no CDN script and no importmap in src', () => {

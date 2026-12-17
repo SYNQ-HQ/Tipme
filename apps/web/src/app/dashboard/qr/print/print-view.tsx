@@ -7,20 +7,36 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { FREE_QR_STYLES } from '@tipme/contracts';
+import {
+  CAMPAIGN_SLUG_PATTERN,
+  FREE_QR_STYLES,
+  type CampaignList,
+} from '@tipme/contracts';
 import { Button } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { interfaceFont, interfaceFontWhenReady } from '@/lib/brand-font';
 import { drawQrCard } from '@/lib/qr-card';
 import { track } from '@/lib/analytics';
 import { styleById } from '@/lib/qr-render';
+import { applyLook } from '@/lib/qr-look';
 import { useArtImage } from '@/lib/qr-art-client';
-import { QR_FORMATS, QrFormat, type QrFormatId } from '../formats/formats';
+import { PAGE_LINK, qrTarget, qrTargets } from '@/lib/poster-qr';
+import { apiFetch } from '@/lib/session-client';
+import {
+  QR_FORMATS,
+  QR_TENT_FORMAT,
+  QrFormat,
+  type QrFormatId,
+} from '../formats/formats';
 
 const noSubscription = () => () => undefined;
 
 /** A printable A6 table card, or a Pro design in one of the formats (print stylesheet hides everything else). */
-export default function PrintCardPage() {
+export default function PrintCardPage({
+  poster = false,
+}: {
+  poster?: boolean;
+}) {
   const { profile } = useRecipient();
   const id = useId();
   const origin = useSyncExternalStore(
@@ -28,18 +44,71 @@ export default function PrintCardPage() {
     () => location.origin,
     () => '',
   );
-  const link = `${origin}/@${profile.handle}`;
+  // The poster's "Print card" sheet opens this page with ?size=tent|sticker and ?c=<campaign ending>;
+  // without them (today's address) this page is exactly as it was: A6, the page's own link.
+  const query = useSyncExternalStore(
+    noSubscription,
+    () => location.search,
+    () => '',
+  );
+  const params = new URLSearchParams(poster ? query : '');
+  const sizeParam = params.get('size');
+  const size =
+    sizeParam === 'tent' || sizeParam === 'sticker' ? sizeParam : null;
+  const campaignParam = params.get('c');
+  const asked =
+    campaignParam && CAMPAIGN_SLUG_PATTERN.test(campaignParam)
+      ? campaignParam
+      : null;
+  // The same rule as the picker: one of the page's campaigns (running or stopped, whose link still
+  // opens the page) has its own link; any other ending (a stale bookmark) prints the page's link.
+  // Wait for the list before drawing.
+  const [known, setKnown] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    let live = true;
+    void apiFetch<CampaignList>('/v1/me/campaigns').then((result) => {
+      if (!live) return;
+      setKnown(
+        result.ok
+          ? qrTargets(result.data.campaigns).map((target) => target.id)
+          : [],
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [asked]);
+  const waiting = asked !== null && known === null;
+  const campaign = asked && known?.includes(asked) ? asked : null;
   // The code carries a QR tag so scans can be counted (PR-009); the printed text stays plain.
-  const url = `${link}?src=qr`;
-  const label = link.replace(/^https?:\/\//, '');
+  const { url, label } = qrTarget(
+    origin,
+    profile.handle,
+    campaign ?? PAGE_LINK,
+  );
   const canvas = useRef<HTMLCanvasElement>(null);
   // The server only sends a real code to a Pro page, and the saved style is `purple` once a page
   // leaves Pro, so a Pro design here always belongs to a Pro page.
   const proDesign =
     profile.plan === 'pro' &&
     !(FREE_QR_STYLES as readonly string[]).includes(profile.qrStyle);
-  const [format, setFormat] = useState<QrFormatId>('counter');
-  const art = useArtImage(proDesign ? profile.qrStyle : null, 1400);
+  const [picked, setFormat] = useState<QrFormatId | null>(null);
+  const format: QrFormatId =
+    picked ??
+    (size === 'sticker' ? 'sticker' : size === 'tent' ? 'tent' : 'counter');
+  const formats = size ? [...QR_FORMATS, QR_TENT_FORMAT] : QR_FORMATS;
+  // From the poster, a Pro design prints in the saved code colour, as My QR shows it (not the photo
+  // mosaic, which keeps the photo's own colours).
+  const art = useArtImage(
+    proDesign && !waiting ? profile.qrStyle : null,
+    1400,
+    undefined,
+    campaign ?? undefined,
+    poster && profile.qrStyle !== 'mosaic'
+      ? (profile.qrCodeColour ?? undefined)
+      : undefined,
+  );
   // The Free card is lettered in the page's own font once it has loaded (Arial if it never does).
   const [font, setFont] = useState<{ family?: string } | null>(null);
   useEffect(() => {
@@ -58,16 +127,29 @@ export default function PrintCardPage() {
     };
   }, []);
   useEffect(() => {
-    if (!proDesign && origin && canvas.current && font)
+    if (!proDesign && !waiting && origin && canvas.current && font)
       drawQrCard(canvas.current, {
         url,
         label,
         name: profile.displayName,
-        style: styleById(profile.qrStyle),
+        // A look saved from the poster My QR shows while the poster switch is on (the card prints as
+        // it is seen); with it off the style's own colours, as today.
+        style: poster
+          ? applyLook(styleById(profile.qrStyle), {
+              codeColour: profile.qrCodeColour ?? null,
+              cardColour: profile.qrCardColour ?? null,
+            })
+          : styleById(profile.qrStyle),
         size: 1240,
         fontFamily: font.family,
+        lettered: poster ? (profile.qrShowHandle ?? true) : true,
       });
   }, [
+    poster,
+    waiting,
+    profile.qrCodeColour,
+    profile.qrCardColour,
+    profile.qrShowHandle,
     proDesign,
     origin,
     url,
@@ -80,6 +162,14 @@ export default function PrintCardPage() {
     track('qr_printed', { surface: 'qr' });
     window.print();
   };
+  const cardCanvas = (
+    <canvas
+      ref={canvas}
+      className="print-card__canvas"
+      role="img"
+      aria-label={`QR code for ${label}`}
+    />
+  );
   return (
     <div className="print-card">
       <h1 className="print-hide">Print your card</h1>
@@ -105,7 +195,7 @@ export default function PrintCardPage() {
           </p>
           <fieldset className="print-hide qr-formats">
             <legend>Format</legend>
-            {QR_FORMATS.map((option) => (
+            {formats.map((option) => (
               <label key={option.id} className="qr-style qr-pick">
                 <input
                   type="radio"
@@ -152,22 +242,24 @@ export default function PrintCardPage() {
       ) : (
         <>
           <p className="print-hide tm-hint">
-            Prints on A6 (postcard size). Cut along the edge and stand it on the
-            counter.
+            {size === 'sticker'
+              ? 'Prints 80 mm across. Cut along the edge.'
+              : size === 'tent'
+                ? 'Prints on A6 (postcard size). Cut along the dashed line and stand it on the counter.'
+                : 'Prints on A6 (postcard size). Cut along the edge and stand it on the counter.'}
           </p>
           {/* The card draws the link itself, so it is printed once. */}
-          <canvas
-            ref={canvas}
-            className="print-card__canvas"
-            role="img"
-            aria-label={`QR code for ${label}`}
-          />
+          {size ? (
+            <div className={`print-size print-size--${size}`}>{cardCanvas}</div>
+          ) : (
+            cardCanvas
+          )}
         </>
       )}
       <div className="print-hide qr-actions">
         <Button
           onClick={print}
-          disabled={proDesign && !(art.ready && !art.preview)}
+          disabled={waiting || (proDesign && !(art.ready && !art.preview))}
         >
           Print
         </Button>

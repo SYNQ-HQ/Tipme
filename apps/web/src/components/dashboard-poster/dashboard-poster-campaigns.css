@@ -1,0 +1,456 @@
+/*
+ * The poster Campaigns (the tipme-dashboard reference's #/campaigns, with html.ltype): the head,
+ * the purple tape, the table card and the New campaign sheet. Values are ported from
+ * every-screen.html (.lhd 566–571, .lbig 520 and 803–807, .tbl 293–301, .card 110 and 440, .sheet
+ * 256–261, .field 143–155, .linkrow 354). Linked only by app/dashboard/layout.tsx; every rule sits
+ * under .dpc (the root is div.dp.dpc, so the .dp tokens and shared pieces apply unchanged on the
+ * ink scene, whose tokens are in the frame's sheet).
+ */
+
+/* The heading block (reference .lhd 566–569). */
+.dpc .dpc-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpc .dpc-hd .dp-chip {
+  background: var(--pbtn);
+}
+
+/* The giant count (reference .lbig 520, html.ltype 803/807): Manrope 600, no extrusion; the unit
+   500. */
+.dpc .dpc-big {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0 0 -0.03em;
+  font-weight: 600;
+  font-size: clamp(64px, 16.5vw, 250px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 860px) {
+  .dpc .dpc-big {
+    font-size: clamp(64px, 19vw, 250px);
+  }
+}
+/* While the list loads the number's room is kept and nothing is drawn. */
+.dpc .dpc-big[data-pending] > span:first-child {
+  visibility: hidden;
+}
+.dpc .dpc-unit {
+  margin-left: 0.22em;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 0.26em;
+  letter-spacing: -0.03em;
+  text-shadow: none;
+}
+.dpc .dpc-hd .dp-say {
+  max-width: 30ch;
+}
+.dpc .dpc-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+@media (max-width: 860px) {
+  .dpc .dpc-hd .dp-stk {
+    width: 52px;
+  }
+}
+
+/* New campaign (reference .lacts 526–527, 555). */
+.dpc .dpc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 860px) {
+  .dpc .dpc-acts .dp-pill {
+    flex: 1 1 auto;
+    height: 56px;
+    padding: 0 18px;
+  }
+}
+.dpc .dp-pill-purple {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpc .dp-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dpc .dp-pill:disabled:hover {
+  transform: none;
+}
+.dpc .dpc-reason {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* The purple tape on ink (reference .ltape 545–549, ink 576–577, .gap 579, 659): 34px below the
+   head, 84px above the card. */
+.dpc .dp-tape {
+  background: #7a32f9;
+  color: #fff;
+}
+.dpc .dp-tape b,
+.dpc .dp-tape i {
+  color: #0b0b0b;
+}
+.dpc .dpc-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* The card (reference .card 110 and 440, .cardhead 112). */
+.dpc .dpc-card {
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+}
+.dpc .dpc-cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.dpc .dpc-mute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpc .dpc-loading {
+  color: var(--mute);
+  font-weight: 600;
+  min-height: 160px;
+}
+.dpc .dpc-note {
+  max-width: 720px;
+  margin: 14px 0 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpc .dpc-stopped {
+  margin: 14px 0 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpc .dpc-link {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* The table (reference .tbl 293–301). */
+.dpc .dpc-tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+.dpc .dpc-tbl th,
+.dpc .dpc-tbl td {
+  text-align: left;
+}
+.dpc .dpc-tbl thead th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--mute);
+  font-weight: 800;
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.dpc .dpc-tbl td,
+.dpc .dpc-tbl tbody th {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 16px;
+  vertical-align: middle;
+}
+.dpc .dpc-tbl tbody tr:last-child td,
+.dpc .dpc-tbl tbody tr:last-child th {
+  border-bottom: 0;
+}
+.dpc .dpc-tbl td.n,
+.dpc .dpc-tbl th.n {
+  text-align: right;
+}
+.dpc .dpc-tbl .num {
+  font-variant-numeric: tabular-nums;
+}
+.dpc .dpc-tbl td.lk {
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.dpc .dpc-tbl .cname b {
+  display: block;
+}
+.dpc .dpc-tbl .cname small {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.dpc .dpc-fewer {
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 700;
+}
+.dpc .dpc-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+/* Icon buttons (reference .iconbtn 73–74; 36px there, 44px here for the target size). */
+.dpc .dpc-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--fg);
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease;
+}
+.dpc .dpc-iconbtn:hover {
+  background: var(--line);
+}
+.dpc .dpc-iconbtn:active {
+  transform: scale(0.94);
+}
+@media (max-width: 700px) {
+  .dpc .dpc-card {
+    padding: 22px 18px;
+  }
+  .dpc .dpc-tbl thead {
+    display: none;
+  }
+  .dpc .dpc-tbl,
+  .dpc .dpc-tbl tbody {
+    display: block;
+  }
+  .dpc .dpc-tbl tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+    padding: 14px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dpc .dpc-tbl tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .dpc .dpc-tbl td,
+  .dpc .dpc-tbl tbody th {
+    padding: 0;
+    border: 0;
+  }
+  .dpc .dpc-tbl td.lk {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .dpc .dpc-tbl td.vis,
+  .dpc .dpc-tbl td.tp,
+  .dpc .dpc-tbl td.rc {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    color: var(--sub);
+  }
+  .dpc .dpc-tbl td.vis::before {
+    content: 'Visits';
+  }
+  .dpc .dpc-tbl td.tp::before {
+    content: 'Tips';
+  }
+  .dpc .dpc-tbl td.rc::before {
+    content: 'Received';
+  }
+  .dpc .dpc-tbl td.act {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+/* Entrances are off when the person asks for less motion (shared rule in .dp), and the burst and
+   toast with them. */
+.dpc .dpc-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+.dpc .dpw-toast {
+  position: fixed;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 14px;
+  transform: translateX(-50%);
+  animation: dpc-toast-in 0.35s var(--ease);
+}
+@keyframes dpc-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 30px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpc .dpw-toast {
+    animation: none;
+  }
+  .dpc .dpc-iconbtn {
+    transition: none;
+  }
+}
+
+/* The New campaign sheet (reference .sheet 256–261 on the root tokens: light, or black in the
+   dark theme; the ink page behind it looks the same). */
+.dpc .dpc-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --pbtn: #7a32f9;
+  --hl: #7a32f9;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+}
+.dps[data-theme='dark'] .dpc .dpc-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+  --card: #171717;
+  --card2: #121212;
+  --hl: #b58cff;
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+}
+.dpc .dpc-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+.dps[data-theme='dark'] .dpc .dpc-sheet :focus-visible {
+  outline-color: #ffffff;
+}
+.dpc .dpc-sheet .dpc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpc .dpc-sheet .dpc-sub {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+.dpc .dpc-sheet .dpc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.dpc .dpc-sheet .dpc-field label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpc .dpc-sheet .dpc-hint {
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 13px;
+}
+.dpc .dpc-sheet .dpc-error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpc .dpc-sheet .dpc-inp {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpc .dpc-sheet .dpc-inp:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px #7a32f9;
+}
+/* The link line (reference .linkrow 354): the preview, with its ending as the one input. */
+.dpc .dpc-sheet .dpc-linkrow {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: var(--card2);
+  color: var(--mute);
+  font-weight: 700;
+  overflow: hidden;
+}
+.dpc .dpc-sheet .dpc-linkrow span {
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dpc .dpc-sheet .dpc-linkrow input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+}
+.dpc .dpc-sheet .dpc-linkrow input:focus {
+  outline: none;
+}
+.dpc .dpc-sheet .dpc-linkrow:focus-within {
+  box-shadow: inset 0 0 0 2px #7a32f9;
+}
+.dpc .dpc-sheet .dp-pill {
+  height: 52px;
+  padding: 0 22px;
+  font-size: 15px;
+}

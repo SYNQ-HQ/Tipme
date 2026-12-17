@@ -17,6 +17,7 @@ export const collectNameRecheck = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Add your bank details again',
         heading: `${data.firstName}, add your bank details again`,
         preheader: 'So we can check your new name and send your tips.',

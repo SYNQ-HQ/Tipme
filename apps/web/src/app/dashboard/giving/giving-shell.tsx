@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useState, type JSX } from 'react';
-import type { GivingOrganisationDetail, MyGivingRoles } from '@tipme/contracts';
+import { useId, type JSX } from 'react';
+import type { GivingOrganisationDetail } from '@tipme/contracts';
 import {
   GIVING_COPY,
   GIVING_ROUTE_COPY,
@@ -9,27 +9,16 @@ import {
 } from '@tipme/contracts/copy';
 import { givingMay } from '@tipme/domain';
 import { Button, EmptySlip, Skeleton, Slip, StateLine } from '@tipme/ui';
-import NotFound from '@/app/not-found';
+// The site's not-found content itself: the root not-found page (app/not-found.tsx) may take the
+// public poster, which belongs only to an address no page has.
+import { SiteNotFound as NotFound } from '@/components/site-not-found';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
-import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
-import { usePrivateLogo } from '@/lib/business/logo';
-import { hashTarget } from '@/lib/giving/get-ready';
 import { mayReadBank } from '@/lib/giving/settlement-bank';
-import { chooseOrganisation } from '@/lib/giving/dashboard-period';
 import {
   settlementHref,
-  useOrganisationBank,
   type BankHandle,
 } from '@/lib/giving/giving-settlement-api';
 import { mayReadSettlement } from '@/lib/giving/giving-settlement-view';
-import {
-  acceptGivingInvitation,
-  announceGivingRolesChanged,
-  declineGivingInvitation,
-  givingImagePreviewPath,
-  loadGivingOrganisation,
-  loadGivingRoles,
-} from '@/lib/giving/setup-api';
 import { GetReadyChecklist } from './get-ready';
 import { GivingOverviewSection } from './overview';
 import { AdminsSection } from './sections/admins';
@@ -43,10 +32,12 @@ import { RouteSection } from './sections/giving-route-section';
 import { SettingsSection } from './sections/settings';
 import { SettlementBankSection } from './sections/settlement-bank';
 import { VerificationSection } from './sections/verification';
+import { useGivingPage } from './use-giving-page';
+import { useJoinInvitation } from './use-join-invitation';
 
 const COPY = GIVING_COPY.setup;
 /** The section headings: setup's, plus slice 2's "How gifts reach you" and slice 3's Settlement. */
-const SECTION_TITLES = {
+export const SECTION_TITLES = {
   ...COPY.sections,
   route: GIVING_ROUTE_COPY.dashboard.title,
   settlement: GIVING_SETTLEMENT_COPY.nav,
@@ -67,7 +58,7 @@ export type SectionHandles = SectionProps & { bank: BankHandle };
  * Finance and Viewers see no setup at all. Task 13's Plan is the owner's alone (Task 11's money
  * views sit above these, in overview.tsx).
  */
-const SECTIONS: readonly {
+export const SECTIONS: readonly {
   id: keyof typeof SECTION_TITLES;
   Card: (props: SectionHandles) => JSX.Element;
   shows: (organisation: GivingOrganisationDetail) => boolean;
@@ -157,44 +148,18 @@ function SettlementLink({ organisation }: SectionHandles) {
 }
 
 /** `#join=<code>` (Task 4's invitation link): accept or decline it with this account. */
-function JoinInvitation({ onJoined }: { onJoined: (id: string) => void }) {
-  // Read in the browser only: the dashboard draws there, once signed in.
-  const [code, setCode] = useState<string | null>(() =>
-    typeof window === 'undefined' ? null : takeJoinCode(),
-  );
-  const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<{ tone: 'error' | 'status'; text: string }>({
-    tone: 'status',
-    text: '',
-  });
+export function JoinInvitation({
+  onJoined,
+}: {
+  onJoined: (id: string) => void;
+}) {
+  const { code, busy, line, answer } = useJoinInvitation(onJoined);
   if (!code)
     return line.text ? (
       <StateLine tone={line.tone}>{line.text}</StateLine>
     ) : (
       <></>
     );
-  const answer = async (accept: boolean) => {
-    setBusy(true);
-    const result = accept
-      ? await acceptGivingInvitation(code)
-      : await declineGivingInvitation(code);
-    setBusy(false);
-    if (!result.ok && result.code === 'NETWORK') {
-      setLine({ tone: 'error', text: COPY.offline });
-      return;
-    }
-    clearJoinLink();
-    setCode(null);
-    if (!result.ok) {
-      setLine({ tone: 'error', text: COPY.join.invalid });
-      return;
-    }
-    if (accept && result.data) {
-      setLine({ tone: 'status', text: COPY.join.accepted });
-      announceGivingRolesChanged();
-      onJoined(result.data.organisationId);
-    } else setLine({ tone: 'status', text: COPY.join.declined });
-  };
   return (
     <Slip
       tone="waiting"
@@ -231,81 +196,19 @@ function JoinInvitation({ onJoined }: { onJoined: (id: string) => void }) {
  */
 export function GivingShell() {
   const pickerId = useId();
-  const [roles, setRoles] = useState<MyGivingRoles | null | undefined>(
-    undefined,
-  );
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  // Kept with the organisation it belongs to, so switching never shows the last one's detail.
-  const [loaded, setLoaded] = useState<{
-    id: string;
-    attempt: number;
-    detail: GivingOrganisationDetail | null;
-  } | null>(null);
-
-  // An `?org=` that isn't this login's: the generic not-found, as the money pages show.
-  const [foreign, setForeign] = useState(false);
-
-  const readRoles = (prefer?: string) =>
-    void loadGivingRoles().then((found) => {
-      setRoles(found);
-      const ids = (found?.organisations ?? []).map((entry) => entry.id);
-      // Just joined: the organisation joined, else the first one.
-      if (prefer !== undefined) {
-        setForeign(false);
-        setChosen(ids.includes(prefer) ? prefer : (ids[0] ?? null));
-        return;
-      }
-      // Otherwise the address decides (chooseOrganisation): `?org=` when it is this login's, the
-      // first one when it names none, and never another organisation's page in its place.
-      const asked = new URLSearchParams(window.location.search).get('org');
-      const id = chooseOrganisation(asked, ids);
-      setForeign(asked !== null && id === null);
-      setChosen(id);
-    });
-  useEffect(() => readRoles(), []);
-
-  useEffect(() => {
-    if (!chosen) return;
-    void loadGivingOrganisation(chosen).then((result) =>
-      setLoaded({
-        id: chosen,
-        attempt,
-        detail: result.ok ? result.data : null,
-      }),
-    );
-  }, [chosen, attempt]);
-  const current = loaded?.id === chosen ? loaded : null;
-  const detail = current?.detail ?? null;
-  // A notice's `#verification` link opens before the organisation has loaded, so the browser has
-  // nothing to scroll to. Once a detail renders, go to what the address names. No smooth scroll:
-  // reduced motion holds.
-  const detailId = detail?.id;
-  useEffect(() => {
-    if (!detailId) return;
-    const target = hashTarget(window.location.hash);
-    if (target)
-      document.getElementById(target)?.scrollIntoView({ block: 'start' });
-  }, [detailId]);
-  // Only the seats that may see a verified organisation's bank read it (the rest are refused).
-  const bank = useOrganisationBank(
-    detail?.id ?? '',
-    detail !== null && mayReadBank(detail.role) && detail.status === 'verified',
-  );
-  const logo = usePrivateLogo(
-    detail ? givingImagePreviewPath(detail.id, 'logo') : '',
-    detail?.logoPath,
-  );
-
-  const choose = (id: string) => {
-    setChosen(id);
-    // The address names the organisation, so the account menu wears it and a reload keeps it.
-    history.replaceState(
-      null,
-      '',
-      `/dashboard/giving?org=${encodeURIComponent(id)}`,
-    );
-  };
+  const {
+    roles,
+    chosen,
+    foreign,
+    current,
+    detail,
+    bank,
+    logo,
+    choose,
+    readRoles,
+    retry,
+    onChange,
+  } = useGivingPage();
 
   if (roles === undefined)
     return (
@@ -374,7 +277,7 @@ export function GivingShell() {
       ) : !detail ? (
         <div className="business-details">
           <StateLine tone="error">{COPY.loadFailed}</StateLine>
-          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="secondary" onClick={retry}>
             {COPY.tryAgain}
           </Button>
         </div>
@@ -386,9 +289,7 @@ export function GivingShell() {
           <GivingSections
             organisation={detail}
             bank={bank}
-            onChange={(next) =>
-              setLoaded({ id: next.id, attempt, detail: next })
-            }
+            onChange={onChange}
           />
         </>
       )}

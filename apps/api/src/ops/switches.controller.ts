@@ -14,8 +14,12 @@ import {
   featureSwitchBuilt,
   isDisplaySetting,
   isFeatureSwitch,
+  opsDashboardPreviewAddSchema,
+  opsDashboardPreviewRemoveSchema,
   opsDisplaySettingSetSchema,
   opsFeatureSwitchSetSchema,
+  type OpsDashboardPreviewAddRequest,
+  type OpsDashboardPreviewRemoveRequest,
   type OpsDisplaySettingSetRequest,
   type ApiDataResponse,
   type FeatureSwitch,
@@ -25,7 +29,10 @@ import {
   type OpsSeriousPending,
 } from '@tipme/contracts';
 import {
+  addDashboardPreviewEmail,
   displaySettingOverview,
+  listDashboardPreviewEmails,
+  removeDashboardPreviewEmail,
   featureSwitchOverview,
   requestSeriousAction,
   setDisplaySetting,
@@ -34,7 +41,10 @@ import {
 } from '@tipme/database';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
-import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import {
+  ValidationFailedException,
+  ZodValidationPipe,
+} from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { FeatureSwitches } from '../switches/feature-switches.service.js';
 import { FreshCode } from './fresh-code.guard.js';
@@ -46,7 +56,9 @@ import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
  * Feature switches in admin (owner, 14 Nov 2026; docs/runbooks/settings-and-switches.md). Reading is
  * `switches.manage` without a fresh code: names, states, reasons and staff ids, nobody's private
  * details. A money switch is the serious action `feature_switch.set` (a second person when there is
- * one); any other changes here with a reason and a fresh code, audited.
+ * one); any other changes here with a reason and a fresh code, audited. One exception (spec
+ * 2026-12-14, owner's answers): a switch that only closes (`closesAlone`, live_payments) is turned
+ * off here at once by the one asking, with the same reason and fresh code; on needs a second person.
  */
 @Controller('v1/ops/switches')
 export class OpsSwitchesController {
@@ -57,11 +69,12 @@ export class OpsSwitchesController {
   ) {}
 
   private async read(): Promise<OpsFeatureSwitches> {
-    const [switches, display] = await Promise.all([
+    const [switches, display, dashboardPreview] = await Promise.all([
       featureSwitchOverview(this.database.db),
       displaySettingOverview(this.database.db),
+      listDashboardPreviewEmails(this.database.db),
     ]);
-    return { switches, display };
+    return { switches, display, dashboardPreview };
   }
 
   @Get()
@@ -100,6 +113,52 @@ export class OpsSwitchesController {
     return { data: await this.read() };
   }
 
+  /**
+   * The dashboard_poster switch's preview emails (owner, 13 Dec 2026): people who may try the new
+   * dashboard while the switch is off. The same permission as setting that switch, a reason and a
+   * fresh code, audited. Not money. A malformed address, or one listed already, is VALIDATION_FAILED
+   * on `email`.
+   */
+  @Post('dashboard-preview/emails')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('switches.manage')
+  async addPreviewEmail(
+    @CurrentOps() ops: OpsContext,
+    @Body(new ZodValidationPipe(opsDashboardPreviewAddSchema))
+    body: OpsDashboardPreviewAddRequest,
+  ): Promise<ApiDataResponse<OpsFeatureSwitches>> {
+    const added = await addDashboardPreviewEmail(this.database.db, {
+      staffId: ops.userId,
+      email: body.email,
+      reason: body.reason,
+    });
+    if (!added.ok) throw new ValidationFailedException(['email']);
+    return { data: await this.read() };
+  }
+
+  /** Takes one off the list: that person sees today's dashboard from their next page load. */
+  @Post('dashboard-preview/emails/:id/remove')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('switches.manage')
+  async removePreviewEmail(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsDashboardPreviewRemoveSchema))
+    body: OpsDashboardPreviewRemoveRequest,
+  ): Promise<ApiDataResponse<OpsFeatureSwitches>> {
+    const removed = await removeDashboardPreviewEmail(this.database.db, {
+      staffId: ops.userId,
+      id,
+      reason: body.reason,
+    });
+    if (!removed) throw new CodedHttpException(404, 'NOT_FOUND');
+    return { data: await this.read() };
+  }
+
   @Post(':key')
   @HttpCode(200)
   @RateLimit('ops_request')
@@ -119,7 +178,8 @@ export class OpsSwitchesController {
     // Refused before any approval is asked: nobody should approve a switch with nothing behind it.
     if (body.on && !featureSwitchBuilt(name))
       throw new CodedHttpException(409, 'SWITCH_NOT_BUILT');
-    if (FEATURE_SWITCH_CATALOGUE[name].money) {
+    const entry = FEATURE_SWITCH_CATALOGUE[name];
+    if (entry.money && !(entry.closesAlone && !body.on)) {
       const answer = pendingOr(
         await requestSeriousAction(this.database.db, {
           name: 'feature_switch.set',
@@ -147,6 +207,14 @@ export class OpsSwitchesController {
         staffUserId: ops.userId,
         approvedBy: null,
         reason: body.reason,
+        // An emergency stop: closing needs no second person (owner, 14 Dec 2026).
+        // Every owner hears who, when and why, as when a lone admin acts (review item 4).
+        ...(entry.closesAlone
+          ? {
+              auditNote: `${entry.label} closed by one person at once: closing needs no second person; turning it on does`,
+              alertOwners: true,
+            }
+          : {}),
         now: new Date(),
       }),
     );

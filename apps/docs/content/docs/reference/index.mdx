@@ -1,0 +1,20 @@
+---
+title: API reference
+description: Every public route, its fields and its answers.
+---
+
+<Callout title="Coming soon">
+  The API is not open yet, so these routes can't be called. The reference is
+  generated from the API's own description and will grow as routes are built.
+</Callout>
+
+## Basics
+
+- **Host:** `https://open.usetipme.xyz`, with every route under `/v1`.
+- **Signing in:** send a key or token in the `Authorization` header, as `Bearer` followed by the key. See [API keys](/guides/api-keys).
+- **Money:** amounts are whole numbers in the currency's smallest unit (kobo for naira), sent as strings, with an ISO currency code: `"amount": "500000", "currency": "NGN"` is ₦5,000.
+- **Errors:** one shape for every error. See [Errors](/errors).
+
+## Routes
+
+The routes are listed in the menu, under API reference.

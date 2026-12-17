@@ -1,0 +1,11 @@
+{
+  "title": "Guides",
+  "pages": [
+    "button-and-widget",
+    "tip-links-and-qr",
+    "api-keys",
+    "test-mode",
+    "webhooks",
+    "connect-with-tipme"
+  ]
+}

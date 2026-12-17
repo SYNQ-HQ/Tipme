@@ -39,6 +39,7 @@ export const monthlyRecap = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: 'Your monthly recap is ready',
         heading: 'Your month on TipMe',
         preheader: 'See it and share it if you like.',

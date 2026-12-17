@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import {
   API_ORIGIN,
+  E2E_AUTH_CODE_SECRET,
   E2E_MAIL_SEAL_KEY,
   E2E_OPS_TOTP_KEY,
   E2E_REVALIDATE_SECRET,
@@ -34,6 +35,17 @@ const metadata = { browser: BROWSER };
  * test. Chromium keeps the default.
  */
 const slower = webkit ? { timeout: 60_000 } : {};
+
+/*
+ * On a Mac the API runs under a test-services lease (scripts/test-services.mjs,
+ * docs/runbooks/test-services.md): it starts Docker's postgres and redis if they were stopped for
+ * being idle, and keeps them up for as long as the API runs. CI keeps the plain command: it has its
+ * own service containers.
+ */
+const underLease = (command: string) =>
+  process.env.CI
+    ? command
+    : `node ../../scripts/test-services.mjs with -- ${command}`;
 
 const env = (extra: Record<string, string>) => ({
   PATH: process.env.PATH ?? '',
@@ -119,7 +131,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: 'node --import ./dist/instrument.js dist/main.js',
+      command: underLease('node --import ./dist/instrument.js dist/main.js'),
       cwd: './apps/api',
       url: `${API_ORIGIN}/health/ready`,
       stdout: 'pipe',
@@ -130,7 +142,7 @@ export default defineConfig({
         PORT: String(LANE.apiPort),
         WEB_ORIGIN,
         STATUS_TOKEN_SECRET: 'e2e-only-status-token-secret-32-characters',
-        AUTH_CODE_SECRET: 'e2e-only-auth-code-secret-32-characters!!',
+        AUTH_CODE_SECRET: E2E_AUTH_CODE_SECRET,
         WEB_REVALIDATE_SECRET: E2E_REVALIDATE_SECRET,
         OPS_TOTP_KEY: E2E_OPS_TOTP_KEY,
         MAIL_SEAL_KEY: E2E_MAIL_SEAL_KEY,
@@ -188,6 +200,12 @@ export default defineConfig({
         RATE_LIMIT_BUSINESS_NOTE_PER_HOUR: '10000',
         // Every page opens a stream from 127.0.0.1.
         RATE_LIMIT_LIVE_CONNECT_PER_MIN: '10000',
+        // Every poster page a test opens (tests/e2e/poster-preview.ts) checks its preview ticket
+        // from the web server's one address; the limit is the API's own (300 a minute).
+        RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN: '10000',
+        // The test pay page's routes: every read and press comes from 127.0.0.1, and CI runs a
+        // changed spec five times at once; the limiter is covered by test-checkout-page.test.mjs.
+        RATE_LIMIT_TEST_CHECKOUTS_PER_MIN: '10000',
         // The Get paid card now checks a name on its own, so many tests check from 127.0.0.1.
         // The 10-a-day limit per person still applies (every test is a new person).
         RATE_LIMIT_BANK_RESOLVE_PER_HOUR: '10000',

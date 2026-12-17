@@ -4,6 +4,10 @@ import { applyLandingRoot } from '@/lib/landing/root-state';
 import { pickScene, type Scene } from '@/lib/landing/scenes';
 import { pinTravel, statementProgress, wordsOn } from '@/lib/landing/statement';
 import { emitScroll, resetScroll, setPinned } from '@/lib/landing/scroll-bus';
+import {
+  paintWordmark,
+  wordmarkRemaining,
+} from '@/lib/landing/wordmark-motion';
 
 declare global {
   interface Window {
@@ -306,13 +310,14 @@ export function LandingDriver() {
       ticking = false;
       if (!alive) return;
       const vh = window.innerHeight;
-      const rem = reduced
-        ? 0
-        : Math.min(vh, Math.max(0, root.scrollHeight - vh - window.scrollY));
-      for (const e of slides)
-        e.style.translate = `${(-(rem / vh) * Number(e.dataset.slide) * window.innerWidth * 0.5).toFixed(1)}px 0`;
-      for (const e of ends)
-        e.style.translate = `0 ${(rem * Number(e.dataset.end)).toFixed(1)}px`;
+      // The wordmark band's rows and letters (the same formula paints the dashboard's footer).
+      const rem = wordmarkRemaining({
+        still: reduced,
+        vh,
+        scrollHeight: root.scrollHeight,
+        scrollY: window.scrollY,
+      });
+      paintWordmark(slides, ends, rem, vh, window.innerWidth);
       const parallax = !reduced && window.innerWidth >= 860;
       for (const e of pars) {
         if (!e.dataset.par) continue;

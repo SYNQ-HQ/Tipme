@@ -1,0 +1,161 @@
+/* ===== G10, Print your codes (the Giving board, 15 Dec 2026): L2 on the lilac scene, like My QR,
+   the same in light and dark (board giving.css: the lilac scene's tokens, .ghd with .spec and
+   .gacts, .card with .gfs and .gchk, .gslips, .gsign). The root is div.dp.dpg.dpgc on the lilac
+   frame; its tokens are the scene's, but for the board's lilac values where the frame's would fall
+   under 4.5:1 (--hl, --mute) and its field edge. The printed sheets are today's canvases (name,
+   place line, QR, "Scan to give", link): on screen they lean like the board's signs; on paper
+   dashboard.css prints them as today (A5 sign, A6 tent), and giving-codes-print.css sets the frame
+   aside. The class is doubled to outweigh the scene's own (.dps[data-scene='lilac'] .dp). */
+.dpg.dpgc.dpgc.dp {
+  --hl: #6424d6;
+  --mute: #5d4f7c;
+  /* A control's resting edge: the board's lilac --fld, 3:1 and more on the lilac and on white. */
+  --dpgc-fld: #7e6fa0;
+  /* Today's skeleton inside reads the @tipme/ui tokens. */
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  padding-bottom: 60px;
+}
+/* The board's chip is purple here (.spec on --pbtn), not My QR's black. */
+.dpg.dpgc.dpgc .dp-chip {
+  background: #7a32f9;
+}
+
+/* The head (board .ghd, .gacts): Print, the big purple pill, and Back beside it. */
+.dpg .dpgc-hd {
+  padding-top: clamp(8px, 2vw, 28px);
+}
+.dpg .dpgc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.dpg .dp-pill.dpgc-pill {
+  /* White on #7a32f9 is 5.75:1. */
+  background: #7a32f9;
+  color: #fff;
+  height: 56px;
+  min-height: 56px;
+  padding: 0 26px;
+  font-size: 16px;
+}
+.dpg .dp-pill.dpgc-pill:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.dpg .dp-pill.dpgc-ghost {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--dpgc-fld);
+  font-size: 14px;
+}
+.dpg .dpgc-ghost svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The shared pill's ring is white (it sits on purple); on the lilac it is ink. */
+.dpg.dpgc .dp-pill:focus-visible {
+  outline: 3px solid var(--fg);
+  outline-offset: 3px;
+}
+
+/* Format and colour (board .card with .gfs and .gchk radios). */
+.dpg .dpgc-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+}
+.dpg .dpgc-fs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpg .dpgc-fs legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.dpg .dpgc-chk {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpg .dpgc-chk input {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: #7a32f9;
+}
+.dpg .dpgc-chk input:focus-visible {
+  outline: 3px solid var(--fg);
+  outline-offset: 2px;
+}
+.dpg .dpgc-chk small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+/* The signs on screen (board .gslips, .gsign): each printed sheet leans a little, its caption
+   under it. Screen only: on paper each sheet is today's, flat, one per page. */
+@media screen {
+  .dpg .dpgc-sheets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+    gap: 40px 22px;
+    margin-top: 10px;
+    padding-top: 30px;
+  }
+  .dpg .dpgc-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+  }
+  .dpg .dpgc-sheet canvas {
+    width: min(300px, 100%);
+    margin: 0 auto;
+    border-radius: 6px;
+    transform: rotate(var(--r, -2deg));
+  }
+  .dpg .business-print__sheet--tent.dpgc-sheet canvas {
+    width: min(240px, 100%);
+  }
+  .dpg .dpgc-sheet figcaption {
+    color: var(--mute);
+    font-weight: 600;
+    font-size: 13.5px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+}

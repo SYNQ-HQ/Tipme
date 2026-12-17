@@ -610,6 +610,14 @@ test('the withdraw screen shows “Free” for the fee when TipMe pays, and no f
   );
   assert.match(src, /figures\.feePaidBy === 'tipme' \? \(\s*'Free'/);
   assert.doesNotMatch(src, /Paid by TipMe/);
+  // The poster Withdraw's confirm sheet says it through confirmRows, under the same rule.
+  const poster = await readFile(
+    new URL('../src/lib/poster-withdraw.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(poster, /feePaidBy === 'tipme'\s*\?\s*\{ text: 'Free' \}/);
+  assert.equal(poster.match(/'Free'/g)?.length, 1);
+  assert.doesNotMatch(poster, /Paid by TipMe/);
 });
 
 // You collect (owner, 23 Nov 2026; ADR-0016): each tip's share moves to the recipient's own account
@@ -897,11 +905,16 @@ test('a first withdrawal that is processing says first withdrawals can take a fe
 
 test('the first-withdrawal words are in the shared copy and are shown by the Withdraw screen only', async () => {
   const { readFile } = await import('node:fs/promises');
+  // The screen's state lives in useWithdraw() (both Withdraw views call it); the rows in the view.
+  const hook = await readFile(
+    new URL('../src/app/dashboard/withdraw/use-withdraw.ts', import.meta.url),
+    'utf8',
+  );
   const src = await readFile(
     new URL('../src/app/dashboard/withdraw/withdraw-view.tsx', import.meta.url),
     'utf8',
   );
-  assert.match(src, /firstWithdrawalNote\(/);
+  assert.match(hook, /firstWithdrawalNote\(/);
   assert.match(src, /firstWithdrawalRowNote\(/);
   // A business's Money section doesn't use these.
   for (const file of ['../src/lib/business/money-state.ts']) {
@@ -956,13 +969,34 @@ test('a changed fee says so at the amount, reloads the quote, and the new fee sh
 test('both withdraw screens send the quoted payer with the amount', async () => {
   const { readFile } = await import('node:fs/promises');
   for (const path of [
-    '../src/app/dashboard/withdraw/withdraw-view.tsx',
+    // Both of the person's Withdraw views send through useWithdraw().
+    '../src/app/dashboard/withdraw/use-withdraw.ts',
     '../src/app/dashboard/business/sections/money.tsx',
   ]) {
     const src = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(src, /body: withdrawRequestBody\(amount, (figures|summary)\)/);
     assert.doesNotMatch(src, /body: \{ amountMinor: String\(amount\) \}/);
   }
+});
+
+// The poster Withdraw (plan 2026-12-12-dashboard-withdraw-fidelity) is presentation only: today's
+// request moved into useWithdraw(), and neither view, nor any poster Withdraw part, sends its own.
+test('only use-withdraw.ts posts a withdrawal', async () => {
+  const { readdir, readFile } = await import('node:fs/promises');
+  const posting = [];
+  for (const dir of [
+    'app/dashboard/withdraw/',
+    'components/dashboard-poster/withdraw/',
+  ]) {
+    const base = new URL(`../src/${dir}`, import.meta.url);
+    for (const entry of await readdir(base, { recursive: true })) {
+      if (!/\.tsx?$/.test(entry)) continue;
+      const src = await readFile(new URL(entry, base), 'utf8');
+      if (src.includes("'/v1/me/withdrawals'") && /method: 'POST'/.test(src))
+        posting.push(`${dir}${entry}`);
+    }
+  }
+  assert.deepEqual(posting, ['app/dashboard/withdraw/use-withdraw.ts']);
 });
 
 // Ruling R6 with a split account: an unused top-up is held at one provider only, so who pays depends

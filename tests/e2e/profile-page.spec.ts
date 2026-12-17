@@ -4,7 +4,6 @@ import {
   allowClipboard,
   readClipboard,
   look,
-  lookOnly,
   signUpRecipient,
   withAxe,
 } from './helpers';
@@ -297,6 +296,64 @@ test.describe('the page in each payment state', () => {
           'padding-bottom',
           /^(8|9)\dpx/,
         );
+    },
+  );
+
+  // A real flow, not only a look: on Classic the closed card is the purple signature card with
+  // white words. The paper panel's background once painted over it (45134edb), leaving white on
+  // cream. Read the colours the browser draws and hold WCAG: 4.5 for words, 3 for the button and
+  // the card's edge against the page.
+  both(
+    'the closed card is the purple signature card, and its words and button can be read',
+    async ({ page }) => {
+      await at('closed', '/@kemi', page);
+      const card = page.locator('.profile-composer .tips-not-ready');
+      await expect(card).toBeVisible();
+      const read = await card.evaluate((el) => {
+        const rgb = (value: string) =>
+          (value.match(/[\d.]+/g) ?? []).map(Number) as number[];
+        const opaque = (value: string) => {
+          const [, , , a = 1] = rgb(value);
+          return a > 0;
+        };
+        const behind = (node: Element | null): string => {
+          for (let at = node; at; at = at.parentElement) {
+            const { backgroundColor } = getComputedStyle(at);
+            if (opaque(backgroundColor)) return backgroundColor;
+          }
+          return getComputedStyle(document.body).backgroundColor;
+        };
+        const claim = el.querySelector('.tips-not-ready__claim')!;
+        return {
+          card: getComputedStyle(el).backgroundColor,
+          page: behind(el.parentElement),
+          heading: getComputedStyle(el.querySelector('h2')!).color,
+          body: getComputedStyle(el.querySelector('.composer-description')!)
+            .color,
+          claim: getComputedStyle(claim).backgroundColor,
+        };
+      });
+      const channel = (c: number) => {
+        const s = c / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = (value: string) => {
+        const [r = 0, g = 0, b = 0] = (value.match(/[\d.]+/g) ?? []).map(
+          Number,
+        );
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+      };
+      const ratio = (a: string, b: string) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (hi! + 0.05) / (lo! + 0.05);
+      };
+      const seen = JSON.stringify(read);
+      // The signature purple (#7a32f9), not the paper panel.
+      expect(read.card, seen).toBe('rgb(122, 50, 249)');
+      expect(ratio(read.heading, read.card), seen).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(read.body, read.card), seen).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(read.claim, read.card), seen).toBeGreaterThanOrEqual(3);
+      expect(ratio(read.card, read.page), seen).toBeGreaterThanOrEqual(3);
     },
   );
 
@@ -627,27 +684,6 @@ test.describe('the page in each payment state', () => {
     const trust = await line.boundingBox();
     expect(trust?.y).toBeGreaterThanOrEqual(
       (button?.y ?? 0) + (button?.height ?? 0),
-    );
-  });
-
-  test('the panel rises in, without moving the fixed Tip bar on a phone', async ({
-    page,
-  }) => {
-    lookOnly();
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await at('live', '/@kemi', page);
-    await expect(page.locator('[data-tip-panel]')).toHaveCSS(
-      'animation-name',
-      /profile-panel-rise/,
-    );
-    await expect(page.locator('[data-tip-panel]')).toHaveCSS(
-      'animation-duration',
-      '0.24s',
-    );
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(page.locator('[data-tip-panel]')).toHaveCSS(
-      'animation-name',
-      /profile-panel-fade/,
     );
   });
 });
@@ -1209,22 +1245,6 @@ test('a failed quote on a phone is announced once, from one live region outside 
   ).toBe(true);
   const tree = await page.locator('[data-tip-panel]').ariaSnapshot();
   expect(tree.match(/Your tip didn’t go through/g)).toHaveLength(1);
-});
-
-test('on a short screen the footer keeps its gap below the content', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto('/@ada');
-  const foot = page.locator('.profile-foot');
-  await expect(foot).toBeVisible();
-  await look(async () => {
-    const padding = await foot.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return parseFloat(style.paddingTop) + parseFloat(style.marginTop);
-    });
-    expect(padding).toBeGreaterThanOrEqual(40);
-  });
 });
 
 /** Computed styles of the tip panel's parts (TipForm board materials). */

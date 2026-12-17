@@ -1,0 +1,366 @@
+/* ===== Batch C of "Set up." (the Giving board, 15 Dec 2026): G15 Profile, G16 Categories, G17
+   Branches and G18 Admins. L1 calm, on the base scene, each the body of its row's panel under the
+   Giving home's "Set up." heading (board Q2). These are the pieces the four share (board
+   giving.css: .gsay, .card, .row, .pill, .pill.sm, .pill.ghost, .pill.k, .gslip, .field .err,
+   .gstatus, .gfs, .gchk, .gpro); each screen's own values are in its own sheet, under its own class
+   (.dpgprof, .dpgcat, .dpgbr, .dpgadm). Every rule here is under .dpg and .dpglist. The fields are
+   Transactions' (.dpgt-form, .dpgt-field, .dpgt-inp, .dpgt-hint), which read --dpgt-fld from here.
+   The board's 12px and 12.5px text is 13px, the app's smallest. */
+
+/* The base scene's tokens (board .gf base): the home's root is on the ink, so every colour this
+   sheet reads is set here, light, as the "Set up." band is. */
+.dpg .dpglist {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --p: #7a32f9;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --pbtn: #7a32f9;
+  --ok: #137a3f;
+  --okbg: #e3f5ea;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  /* A field's resting edge: the board's --fld, 3.5:1 on the field (owner, 11 Dec 2026: ≥3:1). */
+  --dpgt-fld: #8a857d;
+  /* Today's components inside (the skeleton, the picker, the row menu) read the @tipme/ui tokens. */
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-success: var(--ok);
+  --state-success-soft: var(--okbg);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  --border-field: var(--dpgt-fld);
+  --border-field-hover: var(--fg);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.45;
+}
+/* The frame's ring is white (it sits on purple); on the light band it is purple. */
+.dpg .dpglist :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 3px;
+}
+
+/* The say line (board .gsay), calm inside a row as batch B's are: today's words, the board's
+   words in purple. */
+.dpg .dpglist-p {
+  margin: 0;
+  max-width: 44rem;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+.dpg .dpglist-p em {
+  color: var(--hl);
+  font-style: normal;
+  font-weight: 700;
+}
+.dpg .dpglist-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpglist-count,
+.dpg .dpglist-empty {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpglist-empty {
+  padding: 16px 0;
+}
+
+/* Cards (board .card): the lists with their rows to the edge, the forms padded. */
+.dpg .dpglist-card {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 22px;
+  border-radius: 24px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.dpg .dpglist-pad {
+  padding: 22px;
+}
+.dpg .dpglist-h3 {
+  margin: 0 0 12px;
+  padding-top: 14px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpg .dpglist-pad .dpglist-h3 {
+  padding-top: 0;
+}
+@media (max-width: 700px) {
+  .dpg .dpglist-card {
+    padding: 4px 16px;
+  }
+  .dpg .dpglist-pad {
+    padding: 18px 16px;
+  }
+}
+
+/* Rows (board .row): the text takes the room, the keys sit at the end and wrap under it. */
+.dpg .dpglist-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpg .dpglist-list > li + li {
+  border-top: 1px solid var(--line);
+}
+.dpg .dpglist-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 13px 0;
+}
+.dpg .dpglist-txt {
+  /* The keys stay beside the words on a phone (board .row); the words wrap first. */
+  flex: 1 1 6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dpg .dpglist-txt b {
+  display: block;
+  font-weight: 700;
+  font-size: 15px;
+}
+.dpg .dpglist-txt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpg .dpglist-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dpg .dpglist-list > li > .dpglist-slip,
+.dpg .dpglist-list > li > form {
+  margin: 0 0 14px;
+}
+.dpg .dpglist-list > li > .dpglist-status:not(:empty) {
+  margin: -6px 0 12px;
+}
+
+/* Pills (board .pill, .pill.sm, .pill.ghost, .pill.k, .pill.p; Remove and Close bare). */
+.dpg .dp-pill.dpglist-pill {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+.dpg .dp-pill.dpglist-sm {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.dpg .dpglist-ghost {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--dpgt-fld);
+}
+.dpg .dpglist-k {
+  background: var(--fg);
+  color: #fff;
+}
+.dpg .dpglist-pp {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpg .dpglist-bare {
+  background: none;
+  color: var(--fg);
+}
+.dpg .dp-pill.dpglist-pill:disabled,
+.dpg .dp-pill.dpglist-sm:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.dpg .dpglist-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+}
+
+/* A line of how it went (board .gstatus): green for done, red for a refusal. */
+.dpg .dpglist-status {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpglist-ok {
+  color: var(--ok);
+}
+.dpg .dpglist-bad-line {
+  color: var(--bad);
+}
+
+/* A refused field (board .inp.bad, .field .err): a red edge and today's words under it. */
+.dpg .dpglist-bad {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+/* Focused, it keeps the red and gains an ink ring, so the field a refusal moves focus to is seen. */
+.dpg .dpglist-bad:focus {
+  box-shadow: inset 0 0 0 2px var(--bad);
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.dpg .dpglist-err {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.dpg .dpglist-err svg,
+.dpg .dpglist-slip-ic svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpglist-slip-ic svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* The confirm slip and a failed read (board .gslip): a mark by tone, the words, the keys under. */
+.dpg .dpglist-slip {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+.dpg .dpglist-slip-ic {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--pl);
+  color: var(--hl);
+}
+.dpg .dpglist-unsure .dpglist-slip-ic {
+  background: var(--chip);
+  color: var(--fg);
+}
+.dpg .dpglist-error .dpglist-slip-ic {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpg .dpglist-sliptxt {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.dpg .dpglist-sliptxt p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+
+/* Choices (board .gfs, .gchk): a legend, then each radio on a 44px line. */
+.dpg .dpglist-fs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpg .dpglist-fs legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.dpg .dpglist-chk {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpg .dpglist-chk input {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: #7a32f9;
+}
+
+/* The Pro tag (board .gpro). */
+.dpg .dpglist-pro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  vertical-align: middle;
+}
+.dpg .dpglist-pro svg {
+  width: 13px;
+  height: 13px;
+}

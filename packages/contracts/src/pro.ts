@@ -26,11 +26,29 @@ const kobo = z
     (value) => /^[0-9]+$/.test(value) && isAllowedProPrice(BigInt(value)),
   );
 
+/**
+ * Why an old price may not go with a price, or null when it may (owner, 13 Dec 2026): none, or an
+ * allowed price above the price. Kobo.
+ */
+export function oldPriceProblem(
+  amountMinor: bigint,
+  oldAmountMinor: bigint | null,
+): 'not_allowed' | 'not_above' | null {
+  if (oldAmountMinor === null) return null;
+  if (!isAllowedProPrice(oldAmountMinor)) return 'not_allowed';
+  return oldAmountMinor > amountMinor ? null : 'not_above';
+}
+
 /** What a month of Pro costs today. */
 export interface ProPrice {
   amountMinor: string;
   currency: 'NGN';
   interval: 'month';
+  /**
+   * The old price staff set to show struck through next to it ("was ₦5,000"), above the price.
+   * Present only when set (owner, 13 Dec 2026).
+   */
+  oldAmountMinor?: string;
 }
 
 /**
@@ -53,6 +71,8 @@ export interface OpsProPriceRow {
   approvedBy: string | null;
   reason: string;
   createdAt: string;
+  /** The old price shown struck through next to this one; null when none (owner, 13 Dec 2026). */
+  oldAmountMinor: string | null;
   /** Which Pro the price is for (Business Pro, plan Task A5; Giving Pro, Giving Task 13). */
   plan: 'personal' | 'business' | 'giving';
 }
@@ -74,6 +94,34 @@ export const opsProPriceChangeSchema = opsReasonSchema
   .extend({ amountMinor: kobo })
   .strict();
 export type OpsProPriceChangeRequest = z.infer<typeof opsProPriceChangeSchema>;
+
+/**
+ * `POST /v1/ops/pro-price` and `POST /v1/ops/business-pro-price`: the same, with an optional old
+ * price shown struck through (owner, 13 Dec 2026). Left out or null, the new price has none.
+ */
+export const opsProPriceWithOldChangeSchema = opsReasonSchema
+  .extend({ amountMinor: kobo, oldAmountMinor: kobo.nullable().optional() })
+  .strict()
+  .refine(
+    (body) => {
+      // Zod still runs this when a field failed: only well-formed digits are compared.
+      const digits = (value: unknown): value is string =>
+        typeof value === 'string' && /^[0-9]{1,12}$/.test(value);
+      if (!digits(body.amountMinor)) return true;
+      if (body.oldAmountMinor == null) return true;
+      if (!digits(body.oldAmountMinor)) return true;
+      return (
+        oldPriceProblem(
+          BigInt(body.amountMinor),
+          BigInt(body.oldAmountMinor),
+        ) === null
+      );
+    },
+    { path: ['oldAmountMinor'], message: 'must be above the price' },
+  );
+export type OpsProPriceWithOldChangeRequest = z.infer<
+  typeof opsProPriceWithOldChangeSchema
+>;
 
 /**
  * `POST /v1/me/pro/purchases`: the amount the person saw (to refuse a changed price) and how they
@@ -110,6 +158,26 @@ export interface ProPurchase {
   paidAt: string | null;
 }
 
+/**
+ * What Pro kept for this page in the last 12 weeks (plan `pro`), or would have kept (plan `free`),
+ * owner 13 Dec 2026. Worked out on the server from each confirmed tip's recorded fee: on Pro, what
+ * the Free rate in force then would have taken less the fee taken; on Free, the fee taken less what
+ * today's Pro rate would take. Refunded or charged-back tips are not counted (the person kept
+ * nothing of them). Tips priced under a staff deal, a fee-free reward or a fee waiver, tips shared
+ * with a business, and any whose stored figures disagree are left out (`leftOut`), never estimated.
+ */
+export interface ProSavings {
+  amountMinor: string;
+  currency: 'NGN';
+  /** The Lagos dates counted: this week so far and the 11 before it. */
+  from: string;
+  to: string;
+  /** Tips the amount is made of. */
+  counted: number;
+  /** Tips of this plan left out: a deal, reward or waiver, a business share, or figures that disagree. */
+  leftOut: number;
+}
+
 /** `GET /v1/me/pro`: the page's plan, why, the months paid, and how to buy the next one. */
 export interface MyPro {
   plan: 'free' | 'pro';
@@ -132,6 +200,8 @@ export interface MyPro {
    * checkout. `on`: a saved card will be charged a day before the month ends.
    */
   autoRenew: { available: boolean; on: boolean };
+  /** Null when no tip could be counted: nothing to say, never a made-up number. */
+  savings: ProSavings | null;
 }
 
 /** `POST /v1/me/pro/auto-renew/off`: always allowed. */

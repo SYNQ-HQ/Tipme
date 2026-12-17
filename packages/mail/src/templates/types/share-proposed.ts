@@ -40,6 +40,8 @@ export const shareProposed = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
+        poster: { tag: data.businessName, lead: 'card' },
         subject: `${data.businessName} asks to keep ${data.businessPercent}% of the tips you get there`,
         // Fixed and data-free, like every other type's preview line.
         preheader: 'Nothing changes unless you accept.',

@@ -11,6 +11,8 @@ import { Funnel, Tile, TilesSkeleton } from '@/components/ops/charts';
 import { StaffActivity } from '@/components/ops/staff-activity';
 import { WaitingRequests } from '@/components/ops/waiting-requests';
 import { WithdrawalsSwitch } from '@/components/ops/withdrawals-switch';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import { PosterOverview } from '@/components/ops/poster-overview';
 import { change, nairaCode as naira } from '@/lib/money';
 import { liveSwitchView } from '@/lib/live-switch-view';
 import { reserveView } from '@/lib/payment-reserve';
@@ -68,6 +70,13 @@ function ForEveryone() {
 
 /** Pending approvals, staff changes and the stop switch; then, for those who may, the numbers. */
 export default function OpsOverviewPage() {
+  // The dashboard_poster switch on: the poster Overview (plan 2026-12-14-ops-poster-shell), which
+  // reads the same routes with the same permissions.
+  if (useOpsPosterOn()) return <PosterOverview />;
+  return <TodaysOverview />;
+}
+
+function TodaysOverview() {
   const access = useOpsAccess();
   const mayRead = can(access, 'analytics.view');
   return (
@@ -90,9 +99,10 @@ function Numbers() {
   // When the page opened, for "read 12 min ago" (the data is fetched right after).
   const [openedAt] = useState(() => Date.now());
   useEffect(() => {
-    void opsFetch<OpsMetricsEnvelope<OpsHealth>>('/v1/ops/metrics/health').then(
-      (result) => (result.ok ? setHealth(result.data) : setFailed(true)),
-    );
+    void opsFetch<OpsMetricsEnvelope<OpsHealth>>(
+      // This web knows the live payments hold's `held` state; an older one is sent `closed`.
+      '/v1/ops/metrics/health?states=held',
+    ).then((result) => (result.ok ? setHealth(result.data) : setFailed(true)));
   }, []);
   if (failed)
     return (

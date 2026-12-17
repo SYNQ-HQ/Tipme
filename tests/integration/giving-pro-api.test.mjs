@@ -17,6 +17,7 @@ import {
   WEB,
   browserHeaders,
   opsSignIn,
+  setSwitch,
   signIn,
   startStack,
 } from './helpers.mjs';
@@ -230,10 +231,37 @@ test('an HQ admin buying or reading gets the unknown organisation answer', async
   assert.equal((await q(`SELECT 1 FROM pro_purchases`)).length, 0);
 });
 
+// Live payments hold (spec 2026-12-14): off, Giving Pro can't be bought and reads as not for sale.
+test('with live payments held, buying Giving Pro is 404 PRO_BILLING_OFF and nothing opens', async (t) => {
+  t.after(() => setSwitch(database.pool, 'live_payments', true));
+  await setSwitch(database.pool, 'live_payments', false);
+  const refused = await buy();
+  assert.equal(refused.status, 404, JSON.stringify(refused.body));
+  assert.equal(refused.body.error.code, 'PRO_BILLING_OFF');
+  assert.equal((await q(`SELECT 1 FROM pro_purchases`)).length, 0);
+  assert.equal((await read()).body.data.billingOn, false);
+  await setSwitch(database.pool, 'live_payments', true);
+  assert.equal((await read()).body.data.billingOn, true);
+});
+
 test('the owner buys on pretend money; the confirmation starts a month with 14 days of grace', async () => {
-  const opened = await buy();
+  const key = randomUUID();
+  const opened = await buy(undefined, undefined, undefined, key);
   assert.equal(opened.status, 201, JSON.stringify(opened.body));
   const purchase = opened.body.data;
+  // Live payments held (review item 1): the same key still gets this purchase and its checkout.
+  await setSwitch(database.pool, 'live_payments', false);
+  try {
+    const held = await buy(undefined, undefined, undefined, key);
+    assert.equal(held.status, 201, JSON.stringify(held.body));
+    assert.equal(held.body.data.purchaseId, purchase.purchaseId);
+    assert.equal(held.body.data.checkoutUrl, purchase.checkoutUrl);
+    const fresh = await buy();
+    assert.equal(fresh.status, 404);
+    assert.equal(fresh.body.error.code, 'PRO_BILLING_OFF');
+  } finally {
+    await setSwitch(database.pool, 'live_payments', true);
+  }
   assert.equal(purchase.status, 'PENDING');
   assert.equal(purchase.amountMinor, '700000');
   assert.match(

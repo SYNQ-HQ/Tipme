@@ -1,16 +1,6 @@
 'use client';
 import Link from 'next/link';
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import type { FormEvent } from 'react';
-import type { MyProfile, MyStudio, ProfilePatch } from '@tipme/contracts';
-import {
   ActionLink,
   Button,
   InputField,
@@ -20,28 +10,11 @@ import {
 } from '@tipme/ui';
 import { STANDARD_TIP_PRESETS_MINOR } from '@tipme/domain';
 import { ClaimMoment } from '@/components/account/claim-moment';
-import { useRecipient } from '@/components/account/recipient-context';
 import { Arrow } from '@/components/brand';
-import { takeClaimed } from '@/lib/claim-moment';
-import { apiFetch } from '@/lib/session-client';
-import { onReconnect, sendWithOneRetry } from '@/lib/connection';
-import { CONNECTION_COPY } from '@/lib/connection-copy';
-import { useSiteHost } from '@/lib/site-host';
 import { Money } from '@/components/money';
-import { studioEntry } from '../studio/studio-editor-model';
 import { TemplateLinkCards } from '../studio/template-link-cards';
 import { TEMPLATE_UI } from '../studio/template-model';
-
-type Step = 'hello' | 'about' | 'bio' | 'live' | 'done';
-const setupSteps = ['about', 'bio', 'live'] as const;
-
-const initialsFor = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((part) => part[0] ?? '')
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+import { initialsFor, useWelcome } from './use-welcome';
 
 /**
  * The person's page as supporters will meet it, updating while they type. It mirrors the fields
@@ -86,192 +59,42 @@ function PagePreview({
 }
 
 /**
- * "What best describes you?" (templates design 2026-11-28 §10.2; ruling P-6): offered on the done
- * screen only where Page Studio opens, from the same answer that opens it (`GET /v1/me/studio`,
- * 404 while the `page_studio` switch is off). Null otherwise, and the done screen is as it was.
- */
-function useTemplateOffer(): { plan: 'free' | 'pro' } | null {
-  const [offer, setOffer] = useState<{ plan: 'free' | 'pro' } | null>(null);
-  useEffect(() => {
-    let current = true;
-    void apiFetch<MyStudio>('/v1/me/studio').then((result) => {
-      if (
-        current &&
-        result.ok &&
-        studioEntry({ status: result.status, access: result.data.access }) ===
-          'edit'
-      )
-        setOffer({ plan: result.data.plan });
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
-  return offer;
-}
-
-/**
  * The onboarding event after a handle is claimed: a welcome, three skippable steps that save as
  * they go, and the moment the page goes live. Nothing here is required to use TipMe.
  */
 export function WelcomeView() {
-  const id = useId();
-  const host = useSiteHost();
-  const { profile, setProfile } = useRecipient();
-  const [step, setStep] = useState<Step>('hello');
-  const [name, setName] = useState(
-    profile.displayName === profile.handle ? '' : profile.displayName,
-  );
-  const [role, setRole] = useState(profile.role ?? '');
-  const [bio, setBio] = useState(profile.bio ?? '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState('');
-  const heading = useRef<HTMLHeadingElement>(null);
-  const first = useRef(true);
-  const offer = useTemplateOffer();
-  const [skipped, setSkipped] = useState(false);
-  const dashboardLink = useRef<HTMLAnchorElement>(null);
-  // The claim moment plays over the hello step once, when the claim just left its marker. The
-  // ref keeps a second effect run (React's development double-run) from reading it again.
-  const [moment, setMoment] = useState(false);
-  const took = useRef(false);
-  const celebrated = useRef(false);
-  useLayoutEffect(() => {
-    if (took.current) return;
-    took.current = true;
-    if (takeClaimed(profile.handle)) {
-      celebrated.current = true;
-      // Before paint, so the hello step never flashes ahead of the moment.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setMoment(true);
-    }
-  }, [profile.handle]);
-  const endMoment = useCallback(() => setMoment(false), []);
-  // Hand-over: focus goes to the hello heading.
-  useEffect(() => {
-    if (!moment && celebrated.current) heading.current?.focus();
-  }, [moment]);
-
-  // Each step change moves focus to its heading so screen readers hear where they are.
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    heading.current?.focus();
-  }, [step]);
-
-  // A save tapped offline goes when the connection is back (states plan, Task 16). Moving to
-  // another step, or leaving, cancels it.
-  const armed = useRef<(() => void) | null>(null);
-  const disarm = () => {
-    armed.current?.();
-    armed.current = null;
-  };
-  useEffect(() => disarm, []);
-  const whenOnline = (run: () => void) => {
-    disarm();
-    armed.current = onReconnect(window, () => {
-      armed.current = null;
-      run();
-    });
-  };
-
-  const go = (next: Step) => {
-    disarm();
-    setError('');
-    setStep(next);
-  };
-
-  const save = async (patch: ProfilePatch, next: Step) => {
-    disarm();
-    if (!navigator.onLine) {
-      setError('We couldn’t save that. Check your connection and try again.');
-      whenOnline(() => void save(patch, next));
-      return;
-    }
-    setBusy(true);
-    setError('');
-    // The same PATCH twice leaves the same profile, so a dropped one is tried once more, quietly.
-    const { result } = await sendWithOneRetry('welcome-profile', () =>
-      apiFetch<MyProfile>('/v1/me/profile', { method: 'PATCH', body: patch }),
-    );
-    setBusy(false);
-    if (!result.ok) {
-      setError(
-        result.fields?.includes('displayName')
-          ? 'Add the name people know you by.'
-          : result.code === 'NETWORK'
-            ? CONNECTION_COPY.welcomeDropped
-            : CONNECTION_COPY.ourSide,
-      );
-      return;
-    }
-    setProfile(result.data);
-    go(next);
-  };
-
-  const saveAbout = (event: FormEvent) => {
-    event.preventDefault();
-    void save(
-      { displayName: name.trim() || profile.handle, role: role.trim() || null },
-      'bio',
-    );
-  };
-
-  const saveBio = (event: FormEvent) => {
-    event.preventDefault();
-    void save({ bio: bio.trim() || null }, 'live');
-  };
-
-  const goLive = async () => {
-    disarm();
-    if (!navigator.onLine) {
-      setError(
-        'We couldn’t put your page online. You can try again, or do it later in Settings.',
-      );
-      whenOnline(() => void goLive());
-      return;
-    }
-    setBusy(true);
-    setError('');
-    const { result } = await sendWithOneRetry('welcome-live', () =>
-      apiFetch<MyProfile>('/v1/me/page/state', {
-        method: 'PUT',
-        body: { state: 'live' },
-      }),
-    );
-    setBusy(false);
-    if (!result.ok) {
-      setError(
-        'We couldn’t put your page online. You can try again, or do it later in Settings.',
-      );
-      return;
-    }
-    setProfile(result.data);
-    go('done');
-  };
-
-  const link = host ? `${host}/@${profile.handle}` : `/@${profile.handle}`;
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(
-        `${location.origin}/@${profile.handle}`,
-      );
-      setCopied('Link copied.');
-    } catch {
-      setCopied(
-        'Copy is unavailable here. You can copy it from the address above.',
-      );
-    }
-  };
-
-  const firstName = (
-    profile.displayName === profile.handle ? '' : profile.displayName
-  ).split(/\s+/)[0];
-  const position = setupSteps.indexOf(step as (typeof setupSteps)[number]);
-  const live = profile.pageState === 'live';
+  // The steps, saves and focus moves live in useWelcome (shared with the poster welcome).
+  const {
+    id,
+    host,
+    profile,
+    step,
+    name,
+    setName,
+    role,
+    setRole,
+    bio,
+    setBio,
+    busy,
+    error,
+    copied,
+    heading,
+    offer,
+    skipped,
+    setSkipped,
+    dashboardLink,
+    moment,
+    endMoment,
+    go,
+    saveAbout,
+    saveBio,
+    goLive,
+    link,
+    copyLink,
+    firstName,
+    position,
+    live,
+  } = useWelcome();
 
   if (step === 'hello')
     return (

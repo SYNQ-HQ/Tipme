@@ -23,6 +23,7 @@ import {
   tipQuotes,
   users,
 } from '../schema.js';
+import { replacedBankRow } from './bank-rows.js';
 import { mailOwner } from './account-mail.js';
 import { supersedeBankNameReviewIn } from './bank-name-reviews.js';
 import { recordAudit } from './audit.js';
@@ -243,7 +244,7 @@ export async function archiveUnusedPaymentSetup(
     // own (ruling T5-I1); the last account to leave the provider takes the bank with it.
     const replaced = await tx
       .update(payoutDestinations)
-      .set({ replacedAt: now })
+      .set(replacedBankRow(now))
       .where(
         and(
           eq(payoutDestinations.profileId, profileId),
@@ -1066,6 +1067,9 @@ export function confirmAccountReset(
           phonePublic: false,
           emailPublic: false,
           qrStyle: 'purple',
+          qrCodeColour: null,
+          qrCardColour: null,
+          qrShowHandle: true,
           pageState: 'not_live',
         })
         .where(eq(profiles.id, profileId));

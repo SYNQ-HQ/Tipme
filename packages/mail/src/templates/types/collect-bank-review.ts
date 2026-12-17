@@ -17,6 +17,7 @@ export const collectBankReview = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'We’re checking your bank details',
         heading: `${data.firstName}, we’re checking your bank details`,
         preheader: 'Withdrawals wait until we’re done.',

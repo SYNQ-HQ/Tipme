@@ -53,6 +53,7 @@ x-api-env: &api-env
   # scripts/production-compose.test.mjs keeps them equal to the replicas here. Blank pool = computed.
   DATABASE_BUDGET_API_PROCESSES: '6'
   DATABASE_BUDGET_WORKER_PROCESSES: '2'
+  DATABASE_BUDGET_FIXED_CONNECTIONS: '4' # public-api-blue and -green, 2 each
   DATABASE_BUDGET_MARGIN: ${DATABASE_BUDGET_MARGIN:-7}
   DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
   DATABASE_POOL_CONNECT_TIMEOUT_MS: ${DATABASE_POOL_CONNECT_TIMEOUT_MS:-5000}
@@ -94,6 +95,8 @@ x-api-env: &api-env
   BACHS_LIVE_PREVIOUS_WEBHOOK_SECRET: ${BACHS_LIVE_PREVIOUS_WEBHOOK_SECRET:-}
   BACHS_PLATFORM_ORGANIZATION_ID: ${BACHS_PLATFORM_ORGANIZATION_ID:-}
   WEB_ORIGIN: ${WEB_ORIGIN:?set WEB_ORIGIN}
+  # This API's own address: the public developer API builds photo links on it.
+  API_PUBLIC_ORIGIN: https://${API_HOST:?set API_HOST}
   STATUS_TOKEN_SECRET: ${STATUS_TOKEN_SECRET:?}
   AUTH_CODE_SECRET: ${AUTH_CODE_SECRET:?}
   # No default: a forgotten value must stop the deploy, not send customers' mail to a pretend inbox.
@@ -157,6 +160,24 @@ x-api: &api
   # out to Aiven, Bachs, ZeptoMail, R2 and Sentry; it does not depend on the edge's network.
   networks: [edge-production, egress, internal]
 
+# The public developer API (spec 2026-12-16-public-api-design): the API's image and settings, its own
+# process, one copy per colour (tipme-production-public-api-<colour>-1), started and stopped with
+# the colour's API (deploy/scripts/lib.sh, colour_services). Until staff turn on developer_api (live keys)
+# or developer_test_mode (test keys, owner only) it answers nothing but health. A small fixed pool, taken from the budget's margin, not counted as an
+# API process.
+x-public-api: &public-api
+  <<: *api
+  command:
+    [
+      'node',
+      '--import',
+      './apps/api/dist/instrument.js',
+      'apps/api/dist/public/main.js',
+    ]
+  mem_limit: 256m
+  deploy:
+    replicas: 1
+
 x-worker: &worker
   <<: *app
   image: tipme-app:${TIPME_VERSION:?set TIPME_VERSION to the git sha}
@@ -179,6 +200,7 @@ x-worker: &worker
     # As the API's above. Jobs share the pool: one connection per statement, none across a provider call.
     DATABASE_BUDGET_API_PROCESSES: '6'
     DATABASE_BUDGET_WORKER_PROCESSES: '2'
+    DATABASE_BUDGET_FIXED_CONNECTIONS: '4' # public-api-blue and -green, 2 each
     DATABASE_BUDGET_MARGIN: ${DATABASE_BUDGET_MARGIN:-7}
     DATABASE_POOL_MAX: ${WORKER_DATABASE_POOL_MAX:-}
     DATABASE_POOL_CONNECT_TIMEOUT_MS: ${DATABASE_POOL_CONNECT_TIMEOUT_MS:-5000}
@@ -291,6 +313,22 @@ services:
     environment:
       <<: *api-env
       GIT_SHA: ${TIPME_GREEN_VERSION:-none}
+
+  public-api-blue:
+    <<: *public-api
+    image: tipme-app:${TIPME_BLUE_VERSION:-none}
+    environment:
+      <<: *api-env
+      GIT_SHA: ${TIPME_BLUE_VERSION:-none}
+      DATABASE_POOL_MAX: '2'
+
+  public-api-green:
+    <<: *public-api
+    image: tipme-app:${TIPME_GREEN_VERSION:-none}
+    environment:
+      <<: *api-env
+      GIT_SHA: ${TIPME_GREEN_VERSION:-none}
+      DATABASE_POOL_MAX: '2'
 
   # The website's colours, switched with the API's (deploy/scripts/lib.sh, start_idle_colour).
   web-blue:

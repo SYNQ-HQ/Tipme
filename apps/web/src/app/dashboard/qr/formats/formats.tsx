@@ -23,7 +23,17 @@ export const QR_FORMATS = [
   { id: 'business', name: 'Business card', size: 'Prints 90 × 55 mm' },
   { id: 'hang', name: 'Hang tag', size: 'Prints on A6' },
 ] as const;
-export type QrFormatId = (typeof QR_FORMATS)[number]['id'];
+/**
+ * The poster's Table tent (reference .tent), reached from its print sizes only: it is not in the
+ * list today's print page offers, so that page keeps the eight formats it has.
+ */
+export const QR_TENT_FORMAT = {
+  id: 'tent',
+  name: 'Table tent',
+  size: 'Prints on A6',
+} as const;
+export type QrFormatId =
+  (typeof QR_FORMATS)[number]['id'] | (typeof QR_TENT_FORMAT)['id'];
 
 const Code = ({ src, label }: { src: string; label: string }) => (
   // eslint-disable-next-line @next/next/no-img-element -- a private, session-only image
@@ -123,6 +133,14 @@ const LAYOUTS: Record<QrFormatId, (input: FormatInput) => ReactNode> = {
       <div className="qr-format__plate">
         <Code src={src} label={label} />
       </div>
+    </>
+  ),
+  tent: ({ src, name, label }) => (
+    <>
+      <p className="qr-format__scan">Scan to tip</p>
+      <Code src={src} label={label} />
+      <p className="qr-format__title">{name}</p>
+      <p className="qr-format__small">{label}</p>
     </>
   ),
   hang: ({ src, name, label }) => (

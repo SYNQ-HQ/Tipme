@@ -30,6 +30,12 @@ export const databaseBudgetSettingsShape = {
     blankIsUnset,
     z.coerce.number().int().min(1).max(100).default(2),
   ),
+  // Connections held by fixed-size pools that don't share this rule: the public API copies (2 each,
+  // both colours at the worst moment). They come out of the room before it is shared.
+  DATABASE_BUDGET_FIXED_CONNECTIONS: z.preprocess(
+    blankIsUnset,
+    z.coerce.number().int().min(0).max(1000).default(0),
+  ),
   // How often to read the limit again, so a plan change needs no restart.
   DATABASE_BUDGET_REFRESH_MS: z.preprocess(
     blankIsUnset,
@@ -55,7 +61,12 @@ export interface OpsDatabaseBudget {
     worstTotal: number;
     overcommitted: boolean;
   } | null;
-  counts: { apiProcesses: number; workerProcesses: number; margin: number };
+  counts: {
+    apiProcesses: number;
+    workerProcesses: number;
+    margin: number;
+    fixedConnections?: number;
+  };
   poolTotal: number;
   poolInUse: number;
   poolWaiting: number;

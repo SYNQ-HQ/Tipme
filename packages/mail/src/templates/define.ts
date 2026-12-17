@@ -18,6 +18,11 @@ export interface MailContext {
   unsubscribeUrl: string | null;
   /** Rendering the stored snapshot: personal links become "[personal link]". */
   redact?: boolean;
+  /**
+   * The dashboard_poster switch: on renders the poster letter (boards M0–M6); off, today's letter,
+   * byte for byte. The plain text is the same either way.
+   */
+  poster?: boolean;
 }
 
 export interface RenderedMail {

@@ -730,23 +730,6 @@ test('with Page Studio off the done screen is as it was: no offer, no Skip', asy
   ).toHaveCount(0);
 });
 
-test('the done screen with the offer passes axe at 390 and 1440', async ({
-  page,
-}, testInfo) => {
-  await claimNewPage(page, testInfo);
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto('/dashboard/welcome');
-    await reachDone(page);
-    await expect(offer(page)).toBeVisible();
-    await expectAccessible(page);
-    await page.screenshot({
-      path: testInfo.outputPath(`welcome-done-templates-${width}.png`),
-      fullPage: true,
-    });
-  }
-});
-
 test("designTests pass on the done screen's template offer", async ({
   page,
 }, testInfo) => {

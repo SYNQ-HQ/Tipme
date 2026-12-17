@@ -22,6 +22,7 @@ export const providerTest = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'purple',
         subject: `TipMe mail test: ${data.providerLabel}`,
         heading: `This email came through ${data.providerLabel}`,
         blocks: [

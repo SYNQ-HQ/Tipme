@@ -1158,6 +1158,38 @@
         "x-tipme-access": "public"
       }
     },
+    "/v1/dashboard-preview": {
+      "get": {
+        "operationId": "DashboardPreview.check",
+        "tags": [
+          "DashboardPreview"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "dashboard_preview"
+      }
+    },
     "/v1/dev/inbox": {
       "get": {
         "operationId": "PretendInbox.inbox",
@@ -5239,6 +5271,61 @@
         ]
       }
     },
+    "/v1/me/businesses/{id}/week": {
+      "get": {
+        "operationId": "BusinessInsights.week",
+        "tags": [
+          "BusinessInsights"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-W\\d{2}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/campaigns": {
       "get": {
         "operationId": "Insights.campaigns",
@@ -6148,11 +6235,153 @@
         ]
       }
     },
+    "/v1/me/dashboard-preview": {
+      "get": {
+        "operationId": "DashboardPreview.mine",
+        "tags": [
+          "DashboardPreview"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "DashboardPreview.choose",
+        "tags": [
+          "DashboardPreview"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "useNew": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "useNew"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/earnings": {
       "get": {
         "operationId": "Insights.summary",
         "tags": [
           "Insights"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/earnings/figures": {
+      "get": {
+        "operationId": "Insights.figures",
+        "tags": [
+          "Insights"
+        ],
+        "parameters": [
+          {
+            "name": "unit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "week",
+                "month",
+                "year",
+                "all"
+              ]
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -6259,7 +6488,8 @@
               "type": "string",
               "enum": [
                 "week",
-                "month"
+                "month",
+                "year"
               ]
             }
           }
@@ -9925,6 +10155,44 @@
       }
     },
     "/v1/me/moments/{id}/share": {
+      "delete": {
+        "operationId": "Moments.unshare",
+        "tags": [
+          "Moments"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; no body."
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "post": {
         "operationId": "Moments.share",
         "tags": [
@@ -11077,6 +11345,39 @@
                       "geometry",
                       "paper"
                     ]
+                  },
+                  "qrCodeColour": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "classic",
+                          "purple",
+                          "black"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "qrCardColour": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "white",
+                          "black",
+                          "purple"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "qrShowHandle": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -11233,6 +11534,30 @@
                 512,
                 1024,
                 1400
+              ]
+            }
+          },
+          {
+            "name": "campaign",
+            "in": "query",
+            "required": false,
+            "description": "The ending of one of the page's campaigns, running or stopped: the code then leads to that campaign's link. Ignored on a Free page's preview.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$"
+            }
+          },
+          {
+            "name": "colour",
+            "in": "query",
+            "required": false,
+            "description": "A code colour (My QR Colours): the design's modules and corners in it, the shape kept. Ignored by the photo mosaic, which keeps the photo's own colours.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "classic",
+                "purple",
+                "black"
               ]
             }
           }
@@ -12231,6 +12556,11 @@
                               "rose",
                               "coral",
                               "amber",
+                              "purple",
+                              "black",
+                              "pine",
+                              "ember",
+                              "magenta",
                               "photo"
                             ]
                           },
@@ -16471,6 +16801,17 @@
                   "amountMinor": {
                     "type": "string",
                     "pattern": "^[1-9][0-9]{0,11}$"
+                  },
+                  "oldAmountMinor": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,11}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -24502,6 +24843,17 @@
                   "amountMinor": {
                     "type": "string",
                     "pattern": "^[1-9][0-9]{0,11}$"
+                  },
+                  "oldAmountMinor": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,11}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -27572,6 +27924,142 @@
         "x-tipme-permission": "switches.manage"
       }
     },
+    "/v1/ops/switches/dashboard-preview/emails": {
+      "post": {
+        "operationId": "OpsSwitches.addPreviewEmail",
+        "tags": [
+          "OpsSwitches"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  },
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  }
+                },
+                "required": [
+                  "reason",
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "switches.manage"
+      }
+    },
+    "/v1/ops/switches/dashboard-preview/emails/{id}/remove": {
+      "post": {
+        "operationId": "OpsSwitches.removePreviewEmail",
+        "tags": [
+          "OpsSwitches"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "switches.manage"
+      }
+    },
     "/v1/ops/switches/display/{key}": {
       "post": {
         "operationId": "OpsSwitches.setDisplay",
@@ -29110,6 +29598,37 @@
         "x-tipme-rate-limit": "plan_fees"
       }
     },
+    "/v1/pro/business-price": {
+      "get": {
+        "operationId": "ProPrice.businessPrice",
+        "tags": [
+          "ProPrice"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
     "/v1/pro/price": {
       "get": {
         "operationId": "ProPrice.price",
@@ -29874,6 +30393,111 @@
         "x-tipme-access": "public"
       }
     },
+    "/v1/test-checkouts/{id}": {
+      "get": {
+        "operationId": "TestCheckout.view",
+        "tags": [
+          "TestCheckout"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "test_checkouts"
+      },
+      "post": {
+        "operationId": "TestCheckout.decide",
+        "tags": [
+          "TestCheckout"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "fail"
+                    ]
+                  }
+                },
+                "required": [
+                  "outcome"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "test_checkouts"
+      }
+    },
     "/v1/tip-intents": {
       "post": {
         "operationId": "Checkout.intent",
@@ -30608,6 +31232,7 @@
                   "PLAN_FEES_CONFIRM_REQUIRED",
                   "FEE_WAIVER_CONFIRM_REQUIRED",
                   "PRO_PRICE_NOT_SET",
+                  "BUSINESS_PRO_PRICE_NOT_SET",
                   "PRO_PRICE_CHANGED",
                   "PRO_PURCHASE_OPEN",
                   "PRO_ALREADY_RENEWED",
@@ -30715,6 +31340,7 @@
                   "GIVING_BRANCH_NOT_FOUND",
                   "GIVING_PRO_NOT_FOR_SALE",
                   "GIVING_NOT_TAKING_GIFTS",
+                  "GIVING_NOT_OPEN",
                   "GIVING_AMOUNT_TOO_SMALL",
                   "GIVING_AMOUNT_TOO_LARGE",
                   "GIVING_COLLECTION_NOT_CHOSEN",

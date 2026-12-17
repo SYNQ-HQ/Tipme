@@ -5,7 +5,8 @@
 // staging deploy's), and nightly on dev with more pages (.github/workflows/studio-nightly.yml).
 // Owner-approved 8 Dec 2026.
 //
-//   node scripts/ci-studio.mjs decide   writes studio=true|false and e2e_shards=[…] to GITHUB_OUTPUT
+//   node scripts/ci-studio.mjs decide   writes studio=true|false, alone_shards=N and e2e_shards=[…]
+//                                       to GITHUB_OUTPUT
 //
 // The studio entry stays one entry of the e2e job's matrix, so `needs.e2e.result` (which
 // record-tested-tree checks) is 'success' only when every entry that ran passed. A run that skips
@@ -13,8 +14,12 @@
 // specs test on every run.
 // When the changed files can't be read, it runs.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { aloneShards, readAloneCounts } from './ci-alone.mjs';
+
+const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
 /**
  * Path prefixes that make the job run: every file the random pages run (scripts/ci-studio.test.mjs
@@ -79,8 +84,8 @@ export const SHARED_PATHS = [
   'tests/e2e/helpers.ts',
 ];
 
-/** The e2e matrix without the studio entry: ten numbered shards and the @alone tests. */
-export const E2E_SHARDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 'alone'];
+/** The e2e matrix's numbered shards; the @alone jobs and, when needed, studio follow them. */
+export const NUMBERED_SHARDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /** The compare API lists at most this many files; a list this long may be cut off. */
 const COMPARE_LIMIT = 300;
@@ -110,8 +115,13 @@ export function studioNeeded({ event, ref, baseRef, files }) {
   return touchesStudio(files);
 }
 
-export function e2eShards(studio) {
-  return studio ? [...E2E_SHARDS, 'studio'] : [...E2E_SHARDS];
+/**
+ * The e2e matrix: the numbered shards, `alone-1` … `alone-N` (scripts/ci-alone.mjs) and, when
+ * needed, `studio`.
+ */
+export function e2eShards(studio, alone = 1) {
+  const lone = Array.from({ length: alone }, (_, i) => `alone-${i + 1}`);
+  return [...NUMBERED_SHARDS, ...lone, ...(studio ? ['studio'] : [])];
 }
 
 const lines = (text) =>
@@ -181,7 +191,22 @@ function decide(env = process.env) {
         ? 'Studio code changed'
         : `no Studio code among ${files.length} changed files`;
   console.log(`Page Studio random pages: ${studio ? 'run' : 'skip'} (${why}).`);
-  const out = `studio=${studio}\ne2e_shards=${JSON.stringify(e2eShards(studio))}\n`;
+  const alone = aloneShards({
+    counts: readAloneCounts(join(root, 'tests/e2e')),
+    timings: JSON.parse(
+      readFileSync(join(root, 'scripts/timings/e2e.json'), 'utf8'),
+    ),
+  });
+  console.log(
+    `@alone tests: ${alone.shards} job(s), ~${Math.round(alone.est)} test-s` +
+      (alone.unknown.length
+        ? ` (${alone.unknown.length} files with no recorded time)`
+        : '') +
+      '.',
+  );
+  const out =
+    `studio=${studio}\nalone_shards=${alone.shards}\n` +
+    `e2e_shards=${JSON.stringify(e2eShards(studio, alone.shards))}\n`;
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
 }

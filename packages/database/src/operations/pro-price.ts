@@ -1,4 +1,4 @@
-import { isAllowedProPrice } from '@tipme/contracts';
+import { isAllowedProPrice, oldPriceProblem } from '@tipme/contracts';
 import { and, desc, eq, lte } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { approvalRequests, PRO_PRICE_PLANS, proPrices } from '../schema.js';
@@ -11,6 +11,8 @@ import { withAuditChange } from './staff.js';
 export interface ProPriceRow {
   id: string;
   amountMinor: bigint;
+  /** Shown struck through next to the price; null for none (owner, 13 Dec 2026). */
+  oldAmountMinor: bigint | null;
   currency: 'NGN';
   effectiveFrom: Date;
   setBy: string | null;
@@ -80,6 +82,26 @@ export function checkedProPrice(amountMinor: unknown): bigint {
   return amount;
 }
 
+/**
+ * Parses the serious action's old price: left out or null is none; otherwise digits, an allowed
+ * price, above `amountMinor`.
+ */
+export function checkedOldPrice(
+  oldAmountMinor: unknown,
+  amountMinor: bigint,
+): bigint | null {
+  if (oldAmountMinor === undefined || oldAmountMinor === null) return null;
+  if (
+    typeof oldAmountMinor !== 'string' ||
+    !/^[1-9][0-9]{0,11}$/.test(oldAmountMinor)
+  )
+    throw new OperationError('INVALID_INPUT');
+  const old = BigInt(oldAmountMinor);
+  if (oldPriceProblem(amountMinor, old) !== null)
+    throw new OperationError('INVALID_INPUT');
+  return old;
+}
+
 const PRICE_CHANGED: Record<ProPricePlan, string> = {
   personal: 'pro.price_changed',
   business: 'business_pro.price_changed',
@@ -100,18 +122,28 @@ export async function setProPrice(
     now: Date;
     /** Business Pro's or Giving Pro's price; personal when left out. */
     plan?: ProPricePlan;
+    /** The old price shown struck through (owner, 13 Dec 2026); none when left out. */
+    oldAmountMinor?: bigint | null;
   },
 ): Promise<{ id: string; amountMinor: bigint; previousMinor: bigint | null }> {
   const plan = input.plan ?? 'personal';
+  const oldAmountMinor = input.oldAmountMinor ?? null;
   if (!isAllowedProPrice(input.amountMinor))
     throw new OperationError('INVALID_INPUT');
+  if (oldPriceProblem(input.amountMinor, oldAmountMinor) !== null)
+    throw new OperationError('INVALID_INPUT');
   const previous = await currentProPrice(tx, input.now, plan);
-  if (previous?.amountMinor === input.amountMinor)
+  // Nothing new is refused: the same price with the same old price. The old price alone may change.
+  if (
+    previous?.amountMinor === input.amountMinor &&
+    previous.oldAmountMinor === oldAmountMinor
+  )
     throw new OperationError('INVALID_INPUT');
   const id = newId();
   await tx.insert(proPrices).values({
     id,
     amountMinor: input.amountMinor,
+    oldAmountMinor,
     currency: 'NGN',
     effectiveFrom: input.now,
     setBy: input.staffUserId,
@@ -129,6 +161,16 @@ export async function setProPrice(
     reason: withAuditChange(input.reason, {
       from: previous ? String(previous.amountMinor) : null,
       to: String(input.amountMinor),
+      // The old price, audited like the price, only once either side has one.
+      ...(previous?.oldAmountMinor != null || oldAmountMinor !== null
+        ? {
+            oldFrom:
+              previous?.oldAmountMinor != null
+                ? String(previous.oldAmountMinor)
+                : null,
+            oldTo: oldAmountMinor === null ? null : String(oldAmountMinor),
+          }
+        : {}),
       approvedBy: input.approvedBy,
     }),
     now: input.now,

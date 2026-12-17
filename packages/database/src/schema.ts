@@ -581,6 +581,58 @@ export const displaySettingChanges = pgTable(
   ],
 );
 
+/**
+ * Preview emails for the new dashboard (owner, 13 Dec 2026): staff list a few on the
+ * dashboard_poster switch, and a person whose verified account email is listed may try the new
+ * dashboard while the switch is off. Stored in lower case; a removed one keeps its row as history,
+ * and the same address may be listed again.
+ */
+export const dashboardPreviewEmails = pgTable(
+  'dashboard_preview_emails',
+  {
+    id: uuid('id').primaryKey(),
+    email: text('email').notNull(),
+    reason: text('reason').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removeReason: text('remove_reason'),
+  },
+  (table) => [
+    uniqueIndex('dashboard_preview_emails_listed')
+      .on(table.email)
+      .where(sql`removed_at IS NULL`),
+    check(
+      'dashboard_preview_emails_lower',
+      sql`${table.email} = lower(${table.email})`,
+    ),
+    check(
+      'dashboard_preview_emails_reason',
+      sql`char_length(${table.reason}) > 0`,
+    ),
+    check(
+      'dashboard_preview_emails_removed',
+      sql`${table.removedAt} IS NULL OR (${table.removedBy} IS NOT NULL AND ${table.removeReason} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * A listed person's choice between the new dashboard and today's. No row is the default: the new
+ * one. Kept when their email leaves the list (it then decides nothing), so listing them again
+ * brings back what they chose.
+ */
+export const dashboardPreviewChoices = pgTable('dashboard_preview_choices', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  useNew: boolean('use_new').notNull(),
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+});
+
 /** A staff test of a provider. Only a hash of the confirmation token is kept. */
 export const providerTests = pgTable(
   'provider_tests',
@@ -669,6 +721,10 @@ export const profiles = pgTable(
     phonePublic: boolean('phone_public').notNull().default(false),
     emailPublic: boolean('email_public').notNull().default(false),
     qrStyle: text('qr_style').notNull().default('purple'),
+    // The look of a Free style's card (poster My QR): null colours are the style's own.
+    qrCodeColour: text('qr_code_colour'),
+    qrCardColour: text('qr_card_colour'),
+    qrShowHandle: boolean('qr_show_handle').notNull().default(true),
     // The page's photo version (PR-013): only ever goes up, so a photo URL is never reused, not
     // even after removing a photo and adding another.
     avatarVersion: integer('avatar_version').notNull().default(0),
@@ -751,6 +807,14 @@ export const profiles = pgTable(
       sql`page_state IN ('live', 'not_live', 'deleted')`,
     ),
     check('profiles_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'profiles_qr_code_colour',
+      sql`qr_code_colour IN ('classic', 'purple', 'black')`,
+    ),
+    check(
+      'profiles_qr_card_colour',
+      sql`qr_card_colour IN ('white', 'black', 'purple')`,
+    ),
     check('profiles_cover_motion', sql`cover_motion IN ('once', 'loop')`),
     check(
       'profiles_handle_changes',
@@ -1751,6 +1815,13 @@ export const payoutDestinations = pgTable(
     // How many times the one-off backfill failed to read this bank (a partner error, or nothing to
     // check by). At 5 it goes to staff as unavailable. Not a person's tries.
     nameCheckTries: smallint('name_check_tries').notNull().default(0),
+    // The bank account holder's name as the bank gives it (owner, 13 Dec 2026), sealed with its own
+    // key (bank-account-names.ts), shown only to the person who owns the bank. A person's current
+    // row only: replacing the bank or deleting the account wipes it (CHECKs below). Null until
+    // known (older rows wait for the backfill; a direct page's resolve may answer nothing).
+    accountNameSealed: text('account_name_sealed'),
+    // Failed backfill reads of this row's holder name; at 5 the backfill leaves it alone.
+    accountNameTries: smallint('account_name_tries').notNull().default(0),
     createdAt: createdAt(),
     replacedAt: timestamp('replaced_at', { withTimezone: true }),
   },
@@ -1767,6 +1838,20 @@ export const payoutDestinations = pgTable(
       sql`name_check IS NULL OR name_check IN ('matched', 'review', 'approved')`,
     ),
     check('payout_destinations_name_check_tries', sql`name_check_tries >= 0`),
+    // Every write that sets replaced_at spreads replacedBankRow() (operations/bank-rows.ts), which
+    // clears the holder name; a writer that forgets fails here rather than keeping it.
+    check(
+      'payout_destinations_account_name_current',
+      sql`replaced_at IS NULL OR account_name_sealed IS NULL`,
+    ),
+    check(
+      'payout_destinations_account_name_person',
+      sql`account_name_sealed IS NULL OR profile_id IS NOT NULL`,
+    ),
+    check(
+      'payout_destinations_account_name_tries',
+      sql`account_name_tries >= 0`,
+    ),
     check('payout_destinations_last4', sql`account_last4 ~ '^[0-9]{4}$'`),
     check('payout_destinations_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
     uniqueIndex('payout_destinations_active')
@@ -3826,6 +3911,9 @@ export const proPrices = pgTable(
   {
     id: uuid('id').primaryKey(),
     amountMinor: minor('amount_minor').notNull(),
+    // An old price staff chose to show struck through next to this one ("was ₦5,000"), above it;
+    // null for none (owner, 13 Dec 2026). Set with the price, never seeded.
+    oldAmountMinor: minor('old_amount_minor'),
     currency: currency(),
     effectiveFrom: timestamp('effective_from', {
       withTimezone: true,
@@ -3846,6 +3934,10 @@ export const proPrices = pgTable(
       sql`${table.plan} IN ('personal', 'business', 'giving')`,
     ),
     check('pro_prices_amount_positive', sql`${table.amountMinor} > 0`),
+    check(
+      'pro_prices_old_above',
+      sql`${table.oldAmountMinor} IS NULL OR ${table.oldAmountMinor} > ${table.amountMinor}`,
+    ),
     check('pro_prices_currency_ngn', sql`${table.currency} = 'NGN'`),
     check('pro_prices_reason', sql`char_length(${table.reason}) > 0`),
   ],
@@ -6136,5 +6228,251 @@ export const givingLimitSettings = pgTable(
       'giving_limit_settings_reason',
       sql`char_length(${table.reason}) > 0`,
     ),
+  ],
+);
+
+/*
+ * Public developer API (spec 2026-12-16-public-api-design, step 1). A key belongs to one TipMe account
+ * and is stored only as the SHA-256 of the whole key: the key itself is shown once and never kept.
+ * `public_id` (`key_…`) is the only id the API shows; the UUID stays inside.
+ */
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    name: text('name').notNull(),
+    mode: text('mode').notNull(),
+    kind: text('kind').notNull(),
+    secretHash: bytea('secret_hash').notNull().unique(),
+    last4: text('last4').notNull(),
+    scopes: text('scopes').array().notNull(),
+    // Publishable keys only: the exact origins (scheme://host[:port]) they may be used from.
+    allowedOrigins: text('allowed_origins').array().notNull().default([]),
+    // Where a checkout made with this key may send the supporter back to (exact match, step 2).
+    returnUrls: text('return_urls').array().notNull().default([]),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
+    check('api_keys_kind', sql`${table.kind} IN ('secret', 'publishable')`),
+    check('api_keys_name', sql`char_length(${table.name}) BETWEEN 1 AND 60`),
+    check('api_keys_hash', sql`octet_length(${table.secretHash}) = 32`),
+    check('api_keys_last4', sql`char_length(${table.last4}) = 4`),
+    check(
+      'api_keys_publishable_scopes',
+      sql`${table.kind} = 'secret' OR ${table.scopes} <@ ARRAY['pages:read', 'checkouts:write']::text[]`,
+    ),
+    index('api_keys_user')
+      .on(table.userId)
+      .where(sql`revoked_at IS NULL`),
+  ],
+);
+
+/**
+ * One row per authenticated public API call, for the developer's request log (30 days, then deleted
+ * by the public app). The route is its pattern (`/v1/pages/:handle`), never the URL: no query
+ * strings, no bodies, no headers.
+ */
+export const apiRequestLog = pgTable(
+  'api_request_log',
+  {
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id),
+    userId: uuid('user_id').notNull(),
+    mode: text('mode').notNull(),
+    method: text('method').notNull(),
+    route: text('route').notNull(),
+    status: integer('status').notNull(),
+    requestId: text('request_id').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+  },
+  (table) => [
+    index('api_request_log_user_at').on(table.userId, table.at.desc()),
+    index('api_request_log_at').on(table.at),
+  ],
+);
+
+/**
+ * Public API limits per plan (spec "Limits by plan"), admin-settable: a row here wins over the
+ * contract default (DEVELOPER_LIMIT_DEFAULTS). Step 1 has no Ops screen for it (step 10).
+ */
+export const developerLimits = pgTable(
+  'developer_limits',
+  {
+    plan: text('plan').notNull(),
+    name: text('name').notNull(),
+    value: integer('value').notNull(),
+    reason: text('reason').notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    changedBy: uuid('changed_by').references(() => users.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.plan, table.name] }),
+    check(
+      'developer_limits_plan',
+      sql`${table.plan} IN ('free', 'pro', 'business_pro')`,
+    ),
+    check(
+      'developer_limits_name',
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts')`,
+    ),
+    check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
+    check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
+  ],
+);
+
+/*
+ * Public developer API test mode (step 2; spec "Test and live isolation"). Only test keys reach these
+ * tables and they reach nothing else that holds money: no ledger link, no tip, intent, quote or
+ * attempt, no payment partner. The table is the mode: no live route names them. Rows older than 30
+ * days are deleted by the public app's sweep.
+ */
+export const devTestCheckouts = pgTable(
+  'dev_test_checkouts',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    // Disposable test data: it goes with its account, key or page and never blocks their delete.
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: currency(),
+    supporterName: text('supporter_name'),
+    message: text('message'),
+    returnUrl: text('return_url'),
+    metadata: jsonb('metadata')
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    status: text('status').notNull().default('pending'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'dev_test_checkouts_status',
+      sql`${table.status} IN ('pending', 'paid', 'failed', 'expired')`,
+    ),
+    check('dev_test_checkouts_amount', sql`${table.amountMinor} > 0`),
+    check('dev_test_checkouts_currency', sql`${table.currency} = 'NGN'`),
+    index('dev_test_checkouts_user').on(table.userId, table.createdAt.desc()),
+    index('dev_test_checkouts_due')
+      .on(table.expiresAt)
+      .where(sql`status = 'pending'`),
+    index('dev_test_checkouts_created').on(table.createdAt),
+    // A key's open checkouts (the open_checkouts cap).
+    index('dev_test_checkouts_key_open')
+      .on(table.keyId)
+      .where(sql`status = 'pending'`),
+  ],
+);
+
+/** A paid test checkout's pretend tip: amounts only, never a ledger posting. */
+export const devTestTips = pgTable(
+  'dev_test_tips',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    checkoutId: uuid('checkout_id')
+      .notNull()
+      .unique()
+      .references(() => devTestCheckouts.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    tipMinor: minor('tip_minor').notNull(),
+    feeMinor: minor('fee_minor').notNull(),
+    netMinor: minor('net_minor').notNull(),
+    currency: currency(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'dev_test_tips_amounts',
+      sql`${table.tipMinor} > 0 AND ${table.feeMinor} >= 0 AND ${table.netMinor} = ${table.tipMinor} - ${table.feeMinor}`,
+    ),
+    index('dev_test_tips_created').on(table.createdAt),
+  ],
+);
+
+/**
+ * Test events, recorded for delivery (step 5) and reading (step 4). The type and the object's id
+ * only: the body is drawn from the object when sent. One of each type per object.
+ */
+export const devTestEvents = pgTable(
+  'dev_test_events',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // The checkout the event is about (a tip's, for tip.paid): events never outlive it.
+    checkoutId: uuid('checkout_id')
+      .notNull()
+      .references(() => devTestCheckouts.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    objectId: text('object_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'dev_test_events_type',
+      sql`${table.type} IN ('checkout.expired', 'tip.paid')`,
+    ),
+    unique('dev_test_events_once').on(table.type, table.objectId),
+    index('dev_test_events_user').on(table.userId, table.createdAt.desc()),
+    index('dev_test_events_created').on(table.createdAt),
+  ],
+);
+
+/**
+ * Public API `Idempotency-Key`s (spec "Conventions"): per API key (so a publishable key, public by
+ * design, can never claim a secret key's, and test and live never share one), 24 hours, with a hash
+ * of the request and the first answer.
+ */
+export const apiIdempotencyKeys = pgTable(
+  'api_idempotency_keys',
+  {
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    requestHash: bytea('request_hash').notNull(),
+    responseStatus: integer('response_status'),
+    responseBody: jsonb('response_body'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.keyId, table.key] }),
+    check(
+      'api_idempotency_keys_key',
+      sql`char_length(${table.key}) BETWEEN 1 AND 255`,
+    ),
+    index('api_idempotency_keys_created').on(table.createdAt),
   ],
 );

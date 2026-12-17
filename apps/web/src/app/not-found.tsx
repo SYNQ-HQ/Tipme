@@ -1,31 +1,25 @@
 'use client';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { ActionLink } from '@tipme/ui';
-import { QuietScreen } from '@/components/quiet-screen';
-import { missingHandle } from '@/lib/missing-handle';
+import { lazy, Suspense } from 'react';
+import { SiteNotFound } from '@/components/site-not-found';
+import { usePosterSwitchOn } from '@/components/public-poster/use-poster-switch-on';
 
+// Loaded only once the switch is known to be on (its sheet with it).
+const SiteLostPoster = lazy(
+  () => import('@/components/public-poster/site-lost-poster'),
+);
+
+/**
+ * The site's not-found page. Next prerenders it and other client views draw it too, so it has no
+ * server read of its own: the poster 404 (the public pages board's E1.1–E1.2) shows once the web
+ * server says the dashboard_poster switch is on (usePosterSwitchOn); today's screen until then, and
+ * whenever it is off or unreadable.
+ */
 export default function NotFound() {
-  const handle = missingHandle(usePathname());
+  const poster = usePosterSwitchOn();
+  if (!poster) return <SiteNotFound />;
   return (
-    <QuietScreen
-      title={handle ? `We can’t find @${handle}.` : 'We can’t find that page.'}
-      action={
-        <ActionLink variant="continue" href="/">
-          Go to TipMe
-        </ActionLink>
-      }
-      foot={
-        <Link className="text-link" href="/sign-up">
-          Get your own page
-        </Link>
-      }
-    >
-      <p>
-        {handle
-          ? 'Check the link, or ask them for their TipMe link.'
-          : 'Check the link, or ask the person for their TipMe link or QR code.'}
-      </p>
-    </QuietScreen>
+    <Suspense fallback={<SiteNotFound />}>
+      <SiteLostPoster />
+    </Suspense>
   );
 }

@@ -9,13 +9,13 @@ import {
 } from '@nestjs/common/constants.js';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum.js';
 import { ModulesContainer } from '@nestjs/core';
-import { apiErrorCodes } from '@tipme/contracts';
+import { apiErrorCodes, CAMPAIGN_SLUG_PATTERN } from '@tipme/contracts';
 import { z } from 'zod';
 import { createApp } from '../app.factory.js';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { RATE_LIMIT_ROUTE } from '../checkout/rate-limit.guard.js';
-import { loadApiConfig } from '../config.js';
+import { loadApiConfig, type ApiConfig } from '../config.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { OPENAPI_IMAGE, type ImageResponseDoc } from './image.js';
 import { OPENAPI_REDIRECT, type RedirectResponseDoc } from './redirect.js';
@@ -80,7 +80,7 @@ function pipeSchema(pipes: unknown[] | undefined): z.ZodType | undefined {
   return pipe?.schema;
 }
 
-function jsonSchema(schema: z.ZodType): Json {
+export function jsonSchema(schema: z.ZodType): Json {
   const result = z.toJSONSchema(schema, {
     unrepresentable: 'any',
     io: 'input',
@@ -90,18 +90,41 @@ function jsonSchema(schema: z.ZodType): Json {
   return result;
 }
 
-function operation(
-  controller: { name: string },
-  handler: Handler,
-  method: string,
-  path: string,
-  pretend: boolean,
-  variant: number,
-): Json {
-  const guards = [
-    ...((Reflect.getMetadata(GUARDS_METADATA, controller) as unknown[]) ?? []),
-    ...((Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[]) ?? []),
-  ];
+/** One route, as the describers see it: its controller, handler, verb and guards. */
+export interface OpenApiRoute {
+  controller: { name: string };
+  handler: Handler;
+  method: string;
+  path: string;
+  /** The controller's and the handler's own guards (`@UseGuards`), not app-wide ones. */
+  guards: unknown[];
+}
+
+/**
+ * What one Nest app's document needs beyond the routes themselves (spec 2026-12-16-public-api-design,
+ * "Public OpenAPI"): its title, its components, and how its guards read as access, security and
+ * extensions. The internal API and the public API each pass their own.
+ */
+export interface OpenApiOptions {
+  info: Json;
+  components: Json;
+  /** The fields after `responses`: who may call the route, its security and extensions. */
+  describe: (route: OpenApiRoute) => Json;
+  /** The operation's tag (and the first part of its id); the controller name without "Controller". */
+  tagOf?: (controller: { name: string }) => string;
+  /** A route's own success body schema; otherwise the generic `DataResponse`. */
+  successSchema?: (route: OpenApiRoute) => Json | undefined;
+  /** Modules that exist only while payments and messages are pretend. */
+  pretendModules?: ReadonlySet<string>;
+}
+
+/** The internal API's guards: session, CSRF, staff and the Ops permission. */
+export function describeInternalRoute({
+  controller,
+  handler,
+  method,
+  guards,
+}: OpenApiRoute): Json {
   const session = guards.some((g) => g === SessionGuard || g === OpsGuard);
   // Who may call it: the strongest guard that applies (grant > staff > recipient), else a
   // route-specific proof, else anyone.
@@ -121,6 +144,29 @@ function operation(
     string | undefined;
   const permission = Reflect.getMetadata(OPS_PERMISSION, handler) as
     string | string[] | undefined;
+  return {
+    'x-tipme-access': access,
+    ...(csrf ? { 'x-tipme-csrf': true } : {}),
+    ...(rateLimit ? { 'x-tipme-rate-limit': rateLimit } : {}),
+    ...(session ? { security: [{ session: [] }] } : {}),
+    ...(permission ? { 'x-tipme-permission': permission } : {}),
+  };
+}
+
+function operation(
+  options: OpenApiOptions,
+  controller: { name: string },
+  handler: Handler,
+  method: string,
+  path: string,
+  pretend: boolean,
+  variant: number,
+): Json {
+  const guards = [
+    ...((Reflect.getMetadata(GUARDS_METADATA, controller) as unknown[]) ?? []),
+    ...((Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[]) ?? []),
+  ];
+  const route: OpenApiRoute = { controller, handler, method, path, guards };
   const args = Object.entries(
     (Reflect.getMetadata(
       ROUTE_ARGS_METADATA,
@@ -173,6 +219,22 @@ function operation(
       required: false,
       schema: { type: 'integer', enum: [...image.size] },
     });
+  if (image?.campaign)
+    parameters.push({
+      name: 'campaign',
+      in: 'query',
+      required: false,
+      description: image.campaign,
+      schema: { type: 'string', pattern: CAMPAIGN_SLUG_PATTERN.source },
+    });
+  if (image?.colour)
+    parameters.push({
+      name: 'colour',
+      in: 'query',
+      required: false,
+      description: image.colour.description,
+      schema: { type: 'string', enum: [...image.colour.values] },
+    });
   const bodySchema = of(RouteParamtypes.BODY)
     .map(([, body]) => pipeSchema(body.pipes))
     .find(Boolean);
@@ -181,7 +243,9 @@ function operation(
     ? 302
     : ((Reflect.getMetadata(HTTP_CODE_METADATA, handler) as
         number | undefined) ?? (method === 'post' ? 201 : 200));
-  const tag = controller.name.replace(/Controller$/, '');
+  const tag =
+    options.tagOf?.(controller) ?? controller.name.replace(/Controller$/, '');
+  const success = options.successSchema?.(route);
   return {
     operationId: `${tag}.${handler.name}${variant > 0 ? `_${variant + 1}` : ''}`,
     tags: pretend ? [tag, 'pretend only'] : [tag],
@@ -243,7 +307,9 @@ function operation(
                     description: 'Success.',
                     content: {
                       'application/json': {
-                        schema: { $ref: '#/components/schemas/DataResponse' },
+                        schema: success ?? {
+                          $ref: '#/components/schemas/DataResponse',
+                        },
                       },
                     },
                   },
@@ -257,18 +323,17 @@ function operation(
         },
       },
     },
-    'x-tipme-access': access,
-    ...(csrf ? { 'x-tipme-csrf': true } : {}),
-    ...(rateLimit ? { 'x-tipme-rate-limit': rateLimit } : {}),
-    ...(session ? { security: [{ session: [] }] } : {}),
-    ...(permission ? { 'x-tipme-permission': permission } : {}),
+    ...options.describe(route),
   };
 }
 
-export function buildOpenApi(app: INestApplication): Json {
+export function buildOpenApi(
+  app: INestApplication,
+  options: OpenApiOptions = INTERNAL_OPENAPI,
+): Json {
   const paths: Record<string, Record<string, Json>> = {};
   for (const module of app.get(ModulesContainer).values()) {
-    const pretend = PRETEND_ONLY.has(module.metatype.name);
+    const pretend = options.pretendModules?.has(module.metatype.name) ?? false;
     for (const wrapper of module.controllers.values()) {
       const controller = wrapper.metatype as unknown as {
         name: string;
@@ -295,6 +360,7 @@ export function buildOpenApi(app: INestApplication): Json {
           for (const sub of own) {
             const path = join(base, sub).replace(/:(\w+)/g, '{$1}');
             (paths[path] ??= {})[method] = operation(
+              options,
               controller,
               handler as Handler,
               method,
@@ -316,76 +382,87 @@ export function buildOpenApi(app: INestApplication): Json {
   );
   return {
     openapi: '3.1.0',
-    info: {
-      title: 'TipMe API',
-      version: '1',
-      description:
-        'Generated from the running API (pnpm api:openapi). Money is integer minor units as strings plus an ISO currency. Payments are pretend until the processor and funds flow are approved.',
-    },
+    info: options.info,
     paths: sorted,
-    components: {
-      securitySchemes: {
-        session: {
-          type: 'apiKey',
-          in: 'cookie',
-          name: 'tipme_session',
-          description:
-            'The recipient or staff session. Changes also need the x-tipme-csrf header.',
-        },
+    components: options.components,
+  };
+}
+
+/** The internal API's document (docs/api/openapi.json). */
+export const INTERNAL_OPENAPI: OpenApiOptions = {
+  info: {
+    title: 'TipMe API',
+    version: '1',
+    description:
+      'Generated from the running API (pnpm api:openapi). Money is integer minor units as strings plus an ISO currency. Payments are pretend until the processor and funds flow are approved.',
+  },
+  components: {
+    securitySchemes: {
+      session: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'tipme_session',
+        description:
+          'The recipient or staff session. Changes also need the x-tipme-csrf header.',
       },
-      schemas: {
-        DataResponse: {
-          type: 'object',
-          required: ['data'],
-          properties: { data: {} },
-        },
-        ErrorResponse: {
-          type: 'object',
-          required: ['error'],
-          properties: {
-            error: {
-              type: 'object',
-              required: ['code', 'message', 'reference'],
-              properties: {
-                code: { type: 'string', enum: [...apiErrorCodes] },
-                message: { type: 'string' },
-                reference: { type: 'string' },
-                reason: {
-                  type: 'string',
-                  description: 'Why a serious action stopped, as a fixed code.',
-                },
-                fields: { type: 'array', items: { type: 'string' } },
+    },
+    schemas: {
+      DataResponse: {
+        type: 'object',
+        required: ['data'],
+        properties: { data: {} },
+      },
+      ErrorResponse: {
+        type: 'object',
+        required: ['error'],
+        properties: {
+          error: {
+            type: 'object',
+            required: ['code', 'message', 'reference'],
+            properties: {
+              code: { type: 'string', enum: [...apiErrorCodes] },
+              message: { type: 'string' },
+              reference: { type: 'string' },
+              reason: {
+                type: 'string',
+                description: 'Why a serious action stopped, as a fixed code.',
               },
+              fields: { type: 'array', items: { type: 'string' } },
             },
           },
         },
       },
     },
-  };
-}
+  },
+  describe: describeInternalRoute,
+  pretendModules: PRETEND_ONLY,
+};
 
 /**
  * The API with every module on (pretend payments and messages, diagnostics), for generating the
  * document. Placeholder secrets only; local Postgres and Redis defaults.
  */
 export async function createOpenApiApp(): Promise<INestApplication> {
-  const app = await createApp(
-    loadApiConfig({
-      NODE_ENV: 'test',
-      LOG_LEVEL: 'error',
-      DATABASE_URL:
-        process.env['DATABASE_URL'] ??
-        'postgres://tipme_local:tipme_local_password@127.0.0.1:5432/tipme_local',
-      REDIS_URL: process.env['REDIS_URL'] ?? 'redis://127.0.0.1:6379',
-      DIAGNOSTICS_ENABLED: 'true',
-      MOCK_PROVIDER_WEBHOOK_SECRET: 'openapi-placeholder-secret-32-characters',
-      STATUS_TOKEN_SECRET: 'openapi-placeholder-secret-32-characters',
-      AUTH_CODE_SECRET: 'openapi-placeholder-secret-32-characters',
-      WEB_REVALIDATE_SECRET: 'openapi-placeholder-secret-32-characters',
-      OPS_TOTP_KEY: Buffer.alloc(32, 7).toString('base64'),
-      MAIL_SEAL_KEY: Buffer.alloc(32, 7).toString('base64'),
-    }),
-  );
+  const app = await createApp(openApiConfig());
   await app.init();
   return app;
+}
+
+/** Placeholder settings for building a document: no secrets, local Postgres and Redis defaults. */
+export function openApiConfig(): ApiConfig {
+  return loadApiConfig({
+    NODE_ENV: 'test',
+    LOG_LEVEL: 'error',
+    DATABASE_URL:
+      process.env['DATABASE_URL'] ??
+      'postgres://tipme_local:tipme_local_password@127.0.0.1:5432/tipme_local',
+    REDIS_URL: process.env['REDIS_URL'] ?? 'redis://127.0.0.1:6379',
+    DIAGNOSTICS_ENABLED: 'true',
+    MOCK_PROVIDER_WEBHOOK_SECRET: 'openapi-placeholder-secret-32-characters',
+    STATUS_TOKEN_SECRET: 'openapi-placeholder-secret-32-characters',
+    AUTH_CODE_SECRET: 'openapi-placeholder-secret-32-characters',
+    WEB_REVALIDATE_SECRET: 'openapi-placeholder-secret-32-characters',
+    OPS_TOTP_KEY: Buffer.alloc(32, 7).toString('base64'),
+    MAIL_SEAL_KEY: Buffer.alloc(32, 7).toString('base64'),
+  });
 }

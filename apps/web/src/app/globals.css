@@ -3080,8 +3080,10 @@ body:has(
    amount keys, recessed wells, ruled drawer and the black Tip key. Scoped to the public page; the
    home demo form keeps its look. The selected key's fill and edge stay with AmountChoice (and
    make-it-yours' accent): only its highlight and inner edge are set here
-   (test/tip-form-style.test.mjs). The padding is unchanged, so KEY_ROOM_PX holds. */
-.profile-composer .appreciation-card {
+   (test/tip-form-style.test.mjs). The padding is unchanged, so KEY_ROOM_PX holds. The closed
+   card ("Tipping opens soon") is not paper: it stays the purple signature card its white words
+   are written for (tm-surface--signature). :where keeps this rule's weight as it was. */
+.profile-composer .appreciation-card:where(:not([data-material='signature'])) {
   border-color: var(--edge-hairline);
   background:
     linear-gradient(var(--edge-light), transparent 2px), var(--surface-raised);
@@ -4793,6 +4795,29 @@ html:has(
   font-weight: 700;
 }
 
+/* /sign-in for a signed-in browser (lib/sign-in-gate.ts): the form keeps its box but is hidden,
+   and a waiting line sits over it, until the session check decides. Visitors never see it. The
+   line keeps to the top of the box, so it stays put while the form streams in below it. */
+.signin-wait {
+  display: none;
+}
+html.tm-signin-wait .signin-gate {
+  position: relative;
+}
+html.tm-signin-wait .signin-gate > :not(.signin-wait) {
+  visibility: hidden;
+}
+html.tm-signin-wait .signin-wait {
+  display: block;
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0;
+  padding-top: var(--space-5);
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+  text-align: center;
+}
+
 /* Missing pages and failures (ScreenSmall): one floating card, left-aligned, with one black way
    on. The room under it keeps the update notice (fixed, bottom left) off the card and the footer. */
 .quiet-page {
@@ -5198,6 +5223,25 @@ html:has(
   gap: var(--space-4);
 }
 
+/* Settings → On this device (poster dashboard): each row is the whole tap target, 44px or more. */
+.settings-device .tip-remember {
+  min-height: 44px;
+  align-items: center;
+}
+
+.settings-device__cursor {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-6);
+}
+
+.settings-device__cursor legend {
+  font-weight: 700;
+  font-size: var(--text-sm);
+  margin-bottom: 0;
+  width: 100%;
+}
+
 /* Page scroll stays put behind it, without the layout shifting. */
 html:has(
   .confirm-dialog[open]:not(
@@ -5498,6 +5542,13 @@ html:has(
   @page sticker {
     size: 80mm 80mm;
     margin: 0;
+  }
+
+  /* My QR's A6 card, in millimetres: Chromium drops `size: A6` (not a keyword it knows), so the
+     default page above prints on Letter in Chrome. Named, so no other page's paper changes. */
+  @page qr-card {
+    size: 105mm 148mm;
+    margin: 6mm;
   }
 }
 
@@ -7806,8 +7857,10 @@ body:has(
     margin: 0;
   }
 
+  /* In millimetres: Chromium drops `size: A6` (not a keyword it knows), and the tents then printed
+     on Letter, 9 pages for 7 codes. */
   @page business-tent {
-    size: A6;
+    size: 105mm 148mm;
     margin: 0;
   }
 

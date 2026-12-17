@@ -92,6 +92,7 @@ import { legacySocials } from './legacy-socials.js';
 import { proStatusOf, setStaffPro } from './pro-periods.js';
 import { coverWidthsOf, removeObjects } from './page-images.js';
 import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
+import { wipeAccountNamesIn } from './bank-account-names.js';
 
 import type { MailSealing } from './mail-queue.js';
 import type { PhotoStore } from '../photo-store.js';
@@ -554,6 +555,9 @@ const toMine = async (
   emailPublic: row.profile.emailPublic,
   pageState: row.profile.pageState as MyProfile['pageState'],
   qrStyle: shownQrStyle(row.profile.qrStyle, row.profile.plan as PagePlan),
+  qrCodeColour: row.profile.qrCodeColour as MyProfile['qrCodeColour'],
+  qrCardColour: row.profile.qrCardColour as MyProfile['qrCardColour'],
+  qrShowHandle: row.profile.qrShowHandle,
   phone: row.phone,
   email: row.email,
   emailVerified: row.emailVerifiedAt !== null,
@@ -631,6 +635,15 @@ export function updateMyProfile(
           ? { emailPublic: values.emailPublic }
           : {}),
         ...(values.qrStyle !== undefined ? { qrStyle: values.qrStyle } : {}),
+        ...(values.qrCodeColour !== undefined
+          ? { qrCodeColour: values.qrCodeColour }
+          : {}),
+        ...(values.qrCardColour !== undefined
+          ? { qrCardColour: values.qrCardColour }
+          : {}),
+        ...(values.qrShowHandle !== undefined
+          ? { qrShowHandle: values.qrShowHandle }
+          : {}),
       })
       .where(
         and(
@@ -1203,6 +1216,9 @@ export function deleteAccount(
         photoKeys.push(
           ...(await erasePageContent(tx, { profileId: row.id, now })),
         );
+        // The bank holder's name is the person's own: it goes with the account. The bank rows stay
+        // for the payouts that name them.
+        await wipeAccountNamesIn(tx, row.id);
         await tx
           .update(profiles)
           .set({

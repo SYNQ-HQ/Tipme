@@ -1,5 +1,4 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
 import {
   STUDIO_ACCENTS,
   STUDIO_STYLE_IDS,
@@ -9,7 +8,6 @@ import {
   type GivingOrganisationDetail,
   type PublicGivingPage,
   type StudioCuratedAccentId,
-  type StudioStyleId,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { branchesInForce, CURRENT_FEE_POLICY } from '@tipme/domain';
@@ -20,20 +18,14 @@ import { GivingLook } from '@/components/giving/giving-look';
 import { GivingUnavailable } from '@/components/giving/giving-unavailable';
 import { usePrivateLogo } from '@/lib/business/logo';
 import { givingLook } from '@/lib/giving/giving-look-css';
-import {
-  givingImagePreviewPath,
-  listGivingBranches,
-  listGivingCategories,
-  refusalOf,
-  updateGivingLook,
-} from '@/lib/giving/setup-api';
+import { givingImagePreviewPath } from '@/lib/giving/setup-api';
 import type { SectionProps } from '../giving-shell';
 import { WaitsLine } from '../waits-on-verification';
+import { ACCENTS, useGivingLook } from './use-giving-look';
 import '@/components/giving/giving.css';
 
 const COPY = GIVING_COPY.setup;
 const WORDS = COPY.look;
-const ACCENTS = Object.keys(STUDIO_ACCENTS) as StudioCuratedAccentId[];
 
 /**
  * What the public read (Task 8) would answer for this organisation, built from the admin's own
@@ -83,7 +75,7 @@ function previewPage(
  * path), in a frame: a picture of the page, so it is inert and hidden from screen readers (the
  * caption says what it is). The logo and cover come through the admin's own read (ruling G-R14).
  */
-function LookPreview({
+export function LookPreview({
   organisation,
   categories,
   branches,
@@ -133,7 +125,7 @@ function LookPreview({
               giveEnabled={false}
             />
           ) : (
-            <GivingUnavailable organisation={organisation.name} />
+            <GivingUnavailable organisation={{ name: organisation.name }} />
           )}
         </div>
       </div>
@@ -149,58 +141,18 @@ function LookPreview({
  * Classic only; the other styles and the accents are Giving Pro (the API refuses them on Free).
  */
 export function LookSection({ organisation, onChange }: SectionProps) {
-  const id = useId();
-  const pro = organisation.plan === 'pro';
-  const stored = {
-    style: (STUDIO_STYLE_IDS as readonly string[]).includes(
-      organisation.studioStyle,
-    )
-      ? (organisation.studioStyle as StudioStyleId)
-      : 'classic',
-    accent: (ACCENTS as readonly string[]).includes(
-      organisation.studioAccent ?? '',
-    )
-      ? (organisation.studioAccent as StudioCuratedAccentId)
-      : null,
-  };
-  // Free reads Classic whatever is stored (a lapse keeps a Pro look for a renewal, Task 8).
-  const current = pro ? stored : { style: 'classic' as const, accent: null };
-  const [choice, setChoice] = useState<{
-    style: StudioStyleId;
-    accent: StudioCuratedAccentId | null;
-  }>(current);
-  const [categories, setCategories] = useState<GivingCategoryRow[]>([]);
-  const [branches, setBranches] = useState<GivingBranchRow[]>([]);
-  const [line, setLine] = useState<{ tone: 'error' | 'status'; text: string }>({
-    tone: 'status',
-    text: '',
-  });
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void Promise.all([
-      listGivingCategories(organisation.id),
-      listGivingBranches(organisation.id),
-    ]).then(([categoryList, branchList]) => {
-      if (!live) return;
-      if (categoryList.ok) setCategories(categoryList.data);
-      if (branchList.ok) setBranches(branchList.data);
-    });
-    return () => {
-      live = false;
-    };
-  }, [organisation.id]);
-
-  const save = async () => {
-    setBusy(true);
-    setLine({ tone: 'status', text: '' });
-    const result = await updateGivingLook(organisation.id, choice);
-    setBusy(false);
-    if (result.ok) {
-      onChange(result.data);
-      setLine({ tone: 'status', text: COPY.saved });
-    } else setLine({ tone: 'error', text: refusalOf(result).form });
-  };
+  const {
+    id,
+    pro,
+    current,
+    choice,
+    setChoice,
+    categories,
+    branches,
+    line,
+    busy,
+    save,
+  } = useGivingLook({ organisation, onChange });
 
   return (
     <div className="giving-look">

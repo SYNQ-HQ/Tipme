@@ -59,6 +59,8 @@ type FinderStyle = 'round' | 'square' | 'circle' | 'leaf';
 type Draw = (a: number, b: number, paint: string) => string;
 interface Ctx {
   paint: string;
+  /** A code colour was chosen: designs with their own palette draw in `paint` instead. */
+  mono?: boolean;
   /** A data module at this place that the design draws (not covered by a mark). */
   on(a: number, b: number): boolean;
 }
@@ -148,17 +150,18 @@ const key: Shape = () => (a, b, paint) =>
 const stitch: Shape = () => (a, b, paint) =>
   `<path d="M${f(b + 0.08)} ${f(a + 0.08)}L${f(b + 0.92)} ${f(a + 0.92)}M${f(b + 0.92)} ${f(a + 0.08)}L${f(b + 0.08)} ${f(a + 0.92)}" stroke="${paint}" stroke-width=".42" stroke-linecap="round"/>`;
 const JEWELS = ['#4d16a8', '#8f2746', '#1d4e89', '#1f4d3a'] as const;
-const jewel: Shape = () => (a, b) =>
-  `<rect x="${f(b + 0.03)}" y="${f(a + 0.03)}" width=".94" height=".94" rx=".2" fill="${JEWELS[Math.floor((Math.sin(a / 5) + Math.cos(b / 6) + 2) * 0.999)] ?? JEWELS[3]}"/>`;
+const jewel: Shape = (ctx) => (a, b, paint) =>
+  `<rect x="${f(b + 0.03)}" y="${f(a + 0.03)}" width=".94" height=".94" rx=".2" fill="${ctx.mono ? paint : (JEWELS[Math.floor((Math.sin(a / 5) + Math.cos(b / 6) + 2) * 0.999)] ?? JEWELS[3])}"/>`;
 const CHIPS = ['#000000', '#2b0a5c', '#7a2a12', '#123527'] as const;
-const chip: Shape = (_, r) => (a, b) => {
+const chip: Shape = (ctx, r) => (a, b, paint) => {
   let d = '';
   for (let i = 0; i < 6; i++) {
     const t = (i / 6) * 6.283 + r();
     const l = 0.52 + r() * 0.2;
     d += `${i ? 'L' : 'M'}${f(b + 0.5 + Math.cos(t) * l)} ${f(a + 0.5 + Math.sin(t) * l)}`;
   }
-  return `<path d="${d}Z" fill="${CHIPS[Math.floor(r() * 4)]}"/>`;
+  const palette = CHIPS[Math.floor(r() * 4)];
+  return `<path d="${d}Z" fill="${ctx.mono ? paint : palette}"/>`;
 };
 
 interface BareRecipe {
@@ -288,6 +291,7 @@ function codeBody(
   paint: string,
   ink: string,
   covered: (a: number, b: number) => boolean,
+  colour?: QrCodeInk,
 ): string {
   const n = grid.n;
   const on = (a: number, b: number) =>
@@ -298,7 +302,8 @@ function codeBody(
     grid.dark(a, b) &&
     !grid.reserved(a, b) &&
     !covered(a, b);
-  const draw = recipe.shape({ paint, on }, rng(3));
+  if (colour) paint = colour.body;
+  const draw = recipe.shape({ paint, on, mono: Boolean(colour) }, rng(3));
   const whole = square({ paint, on }, rng(3));
   let body = '';
   for (let a = 0; a < n; a++)
@@ -309,18 +314,25 @@ function codeBody(
     }
   return (
     body +
-    finder(0, 0, ink, recipe.finder, 'br') +
-    finder(n - 7, 0, paint, recipe.finder, 'bl') +
-    finder(0, n - 7, paint, recipe.finder, 'tr')
+    finder(0, 0, colour?.eye ?? ink, recipe.finder, 'br') +
+    finder(n - 7, 0, colour?.eye ?? paint, recipe.finder, 'bl') +
+    finder(0, n - 7, colour?.eye ?? paint, recipe.finder, 'tr')
   );
 }
 
-function bareSvg(recipe: BareRecipe, grid: QrGrid, size: number): string {
+function bareSvg(
+  recipe: BareRecipe,
+  grid: QrGrid,
+  size: number,
+  colour?: QrCodeInk,
+): string {
   const n = grid.n;
   const covered = coveredBy(recipe, grid);
-  const paint = recipe.gradient ? 'url(#g)' : recipe.ink;
-  const defs = recipe.gradient
-    ? `<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${n}" y2="${n}"><stop offset="0" stop-color="${recipe.gradient[0]}"/><stop offset="1" stop-color="${recipe.gradient[1]}"/></linearGradient></defs>`
+  // A chosen code colour replaces the design's own ink and gradient; the shape stays.
+  const gradient = colour ? undefined : recipe.gradient;
+  const paint = gradient ? 'url(#g)' : recipe.ink;
+  const defs = gradient
+    ? `<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${n}" y2="${n}"><stop offset="0" stop-color="${gradient[0]}"/><stop offset="1" stop-color="${gradient[1]}"/></linearGradient></defs>`
     : '';
   let under = '';
   if (recipe.petals) {
@@ -338,8 +350,9 @@ function bareSvg(recipe: BareRecipe, grid: QrGrid, size: number): string {
     grid,
     recipe,
     paint,
-    recipe.gradient?.[0] ?? recipe.ink,
+    gradient?.[0] ?? recipe.ink,
     covered,
+    colour,
   );
   if (recipe.silhouette) {
     const off = Math.floor((SIL - n) / 2);
@@ -357,7 +370,7 @@ function bareSvg(recipe: BareRecipe, grid: QrGrid, size: number): string {
         )
           continue;
         if (recipe.silhouette((x + 0.5) / SIL, (y + 0.5) / SIL) && r() < 0.52)
-          deco += `<circle cx="${x + 0.5}" cy="${y + 0.5}" r=".42" fill="${recipe.ink}"/>`;
+          deco += `<circle cx="${x + 0.5}" cy="${y + 0.5}" r=".42" fill="${colour?.body ?? recipe.ink}"/>`;
       }
     const view = SIL + SIL_MARGIN * 2;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-SIL_MARGIN} ${-SIL_MARGIN} ${view} ${view}" width="${size}" height="${size}"><rect x="${-SIL_MARGIN}" y="${-SIL_MARGIN}" width="${view}" height="${view}" fill="#fff"/>${deco}<g transform="translate(${off} ${off})">${code}</g></svg>`;
@@ -377,9 +390,21 @@ function cardGeometry(n: number) {
   return { module, start };
 }
 
-function cardSvg(recipe: CardRecipe, grid: QrGrid, size: number): string {
+function cardSvg(
+  recipe: CardRecipe,
+  grid: QrGrid,
+  size: number,
+  colour?: QrCodeInk,
+): string {
   const { module, start } = cardGeometry(grid.n);
-  const code = codeBody(grid, recipe, recipe.ink, recipe.ink, () => false);
+  const code = codeBody(
+    grid,
+    recipe,
+    recipe.ink,
+    recipe.ink,
+    () => false,
+    colour,
+  );
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" width="${size}" height="${size}"><g transform="translate(${start} ${start}) scale(${module})">${code}</g></svg>`;
 }
 
@@ -414,6 +439,44 @@ function previewMark(size: number): Buffer {
     // A pale edge under a dark core, so the mark shows on a dark photo as well as on white.
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" width="${size}" height="${size}"><g transform="rotate(-24 .5 .5) translate(.5 .5) scale(${scale}) translate(${f(-wide / 2)} -50)" fill="none" stroke-linecap="round" stroke-linejoin="round"><g opacity=".3" stroke="#fff" stroke-width="24">${d}</g><g opacity=".26" stroke="#000" stroke-width="14">${d}</g></g></svg>`,
   );
+}
+
+/** A chosen code colour: the modules' and the three corners' (contracts QR_CODE_COLOUR_INKS). */
+export interface QrCodeInk {
+  body: string;
+  eye: string;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const luminance = (hex: string) => {
+  const v = Number.parseInt(hex.slice(1), 16);
+  const c = (x: number) => {
+    const s = x / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return (
+    0.2126 * c((v >> 16) & 255) +
+    0.7152 * c((v >> 8) & 255) +
+    0.0722 * c(v & 255)
+  );
+};
+/** Every design's code sits on white (the bare square, the cards' white panel). */
+const WHITE = 1;
+const MIN_CONTRAST = 4.5;
+
+/**
+ * The scannability guard: a chosen colour must be a plain hex colour (it is written into the SVG)
+ * and read at 4.5:1 or more on the white behind the code, the same floor every design keeps.
+ */
+function checkedColour(colour: QrCodeInk): QrCodeInk {
+  for (const ink of [colour.body, colour.eye])
+    if (
+      typeof ink !== 'string' ||
+      !HEX.test(ink) ||
+      (WHITE + 0.05) / (luminance(ink) + 0.05) < MIN_CONTRAST
+    )
+      throw new RangeError('A QR colour must be dark enough to scan');
+  return { body: colour.body.toLowerCase(), eye: colour.eye.toLowerCase() };
 }
 
 function recipeFor(id: string): Recipe {
@@ -520,10 +583,20 @@ export function qrMosaicFit(url: string, options: LinkOptions = {}) {
 
 /** One QR design as a PNG of `size` pixels, carrying no metadata. */
 export async function renderQrArt(
-  input: QrArtLink & { id: string; photo?: Buffer; size: number },
+  input: QrArtLink & {
+    id: string;
+    photo?: Buffer;
+    size: number;
+    /** A chosen code colour; absent is the design's own. Never for the photo mosaic. */
+    colour?: QrCodeInk;
+  },
 ): Promise<Buffer> {
   const { id, photo, preview, size } = input;
   const recipe = recipeFor(id);
+  // The mosaic's code is the photo's own light and dark: a colour would fight the photo.
+  if (input.colour && recipe.type === 'mosaic')
+    throw new RangeError('The photo mosaic keeps its own colours');
+  const colour = input.colour ? checkedColour(input.colour) : undefined;
   if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE)
     throw new RangeError('QR size out of range');
   const grid = makeGrid(encodedUrl(input), ecOf(recipe));
@@ -533,9 +606,9 @@ export async function renderQrArt(
     image = await drawMosaic(grid, photo, size);
   } else if (recipe.type === 'card') {
     image = sharp(await cardFrame(recipe.cover)).resize(size, size);
-    overlays.push({ input: Buffer.from(cardSvg(recipe, grid, size)) });
+    overlays.push({ input: Buffer.from(cardSvg(recipe, grid, size, colour)) });
   } else {
-    image = sharp(Buffer.from(bareSvg(recipe, grid, size)));
+    image = sharp(Buffer.from(bareSvg(recipe, grid, size, colour)));
   }
   if (preview) overlays.push({ input: previewMark(size) });
   if (overlays.length) image = image.composite(overlays);

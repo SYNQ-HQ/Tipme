@@ -470,3 +470,52 @@ test(
     }
   },
 );
+
+// The same warning from the poster Home (12 Dec 2026, CI on PR #455): PosterHome imported
+// dashboard-poster.css, so /dashboard linked it with its route, and the nav's Home link prefetched
+// it on every other dashboard page, where nothing used it. The sheet is small (about 3 KB gzip) and
+// every rule sits under .dp, so the dashboard layout links it with dashboard.css instead: applied on
+// every dashboard page, preloaded by no prefetch, and no lazy load after the profile arrives.
+const POSTER_CSS = new URL(
+  'components/dashboard-poster/dashboard-poster.css',
+  src,
+).href;
+
+// The admin draws the same frame behind the same switch (plan 2026-12-14-ops-poster-shell), so the
+// ops layout links the sheet too, for the same reason: never a page or a prefetch.
+test('the poster Home stylesheet is imported only by the dashboard and admin layouts', () => {
+  const importers = sources(src)
+    .filter((file) => importsOf(file).includes(POSTER_CSS))
+    .map((file) => file.href.slice(src.href.length))
+    .sort();
+  assert.deepEqual(importers, [
+    'app/dashboard/layout.tsx',
+    'app/ops/layout.tsx',
+  ]);
+});
+
+test(
+  '/dashboard links no stylesheet beyond the dashboard layout, so a prefetch of Home preloads none',
+  { skip: !existsSync(homeHtml) && 'no production build (run pnpm build)' },
+  () => {
+    const scope = {};
+    new Function(
+      'globalThis',
+      readFileSync(routeManifest('dashboard'), 'utf8'),
+    )(scope);
+    const manifest = Object.values(scope.__RSC_MANIFEST ?? {})[0];
+    const files = (key) =>
+      (manifest.entryCSSFiles[`[project]/apps/web/src/app/${key}`] ?? [])
+        .map((f) => f.path)
+        .sort();
+    const layout = files('dashboard/layout');
+    assert.ok(layout.length > 0, "the dashboard layout's stylesheets");
+    assert.deepEqual(files('dashboard/page'), layout);
+    assert.ok(
+      layout.some((sheet) =>
+        readFileSync(new URL(sheet, built), 'utf8').includes('.dp-giant'),
+      ),
+      'the dashboard layout links the poster rules',
+    );
+  },
+);

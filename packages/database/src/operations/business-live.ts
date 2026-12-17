@@ -6,7 +6,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What a committed business change is about: the business, one membership, or a tip made there. */
 export type BusinessLiveRef =
-  { businessId: string } | { memberId: string } | { tipId: string };
+  | { businessId: string }
+  | { memberId: string }
+  | { tipId: string }
+  /** A share agreement: its member's business (a staff answer, owner 13 Dec 2026). */
+  | { agreementId: string };
 
 /**
  * Who should re-read after a business change (plan B9 Task 23): the business's open managers and
@@ -23,7 +27,9 @@ export function businessLiveAudience(
       ? ref.businessId
       : 'memberId' in ref
         ? ref.memberId
-        : ref.tipId;
+        : 'tipId' in ref
+          ? ref.tipId
+          : ref.agreementId;
   if (!UUID.test(id)) return Promise.resolve([]);
   return guarded(async () => {
     // The membership the change is about, when there is one: a tip's checked label, or the member.
@@ -36,7 +42,9 @@ export function businessLiveAudience(
                WHERE m.id = ${
                  'memberId' in ref
                    ? sql`${id}::uuid`
-                   : sql`(SELECT business_member_id FROM tips WHERE id = ${id}::uuid)`
+                   : 'tipId' in ref
+                     ? sql`(SELECT business_member_id FROM tips WHERE id = ${id}::uuid)`
+                     : sql`(SELECT member_id FROM share_agreements WHERE id = ${id}::uuid)`
                }`;
     const { rows } = await db.execute<{ user_id: string }>(sql`
       WITH subject AS (${subject})

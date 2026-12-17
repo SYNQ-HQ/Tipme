@@ -3,10 +3,12 @@ import type {
   GiftStart,
   GiftStarted,
   ProfileReportReason,
+  ProPrice,
   PublicPlanFees,
   PublicProPrice,
   TipIntentCreated,
   TipQuote,
+  TestCheckoutView,
   TipStatusView,
 } from '@tipme/contracts';
 import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
@@ -175,6 +177,16 @@ export const mockCheckoutPay = (
     json(method ? { outcome, method } : { outcome }),
   );
 
+/** The pretend pay page for public API test checkouts (step 2): no real money. */
+export const testCheckoutRead = (id: string) =>
+  call<TestCheckoutView>(`/v1/test-checkouts/${encodeURIComponent(id)}`, {});
+
+export const testCheckoutDecide = (id: string, outcome: 'pay' | 'fail') =>
+  call<TestCheckoutView>(
+    `/v1/test-checkouts/${encodeURIComponent(id)}`,
+    json({ outcome }),
+  );
+
 /** The pretend partner's account set-up page (Giving): where the account stands, and moving it. */
 export type MockAccountState = 'onboarding' | 'active' | 'restricted';
 
@@ -195,6 +207,10 @@ export const mockOnboardingChoose = (
 
 /** Paid Pro: the price staff set, and whether buying is open on this copy. 404: no price yet. */
 export const proPrice = () => call<PublicProPrice>('/v1/pro/price', {});
+
+/** Business Pro: what a month costs today, for the dashboard's business band. 404: no price yet. */
+export const businessProPrice = () =>
+  call<ProPrice>('/v1/pro/business-price', {});
 
 /** TipMe's fee per plan as staff set it (owner, 18 Nov 2026), for copy only. */
 export const planFees = () => call<PublicPlanFees>('/v1/plan-fees', {});

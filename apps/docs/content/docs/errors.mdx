@@ -1,0 +1,27 @@
+---
+title: Errors
+description: The shape of an error answer, and what each code means.
+---
+
+<Callout title="Coming soon">
+  The list of error codes will be published here when the API opens. The shape
+  below is how errors are being built; details may change before then.
+</Callout>
+
+Every error answer has the same shape. For example:
+
+```json
+{
+  "error": {
+    "code": "TIPPING_NOT_OPEN",
+    "message": "Tipping is not open for this page right now.",
+    "fields": [],
+    "request_id": "req_…",
+    "doc_url": "https://docs.usetipme.xyz/errors#TIPPING_NOT_OPEN"
+  }
+}
+```
+
+- `code` is stable: build on it, not on `message`.
+- `request_id` identifies the request; include it when you ask for help.
+- `fields` lists the inputs that were wrong, when there are any.

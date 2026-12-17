@@ -32,6 +32,7 @@ export const accountResetConfirm = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Confirm resetting your TipMe page',
         heading: 'Confirm resetting your page',
         tag: 'safety',
@@ -120,6 +121,7 @@ export const accountResetDone = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: 'Your TipMe page was reset',
         heading: 'Your page was reset',
         tag: 'safety',

@@ -1,10 +1,13 @@
 import { CURRENT_FEE_POLICY, WITHDRAWAL_FEE_COPY_MINOR } from '@tipme/domain';
 import { Container, ProBadge } from '@tipme/ui';
 import { ProOffer } from '@/components/marketing/pro-offer';
+import { ProPoster } from '@/components/public-poster/pro-poster';
+import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { formatNaira } from '@/lib/demo-amount';
 import { WITHDRAWAL_FEE_COPY, type PlanFeePercents } from '@/lib/fee-share';
 import { getPlanFees } from '@/lib/plan-fees-api';
 import { marketingMetadata } from '@/lib/metadata';
+import { proFeatureGroupsFor } from '@/lib/pro-features';
 
 export const metadata = marketingMetadata(
   'Pro',
@@ -12,97 +15,13 @@ export const metadata = marketingMetadata(
   '/pro',
 );
 
-type Item = { name: string; detail: string; coming?: true };
+// The page waits for the dashboard_poster switch (kept 15 seconds per web instance, as for /give),
+// so it is rendered for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
 
-// The ProPage board (approved 11 Nov 2026). "Coming" comes off an item only when it ships to
-// everyone on Pro: earnings, the recap, Campaigns and priority support shipped with #188.
-const MIN_TIP = formatNaira(CURRENT_FEE_POLICY.minTipMinor);
-const GROUPS: { title: string; line: string; items: Item[] }[] = [
-  {
-    title: 'Personalise',
-    line: 'Make your page and QR unmistakably yours.',
-    items: [
-      {
-        name: 'Every animated cover, in any colour',
-        detail: 'Choose Slow loop or Plays once.',
-      },
-      {
-        name: 'QR studio',
-        detail:
-          '30 Pro QR designs, and print formats like a counter card, poster or sticker.',
-      },
-      {
-        name: 'Up to 8 links, one featured',
-        detail:
-          'In your order, with more sites such as your website, Telegram and LinkedIn.',
-      },
-      {
-        name: 'Three username changes',
-        detail: 'Your old username keeps leading to your page.',
-      },
-      {
-        name: 'Your own tip amounts',
-        detail: `1 to 4 amounts, your minimum (from ${MIN_TIP}) and the one your page starts on.`,
-      },
-      {
-        name: 'Your thank-you',
-        detail:
-          'Card styles and your signature, and no TipMe invitation at the foot of your page.',
-      },
-    ],
-  },
-  {
-    title: 'Understand',
-    line: 'See how your appreciation is growing.',
-    items: [
-      {
-        name: 'Earnings analytics',
-        detail: 'Week, month and year, your average tip, your best day.',
-      },
-      {
-        name: 'Monthly recap',
-        detail:
-          'Your month in one card, ready to share. The naira total is off unless you switch it on.',
-      },
-      {
-        name: 'Repeat supporters',
-        detail: 'See who comes back, only if they chose to be recognised.',
-        coming: true,
-      },
-    ],
-  },
-  {
-    title: 'Grow',
-    line: 'Find out what brings tips.',
-    items: [
-      {
-        name: 'Campaign links',
-        detail:
-          'A named link for each place you share, like “New single” or “Saturday gig”, with its own QR code.',
-      },
-      {
-        name: 'Results per link',
-        detail: 'Visits, tips and total for each link. Counts only, never who.',
-      },
-    ],
-  },
-  {
-    title: 'Support',
-    line: 'Help first, and new things first.',
-    items: [
-      {
-        name: 'Priority support',
-        detail: 'Your requests are answered first.',
-      },
-      {
-        name: 'Early access',
-        detail:
-          'Try new features before everyone else. Switch it off any time.',
-        coming: true,
-      },
-    ],
-  },
-];
+// The ProPage board (approved 11 Nov 2026); its items live in lib/pro-features.ts, shared with the
+// poster Settings' Pro tile.
+const GROUPS = proFeatureGroupsFor(CURRENT_FEE_POLICY.minTipMinor);
 
 /** What Free keeps, at the live rates (owner, 18 Nov 2026). */
 const freeKeeps = ({ freePercent }: PlanFeePercents) => [
@@ -156,9 +75,22 @@ const Tick = () => (
 /**
  * The page that sells Pro, built to the ProPage board. The price is never in this code: the offer
  * reads the one staff set. Until buying is switched on, the offer says Pro is coming soon to buy.
+ * While the dashboard_poster switch is on (or for a person on the preview list who chose it), the
+ * poster /pro (the public pages board's P1, 16 Dec 2026) draws the same offer and the same lists;
+ * today's page otherwise, and on a failed read (getGivePosterOn, as /give).
  */
 export default async function ProPage() {
   const fees = await getPlanFees();
+  if (await getGivePosterOn())
+    return (
+      <ProPoster
+        freePercent={fees.freePercent}
+        proPercent={fees.proPercent}
+        groups={GROUPS}
+        keeps={freeKeeps(fees)}
+        faq={faq(fees)}
+      />
+    );
   return (
     <main id="main" tabIndex={-1} className="pro-sell marketing-page">
       <Container>

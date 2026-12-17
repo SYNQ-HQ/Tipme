@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
-import { seedDemoProfiles } from '../../packages/database/dist/index.js';
+import {
+  createPaymentIntent,
+  createQuote,
+  markAttemptInitiated,
+  recordProviderEvent,
+  seedDemoProfiles,
+} from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
   WEB,
@@ -117,6 +123,52 @@ test('with the pro_billing switch off, buying is 404 PRO_BILLING_OFF and GET say
   }
 });
 
+// Live payments hold (spec 2026-12-14): off, no Pro checkout or charge starts (card or balance), and
+// the page is told buying isn't open; on, buying works as before.
+test('with live payments held, buying Pro by card or balance is 404 PRO_BILLING_OFF; on again, it opens', async (t) => {
+  const { cookie } = await session(TOBI_PHONE);
+  t.after(async () => {
+    await setSwitch(database.pool, 'live_payments', true);
+    await setSwitch(database.pool, 'pro_pay_from_balance', false);
+    await setSwitch(database.pool, 'pro_auto_renew', false);
+  });
+  await setSwitch(database.pool, 'pro_pay_from_balance', true);
+  // Auto-renew on, so its body passes its own check and meets the hold (no partner customer made).
+  await setSwitch(database.pool, 'pro_auto_renew', true);
+  await setSwitch(database.pool, 'live_payments', false);
+  const purchasesBefore = await q(
+    'SELECT count(*)::int AS n FROM pro_purchases',
+  );
+  for (const body of [
+    { expectedAmountMinor: '500000' },
+    { expectedAmountMinor: '500000', autoRenew: true },
+    { expectedAmountMinor: '500000', method: 'balance' },
+  ]) {
+    const response = await buy(stack.api, cookie, body);
+    assert.equal(response.status, 404, JSON.stringify(body));
+    assert.equal((await json(response)).error.code, 'PRO_BILLING_OFF');
+  }
+  assert.deepEqual(
+    await q('SELECT count(*)::int AS n FROM pro_purchases'),
+    purchasesBefore,
+    'nothing was opened',
+  );
+  const mine = await json(
+    await fetch(`${stack.api}/v1/me/pro`, { headers: { cookie } }),
+  );
+  assert.equal(mine.data.billingOn, false);
+
+  await setSwitch(database.pool, 'live_payments', true);
+  const open = await json(
+    await fetch(`${stack.api}/v1/me/pro`, { headers: { cookie } }),
+  );
+  assert.equal(open.data.billingOn, true);
+  // Past the gate: the price check answers now (a stale amount, so no purchase is left open).
+  const past = await buy(stack.api, cookie, { expectedAmountMinor: '1' });
+  assert.equal(past.status, 409);
+  assert.equal((await json(past)).error.code, 'PRO_PRICE_CHANGED');
+});
+
 test('GET /v1/pro/price tells a signed-out visitor whether buying is open on this copy', async () => {
   // The /pro page shows "Get Pro" or "coming soon to buy" before anyone signs in.
   for (const open of [true, false]) {
@@ -156,6 +208,59 @@ test('GET /v1/me/pro shows the server’s price, card only while paying from the
   assert.equal(data.source, null);
 });
 
+/** One confirmed tip to a demo page, on pretend money. */
+async function confirmedTip(handle, tipMinor) {
+  const quote = await createQuote(database.db, {
+    handle,
+    tipMinor,
+    currency: 'NGN',
+    activeProvider: 'mock',
+    youCollectOn: false,
+  });
+  const intent = await createPaymentIntent(database.db, {
+    quoteId: quote.quoteId,
+    idempotencyKey: randomUUID(),
+  });
+  const reference = `mock_pay_${randomUUID()}`;
+  await markAttemptInitiated(database.db, {
+    attemptId: intent.attemptId,
+    provider: 'mock',
+    providerReference: reference,
+  });
+  await recordProviderEvent(database.db, {
+    provider: 'mock',
+    providerEventId: `evt_${randomUUID()}`,
+    eventType: 'payment.succeeded',
+    attemptId: intent.attemptId,
+    providerReference: reference,
+    amountMinor: tipMinor,
+    currency: 'NGN',
+    providerFeeMinor: quote.breakdown.providerFeeMinor,
+    signatureVerified: true,
+    payload: {},
+    now: new Date(),
+  });
+}
+
+test('GET /v1/me/pro says what Pro would have kept in the last 12 weeks, only once a tip counts', async () => {
+  const { cookie } = await session(TOBI_PHONE);
+  const read = async () =>
+    (await json(await fetch(`${stack.api}/v1/me/pro`, { headers: { cookie } })))
+      .data;
+  // No confirmed tip yet: nothing to say.
+  assert.equal((await read()).savings, null);
+  // ₦10,000 on Free took 5% (₦500); today's Pro 3% would take ₦300.
+  await confirmedTip('tobi', 1_000_000n);
+  const { savings, plan } = await read();
+  assert.equal(plan, 'free');
+  assert.equal(savings.amountMinor, '20000');
+  assert.equal(savings.currency, 'NGN');
+  assert.equal(savings.counted, 1);
+  assert.equal(savings.leftOut, 0);
+  assert.match(savings.from, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(savings.to, /^\d{4}-\d{2}-\d{2}$/);
+});
+
 test('an expected amount other than the price is 409 PRO_PRICE_CHANGED', async () => {
   const { cookie } = await session(TOBI_PHONE);
   const response = await buy(stack.api, cookie, {
@@ -180,6 +285,21 @@ test('pretend money end to end: open, a redirect changes nothing, pay on the pre
   // The same key again: the same purchase.
   const again = await json(await buy(stack.api, cookie, undefined, key));
   assert.equal(again.data.purchaseId, purchase.purchaseId);
+  // Live payments held (review item 1): the same key still gets this purchase and its checkout, so
+  // a payment started before the hold can finish; a new purchase is refused as not open.
+  await setSwitch(database.pool, 'live_payments', false);
+  try {
+    const held = await buy(stack.api, cookie, undefined, key);
+    assert.equal(held.status, 201);
+    const heldBody = await json(held);
+    assert.equal(heldBody.data.purchaseId, purchase.purchaseId);
+    assert.equal(heldBody.data.checkoutUrl, purchase.checkoutUrl);
+    const fresh = await buy(stack.api, cookie);
+    assert.equal(fresh.status, 404);
+    assert.equal((await json(fresh)).error.code, 'PRO_BILLING_OFF');
+  } finally {
+    await setSwitch(database.pool, 'live_payments', true);
+  }
   // A second purchase while this one is open is refused.
   const second = await buy(stack.api, cookie);
   assert.equal(second.status, 409);

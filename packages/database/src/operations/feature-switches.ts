@@ -9,12 +9,13 @@ import {
   FEATURE_SWITCH_CATALOGUE,
   featureSwitchBuilt,
   featureSwitchFromEnv,
+  featureSwitchSeed,
   isFeatureSwitch,
   type FeatureSwitch,
   type FeatureSwitchSource,
   type OpsFeatureSwitch,
 } from '@tipme/contracts';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, lte } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   approvalRequests,
@@ -26,6 +27,7 @@ import {
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
+import { enqueueOutbox } from './outbox.js';
 import { withAuditChange } from './staff.js';
 
 /*
@@ -36,7 +38,8 @@ import { withAuditChange } from './staff.js';
  * API). A process keeps every switch for FEATURE_SWITCH_CACHE_MS, so a change reaches it within that;
  * the process that made the change, and every API copy hearing the live channel, forgets at once.
  * Fail-safe: a failed read keeps the last value this process read, else the code default, which is
- * off for every money switch.
+ * off for every money switch (`live_payments` included: unreadable, checkout is closed). A read that
+ * succeeds but finds no row takes the switch's seed, as the first start would write it.
  */
 
 export const FEATURE_SWITCH_CACHE_MS = 15_000;
@@ -87,8 +90,9 @@ export function resetFeatureSwitchMemory(): void {
   invalidateFeatureSwitches();
 }
 
+/** A switch with no row: this process's variable, else what the first start writes. */
 const fallbackFor = (key: FeatureSwitch): boolean =>
-  seeds[key] ?? FEATURE_SWITCH_CATALOGUE[key].default;
+  seeds[key] ?? featureSwitchSeed(key);
 
 async function readAll(db: Reader): Promise<Values> {
   const rows = await db
@@ -196,10 +200,11 @@ export async function seedFeatureSwitches(
     for (const key of FEATURE_SWITCHES) {
       const value = fromEnv.get(key);
       const source = value === undefined ? 'default' : 'env';
-      const enabled = value ?? FEATURE_SWITCH_CATALOGUE[key].default;
+      const enabled = value ?? featureSwitchSeed(key);
+      const variable = FEATURE_SWITCH_CATALOGUE[key].env;
       const reason =
-        source === 'env'
-          ? `Started from ${FEATURE_SWITCH_CATALOGUE[key].env.name} on the first start after release`
+        source === 'env' && variable
+          ? `Started from ${variable.name} on the first start after release`
           : 'Started from the default on the first start after release';
       const [inserted] = await tx
         .insert(featureSwitches)
@@ -221,7 +226,7 @@ export async function seedFeatureSwitches(
   const writtenKeys = new Set(written.map((w) => w.key));
   const ignored = [...fromEnv.keys()]
     .filter((key) => !writtenKeys.has(key))
-    .map((key) => FEATURE_SWITCH_CATALOGUE[key].env.name);
+    .map((key) => FEATURE_SWITCH_CATALOGUE[key].env?.name ?? key);
   invalidateFeatureSwitches();
   return { written, ignored };
 }
@@ -240,6 +245,14 @@ export async function setFeatureSwitch(
     staffUserId: string;
     approvedBy: string | null;
     reason: string;
+    /** Server words for the audit record only (why no second person approved, say). */
+    auditNote?: string;
+    /**
+     * One person closed a switch that closes alone (live payments, spec 2026-12-14): every owner is
+     * told who, when and why, through the lone-admin alert (`ops.acted_alone`, owners mailed and an
+     * issue opened), with the change.
+     */
+    alertOwners?: boolean;
     now: Date;
   },
 ): Promise<{ key: FeatureSwitch; on: boolean; previous: boolean }> {
@@ -286,10 +299,73 @@ export async function setFeatureSwitch(
       from: previous,
       to: input.on,
       approvedBy: input.approvedBy,
+      ...(input.auditNote ? { note: input.auditNote } : {}),
     }),
     now: input.now,
   });
+  if (input.alertOwners)
+    await enqueueOutbox(tx, {
+      eventType: 'ops.acted_alone',
+      // Each occurrence is its own alert.
+      aggregateId: newId(),
+      payload: {
+        action: 'feature_switch.set',
+        requestedBy: input.staffUserId,
+        closedAlone: key,
+        why: input.reason,
+        at: input.now.toISOString(),
+      },
+    });
   return { key, on: input.on, previous };
+}
+
+/**
+ * The live payments holds between `since` and `now`, oldest first, from the switch's own history: each
+ * from the change to off to the change back on (`now` while it is still off). A hold already running
+ * at `since` counts from `since`. The `pro.renew` sweep catches up the renewals a hold kept back.
+ */
+export async function livePaymentsHolds(
+  db: Reader,
+  input: { since: Date; now: Date },
+): Promise<{ from: Date; to: Date }[]> {
+  const key = 'live_payments';
+  const columns = {
+    enabled: featureSwitchChanges.enabled,
+    createdAt: featureSwitchChanges.createdAt,
+  };
+  const [before] = await db
+    .select(columns)
+    .from(featureSwitchChanges)
+    .where(
+      and(
+        eq(featureSwitchChanges.key, key),
+        lte(featureSwitchChanges.createdAt, input.since),
+      ),
+    )
+    .orderBy(desc(featureSwitchChanges.createdAt))
+    .limit(1);
+  const changes = await db
+    .select(columns)
+    .from(featureSwitchChanges)
+    .where(
+      and(
+        eq(featureSwitchChanges.key, key),
+        gt(featureSwitchChanges.createdAt, input.since),
+        lt(featureSwitchChanges.createdAt, input.now),
+      ),
+    )
+    .orderBy(asc(featureSwitchChanges.createdAt));
+  const holds: { from: Date; to: Date }[] = [];
+  let heldFrom: Date | null = before && !before.enabled ? input.since : null;
+  for (const change of changes) {
+    if (!change.enabled && heldFrom === null) heldFrom = change.createdAt;
+    else if (change.enabled && heldFrom !== null) {
+      holds.push({ from: heldFrom, to: change.createdAt });
+      heldFrom = null;
+    }
+  }
+  if (heldFrom !== null) holds.push({ from: heldFrom, to: input.now });
+  return holds;
 }
 
 const HISTORY_LIMIT = 20;
@@ -331,8 +407,9 @@ export async function featureSwitchOverview(
       description: entry.description,
       money: entry.money,
       on: row?.enabled ?? fallbackFor(key),
-      default: entry.default,
-      envName: entry.env.name,
+      default: featureSwitchSeed(key),
+      envName: entry.env?.name ?? null,
+      closesAlone: entry.closesAlone === true,
       notBuilt: !featureSwitchBuilt(key),
       source: (row?.source as FeatureSwitchSource | undefined) ?? null,
       changedBy: row?.changedBy ?? null,

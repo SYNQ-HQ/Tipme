@@ -1,10 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
 import { EmailCodeForm } from '@/components/account/email-code-form';
-import { takeJoinCode } from '@/lib/business/join-link';
-import { safeNext } from '@/lib/safe-next';
-import { signedInLanding } from '@/lib/signed-in-landing';
+import { useSignIn } from './use-sign-in';
 
 export function SignInView({
   businessSignup = false,
@@ -12,27 +9,11 @@ export function SignInView({
   /** The business_signup switch, from /health/release, read on the server. */
   businessSignup?: boolean;
 }) {
-  const router = useRouter();
-  const requested = useSearchParams().get('next');
+  // The session check and the landing after a right code (use-sign-in.ts, shared with the poster).
+  const onSignedIn = useSignIn(businessSignup);
   return (
     <>
-      <EmailCodeForm
-        onSignedIn={(result) => {
-          // Staff may have no page of their own: the admin area never needs one. A business-only
-          // login (business sign-up) lands on its business, never /sign-up.
-          const next = safeNext(requested, location.origin);
-          const landing = signedInLanding(result, next);
-          // Business sign-up: an invitation link kept through sign-in goes back to Work, which
-          // answers a manager's with no page; staff still choose a handle first (the dashboard
-          // sends them to /sign-up, as today).
-          const toWork =
-            landing === '/sign-up' &&
-            next.startsWith('/dashboard/work') &&
-            takeJoinCode() !== null &&
-            businessSignup;
-          router.replace(toWork ? next : landing);
-        }}
-      />
+      <EmailCodeForm onSignedIn={onSignedIn} />
       <p className="auth-switch">
         New to TipMe? <Link href="/sign-up">Create your page</Link>
         <br />

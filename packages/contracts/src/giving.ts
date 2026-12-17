@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  STUDIO_ACCENT_IDS,
+  STUDIO_CURATED_ACCENT_IDS,
   STUDIO_STYLE_IDS,
   type StudioAccentId,
   type StudioStyleId,
@@ -237,7 +237,8 @@ export interface GivingOrganisationDetail {
 export const givingLookUpdateSchema = z
   .object({
     style: z.enum(STUDIO_STYLE_IDS),
-    accent: z.enum(STUDIO_ACCENT_IDS).exclude(['photo']).nullable(),
+    // Today's eight: the poster Studio's page colours are for tip pages only.
+    accent: z.enum(STUDIO_CURATED_ACCENT_IDS).nullable(),
   })
   .strict();
 export type GivingLookUpdate = z.infer<typeof givingLookUpdateSchema>;
@@ -644,6 +645,12 @@ export interface PublicGivingPage {
     verified: boolean;
     /** Verified, this copy can collect gifts, and the route's account is ready (§5). */
     takingGifts: boolean;
+    /**
+     * Present while the live payments hold is on (spec 2026-12-14): takingGifts is false for every
+     * organisation, and the page says paying opens soon, never that this organisation isn't taking
+     * gifts. An older API never sends it.
+     */
+    paymentsHeld?: true;
     look: { style: StudioStyleId; accent: StudioAccentId | null };
   };
   branch: { slug: string; name: string; city: string } | null;

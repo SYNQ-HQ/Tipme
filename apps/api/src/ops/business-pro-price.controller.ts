@@ -10,13 +10,13 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
-  opsProPriceChangeSchema,
+  opsProPriceWithOldChangeSchema,
   PRO_PRICE_MAX_MINOR,
   PRO_PRICE_MIN_MINOR,
   type ApiDataResponse,
   type OpsActedAlone,
   type OpsProPrice,
-  type OpsProPriceChangeRequest,
+  type OpsProPriceWithOldChangeRequest,
   type OpsSeriousPending,
 } from '@tipme/contracts';
 import {
@@ -82,8 +82,8 @@ export class OpsBusinessProPriceController {
   @OpsPermission('pro.price')
   async change(
     @CurrentOps() ops: OpsContext,
-    @Body(new ZodValidationPipe(opsProPriceChangeSchema))
-    body: OpsProPriceChangeRequest,
+    @Body(new ZodValidationPipe(opsProPriceWithOldChangeSchema))
+    body: OpsProPriceWithOldChangeRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<
     ApiDataResponse<(OpsProPrice & OpsActedAlone) | OpsSeriousPending>
@@ -91,7 +91,11 @@ export class OpsBusinessProPriceController {
     const answer = pendingOr(
       await requestSeriousAction(this.database.db, {
         name: 'business_pro_price.change',
-        payload: { amountMinor: body.amountMinor },
+        // The old price shown struck through, or none (owner, 13 Dec 2026).
+        payload: {
+          amountMinor: body.amountMinor,
+          oldAmountMinor: body.oldAmountMinor ?? null,
+        },
         actorId: ops.userId,
         grantId: ops.grantId,
         reason: body.reason,

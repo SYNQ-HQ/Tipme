@@ -1,19 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useContext, useEffect, useId, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { GIVING_ORG_TYPES, type GivingOrgType } from '@tipme/contracts';
+import { GIVING_ORG_TYPES } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, InputField, Slip, StateLine, TextareaField } from '@tipme/ui';
-import { useAccount } from '@/components/account/account-context';
-import { RecipientContext } from '@/components/account/recipient-context';
-import { suggestSlug } from '@/lib/business/setup-form';
-import {
-  announceGivingRolesChanged,
-  refusalOf,
-  registerGivingOrganisation,
-} from '@/lib/giving/setup-api';
+import { useGivingRegister, type RegisterFields } from './use-giving-register';
 
 const COPY = GIVING_COPY.setup;
 const WORDS = COPY.register;
@@ -22,37 +12,22 @@ const WORDS = COPY.register;
  * Register an organisation (spec §6.2): signed in with a confirmed email, with the person's own
  * account. It is set up at once (six default categories) and opens in the dashboard; it takes no
  * gifts until TipMe has verified it, and the Giving tab's checklist takes the owner to verification.
+ * Its state and action are useGivingRegister(), shared with the poster form.
  */
 export function RegisterForm() {
-  const id = useId();
-  const router = useRouter();
-  const profile = useContext(RecipientContext)?.profile ?? null;
-  const { account } = useAccount();
-  const emailVerified = account?.emailVerified ?? false;
-  const [host] = useState(() =>
-    typeof window === 'undefined' ? 'usetipme.xyz' : window.location.host,
-  );
-  const [form, setForm] = useState({
-    name: '',
-    slug: '',
-    type: 'church' as GivingOrgType,
-    description: '',
-    contactName: profile?.displayName ?? '',
-    contactEmail: emailVerified ? (account?.email ?? '') : '',
-    contactPhone: '',
-  });
-  const [slugTyped, setSlugTyped] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const fields = useRef<HTMLFormElement>(null);
-  const [refused, setRefused] = useState(0);
-  useEffect(() => {
-    if (refused)
-      fields.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
-  }, [refused]);
+  const {
+    id,
+    emailVerified,
+    host,
+    form,
+    set,
+    typeSlug,
+    errors,
+    formError,
+    busy,
+    fields,
+    submit,
+  } = useGivingRegister();
 
   if (!emailVerified)
     return (
@@ -68,46 +43,8 @@ export function RegisterForm() {
       </div>
     );
 
-  const set = (key: keyof typeof form, value: string) =>
-    setForm((current) => ({
-      ...current,
-      [key]: value,
-      ...(key === 'name' && !slugTyped ? { slug: suggestSlug(value, 40) } : {}),
-    }));
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setErrors({});
-    setFormError('');
-    const phone = form.contactPhone.trim();
-    const about = form.description.trim();
-    const result = await registerGivingOrganisation({
-      name: form.name,
-      slug: form.slug,
-      type: form.type,
-      contactName: form.contactName,
-      contactEmail: form.contactEmail,
-      ...(phone ? { contactPhone: phone } : {}),
-      ...(about ? { description: about } : {}),
-    });
-    if (result.ok) {
-      announceGivingRolesChanged();
-      router.push(
-        `/dashboard/giving?org=${encodeURIComponent(result.data.id)}`,
-      );
-      return;
-    }
-    setBusy(false);
-    const told = refusalOf(result, COPY.fields);
-    setErrors(told.fields);
-    setFormError(told.form);
-    setRefused((n) => n + 1);
-  };
-
   const field = (
-    key: Exclude<keyof typeof form, 'type' | 'description'>,
+    key: Exclude<keyof RegisterFields, 'type' | 'description'>,
     label: string,
     props: Partial<Parameters<typeof InputField>[0]> = {},
   ) => (
@@ -145,10 +82,7 @@ export function RegisterForm() {
             autoCapitalize: 'none',
             spellCheck: false,
             hint: `${host}/give/${form.slug || 'your-organisation'}`,
-            onChange: (event) => {
-              setSlugTyped(true);
-              set('slug', event.target.value.toLowerCase());
-            },
+            onChange: (event) => typeSlug(event.target.value),
           })}
           <div className="tm-field">
             <label htmlFor={`${id}-type`}>{WORDS.type}</label>

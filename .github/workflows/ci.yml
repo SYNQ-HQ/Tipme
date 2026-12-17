@@ -19,7 +19,9 @@ jobs:
   # every test job is skipped (security still runs on a push), and the run concludes success when
   # it passes, which starts the staging deploy. `e2e_shards` is the e2e matrix: the Page Studio
   # random pages (`studio`) join it only for Studio changes, main, release PRs and other runs
-  # (scripts/ci-studio.mjs); they also run nightly on dev (studio-nightly.yml).
+  # (scripts/ci-studio.mjs); they also run nightly on dev (studio-nightly.yml). `alone_shards` is
+  # how many `alone-k` entries it holds: 1 to 4 by the @alone tests' recorded time
+  # (scripts/ci-alone.mjs).
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -31,6 +33,7 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       reused: ${{ steps.reuse.outputs.reused }}
       e2e_shards: ${{ steps.studio.outputs.e2e_shards }}
+      alone_shards: ${{ steps.studio.outputs.alone_shards }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -135,6 +138,8 @@ jobs:
       - run: pnpm test
       - name: OpenAPI document is current
         run: pnpm api:openapi --check
+      - name: Public API OpenAPI document is current
+        run: pnpm api:public-openapi --check
 
   # The dependency audit and the secret scan. A pull request is scanned for secrets in its own
   # commits only: scanning every branch failed pull requests for another branch's finding. Every
@@ -271,15 +276,19 @@ jobs:
     # Ten numbered shards dealt by recorded time (Dec 2026), not twelve dealt by count: twelve
     # count-split shards ran 4 to 6 minutes apart. scripts/ci-shard-reporter.mjs packs whole spec
     # files by scripts/timings/e2e.json, and scripts/run-e2e.mjs checks each shard ran exactly its
-    # plan. Ten, alone, studio and the eight other first-wave jobs are the account's 20 concurrent
-    # jobs at most. docs/runbooks/ci-shard-timings.md.
+    # plan. Ten, alone-1, studio and the eight other first-wave jobs are the account's 20 concurrent
+    # jobs at most; further alone-k entries wait for the runners static, unit, security and load
+    # free within minutes. docs/runbooks/ci-shard-timings.md.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # 1 to 10, `alone` and, when needed, `studio` (scripts/ci-studio.mjs). `alone` is the @alone
-        # tests: its own job and database, so a failure in a shard can't skip them, and
-        # record-tested-tree needs it to pass like the rest. `studio` is the Page Studio render
+        # 1 to 10, `alone-1` to `alone-N` and, when needed, `studio` (scripts/ci-studio.mjs).
+        # `alone-k` is share k of N of the @alone tests (N from 1 to 4 by recorded time,
+        # scripts/ci-alone.mjs): jobs and databases of their own, so a failure in a shard can't skip
+        # them; inside each, one test at a time on one worker, whole files only, so a serial file
+        # stays whole. One job ran them all until #486's 322 hit the 20 minutes; record-tested-tree
+        # needs every entry to pass like the rest. `studio` is the Page Studio render
         # property (@studio-lab, about 4 minutes), kept out of the ten numbered shards; as an entry
         # of this job, it must pass for needs.e2e.result to be 'success' whenever it runs.
         shard: ${{ fromJSON(needs.changes.outputs.e2e_shards) }}
@@ -297,12 +306,16 @@ jobs:
       # No .next/cache restore: Turbopack reused a compile cache from another commit and built a
       # stylesheet without newer rules (PR #117, run 41991783296: unstyled bank sheet, header not
       # sticky). Every e2e build compiles the web app from scratch.
-      - if: matrix.shard != 'alone' && matrix.shard != 'studio'
+      - if: ${{ !startsWith(matrix.shard, 'alone-') && matrix.shard != 'studio' }}
         run: pnpm test:e2e --shard=${{ matrix.shard }}/10 --grep-invert @studio-lab
       - if: matrix.shard == 'studio'
         run: pnpm test:e2e tests/e2e/studio-styles-random.spec.ts --grep @studio-lab
-      - if: matrix.shard == 'alone'
-        run: pnpm test:e2e --alone
+      # Through env, not an expression in the script.
+      - if: startsWith(matrix.shard, 'alone-')
+        env:
+          SHARD: ${{ matrix.shard }}
+          ALONE_SHARDS: ${{ needs.changes.outputs.alone_shards }}
+        run: pnpm test:e2e --alone --shard="${SHARD#alone-}/$ALONE_SHARDS"
       - name: Upload Playwright PNG diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -372,7 +385,10 @@ jobs:
       - id: plan
         env:
           SPECS: ${{ steps.specs.outputs.files }}
-          # A release PR into main plans 0 shards: its specs were burnt in on the way into dev.
+          # A release PR plans 0 shards, named in the summary: into main, its specs were burnt in
+          # on the way into dev; a release/* branch into dev only gathers PRs that each passed the
+          # burn-in on their own (owner, 14 Dec 2026: "skip the repeat check for release PRs").
+          HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
         run: node scripts/ci-burn-in.mjs plan
 

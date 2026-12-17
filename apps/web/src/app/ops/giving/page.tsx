@@ -1,20 +1,17 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useState } from 'react';
-import type {
-  OpsGivingOrganisationRow,
-  OpsGivingOverview,
-} from '@tipme/contracts';
+import { useId } from 'react';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Badge, EmptyWell, Skeleton, Slip } from '@tipme/ui';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import {
-  listOrganisations,
-  loadOverview,
   OPS_GIVING_FILTERS,
   OPS_GIVING_STATUS_WORDS,
   OPS_GIVING_VERIFICATION_WORDS,
 } from '@/lib/giving/ops-api';
 import { when } from '@/lib/ops-client';
+import { PosterGiving } from './poster-giving';
+import { useGivingOrganisations } from './use-giving-organisations';
 
 /**
  * TipMe Giving for staff (Task 16, spec §6.7): the counts, then every organisation, newest first,
@@ -22,39 +19,16 @@ import { when } from '@/lib/ops-client';
  * screen (`/ops/businesses`).
  */
 export default function OpsGivingPage() {
+  // The dashboard_poster switch on: the poster Giving (plan 2026-12-14-ops-poster-giving), with the
+  // same reads.
+  if (useOpsPosterOn()) return <PosterGiving />;
+  return <TodaysGiving />;
+}
+
+function TodaysGiving() {
   const id = useId();
-  const [overview, setOverview] = useState<OpsGivingOverview | null>(null);
-  const [status, setStatus] = useState<string>('');
-  const [search, setSearch] = useState('');
-  const [rows, setRows] = useState<OpsGivingOrganisationRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    void loadOverview().then((result) => {
-      if (current && result.ok) setOverview(result.data);
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(
-      () =>
-        void listOrganisations({ status, q: search }).then((result) => {
-          if (!current) return;
-          setFailed(!result.ok);
-          setRows(result.ok ? result.data : null);
-        }),
-      search ? 250 : 0,
-    );
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [status, search]);
+  const { overview, status, setStatus, search, setSearch, rows, failed } =
+    useGivingOrganisations();
 
   return (
     <section

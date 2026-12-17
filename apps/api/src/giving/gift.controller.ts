@@ -17,6 +17,7 @@ import {
 } from '@tipme/contracts';
 import {
   currentGiftTotalOf,
+  featureOn,
   OperationError,
   PersistenceError,
   startGift,
@@ -68,6 +69,10 @@ export class GiftController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<ApiDataResponse<GiftStarted>> {
     response.setHeader('Cache-Control', 'no-store');
+    // The live payments hold (spec 2026-12-14): no new gift starts and the partner isn't asked; a
+    // retry by its key still gets the gift it made, so a checkout already started can finish. The
+    // giver reads general "opens soon" words, never that the organisation isn't taking gifts.
+    const held = !(await featureOn(this.database.db, 'live_payments'));
     await this.limits.consume({
       device,
       ip: request.ip,
@@ -85,6 +90,7 @@ export class GiftController {
               await givingReadinessNow(this.database.db, this.collections)
             ).collectOn,
             urls: { webOrigin: this.config.WEB_ORIGIN },
+            ...(held ? { held: true } : {}),
             receiptTokenOf: (giftId) =>
               giftTokenOf(this.config.STATUS_TOKEN_SECRET, giftId),
           },
@@ -93,6 +99,11 @@ export class GiftController {
     } catch (error) {
       const total = currentGiftTotalOf(error);
       if (total !== null) throw new GiftTotalChangedException(total.toString());
+      if (
+        error instanceof OperationError &&
+        error.code === 'LIVE_PAYMENTS_HELD'
+      )
+        throw new CodedHttpException(409, 'GIVING_NOT_OPEN');
       if (error instanceof OperationError || error instanceof PersistenceError)
         throw error;
       // The provider's answer never came: the gift waits, and the same key asks again.

@@ -3,9 +3,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { request } from 'node:http';
@@ -38,6 +40,11 @@ const WEB_HOST = 'www.edge.test';
 const APEX_HOST = 'apex.edge.test';
 // Spray's API, another project on the same server (its container joins edge-production).
 const SPRAY_API_HOST = 'spray.edge.test';
+// The developer docs: static files from a read-only mount (as compose.edge.yml mounts docs/).
+const DOCS_HOST = 'docs.edge.test';
+// The public developer API (spec 2026-12-16-public-api-design): its own host per stack.
+const STAGING_PUBLIC_HOST = 'staging-open.edge.test';
+const PRODUCTION_PUBLIC_HOST = 'open.edge.test';
 const EDGE_ENV = [
   'ACME_EMAIL=ops@edge.test',
   `STAGING_API_HOST=http://${STAGING_HOST}`,
@@ -46,12 +53,16 @@ const EDGE_ENV = [
   `PRODUCTION_WEB_HOST=${WEB_HOST}:80`,
   `PRODUCTION_APEX_HOST=http://${APEX_HOST}`,
   `SPRAY_API_HOST=http://${SPRAY_API_HOST}`,
+  `DOCS_HOST=http://${DOCS_HOST}`,
+  `STAGING_PUBLIC_API_HOST=http://${STAGING_PUBLIC_HOST}`,
+  `PRODUCTION_PUBLIC_API_HOST=http://${PRODUCTION_PUBLIC_HOST}`,
 ];
 const CADDY_IMAGE = 'caddy:2.10.2-alpine';
 const NODE_IMAGE = 'node:24.22.0-alpine';
 const created = [];
 let flags;
 let port;
+let docsRoot;
 
 // A stand-in API: /health/ready is 200, or 503 while <flags>/<name>.notready exists or after
 // SIGTERM (like the real API draining), /health/live is always 200, /who names the copy.
@@ -264,11 +275,26 @@ before(async () => {
   upstream('staging', 'staging-api');
   for (const n of [1, 2, 3])
     upstream(`blue-${n}`, `tipme-production-api-blue-${n}`);
+  upstream('staging-public', 'staging-public-api');
+  upstream('public-blue', 'tipme-production-public-api-blue-1');
   web('staging-web', 'staging-web');
   // Both website colours, as while a deploy overlaps them.
   web('web-blue', 'tipme-production-web-blue-1');
   web('web-green', 'tipme-production-web-green-1');
   spray();
+  // A docs build as ship-docs.sh leaves it: releases/<version>, and current linking to it.
+  docsRoot = mkdtempSync(join(tmpdir(), 'tipme-edgetest-docs-'));
+  const release = join(docsRoot, 'releases', 'abcdef1');
+  mkdirSync(join(release, 'quick-start'), { recursive: true });
+  mkdirSync(join(release, 'api'), { recursive: true });
+  writeFileSync(join(release, 'index.html'), '<!doctype html>docs home');
+  writeFileSync(
+    join(release, 'quick-start', 'index.html'),
+    '<!doctype html>quick start',
+  );
+  writeFileSync(join(release, '404.html'), '<!doctype html>docs not found');
+  writeFileSync(join(release, 'api', 'search'), '{"type":"advanced"}');
+  symlinkSync('releases/abcdef1', join(docsRoot, 'current'));
   const run = docker([
     'run',
     '-d',
@@ -281,6 +307,8 @@ before(async () => {
     ...EDGE_ENV.flatMap((setting) => ['-e', setting]),
     '-v',
     `${resolve('deploy/edge/Caddyfile')}:/etc/caddy/Caddyfile:ro`,
+    '-v',
+    `${docsRoot}:/srv/docs:ro`,
     CADDY_IMAGE,
   ]);
   assert.equal(run.status, 0, run.stderr);
@@ -305,6 +333,7 @@ after(() => {
   for (const name of created) docker(['rm', '-f', name]);
   docker(['network', 'rm', NET]);
   if (flags) rmSync(flags, { recursive: true, force: true });
+  if (docsRoot) rmSync(docsRoot, { recursive: true, force: true });
 });
 
 test('the Caddyfile exists and validates', { skip }, () => {
@@ -364,7 +393,8 @@ test('edge.env.example names every setting the Caddyfile reads', () => {
     [...caddyfile.matchAll(/\{\$([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]),
   );
   const named = new Set(
-    [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]),
+    // An optional setting (one with a default in the Caddyfile) may be named commented out.
+    [...example.matchAll(/^(?:#\s*)?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]),
   );
   assert.deepEqual(
     [...read].filter((n) => !named.has(n)),
@@ -631,6 +661,16 @@ test(
   },
 );
 
+test('the public API hosts route to their own copies', { skip }, async () => {
+  await waitFor(
+    async () => (await get(PRODUCTION_PUBLIC_HOST)).status === 200,
+    'production public API',
+  );
+  assert.equal((await get(STAGING_PUBLIC_HOST)).body, 'staging-public');
+  // Only the blue copy runs here: the green name does not resolve and gets no traffic.
+  assert.equal((await get(PRODUCTION_PUBLIC_HOST)).body, 'public-blue');
+});
+
 test('both hosts route to their own project', { skip }, async () => {
   assert.equal((await get(STAGING_HOST)).body, 'staging');
   assert.match((await get(PRODUCTION_HOST)).body, /^blue-[123]$/);
@@ -871,3 +911,68 @@ test(
     );
   },
 );
+
+test(
+  'the docs host serves the current build, with and without a trailing slash',
+  { skip },
+  async () => {
+    const home = await get(DOCS_HOST, '/');
+    assert.equal(home.status, 200);
+    assert.equal(home.body, '<!doctype html>docs home');
+    for (const path of ['/quick-start', '/quick-start/']) {
+      const page = await get(DOCS_HOST, path);
+      assert.equal(page.status, 200, path);
+      assert.equal(page.body, '<!doctype html>quick start', path);
+    }
+    const search = await get(DOCS_HOST, '/api/search');
+    assert.equal(search.status, 200);
+    assert.equal(search.body, '{"type":"advanced"}');
+  },
+);
+
+test(
+  "an unknown docs path answers 404 with the site's own page, never a listing",
+  { skip },
+  async () => {
+    for (const path of ['/nope', '/releases/', '/../releases']) {
+      const missing = await get(DOCS_HOST, path);
+      assert.equal(missing.status, 404, path);
+      assert.equal(missing.body, '<!doctype html>docs not found', path);
+    }
+  },
+);
+
+// The headers block deletes Server, which defers it; a 404 goes through handle_errors, so the
+// same headers must be set there too (deploy/edge/Caddyfile, the docs_headers snippet).
+test(
+  'the docs host sends strict security headers and no Server header, on a 404 too',
+  { skip },
+  async () => {
+    for (const path of ['/', '/quick-start/', '/nope', '/api/search']) {
+      const { headers } = await get(DOCS_HOST, path);
+      assert.equal(headers['x-frame-options'], 'DENY', path);
+      assert.equal(headers['x-content-type-options'], 'nosniff', path);
+      assert.match(
+        headers['content-security-policy'] ?? '',
+        /frame-ancestors 'none'/,
+        path,
+      );
+      assert.match(
+        headers['content-security-policy'] ?? '',
+        /default-src 'self'/,
+        path,
+      );
+      assert.match(
+        headers['strict-transport-security'] ?? '',
+        /max-age=/,
+        path,
+      );
+      assert.equal(headers.server, undefined, path);
+    }
+  },
+);
+
+test('the docs search index is served as JSON', { skip }, async () => {
+  const { headers } = await get(DOCS_HOST, '/api/search');
+  assert.match(headers['content-type'] ?? '', /^application\/json/);
+});

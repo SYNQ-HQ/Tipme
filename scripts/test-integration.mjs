@@ -27,6 +27,7 @@ import {
   pack,
   planDigest,
 } from './shard-plan.mjs';
+import { holdServices } from './test-services.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -157,6 +158,9 @@ async function main() {
     ledger,
   });
 
+  // Starts Docker's postgres and redis if they were stopped for being idle, and keeps them up for
+  // this run (not on CI; docs/runbooks/test-services.md).
+  await holdServices();
   const { prepareTestTemplate, dropTestDatabases } =
     await import('../packages/database/dist/test-support.js');
   await prepareTestTemplate(TEMPLATE);

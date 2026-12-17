@@ -1,0 +1,746 @@
+/*
+ * The poster Page Studio (reference every-screen.html #/studio, with html.ltype; lilac scene).
+ * Values are ported from the reference's own rules (line numbers below). Linked only by
+ * app/dashboard/layout.tsx; every rule sits under .dpsd (the root is div.dp.dpsd, so the .dp tokens
+ * and shared pieces apply unchanged on the lilac scene).
+ */
+
+/* The heading block (reference .lhd 565–570). */
+.dpsd .dpsd-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 clamp(30px, 3.4vw, 50px);
+  min-width: 0;
+}
+.dpsd .dpsd-hd .dp-say {
+  max-width: 30ch;
+}
+.dpsd .dpsd-hd .dp-stk {
+  width: clamp(58px, 7vw, 96px);
+}
+
+/* Today's draft line and actions, in the poster's pills (reference .pill 119–129, .ghost, .k). */
+.dpsd .dpsd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+.dpsd .dpsd-status {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpsd .dpsd-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpsd .dpsd-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+}
+.dpsd .dpsd-pill:active {
+  transform: scale(0.96);
+}
+.dpsd .dpsd-pill-ghost {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpsd .dpsd-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpsd .dpsd-pill[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.dpsd .dpsd-notice:not([data-shown]) {
+  display: none;
+}
+.dpsd .dpsd-notice,
+.dpsd .dpsd-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  background: var(--card);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpsd .dpsd-banner a {
+  color: var(--hl);
+  font-weight: 700;
+}
+
+/* The grid (reference .grid 107–109, 442): 12 columns, 10px apart; one column under 1024px. */
+.dpsd .dpsd-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+}
+.dpsd .dpsd-c5 {
+  grid-column: span 5;
+  min-width: 0;
+}
+.dpsd .dpsd-c7 {
+  grid-column: span 7;
+  min-width: 0;
+}
+.dpsd .dpsd-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (max-width: 1023px) {
+  .dpsd .dpsd-c5,
+  .dpsd .dpsd-c7 {
+    grid-column: span 12;
+  }
+}
+
+/* The phone (reference .ph 758–760): the real page in the chosen style (today's preview, its own
+   bezel set aside), tilted, in the reference's black frame. */
+.dpsd .dpsd-phwrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+  gap: 14px;
+  min-width: 0;
+}
+.dpsd .dpsd-phcol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.dpsd .dpsd-phcol[data-device='desktop'] {
+  grid-column: span 12;
+  align-items: stretch;
+}
+/* A real phone (owner, 13 Dec): the reference's black bezel, 54px corners and tilt, around a
+   9:19.5 screen the page fills unscaled; side buttons on its edges, an island on its screen. */
+.dpsd .dpsd-ph {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 54px;
+  background: #0b0b0b;
+  padding: 12px;
+  box-shadow:
+    0 0 0 2px #3a3a3a,
+    0 50px 90px -40px rgba(0, 0, 0, 0.6);
+  transform: rotate(-2deg);
+  transition: transform 0.6s var(--spring);
+}
+.dpsd .dpsd-ph:hover,
+.dpsd .dpsd-ph:focus-within {
+  transform: rotate(0deg);
+}
+/* Left: the action button and the two volume buttons; right: the side button. */
+.dpsd .dpsd-ph::before,
+.dpsd .dpsd-ph::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  border-radius: 2px;
+  background: #2a2a2a;
+}
+.dpsd .dpsd-ph::before {
+  left: -5px;
+  top: 112px;
+  height: 30px;
+  box-shadow:
+    0 52px 0 #2a2a2a,
+    0 104px 0 #2a2a2a;
+}
+.dpsd .dpsd-ph::after {
+  right: -5px;
+  top: 176px;
+  height: 92px;
+}
+.dpsd .dpsd-phs {
+  position: relative;
+  overflow: hidden;
+  border-radius: 42px;
+}
+.dpsd .dpsd-island {
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  z-index: 3;
+  width: 92px;
+  height: 27px;
+  border-radius: 999px;
+  background: #0b0b0b;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.dpsd .dpsd-phs .pst-frame__screen {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* Desktop: a laptop, its screen in a thin black bezel on a base. */
+.dpsd .dpsd-ph[data-device='desktop'] {
+  width: 100%;
+  margin-bottom: 18px;
+  border-radius: 22px 22px 10px 10px;
+  transform: none;
+}
+.dpsd .dpsd-ph[data-device='desktop']::before {
+  content: none;
+}
+.dpsd .dpsd-ph[data-device='desktop']::after {
+  top: auto;
+  right: -6%;
+  bottom: -16px;
+  left: -6%;
+  width: auto;
+  height: 16px;
+  border-radius: 2px 2px 18px 18px;
+  background: linear-gradient(#3a3a3a, #1b1b1b);
+}
+.dpsd .dpsd-ph[data-device='desktop'] .dpsd-phs {
+  border-radius: 12px;
+}
+
+/* After a new look is published: a short purple wipe across the phone only (SCREENS §9). */
+.dpsd .dpsd-wipe {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #7a32f9;
+  pointer-events: none;
+  animation: dpsd-wipe 0.7s var(--ease) both;
+}
+@keyframes dpsd-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  50% {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+/* What goes live at once, under the phone (review I4). */
+.dpsd .dpsd-live-line {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: center;
+}
+.dpsd .dpsd-hidden-bio {
+  margin: 0;
+  text-align: center;
+}
+.dpsd .dpsd-hidden-bio a,
+.dpsd .dpsd-banner a {
+  color: var(--hl);
+  font-weight: 700;
+}
+
+/* Cards (reference .card 110, 440; .h2 101; .mute 104; .lock 357–358). */
+.dpsd .dpsd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+}
+.dpsd .dpsd-h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpsd .dpsd-mute {
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpsd .dpsd-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hl);
+  font-weight: 800;
+  font-size: 12.5px;
+}
+.dpsd .dpsd-lock svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Cover thumbnails (reference .covers 776–779). */
+.dpsd .dpsd-covers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.dpsd .dpsd-covers button {
+  position: relative;
+  min-height: 44px;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  background: #0b0b0b;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+}
+.dpsd .dpsd-covers button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 6px #7a32f9;
+}
+.dpsd .dpsd-covers button[aria-disabled='true'] {
+  cursor: default;
+}
+.dpsd .dpsd-cv-art {
+  position: absolute;
+  inset: 0;
+  background: #0b0b0b;
+}
+.dpsd .dpsd-cv-art[data-cover='gradient'] {
+  background: linear-gradient(160deg, var(--pc), #0b0b0b 75%);
+}
+.dpsd .dpsd-cv-art > * {
+  position: absolute;
+  inset: 0;
+}
+.dpsd .dpsd-cv-name {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-weight: 800;
+  font-size: 10.5px;
+}
+
+/* The check line (SCREENS §9: "a small serif line"). */
+.dpsd .dpsd-serif {
+  margin: 0;
+  font-family: var(--font-dm-serif), serif;
+  font-size: 18px;
+  line-height: 1.2;
+}
+.dpsd .dpsd-unreadable:empty {
+  display: none;
+}
+.dpsd .dpsd-unreadable p {
+  margin: 0;
+}
+
+/* Page colour swatches (reference .swatches 321–323), 44px for the target size (was 40). */
+.dpsd .dpsd-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dpsd .dpsd-swatches button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  cursor: pointer;
+}
+.dpsd .dpsd-swatches button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5.5px var(--hl);
+}
+.dpsd .dpsd-swatches button[aria-disabled='true'] {
+  cursor: default;
+}
+.dpsd .dpsd-sw-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  color: #fff;
+}
+.dpsd .dpsd-sw-dot[data-photo] {
+  background: conic-gradient(
+    #f59e0b,
+    #ef4444,
+    #7a32f9,
+    #0ea5e9,
+    #10b981,
+    #f59e0b
+  );
+}
+.dpsd .dpsd-sw-dot svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Fields (reference .field/.inp 143–148). */
+.dpsd .dpsd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.dpsd .dpsd-field label {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpsd .dpsd-inp {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpsd .dpsd-inp:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--hl);
+}
+.dpsd .dpsd-hint {
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 13px;
+}
+.dpsd .dpsd-hint[data-bad] {
+  color: var(--bad);
+}
+.dpsd .dpsd-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpsd .dpsd-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: #7a32f9;
+}
+
+/* The segmented control (reference .seg 140–142), 44px for the target size (was 36 + 4). */
+.dpsd .dpsd-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dpsd .dpsd-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dpsd .dpsd-seg button[aria-checked='true'] {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.3);
+}
+.dpsd .dpsd-seg button[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* The thank-you card and the receipt (reference .tycard/.rcpt 780–786), on clipped paper. */
+.dpsd .dpsd-papers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+@media (max-width: 560px) {
+  .dpsd .dpsd-papers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpsd .dpsd-paperc {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dpsd .dpsd-tycard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 40px;
+  padding: 30px 22px 20px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(1.6deg);
+}
+.dpsd .dpsd-tycard[data-style='violet'] {
+  background: #7a32f9;
+  color: #fff;
+}
+.dpsd .dpsd-tycard[data-style='night'] {
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpsd .dpsd-tycard q {
+  font-family: var(--font-dm-serif), serif;
+  font-size: 26px;
+  line-height: 1.1;
+  quotes: none;
+  overflow-wrap: anywhere;
+}
+.dpsd .dpsd-tycard small {
+  font-weight: 700;
+  font-size: 12.5px;
+  opacity: 0.75;
+}
+.dpsd .dpsd-tyempty {
+  font-weight: 600;
+  font-size: 13.5px;
+  opacity: 0.75;
+}
+.dpsd .dpsd-rcpt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 40px;
+  padding: 28px 20px 26px;
+  border-radius: 3px 3px 0 0;
+  background: #fbfaf6;
+  color: #0b0b0b;
+  font-weight: 600;
+  font-size: 13.5px;
+  transform: rotate(-1.4deg);
+  -webkit-mask-image:
+    linear-gradient(#000, #000),
+    radial-gradient(circle at 8px 100%, transparent 6px, #000 6.5px);
+  -webkit-mask-size:
+    100% calc(100% - 7px),
+    16px 8px;
+  -webkit-mask-position:
+    top,
+    bottom left;
+  -webkit-mask-repeat: no-repeat, repeat-x;
+  mask-image:
+    linear-gradient(#000, #000),
+    radial-gradient(circle at 8px 100%, transparent 6px, #000 6.5px);
+  mask-size:
+    100% calc(100% - 7px),
+    16px 8px;
+  mask-position:
+    top,
+    bottom left;
+  mask-repeat: no-repeat, repeat-x;
+}
+.dpsd .dpsd-rcpt div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dpsd .dpsd-rcpt b {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+
+/* Today's Style, Blocks and Check, in the right-hand column under the reference's cards. */
+.dpsd .dpsd-more {
+  min-width: 0;
+}
+.dpsd .dpsd-kicker {
+  margin: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpsd .dpsd-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dpsd .dpsd-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.dpsd .dpsd-tabs button[aria-selected='true'] {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpsd .dpsd-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warnbg);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 800;
+}
+.dpsd .dpsd-badge[data-pass] {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.dpsd .dpsd-panel {
+  min-width: 0;
+}
+.dpsd .dpsd-off {
+  max-width: 560px;
+}
+.dpsd .dpsd-wait {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+}
+
+/* Money on this screen is Manrope, as the reference's (owner override 12 Dec 2026). */
+.dpsd .dpsd-money {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A press on something locked (reference .shake). */
+.dpsd .dpsd-shake {
+  animation: dpsd-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes dpsd-shake {
+  20%,
+  60% {
+    transform: translateX(-7px);
+  }
+  40%,
+  80% {
+    transform: translateX(7px);
+  }
+}
+
+/* The toast (Withdraw's .dpw-toast, which sits outside .dpw here). */
+.dpsd .dpw-toast {
+  position: fixed;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 14px;
+  transform: translateX(-50%);
+  animation: dpsd-toast-in 0.35s var(--ease);
+}
+@keyframes dpsd-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 30px);
+  }
+}
+
+.dpsd :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpsd .dpsd-ph,
+  .dpsd .dpsd-ph:hover,
+  .dpsd .dpsd-ph:focus-within {
+    transition: none;
+  }
+  .dpsd .dpsd-ph:hover,
+  .dpsd .dpsd-ph:focus-within {
+    transform: rotate(-2deg);
+  }
+  .dpsd .dpsd-pill,
+  .dpsd .dpsd-inp,
+  .dpsd .dpsd-seg button,
+  .dpsd .dpsd-tabs button {
+    transition: none;
+  }
+  .dpsd .dpsd-shake,
+  .dpsd .dpw-toast,
+  .dpsd .dpsd-wipe {
+    animation: none;
+  }
+  .dpsd .dpsd-wipe {
+    display: none;
+  }
+}

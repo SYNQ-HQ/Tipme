@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   DESIGN_CHECK_VERSION,
   STUDIO_STYLE_IDS,
@@ -21,13 +21,19 @@ import {
   PREVIEW_READY,
   PREVIEW_SHOW,
   coverFileMessage,
+  editMessage,
+  editedProfile,
   isPreviewMessage,
+  lockedMessage,
+  showsEdit,
   showsCoverChange,
   shownMessage,
   type PreviewPayload,
   type PreviewSpot,
+  type Typing,
 } from './preview-message';
 import { CoverChange } from './cover-change';
+import { EditLayer } from './edit-layer';
 import { SpotMarks } from './spot-marks';
 
 /** The Lagos date, as the server reads a draft's events. */
@@ -56,6 +62,10 @@ export function PreviewFrame() {
   const [go, setGo] = useState<{ spot: PreviewSpot; round: number } | null>(
     null,
   );
+  // The text field being typed in on the page (poster Studio): the page draws it as you go. A new
+  // draft from the editor (another field's save) leaves it alone.
+  const [typing, setTyping] = useState<Typing>(null);
+  const editVersion = useMemo(() => [payload, typing], [payload, typing]);
   useEffect(() => {
     const origin = window.location.origin;
     const onMessage = (event: MessageEvent) => {
@@ -75,7 +85,14 @@ export function PreviewFrame() {
   }, []);
   if (!payload) return null;
 
-  const { profile, images, photoAccent, paymentMode } = payload;
+  const { images, photoAccent, paymentMode } = payload;
+  const editing = showsEdit(payload) && payload.edit ? payload.edit : null;
+  // Editing in place: an empty what-you-do or bio is drawn as its placeholder in its own line,
+  // and what is being typed is drawn as you go (reference #/studio).
+  const edited = editing
+    ? editedProfile(payload.profile, editing, typing)
+    : { profile: payload.profile, placeholders: [] };
+  const profile = edited.profile;
   const document = resolveStudio(payload.document, lagosToday());
   const style = document.style;
   // A template's Tip wording and row labels, only while the draft shows the template's style
@@ -155,6 +172,31 @@ export function PreviewFrame() {
           )
         }
       />
+      {editing && (
+        <EditLayer
+          version={editVersion}
+          k={marks.scale > 0 ? Math.min(4, 1 / marks.scale) : 1}
+          amounts={editing.amounts}
+          stored={{
+            displayName: payload.profile.displayName,
+            role: payload.profile.role ?? '',
+            bio: payload.profile.bio ?? '',
+          }}
+          placeholders={edited.placeholders}
+          onTyping={(field, text) =>
+            setTyping(text === null ? null : { field, text })
+          }
+          onEdit={(field, text, index) =>
+            window.parent.postMessage(
+              editMessage(field, text, index),
+              window.location.origin,
+            )
+          }
+          onLocked={() =>
+            window.parent.postMessage(lockedMessage(), window.location.origin)
+          }
+        />
+      )}
       {showsCoverChange(payload) && (
         <CoverChange
           version={payload}

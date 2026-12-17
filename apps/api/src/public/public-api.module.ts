@@ -1,0 +1,61 @@
+import { Module, type DynamicModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import type { Logger } from '@tipme/observability';
+import { API_CONFIG, type ApiConfig } from '../config.js';
+import { HealthController } from '../health/health.controller.js';
+import { ReadinessService } from '../health/readiness.service.js';
+import { InfraModule } from '../infra/infra.module.js';
+import { LOGGER } from '../tokens.js';
+import {
+  ApiKeyGuard,
+  DeveloperApiOpenGuard,
+  PublicPermissionGuard,
+} from './guards.js';
+import { PublicCheckoutsController } from './checkouts.controller.js';
+import { PublicMeController } from './me.controller.js';
+import { PublicPagesController } from './pages.controller.js';
+import {
+  PublicAddressLimitGuard,
+  PublicLimits,
+  PublicRateLimitGuard,
+} from './rate-limit.js';
+import { RequestLogService } from './request-log.service.js';
+import { TestModeSweepService } from './test-mode-sweep.service.js';
+
+/**
+ * The public developer API (spec 2026-12-16-public-api-design, "Architecture"): its own Nest app on
+ * its own host, sharing Postgres, Redis and domain operations with the app API but none of its
+ * controllers, so no internal route can be served here by mistake. Guards run in this order: the
+ * `developer_api` switch, the caller's address limit (before any database read), the key, the
+ * account's limit (so refusals count), then what the key may do.
+ */
+@Module({})
+export class PublicApiModule {
+  static forRoot(config: ApiConfig, logger: Logger): DynamicModule {
+    return {
+      module: PublicApiModule,
+      imports: [InfraModule],
+      controllers: [
+        HealthController,
+        PublicMeController,
+        PublicPagesController,
+        PublicCheckoutsController,
+      ],
+      providers: [
+        { provide: API_CONFIG, useValue: config },
+        { provide: LOGGER, useValue: logger },
+        ReadinessService,
+        PublicLimits,
+        RequestLogService,
+        TestModeSweepService,
+        { provide: APP_GUARD, useClass: DeveloperApiOpenGuard },
+        { provide: APP_GUARD, useClass: PublicAddressLimitGuard },
+        { provide: APP_GUARD, useClass: ApiKeyGuard },
+        { provide: APP_GUARD, useClass: PublicRateLimitGuard },
+        { provide: APP_GUARD, useClass: PublicPermissionGuard },
+      ],
+      exports: [API_CONFIG, LOGGER],
+      global: true,
+    };
+  }
+}

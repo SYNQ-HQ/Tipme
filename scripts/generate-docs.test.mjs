@@ -74,8 +74,13 @@ const PUBLIC_REVIEWED = [
   'POST /v1/mail/unsubscribe',
   // Paid Pro (ADR-0015): the monthly price, read only and cached publicly; nothing private.
   'GET /v1/pro/price',
+  // Business Pro's monthly price, same read-only shape and public cache as the personal one.
+  'GET /v1/pro/business-price',
   // TipMe's fee per plan (owner, 18 Nov 2026), for copy: read only.
   'GET /v1/plan-fees',
+  // The new dashboard's preview (owner, 13 Dec 2026): the web server asks with a signed ticket from
+  // its own cookie (it can't read the API's session); answers one boolean, false for any bad ticket.
+  'GET /v1/dashboard-preview',
   'GET /v1/profiles/{handle}',
   // Campaign pages (Pro): a campaign's headline, description and cover; read-only, no session.
   'GET /v1/profiles/{handle}/campaigns/{slug}',
@@ -88,6 +93,10 @@ const PUBLIC_REVIEWED = [
   'POST /v1/referrals/check',
   'POST /v1/referrals/pending',
   'POST /v1/referrals/visit',
+  // Public API test mode (step 2): the pretend pay page for test checkouts. Test tables only, 404
+  // while developer_test_mode is off, rate-limited per address; the 24-character id is the key.
+  'GET /v1/test-checkouts/{id}',
+  'POST /v1/test-checkouts/{id}',
   'POST /v1/tip-intents',
   'POST /v1/tip-quotes',
   'POST /v1/vitals',

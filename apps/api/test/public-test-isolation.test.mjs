@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+// Public API test mode (step 2, decision 3): test keys reach money only through the test tables. The
+// rules below are read from the source, and each is shown to fail on a deliberately bad fixture.
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const read = (path) => readFileSync(join(root, path), 'utf8');
+
+// --- Rules ---------------------------------------------------------------------------------------
+
+/** The names a file imports from a module (type imports included). */
+function importsFrom(text, module) {
+  const names = [];
+  const pattern = new RegExp(
+    `import(?:\\s+type)?\\s*\\{([^}]*)\\}\\s*from\\s*'${module.replace(/[/.@-]/g, '\\$&')}'`,
+    'g',
+  );
+  for (const match of text.matchAll(pattern))
+    for (const part of match[1].split(','))
+      if (part.trim()) names.push(part.trim().replace(/^type\s+/, ''));
+  return names;
+}
+
+/** Every module a file imports from. */
+const modulesOf = (text) =>
+  [...text.matchAll(/from\s*'([^']+)'/g)].map((m) => m[1]);
+
+/** `@tipme/database` names outside the allowed list. */
+const unexpectedDatabaseImports = (text, allowed) =>
+  importsFrom(text, '@tipme/database').filter(
+    (name) => !allowed.includes(name),
+  );
+
+/**
+ * Modules that hold or move live money: checkout (but its rate-limit guard), ledger, payments, the
+ * partner's or mock's webhooks, the outbox, payouts.
+ */
+const LIVE_MODULE =
+  /(^@tipme\/payments)|(\/checkout\/(?!rate-limit\.guard\.js$))|ledger|webhooks|outbox|payout/;
+const liveModules = (text) =>
+  modulesOf(text).filter((m) => LIVE_MODULE.test(m));
+
+/** The live write operations (each checked to exist, so the list can't rot). */
+const LIVE_OPERATIONS = [
+  'createQuote',
+  'createPaymentIntent',
+  'claimAttemptStart',
+  'markAttemptInitiated',
+  'postLedgerTransaction',
+  'enqueueOutbox',
+  'createPayout',
+  'requestWithdrawal',
+  'startPayout',
+  'recordPayoutOutcome',
+  'askTipRefund',
+];
+const liveOperationsNamed = (text) =>
+  LIVE_OPERATIONS.filter((name) => new RegExp(`\\b${name}\\b`).test(text));
+
+/** What the test mode operations may read or write: the test tables, pages and plan fee settings. */
+const OPERATIONS_SCHEMA = [
+  'devTestCheckouts',
+  'devTestEvents',
+  'devTestTips',
+  'profiles',
+];
+const OPERATIONS_MODULES = [
+  'node:crypto',
+  '@tipme/contracts',
+  '@tipme/domain',
+  'drizzle-orm',
+  '../client.js',
+  '../schema.js',
+  './ids.js',
+  './plan-fee-rates.js',
+  './profiles.js',
+];
+const OPERATIONS_HELPERS = {
+  './plan-fee-rates.js': ['planFeeRatesInForce'],
+  './profiles.js': ['tipAmountsOf'],
+};
+const LIVE_TABLE_SQL =
+  /\b(tips|tip_quotes|tip_messages|payment_attempts|ledger_\w+|outbox_events|payouts|payout_items|profiles_balance)\b/;
+
+function operationsProblems(text) {
+  const problems = [];
+  for (const name of importsFrom(text, '../schema.js'))
+    if (!OPERATIONS_SCHEMA.includes(name)) problems.push(`schema ${name}`);
+  for (const module of modulesOf(text))
+    if (!OPERATIONS_MODULES.includes(module)) problems.push(`module ${module}`);
+  for (const [module, allowed] of Object.entries(OPERATIONS_HELPERS))
+    for (const name of importsFrom(text, module))
+      if (!allowed.includes(name)) problems.push(`${module} ${name}`);
+  for (const match of text.matchAll(/sql`([^`]*)`/g))
+    if (LIVE_TABLE_SQL.test(match[1]))
+      problems.push(`sql ${match[1].trim().slice(0, 40)}`);
+  problems.push(...liveOperationsNamed(text).map((n) => `operation ${n}`));
+  return problems;
+}
+
+/** The pages route's test branch: no readiness read and an answer that skips every live check. */
+const pagesTestBranchHolds = (text) =>
+  /\.\.\.\(test \? \{\} : tipReadiness\(/.test(text) &&
+  /const open =\s*test \|\|/.test(text);
+
+// --- The rules fail on bad fixtures ----------------------------------------------------------------
+
+test('each rule catches a deliberately bad fixture', () => {
+  const bad = `import { createQuote, findTestCheckout, type TestCheckoutRecord } from '@tipme/database';
+import { postLedgerTransaction } from '../ledger/post.js';
+import { liveCheckoutOpenFor } from '@tipme/payments';
+import { CheckoutService } from '../checkout/checkout.service.js';
+import { RateLimit } from '../checkout/rate-limit.guard.js';`;
+  assert.deepEqual(
+    unexpectedDatabaseImports(bad, ['findTestCheckout', 'TestCheckoutRecord']),
+    ['createQuote'],
+  );
+  assert.deepEqual(liveModules(bad), [
+    '../ledger/post.js',
+    '@tipme/payments',
+    '../checkout/checkout.service.js',
+  ]);
+  assert.deepEqual(liveOperationsNamed(bad), [
+    'createQuote',
+    'postLedgerTransaction',
+  ]);
+
+  const badOperations = `import { devTestCheckouts, tips, ledgerEntries } from '../schema.js';
+import { enqueueOutbox } from './outbox.js';
+import { planFeeRatesInForce, setPlanFeeRates } from './plan-fee-rates.js';
+const x = sql\`DELETE FROM tips WHERE id = 1\`;`;
+  assert.deepEqual(operationsProblems(badOperations).sort(), [
+    './plan-fee-rates.js setPlanFeeRates',
+    'module ./outbox.js',
+    'operation enqueueOutbox',
+    'schema ledgerEntries',
+    'schema tips',
+    'sql DELETE FROM tips WHERE id = 1',
+  ]);
+
+  const badPages = `...tipReadiness(db, this.config.PAYMENT_PROVIDER),
+    const open = page.acceptingTips !== false && liveCheckoutOpenFor(x);`;
+  assert.equal(pagesTestBranchHolds(badPages), false);
+});
+
+test('the live operations named here are real exports of the database package', () => {
+  const dir = join(root, 'packages/database/src/operations');
+  const source = readdirSync(dir)
+    .map((name) => readFileSync(join(dir, name), 'utf8'))
+    .join('\n');
+  for (const name of LIVE_OPERATIONS)
+    assert.match(
+      source,
+      new RegExp(`export (async )?function ${name}\\b|export const ${name}\\b`),
+      name,
+    );
+});
+
+// --- The rules hold on the real files --------------------------------------------------------------
+
+const TEST_MODE_FILES = {
+  'apps/api/src/public/checkouts.controller.ts': [
+    'createTestCheckout',
+    'developerLimits',
+    'developerPlanOf',
+    'findTestCheckout',
+    'normaliseHandle',
+    'openTestCheckoutsOf',
+    'pageHandleExists',
+    'testCheckoutPage',
+    'withIdempotency',
+    'TestCheckoutRecord',
+  ],
+  'apps/api/src/developer-test/test-checkout.controller.ts': [
+    'decideTestCheckout',
+    'featureOn',
+    'findTestCheckout',
+    'TestCheckoutRecord',
+  ],
+  'apps/api/src/public/test-mode-sweep.service.ts': [
+    'expireTestCheckouts',
+    'IDEMPOTENCY_KEEP_MS',
+    'purgeDeveloperTestData',
+    'purgeIdempotencyKeys',
+  ],
+};
+
+test('test mode routes and the sweep use only test mode operations', () => {
+  for (const [file, allowed] of Object.entries(TEST_MODE_FILES)) {
+    const text = read(file);
+    assert.deepEqual(unexpectedDatabaseImports(text, allowed), [], file);
+    assert.deepEqual(liveModules(text), [], file);
+    assert.deepEqual(liveOperationsNamed(text), [], file);
+  }
+});
+
+test('the test mode operations reach only the test tables, pages and plan fee settings', () => {
+  assert.deepEqual(
+    operationsProblems(
+      read('packages/database/src/operations/developer-test.ts'),
+    ),
+    [],
+  );
+});
+
+test('the pages route reads no live state for a test key', () => {
+  assert.ok(
+    pagesTestBranchHolds(read('apps/api/src/public/pages.controller.ts')),
+  );
+});
+
+function sources(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    if (['node_modules', 'dist', '.next', '.turbo'].includes(name)) continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...sources(path));
+    else if (/\.(ts|tsx)$/.test(name)) out.push(path);
+  }
+  return out;
+}
+
+test('only the schema and the test mode operations name the test tables', () => {
+  const files = ['apps', 'packages'].flatMap((dir) => sources(join(root, dir)));
+  const naming = files
+    .map((file) => relative(root, file))
+    .filter((file) =>
+      /dev_test_|devTest(Checkouts|Tips|Events)\b/.test(read(file)),
+    );
+  assert.deepEqual(naming.sort(), [
+    'packages/database/src/operations/developer-test.ts',
+    'packages/database/src/schema.ts',
+  ]);
+});

@@ -324,7 +324,7 @@ test('resolveStudio replaces what it cannot use and trims from the end', () => {
     {
       v: 2,
       style: 'neon',
-      accent: 'magenta',
+      accent: 'chartreuse',
       mode: 'neon',
       cover: 'video',
       blocks: [

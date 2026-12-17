@@ -1,77 +1,33 @@
 'use client';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import type { OpsChangelogList, OpsChangelogView } from '@tipme/contracts';
 import { Button, EmptyWell, Skeleton, Slip } from '@tipme/ui';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import {
   CHANGELOG_VIEW_CHOICES,
   changelogNotes,
   changelogStamp,
-  changelogView,
   firstLine,
 } from '@/lib/changelog-words';
-import { can, useOpsAccess, when } from '@/lib/ops-client';
-import { refusalWords } from '@/lib/ops-answers';
-import { opsFetch } from '@/lib/ops-staff-api';
-
-const EMPTY: Record<OpsChangelogView, { title: string; text: string }> = {
-  all: {
-    title: 'No merged pull requests yet.',
-    text: 'Each pull request merged into dev appears here as a draft.',
-  },
-  drafts: {
-    title: 'No drafts.',
-    text: 'Nothing is waiting to be written or approved for users.',
-  },
-  users: {
-    title: 'Nothing approved for users yet.',
-    text: 'Approved entries show here, and in What’s new once they are live.',
-  },
-  staff: {
-    title: 'No staff-only entries.',
-    text: 'Entries with no text for users are recorded here.',
-  },
-};
+import { when } from '@/lib/ops-client';
+import { EMPTY, useChangelogList } from './changelog-parts';
+import { PosterChangelog } from './poster-changelog';
 
 /**
  * Every merged pull request, newest merged first, 50 at a time (changelog plan, Design §5). Open to
  * changelog.edit or changelog.publish; the server checks every call.
  */
 export default function ChangelogPage() {
+  // The dashboard_poster switch on: the poster Changelog (plan 2026-12-14-ops-poster-record), with
+  // the same permission, views, read and Show older.
+  if (useOpsPosterOn()) return <PosterChangelog />;
+  return <TodaysChangelog />;
+}
+
+function TodaysChangelog() {
   const id = useId();
-  const access = useOpsAccess();
-  const allowed =
-    can(access, 'changelog.edit') || can(access, 'changelog.publish');
-  const router = useRouter();
-  const pathname = usePathname();
-  const view = changelogView(useSearchParams().get('view'));
-  const [list, setList] = useState<OpsChangelogList | null>(null);
-  const [failed, setFailed] = useState('');
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  const fetchPage = useCallback(
-    (before?: number) =>
-      opsFetch<OpsChangelogList>(
-        `/v1/ops/changelog?view=${view}${before ? `&before=${before}` : ''}`,
-      ),
-    [view],
-  );
-
-  useEffect(() => {
-    if (!allowed) return;
-    let current = true;
-    void fetchPage().then((result) => {
-      if (!current) return;
-      if (result.ok) {
-        setList(result.data);
-        setFailed('');
-      } else setFailed(refusalWords(result));
-    });
-    return () => {
-      current = false;
-    };
-  }, [allowed, fetchPage]);
+  const { allowed, view, list, failed, loadingMore, choose, loadMore } =
+    useChangelogList();
 
   if (!allowed)
     return (
@@ -79,28 +35,6 @@ export default function ChangelogPage() {
         The changelog needs changelog.edit or changelog.publish.
       </Slip>
     );
-
-  const choose = (next: OpsChangelogView) => {
-    if (next === view) return;
-    setList(null);
-    setFailed('');
-    router.replace(next === 'all' ? pathname : `${pathname}?view=${next}`, {
-      scroll: false,
-    });
-  };
-
-  const loadMore = async () => {
-    if (!list?.nextBefore) return;
-    setLoadingMore(true);
-    const result = await fetchPage(list.nextBefore);
-    setLoadingMore(false);
-    if (result.ok)
-      setList({
-        rows: [...list.rows, ...result.data.rows],
-        nextBefore: result.data.nextBefore,
-      });
-    else setFailed(refusalWords(result));
-  };
 
   return (
     <section className="dashboard-section ops-page-body">

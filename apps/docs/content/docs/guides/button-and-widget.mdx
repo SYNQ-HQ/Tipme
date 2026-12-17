@@ -1,0 +1,44 @@
+---
+title: Tip button and widget
+description: Put a tip button on any site with one line, no sign-in and no code on your server.
+---
+
+<Callout title="Coming soon">
+  The button, the widget and their builder are not available yet. Until then,
+  link to your TipMe page: see [Tip links and QR
+  codes](/guides/tip-links-and-qr).
+</Callout>
+
+## How it will work
+
+You will pick a style in your dashboard (Developers → Button & links), choose a label and amounts, and copy one of these:
+
+- **A script tag** that draws a button and opens your tip page in a new tab or a popup:
+
+  ```html
+  <script
+    src="https://usetipme.xyz/embed.js"
+    data-handle="yourhandle"
+    async
+  ></script>
+  ```
+
+- **An iframe**, for sites that block scripts:
+
+  ```html
+  <iframe
+    src="https://usetipme.xyz/embed/yourhandle"
+    title="Tip yourhandle on TipMe"
+  ></iframe>
+  ```
+
+The dashboard will give you the exact snippet, including its integrity hash.
+
+## What it never does
+
+- **No payment inside your page.** The button opens the normal TipMe tip page, so card details are only ever entered on TipMe's checkout.
+- **No tracking.** The widget sets no cookies, loads no analytics or third-party code, stores nothing on the device and sends no supporter details to your page.
+
+When a tip goes through, your page may receive one message, `tipme:paid`, with the tip id and amount, never names.
+
+Details on this page may change before it opens.

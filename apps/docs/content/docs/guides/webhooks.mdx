@@ -1,0 +1,71 @@
+---
+title: Webhooks
+description: Signed messages to your server when something happens, such as a tip being paid.
+---
+
+<Callout title="Coming soon">
+  Webhooks are not available yet. This page describes them as they are being
+  built. Details may change before they open.
+</Callout>
+
+## Endpoints
+
+You will add an endpoint (an `https` address on your server) in your dashboard, choose its events and get a signing secret starting with `tm_whsec_`.
+
+## Events
+
+| Event                       | When                                   |
+| --------------------------- | -------------------------------------- |
+| `checkout.expired`          | A checkout was not paid in time.       |
+| `tip.paid`                  | A tip was paid.                        |
+| `tip.refunded`              | A tip was refunded.                    |
+| `tip.reversed`              | A tip was reversed by the card holder. |
+| `payout.paid`               | A withdrawal reached the bank.         |
+| `payout.failed`             | A withdrawal failed.                   |
+| `app.authorization.revoked` | A user disconnected your app.          |
+| `ping`                      | A test event from your dashboard.      |
+
+- Delivery is **at least once**: the same event may arrive twice, so use its id to skip repeats.
+- Events can arrive **out of order**; each one carries the object's current status.
+- Failed deliveries are retried for about three days.
+
+## Check the signature
+
+Every delivery carries a `TipMe-Signature` header:
+
+```txt
+TipMe-Signature: t=1765900000,v1=5f2b…
+```
+
+`v1` is the hex HMAC-SHA256 of `<t>.<raw body>` with your signing secret. Refuse a delivery whose signature doesn't match, or whose `t` is more than five minutes from now.
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+// rawBody: the request body exactly as received (a string), before any JSON parsing.
+export function verifyTipMeSignature(
+  rawBody,
+  header,
+  secret,
+  now = Date.now(),
+) {
+  if (typeof header !== 'string') return false;
+  let t;
+  const given = [];
+  for (const part of header.split(',')) {
+    const [key, value = ''] = part.trim().split('=');
+    if (key === 't') t = Number(value);
+    // While a secret is rolling, a delivery carries two v1 values: keep them all.
+    if (key === 'v1' && /^[0-9a-f]{64}$/.test(value))
+      given.push(Buffer.from(value, 'hex'));
+  }
+  if (!Number.isInteger(t) || given.length === 0) return false;
+  if (Math.abs(now / 1000 - t) > 300) return false;
+  const wanted = createHmac('sha256', secret)
+    .update(`${t}.${rawBody}`)
+    .digest();
+  return given.some((v1) => timingSafeEqual(v1, wanted));
+}
+```
+
+While a secret is being rolled, a delivery carries two `v1` values, one per secret; the check above accepts either.

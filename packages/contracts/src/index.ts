@@ -36,6 +36,7 @@ export * from './campaigns.js';
 export * from './campaign-pages.js';
 export * from './support.js';
 export * from './switches.js';
+export * from './dashboard-preview.js';
 export * from './launch.js';
 export * from './announcements.js';
 export * from './studio-colour.js';
@@ -66,3 +67,4 @@ export {
   referralWho,
 } from './copy.js';
 export type { ReferralNotificationKind } from './copy.js';
+export * from './public-api/index.js';

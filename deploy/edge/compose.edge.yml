@@ -7,7 +7,7 @@
 # Needs the networks first (deploy/edge/setup-networks.sh) and /srv/tipme-edge/edge.env with
 # ACME_EMAIL, STAGING_API_HOST, PRODUCTION_API_HOST, STAGING_WEB_HOST, PRODUCTION_WEB_HOST,
 # PRODUCTION_APEX_HOST and SPRAY_API_HOST (names only, see edge.env.example; the Caddyfile refuses to
-# load without any).
+# load without any). DOCS_HOST is optional (default docs.usetipme.xyz).
 #
 # The container reads edge.env only when it is created: after changing edge.env, recreate it with the
 # `up -d` above (a few seconds in which neither environment answers); `caddy reload` alone would load
@@ -22,6 +22,8 @@ services:
     env_file: /srv/tipme-edge/edge.env
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The developer docs' static files (deploy/scripts/ship-docs.sh writes them; Caddyfile, DOCS_HOST).
+      - ./docs:/srv/docs:ro
       - caddy_data:/data
       - caddy_config:/config
     networks: [edge-staging, edge-production]

@@ -150,11 +150,17 @@ function decodeCursor(
 /** `q` as plain text inside LIKE: its own % and _ match only themselves. */
 const likeText = (q: string) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+/** A paid tip's note, matched as text, only while it is neither hidden nor reported. */
+const readableNoteMatchSql = (text: string) => sql`EXISTS (
+    SELECT 1 FROM tip_messages m WHERE m.tip_id = t.id AND m.body ILIKE ${`%${text}%`} ESCAPE '\\'
+      AND NOT EXISTS (SELECT 1 FROM message_flags f WHERE f.tip_id = t.id))`;
+
 /**
  * The search condition for a recipient's tips (PR-013): the supporter's name (any case), an
  * amount in naira that equals the tip ("2000", "2,000", "2,000.50"), or the end of the payment
  * reference, matched only within the 6 characters the tip page shows (never a longer ending,
- * which could rebuild the whole reference one guess at a time). Empty means no condition.
+ * which could rebuild the whole reference one guess at a time), or a word in the tip's note (paid
+ * and neither hidden nor reported, so a flagged note is never found). Empty means no condition.
  */
 function searchSql(raw: string | undefined) {
   const q = (raw ?? '').trim();
@@ -167,6 +173,7 @@ function searchSql(raw: string | undefined) {
     : null;
   return sql`AND (t.payer_display_label ILIKE ${`%${text}%`} ESCAPE '\\'
     ${amountMinor !== null ? sql`OR t.gross_minor = ${amountMinor}` : sql``}
+    OR (t.status = 'SUCCEEDED' AND ${readableNoteMatchSql(text)})
     ${q.length >= 4 && q.length <= 6 ? sql`OR EXISTS (SELECT 1 FROM payment_attempts a WHERE a.intent_id = t.intent_id AND right(a.provider_reference, 6) ILIKE ${`%${text}`} ESCAPE '\\')` : sql``})`;
 }
 
@@ -181,19 +188,59 @@ const hasNoteSql = sql`EXISTS (SELECT 1 FROM tip_messages m WHERE m.tip_id = t.i
 export function myTipTotals(
   db: Database,
   profileId: string,
+  now: Date = new Date(),
 ): Promise<TipTotals> {
   return guarded(async () => {
-    const rows = await db.execute<{ net: string; count: number }>(sql`
-      SELECT COALESCE(SUM(q.recipient_net_minor), 0)::text AS net, COUNT(*)::int AS count
-        FROM tips t
+    const rows = await db.execute<{
+      net: string;
+      count: number;
+      all_count: number;
+      with_note: number;
+      anonymous: number;
+      confirming: number;
+      today_count: number;
+      today_net: string;
+      week_count: number;
+      week_net: string;
+    }>(sql`
+      WITH period AS (
+        SELECT today, date_trunc('week', today)::date AS week_start
+          FROM (SELECT (${now.toISOString()}::timestamptz AT TIME ZONE ${DASHBOARD_TIME_ZONE})::date AS today) local
+      )
+      SELECT COALESCE(SUM(q.recipient_net_minor) FILTER (WHERE t.status = 'SUCCEEDED'), 0)::text AS net,
+             (COUNT(*) FILTER (WHERE t.status = 'SUCCEEDED'))::int AS count,
+             COUNT(*)::int AS all_count,
+             (COUNT(*) FILTER (WHERE t.status = 'SUCCEEDED' AND ${hasNoteSql}))::int AS with_note,
+             (COUNT(*) FILTER (WHERE t.payer_display_label IS NULL))::int AS anonymous,
+             (COUNT(*) FILTER (WHERE t.status <> 'SUCCEEDED'))::int AS confirming,
+             (COUNT(*) FILTER (WHERE t.status = 'SUCCEEDED' AND t.completed_at IS NOT NULL
+                AND (t.completed_at AT TIME ZONE ${DASHBOARD_TIME_ZONE})::date = period.today))::int AS today_count,
+             COALESCE(SUM(q.recipient_net_minor) FILTER (WHERE t.status = 'SUCCEEDED' AND t.completed_at IS NOT NULL
+                AND (t.completed_at AT TIME ZONE ${DASHBOARD_TIME_ZONE})::date = period.today), 0)::text AS today_net,
+             (COUNT(*) FILTER (WHERE t.status = 'SUCCEEDED' AND t.completed_at IS NOT NULL
+                AND (t.completed_at AT TIME ZONE ${DASHBOARD_TIME_ZONE})::date BETWEEN period.week_start AND period.today))::int AS week_count,
+             COALESCE(SUM(q.recipient_net_minor) FILTER (WHERE t.status = 'SUCCEEDED' AND t.completed_at IS NOT NULL
+                AND (t.completed_at AT TIME ZONE ${DASHBOARD_TIME_ZONE})::date BETWEEN period.week_start AND period.today), 0)::text AS week_net
+        FROM period
+        CROSS JOIN tips t
         JOIN payment_intents i ON i.id = t.intent_id
         JOIN tip_quotes q ON q.id = i.quote_id
-       WHERE t.profile_id = ${profileId} AND t.status = 'SUCCEEDED'`);
+       WHERE t.profile_id = ${profileId} AND ${visibleTip}
+       GROUP BY period.today, period.week_start`);
     const row = rows.rows[0];
     return {
       currency: 'NGN',
       receivedNetMinor: row?.net ?? '0',
       paidTipCount: row?.count ?? 0,
+      allCount: row?.all_count ?? 0,
+      withNoteCount: row?.with_note ?? 0,
+      anonymousCount: row?.anonymous ?? 0,
+      confirmingCount: row?.confirming ?? 0,
+      today: { count: row?.today_count ?? 0, keptMinor: row?.today_net ?? '0' },
+      thisWeek: {
+        count: row?.week_count ?? 0,
+        keptMinor: row?.week_net ?? '0',
+      },
     };
   });
 }
@@ -210,6 +257,8 @@ export function listMyTips(
     q?: string;
     /** Only tips with a note the recipient can read. */
     note?: 'with';
+    /** Only tips without a supporter name. */
+    who?: 'anonymous';
   },
 ): Promise<{ items: MyTipRow[]; nextCursor: string | null }> {
   const limit = Math.min(Math.max(input.limit ?? 20, 1), 50);
@@ -223,6 +272,7 @@ export function listMyTips(
       cursor_at: string;
       label: string | null;
       has_message: boolean;
+      note: string | null;
       gross: string;
       net: string;
       state: TipState;
@@ -231,6 +281,8 @@ export function listMyTips(
              ${microsSql(sql.raw('COALESCE(t.completed_at, t.created_at)'))} AS cursor_at,
              t.payer_display_label AS label,
              ${hasNoteSql} AS has_message,
+             CASE WHEN t.status = 'SUCCEEDED' AND NOT EXISTS (SELECT 1 FROM message_flags f WHERE f.tip_id = t.id)
+                  THEN (SELECT m.body FROM tip_messages m WHERE m.tip_id = t.id LIMIT 1) END AS note,
              t.gross_minor::text AS gross, q.recipient_net_minor::text AS net, ${stateSql} AS state
         FROM tips t
         JOIN payment_intents i ON i.id = t.intent_id
@@ -240,6 +292,7 @@ export function listMyTips(
          ${status === 'paid' ? sql`AND t.status = 'SUCCEEDED'` : status === 'confirming' ? sql`AND t.status <> 'SUCCEEDED'` : sql``}
          ${search}
          ${input.note === 'with' ? sql`AND ${hasNoteSql}` : sql``}
+         ${input.who === 'anonymous' ? sql`AND t.payer_display_label IS NULL` : sql``}
          ${after ? sql`AND (COALESCE(t.completed_at, t.created_at), t.id) < (${after.at}::timestamptz, ${after.id}::uuid)` : sql``}
        ORDER BY COALESCE(t.completed_at, t.created_at) DESC, t.id DESC
        LIMIT ${limit + 1}`);
@@ -249,6 +302,7 @@ export function listMyTips(
       at: row.at,
       supporterLabel: row.label,
       hasMessage: row.has_message,
+      note: row.note,
       grossMinor: row.gross,
       netMinor: row.net,
       state: row.state,
@@ -279,6 +333,7 @@ export function myTipDetail(
       label: string | null;
       purpose: TipPurpose | null;
       message: string | null;
+      campaign_name: string | null;
       currency: string;
       gross: string;
       platform: string;
@@ -293,6 +348,8 @@ export function myTipDetail(
       SELECT ${stateSql} AS state,
              to_char(COALESCE(t.completed_at, t.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
              t.payer_display_label AS label, t.purpose, m.body AS message, t.currency,
+             (SELECT c.name FROM tip_campaigns tc JOIN campaigns c ON c.id = tc.campaign_id
+               WHERE tc.tip_id = t.id) AS campaign_name,
              f.hidden_at IS NOT NULL AS hidden, f.reported_at IS NOT NULL AS reported,
              t.gross_minor::text AS gross, q.platform_fee_minor::text AS platform,
              q.provider_fee_minor::text AS provider_fee, q.recipient_net_minor::text AS net,
@@ -317,6 +374,7 @@ export function myTipDetail(
       supporterLabel: row.state === 'paid' ? row.label : null,
       purpose: row.state === 'paid' ? row.purpose : null,
       message: row.state === 'paid' && !row.hidden ? row.message : null,
+      campaignName: row.campaign_name,
       messageHidden: Boolean(row.hidden),
       messageReported: Boolean(row.reported),
       currency: row.currency,

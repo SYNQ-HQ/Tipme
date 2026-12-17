@@ -1,4 +1,7 @@
 /* The home page's server sections: nav, hero, statement, money journey, creator strip, business band, pricing, FAQ, wordmark and footer. Ported from the prototype, every rule scoped under .lp. */
+/* The wordmark band, shared with the poster dashboard's footer. Imported here, not by the sheet's
+   script, so it bundles into this sheet: a stylesheet of its own cost the home page 0.3 KB gzip. */
+@import './wordmark.css';
 
 /* Nav */
 .lp .nav {
@@ -967,48 +970,7 @@ html:not(.js) .lp .menu:target .menul li {
   }
 }
 
-/* Wordmark and footer */
-.lp .mega {
-  padding: clamp(40px, 6vw, 90px) 0 clamp(28px, 4vw, 56px);
-  overflow-x: clip;
-  display: flex;
-  flex-direction: column;
-  gap: clamp(10px, 2vw, 24px);
-}
-.lp .mrow {
-  display: flex;
-  white-space: nowrap;
-  font-weight: 800;
-  font-size: clamp(44px, 8vw, 120px);
-  letter-spacing: -0.05em;
-  line-height: 1;
-  transform: translateX(-20%);
-  color: transparent;
-  -webkit-text-stroke: 1.5px var(--fg);
-  opacity: 0.45;
-}
-.lp .mrow span {
-  padding-right: 0.45em;
-}
-.lp .mword {
-  display: flex;
-  justify-content: center;
-  font-weight: 800;
-  font-size: clamp(110px, 26vw, 400px);
-  line-height: 0.82;
-  letter-spacing: -0.07em;
-  padding: 0.08em 0;
-}
-.lp .mword span {
-  display: inline-block;
-  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.lp .mword span:hover {
-  transform: translateY(-0.08em) rotate(-8deg) scale(1.06);
-}
-.lp .mword .pp {
-  color: var(--p);
-}
+/* Footer (the wordmark band above it is styles/wordmark.css, shared with the poster dashboard). */
 .lp footer {
   display: flex;
   flex-wrap: wrap;

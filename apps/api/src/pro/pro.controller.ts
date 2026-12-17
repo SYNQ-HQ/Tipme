@@ -29,6 +29,7 @@ import {
   myProfileId,
   myProPurchase,
   myProState,
+  proSavings,
   ownerProviderSet,
   providerRoleIn,
   pageHandleLower,
@@ -37,6 +38,7 @@ import {
   featureOn,
   guarded,
 } from '@tipme/database';
+import type { Logger } from '@tipme/observability';
 import { liveCheckoutOpenFor } from '@tipme/payments';
 import { z } from 'zod';
 import { CsrfGuard } from '../auth/csrf.guard.js';
@@ -47,11 +49,15 @@ import {
 } from '../auth/session.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException } from '../http/coded.exception.js';
+import { heldAsBillingOff } from './held.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
+import { oldPriceOf } from '../profiles/pro-price.controller.js';
+import { LOGGER } from '../tokens.js';
 import { PRO_CHECKOUT_TOKEN, type ProCheckout } from './pro-provider.js';
+import { savingsOrNull } from './pro-savings-wire.js';
 
 const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -83,12 +89,26 @@ export class ProController {
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
     @Inject(PAYOUT_PROVIDERS_TOKEN)
     private readonly payoutProviders: PayoutProviderSet,
+    @Inject(LOGGER) private readonly logger: Logger,
   ) {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
   }
 
-  /** Whether this copy lets this page buy: the switch, and live money's own gates. */
+  /**
+   * Whether this copy lets this page buy: the switch, and live money's own gates. The live payments
+   * hold (spec 2026-12-14) closes it for every copy and every way to pay, card and balance alike.
+   */
   private async billingOpenFor(handle: string | null): Promise<boolean> {
+    return (
+      (await this.switchOn('live_payments')) &&
+      (await this.billingOpenBesidesHold(handle))
+    );
+  }
+
+  /** The same without the hold: buying checks the hold after its replay, so a retry still answers. */
+  private async billingOpenBesidesHold(
+    handle: string | null,
+  ): Promise<boolean> {
     if (!(await this.switchOn('pro_billing'))) return false;
     if (!this.checkout.live) return true;
     return handle !== null && liveCheckoutOpenFor(this.config, handle);
@@ -113,10 +133,20 @@ export class ProController {
     const profileId = await myProfileId(this.database.db, auth.userId);
     const state = await myProState(this.database.db, profileId);
     const handle = await this.handleOf(profileId);
-    const [fromBalance, autoRenew, billingOn] = await Promise.all([
+    const [fromBalance, autoRenew, billingOn, savings] = await Promise.all([
       this.switchOn('pro_pay_from_balance'),
       this.switchOn('pro_auto_renew'),
       this.billingOpenFor(handle),
+      // What Pro kept, or would have kept, in the last 12 weeks (owner, 13 Dec 2026), on the plan
+      // read above, so the words and the number agree. A failed read is null, never a failed page.
+      savingsOrNull(
+        proSavings(this.database.db, {
+          profileId,
+          basis: state.plan,
+          now: new Date(),
+        }),
+        this.logger,
+      ),
     ]);
     return {
       data: {
@@ -144,6 +174,7 @@ export class ProController {
         price: state.price
           ? {
               amountMinor: String(state.price.amountMinor),
+              ...oldPriceOf(state.price),
               currency: 'NGN',
               interval: 'month',
             }
@@ -157,6 +188,8 @@ export class ProController {
             autoRenew &&
             (await proAutoRenewState(this.database.db, profileId)).on,
         },
+        // Nothing counted, or the read failed: nothing said, never a made-up number.
+        savings,
       },
     };
   }
@@ -188,8 +221,11 @@ export class ProController {
       data: 'idempotency-key',
     });
     const profileId = await myProfileId(this.database.db, auth.userId);
-    if (!(await this.billingOpenFor(await this.handleOf(profileId))))
+    if (!(await this.billingOpenBesidesHold(await this.handleOf(profileId))))
       throw new CodedHttpException(404, 'PRO_BILLING_OFF');
+    // The live payments hold: a retry by its key still gets the purchase it opened (so a checkout
+    // already started can finish); anything new is refused as billing off, the partner never asked.
+    const held = !(await this.switchOn('live_payments'));
     const expectedAmountMinor = BigInt(body.expectedAmountMinor);
     if (body.method === 'balance') {
       // Off: as if the way to pay didn't exist (ruling 8).
@@ -209,20 +245,23 @@ export class ProController {
           role: providerRoleIn(reach, reader, this.payoutProviders.active),
         })),
         sealing: this.sealing,
+        ...(held ? { held: true } : {}),
         now: new Date(),
-      });
+      }).catch(heldAsBillingOff);
       return { data: wire(bought) };
     }
     if (body.autoRenew && !(await this.switchOn('pro_auto_renew')))
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
     const settings = `${this.webOrigin}/dashboard/settings#plan`;
-    const customerReference = body.autoRenew
-      ? await prepareProAutoRenew(this.database.db, {
-          profileId,
-          provider: this.checkout.money,
-          providerName: this.checkout.name,
-        })
-      : null;
+    // Held, no partner customer is made: only a replay can answer, and it needs none.
+    const customerReference =
+      body.autoRenew && !held
+        ? await prepareProAutoRenew(this.database.db, {
+            profileId,
+            provider: this.checkout.money,
+            providerName: this.checkout.name,
+          })
+        : null;
     const bought = await buyProByCheckout(this.database.db, {
       profileId,
       expectedAmountMinor,
@@ -232,8 +271,9 @@ export class ProController {
       successUrl: settings,
       cancelUrl: settings,
       ...(customerReference ? { saveCard: { customerReference } } : {}),
+      ...(held ? { held: true } : {}),
       now: new Date(),
-    });
+    }).catch(heldAsBillingOff);
     return { data: this.absolute(wire(bought)) };
   }
 

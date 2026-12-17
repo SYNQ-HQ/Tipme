@@ -1,7 +1,5 @@
 'use client';
-import { useId, useRef, useState, type FormEvent } from 'react';
 import type {
-  GivingDocumentKind,
   GivingDocumentType,
   GivingOrganisationDetail,
   GivingVerificationView,
@@ -12,49 +10,17 @@ import { Button, InputField, StateLine, TextareaField } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { DocumentPreview } from '@/components/giving/document-preview';
 import { dateOf } from '@/lib/lagos-time';
-import {
-  canSend,
-  documentSize,
-  latestDocument,
-  verificationInput,
-  type VerificationDraft,
-} from '@/lib/giving/get-ready';
-import { checkPickedDocument } from '@/lib/giving/document-preview';
-import { useDocumentBlobs } from '@/lib/giving/use-document-blobs';
-import {
-  loadGivingVerification,
-  refusalOf,
-  saveGivingVerification,
-  submitGivingVerification,
-  uploadGivingDocument,
-} from '@/lib/giving/setup-api';
+import { documentSize, latestDocument } from '@/lib/giving/get-ready';
+import { useVerificationForm } from './use-verification-form';
 
 const COPY = GIVING_COPY.setup;
 const WORDS = COPY.verification;
 const ACCEPT = GIVING_DOCUMENT_TYPES.join(',');
-// A file just picked: shown at once, while it is sent.
-type Pending = { blob: Blob; name: string; size: number };
-type Line = { tone: 'error' | 'status'; text: string };
-const quiet: Line = { tone: 'status', text: '' };
-
-// The API's field names, with the words a refused one gets.
-const FIELDS: Record<string, string> = {
-  registeredName: COPY.checkFields,
-  registrationNumber: COPY.checkFields,
-  contactPerson: COPY.checkFields,
-  authorityNote: COPY.checkFields,
-};
-
-const draftOf = (view: GivingVerificationView): VerificationDraft => ({
-  registeredName: view.registeredName ?? '',
-  registrationNumber: view.registrationNumber ?? '',
-  contactPerson: view.contactPerson ?? '',
-  authorityNote: view.authorityNote ?? '',
-});
 
 /**
  * The details and documents an owner sends for verification (get-ready, 10 Dec). Send saves what is
  * typed first and submits only if that save worked. Never "approved", "licensed" or "regulated".
+ * Its state and actions are useVerificationForm(), shared with the poster form.
  */
 export function VerificationForm({
   organisation,
@@ -67,120 +33,26 @@ export function VerificationForm({
   onView: (next: GivingVerificationView) => void;
   onSent: (next: GivingVerificationView) => void;
 }) {
-  const id = useId();
-  const [draft, setDraft] = useState(() => draftOf(view));
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [fileErrors, setFileErrors] = useState<
-    Partial<Record<GivingDocumentKind, string>>
-  >({});
-  const [line, setLine] = useState<Line>(quiet);
-  const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<
-    Partial<Record<GivingDocumentKind, Pending>>
-  >({});
-  const blobs = useDocumentBlobs(organisation.id, view.documents);
-  const pickers = useRef<Partial<Record<string, HTMLInputElement | null>>>({});
-  // An upload went through but reading the form again didn't: say so, with Try again.
-  const [rereadFailed, setRereadFailed] = useState(false);
-
-  const sendable = canSend(view, draft);
-  const needed = [
-    ...(draft.registeredName.trim() === '' ? [WORDS.registeredName] : []),
-    ...(draft.contactPerson.trim() === '' ? [WORDS.contactPerson] : []),
-    ...view.missing.map((kind) => WORDS.documentKinds[kind]),
-  ];
-
-  const refuse = (result: Parameters<typeof refusalOf>[0]) => {
-    const refusal = refusalOf(result, FIELDS);
-    setErrors(refusal.fields);
-    setLine(
-      Object.keys(refusal.fields).length
-        ? quiet
-        : { tone: 'error', text: refusal.form },
-    );
-  };
-
-  const save = async (): Promise<GivingVerificationView | null> => {
-    const result = await saveGivingVerification(
-      organisation.id,
-      verificationInput(draft),
-    );
-    if (result.ok) return result.data;
-    refuse(result);
-    return null;
-  };
-
-  const onSave = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setErrors({});
-    setLine(quiet);
-    const saved = await save();
-    setBusy(false);
-    if (!saved) return;
-    onView(saved);
-    setLine({ tone: 'status', text: COPY.saved });
-  };
-
-  const send = async () => {
-    if (busy || !sendable) return;
-    setBusy(true);
-    setErrors({});
-    setLine({ tone: 'status', text: WORDS.sending });
-    const saved = await save();
-    if (!saved) return setBusy(false);
-    const result = await submitGivingVerification(organisation.id);
-    setBusy(false);
-    if (result.ok) onSent(result.data);
-    else {
-      onView(saved);
-      refuse(result);
-    }
-  };
-
-  const reread = async () => {
-    const again = await loadGivingVerification(organisation.id);
-    setRereadFailed(!again.ok);
-    if (again.ok) onView(again.data);
-  };
-
-  const upload = async (kind: GivingDocumentKind, file: File | undefined) => {
-    if (!file || busy) return;
-    const checked = await checkPickedDocument(file);
-    if (!checked.ok) {
-      setFileErrors((e) => ({
-        ...e,
-        [kind]: checked.problem === 'type' ? WORDS.wrongType : WORDS.tooBig,
-      }));
-      return;
-    }
-    setFileErrors((e) => ({ ...e, [kind]: '' }));
-    setBusy(true);
-    setLine({ tone: 'status', text: WORDS.uploading });
-    setPending((p) => ({
-      ...p,
-      [kind]: { blob: checked.blob, name: file.name, size: file.size },
-    }));
-    const sent = await uploadGivingDocument(organisation.id, kind, file);
-    if (sent.ok) {
-      // Kept before the form is read again, so the saved document shows without a second fetch.
-      blobs.keep(sent.data.documentId, checked.blob, file.name);
-      await reread();
-    }
-    // Sent or not, the pending one goes: the saved one shows (the failed one never does).
-    setPending((p) => {
-      const rest = { ...p };
-      delete rest[kind];
-      return rest;
-    });
-    if (!sent.ok) {
-      setBusy(false);
-      return refuse(sent);
-    }
-    setBusy(false);
-    setLine(quiet);
-  };
+  const {
+    id,
+    draft,
+    setDraft,
+    errors,
+    fileErrors,
+    line,
+    busy,
+    pending,
+    blobs,
+    pickerRef,
+    openPicker,
+    rereadFailed,
+    sendable,
+    needed,
+    onSave,
+    send,
+    reread,
+    upload,
+  } = useVerificationForm({ organisation, view, onView, onSent });
 
   const field = (
     key: keyof typeof draft,
@@ -259,7 +131,7 @@ export function VerificationForm({
               aria-describedby={
                 fileErrors[kind] ? `${inputId}-error` : undefined
               }
-              onClick={() => pickers.current[kind]?.click()}
+              onClick={() => openPicker(kind)}
             >
               <svg
                 viewBox="0 0 16 16"
@@ -317,9 +189,7 @@ export function VerificationForm({
               </label>
               {/* Visually hidden, never display:none; the button below opens it, as the image picker does. */}
               <input
-                ref={(node) => {
-                  pickers.current[kind] = node;
-                }}
+                ref={pickerRef(kind)}
                 id={inputId}
                 type="file"
                 className="sr-only"

@@ -1,0 +1,963 @@
+/*
+ * The poster Withdraw (plan 2026-12-12-dashboard-withdraw-fidelity), top half: the heading, the
+ * amount panel, the hold circle, the bank card, the confirm sheet, the hold bar, the money act.
+ * Values are ported from the tipme-dashboard skill's reference (every-screen.html #/withdraw, with
+ * html.ltype). Linked only by app/dashboard/layout.tsx; every rule sits under .dpw (the root is
+ * div.dp.dpw, so the .dp purple scene tokens and shared pieces apply unchanged).
+ */
+
+/* The heading block (reference .lhd, 565–567; followed by .wmain, so 6px below). */
+.dpw .dpw-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 28px) 0 6px;
+  min-width: 0;
+}
+
+/* The main card (reference .wmain 596–607): transparent, a left-aligned column. On desktops the
+   hold circle sits to the right (646), so the column keeps 320px clear. The reference's .wmain is a
+   .card on the purple scene, so it takes the dark card set (416): "Available" is .mute #8f8b85 and
+   an amber tag in a white banner keeps #fbbf24 (owner, 13 Dec: the reference's exact colours). */
+.dpw .dpw-main {
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #262626;
+  --hl: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --warn: #fbbf24;
+  --warnbg: rgba(251, 191, 36, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding-top: 6px;
+}
+.dpw .dpw-label {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+  color: #fff;
+}
+
+/* The giant amount (reference .amtin 325–329, .wmain .amtin 598–600, html.ltype 806): the field
+   Manrope 800 -.075em, the ₦ Manrope 600, raised. */
+.dpw .dpw-amt {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  /* W1: room for the underline under the number. */
+  padding-bottom: 12px;
+  font-weight: 600;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  color: #fff;
+}
+.dpw .dpw-amt span {
+  align-self: flex-start;
+  margin-top: 0.1em;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: clamp(34px, 6.4vw, 92px);
+  text-shadow: none;
+}
+.dpw .dpw-amt input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: clamp(64px, 14vw, 200px);
+  font-weight: 800;
+  letter-spacing: -0.075em;
+  line-height: 0.9;
+  text-align: left;
+  caret-color: #fff;
+}
+.dpw .dpw-amt input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+.dpw .dpw-amt input:focus {
+  outline: none;
+}
+/* W1 (hints board, owner 15 Dec 2026): the field says "type me". A thin 70% white underline at
+   rest (3.56:1 on the purple), solid white and 4px while focused (5.75:1), black and 4px when the
+   amount is refused (3.42:1). The ring shows for keyboard focus only (3px white, 8px out). */
+.dpw .dpw-amt::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.7);
+  transform-origin: left;
+  transition:
+    height 0.15s ease,
+    background-color 0.15s ease;
+}
+.dpw .dpw-amt:focus-within::after {
+  height: 4px;
+  background: #fff;
+}
+.dpw .dpw-main:has(.dpw-hint[data-bad]) .dpw-amt::after {
+  height: 4px;
+  background: #0b0b0b;
+}
+.dpw .dpw-amt[data-kbd]:focus-within {
+  outline: 3px solid #fff;
+  outline-offset: 8px;
+  border-radius: 14px;
+}
+/* H6's nudge: the underline draws in from the left, once. */
+@keyframes dpw-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.dpw .dpw-amt.dpw-draw::after {
+  animation: dpw-draw 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpw .dpw-amt::after {
+    transition: none;
+  }
+  .dpw .dpw-amt.dpw-draw::after {
+    animation: none;
+  }
+}
+
+/* Quick amounts (reference .chips/.chipbtn 136–138, on the purple scene's dark card set); 44px
+   targets (the reference's 38px raised, global constraints). */
+.dpw .dpw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.dpw .dpw-chipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.dpw .dpw-chipbtn[aria-pressed='true'] {
+  background: #fff;
+  color: #7a32f9;
+  box-shadow: none;
+}
+
+/* The hint (reference #wHint, .wmain #wHint 602); red on a refusal (the dark card set's --bad). */
+.dpw .dpw-hint {
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+}
+/* W1: a refusal is a black slip with white words (19.68:1) and a red dot (7.12:1 on the black);
+   the red line on purple it replaces was 2.08:1. */
+.dpw .dpw-hint[data-bad] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpw .dpw-hint[data-bad]::before {
+  content: '';
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f87171;
+}
+.dpw .dpw-fine {
+  margin: 0;
+  max-width: 520px;
+  font-weight: 600;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+}
+.dpw .dpw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.dpw .dpw-tag-warn {
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+}
+.dpw .dpw-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dpw .dpw-tag-warn .dpw-dot {
+  animation: dpw-blink 1.4s ease-in-out infinite;
+}
+@keyframes dpw-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* The hold circle (reference .hcwrap/.hcirc/.hchint 639–647). */
+.dpw .dpw-hcwrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.dpw .dpw-hcirc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 230px;
+  height: 230px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    #fff calc(var(--h, 0) * 360deg),
+    rgba(255, 255, 255, 0.22) 0
+  );
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.3s var(--spring);
+}
+.dpw .dpw-hcirc:active {
+  transform: scale(0.96);
+}
+.dpw .dpw-hcirc[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.dpw .dpw-hcirc span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 196px;
+  height: 196px;
+  padding: 0 18px;
+  border-radius: 50%;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 21px;
+  text-align: center;
+  pointer-events: none;
+}
+.dpw .dpw-hcirc:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 6px;
+  border-radius: 50%;
+}
+.dpw .dpw-hchint {
+  min-height: 2.9em;
+  max-width: 250px;
+  margin: 0;
+  font-weight: 600;
+  font-size: 15px;
+  color: #fff;
+  text-align: center;
+}
+
+/* The bank card (reference .bankcard 331–333, .wmain .bankcard 603–604). */
+.dpw .dpw-bank {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  width: 100%;
+  max-width: 520px;
+  padding: 16px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpw .dpw-bank-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: #fff;
+  color: #7a32f9;
+}
+.dpw .dpw-bank-line {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+.dpw .dpw-bank-txt {
+  flex: 1;
+  min-width: 0;
+}
+.dpw .dpw-bank-txt .dpw-bank-line {
+  display: block;
+}
+/* The account holder (reference .mute: 13px, 600) on the black card in the purple scene. */
+.dpw .dpw-bank-name {
+  display: block;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpw .dpw-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: #b58cff;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+}
+.dpw .dpw-link:hover {
+  text-decoration: underline;
+}
+
+/* Continue (reference .pill.p.block-w, 58px, 16px). */
+.dpw .dpw-continue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 520px;
+  height: 58px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease;
+}
+.dpw .dpw-continue:hover:not(:disabled) {
+  background: #5a22cc;
+}
+.dpw .dpw-continue:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* What a send left on the page: today's "Withdrawal requested" and "Not confirmed" as poster
+   banners (the white .dp-banner; the black unsure card). */
+.dpw .dpw-done .dpw-split {
+  display: block;
+  margin-top: 6px;
+}
+.dpw .dpw-unsure {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpw .dpw-unsure p {
+  margin: 0;
+  color: #c9c6c0;
+  font-weight: 500;
+}
+
+/* Keyboard focus on the light sheets: brand purple (the purple scene's white is .dp's). */
+.dpw .dpw-sheet :focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
+/* The confirm sheet (reference .sheet 256–266 at the page's light tokens, withdrawReview
+   1879–1880, .kv 278–281, .hold 334–336). */
+.dpw .dpw-sheet {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #77736c;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --pbtn: #7a32f9;
+}
+.dpw .dpw-sum {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.dpw .dpw-sum .dpw-mute {
+  color: #77736c;
+  font-weight: 600;
+  font-size: 13px;
+}
+.dpw .dpw-sum-amt {
+  font-weight: 600;
+  font-size: 60px;
+  letter-spacing: -0.06em;
+  line-height: 0.95;
+}
+.dpw .dpw-sum-amt .money {
+  font-family: inherit;
+}
+.dpw .dpw-kv {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: 15px;
+  padding: 4px 18px;
+  border-radius: 22px;
+  background: #fff;
+}
+.dpw .dpw-kv-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpw .dpw-kv-row:first-child {
+  border-top: 0;
+}
+.dpw .dpw-kv-row dt {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dpw .dpw-kv-row dd {
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  text-align: right;
+}
+.dpw .dpw-note {
+  margin: 0;
+  color: #77736c;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+.dpw .dpw-alert {
+  margin: 0;
+  color: #c0262d;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* The dark theme (reference html[data-theme="dark"] 37): the sheets sit on the root tokens, so
+   they turn black; the purple page, its black cards and the Landed act look the same. */
+.dps[data-theme='dark'] .dpw .dpw-sheet {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #8f8b85;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: #262626;
+}
+.dps[data-theme='dark'] .dpw .dpw-sum .dpw-mute,
+.dps[data-theme='dark'] .dpw .dpw-note {
+  color: #8f8b85;
+}
+.dps[data-theme='dark'] .dpw .dpw-kv {
+  background: #171717;
+}
+.dps[data-theme='dark'] .dpw .dpw-alert,
+.dps[data-theme='dark'] .dpw .dpw-sheet .tm-field-error {
+  color: #f87171;
+}
+.dps[data-theme='dark'] .dpw .dpw-sheet .tm-input {
+  background: #121212;
+  color: #ffffff;
+}
+.dpw .dpw-hold {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 62px;
+  /* The sheet's body scrolls on a short screen: the bar keeps its height, never squeezed to 0. */
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dpw .dpw-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #5a22cc;
+  transform: scaleX(var(--h, 0));
+  transform-origin: left;
+}
+.dpw .dpw-hold span {
+  position: relative;
+}
+.dpw .dpw-hold:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.dpw .dpw-hold:focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+}
+
+/* The money act (reference .act 611–637, 685–687, 707–710, 738, html.ltype 805): full screen
+   purple, black once it lands (or fails); the amount Manrope 800 with the extrusion. */
+.dpw .dpw-act {
+  --ex: #0b0b0b;
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px;
+  overflow: auto;
+  background: #7a32f9;
+  color: #fff;
+  animation: dpw-act-in 0.35s ease;
+  transition: background-color 0.7s ease;
+}
+.dpw .dpw-act:not([open]) {
+  display: none;
+}
+.dpw .dpw-act::backdrop {
+  background: transparent;
+}
+@keyframes dpw-act-in {
+  from {
+    opacity: 0;
+  }
+}
+.dpw .dpw-act.landed,
+.dpw .dpw-act.dark {
+  --ex: #7a32f9;
+  background: #0b0b0b;
+}
+.dpw .dpw-act-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  width: min(820px, 100%);
+  margin: auto 0;
+}
+.dpw .dpw-act .dp-hi {
+  margin: 0;
+}
+.dpw .dpw-lbig {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(60px, 15vw, 200px);
+  letter-spacing: -0.075em;
+  line-height: 0.8;
+  white-space: nowrap;
+  text-shadow:
+    0.0042em 0.0042em 0 var(--ex),
+    0.0084em 0.0084em 0 var(--ex),
+    0.0126em 0.0126em 0 var(--ex),
+    0.0168em 0.0168em 0 var(--ex),
+    0.021em 0.021em 0 var(--ex),
+    0.0252em 0.0252em 0 var(--ex),
+    0.0294em 0.0294em 0 var(--ex),
+    0.0336em 0.0336em 0 var(--ex),
+    0.0378em 0.0378em 0 var(--ex),
+    0.042em 0.042em 0 var(--ex),
+    0.0462em 0.0462em 0 var(--ex),
+    0.0504em 0.0504em 0 var(--ex),
+    0.0546em 0.0546em 0 var(--ex),
+    0.0588em 0.0588em 0 var(--ex);
+}
+.dpw .dpw-cur {
+  margin-right: 0.04em;
+  font-weight: 600;
+  font-size: 0.6em;
+  vertical-align: 0.32em;
+  opacity: 0.9;
+}
+.dpw .dpw-lsay {
+  min-height: 2.2em;
+  max-width: 25ch;
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(23px, 2.5vw, 36px);
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+/* The figure or bank said in bold (ltype .lsay em 810): black on the purple act, purple once it
+   lands on black. */
+.dpw .dpw-lsay em {
+  font-style: normal;
+  font-weight: 700;
+  color: #0b0b0b;
+}
+.dpw .dpw-act.landed .dpw-lsay em,
+.dpw .dpw-act.dark .dpw-lsay em {
+  color: #7a32f9;
+}
+/* The act's ₦ (reference .lbig .cur 521, 684: ltype leaves the act's alone). */
+.dpw .dpw-act .dpw-cur {
+  margin-right: 0.08em;
+  font-family: var(--font-dm-serif);
+  font-weight: 400;
+  font-size: 0.46em;
+  vertical-align: 0.7em;
+  letter-spacing: 0;
+  text-shadow: none;
+  opacity: 1;
+}
+/* Keyboard focus on the black act: brand purple, as the reference's ring. */
+.dpw .dpw-act.landed :focus-visible,
+.dpw .dpw-act.dark :focus-visible {
+  outline-color: #7a32f9;
+}
+.dpw .dpw-wire {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 44px 0 14px;
+}
+.dpw .dpw-wire::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 14%;
+  left: 14%;
+  border-top: 3px dashed rgba(255, 255, 255, 0.45);
+}
+.dpw .dpw-mid {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 2px;
+}
+.dpw .dpw-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: min(150px, 38vw);
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: #0b0b0b;
+  color: #fff;
+  transition: background-color 0.6s ease;
+}
+.dpw .dpw-node small {
+  font-weight: 700;
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+.dpw .dpw-node b {
+  font-weight: 800;
+  font-size: clamp(18px, 2.6vw, 28px);
+  letter-spacing: -0.03em;
+}
+.dpw .dpw-act.landed .dpw-node:not(.dpw-slip) {
+  background: #7a32f9;
+}
+.dpw .dpw-slip {
+  padding-top: 22px;
+  border-radius: 3px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  transform: rotate(2.5deg);
+}
+.dpw .dpw-slip .dpw-tag-ok {
+  align-self: flex-start;
+  margin-top: 4px;
+  background: #e3f5ea;
+  color: #1f9d55;
+}
+/* The act sits outside the shell (reference 1208), so on dark its tag and its bold words take the
+   dark root set: --okbg/--ok, and ltype's .lsay em in --hl #b58cff (811). */
+.dps[data-theme='dark'] .dpw .dpw-slip .dpw-tag-ok {
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ade80;
+}
+.dps[data-theme='dark'] .dpw .dpw-act .dpw-lsay em {
+  color: #b58cff;
+}
+.dpw .dpw-runner {
+  position: absolute;
+  top: 50%;
+  left: 14%;
+  display: none;
+  width: 22px;
+  height: 22px;
+  margin: -11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.3);
+  animation: dpw-run 1.8s linear infinite;
+}
+.dpw .dpw-act.way .dpw-runner {
+  display: block;
+}
+@keyframes dpw-run {
+  to {
+    left: 86%;
+  }
+}
+.dpw .dpw-actx {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  cursor: pointer;
+}
+.dpw .dpw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dpw .dpw-act-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.dpw .dpw-stampx {
+  position: absolute;
+  top: 9%;
+  right: max(4%, calc(50% - 560px));
+  z-index: 3;
+  padding: 0.08em 0.22em 0.12em;
+  border: 0.09em solid currentColor;
+  border-radius: 0.18em;
+  background: rgba(122, 50, 249, 0.9);
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(40px, 8vw, 112px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  box-shadow: 0 20px 40px -16px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  transform: rotate(-13deg) scale(3.4);
+  opacity: 0;
+  animation: dpw-slam 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+}
+@keyframes dpw-slam {
+  0% {
+    transform: rotate(-13deg) scale(3.4);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-13deg) scale(1);
+    opacity: 0.95;
+  }
+}
+.dpw .dpw-mc {
+  position: fixed;
+  top: -17px;
+  left: -17px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #d6c2ff 45%, #9b6bff);
+  color: #3d1296;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 16px;
+  box-shadow:
+    0 0 0 2.5px #fff,
+    0 8px 16px -6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.dpw .dpw-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+
+/* The toast (reference .toast 267–269): outside the shell, on the root tokens, so var(--fg) on
+   var(--bg): black with cream words, white with black ones on dark. */
+.dpw .dpw-toast {
+  position: fixed;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #f4f2ee;
+  font-weight: 700;
+  font-size: 14px;
+  transform: translateX(-50%);
+  animation: dpw-toast-in 0.35s var(--ease);
+}
+.dps[data-theme='dark'] .dpw .dpw-toast {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+@keyframes dpw-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 30px);
+  }
+}
+
+@media (min-width: 861px) {
+  .dpw .dpw-wmain {
+    min-height: 330px;
+    padding-right: 320px;
+  }
+  .dpw .dpw-hcwrap {
+    position: absolute;
+    top: 50%;
+    right: 3%;
+    transform: translateY(-50%);
+  }
+  .dpw .dpw-amt span {
+    font-size: clamp(34px, 5vw, 74px);
+  }
+  .dpw .dpw-amt input {
+    font-size: clamp(64px, 10.5vw, 156px);
+  }
+}
+@media (max-width: 700px) {
+  .dpw .dpw-stampx {
+    top: 7%;
+    right: 4%;
+  }
+}
+@media (max-width: 860px) {
+  .dpw .dpw-hcwrap {
+    align-self: center;
+    margin: 8px 0 4px;
+  }
+  .dpw .dpw-hcirc {
+    width: 210px;
+    height: 210px;
+  }
+  .dpw .dpw-hcirc span {
+    width: 178px;
+    height: 178px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpw .dpw-tag-warn .dpw-dot,
+  .dpw .dpw-act,
+  .dpw .dpw-toast,
+  .dpw .dpw-runner {
+    animation: none;
+  }
+  /* The act shows its end state at once, with the stamp still (MOTION §9). */
+  .dpw .dpw-stampx {
+    animation: none;
+    transform: rotate(-13deg);
+    opacity: 0.95;
+  }
+  .dpw .dpw-act,
+  .dpw .dpw-node {
+    transition: none;
+  }
+  .dpw .dpw-hcirc,
+  .dpw .dpw-continue,
+  .dpw .dpw-chipbtn {
+    transition: none;
+  }
+  /* The circle still takes its time and fills; it only stops shrinking under the finger. */
+  .dpw .dpw-hcirc:active {
+    transform: none;
+  }
+}
+
+/* A failed read: Home's .dp-failed block; here its heading is an h2 under "Send it home.". */
+.dpw .dp-failed h2 {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(32px, 4vw, 54px);
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+}

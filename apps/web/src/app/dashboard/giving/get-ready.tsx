@@ -3,11 +3,8 @@ import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Lamp } from '@tipme/ui';
 import type { BankHandle } from '@/lib/giving/giving-settlement-api';
-import {
-  getReadySteps,
-  type GetReadyStepId,
-  type GetReadyStepState,
-} from '@/lib/giving/get-ready';
+import type { GetReadyStepId, GetReadyStepState } from '@/lib/giving/get-ready';
+import { getReadyState } from './get-ready-state';
 
 const WORDS = GIVING_COPY.setup.getReady;
 const STATE_WORDS: Record<GetReadyStepState, string> = {
@@ -54,8 +51,7 @@ export function GetReadyChecklist({
   bank: BankHandle;
 }): JSX.Element | null {
   // A verified owner's checklist is the bank's: it waits for the bank to be read.
-  const read = bank.read.kind === 'ready' ? bank.read.bank : undefined;
-  const steps = getReadySteps({ ...organisation, bank: read });
+  const { steps, bankChecking } = getReadyState(organisation, bank);
   if (!steps) return null;
   return (
     <section
@@ -72,7 +68,7 @@ export function GetReadyChecklist({
             id,
             state,
             organisation.verification,
-            read?.nameCheck === 'review',
+            bankChecking,
           );
           return (
             <li

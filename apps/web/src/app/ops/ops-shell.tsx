@@ -10,6 +10,7 @@ import {
 import { LiveProvider, OPS_LIVE_TIMING } from '@/components/live/live-provider';
 import { FreshCodePrompt } from '@/components/ops/fresh-code';
 import { OpsFrame } from '@/components/ops/ops-frame';
+import { OpsPosterFrame } from '@/components/ops/ops-poster-frame';
 import { OpsCode, OpsEnrol } from '@/components/ops/ops-steps';
 import { PageUnavailable } from '@/components/page-unavailable';
 import { usePaymentMode } from '@/components/payment-mode-context';
@@ -105,7 +106,14 @@ function OpsRetry({
  * The admin area. Signed out → sign in and come back; staff → the authenticator step, then the
  * pages; everyone else → the same "isn't available" screen as a missing page.
  */
-export function OpsShell({ children }: { children: React.ReactNode }) {
+export function OpsShell({
+  poster = false,
+  children,
+}: {
+  /** The dashboard_poster switch, read on the server: the poster frame once access is granted. */
+  poster?: boolean;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
   const mode = usePaymentMode();
   const pathname = usePathname();
@@ -193,6 +201,7 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
         <OpsGranted
           access={state.access}
           pathname={pathname}
+          poster={poster}
           onLeave={() => void signOut()}
         >
           {children}
@@ -227,11 +236,13 @@ export function OpsShell({ children }: { children: React.ReactNode }) {
 function OpsGranted({
   access,
   pathname,
+  poster,
   onLeave,
   children,
 }: {
   access: OpsAccess;
   pathname: string;
+  poster: boolean;
   onLeave: () => void;
   children: React.ReactNode;
 }) {
@@ -254,6 +265,23 @@ function OpsGranted({
   useEffect(() => {
     void loadGivingRoles().then((roles) => setGiving(roles !== null));
   }, []);
+  // The same gate, prompt, access and live updates either way: only the frame around them differs.
+  if (poster)
+    return (
+      <OpsPosterFrame
+        permissions={access.permissions}
+        features={{ business, giving }}
+        pathname={pathname}
+        approvals={approvals.count}
+        role={access.role}
+        onLeave={onLeave}
+      >
+        <FreshCodePrompt />
+        <OpsAccessContext.Provider value={access}>
+          {children}
+        </OpsAccessContext.Provider>
+      </OpsPosterFrame>
+    );
   return (
     <OpsFrame
       permissions={access.permissions}

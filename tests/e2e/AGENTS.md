@@ -19,14 +19,25 @@ failed beside other tests.
 - **Measure layout with `document.documentElement.clientWidth`, never `innerWidth`.** Linux Chromium
   has a scrollbar gutter that `innerWidth` includes and a Mac doesn't, so an `innerWidth` check passes on a
   Mac and fails in CI.
+- **The poster design: per browser, never the global switch.** `posterOn(context)` (`poster-preview.ts`)
+  shows the `dashboard_poster` design in one browser through a preview ticket, so the test runs beside
+  the others, not `@alone`. Flip the real switch (`poster-switch.ts`) only in a test of the switch itself.
 - **Use the lane.** Set `E2E_LANE` in a worktree ([lanes](../../docs/runbooks/e2e-lanes.md)). Run the
   specs you add or touch, not the whole suite; CI runs everything.
+
+## Docker services start on their own
+
+Locally, a run starts Docker Desktop, `postgres` and `redis` if they were stopped, and they stop again
+after 10 idle minutes; several agents can test at once safely. `TIPME_SERVICES_AUTO=0` turns it off. See
+[test services](../../docs/runbooks/test-services.md).
 
 ## What CI does with a changed spec
 
 On a pull request, the `e2e-burn-in` job runs every spec file the PR adds or changes five times, with no
 retries (`--repeat-each=5 --retries=0`). A file whose edit is only comments or whitespace is left out (the
-plan's summary names it); a comment after code on the same line still counts as a change. One failure in those runs fails the PR. The runs are spread over a
+plan's summary names it); a comment after code on the same line still counts as a change. A `release/*`
+branch into `dev` is not burnt in at all, like a release PR into `main`: the PRs it gathers were burnt in on
+their own (`docs/runbooks/ci-shard-timings.md`). One failure in those runs fails the PR. The runs are spread over a
 few jobs by recorded time (`scripts/ci-burn-in.mjs`): a heavy file's tests can land in different jobs, but
 each test's five repeats always run together in one job, on one database. A file's `@alone` tests run in
 their own `alone-N` jobs, one at a time as in the ordinary run; a serial file stays whole. Do the same

@@ -8,9 +8,11 @@
 //                                       less those whose edit since BASE is only comments or whitespace
 //
 // Both read the space-separated changed spec files from SPECS. `plan` also reads BASE_REF, the
-// pull request's target branch: a release PR into main plans 0 entries, as every spec in it was
-// already burnt in on its way into dev (owner decision, 15 Nov 2026). CI_TIMINGS overrides the
-// timings file (tests only).
+// pull request's target branch, and HEAD_REF, its head branch: a release PR into main plans 0
+// entries, as every spec in it was already burnt in on its way into dev (owner decision, 15 Nov
+// 2026), and so does a release/* branch into dev, which only gathers pull requests that each passed
+// the burn-in on their own (owner decision, 14 Dec 2026: "skip the repeat check for release PRs").
+// CI_TIMINGS overrides the timings file (tests only).
 //
 // Entries are numbered suite shares ("1".."B": pnpm test:e2e <files> --shard=i/B) and @alone
 // shares ("alone-1".."alone-A": pnpm test:e2e --alone <files> --shard=a/A). Every entry gets every
@@ -47,6 +49,10 @@ const FALLBACK_ALONE_SECONDS = 20;
 export const RELEASE_SKIP_NOTE =
   'Release PR into main: burn-in skipped; specs were burnt in on dev';
 
+/** The summary line for a release branch into dev. */
+export const RELEASE_DEV_SKIP_NOTE =
+  'Release branch into dev: burn-in skipped; its pull requests were burnt in on their own';
+
 /** A changed file name that may reach Playwright's command line. */
 const SPEC = /^tests\/e2e\/(?:[\w-]+\/)*[\w.-]+\.spec\.ts$/;
 
@@ -60,7 +66,7 @@ export function hasAlone(text) {
  * @param {string[]} p.specs changed spec files (repository paths)
  * @param {{files: Record<string, {seconds: number}>}} p.timings
  * @param {(file: string) => string} p.readText
- * @param {boolean} [p.release] a release PR into main
+ * @param {boolean} [p.release] a release PR (into main, or a release/* branch into dev)
  */
 export function planBurnIn({ specs, timings, readText, release = false }) {
   const none = {
@@ -343,6 +349,26 @@ export function changedSpecs({ base, specs, git }) {
   return { burn, skipped };
 }
 
+/**
+ * A release branch into dev (head `release/...`, base `dev`): it gathers pull requests that each
+ * passed the burn-in on their own, so it is not burnt in again (owner decision, 14 Dec 2026, after
+ * #486's burn-in ran out of time twice). Every other PR into dev is burnt in as before.
+ */
+export function isReleaseIntoDev(headRef, baseRef) {
+  return (
+    typeof headRef === 'string' &&
+    /^release\/./.test(headRef) &&
+    baseRef === 'dev'
+  );
+}
+
+/** The summary line when a release PR skips the burn-in, or null when it is planned. */
+export function releaseSkipNote(headRef, baseRef) {
+  if (baseRef === 'main') return RELEASE_SKIP_NOTE;
+  if (isReleaseIntoDev(headRef, baseRef)) return RELEASE_DEV_SKIP_NOTE;
+  return null;
+}
+
 function specs() {
   return (process.env.SPECS ?? '').split(/\s+/).filter(Boolean);
 }
@@ -355,8 +381,9 @@ function summarise(line) {
 
 function main([command]) {
   if (command === 'plan') {
-    const release = process.env.BASE_REF === 'main';
-    if (release) summarise(RELEASE_SKIP_NOTE);
+    const note = releaseSkipNote(process.env.HEAD_REF, process.env.BASE_REF);
+    const release = note !== null;
+    if (release) summarise(note);
     const timings = JSON.parse(
       readFileSync(
         process.env.CI_TIMINGS || join(root, 'scripts/timings/e2e.json'),
@@ -388,17 +415,14 @@ function main([command]) {
   if (command === 'changed') {
     const list = specs();
     const base = process.env.BASE ?? '';
+    const git = (...args) =>
+      execFileSync('git', args, {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        maxBuffer: 16 * 1024 * 1024,
+      });
     const { burn, skipped } = base
-      ? changedSpecs({
-          base,
-          specs: list,
-          git: (...args) =>
-            execFileSync('git', args, {
-              encoding: 'utf8',
-              stdio: ['ignore', 'pipe', 'ignore'],
-              maxBuffer: 16 * 1024 * 1024,
-            }),
-        })
+      ? changedSpecs({ base, specs: list, git })
       : { burn: list, skipped: [] };
     if (skipped.length)
       summarise(

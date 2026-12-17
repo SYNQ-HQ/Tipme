@@ -1,23 +1,18 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
-import type {
-  DashboardSummary,
-  EarningsPeriod,
-  EarningsPeriodView,
-  EarningsSummary,
-  EarningsTrend,
-} from '@tipme/contracts';
+import type { EarningsPeriodView, EarningsSummary } from '@tipme/contracts';
 import { Button, Card, Skeleton } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { useRecipient } from '@/components/account/recipient-context';
 import { BarChart, type Bar } from '@/components/dashboard/bar-chart';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { CollectHeldNotes } from '@/components/dashboard/collect-status';
 import { naira } from '@/lib/money';
-import { apiDownload } from '@/lib/session-client';
 import { dayRange, monthNameOf } from '@/lib/month-share';
 import { Money } from '@/components/money';
+import {
+  useEarnings,
+  useEarningsPeriod,
+  useEarningsTrend,
+} from './use-earnings';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAY_NAMES = [
@@ -46,10 +41,6 @@ const SHORT = [
 const dayMonth = (date: string) =>
   `${Number(date.slice(8, 10))} ${SHORT[Number(date.slice(5, 7)) - 1] ?? ''}`;
 const tipsWord = (n: number) => `${n} ${n === 1 ? 'tip' : 'tips'}`;
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
 
 /** "up from ₦19,800 last week", "down from …", "the same as …", or nothing to compare. */
 function versus(current: string, previous: string, when: string) {
@@ -133,10 +124,7 @@ function Summary({ summary, pro }: { summary: EarningsSummary; pro: boolean }) {
 }
 
 function Trend() {
-  const [unit, setUnit] = useState<'week' | 'month'>('week');
-  const trend = usePanel<EarningsTrend>(`/v1/me/earnings/trend?unit=${unit}`, {
-    live: ['tips.changed'],
-  });
+  const { unit, setUnit, trend } = useEarningsTrend();
   const bars: Bar[] =
     trend.data?.points.map((point, index, all) => ({
       key: point.from,
@@ -231,17 +219,7 @@ function Chevron({ direction }: { direction: 'back' | 'next' }) {
 }
 
 function Period() {
-  const [period, setPeriod] = useState<EarningsPeriod>('month');
-  const [at, setAt] = useState<string | null>(null);
-  const panel = usePanel<EarningsPeriodView>(
-    `/v1/me/earnings/period?period=${period}${at ? `&at=${at}` : ''}`,
-    { live: ['tips.changed'] },
-  );
-  const view = panel.data;
-  const step = (direction: -1 | 1) => {
-    if (!view) return;
-    setAt(direction < 0 ? shift(view.from, -1) : shift(view.to, 1));
-  };
+  const { period, choose, panel, view, step } = useEarningsPeriod();
   const change =
     view && view.changePct !== null ? (
       <>
@@ -286,10 +264,7 @@ function Period() {
             key={value}
             variant="secondary"
             aria-pressed={period === value}
-            onClick={() => {
-              setPeriod(value);
-              setAt(null);
-            }}
+            onClick={() => choose(value)}
           >
             {value === 'week' ? 'Week' : value === 'month' ? 'Month' : 'Year'}
           </Button>
@@ -425,16 +400,7 @@ function Preview() {
 }
 
 export default function EarningsPage() {
-  const { profile } = useRecipient();
-  const pro = profile.plan === 'pro';
-  const [download, setDownload] = useState('');
-  const summary = usePanel<EarningsSummary>('/v1/me/earnings', {
-    live: ['tips.changed'],
-  });
-  // You collect (spec §2.1): what TipMe holds for them, kept or on its way; "0" for everyone else.
-  const held = usePanel<DashboardSummary>('/v1/me/dashboard', {
-    live: ['tips.changed', 'withdrawals.changed'],
-  }).data;
+  const { pro, summary, held, download, downloadCsv } = useEarnings();
   if (summary.error === 'load' && !summary.data)
     return (
       <LoadFailed
@@ -446,22 +412,7 @@ export default function EarningsPage() {
     <div className="dashboard-section earnings">
       <header className="earnings-header">
         <h1>Earnings</h1>
-        <Button
-          variant="secondary"
-          onClick={async () => {
-            setDownload('Preparing your file…');
-            const day = new Date().toISOString().slice(0, 10);
-            const result = await apiDownload(
-              '/v1/me/exports/tips.csv',
-              `tipme-tips-${day}.csv`,
-            );
-            setDownload(
-              result.ok
-                ? 'Downloaded.'
-                : 'We couldn’t prepare the file. Please try again.',
-            );
-          }}
-        >
+        <Button variant="secondary" onClick={() => void downloadCsv()}>
           Download as CSV
         </Button>
       </header>

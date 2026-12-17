@@ -1,37 +1,15 @@
 'use client';
 import Link from 'next/link';
-import { useId, useState, type FormEvent } from 'react';
-import {
-  GIVING_REPORT_KINDS,
-  type GivingOrganisationDetail,
-  type GivingReportFormat,
-  type GivingReportKind,
-} from '@tipme/contracts';
+import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import {
-  GIVING_PRO_RANGE_DAYS,
-  branchesInForce,
-  givingMay,
-} from '@tipme/domain';
 import { Button, StateLine } from '@tipme/ui';
-import { givingHref, reportPath } from '@/lib/giving/dashboard-api';
-import {
-  lagosToday,
-  periodDays,
-  periodRange,
-  type PeriodKind,
-} from '@/lib/giving/dashboard-period';
+import { givingHref } from '@/lib/giving/dashboard-api';
 import { dateOf } from '@/lib/lagos-time';
-import { apiDownload } from '@/lib/session-client';
 import { GivingMoneyPage } from '../money-page';
+import { FORMATS, KINDS, useGivingReports } from './use-giving-reports';
 
 const COPY = GIVING_COPY.dashboard;
 const R = COPY.reports;
-const KINDS = ['week', 'month', 'quarter', 'custom'] as const;
-const FORMATS: { format: GivingReportFormat; label: string }[] = [
-  { format: 'pdf', label: R.pdf },
-  { format: 'xlsx', label: R.xlsx },
-];
 
 /**
  * Giving Pro's reports (Task 15, spec §6.5): pick a period, then download a report as PDF or
@@ -47,50 +25,25 @@ export function GivingReportsView() {
 }
 
 function Reports({ organisation }: { organisation: GivingOrganisationDetail }) {
-  const id = useId();
-  const [today] = useState(() => lagosToday());
-  const [kind, setKind] = useState<PeriodKind>('month');
-  const [custom, setCustom] = useState(() => periodRange('month', today));
-  const [draft, setDraft] = useState(custom);
-  const [tooLong, setTooLong] = useState(false);
-  const [status, setStatus] = useState('');
-  const period = kind === 'custom' ? custom : periodRange(kind, today);
-  const pro = organisation.plan === 'pro';
-  const allowed = givingMay(organisation.role, 'reports', { ownBranch: true });
-  const branchAdmin = organisation.role === 'branch_admin';
-  // Contacts in the Excel summary need export, as the CSV does (the API holds to it).
-  const exports = givingMay(organisation.role, 'export', { ownBranch: true });
-  const settles = ['owner', 'hq_admin', 'finance'].includes(organisation.role);
-  const kinds = GIVING_REPORT_KINDS.filter(
-    (report) =>
-      (report !== 'branch' || branchesInForce(organisation)) &&
-      (report !== 'settlement' || settles),
-  );
-
-  const showCustom = (event: FormEvent) => {
-    event.preventDefault();
-    const days = periodDays(draft.from, draft.to);
-    if (days === 0) return;
-    if (days > GIVING_PRO_RANGE_DAYS) {
-      setTooLong(true);
-      return;
-    }
-    setTooLong(false);
-    setCustom(draft);
-  };
-  const download = async (
-    report: GivingReportKind,
-    format: GivingReportFormat,
-  ) => {
-    setStatus(R.preparing);
-    const result = await apiDownload(
-      reportPath(organisation.id, report, format, period),
-      `tipme-giving-${report}-${period.from}-to-${period.to}.${format}`,
-    );
-    setStatus(
-      result.ok ? (exports ? R.downloaded : R.downloadedNoContact) : R.failed,
-    );
-  };
+  // Every period rule, role check and download is the shared hook's (moved out of this file unchanged).
+  const {
+    id,
+    today,
+    kind,
+    choose,
+    draft,
+    setDraft,
+    tooLong,
+    status,
+    period,
+    pro,
+    allowed,
+    branchAdmin,
+    kinds,
+    branchesOffLine,
+    showCustom,
+    download,
+  } = useGivingReports(organisation);
 
   return (
     <>
@@ -116,10 +69,7 @@ function Reports({ organisation }: { organisation: GivingOrganisationDetail }) {
                   key={option}
                   variant={kind === option ? 'primary' : 'secondary'}
                   aria-pressed={kind === option}
-                  onClick={() => {
-                    setTooLong(false);
-                    setKind(option);
-                  }}
+                  onClick={() => choose(option)}
                 >
                   {COPY.periods[option]}
                 </Button>
@@ -184,10 +134,7 @@ function Reports({ organisation }: { organisation: GivingOrganisationDetail }) {
               </li>
             ))}
           </ul>
-          {!branchesInForce(organisation) &&
-            givingMay(organisation.role, 'manage_branches_admins') && (
-              <p className="tm-hint">{R.branchesOff}</p>
-            )}
+          {branchesOffLine && <p className="tm-hint">{R.branchesOff}</p>}
           <p role="status" className="tm-hint giving-reports__status">
             {status}
           </p>

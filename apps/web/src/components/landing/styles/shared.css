@@ -189,3 +189,17 @@ html[data-theme='dark']:not([data-scene='lilac']):has(
   background: #fff;
   color: #0b0b0b;
 }
+
+/* Signed in (owner, 15 Dec 2026): html.tm-member is set before first paint from the browser's
+   signed-in hint (lib/landing/member.ts), so each call to action shows its member or guest twin
+   from the first frame and nothing moves. With no flag, or no script, visitors see today's page.
+   Only hides: each element keeps its own display otherwise. */
+html:not(.tm-member) .lp .for-member,
+html.tm-member .lp .for-guest {
+  display: none !important;
+}
+/* The final call to action's member twin sits above the coins, as #finalCta does. */
+.lp #final .finalcta.for-member {
+  position: relative;
+  z-index: 4;
+}

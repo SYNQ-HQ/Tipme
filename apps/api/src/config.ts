@@ -78,6 +78,9 @@ export const apiConfigSchema = z
     WEB_ORIGIN: z
       .url({ protocol: /^https?$/ })
       .default('http://localhost:3000'),
+    // This API's own public address (https://api.usetipme.xyz). The public developer API builds a
+    // page's photo link on it, since photos are served here; unset, those links are null.
+    API_PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).optional(),
     // Derives receipt (status) tokens; never logged.
     STATUS_TOKEN_SECRET: z.string().min(32),
     // Per client IP, per minute (fixed window). Tests raise them; production keeps the defaults.
@@ -95,7 +98,20 @@ export const apiConfigSchema = z
       .min(1)
       .default(20),
     RATE_LIMIT_UNSUBSCRIBE_PER_MIN: z.coerce.number().int().min(1).default(600),
+    RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(300),
     RATE_LIMIT_AVATARS_PER_HOUR: z.coerce.number().int().min(1).default(20),
+    // The pretend pay page for public API test checkouts (step 2), per address per minute: a person
+    // reads and presses a few times; a script guessing ids stops here (the ids carry about 143
+    // random bits).
+    RATE_LIMIT_TEST_CHECKOUTS_PER_MIN: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(30),
     // Page Studio saves, publishes and discards per address per minute (generous for a person).
     RATE_LIMIT_STUDIO_DRAFTS_PER_MIN: z.coerce
       .number()

@@ -87,12 +87,17 @@ test('the connection copy is used only on the tip form, receipt, sign-in and wel
     .map((file) => relative(src, file).split(sep).join('/'))
     .sort();
   assert.deepEqual(users, [
-    'app/dashboard/welcome/welcome-view.tsx',
+    // The welcome's and the email code's steps, shared by today's view and the poster one.
+    'app/dashboard/welcome/use-welcome.ts',
     // TipMe Giving (Task 12): the giver's receipt keeps the same two receipt lines as a tip's.
     'app/gift/[giftId]/gift-status-view.tsx',
     'app/tip/[tipId]/status-view.tsx',
-    'components/account/email-code-form.tsx',
+    'components/account/use-email-code.ts',
     'components/appreciation-form.tsx',
+    // The poster giver's receipt (Giving board G7): the same two receipt lines, in the board's slip.
+    'components/giving/poster/gift-receipt-poster.tsx',
+    // The poster tip receipt (public board R1): today's two receipt lines, in the board's slip.
+    'components/tip-receipt-poster/tip-receipt-poster.tsx',
   ]);
   // The tip-only strings stay on the tip form.
   for (const file of users.filter((f) => !f.includes('appreciation-form')))

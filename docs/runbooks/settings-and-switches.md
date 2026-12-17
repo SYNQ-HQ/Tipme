@@ -52,12 +52,13 @@ other needs a reason and a fresh code. Every change is in the audit log and the 
 
 Registered for open pull requests, so they can read the switch instead of adding a variable:
 
-| Variable              | Switch key          | Money | Default | Pull request                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------- | ------------------- | ----- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PAGE_STUDIO_ENABLED` | `page_studio`       | no    | off     | #210 `feat/page-studio-1` (no variable: the switch alone, owner 14 Nov 2026); #222 reads it. **Do not turn on until** the web reads #283's tall cover crops (`tall` on the public cover data) through `<picture>` with a media/aspect query, using them only where the cover box is 4:5 or taller, so Stage and Horizon photo covers meet the 2000 ms lab LCP (about 3.3 s on a phone without it; `tests/e2e-perf/lcp.spec.ts`, the parked real-photo test). Then, on merged dev, re-run `pnpm perf:lab` for `/@tobi` and every `/@style*` fixture first |
-| `REFUND_FEE_RETURN`   | `refund_fee_return` | yes   | off     | #193 `feat/business-r2-b`, wired in the API and the worker: a final refund is recorded at once instead of by two staff; that is all it does. A chargeback always returns TipMe's fee, with no switch (owner, 14 Nov 2026). No deploy file names the variable                                                                                                                                                                                                                                                                                             |
-| `TIP_REFUNDS`         | `tip_refunds`       | yes   | off     | #221 `feat/tip-refund`: staff "Refund tip" (`tip.refund`, a second person); the supporter gets back the tip minus TipMe's fee. An approval after it is turned off records nothing; a refund already approved is still sent. No deploy file names the variable                                                                                                                                                                                                                                                                                            |
-| `YOU_COLLECT`         | `you_collect`       | yes   | off     | You collect plan, Tasks 3–16 (ADR-0016, **PROPOSED**): on, new sign-ups take tips through TipMe's own partner account and add bank details at their first withdrawal. Built (Task 16), **off in every environment**: production stays off until the owner turns it on, after the preconditions in `live-activation.md` (ADR-0016 accepted, P1 in writing). D-04, D-06 and D-07 stay open. What on and off do: [below](#you-collect-turning-it-on-and-off). No deploy file names the variable                                                             |
+| Variable                   | Switch key          | Money | Default | Pull request                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------- | ------------------- | ----- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PAGE_STUDIO_ENABLED`      | `page_studio`       | no    | off     | #210 `feat/page-studio-1` (no variable: the switch alone, owner 14 Nov 2026); #222 reads it. **Do not turn on until** the web reads #283's tall cover crops (`tall` on the public cover data) through `<picture>` with a media/aspect query, using them only where the cover box is 4:5 or taller, so Stage and Horizon photo covers meet the 2000 ms lab LCP (about 3.3 s on a phone without it; `tests/e2e-perf/lcp.spec.ts`, the parked real-photo test). Then, on merged dev, re-run `pnpm perf:lab` for `/@tobi` and every `/@style*` fixture first |
+| `DASHBOARD_POSTER_ENABLED` | `dashboard_poster`  | no    | off     | Plan 2026-12-12 `feat/dashboard-poster-home`: signed-in people see the new poster-style Home; today's Home stays for everyone while it is off. Read by the web from `/health/release` (`dashboardPoster`). No deploy file names the variable                                                                                                                                                                                                                                                                                                             |
+| `REFUND_FEE_RETURN`        | `refund_fee_return` | yes   | off     | #193 `feat/business-r2-b`, wired in the API and the worker: a final refund is recorded at once instead of by two staff; that is all it does. A chargeback always returns TipMe's fee, with no switch (owner, 14 Nov 2026). No deploy file names the variable                                                                                                                                                                                                                                                                                             |
+| `TIP_REFUNDS`              | `tip_refunds`       | yes   | off     | #221 `feat/tip-refund`: staff "Refund tip" (`tip.refund`, a second person); the supporter gets back the tip minus TipMe's fee. An approval after it is turned off records nothing; a refund already approved is still sent. No deploy file names the variable                                                                                                                                                                                                                                                                                            |
+| `YOU_COLLECT`              | `you_collect`       | yes   | off     | You collect plan, Tasks 3–16 (ADR-0016, **PROPOSED**): on, new sign-ups take tips through TipMe's own partner account and add bank details at their first withdrawal. Built (Task 16), **off in every environment**: production stays off until the owner turns it on, after the preconditions in `live-activation.md` (ADR-0016 accepted, P1 in writing). D-04, D-06 and D-07 stay open. What on and off do: [below](#you-collect-turning-it-on-and-off). No deploy file names the variable                                                             |
 
 Switches from merge train 2 (owner, 14 Nov 2026: each PR's flag became a switch before it shipped). None of
 these variables was ever in a deploy file, so nothing needs deleting from the servers; each still seeds its
@@ -80,6 +81,40 @@ the catalogue marks them `notBuilt`: `/ops/switches` lists them with a "Not buil
 API refuses turning one on with `409 SWITCH_NOT_BUILT`, before any approval is asked and again inside the change
 itself (an approval asked earlier can't turn it on either). Turning one off always works. The PR that builds the
 feature removes its `notBuilt` mark.
+
+### Live payments hold (spec 2026-12-14)
+
+`live_payments` ("Live payments") is an emergency stop for all new money in. It is a product control, not a
+regulatory approval. It replaced no variable: it is seeded **on** at the first start (and reads on while it has no
+row), so shipping it changed nothing. It can only close: `PAYMENTS_LIVE_ENABLED` and `LIVE_CHECKOUT_HANDLES` still
+decide whether and for which pages real money is taken (see the safety gates below).
+
+**Who turns it:** off is one person at once (`switches.manage`, a fresh code and a Why; audited with no approver and
+a note). Every owner is told at once through the lone-admin alert (`ops.acted_alone`, as when one admin changes rates
+alone): an email saying who turned it off, when (Lagos time) and their Why, and a "Serious action without a second
+person" issue with who and when (not the Why, which every staff member who reads issues would see). On is the serious action `feature_switch.set`: a second person when one is available; a
+lone admin can still turn it on alone, with the same owner alert, as for every money switch.
+
+**While it is off** (every copy, test providers included):
+
+- tip quotes and new intents answer `409 TIPPING_NOT_OPEN`; tip and business staff pages read `tippingOpen: false`
+  and show their "Tipping opens soon" state;
+- new Pro purchases (card and balance) and Giving Pro purchases answer `404 PRO_BILLING_OFF`, and `billingOn` is
+  false;
+- new gift starts answer `409 GIVING_NOT_OPEN`, and the public giving page reads `takingGifts: false` with
+  `paymentsHeld: true`, so it says "Paying online opens here soon." (never that the organisation isn't taking gifts);
+- a retry with the same idempotency key still gets back the tip, purchase or gift it already started, with its
+  checkout link, so a payment started before the hold can finish. Only a new attempt or a new partner call is refused;
+- the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still asked again with its key.
+  Once it is back on, a month whose last day fell in the hold is renewed once only if it is still in its grace at
+  that moment and `pro_auto_renew` is on then (and it hasn't been renewed or replaced since). A month whose grace
+  ended during the hold lapses as it would have, and is never charged later;
+- the Overview says "Live payments: held. Checkout closed for everyone." The API sends the `held` state only to a web
+  that asks for it (`/v1/ops/metrics/health?states=held`); an older web, which doesn't know it, is sent `closed`
+  ("Live payments: off. Checkout closed."), so web and API can deploy in either order.
+
+Never touched: webhooks, read-backs and confirmations for payments already started, refunds, withdrawals and ledger
+entries. A failed switch read keeps the last value read, else closed.
 
 ### You collect: turning it on and off
 
@@ -155,6 +190,25 @@ provisional until D-07 and a legal check.
   30 days and keeps moving stages whatever the switches say.
 - **Settings** (tips, total, window) are changed in Ops → Referrals with `referrals.manage`. Excluding a referral or
   changing its referrer is a serious action (a second person when one exists).
+
+### New dashboard: preview emails
+
+The `dashboard_poster` switch has a list of preview emails under it on Ops → Switches (owner, 13 Dec 2026), so a few
+people can try the new dashboard on staging while it is being built. Adding or removing one needs `switches.manage` (as
+the switch), a reason and a fresh code, and is audited (`dashboard_preview.email_added` / `.email_removed`). Not money.
+Emails show masked, as everywhere in Ops.
+
+- **Switch off:** a person whose verified sign-in email is listed sees "Try the new dashboard (preview)" in today's
+  dashboard (under the top bar) and in the new one's More sheet. They start on the new dashboard and can switch back and
+  forth; the choice is kept per person. Everyone else sees today's dashboard and never the toggle.
+- **Switch on:** everyone sees the new dashboard, as before, and nobody is offered the toggle.
+- **Removing an email** takes effect on that person's next page load.
+- `/health/release` still carries only the switch, never the list. The website asks `GET /v1/dashboard-preview` with a
+  sealed ticket from its own HttpOnly cookie (`tipme_dashboard_preview`), since it can't read the API's session. A ticket
+  lasts 30 days, is renewed on each visit, and stops working once its email is removed, even if the email is added
+  again. On staging the website sends its preview key with it.
+- Write the reason without the email: the reason is shown in full and kept in the audit log. Adding an address that is
+  already listed is refused, so a guess at a masked address can be confirmed by staff who manage the list (accepted).
 
 ### Giving: turning it on and off
 
@@ -354,19 +408,19 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 
 ## Infrastructure: stays
 
-| Variable                                                                                                                                                                                                         | What it does                                                 | Where       |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----------- |
-| `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `DATABASE_ADMIN_URL`                                                                                                                                                   | Database roles (the URLs carry passwords: also secrets)      | A W P S     |
-| `DATABASE_POOL_MAX`, `WORKER_DATABASE_POOL_MAX`, `DATABASE_POOL_CONNECT_TIMEOUT_MS`, `DATABASE_BUDGET_MARGIN`, `DATABASE_BUDGET_API_PROCESSES`, `DATABASE_BUDGET_WORKER_PROCESSES`, `DATABASE_BUDGET_REFRESH_MS` | Connection budget                                            | A W P S     |
-| `REDIS_URL`, `QUEUE_PREFIX`                                                                                                                                                                                      | Redis and the queue/key namespace                            | A W P S     |
-| `HOST`, `PORT`, `TRUST_PROXY_HOPS`, `API_HOST`, `ACME_EMAIL`, `HEALTH_BASE_URL`                                                                                                                                  | Listening and the edge                                       | A P S       |
-| `WEB_ORIGIN`, `API_ORIGIN`, `WEB_REVALIDATE_URL`, `PREVIEW_COOKIE_DOMAIN`, `SITE_URL`, `NEXT_PUBLIC_API_ORIGIN`, `API_INTERNAL_ORIGIN`                                                                           | Origins and addresses                                        | A W Web P S |
-| `TIPME_HOME`, `TIPME_VERSION`, `TIPME_BLUE_VERSION`, `TIPME_GREEN_VERSION`, `GIT_SHA`, `TIPME_BUILD_VERSION`, `TIPME_BACKUP_DIR`, `TIPME_OFFSITE_ENV_FILE`, `PG_ARCHIVE_MODE`, `PG_ARCHIVE_TIMEOUT`              | Deploy paths and versions                                    | A W Web P S |
-| `MIGRATE_CONFIRM_DATABASE`, `MIGRATE_BACKUP_DONE`                                                                                                                                                                | Migration guards (the deploy script sets them)               | P S         |
-| `LOG_LEVEL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_RATIO`, `API_METRICS_PORT`, `WORKER_METRICS_PORT`, `OPS_TRACE_URL_TEMPLATE`, `SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`             | Observability                                                | A W Web P S |
-| `SES_REGION`, `ZEPTOMAIL_API_BASE`, `ZEPTOMAIL_BOUNCE_ADDRESS`, `SES_CONFIGURATION_SET`, `SES_CONFIGURATION_SET_UNTRACKED`, `SES_SNS_TOPIC_ARN`, `BACHS_PLATFORM_ORGANIZATION_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET`  | Provider account identifiers (configured with their secrets) | A W P S     |
-| `MAIL_PRETEND_DOMAINS`, `TRACE_PROBE_TEST_DELAY_MS`                                                                                                                                                              | Test copies only                                             | A W S       |
-| `NEXT_RUNTIME`, `TIPME_BUILD_VERSION` (the deployed sha, a build arg)                                                                                                                                            | Set by Next.js and Vercel                                    | Web         |
+| Variable                                                                                                                                                                                                                                              | What it does                                                 | Where       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----------- |
+| `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `DATABASE_ADMIN_URL`                                                                                                                                                                                        | Database roles (the URLs carry passwords: also secrets)      | A W P S     |
+| `DATABASE_POOL_MAX`, `WORKER_DATABASE_POOL_MAX`, `DATABASE_POOL_CONNECT_TIMEOUT_MS`, `DATABASE_BUDGET_MARGIN`, `DATABASE_BUDGET_API_PROCESSES`, `DATABASE_BUDGET_WORKER_PROCESSES`, `DATABASE_BUDGET_FIXED_CONNECTIONS`, `DATABASE_BUDGET_REFRESH_MS` | Connection budget                                            | A W P S     |
+| `REDIS_URL`, `QUEUE_PREFIX`                                                                                                                                                                                                                           | Redis and the queue/key namespace                            | A W P S     |
+| `HOST`, `PORT`, `TRUST_PROXY_HOPS`, `API_HOST`, `ACME_EMAIL`, `HEALTH_BASE_URL`                                                                                                                                                                       | Listening and the edge                                       | A P S       |
+| `WEB_ORIGIN`, `API_ORIGIN`, `WEB_REVALIDATE_URL`, `PREVIEW_COOKIE_DOMAIN`, `SITE_URL`, `NEXT_PUBLIC_API_ORIGIN`, `API_INTERNAL_ORIGIN`                                                                                                                | Origins and addresses                                        | A W Web P S |
+| `TIPME_HOME`, `TIPME_VERSION`, `TIPME_BLUE_VERSION`, `TIPME_GREEN_VERSION`, `GIT_SHA`, `TIPME_BUILD_VERSION`, `TIPME_BACKUP_DIR`, `TIPME_OFFSITE_ENV_FILE`, `PG_ARCHIVE_MODE`, `PG_ARCHIVE_TIMEOUT`                                                   | Deploy paths and versions                                    | A W Web P S |
+| `MIGRATE_CONFIRM_DATABASE`, `MIGRATE_BACKUP_DONE`                                                                                                                                                                                                     | Migration guards (the deploy script sets them)               | P S         |
+| `LOG_LEVEL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_RATIO`, `API_METRICS_PORT`, `WORKER_METRICS_PORT`, `OPS_TRACE_URL_TEMPLATE`, `SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`                                                  | Observability                                                | A W Web P S |
+| `SES_REGION`, `ZEPTOMAIL_API_BASE`, `ZEPTOMAIL_BOUNCE_ADDRESS`, `SES_CONFIGURATION_SET`, `SES_CONFIGURATION_SET_UNTRACKED`, `SES_SNS_TOPIC_ARN`, `BACHS_PLATFORM_ORGANIZATION_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET`                                       | Provider account identifiers (configured with their secrets) | A W P S     |
+| `MAIL_PRETEND_DOMAINS`, `TRACE_PROBE_TEST_DELAY_MS`                                                                                                                                                                                                   | Test copies only                                             | A W S       |
+| `NEXT_RUNTIME`, `TIPME_BUILD_VERSION` (the deployed sha, a build arg)                                                                                                                                                                                 | Set by Next.js and Vercel                                    | Web         |
 
 ## Secrets: stay
 

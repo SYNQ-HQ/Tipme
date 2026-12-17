@@ -1,7 +1,20 @@
+import { PosterCampaigns } from '@/components/dashboard-poster/campaigns/poster-campaigns';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import CampaignsPage from './campaigns-view';
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
 // so this segment has nothing to prerender for instant navigation.
 export const instant = false;
 
-export default CampaignsPage;
+/**
+ * Campaigns: the poster Campaigns while the dashboard_poster switch is on, today's page otherwise.
+ * Both call useCampaigns(), so the reads are the same. The switch is read on the server for each
+ * request; a failed read is off.
+ */
+export default async function Page() {
+  return (await getDashboardPosterOn()) ? (
+    <PosterCampaigns />
+  ) : (
+    <CampaignsPage />
+  );
+}

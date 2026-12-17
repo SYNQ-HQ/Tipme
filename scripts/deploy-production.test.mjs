@@ -1103,3 +1103,56 @@ test('a rollback drains the website it leaves too', () => {
   const stop = indexOf(calls, / stop -t 20 api-green web-green /);
   assert.ok(drain >= 0 && drain < stop, calls.join('\n'));
 });
+
+// --- The public developer API (spec 2026-12-16-public-api-design) ---
+// One copy per colour, started with the idle colour's API and stopped with the old colour's.
+const WITH_PUBLIC_API =
+  'services:\n  public-api-blue:\n    image: x\n  public-api-green:\n    image: x\n';
+
+test('a version with the public API starts it with the idle colour and stops it with the old one', () => {
+  const { run, read, ship, colours } = stageProduction();
+  ship(A, WITH_PUBLIC_API);
+  ship(B, WITH_PUBLIC_API);
+  assert.equal(run('deploy-production.sh', [A]).status, 0);
+  const before = lines(read).length;
+  const result = run('deploy-production.sh', [B]);
+  assert.equal(result.status, 0, result.stderr);
+  const calls = lines(read).slice(before);
+  const start = indexOf(
+    calls,
+    /up -d --wait --no-deps api-green public-api-green \|/,
+  );
+  const stop = indexOf(calls, / stop -t 20 api-blue public-api-blue \|/);
+  assert.ok(start >= 0 && start < stop, calls.join('\n'));
+  assert.deepEqual(colours(), { blue: A, green: B, active: 'green' });
+});
+
+test('a version from before the public API starts only its API', () => {
+  const { run, read, ship } = stageProduction();
+  ship(A);
+  assert.equal(run('deploy-production.sh', [A]).status, 0);
+  assert.equal(indexOf(lines(read), /public-api/), -1);
+});
+
+test('rolling back to a version without the public API still stops the old colour’s copy', () => {
+  const { run, read, ship, running } = stageProduction();
+  ship(A);
+  ship(B, WITH_PUBLIC_API);
+  assert.equal(run('deploy-production.sh', [A]).status, 0);
+  assert.equal(run('deploy-production.sh', [B]).status, 0);
+  assert.equal(running('public-api-green'), B);
+  const before = lines(read).length;
+  const result = run('rollback-production.sh');
+  assert.equal(result.status, 0, result.stderr);
+  const calls = lines(read).slice(before);
+  // Stopped through the file that defines it: the version that colour was running.
+  assert.ok(
+    calls.some((l) =>
+      /releases\/bbbbbbb2\/compose\.production\.yml .* stop -t 20 .*public-api-green/.test(
+        l,
+      ),
+    ),
+    calls.join('\n'),
+  );
+  assert.equal(running('public-api-green'), '');
+});

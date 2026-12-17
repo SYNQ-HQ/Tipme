@@ -1,7 +1,9 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
+import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { can, useOpsAccess } from '@/lib/ops-client';
 import { Brms } from './brms';
+import { PosterReferrals } from './poster-referrals';
 import { Flags } from './flags';
 import { ReferrerCard } from './referrer-card';
 import { Rule } from './rule';
@@ -15,6 +17,13 @@ import type { Referrer } from './ops-referrals-helpers';
  * changing its referrer wait for a second person. No rewards are worked out anywhere here.
  */
 export default function ReferralsOpsPage() {
+  // The dashboard_poster switch on: the poster Referrals (plan 2026-12-14-ops-poster-people), with
+  // the same reads and changes.
+  if (useOpsPosterOn()) return <PosterReferrals />;
+  return <TodaysReferrals />;
+}
+
+function TodaysReferrals() {
   const access = useOpsAccess();
   const manage = can(access, 'referrals.manage');
   const [referrer, setReferrer] = useState<Referrer | null>(null);

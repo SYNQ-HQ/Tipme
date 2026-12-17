@@ -11,8 +11,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { aloneShards, readAloneCounts } from './ci-alone.mjs';
 import {
-  E2E_SHARDS,
+  NUMBERED_SHARDS,
   SHARED_PATHS,
   STUDIO_PATHS,
   e2eShards,
@@ -304,10 +305,22 @@ test('who runs the random pages: Studio changes, main, release PRs and every oth
     );
 });
 
-test('the e2e matrix: ten numbered shards and alone always, studio only when needed', () => {
-  assert.deepEqual(E2E_SHARDS, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 'alone']);
-  assert.deepEqual(e2eShards(true), [...E2E_SHARDS, 'studio']);
-  assert.deepEqual(e2eShards(false), E2E_SHARDS);
+test('the e2e matrix: ten numbered shards and the @alone jobs always, studio only when needed', () => {
+  assert.deepEqual(NUMBERED_SHARDS, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(e2eShards(false), [...NUMBERED_SHARDS, 'alone-1']);
+  assert.deepEqual(e2eShards(true), [...NUMBERED_SHARDS, 'alone-1', 'studio']);
+  assert.deepEqual(e2eShards(false, 3), [
+    ...NUMBERED_SHARDS,
+    'alone-1',
+    'alone-2',
+    'alone-3',
+  ]);
+  assert.deepEqual(e2eShards(true, 2), [
+    ...NUMBERED_SHARDS,
+    'alone-1',
+    'alone-2',
+    'studio',
+  ]);
 });
 
 /** Runs `ci-studio.mjs decide` as the changes job does, with `gh` answered by a stub. */
@@ -345,7 +358,18 @@ process.stdout.write(answers[path]);
   return { out: readFileSync(out, 'utf8'), log };
 }
 
-const ten = '[1,2,3,4,5,6,7,8,9,10,"alone"';
+// The @alone jobs for this tree (scripts/ci-alone.mjs), as the script plans them.
+const aloneCount = aloneShards({
+  counts: readAloneCounts(join(root, 'tests/e2e')),
+  timings: JSON.parse(
+    readFileSync(join(root, 'scripts/timings/e2e.json'), 'utf8'),
+  ),
+}).shards;
+const aloneList = Array.from(
+  { length: aloneCount },
+  (_, i) => `"alone-${i + 1}"`,
+).join(',');
+const ten = `alone_shards=${aloneCount}\ne2e_shards=[1,2,3,4,5,6,7,8,9,10,${aloneList}`;
 
 test('the CLI reads a pull request’s files, or a push’s, and writes the matrix', () => {
   const pr = {
@@ -357,20 +381,17 @@ test('the CLI reads a pull request’s files, or a push’s, and writes the matr
   const prFiles = 'repos/o/r/pulls/7/files';
   assert.equal(
     decide(pr, { [prFiles]: 'apps/web/src/components/money.tsx\n' }).out,
-    `studio=false\ne2e_shards=${ten}]\n`,
+    `studio=false\n${ten}]\n`,
   );
   assert.equal(
     decide(pr, {
       [prFiles]:
         'apps/web/src/components/money.tsx\npackages/contracts/src/studio-styles.ts\n',
     }).out,
-    `studio=true\ne2e_shards=${ten},"studio"]\n`,
+    `studio=true\n${ten},"studio"]\n`,
   );
   // gh failing: run it.
-  assert.equal(
-    decide(pr, {}).out,
-    `studio=true\ne2e_shards=${ten},"studio"]\n`,
-  );
+  assert.equal(decide(pr, {}).out, `studio=true\n${ten},"studio"]\n`);
 
   const push = {
     GITHUB_EVENT_NAME: 'push',
@@ -381,23 +402,23 @@ test('the CLI reads a pull request’s files, or a push’s, and writes the matr
   const compare = `repos/o/r/compare/${'a'.repeat(40)}...${'b'.repeat(40)}`;
   assert.equal(
     decide(push, { [compare]: 'docs/x.md\n' }).out,
-    `studio=false\ne2e_shards=${ten}]\n`,
+    `studio=false\n${ten}]\n`,
   );
   // The compare API lists at most 300 files: a list that long may be cut off, so run it.
   const many = Array.from({ length: 300 }, (_, i) => `docs/${i}.md`).join('\n');
   assert.equal(
     decide(push, { [compare]: many }).out,
-    `studio=true\ne2e_shards=${ten},"studio"]\n`,
+    `studio=true\n${ten},"studio"]\n`,
   );
   // A new branch (before is all zeros) has nothing to compare with.
   assert.equal(
     decide({ ...push, BEFORE: '0'.repeat(40) }, {}).out,
-    `studio=true\ne2e_shards=${ten},"studio"]\n`,
+    `studio=true\n${ten},"studio"]\n`,
   );
   // main: as today, without asking.
   assert.equal(
     decide({ ...push, GITHUB_REF: 'refs/heads/main' }, {}).out,
-    `studio=true\ne2e_shards=${ten},"studio"]\n`,
+    `studio=true\n${ten},"studio"]\n`,
   );
 });
 
@@ -410,6 +431,11 @@ test('CI deals the e2e matrix from the changes job, and records a tested tree on
   assert.match(
     changes,
     /- id: studio\n[\s\S]*run: node scripts\/ci-studio\.mjs decide/,
+  );
+  // How many @alone jobs the matrix holds, for each job's --shard=k/N.
+  assert.match(
+    changes,
+    /alone_shards: \$\{\{ steps\.studio\.outputs\.alone_shards \}\}/,
   );
   // The script needs the repository on every event, not only on a push.
   assert.doesNotMatch(

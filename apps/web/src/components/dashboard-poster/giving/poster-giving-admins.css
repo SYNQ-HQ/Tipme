@@ -1,0 +1,101 @@
+/* ===== G18, Admins (the Giving board, 15 Dec 2026): L1 calm list on the base scene, the body of
+   its row under "Set up." (board giving.css: .row, .sw, .gfee). The body is div.dpglist.dpgadm: the
+   rows, pills, slips, choices and fields are the shared .dpglist sheet’s; the rules
+   here are only this list's own pieces. */
+
+/* Can withdraw (board .sw): today's checkbox switch, drawn as the board's track and knob. */
+.dpg .dpgadm-can {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.dpg .dpgadm-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.dpg .dpgadm-sw input {
+  position: relative;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+  background: var(--dpgt-fld);
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+.dpg .dpgadm-sw input::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.3s var(--spring);
+}
+.dpg .dpgadm-sw input:checked {
+  background: #7a32f9;
+}
+.dpg .dpgadm-sw input:checked::after {
+  transform: translateX(20px);
+}
+.dpg .dpgadm-sw input[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* The link made (board G18.2, .gfee): a paper box under the form, shown only now. */
+.dpg .dpgadm-link {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpg .dpgadm-link b {
+  font-size: 17px;
+}
+.dpg .dpgadm-link svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Reduced motion: the switch moves without easing. */
+@media (prefers-reduced-motion: reduce) {
+  .dpg .dpgadm-sw input,
+  .dpg .dpgadm-sw input::after {
+    transition: none;
+  }
+}
+
+/* Forced colours (Windows contrast themes) drop backgrounds: the switch keeps its track and knob. */
+@media (forced-colors: active) {
+  .dpg .dpgadm-sw input {
+    border: 2px solid ButtonText;
+  }
+  .dpg .dpgadm-sw input::after {
+    background: ButtonText;
+  }
+  .dpg .dpgadm-sw input:checked {
+    background: Highlight;
+  }
+}

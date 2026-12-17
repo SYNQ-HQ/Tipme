@@ -10,6 +10,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { Wordmark } from '@/components/brand';
+import { DASHBOARD_HREF } from '@/lib/landing/member';
 import { ThemeToggle } from './theme-toggle';
 
 const LINKS = [
@@ -20,6 +21,8 @@ const LINKS = [
 ] as const;
 
 const FOCUSABLE = 'a[href], button:not([disabled])';
+/** Shown, so focusable: the guest or member twin CSS hides (display: none) is left out. */
+const shown = (el: HTMLElement) => el.getClientRects().length > 0;
 const noSubscribe = () => () => {};
 const isClient = () => true;
 const isServer = () => false;
@@ -134,7 +137,9 @@ export function MobileMenu() {
         return;
       }
       if (e.key !== 'Tab') return;
-      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        shown,
+      );
       const first = items[0];
       const last = items[items.length - 1];
       const at = document.activeElement;
@@ -305,7 +310,10 @@ export function MobileMenu() {
               <a href={href}>{label}</a>
             </li>
           ))}
-          <li style={{ '--i': LINKS.length } as CSSProperties}>
+          <li
+            className="for-guest"
+            style={{ '--i': LINKS.length } as CSSProperties}
+          >
             {/* A plain link: the menu takes its history entry back first, then navigates. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/sign-in">Sign in</a>
@@ -316,8 +324,13 @@ export function MobileMenu() {
             <span>Theme</span>
             <ThemeToggle id="themeBtnMenu" />
           </div>
-          <a className="pill pill-purple" href="#claim">
+          <a className="pill pill-purple for-guest" href="#claim">
             Claim your handle →
+          </a>
+          {/* Signed in (owner, 15 Dec 2026): the dashboard instead of Sign in and Claim. A plain
+              link, as Sign in above: the menu takes its history entry back first, then goes. */}
+          <a className="pill pill-purple for-member" href={DASHBOARD_HREF}>
+            Open dashboard →
           </a>
         </div>
       </div>

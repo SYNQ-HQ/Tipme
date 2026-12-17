@@ -1,0 +1,853 @@
+/*
+ * The poster Giving home (the Giving board's G1, 15 Dec 2026): L3 on the ink scene, behind the
+ * dashboard_poster switch. Values are ported from the board (giving.css: .ghd, .gorg, .gtile, .gbig,
+ * .gsay, .seg, .gstatus, .lstamp, .gnav, .gtape, .gsech, .ggrid, .card, .kv, .gbars, .gpill, .row;
+ * 12 Dec type rule). Linked only by app/dashboard/layout.tsx; every rule sits under .dpg (the root
+ * is div.dp.dpg, so the .dp tokens and shared pieces apply), or the ink scene around it. Today's
+ * components on the ink (the join slip, the picker, the custom period, Get ready, a failed read)
+ * take the scene's tokens inside .dpg-ink; the "Set up." band (.dpg-base) is the calm base scene,
+ * where today's setup sections keep today's own tokens, unchanged. Its .dpg-* pieces (the head,
+ * cards, slips, pills) are the shared base later Giving screens reuse; each later screen keeps its
+ * own rules in its own file here, under .dpg and its own class (dashboard/layout.tsx links them).
+ */
+
+/* Today's components on the ink read the @tipme/ui tokens: handed the scene's own (as Business). */
+.dpg .dpg-ink {
+  --canvas: var(--bg);
+  --surface-base: var(--card);
+  --surface-raised: var(--card);
+  --surface-recessed: var(--card2);
+  --surface-subtle: var(--card2);
+  --surface-signature: var(--p);
+  --text-primary: var(--fg);
+  --text-secondary: var(--sub);
+  --text-tertiary: var(--mute);
+  --border-material: var(--line);
+  --border-subtle: var(--line);
+  --edge-hairline: var(--line);
+  --brand-soft: var(--pl);
+  --brand-ink: var(--hl);
+  --state-success: var(--ok);
+  --state-success-soft: var(--okbg);
+  --state-warning: var(--warn);
+  --state-warning-soft: var(--warnbg);
+  --state-danger: var(--bad);
+  --state-danger-soft: var(--badbg);
+  --lamp-red: var(--bad);
+  --edge-danger: var(--bad);
+  /* A field's resting edge keeps 3:1 against the ink (owner, 11 Dec 2026: field contrast). */
+  --border-field: #8f8b85;
+  --border-field-hover: var(--fg);
+  color: var(--fg);
+}
+/* A slip's title on the ink in the 12 Dec type rule's face, not the serif. */
+.dpg .dpg-ink .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.dpg .dpg-ink a:not(.tm-button):not(.dp-pill) {
+  color: var(--hl);
+  font-weight: 700;
+}
+
+.dpg.dp {
+  padding-bottom: 0;
+}
+
+/* The heading block (board .ghd): the organisation's lines on top (a block of their own, so they
+   keep their place in every state), then the state's head, 14px under them. */
+.dpg .dpg-top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding-top: clamp(8px, 2vw, 28px);
+  min-width: 0;
+}
+.dpg .dpg-top .dp-stk {
+  width: clamp(56px, 7vw, 96px);
+}
+.dpg .dpg-hd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 0 clamp(26px, 3.4vw, 46px);
+  min-width: 0;
+}
+
+/* The organisation: its tile, its name and its standing (board .gorg, .gtile). */
+.dpg .dpg-org {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  max-width: calc(100% - 80px);
+}
+.dpg .dpg-tile {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #7a32f9;
+  color: #fff;
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.dpg .dpg-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dpg .dpg-orgname {
+  min-width: 0;
+}
+.dpg .dpg-orgname b {
+  display: block;
+  font-weight: 600;
+  font-size: clamp(22px, 2.4vw, 30px);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.dpg .dpg-orgname span {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--sub);
+}
+.dpg .dpg-links {
+  margin: 0;
+}
+/* Links on the ink (board .glink): #b58cff on #0b0b0b is about 8:1. */
+.dpg .dpg-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  color: var(--hl);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpg-out {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dpg .dpg-picker {
+  width: min(320px, 100%);
+}
+
+/* The voice line, the giant total and the sentence (12 Dec type rule; board .ghi, .gbig, .gsay). */
+.dpg .dpg-hi {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(30px, 4vw, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  max-width: 100%;
+}
+/* The total's size: the board's clamp, and never wider than the column (--n is its length). */
+.dpg .dpg-big {
+  display: block;
+  max-width: 100%;
+  margin: 4px 0 0 -0.03em;
+  font-weight: 600;
+  font-size: min(
+    clamp(64px, 16.5vw, 250px),
+    calc((var(--dp-room) - 8px) / (var(--n, 8) * 0.6))
+  );
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  white-space: nowrap;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  .dpg .dpg-big {
+    font-size: min(19vw, calc((100vw - 40px) / (var(--n, 8) * 0.6)));
+  }
+}
+.dpg .dpg-cur {
+  margin-right: 0.06em;
+  font-weight: 600;
+  font-size: 0.46em;
+  vertical-align: 0.7em;
+}
+.dpg .dpg-say {
+  margin: 0;
+  max-width: 25ch;
+}
+.dpg .dpg-say em {
+  font-family: inherit;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--hl);
+}
+
+/* The period (board .seg, .gstatus): a chip track, the chosen one white. */
+.dpg .dpg-period {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+.dpg .dpg-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 24px;
+  background: var(--chip);
+  max-width: 100%;
+}
+.dpg .dpg-seg button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dpg .dpg-seg button[aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--bg);
+}
+@media (max-width: 420px) {
+  .dpg .dpg-seg button {
+    padding: 0 9px;
+    font-weight: 700;
+    font-size: 13px;
+  }
+}
+.dpg .dpg-custom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+  align-items: end;
+  width: min(520px, 100%);
+}
+.dpg .dpg-custom .dp-pill {
+  justify-self: start;
+}
+@media (max-width: 700px) {
+  .dpg .dpg-custom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.dpg .dpg-ink .tm-input {
+  min-height: 50px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px #8f8b85;
+  color: var(--fg);
+  color-scheme: dark;
+}
+.dpg .dpg-ink .tm-field label {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpg-err {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpg-status {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+/* Pills: Transactions purple on ink (board .pill.p), the others as the board's. */
+.dpg .dp-acts .dp-pill {
+  min-height: 56px;
+  padding: 0 26px;
+  font-size: 16px;
+}
+.dpg .dpg-pill-p {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpg .dpg-pill-k {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpg .dpg-pill-ghost {
+  min-height: 44px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px #8f8b85;
+}
+@media (max-width: 700px) {
+  .dpg .dp-acts .dp-pill {
+    flex: 1 1 auto;
+    padding: 0 18px;
+  }
+}
+
+/* Stamps: on the ink the black ones turn purple (reference 575), Paid out is a white one. */
+.dpg .dpg-stamps {
+  margin-top: 4px;
+}
+.dps[data-scene='ink'] .dpg .dp-stamp:not(:nth-child(even)) {
+  background: #7a32f9;
+}
+.dps[data-scene='ink'] .dpg .dp-stamp:not(:nth-child(even)) span,
+.dps[data-scene='ink'] .dpg .dp-stamp:not(:nth-child(even)) small {
+  opacity: 1;
+}
+.dpg .dpg-paid {
+  display: contents;
+}
+/* An amount in a stamp takes the stamp's own size, not the money face's (12 Dec type rule). */
+.dpg .dp-stamp b .money {
+  font: inherit;
+  letter-spacing: inherit;
+}
+.dpg .dpg-paid > .dpg-ink {
+  max-width: 30rem;
+}
+.dps[data-scene='ink'] .dpg .dp-stamp.dpg-white {
+  background: #fff;
+  color: #0b0b0b;
+}
+.dps[data-scene='ink'] .dpg .dp-stamp.dpg-white span,
+.dps[data-scene='ink'] .dpg .dp-stamp.dpg-white small {
+  opacity: 1;
+  color: #45423d;
+}
+.dpg .dpg-hint {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpg-hint-gap {
+  margin-top: 12px;
+}
+
+/* The quick actions: one pill track (board .gnav; Giving board Q3). */
+.dpg .dpg-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 26px;
+  background: var(--chip);
+  width: max-content;
+  max-width: 100%;
+}
+.dpg .dpg-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+}
+.dpg .dpg-nav a:hover {
+  background: var(--card);
+}
+
+/* The tape of recent gifts: purple on ink (reference 576). Its amounts are white, not the
+   reference's black (577): black on #7a32f9 is about 2.9:1, white about 6.8:1 (WCAG AA). */
+.dpg .dpg-tapegap .dp-tape {
+  margin-top: 22px;
+  margin-bottom: 30px;
+}
+.dps[data-scene='ink'] .dpg .dp-tape {
+  background: #7a32f9;
+}
+.dps[data-scene='ink'] .dpg .dp-tape b {
+  color: #fff;
+}
+.dps[data-scene='ink'] .dpg .dp-tape i {
+  color: #0b0b0b;
+}
+
+/* Slips (board .gslip): the read-only line and a failed organisation read. */
+.dpg .dpg-slip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+.dpg .dpg-slip p {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+.dpg .dpg-slip-ic {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--chip);
+  color: var(--fg);
+}
+.dpg .dpg-slip-error b {
+  flex: 1 1 16rem;
+  color: var(--fg);
+  font-size: 15.5px;
+}
+.dpg .dpg-slip-error .dp-pill {
+  min-height: 44px;
+}
+.dpg .dpg-failed {
+  width: 100%;
+  max-width: 40rem;
+}
+.dpg .dpg-ready:has(> section) {
+  margin: 10px 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+}
+.dpg .dpg-ready .business-section {
+  padding: 0;
+  border: 0;
+}
+.dpg .dpg-ready h2 {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+/* Section titles (board .gsech). */
+.dpg .dpg-sech {
+  margin: clamp(40px, 6vw, 84px) 0 18px;
+  font-weight: 500;
+  font-size: clamp(28px, 4vw, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+.dpg .dpg-sech em {
+  font-family: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  color: var(--hl);
+}
+
+/* Cards and the grid (board .card, .ggrid). */
+.dpg .dpg-card {
+  min-width: 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--fg);
+}
+.dpg .dpg-card h3 {
+  margin: 0 0 12px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpg .dpg-loading {
+  margin-top: 10px;
+}
+.dpg .dpg-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.dpg .dpg-c7 {
+  grid-column: span 7;
+}
+.dpg .dpg-c5 {
+  grid-column: span 5;
+}
+@media (max-width: 860px) {
+  .dpg .dpg-c7,
+  .dpg .dpg-c5 {
+    grid-column: span 12;
+  }
+}
+.dpg .dpg-gap {
+  margin-top: 10px;
+}
+
+/* The period's bars: stacked coins on ink, the newest white (reference 728–729), tall. */
+.dpg .dpg-fig {
+  margin: 0;
+}
+.dpg .dp-chart.dpg-chart {
+  height: 240px;
+  gap: 4px;
+}
+.dpg .dpg-chart .dp-col {
+  cursor: default;
+}
+.dpg .dpg-chart .dp-col span {
+  color: var(--sub);
+}
+.dps[data-scene='ink'] .dpg .dpg-chart .dp-bar {
+  background: repeating-linear-gradient(0deg, #3d1296 0 3px, #7a32f9 3px 13px);
+  border-radius: 12px 12px 4px 4px;
+}
+.dps[data-scene='ink'] .dpg .dpg-chart .dp-col.dp-hi .dp-bar {
+  background: repeating-linear-gradient(0deg, #b9b6b0 0 3px, #ffffff 3px 13px);
+}
+@media (max-width: 700px) {
+  .dpg .dp-chart.dpg-chart {
+    gap: 0;
+    margin-inline: 0;
+  }
+  .dpg .dpg-chart .dp-col {
+    padding-inline: 1px;
+  }
+  .dpg .dpg-chart .dp-col.dpg-wide span {
+    visibility: hidden;
+  }
+}
+
+/* The ring by category (today's GivingRing, in the board's purple tints). */
+.dpg .giving-ring {
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 22px;
+}
+.dpg .giving-ring__track {
+  stroke: rgba(255, 255, 255, 0.08);
+}
+.dpg .giving-ring__seg {
+  stroke-width: 8;
+}
+.dpg .giving-ring__seg--0 {
+  stroke: #7a32f9;
+  background: #7a32f9;
+}
+.dpg .giving-ring__seg--1 {
+  stroke: #b58cff;
+  background: #b58cff;
+}
+.dpg .giving-ring__seg--2 {
+  stroke: #d6c2ff;
+  background: #d6c2ff;
+}
+.dpg .giving-ring__seg--3 {
+  stroke: #4a16b5;
+  background: #4a16b5;
+}
+.dpg .giving-ring__seg--4 {
+  stroke: #9b6bff;
+  background: #9b6bff;
+}
+.dpg .giving-ring__seg--5 {
+  stroke: #e9ddff;
+  background: #e9ddff;
+}
+.dpg .giving-ring__swatch {
+  border-radius: 4px;
+  border: 0;
+}
+.dpg .giving-ring__list li {
+  font-weight: 600;
+  font-size: 14px;
+}
+.dpg .giving-ring__value,
+.dpg .giving-ring__value small {
+  color: var(--sub);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .dpg .giving-ring {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dpg .giving-ring__art {
+    width: 170px;
+    margin: 0 auto;
+  }
+}
+
+/* How people gave (board .kv). */
+.dpg .dpg-kv {
+  margin: 0;
+  padding: 4px 0;
+}
+.dpg .dpg-kv div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.dpg .dpg-kv div:first-child {
+  border-top: 0;
+}
+.dpg .dpg-kv dt {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dpg .dpg-kv dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* By branch (board .gbars). */
+.dpg .dpg-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpg .dpg-bars li {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dpg .dpg-bars li div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpg .dpg-bars i {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--bar);
+}
+.dpg .dpg-bars li.dpg-top i {
+  background: #7a32f9;
+}
+
+/* Recent gifts: white pills that lean, like Tips (board .gpill). */
+.dpg .dpg-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpg .dpg-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: #fff;
+  color: #0b0b0b;
+  text-decoration: none;
+  transform: rotate(var(--r, 0deg));
+  transition: transform 0.5s var(--spring);
+}
+.dpg .dpg-pill:hover {
+  transform: rotate(0deg) scale(1.02);
+}
+.dpg .dpg-pill:focus-visible {
+  outline: 3px solid #b58cff;
+  outline-offset: 3px;
+}
+.dpg .dpg-pill-t {
+  flex: 1;
+  min-width: 0;
+}
+.dpg .dpg-pill-t b {
+  display: block;
+  font-size: 16px;
+}
+.dpg .dpg-pill-t small {
+  display: block;
+  color: #45423d;
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dpg .dpg-pill-a {
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.dpg .dpg-empty {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+/* "Set up." (Giving board Q2): the calm base scene, full width, where today's setup sections sit
+   with today's own tokens. The shadow paints the cream to both edges without widening the page. */
+.dpg .dpg-base {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --chip: #e8e5df;
+  --hl: #7a32f9;
+  margin-top: clamp(40px, 6vw, 84px);
+  padding: 1px 0 clamp(40px, 6vw, 84px);
+  background: var(--bg);
+  box-shadow: 0 0 0 100vmax var(--bg);
+  clip-path: inset(0 -100vmax);
+  color: var(--fg);
+}
+.dpg .dpg-sech.dpg-sech-base {
+  margin-top: clamp(30px, 4vw, 56px);
+}
+.dpg .dpg-setup {
+  padding: 4px 26px;
+  border-radius: 32px;
+  background: var(--card);
+}
+@media (max-width: 700px) {
+  .dpg .dpg-setup {
+    padding: 4px 18px;
+  }
+}
+.dpg .dpg-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 20px;
+}
+.dpg .dpg-row:first-child {
+  border-top: 0;
+}
+.dpg .dpg-row h3 {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: 0;
+}
+.dpg .dpg-row-t {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.dpg .dpg-row-t small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.dpg .dpg-rowlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hl);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpg .dpg-row-h {
+  flex: 1 1 100%;
+}
+.dpg .dpg-row-h button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.dpg .dpg-row-h button:focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.dpg .dpg-row-h svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  transition: transform 0.25s var(--ease);
+}
+.dpg .dpg-open .dpg-row-h svg {
+  transform: rotate(90deg);
+}
+/* An open section: today's content, unchanged, on the board's card frame. */
+.dpg.dp .dpg-panel {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 4px 0 6px;
+  padding: 22px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+  font-family: inherit;
+}
+.dpg .dpg-panel[hidden] {
+  display: none;
+}
+@media (max-width: 700px) {
+  .dpg.dp .dpg-panel {
+    padding: 16px;
+  }
+}
+
+/* Reduced motion: the bars stand at their height, the pills and chevrons stay still. */
+@media (prefers-reduced-motion: reduce) {
+  .dpg .dpg-pill,
+  .dpg .dpg-pill:hover {
+    transition: none;
+    transform: rotate(var(--r, 0deg));
+  }
+  .dpg .dpg-row-h svg {
+    transition: none;
+  }
+  .dpg .dpg-chart .dp-bar {
+    transition: none;
+  }
+}

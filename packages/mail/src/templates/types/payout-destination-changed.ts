@@ -32,6 +32,7 @@ export const payoutDestinationChanged = defineMailType({
   render: (data, ctx) =>
     letter(
       {
+        tone: 'ink',
         subject: data.businessName
           ? 'Your business’s TipMe bank account changed'
           : data.organisationName

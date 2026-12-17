@@ -17,6 +17,7 @@ import {
 import { useReferralConfig } from '@/lib/referral-client';
 import { apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
+import { ThisDeviceSettings } from './this-device';
 
 // Notifications (ScreenSettings).
 
@@ -181,8 +182,9 @@ function useSavedPrefs() {
 }
 
 /**
- * Notifications (ScreenSettings): the emails card (#emails, where unsubscribe pages link) and the
- * pop-ups and sound card (#popups). Sign-in codes and security warnings always go.
+ * Notifications (ScreenSettings): the emails card (#emails, where unsubscribe pages link), the
+ * pop-ups and sound card (#popups) and, in the poster dashboard, On this device (#this-device).
+ * Sign-in codes and security warnings always go.
  */
 export function NotificationsSection() {
   // The daily referral summary switch shows only while referrals are on; hidden, it keeps its saved value.
@@ -217,6 +219,8 @@ export function NotificationsSection() {
           />
         </>
       )}
+      {/* The poster dashboard's own choices, kept in this browser: no Save, no account field. */}
+      <ThisDeviceSettings />
     </SettingsChapter>
   );
 }

@@ -1,0 +1,359 @@
+/*
+ * The poster Withdraw (plan 2026-12-12-dashboard-withdraw-fidelity), lower half: the state
+ * compositions, the add-bank sheet, the cards row, the withdrawals list, the journey, why money is
+ * held, and the tape. Values are ported from the tipme-dashboard skill's reference
+ * (every-screen.html #/withdraw). Linked only by app/dashboard/layout.tsx; every rule sits under
+ * .dpw.
+ */
+
+/* The cards row (reference .wside 582–584): three columns, one on phones. */
+.dpw .dpw-side {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  margin-top: 26px;
+}
+@media (max-width: 860px) {
+  .dpw .dpw-side {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The cards in the row (reference .card 110/440 on purple, 416–417): Home's black .dp-card, as tall
+   as their content (the row aligns them to the top). */
+.dpw .dpw-side > .dp-card {
+  height: auto;
+  margin-top: 0;
+}
+.dpw .dpw-sub {
+  margin: 4px 0 0;
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--sub);
+}
+
+/* Your withdrawals (reference .row 160–164, .av.k 68–72, the empty block 231). */
+.dpw .dpw-wlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpw .dpw-wrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.dpw .dpw-wav {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--fg);
+}
+.dpw .dpw-wtxt {
+  flex: 1;
+  min-width: 0;
+}
+.dpw .dpw-wtxt b {
+  display: block;
+  font-size: 15px;
+}
+.dpw .dpw-wamt {
+  font-variant-numeric: tabular-nums;
+}
+.dpw .dpw-wtxt small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mute);
+}
+.dpw .dpw-back {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--bad);
+}
+.dpw .dpw-wtxt .withdraw__parts {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--sub);
+}
+.dpw .dpw-wempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+/* Show more: the reference's grey pill, a 44px target. */
+.dpw .dpw-more {
+  min-height: 44px;
+  margin-top: 10px;
+}
+
+/* The journey (reference .jmini 490–491). */
+.dpw .dpw-jmini {
+  margin: 2px 0 4px;
+  color: var(--fg);
+}
+.dpw .dpw-jmini svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dpw .dpw-jmini text {
+  font-family: inherit;
+}
+
+/* Why money is sometimes held (reference line 1553): the shield avatar beside the words. */
+.dpw .dpw-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* The tape (reference .ltape.gap 579, 659): 34px below the cards, 84px above what follows. */
+.dpw .dpw-tapegap .dp-tape {
+  margin-top: 34px;
+  margin-bottom: 84px;
+}
+
+/* The state compositions (reference 1532–1540, .wmain 596–606, ltype 803–806): a left column; on
+   desktops the reference keeps the hold circle's 320px free on the right. */
+@media (min-width: 861px) {
+  .dpw .dpw-state {
+    padding-right: 320px;
+    min-height: 330px;
+  }
+}
+.dpw .dpw-state > .dpw-empty {
+  align-self: stretch;
+  margin: 0;
+}
+/* The banner as the reference's in .wmain (align-items: flex-start): as wide as its words, at the
+   page's 15px with 13px small text. */
+.dpw .dpw-state > .dp-banner {
+  align-self: flex-start;
+  margin: 0;
+  font-size: 15px;
+}
+.dpw .dpw-state > .dp-banner small {
+  font-size: 13px;
+}
+.dpw .dpw-fig {
+  margin: 0;
+}
+.dpw .dpw-cap {
+  display: block;
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mute);
+}
+/* The giant figure (reference .wmain .big 606): Manrope 800, the ₦ in the same face. */
+.dpw .dpw-big {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(64px, 14vw, 200px);
+  letter-spacing: -0.075em;
+  line-height: 0.9;
+  overflow-wrap: anywhere;
+}
+.dpw .dpw-big .money {
+  font-family: inherit;
+  font-variant-numeric: normal;
+}
+.dpw .dpw-held-note {
+  display: block;
+}
+.dpw .dpw-mute {
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+/* Status tags (COMPONENTS §9 .tag): .dpw-tag, .dpw-tag-warn, .dpw-dot and dpw-blink are in the top
+   sheet. Here the rest of the dark card set, on purple and in the black cards. A tag in a white
+   banner keeps the same set: the reference's banner sits in .wmain, a .card (owner, 13 Dec). */
+.dpw .dpw-tag-ok {
+  background: rgba(74, 222, 128, 0.12);
+  color: #4ade80;
+}
+.dpw .dpw-tag-bad {
+  background: rgba(248, 113, 113, 0.12);
+  color: #f87171;
+}
+
+/* The empty block (reference .empty 231): centred, its share pill white on purple. */
+.dpw .dpw-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+.dpw .dpw-empty b {
+  font-size: 17px;
+}
+/* Its Share pill: the reference's .pill.p inside .wmain, where --pbtn is black (lines 581, 596). */
+.dpw .dpw-empty .dp-lpill {
+  background: #0b0b0b;
+  color: #fff;
+}
+.dpw .dpw-empty .dpw-mute:empty {
+  display: none;
+}
+
+/* The state's one action: the reference's .pill.p.block-w inside .wmain (lines 118–126, 581, 596,
+   603, 735): black on purple, 48px, 15px, max 520px, growing and tilting on hover. */
+.dpw .dpw-spill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+}
+.dpw .dpw-spill:hover {
+  background: #5a22cc;
+  transform: scale(1.07) rotate(-2deg);
+}
+.dpw .dpw-spill:active {
+  transform: scale(0.96);
+}
+.dpw .dpw-spill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The add-bank sheet (reference 1981–1984): today's form in the reference's .field, .inp and
+   .pill (COMPONENTS §9), on the light sheet (the reference's #sheet sits outside the purple shell,
+   so it keeps the root tokens; the confirm sheet sets them on .dpw-sheet). */
+.dpw .dpw-sheet .collect-bank {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpw .dpw-sheet .collect-bank h2 {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.dpw .dpw-sheet .collect-bank__panel {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+.dpw .dpw-sheet .settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dpw .dpw-sheet .tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.dpw .dpw-sheet .tm-field label {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--fg);
+}
+.dpw .dpw-sheet .tm-hint {
+  margin: 0;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--sub);
+}
+.dpw .dpw-sheet .tm-input {
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: #faf9f6;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: #0b0b0b;
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  transition: box-shadow 0.2s ease;
+}
+.dpw .dpw-sheet .tm-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px #7a32f9;
+}
+.dpw .dpw-sheet .tm-field-error {
+  margin: 0;
+  font-weight: 700;
+  font-size: 13px;
+  color: #c0262d;
+}
+.dpw .dpw-sheet .tm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpw .dpw-sheet .tm-button--continue {
+  background: var(--pbtn);
+  color: #fff;
+}
+.dpw .dpw-sheet .tm-button:disabled {
+  opacity: 0.45;
+}
+
+/* Reduced motion: no tilting pill (the dot stops in the top sheet). */
+@media (prefers-reduced-motion: reduce) {
+  .dpw .dpw-spill,
+  .dpw .dpw-sheet .tm-input {
+    transition: none;
+  }
+  .dpw .dpw-spill:hover,
+  .dpw .dpw-spill:active {
+    transform: none;
+  }
+}

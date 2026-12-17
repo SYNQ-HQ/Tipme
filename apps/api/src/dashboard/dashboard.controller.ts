@@ -19,6 +19,7 @@ import type { Response } from 'express';
 import {
   messageReportSchema,
   myTipsNoteSchema,
+  myTipsWhoSchema,
   myWithdrawalsQuerySchema,
   withdrawalRequestSchema,
   type ActivityRow,
@@ -194,6 +195,7 @@ export class DashboardController {
     @Query('limit') limit?: string,
     @Query('q') q?: string,
     @Query('note') note?: string,
+    @Query('who') who?: string,
   ): Promise<
     ApiDataResponse<{ items: MyTipRow[]; nextCursor: string | null }>
   > {
@@ -204,6 +206,10 @@ export class DashboardController {
       note === undefined ? undefined : myTipsNoteSchema.safeParse(note);
     if (noteFilter && !noteFilter.success)
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    const whoFilter =
+      who === undefined ? undefined : myTipsWhoSchema.safeParse(who);
+    if (whoFilter && !whoFilter.success)
+      throw new CodedHttpException(400, 'VALIDATION_FAILED');
     return {
       data: await listMyTips(this.database.db, await this.profile(auth), {
         status: status === 'paid' || status === 'confirming' ? status : 'all',
@@ -211,6 +217,7 @@ export class DashboardController {
         limit: Number.parseInt(limit ?? '20', 10) || 20,
         ...(q ? { q } : {}),
         ...(noteFilter?.success ? { note: noteFilter.data } : {}),
+        ...(whoFilter?.success ? { who: whoFilter.data } : {}),
       }),
     };
   }

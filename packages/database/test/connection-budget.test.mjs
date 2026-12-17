@@ -54,3 +54,26 @@ test('a tiny limit clamps to the minimum and a role limit tightens the sum', () 
   assert.equal(at(100, 3, 12).usable, 12);
   assert.deepEqual([at(100, 3, 12).apiPool, at(100, 3, 12).workerPool], [1, 2]);
 });
+
+test('fixed pools elsewhere (the public API copies) come out of the usable room first', () => {
+  const counts = { ...production, fixedConnections: 4 };
+  const plan = planBudget(
+    { maxConnections: 50, reserved: 3, ownLimit: null },
+    counts,
+  );
+  assert.equal(plan.usable, 36);
+  assert.equal(plan.apiPool, 3);
+  assert.equal(plan.overcommitted, plan.worstTotal > plan.usable);
+  // At 20 the copies' 4 leave too little: said, not hidden.
+  assert.equal(
+    planBudget({ maxConnections: 20, reserved: 3, ownLimit: null }, counts)
+      .overcommitted,
+    true,
+  );
+  // A role limit is shared with them too.
+  assert.equal(
+    planBudget({ maxConnections: 100, reserved: 3, ownLimit: 12 }, counts)
+      .usable,
+    8,
+  );
+});

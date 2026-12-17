@@ -9,6 +9,7 @@ import {
 import { resolve } from 'node:path';
 import { tipFromProfile } from '../shared/tip-flow';
 import { identityMaker } from './identity';
+import { beforePosterSignIn } from './poster-mode';
 import { LANE } from './stack';
 import { UI_CHECKS } from './ui-checks';
 
@@ -133,7 +134,7 @@ const hintOf = (email: string) => {
 };
 
 /** Sign-in code emails to this address that have arrived so far, newest first. */
-async function codeEmails(page: Page, email: string): Promise<string[]> {
+export async function codeEmails(page: Page, email: string): Promise<string[]> {
   const inbox = await page.context().newPage();
   try {
     await inbox.goto('/dev/inbox');
@@ -163,6 +164,9 @@ export async function signInWithEmail(
   email: string,
   start: string | null = '/sign-in',
 ) {
+  // A browser showing the poster (posterOn) keeps it once signed in: the dashboard wants the
+  // signed-in person on the preview list.
+  await beforePosterSignIn(page, email);
   const before = (await codeEmails(page, email)).length;
   if (start !== null) await page.goto(start);
   // With business sign-up on, a plain /sign-up asks "What brings you to TipMe?" first: these
@@ -171,7 +175,8 @@ export async function signInWithEmail(
   const fork = page.getByRole('radiogroup', {
     name: 'What brings you to TipMe?',
   });
-  await expect(emailField.or(fork)).toBeVisible();
+  // A busy lane can take a while to draw the first page (CI burn-in: past the 5 s default).
+  await expect(emailField.or(fork)).toBeVisible({ timeout: 15_000 });
   if (await fork.isVisible()) {
     await fork.getByRole('radio', { name: /^Get tipped/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();

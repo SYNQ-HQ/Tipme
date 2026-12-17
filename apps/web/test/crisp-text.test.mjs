@@ -113,7 +113,57 @@ const key = (r) => `${r.file} | ${r.selector}`;
 // own weights (owner 11 Dec: home follows reference/index.html exactly). Everything else, the
 // rest of the site included, stays under the 8 Dec rule above.
 const LANDING_HOME = /^components\/landing\//;
-const enforced = all.filter((r) => !LANDING_HOME.test(r.file));
+// Sheets outside the 8 Dec rule, one entry each, each with its reason.
+const EXEMPT_SHEETS = [
+  // The poster dashboard's frame and Home, behind the dashboard_poster switch: the owner's override
+  // of 12 Dec 2026 ("The reference and the dashboard skill wins") keeps the tipme-dashboard
+  // reference's own sizes and weights there (its 11 px tab bar, 12 px tags, 12.5 px labels).
+  // Named one sheet at a time, never the whole folder.
+  /^components\/dashboard-poster\/dashboard-poster\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-shell\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-lower\.css$/,
+  // The poster Withdraw, under the same override of 12 Dec 2026 (its 12.5 px act labels and
+  // .actnote, 12 px tags).
+  /^components\/dashboard-poster\/dashboard-poster-withdraw\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-withdraw-lower\.css$/,
+  // The poster Tips, under the same override of 12 Dec 2026 (its 12.5 px stamp labels and note
+  // bylines).
+  /^components\/dashboard-poster\/dashboard-poster-tips\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-tips-sheet\.css$/,
+  // The poster My QR, under the same override (its 12.5 px notes and 11 px lock mark).
+  /^components\/dashboard-poster\/dashboard-poster-qr\.css$/,
+  // The poster Earnings, under the same override of 12 Dec 2026 (its 12.5 px example tag and
+  // 13 px tile labels).
+  /^components\/dashboard-poster\/dashboard-poster-earnings\.css$/,
+  // The poster Campaigns, under the same override of 12 Dec 2026 (its 12.5 px table headings and
+  // sub-lines).
+  /^components\/dashboard-poster\/dashboard-poster-campaigns\.css$/,
+  // The poster notifications sheet, same override.
+  /^components\/dashboard-poster\/dashboard-poster-notifs\.css$/,
+  // The poster What's new, Get help and 404, same override.
+  /^components\/dashboard-poster\/dashboard-poster-news\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-help\.css$/,
+  /^components\/dashboard-poster\/dashboard-poster-lost\.css$/,
+  // The poster Pro, under the same override (its 12.5 px stamp labels).
+  /^components\/dashboard-poster\/dashboard-poster-pro\.css$/,
+  // The poster Settings, under the same override of 12 Dec 2026 (its 13 px hints and switch notes,
+  // the reference's .mute and .row small).
+  /^components\/dashboard-poster\/dashboard-poster-settings\.css$/,
+  // The poster Reports, under the same override of 12 Dec 2026 (its 12.5 px stamp labels and the
+  // card sheet's 13 px switch line).
+  /^components\/dashboard-poster\/dashboard-poster-reports\.css$/,
+  // The poster Page Studio, under the same override of 12 Dec 2026 (its 12.5 px lock chip and
+  // 10.5 px cover names, 12 px phone small print).
+  /^components\/dashboard-poster\/dashboard-poster-studio\.css$/,
+  // The poster Business, under the same override of 12 Dec 2026 (its 12 px tags and scan label,
+  // 12.5 px place addresses).
+  /^components\/dashboard-poster\/dashboard-poster-business\.css$/,
+];
+const enforced = all.filter(
+  (r) =>
+    !LANDING_HOME.test(r.file) &&
+    !EXEMPT_SHEETS.some((sheet) => sheet.test(r.file)),
+);
 
 // Text below 13 px that stays: drawings and marks, where a bigger letter would break the picture.
 const MINIATURES = new Map([

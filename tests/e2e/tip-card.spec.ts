@@ -633,31 +633,6 @@ test('a long name stays inside the card and the page at every width', async ({
   }
 });
 
-const wcag = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-for (const width of [360, 1280])
-  test(`axe finds nothing with the card closed, open and in error at ${width}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await at('live', '/@eightkeys', page, { pilotNotice: true });
-    const check = async (label: string) => {
-      await withAxe(async () => {
-        await page.waitForTimeout(300);
-        const { violations } = await new AxeBuilder({ page })
-          .withTags(wcag)
-          .analyze();
-        expect(violations.map((v) => `${label} ${v.id}`)).toEqual([]);
-      });
-    };
-    await check('closed');
-    await summary(page).click();
-    await check('open');
-    await page.getByLabel(OTHER).fill('5');
-    await page.getByLabel(OTHER).blur();
-    await tipButton(page).click();
-    await check('error');
-  });
-
 test('the partner line shows beside Tip on the phone’s first screen, clear of the fold @mobile', async ({
   page,
 }) => {

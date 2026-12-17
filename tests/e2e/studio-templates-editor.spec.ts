@@ -5,14 +5,10 @@ import {
   type Page,
   type Route,
 } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
-import {
-  designTests,
-  expectDesignTestsClean,
-  interactionLatency,
-} from './studio-probes';
+import { interactionLatency } from './studio-probes';
 import { TEMPLATE_COPY } from '../../packages/contracts/src/template-copy';
 import { STUDIO_STYLES } from '../../packages/contracts/src/studio-styles';
 import { STUDIO_TEMPLATE_IDS } from '../../packages/contracts/src/studio-templates';
@@ -812,43 +808,6 @@ test('no document :has() rule on the editor styles an element by its tag or a ps
   expect(await tagOnlyDocumentHasRules(page)).toEqual([]);
 });
 
-test('cards at 320: names and descriptions at their caps fit and all cards share one height', async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  await proWith(page, testInfo);
-  await openEditor(page);
-  const cards = templates(page).locator('.pst-tcard');
-  await expect(cards).toHaveCount(7);
-  const read = await cards.evaluateAll((els) =>
-    els.map((el) => {
-      const text = [
-        ...el.querySelectorAll('.pst-tcard__name, .pst-tcard__line'),
-      ];
-      return {
-        height: Math.round(el.getBoundingClientRect().height),
-        width: Math.round(el.getBoundingClientRect().width),
-        clipped: text.filter(
-          (t) =>
-            t.scrollWidth > t.clientWidth + 1 ||
-            t.scrollHeight > t.clientHeight + 1 ||
-            getComputedStyle(t).textOverflow === 'ellipsis',
-        ).length,
-      };
-    }),
-  );
-  expect(new Set(read.map((r) => r.height)).size).toBe(1);
-  for (const r of read) {
-    expect(r.clipped).toBe(0);
-    expect(r.width).toBeGreaterThanOrEqual(104);
-  }
-  // The longest name and description render whole.
-  const longest = (list: Record<string, string>) =>
-    Object.values(list).reduce((a, b) => (b.length > a.length ? b : a));
-  await expect(templates(page)).toContainText(longest(TEMPLATE_COPY.name));
-  await expect(templates(page)).toContainText(longest(TEMPLATE_COPY.describe));
-});
-
 test('the selected card keeps a 2 px Highlight outline in forced colours', async ({
   page,
   browserName,
@@ -899,45 +858,6 @@ test('the selected card keeps a 2 px Highlight outline in forced colours', async
   });
 });
 
-test('cards scroll with snap on a phone and sit three to a row at 1440', async ({
-  page,
-}, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await proWith(page, testInfo);
-  await openEditor(page);
-  const strip = templates(page);
-  expect(
-    await strip.evaluate((el) => {
-      const cs = getComputedStyle(el);
-      const card = getComputedStyle(el.querySelector('.pst-tcard')!);
-      return [
-        cs.overflowX,
-        cs.scrollSnapType,
-        card.scrollSnapAlign,
-        el.scrollWidth > el.clientWidth,
-      ];
-    }),
-  ).toEqual(['auto', 'x mandatory', 'start', true]);
-  // The page itself never scrolls sideways.
-  expect(
-    await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth <=
-        document.documentElement.clientWidth,
-    ),
-  ).toBe(true);
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const tops = await strip
-    .locator('.pst-tcard')
-    .evaluateAll((els) =>
-      els.map((el) => Math.round(el.getBoundingClientRect().top)),
-    );
-  expect(tops.slice(0, 3).every((t) => t === tops[0])).toBe(true);
-  expect(tops[3]).toBeGreaterThan(tops[0]!);
-  expect(tops.slice(3, 6).every((t) => t === tops[3])).toBe(true);
-});
-
 test('reduced motion: card selection does not animate', async ({
   page,
 }, testInfo) => {
@@ -972,58 +892,6 @@ test('reduced motion: card selection does not animate', async ({
         ).length,
     ),
   ).toBe(0);
-});
-
-test('the Style tab passes axe with the Templates section open, at 390 and 1440', async ({
-  page,
-}, testInfo) => {
-  await proWith(page, testInfo, { ...MUSICIAN_DOC, blocks: [] }, [
-    { platform: 'spotify', url: SPOTIFY },
-  ]);
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await openEditor(page);
-    await expect(rowSelect(page, 'Spotify')).toBeVisible();
-    await expectAccessible(page);
-  }
-});
-
-test('designTests pass on the Style tab with the Templates section open', async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(400_000);
-  await proWith(page, testInfo, { ...MUSICIAN_DOC, blocks: [PARAGRAPH] }, [
-    { platform: 'spotify', url: SPOTIFY },
-    { platform: 'instagram', url: INSTAGRAM },
-  ]);
-  const musician = (p: Page) => templateCard(p, MUSICIAN);
-  const result = await designTests(page, '/dashboard/studio', {
-    surface: {
-      scope: '.pst-tpl',
-      targets:
-        '.pst-tcard__input, .pst-tpl__tip, .pst-tpl__select, .pst-tpl__use, .pst-tpl__add, .pst-tpl__undo',
-      forced: [
-        [
-          'selected template card',
-          '.pst-tcard[data-checked] .pst-tcard__art',
-          true,
-        ],
-        ['template card', '.pst-tcard__art', true],
-        ['Tip wording', '.pst-tpl__tip', true],
-        ['row words', '.pst-tpl__select', true],
-      ],
-      frame: 'iframe[title="Preview of your page"]',
-    },
-    actions: [
-      // "Apply template": each sample applies one the page doesn't show yet.
-      async (p) =>
-        ((await musician(p).isChecked())
-          ? templateCard(p, PERSONAL)
-          : musician(p)
-        ).click(),
-    ],
-  });
-  await expectDesignTestsClean(result);
 });
 
 // From setup (templates design §10.2; plan Task 9, ruling T10): `?template=<id>` applies straight

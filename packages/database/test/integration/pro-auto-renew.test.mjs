@@ -399,3 +399,251 @@ test('a lost charge answer is asked again only with the same key; the month is c
     1,
   );
 });
+
+/*
+ * Live payments hold (spec 2026-12-14): while held, no renewal charge starts; the months that fell
+ * due wait, and are renewed once it is back on, never failed or lost. A lost answer for a charge
+ * already sent is still asked again (with the same key): a payment already started.
+ */
+const renewWith = (db, fake, now, hold) =>
+  renewProAutomatically(db.db, {
+    provider: fake,
+    providerName: 'bachs',
+    now,
+    sealing,
+    ...hold,
+  });
+const paidRead = (fake, reference) =>
+  fake.reads.set(reference, {
+    status: 'succeeded',
+    amountMinor: 250000n,
+    currency: 'NGN',
+    feeMinor: 5000n,
+    method: 'NGN_CARD',
+    chargeReference: reference,
+  });
+
+test('held: a month in its last day is not charged, nothing is opened, and no failure is sent', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const at = new Date(new Date(period.ends_at).getTime() - 23 * HOUR);
+  assert.deepEqual(await renewWith(db, fake, at, { held: true }), {
+    charged: 0,
+    retried: 0,
+  });
+  assert.equal(fake.charges.length, 0);
+  assert.equal(
+    (await q(db, `SELECT 1 FROM pro_purchases WHERE method = 'saved_card'`))
+      .length,
+    0,
+  );
+  assert.equal((await mails(db, 'pro_renewal_failed')).length, 0);
+  assert.equal((await proAutoRenewState(db.db, ADA)).on, true);
+});
+
+test('held: a lost answer for a charge already sent is still asked again, with the same key', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  fake.chargeAnswer = 'lost';
+  const { period } = await optedIn(db, fake);
+  const at = new Date(new Date(period.ends_at).getTime() - 23 * HOUR);
+  await renew(db, fake, at);
+  fake.chargeAnswer = 'pending';
+  const result = await renewWith(
+    db,
+    fake,
+    new Date(at.getTime() + 10 * 60_000),
+    {
+      held: true,
+    },
+  );
+  assert.deepEqual(result, { charged: 0, retried: 1 });
+  assert.equal(fake.charges.length, 2);
+  assert.equal(fake.charges[1].idempotencyKey, fake.charges[0].idempotencyKey);
+});
+
+test('after a hold: a month whose last day fell in it is renewed in its grace, once, from where it ended', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const endsAt = new Date(period.ends_at);
+  // Held from two days before the end until a day after it: the whole last day passes held.
+  const hold = {
+    from: new Date(endsAt.getTime() - 2 * DAY),
+    to: new Date(endsAt.getTime() + DAY),
+  };
+  await renewWith(db, fake, new Date(endsAt.getTime() - 23 * HOUR), {
+    held: true,
+  });
+  await expireDuePeriods(db.db, {
+    now: new Date(endsAt.getTime() + HOUR),
+    sealing,
+  });
+  assert.equal(
+    (
+      await q(db, `SELECT status FROM pro_periods WHERE id = $1`, [period.id])
+    )[0].status,
+    'GRACE',
+  );
+  // Without the hold's history the month is past its last day and nothing would charge it.
+  const back = new Date(hold.to.getTime() + 15 * 60_000);
+  assert.deepEqual(await renewWith(db, fake, back, {}), {
+    charged: 0,
+    retried: 0,
+  });
+  assert.deepEqual(await renewWith(db, fake, back, { holds: [hold] }), {
+    charged: 1,
+    retried: 0,
+  });
+  assert.deepEqual(
+    await renewWith(db, fake, new Date(back.getTime() + HOUR), {
+      holds: [hold],
+    }),
+    { charged: 0, retried: 0 },
+    'once per month',
+  );
+  assert.equal(fake.charges.length, 1);
+  const [purchase] = await q(
+    db,
+    `SELECT id, renews_period_id FROM pro_purchases WHERE method = 'saved_card'`,
+  );
+  assert.equal(purchase.renews_period_id, period.id);
+  paidRead(fake, 'platform-charge:ch_1');
+  await reconcileProPurchases(db.db, {
+    provider: fake,
+    providerName: 'bachs',
+    now: new Date(back.getTime() + 10 * 60_000),
+    sealing,
+    minAgeMs: 0,
+  });
+  const [next] = await q(
+    db,
+    `SELECT starts_at, paid_by FROM pro_periods WHERE purchase_id = (
+       SELECT id FROM pro_purchases WHERE method = 'saved_card')`,
+  );
+  assert.equal(next.paid_by, 'saved_card');
+  // Paid in grace: the new month takes over from the old one's end, with no gap.
+  assert.equal(new Date(next.starts_at).getTime(), endsAt.getTime());
+  assert.equal(await planOf(db), 'pro');
+});
+
+test('after a hold: a month that ended outside it, or was replaced since, is not charged', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const endsAt = new Date(period.ends_at);
+  // A hold that began after the month's last day: the sweep had its chance and it is not caught up.
+  const later = {
+    from: new Date(endsAt.getTime() + HOUR),
+    to: new Date(endsAt.getTime() + DAY),
+  };
+  await expireDuePeriods(db.db, {
+    now: new Date(endsAt.getTime() + HOUR),
+    sealing,
+  });
+  const back = new Date(later.to.getTime() + 15 * 60_000);
+  assert.deepEqual(await renewWith(db, fake, back, { holds: [later] }), {
+    charged: 0,
+    retried: 0,
+  });
+  // A hold over its last day, but the person paid for a month by hand since: nothing to renew.
+  const byHand = await buyProByCheckout(db.db, {
+    profileId: ADA,
+    expectedAmountMinor: 250000n,
+    idempotencyKey: randomUUID(),
+    provider: fake,
+    providerName: 'bachs',
+    successUrl: 'https://usetipme.xyz/dashboard/settings',
+    cancelUrl: 'https://usetipme.xyz/dashboard/settings',
+    now: back,
+  });
+  await confirmProCheckout(db.db, {
+    purchaseId: byHand.purchaseId,
+    verified: {
+      status: 'succeeded',
+      amountMinor: 250000n,
+      currency: 'NGN',
+      feeMinor: 5000n,
+      method: 'NGN_CARD',
+      chargeReference: 'ch_by_hand',
+    },
+    now: back,
+    sealing,
+  });
+  const over = {
+    from: new Date(endsAt.getTime() - 2 * DAY),
+    to: new Date(endsAt.getTime() + DAY),
+  };
+  assert.deepEqual(
+    await renewWith(db, fake, new Date(back.getTime() + HOUR), {
+      holds: [over],
+    }),
+    { charged: 0, retried: 0 },
+  );
+  assert.equal(fake.charges.length, 0);
+});
+
+// Coordinator ruling (review item 3): only a month still in its grace when the hold lifts is
+// renewed. One whose grace ended during the hold lapses as today, and is never charged later.
+test('after a hold longer than the grace: the ended month lapses and is never charged', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const endsAt = new Date(period.ends_at);
+  const graceEndsAt = new Date(period.grace_ends_at);
+  const hold = {
+    from: new Date(endsAt.getTime() - 2 * DAY),
+    to: new Date(graceEndsAt.getTime() + DAY),
+  };
+  await expireDuePeriods(db.db, {
+    now: new Date(endsAt.getTime() + HOUR),
+    sealing,
+  });
+  await expireDuePeriods(db.db, {
+    now: new Date(graceEndsAt.getTime() + HOUR),
+    sealing,
+  });
+  assert.equal(await planOf(db), 'free');
+  const back = new Date(hold.to.getTime() + 15 * 60_000);
+  assert.deepEqual(await renewWith(db, fake, back, { holds: [hold] }), {
+    charged: 0,
+    retried: 0,
+  });
+  assert.equal(fake.charges.length, 0);
+  assert.equal(
+    (await q(db, `SELECT 1 FROM pro_purchases WHERE method = 'saved_card'`))
+      .length,
+    0,
+  );
+  assert.equal(await planOf(db), 'free');
+});
+
+test('after a hold: a month in grace when it lifts is renewed; the same month once grace has passed is not', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const endsAt = new Date(period.ends_at);
+  const graceEndsAt = new Date(period.grace_ends_at);
+  const hold = {
+    from: new Date(endsAt.getTime() - 2 * DAY),
+    to: new Date(graceEndsAt.getTime() - DAY),
+  };
+  await expireDuePeriods(db.db, {
+    now: new Date(endsAt.getTime() + HOUR),
+    sealing,
+  });
+  // The sweep first runs after grace ended (the worker was down, say): too late, nothing charged.
+  const late = new Date(graceEndsAt.getTime() + HOUR);
+  assert.deepEqual(await renewWith(db, fake, late, { holds: [hold] }), {
+    charged: 0,
+    retried: 0,
+  });
+  // Still in grace: renewed once.
+  const back = new Date(hold.to.getTime() + 15 * 60_000);
+  assert.deepEqual(await renewWith(db, fake, back, { holds: [hold] }), {
+    charged: 1,
+    retried: 0,
+  });
+  assert.equal(fake.charges.length, 1);
+});

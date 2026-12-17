@@ -1,0 +1,2218 @@
+/*
+ * The poster account pages (the account boards, approved with every board-question default on 15
+ * Dec 2026), behind the dashboard_poster switch: a poster block beside one calm card on the base
+ * scene. Values are ported from the boards (account.css: .acs, .acp, .acchip, .ach1, .aclede,
+ * .aclink, .acpr, .acc, .acf, .acerr, .acok, .acgo, .acdots, .acq, .acsw, .acprog, .accode, .acch,
+ * .acfs, .acsk, .acw, .acphone, .acplan, .acshare, .acbtns, .acdone, .actpl, .acmo, .acsec,
+ * .aclist, .acalarm, .acrow2, .acref; the Giving board's frame: .gf tokens, .gw, .gtop, .pill,
+ * .glink, .gsk, .gslip) and the 12 Dec Manrope type rule. Every rule sits under .acx (the page) or
+ * .acx-topwrap (its logo-only header), or reads them from the document with the shown-page guard.
+ * The pages follow the device's light or dark; the welcome follows the dashboard's theme
+ * (.dps[data-theme]). Smallest text 13px.
+ *
+ * Two sets of pages share it (account-poster.tsx). Rules on today's pieces inside the card, which
+ * the two sets style differently, sit under the set: .acx--entry (sign in, sign up, the welcome:
+ * InputField, CodeField, ReferralField, StateLine, Slip, ClaimMoment, TemplateLinkCards) or
+ * .acx--link (the pages opened from a link: EmailCodeForm, InputField, CodeField and the card's
+ * plain text). Those pieces keep their markup: the board's look is put on them here.
+ */
+
+/* The page on screen is the poster: the site's header and footer step aside (the poster draws its
+   own logo-only header), and the page around it is the scene's colour. A page kept mounted but
+   hidden (cacheComponents) never counts. */
+body:has(
+    main.acx:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header,
+body:has(
+    main.acx:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  > .site-footer {
+  display: none;
+}
+
+html:has(
+  main.acx:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #f4f2ee;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has(
+    main.acx:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  ) {
+    background: #0b0b0b;
+    color-scheme: dark;
+  }
+}
+
+/* ---------- tokens: the base scene, light (board .gf) and dark (.gf[data-th="dark"]) ---------- */
+.acx,
+.acx-topwrap {
+  --bg: #f4f2ee;
+  --fg: #0b0b0b;
+  --sub: #45423d;
+  --mute: #67635b;
+  --card: #ffffff;
+  --card2: #faf9f6;
+  --line: rgba(11, 11, 11, 0.12);
+  --fld: #8a857d;
+  --chip: #e8e5df;
+  --pl: #efe6ff;
+  --hl: #7a32f9;
+  --ring: #7a32f9;
+  --ok: #137a3f;
+  --okbg: #e3f5ea;
+  --bad: #c0262d;
+  --badbg: #fbe3e4;
+  --paper: #fffdf9;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-family: var(--font-manrope);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  .acx:not(.acx--in),
+  .acx-topwrap {
+    --bg: #0b0b0b;
+    --fg: #ffffff;
+    --sub: #c9c6c0;
+    --mute: #9a968f;
+    --card: #171717;
+    --card2: #121212;
+    --line: rgba(255, 255, 255, 0.12);
+    --fld: #77736c;
+    --chip: #262626;
+    --pl: #2a1a48;
+    --hl: #b58cff;
+    --ring: #b58cff;
+    --ok: #4ade80;
+    --okbg: rgba(74, 222, 128, 0.12);
+    --bad: #f87171;
+    --badbg: rgba(248, 113, 113, 0.12);
+    --paper: #1f1d1a;
+  }
+}
+
+/* The welcome, inside the poster dashboard: its theme is the dashboard's. */
+.dps[data-theme='dark'] .acx--in {
+  --bg: #0b0b0b;
+  --fg: #ffffff;
+  --sub: #c9c6c0;
+  --mute: #9a968f;
+  --card: #171717;
+  --card2: #121212;
+  --line: rgba(255, 255, 255, 0.12);
+  --fld: #77736c;
+  --chip: #262626;
+  --pl: #2a1a48;
+  --hl: #b58cff;
+  --ring: #b58cff;
+  --ok: #4ade80;
+  --okbg: rgba(74, 222, 128, 0.12);
+  --bad: #f87171;
+  --badbg: rgba(248, 113, 113, 0.12);
+  --paper: #1f1d1a;
+}
+
+.acx {
+  container: acx / inline-size;
+  background: var(--bg);
+  overflow-x: clip;
+}
+
+main.acx {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 70vh;
+}
+
+.acx:focus {
+  outline: none;
+}
+
+/* A line icon (account-poster.tsx Icon): 20px unless its place sizes it. */
+.acx .acx-i {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+/* ---------- frame: the column and the logo-only header (board .gw, .gtop) ---------- */
+.acx .acx-w {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.acx--in .acx-w {
+  padding: 0;
+}
+
+.acx-topwrap {
+  background: var(--bg);
+}
+
+.acx-top {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 18px 20px;
+}
+
+.acx-topwrap .acx-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.acx-topwrap .acx-logo:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.acx-topwrap .acx-mark {
+  height: 26px;
+  --logo-ink: var(--fg);
+  --logo-accent: var(--hl);
+}
+
+@media (max-width: 700px) {
+  .acx .acx-w {
+    padding: 0 16px;
+  }
+
+  .acx--in .acx-w {
+    padding: 0;
+  }
+
+  .acx-top {
+    padding: 14px 16px;
+  }
+}
+
+/* ---------- the stage: poster beside the card (board .acs) ---------- */
+.acx .acx-s {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'poster' 'card' 'proms';
+  gap: 14px;
+  padding: 4px 0 34px;
+}
+
+@container acx (min-width: 900px) {
+  .acx .acx-s {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+    grid-template-areas: 'poster card' 'proms card';
+    gap: 18px 22px;
+    align-items: start;
+    padding: 10px 0 50px;
+  }
+
+  /* Solo: the poster above the card in one centred column (the email confirmation). */
+  .acx .acx-s--solo {
+    grid-template-columns: minmax(0, 640px);
+    grid-template-areas: 'poster' 'card';
+    justify-content: center;
+  }
+}
+
+/* ---------- the poster block (board .acp) ---------- */
+.acx .acx-p {
+  grid-area: poster;
+  position: relative;
+  overflow: hidden;
+  border-radius: 40px;
+  padding: clamp(24px, 4cqi, 52px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  background: #7a32f9;
+  color: #fff;
+  --hl: #0b0b0b;
+  min-width: 0;
+}
+
+.acx .acx-p--ink {
+  background: #0b0b0b;
+  --hl: #b58cff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .acx:not(.acx--in) .acx-p--ink {
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+  }
+}
+
+.dps[data-theme='dark'] .acx--in .acx-p--ink {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+}
+
+@container acx (min-width: 900px) {
+  .acx .acx-p {
+    min-height: 480px;
+    justify-content: flex-end;
+  }
+
+  .acx .acx-s--solo .acx-p {
+    min-height: 0;
+  }
+}
+
+@container acx (max-width: 700px) {
+  .acx .acx-p {
+    border-radius: 32px;
+  }
+}
+
+/* The heart sticker (board .stk): top right; a press spins it. */
+.acx .acx-stkbox {
+  position: absolute;
+  top: clamp(14px, 2.4cqi, 34px);
+  right: clamp(14px, 2.4cqi, 34px);
+  z-index: 1;
+  width: clamp(54px, 8cqi, 112px);
+  aspect-ratio: 1 / 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.acx .acx-stk {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
+  transform: rotate(12deg);
+  transition: transform 0.45s var(--spring);
+}
+
+.acx .acx-stk svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (hover: hover) {
+  .acx .acx-stkbox:hover .acx-stk {
+    transform: rotate(-12deg) scale(1.12);
+  }
+}
+
+.acx .acx-stk.acx-spin {
+  animation: acx-spin 0.7s var(--spring);
+}
+
+@keyframes acx-spin {
+  from {
+    transform: rotate(12deg);
+  }
+  to {
+    transform: rotate(372deg);
+  }
+}
+
+.acx .acx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: rgba(11, 11, 11, 0.28);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.acx .acx-p--ink .acx-chip {
+  background: #262626;
+}
+
+/* The headline: 40px and up, so the black word on purple (3.42:1) passes as large text. */
+.acx .acx-h1 {
+  margin: 0;
+  max-width: 12ch;
+  padding-right: clamp(40px, 6cqi, 0px);
+  font-weight: 500;
+  font-size: clamp(40px, 6.4cqi, 92px);
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-h1--s {
+  max-width: 16ch;
+  font-size: clamp(32px, 4.4cqi, 62px);
+  line-height: 1;
+  overflow-wrap: break-word;
+}
+
+.acx .acx-h1:focus {
+  outline: none;
+}
+
+.acx .acx-h1 em {
+  font-style: normal;
+  color: var(--hl);
+}
+
+/* Inside the dashboard, its section headings use the editorial face; the board keeps Manrope. */
+.acx.acx--in :is(h1, h2, h3) {
+  font-family: var(--font-manrope);
+}
+
+/* The site's headings draw an em in the editorial face; the board keeps the poster's own. */
+.acx :is(h1, h2) em {
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+.acx .acx-lede {
+  margin: 0;
+  max-width: 34ch;
+  color: #fff;
+  font-weight: 500;
+  font-size: clamp(17px, 1.5cqi, 20px);
+  line-height: 1.45;
+}
+
+.acx .acx-p--ink .acx-lede {
+  color: #e4e1db;
+}
+
+/* The link: huge, and shrinking to fit so 30 letters stay on one line (board .aclink). */
+.acx .acx-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.acx .acx-link small {
+  color: #fff;
+  font-weight: 700;
+  font-size: clamp(15px, 1.5cqi, 19px);
+}
+
+.acx .acx-link b {
+  color: #fff;
+  font-weight: 500;
+  letter-spacing: -0.065em;
+  line-height: 0.9;
+  white-space: nowrap;
+  font-size: min(
+    clamp(64px, 22cqi, 200px),
+    calc((100cqi - 80px) / (var(--n, 6) * 0.58))
+  );
+}
+
+@container acx (min-width: 900px) {
+  .acx .acx-link b {
+    font-size: min(
+      clamp(80px, 12cqi, 170px),
+      calc((100cqi * 0.48) / (var(--n, 6) * 0.6))
+    );
+  }
+}
+
+.acx .acx-link b i {
+  font-style: normal;
+}
+
+/* The promises: three small stamps (board .acpr). */
+.acx .acx-pr {
+  grid-area: proms;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+
+.acx .acx-pr li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 18px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  transform: rotate(-1.6deg);
+}
+
+.acx .acx-pr li:nth-child(2) {
+  background: #fff;
+  color: #0b0b0b;
+  transform: rotate(1.8deg);
+  box-shadow: inset 0 0 0 1.5px rgba(11, 11, 11, 0.2);
+}
+
+.acx .acx-pr li:nth-child(3) {
+  transform: rotate(-0.8deg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .acx:not(.acx--in) .acx-pr li {
+    background: #262626;
+  }
+
+  .acx:not(.acx--in) .acx-pr li:nth-child(2) {
+    background: #fff;
+  }
+}
+
+.acx .acx-pr li svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: #b58cff;
+}
+
+.acx .acx-pr li:nth-child(2) svg {
+  color: #7a32f9;
+}
+
+/* ---------- the form card (board .acc): L1, calm ---------- */
+.acx .acx-c {
+  grid-area: card;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 26px;
+  border-radius: 32px;
+  background: var(--card);
+  box-shadow: 0 30px 60px -44px rgba(0, 0, 0, 0.5);
+  color: var(--fg);
+}
+
+@container acx (max-width: 700px) {
+  .acx .acx-c {
+    padding: 22px 18px;
+    border-radius: 28px;
+  }
+}
+
+.acx .acx-c h2,
+.acx .acx-form > h1 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.acx .acx-form > h1:focus,
+.acx .acx-c h2:focus {
+  outline: none;
+}
+
+.acx .acx-p1 {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.acx .acx-c a:not(.acx-go, .acx-pill, .pst-tcard__link) {
+  color: var(--hl);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.acx .acx-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* The fields: today's InputField, in the board's look (.acf, .inp). */
+.acx--entry .tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.acx--entry .tm-field > label {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: 0;
+}
+
+.acx--entry .tm-field .tm-hint,
+.acx--entry .acx-fs > .tm-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.acx--entry .tm-input {
+  min-height: 54px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font: 600 16px / 1.4 var(--font-manrope);
+}
+
+.acx--entry textarea.tm-input {
+  padding: 14px 16px;
+}
+
+.acx--entry .tm-input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+  font-weight: 500;
+}
+
+.acx--entry .tm-input[readonly] {
+  cursor: default;
+}
+
+.acx--entry .tm-input:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  background: var(--card2);
+}
+
+.acx--entry .tm-input.tm-input[aria-invalid='true'] {
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+/* An error under a field: red, bold, with the board's warning mark. */
+.acx--entry .tm-field-error,
+.acx--entry .tm-field:has(.tm-input[aria-invalid='true']) > .tm-field-error,
+.acx--entry .tm-state-line[role='alert']:not(:empty) {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.acx--entry .tm-field-error::before,
+.acx--entry .tm-state-line[role='alert']:not(:empty)::before {
+  content: '';
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.5 20h19L12 3.5z'/%3E%3Cpath d='M12 10v4.5M12 17.5v.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.acx--entry .tm-state-line:empty {
+  display: none;
+}
+
+.acx .acx-ok {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 20px;
+  margin: 0;
+  color: var(--ok);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.acx .acx-ok svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.acx .acx-ok--copy {
+  color: var(--sub);
+}
+
+/* The 6-digit code: today's CodeField (one real input over six cells), in the board's cells. */
+.acx--entry .tm-code-cells {
+  gap: 8px;
+}
+
+.acx--entry .tm-code-cell {
+  height: 64px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.acx--entry .tm-code-cell.is-now {
+  box-shadow: inset 0 0 0 2.5px var(--ring);
+}
+
+.acx--entry .tm-code-field__stage:focus-within .tm-code-cell.is-now {
+  border: 0;
+  box-shadow: inset 0 0 0 2.5px var(--ring);
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.acx--entry
+  .tm-code-field__stage:has(input[aria-invalid='true'])
+  .tm-code-cell {
+  border: 0;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+.acx--entry .tm-code-field__input:disabled + .tm-code-cells .tm-code-cell,
+.acx--entry .tm-code-field__stage:has(input:disabled) .tm-code-cell {
+  opacity: 0.55;
+}
+
+@container acx (max-width: 420px) {
+  .acx--entry .tm-code-cells {
+    gap: 6px;
+  }
+
+  .acx--entry .tm-code-cell {
+    height: 58px;
+    border-radius: 14px;
+    font-size: 25px;
+  }
+}
+
+/* The purple primary button (board .acgo; question 11: purple on these pages). */
+.acx .acx-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  font: 800 16.5px / 1.25 var(--font-manrope);
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease;
+}
+
+.acx .acx-go:hover {
+  background: #5a22cc;
+}
+
+.acx .acx-go:active {
+  transform: scale(0.97);
+}
+
+.acx .acx-go:focus-visible,
+.acx .acx-pill:focus-visible,
+.acx .acx-glink:focus-visible,
+.acx .acx-later:focus-visible,
+.acx .acx-c a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.acx .acx-go[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.acx .acx-go[aria-busy='true'] {
+  opacity: 1;
+  background: #5a22cc;
+}
+
+.acx .acx-go svg {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
+}
+
+.acx .acx-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.acx .acx-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: acx-dot 1s ease-in-out infinite;
+}
+
+.acx .acx-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.acx .acx-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes acx-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* The quiet ways on (board .glink, .pill). */
+.acx .acx-q {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+}
+
+.acx .acx-glink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font: 700 14.5px / 1.3 var(--font-manrope);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.acx .acx-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font: 700 14px / 1 var(--font-manrope);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.acx .acx-pill:active {
+  transform: scale(0.96);
+}
+
+.acx .acx-pill--k {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.acx .acx-pill--line {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--fld);
+  color: var(--fg);
+}
+
+.acx .acx-sw {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.8;
+}
+
+/* Progress: short bars, the current one in ink, done ones purple with a tick (board .acprog). */
+.acx .acx-prog {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acx .acx-prog li {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  color: var(--mute);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.acx .acx-prog li::before {
+  content: '';
+  display: block;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--fld);
+}
+
+.acx .acx-prog li.is-done {
+  color: var(--sub);
+}
+
+.acx .acx-prog li.is-done::before {
+  background: var(--ring);
+  box-shadow: none;
+}
+
+.acx .acx-prog li.is-now {
+  color: var(--fg);
+}
+
+.acx .acx-prog li.is-now::before {
+  background: var(--fg);
+  box-shadow: none;
+}
+
+.acx .acx-prog li span {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.acx .acx-prog li svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  color: var(--ring);
+}
+
+/* The fork: two choices of the same weight (board .acch). */
+.acx .acx-fork {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.acx .acx-ch {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  cursor: pointer;
+}
+
+.acx .acx-ch input {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  accent-color: #7a32f9;
+}
+
+.acx .acx-ch input:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.acx .acx-ch b {
+  display: block;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.acx .acx-ch small {
+  display: block;
+  margin-top: 2px;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.acx .acx-ch.is-on {
+  background: var(--pl);
+  box-shadow: inset 0 0 0 2.5px var(--ring);
+}
+
+.acx .acx-ch.is-bad {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+/* Business: the contact group and the file row (board .acfs, .acfile). */
+.acx .acx-fs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--card2);
+}
+
+.acx .acx-fs legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  color: var(--fg);
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.acx .acx-fs .tm-input {
+  background: var(--card);
+}
+
+.acx .acx-mail {
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  cursor: pointer;
+}
+
+.acx .acx-file > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acx .acx-file .acx-pill {
+  height: 40px;
+}
+
+.acx .acx-file:has(.acx-file__input:focus-visible) {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.acx .acx-file__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The skeleton card (board .acsk, .gsk). */
+.acx .acx-sk {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.acx .acx-skb {
+  display: block;
+  height: 24px;
+  width: 55%;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--chip) 0 40%,
+    var(--card2) 50%,
+    var(--chip) 60% 100%
+  );
+  background-size: 300% 100%;
+  animation: acx-sk 1.6s ease-in-out infinite;
+}
+
+.acx .acx-skb--f {
+  width: 100%;
+  height: 54px;
+  border-radius: 16px;
+}
+
+.acx .acx-skb--w {
+  width: 80%;
+  height: 16px;
+}
+
+.acx .acx-skb--b {
+  width: 100%;
+  height: 56px;
+  border-radius: 999px;
+}
+
+@keyframes acx-sk {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* The #506 gate wraps the form and the switch line: the card's own gap, inside it. Hiding stays
+   today's (visibility on the children, the wait line absolute), so display here changes no state. */
+.acx .signin-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* The signed-in wait (#506): today's line, in the card's words. */
+.acx .signin-wait {
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+/* ---------- the welcome (board A7) ---------- */
+.acx .acx-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acx .acx-plan li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 15.5px;
+}
+
+.acx .acx-plan li:first-child {
+  border-top: 0;
+}
+
+.acx .acx-plan li i {
+  display: flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--sub);
+  font-style: normal;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.acx .acx-plan li.is-done {
+  color: var(--sub);
+}
+
+.acx .acx-plan li.is-done i {
+  background: #7a32f9;
+  box-shadow: none;
+  color: #fff;
+}
+
+.acx .acx-plan li.is-done i svg {
+  width: 15px;
+  height: 15px;
+}
+
+.acx .acx-later {
+  align-self: center;
+  color: var(--hl);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Steps beside the live page in a phone (board .acw, .acphone; question 12). */
+.acx .acx-wl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 4px 0 40px;
+}
+
+@container acx (min-width: 900px) {
+  .acx .acx-wl {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 40px;
+    align-items: start;
+    padding: 20px 0 60px;
+  }
+}
+
+.acx .acx-wl .acx-c {
+  grid-area: auto;
+  box-shadow: none;
+}
+
+.acx .acx-step {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.acx .acx-wl .acx-form > h1 {
+  font-weight: 500;
+  font-size: clamp(32px, 4cqi, 54px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+.acx .acx-wl .acx-form > h1 span {
+  display: block;
+  color: var(--sub);
+}
+
+.acx .acx-wact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.acx .acx-wact .acx-go {
+  flex: 1 1 220px;
+  width: auto;
+  padding: 0 26px;
+}
+
+.acx .acx-wact .acx-pill {
+  height: 48px;
+}
+
+.acx .acx-pv {
+  min-width: 0;
+}
+
+.acx .acx-phone {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+  padding: 10px;
+  border-radius: 44px;
+  background: #0b0b0b;
+  box-shadow:
+    0 0 0 2px #3a3a3f,
+    0 30px 60px -30px rgba(0, 0, 0, 0.6);
+}
+
+.acx .acx-phone__scr {
+  overflow: hidden;
+  border-radius: 34px;
+  background: #fff;
+  color: #0b0b0b;
+}
+
+.acx .acx-phone__cov {
+  height: 96px;
+  background: #7a32f9
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46'%3E%3Cpath d='M23 33c-6-4.6-9-8-9-11.4a4.4 4.4 0 0 1 9-1.3 4.4 4.4 0 0 1 9 1.3c0 3.4-3 6.8-9 11.4z' fill='%23ffffff' fill-opacity='.14'/%3E%3C/svg%3E");
+}
+
+.acx .acx-phone__bd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px 22px;
+  text-align: center;
+}
+
+.acx .acx-phone__av {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin-top: -36px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 800;
+  font-size: 24px;
+}
+
+.acx .acx-phone h2 {
+  margin: 4px 0 0;
+  max-width: 100%;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-phone__hd {
+  margin: 0;
+  max-width: 100%;
+  color: #5f5b55;
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-phone__ro {
+  margin: 0;
+  max-width: 100%;
+  font-weight: 700;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-phone__bio {
+  margin: 0;
+  max-width: 100%;
+  color: #45423d;
+  font-weight: 500;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-phone__ams {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.acx .acx-phone__ams span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: 14px;
+  background: #f4f2ee;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.acx .acx-pvl {
+  margin: 10px 0 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Done: the link, the share pills, the tick (board .acshare, .acbtns, .acdone). */
+.acx .acx-share {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acx .acx-share p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.acx .acx-share .acx-share__link {
+  color: var(--fg);
+  font-weight: 600;
+  font-size: clamp(22px, 3cqi, 30px);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.acx .acx-btns .acx-pill {
+  height: 46px;
+}
+
+.acx .acx-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  background: #fff;
+  color: #7a32f9;
+  animation: acx-pop 0.6s var(--spring) both;
+}
+
+.acx .acx-p--ink .acx-done {
+  background: #7a32f9;
+  color: #fff;
+}
+
+.acx .acx-done svg {
+  width: 44px;
+  height: 44px;
+}
+
+@keyframes acx-draw {
+  from {
+    stroke-dashoffset: 30;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes acx-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.acx .acx-done svg path {
+  stroke-dasharray: 30;
+  animation: acx-draw 0.5s 0.25s var(--ease) both;
+}
+
+/* Templates: today's cards under the stage (board .actpl). */
+.acx .acx-tpl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 6px 0 40px;
+}
+
+.acx .acx-tpl h2 {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.acx .acx-tpl .acx-glink {
+  align-self: flex-start;
+}
+
+/* Today's template links, as the board's small cards: a grid of boxes with the art cut to a strip. */
+.acx .acx-tpl .pst-tcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-auto-rows: auto;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.acx .acx-tpl .pst-tcard {
+  width: auto;
+}
+
+.acx .acx-tpl .pst-tcard__link {
+  gap: 8px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+
+.acx .acx-tpl .pst-tcard__link:focus-visible {
+  outline: 2px solid var(--hl);
+  outline-offset: 3px;
+}
+
+.acx .acx-tpl .pst-tcard__link:focus-visible .pst-tcard__art {
+  outline: none;
+}
+
+.acx .acx-tpl .pst-tcard__art {
+  align-self: stretch;
+  height: 64px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.acx .acx-tpl .pst-tcard__art > :first-child {
+  width: 100%;
+}
+
+.acx .acx-tpl .pst-tcard__name {
+  margin: 0;
+  font: 700 14.5px / 1.3 var(--font-manrope);
+}
+
+.acx .acx-tpl .pst-tcard__line {
+  margin: 0;
+  color: var(--sub);
+  font: 500 13px / 1.4 var(--font-manrope);
+}
+
+/* ---------- the claim moment (board A6): today's ClaimMoment on black ---------- */
+.acx .claim-moment {
+  gap: 16px;
+  background: rgba(11, 11, 11, 0.94);
+  color: #fff;
+  font-family: var(--font-manrope);
+}
+
+.acx .claim-moment__scene {
+  width: min(290px, 78%);
+  margin-bottom: 10px;
+  padding: 0;
+}
+
+.acx .claim-moment__card {
+  gap: 4px;
+  padding-bottom: 16px;
+  border: 0;
+  border-radius: 6px;
+  background: #fffdf9;
+  box-shadow: 0 30px 50px -20px rgba(0, 0, 0, 0.7);
+  color: #0b0b0b;
+  transform: rotate(-3deg);
+  animation-name: acx-fall;
+  animation-duration: 0.55s;
+  animation-timing-function: cubic-bezier(0.3, 1.4, 0.6, 1);
+}
+
+@keyframes acx-fall {
+  from {
+    opacity: 0;
+    transform: translateY(-120%) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-3deg);
+  }
+}
+
+.acx .claim-moment__cover {
+  height: 56px;
+  background: #7a32f9;
+}
+
+.acx .claim-moment__avatar {
+  width: 56px;
+  height: 56px;
+  margin-top: -28px;
+  border: 3px solid #fffdf9;
+  background: #0b0b0b;
+  color: #fff;
+  font-size: 20px;
+}
+
+.acx .claim-moment__name {
+  padding: 0 10px;
+  font: 700 17px / 1.2 var(--font-manrope);
+}
+
+.acx .claim-moment__link {
+  padding: 0 10px;
+  color: #45423d;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.acx .claim-moment__stamp {
+  margin: 8px 10px 6px;
+  max-width: 92%;
+  padding: 4px 12px;
+  border: 3px solid #7a32f9;
+  border-radius: 10px;
+  background: transparent;
+  color: #7a32f9;
+  font: 800 15px / 1.2 var(--font-manrope);
+  letter-spacing: 0.02em;
+  transform: rotate(-6deg);
+}
+
+.acx .claim-moment__keys {
+  gap: 5px;
+}
+
+.acx .claim-moment__keys > span {
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: #ece9e3;
+  box-shadow: none;
+  color: #0b0b0b;
+  font-weight: var(--weight-quiet);
+  font-size: 13px;
+}
+
+.acx .claim-moment__tip {
+  justify-self: center;
+  margin-top: 6px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: #7a32f9;
+  box-shadow: none;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.acx .claim-moment__heart {
+  width: 30px;
+  color: #b58cff;
+  --logo-ink: #b58cff;
+  --logo-accent: #b58cff;
+  animation-name: acx-rise;
+  animation-duration: 1.4s;
+}
+
+@keyframes acx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.acx .claim-moment__title {
+  max-width: 100%;
+  color: #fff;
+  font: 500 clamp(34px, 5cqi, 64px) / 1 var(--font-manrope);
+  letter-spacing: -0.05em;
+}
+
+.acx .claim-moment__lede {
+  max-width: 34ch;
+  color: #e4e1db;
+  font-weight: 500;
+  font-size: 17px;
+}
+
+.acx .claim-moment__continue {
+  min-height: 54px;
+  padding: 0 34px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: none;
+  color: #0b0b0b;
+  font: 700 16px / 1 var(--font-manrope);
+}
+
+.acx .claim-moment__continue:focus-visible {
+  outline: 3px solid #b58cff;
+  outline-offset: 3px;
+}
+
+/* ---------- the big round button's other looks (board .acgo): red for a reset, outlined second ---------- */
+.acx .acx-go--red,
+.acx .acx-go--red:hover {
+  background: #c0262d;
+  color: #fff;
+}
+
+@media (hover: hover) {
+  .acx .acx-go--red:hover {
+    background: #a11f25;
+  }
+}
+
+.acx .acx-go--red[aria-busy='true'] {
+  background: #a11f25;
+}
+
+.acx .acx-go--sec,
+.acx .acx-go--sec:hover {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--fld);
+}
+
+.acx .acx-go--sec[aria-busy='true'] {
+  background: transparent;
+}
+
+.acx .acx-row2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.acx .acx-row2 .acx-go {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+/* ---------- a notice in the card (board .gslip) ---------- */
+.acx .acx-slip {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--fg);
+}
+
+.acx .acx-slip__ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+}
+
+.acx .acx-slip--error .acx-slip__ic {
+  background: var(--badbg);
+  color: var(--bad);
+}
+
+.acx .acx-slip--done .acx-slip__ic {
+  background: var(--okbg);
+  color: var(--ok);
+}
+
+.acx .acx-slip__txt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-slip__txt b {
+  font-size: 15.5px;
+}
+
+.acx .acx-slip__txt > span {
+  color: var(--sub);
+  font-weight: 500;
+}
+
+/* ---------- the reset's choice (board .acsec, .aclist, .acalarm) ---------- */
+.acx .acx-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acx .acx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+  list-style: disc;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.acx .acx-alarm {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--badbg);
+  color: var(--fg);
+}
+
+.acx .acx-alarm__ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: #c0262d;
+  color: #fff;
+}
+
+.acx .acx-alarm__ic .acx-i {
+  width: 19px;
+  height: 19px;
+}
+
+.acx .acx-alarm b {
+  display: block;
+  color: var(--bad);
+  font-size: 15.5px;
+}
+
+.acx .acx-alarm__txt > span {
+  display: block;
+  font-weight: 500;
+  font-size: 14.5px;
+}
+
+/* ---------- the referral hand-off (board .acref): one beating heart, one line ---------- */
+.acx .acx-ref {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 520px;
+  text-align: center;
+}
+
+.acx .acx-ref p {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(24px, 3cqi, 36px);
+  letter-spacing: -0.035em;
+}
+
+.acx .acx-ref__heart {
+  width: 64px;
+  height: 60px;
+  color: #7a32f9;
+}
+
+.acx .acx-ref__heart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .acx .acx-ref__heart {
+    color: #b58cff;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .acx .acx-ref__heart {
+    animation: acx-beat 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes acx-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  30% {
+    transform: scale(1.12);
+  }
+}
+
+.acx .acx-ref a {
+  color: var(--hl);
+  font-weight: 700;
+}
+
+.acx .acx-ref a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---------- the link pages' card: today's pieces and plain text, the board's look ---------- */
+.acx--link .acx-c h2 {
+  overflow-wrap: anywhere;
+}
+
+.acx--link .acx-c h3,
+.acx--link .acx-c h2.acx-sec__h {
+  margin: 0;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: normal;
+}
+
+.acx--link .acx-c p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.acx--link .acx-c a:focus-visible,
+.acx--link .acx-c button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The switch line under a form (board .acsw), today's included. */
+.acx--link .acx-c .acx-sw,
+.acx--link .acx-c .auth-switch {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.8;
+}
+
+/* A quiet text button inside a line (board .glink), today's included. */
+.acx--link .acx-c .acx-glink,
+.acx--link .acx-c .tm-button--quiet {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--hl);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transform: none;
+}
+
+/* Today's continue button, as the big round one (board .acgo). */
+.acx--link .acx-c .tm-button--continue {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #7a32f9;
+  color: #fff;
+  box-shadow: none;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 16.5px;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  filter: none;
+  transform: none;
+  transition:
+    transform 0.3s var(--spring),
+    background-color 0.2s ease;
+}
+
+@media (hover: hover) {
+  .acx--link .acx-c .tm-button--continue:hover {
+    background: #5a22cc;
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+.acx--link .acx-c .tm-button--continue:active {
+  transform: scale(0.97);
+  box-shadow: none;
+}
+
+.acx--link .acx-c .tm-button--continue:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.acx--link .acx-c .tm-button--continue:disabled {
+  opacity: 0.45;
+  filter: none;
+  cursor: default;
+}
+
+.acx--link .acx-c .tm-button--continue[aria-busy='true'] {
+  opacity: 1;
+  background: #5a22cc;
+}
+
+/* Forms in the card: today's pieces, the board's look (.acf, .inp, .accode). */
+.acx--link .acx-c .auth-form,
+.acx--link .acx-c .acx-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+}
+
+.acx--link .acx-c .auth-form .auth-step-title {
+  margin: 0;
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.acx--link .acx-c .auth-form__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.acx--link .acx-c .tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.acx--link .acx-c .tm-field > label {
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: normal;
+}
+
+.acx--link .acx-c .tm-hint {
+  margin: 0;
+  color: var(--mute);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.acx--link .acx-c .tm-input {
+  box-sizing: border-box;
+  height: 54px;
+  min-height: 54px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 16px;
+  transition: box-shadow 0.2s ease;
+}
+
+.acx--link .acx-c .tm-input::placeholder {
+  color: var(--mute);
+  opacity: 1;
+  font-weight: 500;
+}
+
+.acx--link .acx-c .tm-input:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  background: var(--card2);
+}
+
+.acx--link .acx-c .tm-input.tm-input[aria-invalid='true'] {
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+/* The error under a field (board .acerr): red, bold, 14px. */
+.acx--link .acx-c .tm-field-error,
+.acx--link
+  .acx-c
+  .tm-field:has(.tm-input[aria-invalid='true'])
+  > .tm-field-error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.acx--link .acx-c .tm-field-flag {
+  display: none;
+}
+
+.acx--link .acx-c .tm-input-wrap:has(.tm-field-flag) > .tm-input {
+  padding-inline-end: 16px;
+}
+
+/* The 6-digit code: one real input over six drawn cells (board .accode). */
+.acx--link .acx-c .tm-code-cells {
+  gap: 8px;
+}
+
+.acx--link .acx-c .tm-code-cell {
+  height: 64px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.acx--link .acx-c .tm-code-cell.is-now {
+  box-shadow: inset 0 0 0 2.5px var(--ring);
+}
+
+.acx--link .acx-c .tm-code-field__stage:focus-within .tm-code-cell.is-now {
+  border: 0;
+  box-shadow: inset 0 0 0 2.5px var(--ring);
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.acx--link
+  .acx-c
+  .tm-code-field__stage:has(input[aria-invalid='true'])
+  .tm-code-cell {
+  border: 0;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+@container acx (max-width: 420px) {
+  .acx--link .acx-c .tm-code-cells {
+    gap: 6px;
+  }
+
+  .acx--link .acx-c .tm-code-cell {
+    height: 58px;
+    border-radius: 14px;
+    font-size: 25px;
+  }
+}
+
+/* The status line above a code (board .acp1). */
+.acx--link .acx-c .auth-form > p[role='status'] {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* ---------- reduced motion: nothing spins, pops, draws or rises; end states only ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .acx .acx-dots i,
+  .acx .acx-done,
+  .acx .acx-done svg path,
+  .acx .acx-skb,
+  .acx .acx-stk,
+  .acx .acx-stk.acx-spin {
+    animation: none;
+    transition: none;
+  }
+
+  .acx .acx-go,
+  .acx .acx-pill {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .acx .acx-c,
+  .acx .acx-p,
+  .acx .acx-go,
+  .acx .acx-pill,
+  .acx--entry .tm-code-cell,
+  .acx .acx-ch,
+  .acx .acx-slip,
+  .acx .acx-alarm,
+  .acx--link .acx-c .tm-input,
+  .acx--link .acx-c .tm-code-cell {
+    border: 1px solid CanvasText;
+  }
+}

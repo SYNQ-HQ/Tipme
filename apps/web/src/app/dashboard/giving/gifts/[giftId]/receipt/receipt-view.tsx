@@ -1,19 +1,19 @@
 'use client';
 import { useParams } from 'next/navigation';
-import type { GiftReceipt, GivingOrganisationDetail } from '@tipme/contracts';
+import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, Slip } from '@tipme/ui';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { GiftReceiptCard } from '@/components/giving/gift-receipt-card';
 import { Money } from '@/components/money';
 import { API_ORIGIN } from '@/lib/avatar-source';
-import { giftReceiptPath, givingHref } from '@/lib/giving/dashboard-api';
+import { givingHref } from '@/lib/giving/dashboard-api';
 import { givingImageSource } from '@/lib/giving/giving-look-css';
 import { dateTimeOf } from '@/lib/lagos-time';
 import { GivingMoneyPage } from '../../../money-page';
 import '@/components/giving/giving.css';
+import { useGivingGiftReceipt } from './use-giving-gift-receipt';
 
 const COPY = GIVING_COPY.dashboard;
 
@@ -46,12 +46,11 @@ function Receipt({
   organisation: GivingOrganisationDetail;
   giftId: string;
 }) {
-  const {
-    data: receipt,
-    error,
-    failedStatus,
-    reload,
-  } = usePanel<GiftReceipt>(giftReceiptPath(organisation.id, giftId));
+  // The receipt's read is the shared hook's (moved out of this file unchanged).
+  const { receipt, error, failedStatus, reload } = useGivingGiftReceipt(
+    organisation,
+    giftId,
+  );
   if (error === 'load' && !receipt)
     return failedStatus === 404 ? (
       <Slip tone="error" title={COPY.gift.notFound} />
