@@ -29,7 +29,8 @@ export const STARTED_NOTE: PayNote = {
 
 /**
  * What Pay's refusal says (C3, C6). TIPPING_NOT_OPEN covers a paused or revoked key, the live
- * payments hold and a page not taking tips: one neutral message that never says which.
+ * payments hold and a page not taking tips; PAYMENT_ACCOUNT_REQUIRED (the page can't be paid out
+ * yet) gets the same words, since Try again can't help: one neutral message that never says which.
  */
 export function payNoteOf(code: string, host: string | null): PayNote {
   switch (code) {
@@ -41,6 +42,7 @@ export function payNoteOf(code: string, host: string | null): PayNote {
         carryOn: true,
       };
     case 'TIPPING_NOT_OPEN':
+    case 'PAYMENT_ACCOUNT_REQUIRED':
       return {
         tone: 'calm',
         title: 'Tips can’t be taken here right now',

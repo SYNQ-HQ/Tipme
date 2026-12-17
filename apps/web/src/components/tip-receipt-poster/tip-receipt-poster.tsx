@@ -14,6 +14,7 @@ import { dateTimeOf } from '@/lib/lagos-time';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { readPendingTip } from '@/lib/pending-tip';
 import { receiptScene } from '@/lib/receipt-scene';
+import { awaitsReturnLink } from '@/lib/return-back';
 import {
   Icon,
   ReceiptNote,
@@ -480,7 +481,7 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
               </Link>
             ) : null}
             {copyButton}
-            {(tip.state === 'waiting' || tip.state === 'checking') && site && (
+            {awaitsReturnLink(tip.state) && site && (
               <p className="tpr-more">
                 A link back to {site} appears here once your payment is
                 confirmed or doesn’t go through.

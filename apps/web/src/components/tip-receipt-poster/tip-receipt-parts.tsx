@@ -2,6 +2,7 @@
 import { useId } from 'react';
 import { BUSINESS_NOTE_LIMIT, BUSINESS_NOTE_TAGS } from '@tipme/contracts';
 import { returnHostOf } from '@/components/developer-return-link';
+import { safeReturnHref } from '@/lib/return-back';
 import { useBusinessNote } from '@/app/tip/[tipId]/use-business-note';
 import { useRecognitionChoice } from '@/app/tip/[tipId]/use-recognition-choice';
 
@@ -19,7 +20,8 @@ export const BACK = 'M15 6l-6 6 6 6';
 
 /**
  * "Back to <site>" after a developer's checkout (the public board's C4, C5, C6 and C8, owner 17 Dec
- * 2026): the registered return URL with `checkout_id`, as the API builds it. Only the host shows.
+ * 2026): the registered return URL with `checkout_id`, as the API builds it. Only the host shows;
+ * an address that isn't http or https renders nothing.
  */
 export function ReturnBack({
   href,
@@ -30,16 +32,18 @@ export function ReturnBack({
   outline?: boolean;
   className?: string;
 }) {
+  const safe = safeReturnHref(href);
+  if (!safe) return null;
   return (
     <a
       className={`tpr-pill tpr-back${outline ? ' tpr-pill--ol' : ''}${
         className ? ` ${className}` : ''
       }`}
-      href={href}
+      href={safe}
       rel="noreferrer"
     >
       <Icon d={BACK} />
-      Back to {returnHostOf(href)}
+      Back to {returnHostOf(safe)}
     </a>
   );
 }

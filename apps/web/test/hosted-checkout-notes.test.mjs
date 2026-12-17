@@ -33,6 +33,20 @@ test('not taking tips is one neutral message that never says why', () => {
   );
 });
 
+test('a page that can’t be paid out gets the same neutral note, with no Try again', () => {
+  assert.deepEqual(
+    payNoteOf('PAYMENT_ACCOUNT_REQUIRED', 'shop.example.com'),
+    payNoteOf('TIPPING_NOT_OPEN', 'shop.example.com'),
+  );
+  for (const code of [
+    'PAYMENT_START_REJECTED',
+    'DEPENDENCY_UNAVAILABLE',
+    'PROVIDER_OUTCOME_UNKNOWN',
+  ]) {
+    assert.equal(payNoteOf(code, null).title, 'Payment not started', code);
+  }
+});
+
 test('a tip that can’t be paid any more sends people back, without “You haven’t been charged”', () => {
   const note = payNoteOf('TIP_NOT_PAYABLE', 'shop.example.com');
   assert.equal(note.title, 'This tip can’t be paid any more');
