@@ -8,6 +8,7 @@ import {
   useApprovalsCount,
 } from '@/components/ops/approvals-count';
 import { LiveProvider, OPS_LIVE_TIMING } from '@/components/live/live-provider';
+import { CollectPausedBanner } from '@/components/ops/collect-paused-banner';
 import { FreshCodePrompt } from '@/components/ops/fresh-code';
 import { OpsFrame } from '@/components/ops/ops-frame';
 import { OpsPosterFrame } from '@/components/ops/ops-poster-frame';
@@ -15,6 +16,7 @@ import { OpsCode, OpsEnrol } from '@/components/ops/ops-steps';
 import { PageUnavailable } from '@/components/page-unavailable';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import {
+  can,
   ENROL_LINK_KEY,
   ENROL_LINK_PREFIX,
   clearEnrolLink,
@@ -265,6 +267,9 @@ function OpsGranted({
   useEffect(() => {
     void loadGivingRoles().then((roles) => setGiving(roles !== null));
   }, []);
+  // You collect sign-ups paused (the reserve rule broken): a banner on every admin page, for staff
+  // who may read the reserve.
+  const mayViewCollect = can(access, 'collect.view');
   // The same gate, prompt, access and live updates either way: only the frame around them differs.
   if (poster)
     return (
@@ -277,6 +282,11 @@ function OpsGranted({
         onLeave={onLeave}
       >
         <FreshCodePrompt />
+        <CollectPausedBanner
+          mayView={mayViewCollect}
+          pathname={pathname}
+          poster
+        />
         <OpsAccessContext.Provider value={access}>
           {children}
         </OpsAccessContext.Provider>
@@ -291,6 +301,11 @@ function OpsGranted({
       onLeave={onLeave}
     >
       <FreshCodePrompt />
+      <CollectPausedBanner
+        mayView={mayViewCollect}
+        pathname={pathname}
+        poster={false}
+      />
       <OpsAccessContext.Provider value={access}>
         {children}
       </OpsAccessContext.Provider>

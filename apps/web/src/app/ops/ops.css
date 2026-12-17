@@ -3575,3 +3575,8 @@ a.ops-people__card:hover {
   display: grid;
   gap: var(--space-1);
 }
+
+/* You collect sign-ups paused: today's admin keeps the page's heading clear of the warning. */
+.ops-collect-paused {
+  margin-bottom: 1.25rem;
+}
