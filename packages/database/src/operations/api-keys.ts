@@ -86,20 +86,52 @@ export async function createApiKey(
     throw new OperationError('INVALID_INPUT', 'returnUrls');
   const key = formatApiKey(input.mode, input.kind, base62(randomBytes(32)));
   const id = newPublicKeyId();
-  await db.insert(apiKeys).values({
-    id: newId(),
-    publicId: id,
-    userId: input.userId,
-    name,
-    mode: input.mode,
-    kind: input.kind,
-    secretHash: hashApiKey(key),
-    last4: key.slice(-4),
-    scopes,
-    allowedOrigins: origins,
-    returnUrls,
+  await db.transaction(async (tx) => {
+    // Live secret keys per account, by plan (spec "Limits by plan"; owner, 17 Dec 2026), so making
+    // new keys never dodges a key's card-testing pause. Counted under a lock on the account until
+    // the transaction ends, with the limit read in it, so two keys made at once can't both take the
+    // last slot. Revoked, test and publishable keys don't count.
+    if (input.mode === 'live' && input.kind === 'secret') {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_live_secret_keys:${input.userId}`}, 0))`,
+      );
+      const { live_secret_keys: allowed } = await developerLimits(
+        tx,
+        await developerPlanOf(tx, input.userId),
+      );
+      const [held] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(apiKeys)
+        .where(
+          and(
+            eq(apiKeys.userId, input.userId),
+            eq(apiKeys.mode, 'live'),
+            eq(apiKeys.kind, 'secret'),
+            isNull(apiKeys.revokedAt),
+          ),
+        );
+      if ((held?.n ?? 0) >= allowed)
+        throw new OperationError('KEY_LIMIT_REACHED');
+    }
+    await insertKey(tx);
   });
   return { key, id };
+
+  async function insertKey(tx: Tx) {
+    await tx.insert(apiKeys).values({
+      id: newId(),
+      publicId: id,
+      userId: input.userId,
+      name,
+      mode: input.mode,
+      kind: input.kind,
+      secretHash: hashApiKey(key),
+      last4: key.slice(-4),
+      scopes,
+      allowedOrigins: origins,
+      returnUrls,
+    });
+  }
 }
 
 export interface ApiKeyRecord {

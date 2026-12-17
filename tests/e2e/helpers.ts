@@ -181,13 +181,16 @@ export async function signInWithEmail(
     await fork.getByRole('radio', { name: /^Get tipped/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();
   }
-  // A press before the page has hydrated reloads the form and empties it (seen in CI: the sign-in
-  // form shown again with an empty field), so fill and press again until the code step shows.
-  // A second press can send a second code; the newest one below is the one used.
+  // "Send code" is disabled until the page has hydrated (a press before that submitted the form
+  // natively and dropped `next`), so wait for it before filling: a fill before hydration can be
+  // lost. Fill and press again until the code step shows, in case a press is still lost; a second
+  // press can send a second code, and the newest one below is the one used.
+  const send = page.getByRole('button', { name: 'Send code' });
+  await expect(send).toBeEnabled({ timeout: 15_000 });
   await expect(async () => {
     if (await page.getByLabel('6-digit code').isVisible()) return;
     await emailField.fill(email);
-    await page.getByRole('button', { name: 'Send code' }).click();
+    await send.click();
     await expect(page.getByLabel('6-digit code')).toBeVisible({
       timeout: 6_000,
     });

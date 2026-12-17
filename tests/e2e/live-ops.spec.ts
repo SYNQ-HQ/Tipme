@@ -40,14 +40,19 @@ test.afterEach(async () => {
 
 const ISSUES_READ = /\/v1\/ops\/issues\?/;
 
-/** Page times of the issues list reads (`/v1/ops/issues?…`), on the real clock. */
-const timeline = (page: Page) =>
-  page.evaluate(() => ({
-    reads: performance
-      .getEntriesByType('resource')
-      .filter((entry) => /\/v1\/ops\/issues\?/.test(entry.name))
-      .map((entry) => entry.startTime),
-  }));
+/**
+ * Times (ms, real clock) of the issues list reads (`/v1/ops/issues?…`) from now on, as the browser
+ * sends them. Not the page's resource timing list: it keeps 250 entries by default, and with a full
+ * inbox the rows' link prefetches fill it (even a 10,000-entry list) within seconds, so a later read
+ * went unrecorded (CI shard 8 on #530, 17 Dec 2026).
+ */
+const recordIssueReads = (page: Page) => {
+  const reads: number[] = [];
+  page.on('request', (request) => {
+    if (ISSUES_READ.test(request.url())) reads.push(Date.now());
+  });
+  return async () => ({ reads: [...reads] });
+};
 
 const markNoReload = (page: Page) =>
   page.evaluate(() => {
@@ -199,20 +204,21 @@ test('issues fall back to 30 s when the stream is refused, on the real clock', a
   test.setTimeout(120_000);
   await enrolOwner(page, testInfo);
   await page.route('**/v1/ops/events', (route) => route.abort());
+  const timeline = recordIssueReads(page);
   await page.goto('/ops/issues');
   await expect(page.getByRole('heading', { name: 'Issues' })).toBeVisible();
-  await expect.poll(async () => (await timeline(page)).reads.length).toBe(1);
+  await expect.poll(async () => (await timeline()).reads.length).toBe(1);
   // The witness: the first real fallback tick, 30 s ± 3 s after polling began (three refused
   // connects with backoff, a few seconds after the load's read). Nothing moves the clock here.
   await expect
-    .poll(async () => (await timeline(page)).reads.length, {
+    .poll(async () => (await timeline()).reads.length, {
       timeout: 50_000,
       intervals: [500],
     })
     .toBeGreaterThanOrEqual(2);
   await expect(page.locator('[data-live="polling"]')).toBeAttached();
 
-  const { reads } = await timeline(page);
+  const { reads } = await timeline();
   expect(reads).toHaveLength(2);
   const gap = reads[1]! - reads[0]!;
   expect(gap).toBeGreaterThanOrEqual(27_000);

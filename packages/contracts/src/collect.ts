@@ -489,4 +489,10 @@ export interface OpsCollectReserve {
   }[];
   /** Open `collect_invariant_broken`, `collect_auto_payout_on` and `collect_own_money_wait` issues. */
   issues: { id: string; kind: string; openedAt: string; summary: string }[];
+  /**
+   * New You collect sign-ups are paused (they go to account collects) while a
+   * `collect_invariant_broken` issue is open: the oldest such issue, for the Ops banner's link.
+   * Null when sign-ups aren't paused. Absent from an older API.
+   */
+  signupsPaused: { issueId: string } | null;
 }

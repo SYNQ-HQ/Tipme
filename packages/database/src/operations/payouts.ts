@@ -76,6 +76,7 @@ import { openIssue } from './issues.js';
 import { reverseTip } from './reversals.js';
 import { activeTraceId, newId } from './ids.js';
 import { postLedgerTransaction } from './ledger.js';
+import { recordPayoutEvent } from './api-events.js';
 import { enqueueOutbox } from './outbox.js';
 import { jsonSafe } from './provider-events.js';
 import { recordTransition } from './transitions.js';
@@ -920,6 +921,8 @@ async function releaseFailedPayout(
     aggregateId: payout.id,
     payload: { payoutId: payout.id, ...ownerOfPayout(payout) },
   });
+  // Public API (step 4): the failure is final and the money is back in the balance.
+  await recordPayoutEvent(tx, { payoutId: payout.id, type: 'payout.failed' });
   // Final review I1: what it reserved is back in the person's balance. A dispute on their tips that
   // opened meanwhile held only what was left then, so this money is held for it, up to what it
   // still needs, in this transaction (the one move to FAILED, so once).
@@ -1116,6 +1119,12 @@ async function recordPayoutOutcomeIn(
         currency: payout.currency,
         amountMinor: formatMinor(payout.amountMinor),
       },
+    });
+    // Public API (step 4): paid on the partner's verified event and booked above.
+    await recordPayoutEvent(tx, {
+      payoutId: payout.id,
+      type: 'payout.paid',
+      now,
     });
     const feeMinor = input.actualFeeMinor ?? payout.feeMinor ?? 0n;
     if (payout.feePayer === 'user') {

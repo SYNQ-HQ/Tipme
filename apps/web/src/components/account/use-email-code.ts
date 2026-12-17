@@ -1,5 +1,11 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { FormEvent } from 'react';
 import type { SignInVerified } from '@tipme/contracts';
 import { NO_REFERRAL_FIELD } from '@/components/account/referral-field';
@@ -23,6 +29,21 @@ export interface EmailCodeOptions {
   onStepChange?: (step: 'email' | 'code') => void;
 }
 
+const noSubscription = () => () => {};
+
+/**
+ * Whether this page has hydrated: false in the server's HTML and while hydrating, true once React
+ * runs on the client. Until then "Send code" is disabled: a press before hydration submitted the
+ * form natively (GET /sign-in?), which dropped `next`, so the person lost where they were going (CI
+ * on #531; a tap on a slow phone does the same).
+ */
+export const useHydrated = () =>
+  useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+
 /**
  * The email-code sign-in's state and steps, shared by today's form (email-code-form.tsx) and the
  * poster one (account entry board A1/A2, behind the dashboard_poster switch). Moved out of
@@ -34,6 +55,7 @@ export function useEmailCode({
   referralField = false,
 }: EmailCodeOptions) {
   const id = useId();
+  const hydrated = useHydrated();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [step, setStepState] = useState<'email' | 'code'>('email');
@@ -167,6 +189,7 @@ export function useEmailCode({
     changeCode,
     step,
     busy,
+    hydrated,
     error,
     referral,
     setReferral,

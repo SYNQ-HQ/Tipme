@@ -116,6 +116,13 @@ export const workerConfigSchema = z
     ALERT_WEBHOOK_URL: z.url({ protocol: /^https?$/ }).optional(),
     RECONCILE_INTERVAL_MS: z.coerce.number().int().min(100).default(60_000),
     RECONCILE_MIN_AGE_MS: z.coerce.number().int().min(0).default(120_000),
+    // Developer webhooks (public API step 5): how often the delivery job runs. 0 turns delivery off
+    // and removes its schedule; otherwise at least 5 seconds.
+    WEBHOOK_DELIVERY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .refine((ms) => ms === 0 || (ms >= 5_000 && ms <= 600_000))
+      .default(30_000),
     // Monthly budget for TipMe's cash rewards, in minor units (pretend money; D-05 pending).
     // Unset resolves below: 0 on a production copy, the pretend default everywhere else.
     REWARD_CASH_BUDGET_MINOR_PER_MONTH: z.coerce.bigint().min(0n).optional(),

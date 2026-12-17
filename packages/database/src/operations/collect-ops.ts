@@ -21,6 +21,7 @@ import {
 } from '../schema.js';
 import { recordAudit } from './audit.js';
 import { collectStatus } from './collect-guards.js';
+import { collectSignupsPausedBy } from './collect-reserve.js';
 import { releaseHeldShare } from './collect-transfers.js';
 import { sameBankHoldOpen, tellVerified } from './collect-verification.js';
 import { lockDisputeTip, refundKeepsHold } from './disputes.js';
@@ -1076,7 +1077,10 @@ export function collectReserveForStaff(
         ),
       )
     ).flat();
+    // The pause's own rule (collectSignupsPaused), so the banner and the pause never disagree.
+    const pausedBy = await collectSignupsPausedBy(db);
     return {
+      signupsPaused: pausedBy ? { issueId: pausedBy } : null,
       currencies: readings.rows.map((r) => ({
         provider: r.provider,
         currency: r.currency,

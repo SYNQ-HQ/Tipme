@@ -21,6 +21,7 @@ import {
   tips,
 } from '../schema.js';
 import { guarded, OperationError } from './errors.js';
+import { recordTipEvent } from './api-events.js';
 import { activeTraceId, newId } from './ids.js';
 import { postLedgerTransaction } from './ledger.js';
 import { enqueueOutbox } from './outbox.js';
@@ -466,6 +467,8 @@ async function apply(
       recipientNetMinor: formatMinor(quote.recipientNetMinor),
     },
   });
+  // Public API (step 4): paid on the partner's verified event and booked above.
+  await recordTipEvent(tx, { tipId: tip.id, type: 'tip.paid', now });
   return 'applied';
 }
 

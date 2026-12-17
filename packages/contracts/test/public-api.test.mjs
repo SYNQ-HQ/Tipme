@@ -121,6 +121,8 @@ test('limits by plan are the spec’s defaults', () => {
       open_checkouts: 100,
       checkouts_per_hour: 60,
       failed_payments_per_hour: 10,
+      live_secret_keys: 2,
+      webhook_endpoints: 1,
     },
     pro: {
       requests_per_minute: 300,
@@ -128,6 +130,8 @@ test('limits by plan are the spec’s defaults', () => {
       open_checkouts: 1_000,
       checkouts_per_hour: 600,
       failed_payments_per_hour: 25,
+      live_secret_keys: 10,
+      webhook_endpoints: 5,
     },
     business_pro: {
       requests_per_minute: 600,
@@ -135,6 +139,8 @@ test('limits by plan are the spec’s defaults', () => {
       open_checkouts: 2_000,
       checkouts_per_hour: 1_200,
       failed_payments_per_hour: 50,
+      live_secret_keys: 20,
+      webhook_endpoints: 10,
     },
   });
   assert.equal(TEST_MODE_REQUESTS_PER_MINUTE, 60);

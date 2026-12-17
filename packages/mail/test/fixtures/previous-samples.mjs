@@ -148,4 +148,6 @@ export const PREVIOUS_SAMPLES = {
   referral_summary: MAIL_TYPES.referral_summary.sample,
   // Partner event gaps (spec 2026-12-11): a new type.
   payout_bank_rejected: MAIL_TYPES.payout_bank_rejected.sample,
+  // Developer webhooks (public API step 5): a new type.
+  webhook_endpoint_disabled: MAIL_TYPES.webhook_endpoint_disabled.sample,
 };

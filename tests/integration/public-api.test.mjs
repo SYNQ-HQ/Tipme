@@ -12,6 +12,7 @@ import {
 import {
   Redis,
   REDIS_URL,
+  revokeAllApiKeys,
   setSwitch,
   startPublicStack,
   WEB,
@@ -46,6 +47,7 @@ after(async () => {
   await database.close();
 });
 beforeEach(async () => {
+  await revokeAllApiKeys(database.pool);
   await database.pool.query('DELETE FROM developer_limits');
   await setSwitch(database.pool, 'developer_api', true);
   // Step 2: test keys open with their own switch.

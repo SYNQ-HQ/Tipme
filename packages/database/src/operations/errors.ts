@@ -16,6 +16,8 @@ export type OperationErrorCode =
   | 'PAYOUT_NOT_FOUND'
   | 'ATTEMPT_NOT_FOUND'
   | 'INVALID_INPUT'
+  // Public API keys: the account holds as many live secret keys as its plan allows.
+  | 'KEY_LIMIT_REACHED'
   | 'QUOTE_ALREADY_USED'
   | 'HANDLE_TAKEN'
   | 'HANDLE_CHANGE_PRO_REQUIRED'
@@ -260,7 +262,11 @@ export type OperationErrorCode =
   | 'GIVING_REGISTERED_NAME_MISSING'
   | 'GIVING_BANK_NEEDED'
   | 'GIVING_WITHDRAW_NOT_ALLOWED'
-  | 'GIVING_SETTLEMENT_NOT_ALLOWED';
+  | 'GIVING_SETTLEMENT_NOT_ALLOWED'
+  // Developer webhooks (public API step 5; statuses in api-exception.filter).
+  | 'WEBHOOK_ENDPOINT_NOT_FOUND'
+  | 'WEBHOOK_ENDPOINT_LIMIT'
+  | 'WEBHOOK_ENDPOINT_DISABLED';
 
 /**
  * Expected business outcomes callers map to responses; never carries request values. `detail` is
