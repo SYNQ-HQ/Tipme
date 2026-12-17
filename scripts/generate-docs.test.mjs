@@ -97,6 +97,11 @@ const PUBLIC_REVIEWED = [
   // while developer_test_mode is off, rate-limited per address; the 24-character id is the key.
   'GET /v1/test-checkouts/{id}',
   'POST /v1/test-checkouts/{id}',
+  // Public API live checkouts (step 3): TipMe's hosted page. 404 while developer_api is off; the read is
+  // rate-limited per address, and Pay as an intent ('intents'), since it runs the tip page's own
+  // quote and intent; the 24-character id is the key.
+  'GET /v1/hosted-checkouts/{id}',
+  'POST /v1/hosted-checkouts/{id}/pay',
   'POST /v1/tip-intents',
   'POST /v1/tip-quotes',
   'POST /v1/vitals',
