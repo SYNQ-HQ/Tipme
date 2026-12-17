@@ -1,6 +1,6 @@
 {
-  "id": "0952dff2-3834-4594-90fa-43cf41b6f312",
-  "prevId": "cd51f4be-feb4-4251-a2f7-c93982a90cee",
+  "id": "490700a2-0dce-4512-9c99-37f06aee0e00",
+  "prevId": "40296989-0da2-4ab3-9667-cd606c7ee9a1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -934,7 +934,19 @@
           "name": "checkout_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "tip_id": {
+          "name": "tip_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payout_id": {
+          "name": "payout_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "type": {
           "name": "type",
@@ -1034,6 +1046,24 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "api_events_tip_id_tips_id_fk": {
+          "name": "api_events_tip_id_tips_id_fk",
+          "tableFrom": "api_events",
+          "tableTo": "tips",
+          "columnsFrom": ["tip_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "api_events_payout_id_payouts_id_fk": {
+          "name": "api_events_payout_id_payouts_id_fk",
+          "tableFrom": "api_events",
+          "tableTo": "payouts",
+          "columnsFrom": ["payout_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1053,7 +1083,11 @@
       "checkConstraints": {
         "api_events_type": {
           "name": "api_events_type",
-          "value": "\"api_events\".\"type\" IN ('checkout.expired')"
+          "value": "\"api_events\".\"type\" IN ('checkout.expired', 'checkout.paid', 'tip.paid', 'tip.refunded', 'tip.reversed', 'payout.paid', 'payout.failed')"
+        },
+        "api_events_subject": {
+          "name": "api_events_subject",
+          "value": "num_nonnulls(\"api_events\".\"checkout_id\", \"api_events\".\"tip_id\", \"api_events\".\"payout_id\") <= 1\n        AND (\"api_events\".\"type\" NOT LIKE 'checkout.%' OR \"api_events\".\"checkout_id\" IS NOT NULL)\n        AND (\"api_events\".\"type\" NOT LIKE 'tip.%' OR \"api_events\".\"tip_id\" IS NOT NULL)\n        AND (\"api_events\".\"type\" NOT LIKE 'payout.%' OR \"api_events\".\"payout_id\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -1313,6 +1347,44 @@
       },
       "isRLSEnabled": false
     },
+    "public.api_payout_ids": {
+      "name": "api_payout_ids",
+      "schema": "",
+      "columns": {
+        "payout_id": {
+          "name": "payout_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "public_id": {
+          "name": "public_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "api_payout_ids_public_id_unique": {
+          "name": "api_payout_ids_public_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["public_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.api_request_log": {
       "name": "api_request_log",
       "schema": "",
@@ -1441,6 +1513,44 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.api_tip_ids": {
+      "name": "api_tip_ids",
+      "schema": "",
+      "columns": {
+        "tip_id": {
+          "name": "tip_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "public_id": {
+          "name": "public_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "api_tip_ids_public_id_unique": {
+          "name": "api_tip_ids_public_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["public_id"]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -5370,7 +5480,7 @@
       "checkConstraints": {
         "dev_test_events_type": {
           "name": "dev_test_events_type",
-          "value": "\"dev_test_events\".\"type\" IN ('checkout.expired', 'tip.paid')"
+          "value": "\"dev_test_events\".\"type\" IN ('checkout.expired', 'checkout.paid', 'tip.paid')"
         }
       },
       "isRLSEnabled": false
@@ -5578,7 +5688,7 @@
         },
         "developer_limits_name": {
           "name": "developer_limits_name",
-          "value": "\"developer_limits\".\"name\" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'webhook_endpoints')"
+          "value": "\"developer_limits\".\"name\" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'webhook_endpoints')"
         },
         "developer_limits_value": {
           "name": "developer_limits_value",

@@ -1165,9 +1165,16 @@
       "breakpoints": true
     },
     {
+      "idx": 166,
+      "version": "7",
+      "when": 1797493385221,
+      "tag": "0166_developer_reads",
+      "breakpoints": true
+    },
+    {
       "idx": 167,
       "version": "7",
-      "when": 1797521687319,
+      "when": 1797493386221,
       "tag": "0167_developer_webhooks",
       "breakpoints": true
     }

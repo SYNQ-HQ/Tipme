@@ -59,7 +59,7 @@ CREATE INDEX "webhook_deliveries_created" ON "webhook_deliveries" USING btree ("
 CREATE INDEX "webhook_endpoints_user" ON "webhook_endpoints" USING btree ("user_id","mode") WHERE deleted_at IS NULL;--> statement-breakpoint
 CREATE INDEX "api_events_to_fan_out" ON "api_events" USING btree ("created_at") WHERE fanned_out_at IS NULL;--> statement-breakpoint
 CREATE INDEX "dev_test_events_to_fan_out" ON "dev_test_events" USING btree ("created_at") WHERE fanned_out_at IS NULL;--> statement-breakpoint
-ALTER TABLE "developer_limits" ADD CONSTRAINT "developer_limits_name" CHECK ("developer_limits"."name" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'webhook_endpoints'));--> statement-breakpoint
+ALTER TABLE "developer_limits" ADD CONSTRAINT "developer_limits_name" CHECK ("developer_limits"."name" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'webhook_endpoints'));--> statement-breakpoint
 -- Events recorded before webhooks existed had no endpoint to go to: mark them done, so none is sent.
 UPDATE "api_events" SET "fanned_out_at" = "created_at" WHERE "fanned_out_at" IS NULL;--> statement-breakpoint
 UPDATE "dev_test_events" SET "fanned_out_at" = "created_at" WHERE "fanned_out_at" IS NULL;

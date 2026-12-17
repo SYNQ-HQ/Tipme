@@ -99,6 +99,94 @@
         "x-tipme-access": "public"
       }
     },
+    "/v1/balance": {
+      "get": {
+        "operationId": "Balance.read",
+        "tags": [
+          "Balance"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "object": {
+                          "type": "string",
+                          "const": "balance"
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "test",
+                            "live"
+                          ]
+                        },
+                        "currency": {
+                          "type": "string",
+                          "const": "NGN"
+                        },
+                        "available": {
+                          "type": "string",
+                          "pattern": "^-?\\d{1,15}$"
+                        },
+                        "waiting": {
+                          "type": "string",
+                          "pattern": "^\\d{1,15}$"
+                        },
+                        "held": {
+                          "type": "string",
+                          "pattern": "^\\d{1,15}$"
+                        }
+                      },
+                      "required": [
+                        "object",
+                        "mode",
+                        "currency",
+                        "available",
+                        "waiting",
+                        "held"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret"
+        ],
+        "x-tipme-scopes": [
+          "balance:read"
+        ],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/v1/checkouts": {
       "post": {
         "operationId": "Checkouts.create",
@@ -483,6 +571,858 @@
         ]
       }
     },
+    "/v1/events": {
+      "get": {
+        "operationId": "Events.list",
+        "tags": [
+          "Events"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(100|[1-9]\\d?)$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "next_cursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "object": {
+                            "type": "string",
+                            "const": "event"
+                          },
+                          "id": {
+                            "type": "string",
+                            "pattern": "^evt_[0-9A-Za-z]{24}$"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "test",
+                              "live"
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "checkout.expired",
+                              "checkout.paid",
+                              "tip.paid",
+                              "tip.refunded",
+                              "tip.reversed",
+                              "payout.paid",
+                              "payout.failed"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "data": {
+                            "type": "object",
+                            "properties": {
+                              "object": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "object": {
+                                        "type": "string",
+                                        "const": "tip"
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^tip_[0-9A-Za-z]{24}$"
+                                      },
+                                      "mode": {
+                                        "type": "string",
+                                        "enum": [
+                                          "test",
+                                          "live"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "paid",
+                                          "refunded",
+                                          "reversed"
+                                        ]
+                                      },
+                                      "page": {
+                                        "type": "string"
+                                      },
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^\\d{1,15}$"
+                                      },
+                                      "fee": {
+                                        "type": "string",
+                                        "pattern": "^\\d{1,15}$"
+                                      },
+                                      "business_share": {
+                                        "type": "string",
+                                        "pattern": "^\\d{1,15}$"
+                                      },
+                                      "net": {
+                                        "type": "string",
+                                        "pattern": "^\\d{1,15}$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "const": "NGN"
+                                      },
+                                      "supporter_name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "message": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "tipme",
+                                          "api_key"
+                                        ]
+                                      },
+                                      "key": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "pattern": "^key_[0-9A-Za-z]{24}$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "checkout": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "pattern": "^chk_[0-9A-Za-z]{24}$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "created_at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "paid_at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      }
+                                    },
+                                    "required": [
+                                      "object",
+                                      "id",
+                                      "mode",
+                                      "status",
+                                      "page",
+                                      "amount",
+                                      "fee",
+                                      "business_share",
+                                      "net",
+                                      "currency",
+                                      "supporter_name",
+                                      "source",
+                                      "key",
+                                      "checkout",
+                                      "created_at",
+                                      "paid_at"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "object": {
+                                        "type": "string",
+                                        "const": "payout"
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^po_[0-9A-Za-z]{24}$"
+                                      },
+                                      "mode": {
+                                        "type": "string",
+                                        "enum": [
+                                          "test",
+                                          "live"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "requested",
+                                          "processing",
+                                          "paid",
+                                          "failed",
+                                          "reversed"
+                                        ]
+                                      },
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^\\d{1,15}$"
+                                      },
+                                      "fee": {
+                                        "type": "string",
+                                        "pattern": "^\\d{1,15}$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "const": "NGN"
+                                      },
+                                      "created_at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "paid_at": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "object",
+                                      "id",
+                                      "mode",
+                                      "status",
+                                      "amount",
+                                      "fee",
+                                      "currency",
+                                      "created_at",
+                                      "paid_at"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "object": {
+                                        "type": "string",
+                                        "const": "checkout"
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^chk_[0-9A-Za-z]{24}$"
+                                      },
+                                      "mode": {
+                                        "type": "string",
+                                        "enum": [
+                                          "test",
+                                          "live"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "pending",
+                                          "paying",
+                                          "paid",
+                                          "failed",
+                                          "expired"
+                                        ]
+                                      },
+                                      "page": {
+                                        "type": "string"
+                                      },
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^\\d{1,12}$"
+                                      },
+                                      "currency": {
+                                        "type": "string",
+                                        "const": "NGN"
+                                      },
+                                      "supporter_name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "message": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "return_url": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "metadata": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string"
+                                        },
+                                        "additionalProperties": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "url": {
+                                        "type": "string",
+                                        "format": "uri"
+                                      },
+                                      "expires_at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "created_at": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "tip": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "pattern": "^tip_[0-9A-Za-z]{24}$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "object",
+                                      "id",
+                                      "mode",
+                                      "status",
+                                      "page",
+                                      "amount",
+                                      "currency",
+                                      "supporter_name",
+                                      "message",
+                                      "return_url",
+                                      "metadata",
+                                      "url",
+                                      "expires_at",
+                                      "created_at",
+                                      "tip"
+                                    ]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "object"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "object",
+                          "id",
+                          "mode",
+                          "type",
+                          "created_at",
+                          "data"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Pass as `cursor` for the next page; null on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret"
+        ],
+        "x-tipme-scopes": [
+          "events:read"
+        ],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/v1/events/{id}": {
+      "get": {
+        "operationId": "Events.read",
+        "tags": [
+          "Events"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "object": {
+                          "type": "string",
+                          "const": "event"
+                        },
+                        "id": {
+                          "type": "string",
+                          "pattern": "^evt_[0-9A-Za-z]{24}$"
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "test",
+                            "live"
+                          ]
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "checkout.expired",
+                            "checkout.paid",
+                            "tip.paid",
+                            "tip.refunded",
+                            "tip.reversed",
+                            "payout.paid",
+                            "payout.failed"
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "object": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "object": {
+                                      "type": "string",
+                                      "const": "tip"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^tip_[0-9A-Za-z]{24}$"
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "test",
+                                        "live"
+                                      ]
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "paid",
+                                        "refunded",
+                                        "reversed"
+                                      ]
+                                    },
+                                    "page": {
+                                      "type": "string"
+                                    },
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,15}$"
+                                    },
+                                    "fee": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,15}$"
+                                    },
+                                    "business_share": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,15}$"
+                                    },
+                                    "net": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,15}$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "const": "NGN"
+                                    },
+                                    "supporter_name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "message": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "tipme",
+                                        "api_key"
+                                      ]
+                                    },
+                                    "key": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^key_[0-9A-Za-z]{24}$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "checkout": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^chk_[0-9A-Za-z]{24}$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "created_at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "paid_at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    }
+                                  },
+                                  "required": [
+                                    "object",
+                                    "id",
+                                    "mode",
+                                    "status",
+                                    "page",
+                                    "amount",
+                                    "fee",
+                                    "business_share",
+                                    "net",
+                                    "currency",
+                                    "supporter_name",
+                                    "source",
+                                    "key",
+                                    "checkout",
+                                    "created_at",
+                                    "paid_at"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "object": {
+                                      "type": "string",
+                                      "const": "payout"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^po_[0-9A-Za-z]{24}$"
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "test",
+                                        "live"
+                                      ]
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "requested",
+                                        "processing",
+                                        "paid",
+                                        "failed",
+                                        "reversed"
+                                      ]
+                                    },
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,15}$"
+                                    },
+                                    "fee": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,15}$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "const": "NGN"
+                                    },
+                                    "created_at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "paid_at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "object",
+                                    "id",
+                                    "mode",
+                                    "status",
+                                    "amount",
+                                    "fee",
+                                    "currency",
+                                    "created_at",
+                                    "paid_at"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "object": {
+                                      "type": "string",
+                                      "const": "checkout"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^chk_[0-9A-Za-z]{24}$"
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "test",
+                                        "live"
+                                      ]
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pending",
+                                        "paying",
+                                        "paid",
+                                        "failed",
+                                        "expired"
+                                      ]
+                                    },
+                                    "page": {
+                                      "type": "string"
+                                    },
+                                    "amount": {
+                                      "type": "string",
+                                      "pattern": "^\\d{1,12}$"
+                                    },
+                                    "currency": {
+                                      "type": "string",
+                                      "const": "NGN"
+                                    },
+                                    "supporter_name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "message": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "return_url": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "metadata": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "url": {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    "expires_at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "created_at": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    },
+                                    "tip": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^tip_[0-9A-Za-z]{24}$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "object",
+                                    "id",
+                                    "mode",
+                                    "status",
+                                    "page",
+                                    "amount",
+                                    "currency",
+                                    "supporter_name",
+                                    "message",
+                                    "return_url",
+                                    "metadata",
+                                    "url",
+                                    "expires_at",
+                                    "created_at",
+                                    "tip"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "object"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "object",
+                        "id",
+                        "mode",
+                        "type",
+                        "created_at",
+                        "data"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret"
+        ],
+        "x-tipme-scopes": [
+          "events:read"
+        ],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/v1/me": {
       "get": {
         "operationId": "Me.me",
@@ -756,6 +1696,534 @@
         ],
         "x-tipme-scopes": [
           "pages:read"
+        ],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/v1/payouts": {
+      "get": {
+        "operationId": "Payouts.list",
+        "tags": [
+          "Payouts"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(100|[1-9]\\d?)$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "next_cursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "object": {
+                            "type": "string",
+                            "const": "payout"
+                          },
+                          "id": {
+                            "type": "string",
+                            "pattern": "^po_[0-9A-Za-z]{24}$"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "test",
+                              "live"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "requested",
+                              "processing",
+                              "paid",
+                              "failed",
+                              "reversed"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^\\d{1,15}$"
+                          },
+                          "fee": {
+                            "type": "string",
+                            "pattern": "^\\d{1,15}$"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "const": "NGN"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "paid_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "object",
+                          "id",
+                          "mode",
+                          "status",
+                          "amount",
+                          "fee",
+                          "currency",
+                          "created_at",
+                          "paid_at"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Pass as `cursor` for the next page; null on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret"
+        ],
+        "x-tipme-scopes": [
+          "payouts:read"
+        ],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/v1/tips": {
+      "get": {
+        "operationId": "Tips.list",
+        "tags": [
+          "Tips"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(100|[1-9]\\d?)$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "next_cursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "object": {
+                            "type": "string",
+                            "const": "tip"
+                          },
+                          "id": {
+                            "type": "string",
+                            "pattern": "^tip_[0-9A-Za-z]{24}$"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "test",
+                              "live"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "paid",
+                              "refunded",
+                              "reversed"
+                            ]
+                          },
+                          "page": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^\\d{1,15}$"
+                          },
+                          "fee": {
+                            "type": "string",
+                            "pattern": "^\\d{1,15}$"
+                          },
+                          "business_share": {
+                            "type": "string",
+                            "pattern": "^\\d{1,15}$"
+                          },
+                          "net": {
+                            "type": "string",
+                            "pattern": "^\\d{1,15}$"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "const": "NGN"
+                          },
+                          "supporter_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "message": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "tipme",
+                              "api_key"
+                            ]
+                          },
+                          "key": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^key_[0-9A-Za-z]{24}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkout": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^chk_[0-9A-Za-z]{24}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "paid_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "object",
+                          "id",
+                          "mode",
+                          "status",
+                          "page",
+                          "amount",
+                          "fee",
+                          "business_share",
+                          "net",
+                          "currency",
+                          "supporter_name",
+                          "source",
+                          "key",
+                          "checkout",
+                          "created_at",
+                          "paid_at"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Pass as `cursor` for the next page; null on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret"
+        ],
+        "x-tipme-scopes": [
+          "tips:read"
+        ],
+        "x-tipme-rate-limit": "account",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/v1/tips/{id}": {
+      "get": {
+        "operationId": "Tips.read",
+        "tags": [
+          "Tips"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "object": {
+                          "type": "string",
+                          "const": "tip"
+                        },
+                        "id": {
+                          "type": "string",
+                          "pattern": "^tip_[0-9A-Za-z]{24}$"
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "test",
+                            "live"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "paid",
+                            "refunded",
+                            "reversed"
+                          ]
+                        },
+                        "page": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^\\d{1,15}$"
+                        },
+                        "fee": {
+                          "type": "string",
+                          "pattern": "^\\d{1,15}$"
+                        },
+                        "business_share": {
+                          "type": "string",
+                          "pattern": "^\\d{1,15}$"
+                        },
+                        "net": {
+                          "type": "string",
+                          "pattern": "^\\d{1,15}$"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "const": "NGN"
+                        },
+                        "supporter_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "message": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "tipme",
+                            "api_key"
+                          ]
+                        },
+                        "key": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^key_[0-9A-Za-z]{24}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "checkout": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^chk_[0-9A-Za-z]{24}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "paid_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "object",
+                        "id",
+                        "mode",
+                        "status",
+                        "page",
+                        "amount",
+                        "fee",
+                        "business_share",
+                        "net",
+                        "currency",
+                        "supporter_name",
+                        "source",
+                        "key",
+                        "checkout",
+                        "created_at",
+                        "paid_at"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "api-key",
+        "x-tipme-key-kinds": [
+          "secret"
+        ],
+        "x-tipme-scopes": [
+          "tips:read"
         ],
         "x-tipme-rate-limit": "account",
         "security": [

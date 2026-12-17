@@ -21,6 +21,7 @@ You add an endpoint in your dashboard: an `https` address on your server, the ev
 
 | Event              | When                                   |
 | ------------------ | -------------------------------------- |
+| `checkout.paid`    | A checkout was paid.                   |
 | `checkout.expired` | A checkout was not paid in time.       |
 | `tip.paid`         | A tip was paid.                        |
 | `tip.refunded`     | A tip was refunded.                    |
@@ -58,6 +59,8 @@ The body names the object, never a supporter's details. Read the object with the
 
 - Delivery is **at least once**: the same event may arrive twice, so use its id to skip repeats.
 - Events can arrive **out of order**; read the object for its current status.
+- Missed one? `GET /v1/events` lists the last 30 days of events, each with its object as it stands now. Use it, not the tips list, to see what is new: tips are listed by when they were made, not when they were paid.
+- Live events are recorded only while your account holds a live key that is not revoked. Revoke all your live keys and nothing new is recorded from then on, except for checkouts you already made.
 - Answer with any `2xx` status within 10 seconds. Anything else, a redirect or no answer counts as a failure. We don't follow redirects, and we keep only the first 1 KB of your answer for your delivery log.
 
 ## Retries

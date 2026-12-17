@@ -398,3 +398,13 @@ export async function startPublicStack({
     stop: () => app.close(),
   };
 }
+
+/**
+ * Revokes every API key still standing, so each test starts clean: an account holds only its plan's
+ * live secret keys (Free 2), and tests that share the demo accounts would otherwise run out.
+ */
+export async function revokeAllApiKeys(pool) {
+  await pool.query(
+    'UPDATE api_keys SET revoked_at = now() WHERE revoked_at IS NULL',
+  );
+}

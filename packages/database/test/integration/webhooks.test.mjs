@@ -389,7 +389,7 @@ test('an event type the code never names reaches every-event endpoints (no code 
   try {
     await database.pool.query(
       `INSERT INTO api_events (id, public_id, user_id, checkout_id, type, object_id, created_at)
-       SELECT gen_random_uuid(), 'evt_newtypenewtypenewtype1', user_id, id, 'payout.someday', 'po_x', $1
+       SELECT gen_random_uuid(), 'evt_newtypenewtypenewtype1', user_id, id, 'checkout.someday', 'chk_x', $1
        FROM api_checkouts WHERE public_id = $2`,
       [new Date(at.getTime() + 1), checkout.publicId],
     );
@@ -397,14 +397,14 @@ test('an event type the code never names reaches every-event endpoints (no code 
     const log = await listWebhookDeliveries(database.db, ada.user_id, all.id);
     assert.deepEqual(log.map((d) => d.eventType).sort(), [
       'checkout.expired',
-      'payout.someday',
+      'checkout.someday',
     ]);
   } finally {
     await database.pool.query(
-      `DELETE FROM webhook_deliveries WHERE event_type = 'payout.someday'`,
+      `DELETE FROM webhook_deliveries WHERE event_type = 'checkout.someday'`,
     );
     await database.pool.query(
-      `DELETE FROM api_events WHERE type = 'payout.someday'`,
+      `DELETE FROM api_events WHERE type = 'checkout.someday'`,
     );
     await database.pool.query(
       `ALTER TABLE api_events ADD CONSTRAINT api_events_type ${definition.def}`,

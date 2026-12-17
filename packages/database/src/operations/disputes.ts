@@ -29,6 +29,7 @@ import {
   providerEvents,
   tips,
 } from '../schema.js';
+import { recordTipEvent } from './api-events.js';
 import { balanceIn, disputeHeldSql, disputeReviewSql } from './balance.js';
 import {
   matchCollectAttempt,
@@ -954,6 +955,8 @@ async function settleLost(
       recovered: parts,
     }),
   });
+  // Public API (step 4): the chargeback is booked, so the tip's money state is final.
+  await recordTipEvent(tx, { tipId: row.tipId, type: 'tip.reversed', now });
   await tx
     .update(disputes)
     .set({

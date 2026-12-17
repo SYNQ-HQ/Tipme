@@ -1,7 +1,8 @@
 /**
  * Public API limits by plan (spec "Limits by plan", Claude's proposal; admin-settable). These are the
  * defaults: a stored `developer_limits` row wins. Steps 1 to 3 enforce the request limits, open checkouts,
- * live checkouts per hour and the card-testing pause; step 5 the live webhook endpoints; the other rows of the spec's table arrive with the steps that need them.
+ * live checkouts per hour and the card-testing pause; step 4 the live secret keys per account; step 5
+ * the live webhook endpoints; the other rows of the spec's table arrive with the steps that need them.
  */
 export const DEVELOPER_PLANS = ['free', 'pro', 'business_pro'] as const;
 export type DeveloperPlan = (typeof DEVELOPER_PLANS)[number];
@@ -16,6 +17,9 @@ export const DEVELOPER_LIMIT_NAMES = [
   // Card testing (spec "Abuse and security"; step 3): failed payments from one key's live checkouts in
   // an hour before the key is paused. The spec gives no number: Claude's proposal, admin-settable.
   'failed_payments_per_hour',
+  // Live secret keys one account may hold, revoked ones not counted (spec "Limits by plan"; owner,
+  // 17 Dec 2026): so new keys can't be made to dodge the card-testing pause.
+  'live_secret_keys',
   // Live webhook endpoints one account may have (spec "Limits by plan"; owner, 16 Dec 2026: Free 1).
   'webhook_endpoints',
 ] as const;
@@ -31,6 +35,7 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
       open_checkouts: 100,
       checkouts_per_hour: 60,
       failed_payments_per_hour: 10,
+      live_secret_keys: 2,
       webhook_endpoints: 1,
     },
     pro: {
@@ -39,6 +44,7 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
       open_checkouts: 1_000,
       checkouts_per_hour: 600,
       failed_payments_per_hour: 25,
+      live_secret_keys: 10,
       webhook_endpoints: 5,
     },
     business_pro: {
@@ -47,6 +53,7 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
       open_checkouts: 2_000,
       checkouts_per_hour: 1_200,
       failed_payments_per_hour: 50,
+      live_secret_keys: 20,
       webhook_endpoints: 10,
     },
   };

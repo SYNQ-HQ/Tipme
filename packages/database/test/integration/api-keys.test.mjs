@@ -142,6 +142,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     open_checkouts: 100,
     checkouts_per_hour: 60,
     failed_payments_per_hour: 10,
+    live_secret_keys: 2,
     webhook_endpoints: 1,
   });
   await database.pool.query(
@@ -154,6 +155,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     open_checkouts: 1_000,
     checkouts_per_hour: 600,
     failed_payments_per_hour: 25,
+    live_secret_keys: 10,
     webhook_endpoints: 5,
   });
 });
@@ -298,4 +300,62 @@ test('the purge keeps deleting in batches until the old rows are gone, within it
     5,
   );
   assert.equal(await database.count('api_request_log'), 7);
+});
+
+test('live secret keys are capped by plan (Free 2); revoked, test and publishable keys don’t count', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const first = await createApiKey(database.db, secret(userId));
+  await createApiKey(database.db, secret(userId));
+  // Test and publishable keys are not live secret keys.
+  await createApiKey(database.db, secret(userId, { mode: 'test' }));
+  await createApiKey(
+    database.db,
+    secret(userId, {
+      kind: 'publishable',
+      allowedOrigins: ['https://shop.example.com'],
+    }),
+  );
+  await assert.rejects(createApiKey(database.db, secret(userId)), (error) => {
+    assert.ok(error instanceof OperationError);
+    assert.equal(error.code, 'KEY_LIMIT_REACHED');
+    return true;
+  });
+  // Revoking one frees its slot.
+  assert.equal(await revokeApiKey(database.db, first.id, userId), true);
+  await createApiKey(database.db, secret(userId));
+  await assert.rejects(createApiKey(database.db, secret(userId)), {
+    code: 'KEY_LIMIT_REACHED',
+  });
+  // Admin-settable: a stored limit wins.
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason) VALUES ('free', 'live_secret_keys', 3, 'Test')`,
+  );
+  await createApiKey(database.db, secret(userId));
+  const live = await rows(
+    database.pool,
+    `SELECT count(*)::int AS n FROM api_keys WHERE user_id = $1 AND mode = 'live' AND kind = 'secret' AND revoked_at IS NULL`,
+    [userId],
+  );
+  assert.equal(live[0].n, 3);
+});
+
+test('two live secret keys made at once can’t both take the last slot', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  await createApiKey(database.db, secret(userId));
+  const results = await Promise.allSettled([
+    createApiKey(database.db, secret(userId)),
+    createApiKey(database.db, secret(userId)),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [
+    'fulfilled',
+    'rejected',
+  ]);
+  assert.equal(
+    results.find((r) => r.status === 'rejected').reason.code,
+    'KEY_LIMIT_REACHED',
+  );
 });
