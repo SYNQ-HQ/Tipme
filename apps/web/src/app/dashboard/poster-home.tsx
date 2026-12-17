@@ -11,7 +11,6 @@ import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
 import { useRecipient } from '@/components/account/recipient-context';
 import {
   CollectHeldNotes,
-  useCollectStatus,
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
@@ -218,7 +217,8 @@ function Sentence({
  * money notices, and the hold on the balance only opens Withdraw: it never sends money.
  */
 export default function PosterHome() {
-  const { profile, attention } = useRecipient();
+  // The shell reads the You collect status once for the whole dashboard.
+  const { profile, attention, collect, collectKnown } = useRecipient();
   const router = useRouter();
   const balance = usePanel<DashboardSummary>('/v1/me/dashboard', {
     live: ['tips.changed', 'withdrawals.changed'],
@@ -247,7 +247,6 @@ export default function PosterHome() {
     () => readDashboardLite(window),
     () => false,
   );
-  const { collect, known: collectKnown } = useCollectStatus();
   const fees = usePlanFees();
   const notes = useLatestNotes(NOTE_SPOTS.length);
   const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
@@ -494,8 +493,10 @@ export default function PosterHome() {
       {withdraw.notice.body}
     </Banner>
   );
-  // One prompt: the add-bank to-do (same signal) replaces this passive line when it shows.
-  const collectNoBank = !reminders.some((item) => item.id === 'add_bank') &&
+  // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line waits
+  // for the reminders to be known so it never paints and then swaps.
+  const collectNoBank = attention !== null &&
+    !reminders.some((item) => item.id === 'add_bank') &&
     collect &&
     !collect.paused &&
     !collect.verified &&

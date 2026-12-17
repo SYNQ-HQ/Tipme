@@ -21,7 +21,6 @@ import { TrendChart } from '@/components/dashboard/trend-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
 import {
   CollectHeldNotes,
-  useCollectStatus,
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
@@ -72,7 +71,9 @@ function Tile({
 }
 
 export default function DashboardHome() {
-  const { profile, attention, paymentsNeedSetup } = useRecipient();
+  // The shell reads the You collect status once for the whole dashboard (null for everyone not on it).
+  const { profile, attention, paymentsNeedSetup, collect, collectKnown } =
+    useRecipient();
   const copy = paymentModeCopy(usePaymentMode());
   // Referral links: null while the switch is off, and then More has no Referrals link.
   const referrals = useReferralConfig() !== null;
@@ -106,7 +107,6 @@ export default function DashboardHome() {
     ? weekTeaserLabel(latestWeek.week, openedAt)
     : null;
   // You collect (plan Task 14, spec §2.1): null for everyone not on it, so nothing below changes.
-  const { collect, known: collectKnown } = useCollectStatus();
   const [shared, setShared] = useState('');
   const firstName = profile.displayName.split(/\s+/)[0];
 
@@ -192,7 +192,9 @@ export default function DashboardHome() {
   ) : collect &&
     !collect.verified &&
     !collect.bank &&
-    // One prompt: the add-bank to-do (same signal) replaces this passive line when it shows.
+    // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line
+    // waits for the reminders to be known so it never paints and then swaps.
+    attention !== null &&
     !homeReminders(attention).some((item) => item.id === 'add_bank') ? (
     <p className="collect-line">
       {COLLECT_COPY.dashboardNoBank}{' '}

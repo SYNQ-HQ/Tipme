@@ -292,7 +292,7 @@ for (const [label, viewport] of VIEWPORTS) {
   test.describe(`${label}`, () => {
     test.use({ viewport });
 
-    test('a new collect recipient sees "You can take tips now…" and the kept-for-you note after a tip', async ({
+    test('a new collect recipient sees the add-bank to-do (not the passive line), and the kept-for-you note after a tip', async ({
       page,
       browser,
     }, testInfo) => {
@@ -740,6 +740,7 @@ test('nothing changes for a recipient who is not on You collect', async ({
   ).toBeVisible();
   for (const words of [
     COPY.noBank,
+    COPY.todo,
     COPY.kept,
     COPY.paused,
     'On its way to you',
@@ -867,6 +868,13 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   const first = await form.getByLabel('6-digit code').inputValue();
   await form.getByRole('button', { name: 'Add bank details' }).click();
   await expect(card.getByText('Pretend Guaranty Bank ••6789')).toBeVisible();
+
+  // With a bank saved, Home no longer asks for one.
+  await page.goto('/dashboard');
+  await expect(
+    page.getByRole('main').getByRole('region', { name: 'Your balance' }),
+  ).toBeVisible();
+  await expect(page.getByRole('main').getByText(COPY.todo)).toHaveCount(0);
 
   // Withdraw's Change leads here.
   await page.goto('/dashboard/withdraw');
@@ -1535,6 +1543,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
   await page.goto('/dashboard');
   await expect(notice).toBeVisible();
   await expect(main.getByText(COPY.noBank)).toHaveCount(0);
+  await expect(main.getByText(COPY.todo)).toHaveCount(0);
 
   const db = await database();
   try {
@@ -1579,6 +1588,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     await expect(main.getByText(COPY.noBank)).toHaveCount(0, {
       timeout: 2000,
     });
+    await expect(main.getByText(COPY.todo)).toHaveCount(0, { timeout: 2000 });
   }).toPass({ timeout: 40_000, intervals: [2000] });
   expect(await collectionModeOf(handle)).toBeNull();
 });

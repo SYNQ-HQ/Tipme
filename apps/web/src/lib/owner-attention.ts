@@ -69,6 +69,7 @@ export function ownerAttention({
   visitsToday,
   collect = false,
   bankSaved = null,
+  collectPaused = false,
 }: {
   profile: Pick<MyProfile, 'emailVerified' | 'pageState' | 'suspended'>;
   payments: Pick<
@@ -89,6 +90,8 @@ export function ownerAttention({
    * is loading or failed, and for everyone else: the to-do shows only on a known false.
    */
   bankSaved?: boolean | null;
+  /** The collect page is paused: its own warning already carries the add-bank action. */
+  collectPaused?: boolean;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
   // A real number makes it concrete: people came, and couldn't tip. Otherwise the usual words
@@ -172,7 +175,7 @@ export function ownerAttention({
       navHref: SETTINGS,
     });
   // A missing bank doesn't stop tips (an offline page does), so it comes after the page.
-  if (collect === true && bankSaved === false)
+  if (collect === true && bankSaved === false && !collectPaused)
     items.push({
       id: 'add_bank',
       title: 'Add your bank account',

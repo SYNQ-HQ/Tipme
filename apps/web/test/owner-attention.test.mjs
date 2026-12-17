@@ -411,3 +411,28 @@ test('a collect bank counts as saved as Home’s passive line reads it: a bank (
   assert.equal(collectBankSaved({ bank: null, verified: true }), true);
   assert.equal(collectBankSaved({ bank: null, verified: false }), false);
 });
+
+test('a paused collect page gets no add-bank to-do: the paused warning already carries the action', () => {
+  assert.deepEqual(
+    ownerAttention({
+      profile: ready,
+      payments: payments('ACTIVE'),
+      collect: true,
+      bankSaved: false,
+      collectPaused: true,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    ids(
+      ownerAttention({
+        profile: ready,
+        payments: payments('ACTIVE'),
+        collect: true,
+        bankSaved: false,
+        collectPaused: false,
+      }),
+    ),
+    ['add_bank'],
+  );
+});

@@ -227,15 +227,31 @@ export function DashboardShell({
     BachsPaymentAccountStatus | null | undefined
   >(undefined);
   const [visitsToday, setVisitsToday] = useState<number | null>(null);
-  // Whether a You collect recipient has a bank saved (GET /v1/me/collect, the read Get paid and
-  // Withdraw use); null until it answers. A failed re-read keeps the last answer, so the to-do
-  // never appears from a failure.
-  const [bankSaved, setBankSaved] = useState<boolean | null>(null);
-  const readBank = useCallback(
+  // The one read of the You collect status (GET /v1/me/collect) for the whole dashboard: Home's
+  // passive line, the add-bank to-do and the nav dot all come from it, so they never disagree and
+  // it costs one request, not one per page change (the route is rate-limited). Same rules as
+  // useCollectStatus: only a 404 means direct; a failure before a first answer is `failed`; a failed
+  // re-read keeps the last answer.
+  const [collectRead, setCollectRead] = useState<{
+    collect: CollectStatusView | null;
+    known: boolean;
+    failed: boolean;
+  }>({ collect: null, known: false, failed: false });
+  const readCollect = useCallback(
     () =>
       apiFetch<CollectStatusView>('/v1/me/collect').then((result) => {
-        if (result.ok && result.data.mode === 'collect')
-          setBankSaved(collectBankSaved(result.data));
+        if (result.ok)
+          setCollectRead({
+            collect: result.data.mode === 'collect' ? result.data : null,
+            known: true,
+            failed: false,
+          });
+        else if (result.status === 404)
+          setCollectRead({ collect: null, known: true, failed: false });
+        else
+          setCollectRead((prev) =>
+            prev.known ? prev : { ...prev, failed: true },
+          );
       }),
     [],
   );
@@ -245,8 +261,6 @@ export function DashboardShell({
         (result) => {
           const account = result.ok ? result.data : null;
           setPayments(account);
-          // Only a recipient on You collect has a bank here; for anyone else it is a 404.
-          if (account?.collecting) void readBank();
           // Only worth asking while tips are blocked: the number is shown in that notice alone.
           if (
             account?.enabled &&
@@ -257,19 +271,22 @@ export function DashboardShell({
             );
         },
       ),
-    [readBank],
+    [],
   );
   const refreshAttention = useCallback(
     () => void readPayments(),
     [readPayments],
   );
   useEffect(refreshAttention, [refreshAttention, pathname]);
-  // A bank added in Settings or Withdraw clears its to-do at once.
+  // Read once the page is known, and again when a bank is added in Settings or Withdraw.
+  const hasProfile = Boolean(profile);
   useEffect(() => {
-    const refresh = () => void readBank();
+    if (!hasProfile) return;
+    void readCollect();
+    const refresh = () => void readCollect();
     window.addEventListener(COLLECT_BANK_CHANGED, refresh);
     return () => window.removeEventListener(COLLECT_BANK_CHANGED, refresh);
-  }, [readBank]);
+  }, [hasProfile, readCollect]);
   const [needsRecoveryEmail, setNeedsRecoveryEmail] = useState(false);
   const [accountRound, setAccountRound] = useState(0);
   useEffect(() => {
@@ -297,7 +314,11 @@ export function DashboardShell({
           // that failed says nothing (null), and nothing is said about payments then.
           // An API from before `collecting` sends none: null too, never read as direct (R2-M3).
           collect: payments ? (payments.collecting ?? null) : null,
-          bankSaved,
+          // Known only once the collect read answered; null while loading or failed.
+          bankSaved: collectRead.collect
+            ? collectBankSaved(collectRead.collect)
+            : null,
+          collectPaused: collectRead.collect?.paused ?? false,
         })
       : null;
   // The nav dots keep the full list; the reminders shown are this page's own.
@@ -451,6 +472,8 @@ export function DashboardShell({
               profile,
               setProfile,
               attention,
+              collect: collectRead.collect,
+              collectKnown: collectRead.known,
               refreshAttention,
               paymentsNeedSetup:
                 payments === undefined ? null : Boolean(payments?.enabled),
@@ -506,6 +529,7 @@ export function DashboardShell({
       <LiveShellSync
         onProfile={readProfile}
         onPayments={readPayments}
+        onCollect={readCollect}
         onAccount={() => setAccountRound((n) => n + 1)}
       />
       {frame}
@@ -632,6 +656,14 @@ export function DashboardShell({
 
 const PROFILE_CHANGED = ['profile.changed'] as const;
 const PAYMENTS_CHANGED = ['payments.changed'] as const;
+// What moves the You collect status: a tip changes what is kept, a check that ends writes a
+// notification, a withdrawal ends the first-withdrawal cap (as useCollectStatus).
+const COLLECT_CHANGED = [
+  'tips.changed',
+  'payments.changed',
+  'notifications.changed',
+  'withdrawals.changed',
+] as const;
 const ACCOUNT_CHANGED = ['account.changed'] as const;
 
 /**
@@ -642,14 +674,17 @@ const ACCOUNT_CHANGED = ['account.changed'] as const;
 function LiveShellSync({
   onProfile,
   onPayments,
+  onCollect,
   onAccount,
 }: {
   onProfile: () => Promise<void>;
   onPayments: () => Promise<void>;
+  onCollect: () => Promise<void>;
   onAccount: () => void;
 }) {
   useLiveEvents(PROFILE_CHANGED, onProfile);
   useLiveEvents(PAYMENTS_CHANGED, onPayments, { resync: false });
+  useLiveEvents(COLLECT_CHANGED, onCollect);
   useLiveEvents(ACCOUNT_CHANGED, async () => onAccount(), { resync: false });
   return null;
 }
