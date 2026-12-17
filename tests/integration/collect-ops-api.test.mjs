@@ -1585,4 +1585,15 @@ test('the reserve: the latest reading per currency with its level, automatic pay
   );
   const resumed = await call('GET', '/v1/ops/collect/reserve', viewer);
   assert.equal((await resumed.json()).data.signupsPaused, null);
+  // The banner reads the pause's own rule: a release-check issue pauses sign-ups too.
+  const { id: issueId } = await ops.openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  await q(`UPDATE issues SET rehearsal = true WHERE id = $1`, [issueId]);
+  assert.equal(await ops.collectSignupsPaused(database.db), true);
+  const rehearsed = await call('GET', '/v1/ops/collect/reserve', viewer);
+  assert.deepEqual((await rehearsed.json()).data.signupsPaused, { issueId });
 });

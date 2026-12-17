@@ -1,4 +1,4 @@
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   collectReserveAlerts,
@@ -6,6 +6,7 @@ import {
   issues,
   type IssueKind,
 } from '../schema.js';
+import { lockCollectReserve } from './collect-reserve-lock.js';
 import { collectSettingsInForce } from './collect-settings.js';
 import { guarded } from './errors.js';
 import { readFeatureSwitch } from './feature-switches.js';
@@ -45,8 +46,6 @@ import {
  * While You collect is not in use (switch off and nothing held) the own-money levels don't apply, so
  * nothing changes for today's direct-only TipMe (P10); a negative balance is still critical.
  */
-
-const IN_FLIGHT_LOCK = 'collect_reserve';
 
 /** Σ held_for_recipients (debits less credits) in a currency: what TipMe holds for recipients. */
 export function heldTotal(
@@ -262,9 +261,7 @@ export function checkCollectReserve(
 
     const { perCurrency, pending } = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL lock_timeout = '10s'`);
-      await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtext(${`${IN_FLIGHT_LOCK}:${provider}`}::text))`,
-      );
+      await lockCollectReserve(tx, provider);
       // Read under the lock, so a reading's held total is the one its level was decided on.
       const held = await heldTotals(tx);
       const inUse = await collectInUse(tx, held);
@@ -652,10 +649,13 @@ export function ownMoneyRefusalWords(refusal: OwnMoneyRefusal): string {
   }
 }
 
-/** You collect sign-ups pause while the rule is broken: an open `collect_invariant_broken` issue. */
-export async function collectSignupsPaused(
+/**
+ * The issue pausing You collect sign-ups: the oldest open `collect_invariant_broken` (release-check
+ * ones included), or null. The pause and the Ops banner both read this, so they never disagree.
+ */
+export async function collectSignupsPausedBy(
   db: Database | Tx,
-): Promise<boolean> {
+): Promise<string | null> {
   const [open] = await db
     .select({ id: issues.id })
     .from(issues)
@@ -665,8 +665,16 @@ export async function collectSignupsPaused(
         eq(issues.status, 'open'),
       ),
     )
+    .orderBy(asc(issues.openedAt), asc(issues.id))
     .limit(1);
-  return Boolean(open);
+  return open?.id ?? null;
+}
+
+/** You collect sign-ups pause while the rule is broken: an open `collect_invariant_broken` issue. */
+export async function collectSignupsPaused(
+  db: Database | Tx,
+): Promise<boolean> {
+  return (await collectSignupsPausedBy(db)) !== null;
 }
 
 /**
