@@ -26,6 +26,8 @@ export const RESERVED_HANDLES = [
   'brand',
   'business',
   'careers',
+  // TipMe's hosted page for public API live checkouts (/checkout/<id>; step 3).
+  'checkout',
   'contact',
   'covers',
   'dashboard',
