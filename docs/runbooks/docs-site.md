@@ -5,17 +5,25 @@ The developer docs (`apps/docs`, Fumadocs) are a static export: plain files, no 
 ## Once, before the first deploy (owner)
 
 1. **DNS:** an `A` record (and `AAAA` if the server has IPv6) for `docs.usetipme.xyz` pointing at the app server, the same address as `usetipme.xyz`. Caddy requests the certificate itself once the record resolves; before that it retries and backs off, and the other sites are unaffected.
-2. **Docs folder and edge mount:** the next production deploy copies the new `compose.edge.yml` to the server but does not apply it (that restarts the edge, a few seconds in which staging and production don't answer); its notice prints the command. Create the docs folder first, owned by the deploy user (the `PRODUCTION_SSH` user, `deploy` below), or Docker creates it as root and the Deploy docs workflow can't write there. Then apply it at a quiet moment, as the edge's owner:
+2. **Docs folder and edge mount:** the next production deploy copies the new `compose.edge.yml` to the server but does not apply it (that restarts the edge, a few seconds in which staging and production don't answer); its notice prints the command. Everything here runs as **`tipme-prod`**, the production SSH user that owns `/srv/tipme-edge` (`production.md` §3). It has no sudo and needs none. Other users, `deploy` included, can't enter the folder. Check the new file has arrived (it prints 1 or more):
 
    ```bash
-   cd /srv/tipme-edge && sudo mkdir -p /srv/tipme-edge/docs/releases && sudo chown -R deploy /srv/tipme-edge/docs && cp incoming/compose.edge.yml compose.edge.yml && docker compose -p tipme-edge -f /srv/tipme-edge/compose.edge.yml up -d
+   cd /srv/tipme-edge && grep -c docs incoming/compose.edge.yml
    ```
+
+   Then, at a quiet moment, create the docs folder (as `tipme-prod`, so it owns it; if Docker creates it, it is root's and the Deploy docs workflow can't write there) and apply the file:
+
+   ```bash
+   cd /srv/tipme-edge && mkdir -p /srv/tipme-edge/docs/releases && cp incoming/compose.edge.yml compose.edge.yml && docker compose -p tipme-edge -f /srv/tipme-edge/compose.edge.yml up -d
+   ```
+
+   Running it before a production ship has delivered the new `compose.edge.yml` restarts the edge for nothing.
 
 3. **Host (optional):** `DOCS_HOST` in `/srv/tipme-edge/edge.env` changes the host; without it the site answers on `docs.usetipme.xyz`. The edge reads `edge.env` only when its container is created, so setting or changing `DOCS_HOST` needs the edge recreated (`docker compose -p tipme-edge -f /srv/tipme-edge/compose.edge.yml up -d`); a Caddy reload alone keeps the old host.
 
 ## Deploy
 
-Actions → **Deploy docs** → Run workflow (from `main`; waits for the production environment's approval). It builds and tests `apps/docs`, then `deploy/scripts/ship-docs.sh` unpacks the files into `/srv/tipme-edge/docs/releases/<version>` and switches `current` to them. Nothing restarts. Running it again for the version already serving changes nothing. If `/srv/tipme-edge/docs` isn't writable by the deploy user, it stops and prints the command to fix that.
+Actions → **Deploy docs** → Run workflow (from `main`; waits for the production environment's approval). It builds and tests `apps/docs`, then `deploy/scripts/ship-docs.sh` unpacks the files into `/srv/tipme-edge/docs/releases/<version>` and switches `current` to them. Nothing restarts. Running it again for the version already serving changes nothing. If `/srv/tipme-edge/docs` isn't writable by `tipme-prod`, it stops and prints the command to fix that.
 
 ## Go back
 
