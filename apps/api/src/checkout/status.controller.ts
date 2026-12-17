@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { ApiDataResponse, TipStatusView } from '@tipme/contracts';
 import {
-  apiCheckoutReturnLink,
+  apiCheckoutReturnOf,
   stopRecognition,
   tipStatusView,
 } from '@tipme/database';
@@ -47,12 +47,14 @@ export class StatusController {
     // Live updates on: the receipt may follow this tip on /v1/tips/:tipId/events. Off: no new
     // request at all, so the field says false rather than being left out.
     // Public API step 3: a tip paid through a developer's hosted checkout links back, once final.
-    const returnUrl = await apiCheckoutReturnLink(this.database.db, tipId);
+    // Its site's host from the start, so a receipt still checking can say a link will appear.
+    const back = await apiCheckoutReturnOf(this.database.db, tipId);
     return {
       data: {
         ...view,
         live: this.config.LIVE_UPDATES_ENABLED,
-        ...(returnUrl ? { returnUrl } : {}),
+        ...(back ? { returnHost: back.host } : {}),
+        ...(back?.link ? { returnUrl: back.link } : {}),
       },
     };
   }

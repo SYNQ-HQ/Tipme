@@ -58,15 +58,21 @@ export function hostedReturnLinkOf(record: ApiCheckoutRecord): string | null {
   return url.toString();
 }
 
-const viewOf = (record: ApiCheckoutRecord): HostedCheckoutView => ({
+export const viewOf = (record: ApiCheckoutRecord): HostedCheckoutView => ({
   status: record.status,
   amountMinor: record.amountMinor.toString(),
   currency: record.currency,
   recipientDisplayName: record.displayName,
+  recipientHandle: record.handle,
+  recipientAvatarPath: record.avatarPath,
+  // A developer's checkout is for a person's own page (spec, owner 16 Dec 2026): no business page.
+  recipientVerifiedBusiness: false,
   supporterName: record.supporterName,
   returnUrl: hostedReturnLinkOf(record),
   returnHost: record.returnUrl ? new URL(record.returnUrl).host : null,
   expiresAt: record.expiresAt.toISOString(),
+  // Only once paid; the receipt's token stays in the tab that paid.
+  tipId: record.receiptTipId,
 });
 
 /**

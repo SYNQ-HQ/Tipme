@@ -132,10 +132,25 @@ export interface HostedCheckoutView {
   amountMinor: string;
   currency: string;
   recipientDisplayName: string;
+  /**
+   * Who the tip is for, as their public page shows it (hosted checkout board C1, 17 Dec 2026): the
+   * handle; the photo (an API path) only while the page is public, else null; and whether TipMe
+   * verified it as a business (a checkout is for a person's own page today, so false). Optional:
+   * the web deploys before the API.
+   */
+  recipientHandle?: string;
+  recipientAvatarPath?: string | null;
+  recipientVerifiedBusiness?: boolean;
   supporterName: string | null;
   returnUrl: string | null;
   returnHost: string | null;
   expiresAt: string;
+  /**
+   * The receipt's tip id (`/tip/<id>`), only once paid (board C5): the tab that paid holds the
+   * receipt's status token, so only it can open the receipt. The token is never sent. Optional, as
+   * `recipientHandle`.
+   */
+  tipId?: string | null;
 }
 
 /**

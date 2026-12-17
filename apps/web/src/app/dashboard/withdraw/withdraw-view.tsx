@@ -203,7 +203,8 @@ export default function WithdrawPage({
     collectFailed,
     collecting,
     reloadCollect,
-    banks,
+    bankList,
+    retryBanks,
     allSet,
     reloadAll,
     history: list,
@@ -282,7 +283,8 @@ export default function WithdrawPage({
             <CollectBankForm
               bank={collect.readdBank ? null : collect.bank}
               read={collect}
-              banks={banks}
+              bankList={bankList}
+              onRetryBanks={retryBanks}
               onCheckAgain={reloadCollect}
               onAdded={(state) => {
                 void reloadCollect();

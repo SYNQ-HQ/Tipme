@@ -29,7 +29,8 @@ export function AddBankSheet({
       <CollectBankForm
         bank={collect.readdBank ? null : collect.bank}
         read={collect}
-        banks={model.banks}
+        bankList={model.bankList}
+        onRetryBanks={model.retryBanks}
         onCheckAgain={model.reloadCollect}
         onAdded={(state) => {
           void model.reloadCollect();
