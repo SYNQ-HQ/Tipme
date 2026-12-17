@@ -104,6 +104,14 @@ export const apiConfigSchema = z
       .min(1)
       .default(300),
     RATE_LIMIT_AVATARS_PER_HOUR: z.coerce.number().int().min(1).default(20),
+    // The pretend pay page for public API test checkouts (step 2), per address per minute: a person
+    // reads and presses a few times; a script guessing ids stops here (the ids carry about 143
+    // random bits).
+    RATE_LIMIT_TEST_CHECKOUTS_PER_MIN: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(30),
     // Page Studio saves, publishes and discards per address per minute (generous for a person).
     RATE_LIMIT_STUDIO_DRAFTS_PER_MIN: z.coerce
       .number()

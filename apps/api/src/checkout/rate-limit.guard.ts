@@ -61,9 +61,6 @@ type RateLimitedRoute =
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
 const DAY_MS = 86_400_000;
-// The pretend pay page for public API test checkouts (step 2), per address: a person reads and
-// presses a few times; a script guessing ids stops here (the ids carry about 143 random bits).
-const TEST_CHECKOUTS_PER_MIN = 30;
 // Live stream connects per signed-in person per minute: a tab reconnecting with backoff uses few.
 const LIVE_CONNECTS_PER_USER_PER_MIN = 30;
 // A receipt's stream connects per tip (addendum §3.6): a supporter's tabs reconnecting use few in
@@ -341,7 +338,11 @@ export class RateLimitGuard implements CanActivate {
         limit: this.config.RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN,
         windowMs: 60_000,
       },
-      test_checkouts: { limit: TEST_CHECKOUTS_PER_MIN, windowMs: 60_000 },
+      // The pretend pay page for public API test checkouts (RATE_LIMIT_TEST_CHECKOUTS_PER_MIN).
+      test_checkouts: {
+        limit: this.config.RATE_LIMIT_TEST_CHECKOUTS_PER_MIN,
+        windowMs: 60_000,
+      },
       // The referral routes, per address (see REFERRAL_ROUTE_LIMIT_PER_MIN): the code check here,
       // the remembered-code read, the switch read and the visit apart. The counter key lives only in Redis and expires with
       // its window; the address is kept with no referral record.
