@@ -142,6 +142,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     open_checkouts: 100,
     checkouts_per_hour: 60,
     failed_payments_per_hour: 10,
+    webhook_endpoints: 1,
   });
   await database.pool.query(
     `INSERT INTO developer_limits (plan, name, value, reason)
@@ -153,6 +154,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     open_checkouts: 1_000,
     checkouts_per_hour: 600,
     failed_payments_per_hour: 25,
+    webhook_endpoints: 5,
   });
 });
 
