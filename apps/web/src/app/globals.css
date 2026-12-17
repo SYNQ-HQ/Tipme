@@ -3976,6 +3976,27 @@ body:has(
   padding: var(--space-12) 0 var(--space-16);
 }
 
+/* A developer's hosted checkout (public API step 3): the tip and its total, one row each. */
+.hosted-checkout__sum {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.hosted-checkout__sum > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+.hosted-checkout__sum dd {
+  margin: 0;
+}
+.hosted-checkout__note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
 /* The receipt is TipMe's own moment: a floating card, a serif line, a settled success mark. */
 .tip-status-card {
   max-width: 32rem;

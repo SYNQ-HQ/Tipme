@@ -113,7 +113,9 @@ export class LiveCheckoutsService {
           await developerPlanOf(tx, key.userId),
         );
         // Under the key's lock (openApiCheckoutsOf), so racing checkouts can't both pass either cap.
-        if ((await openApiCheckoutsOf(tx, key.uuid, now)) >= limits.open_checkouts)
+        if (
+          (await openApiCheckoutsOf(tx, key.uuid, now)) >= limits.open_checkouts
+        )
           throw new PublicApiException('TOO_MANY_OPEN_CHECKOUTS');
         const made = await apiCheckoutsMadeSince(
           tx,

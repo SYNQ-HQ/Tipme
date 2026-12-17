@@ -240,10 +240,9 @@ test('each key may hold only its plan’s open checkouts', async () => {
   await database.pool.query(
     `INSERT INTO developer_limits (plan, name, value, reason) VALUES ('free', 'open_checkouts', 2, 'Test')`,
   );
-  await database.pool.query(
-    `UPDATE profiles SET plan = 'free' WHERE id = $1`,
-    [ADA.id],
-  );
+  await database.pool.query(`UPDATE profiles SET plan = 'free' WHERE id = $1`, [
+    ADA.id,
+  ]);
   const { key } = await keyFor(ADA);
   assert.equal((await post('/v1/checkouts', key, checkoutBody())).status, 201);
   const second = await (
@@ -311,10 +310,7 @@ test('a live checkout past its expiry reads expired; the sweep records it with n
   );
   const { TestModeSweepService } =
     await import('../../apps/api/dist/public/test-mode-sweep.service.js');
-  assert.equal(
-    await stack.app.get(TestModeSweepService).run(new Date()),
-    true,
-  );
+  assert.equal(await stack.app.get(TestModeSweepService).run(new Date()), true);
   const rows = await database.pool.query(
     `SELECT c.public_id, c.status, e.type FROM api_checkouts c
        LEFT JOIN api_events e ON e.checkout_id = c.id

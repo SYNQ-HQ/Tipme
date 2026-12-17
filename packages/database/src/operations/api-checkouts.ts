@@ -467,7 +467,10 @@ export async function cardTestingPause(
     const [failed] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(apiCheckouts)
-      .innerJoin(paymentIntents, eq(paymentIntents.quoteId, apiCheckouts.quoteId))
+      .innerJoin(
+        paymentIntents,
+        eq(paymentIntents.quoteId, apiCheckouts.quoteId),
+      )
       .innerJoin(tips, eq(tips.intentId, paymentIntents.id))
       .where(
         and(

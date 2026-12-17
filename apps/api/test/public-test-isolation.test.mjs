@@ -182,10 +182,12 @@ const TEST_MODE_FILES = {
     'TestCheckoutRecord',
   ],
   'apps/api/src/public/test-mode-sweep.service.ts': [
+    'expireApiCheckouts',
     'expireTestCheckouts',
     'IDEMPOTENCY_KEEP_MS',
     'purgeDeveloperTestData',
     'purgeIdempotencyKeys',
+    'releaseStaleApiCheckoutClaims',
   ],
 };
 
@@ -235,4 +237,43 @@ test('only the schema and the test mode operations name the test tables', () => 
     'packages/database/src/operations/developer-test.ts',
     'packages/database/src/schema.ts',
   ]);
+});
+
+// --- Step 3: the live side never reaches test mode, and its Pay is today's checkout --------------
+
+/** Names that belong to test mode: its operations, records and tables. */
+const TEST_MODE_NAME = /TestCheckout|purgeDeveloperTestData|devTest|dev_test_/;
+const testModeNamed = (text) =>
+  [...text.matchAll(new RegExp(TEST_MODE_NAME.source, 'g'))].map((m) => m[0]);
+
+test('the live rules catch a deliberately bad fixture', () => {
+  const bad = `import { findTestCheckout, createApiCheckout } from '@tipme/database';
+const x = sql\`SELECT * FROM dev_test_checkouts\`;`;
+  assert.deepEqual(testModeNamed(bad), ['TestCheckout', 'dev_test_']);
+});
+
+test('live checkout code names nothing from test mode', () => {
+  for (const file of [
+    'apps/api/src/public/live-checkouts.service.ts',
+    'apps/api/src/api-checkout/hosted-checkout.controller.ts',
+    'packages/database/src/operations/api-checkouts.ts',
+  ])
+    assert.deepEqual(testModeNamed(read(file)), [], file);
+});
+
+test('making a live checkout reaches no money code: no quote, intent, ledger or partner', () => {
+  const text = read('apps/api/src/public/live-checkouts.service.ts');
+  assert.deepEqual(liveModules(text), []);
+  assert.deepEqual(liveOperationsNamed(text), []);
+});
+
+test('the hosted page’s Pay is today’s checkout service, nothing else that moves money', () => {
+  const text = read('apps/api/src/api-checkout/hosted-checkout.controller.ts');
+  // The tip page's own service and its per-address rate limit; no other money module.
+  assert.deepEqual(liveModules(text).sort(), [
+    '../checkout/checkout.service.js',
+  ]);
+  assert.match(text, /this\.checkout\.quote\(/);
+  assert.match(text, /this\.checkout\.createIntent\(/);
+  assert.deepEqual(liveOperationsNamed(text), []);
 });

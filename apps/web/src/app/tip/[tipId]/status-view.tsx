@@ -1,6 +1,7 @@
 'use client';
 import { type ReactNode } from 'react';
 import Link from 'next/link';
+import { DeveloperReturnLink } from '@/components/developer-return-link';
 import { firstNameOf } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { ActionLink, Button, Card, Skeleton, Slip, Surface } from '@tipme/ui';
@@ -254,6 +255,7 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
           <ActionLink variant="continue" href={profile}>
             Done
           </ActionLink>
+          <DeveloperReturnLink href={tip.returnUrl} />
           {/* The supporter's choices about this tip. Older APIs send no `recognised`. */}
           {tip.recognised && token && (
             <section className="tip-choices" aria-label="Your choices">
@@ -310,6 +312,7 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
               {copied ? 'Receipt link copied' : 'Copy receipt link'}
             </Button>
           </div>
+          <DeveloperReturnLink href={tip.returnUrl} />
         </div>
       )}
     </Surface>
