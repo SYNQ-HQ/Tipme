@@ -317,6 +317,9 @@ export const ISSUE_KINDS = [
   // Partner event gaps (spec 2026-12-11): the partner said an app connection was disconnected.
   // TipMe uses none, so staff look into it.
   'partner_app_deauthorized',
+  // Public API step 3 (spec 2026-12-16 "Abuse and security"): a developer key was paused for 24 hours
+  // because many payments from its live checkouts failed within an hour (card testing).
+  'developer_key_paused',
   // Giving phase 2: each slice adds its kinds in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_KINDS,
   ...GIVING_SETTLEMENT_ISSUE_KINDS,

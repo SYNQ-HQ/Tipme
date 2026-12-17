@@ -139,6 +139,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   sign_in_code_spike: 'Sign-in code spike (no-account addresses)',
   collect_bank_name: 'Bank name needs a decision',
   partner_app_deauthorized: 'Partner app disconnected',
+  developer_key_paused: 'Developer key paused for failed payments',
   provider_in_debt: 'Provider account in debt',
   reserve_empty: 'Payment reserve empty',
   provider_key_refused: 'Provider refused our key',

@@ -108,6 +108,8 @@ test('every public error code has a status, a message and a docs link, and names
   assert.equal(PUBLIC_API_ERRORS.SECRET_KEY_IN_BROWSER.status, 403);
   assert.equal(PUBLIC_API_ERRORS.RATE_LIMITED.status, 429);
   assert.equal(PUBLIC_API_ERRORS.API_CLOSED.status, 503);
+  // Step 3: a key paused for card testing.
+  assert.equal(PUBLIC_API_ERRORS.KEY_PAUSED.status, 403);
 });
 
 test('limits by plan are the spec’s defaults', () => {
@@ -117,16 +119,22 @@ test('limits by plan are the spec’s defaults', () => {
       requests_per_minute: 60,
       requests_per_day: 5_000,
       open_checkouts: 100,
+      checkouts_per_hour: 60,
+      failed_payments_per_hour: 10,
     },
     pro: {
       requests_per_minute: 300,
       requests_per_day: 50_000,
       open_checkouts: 1_000,
+      checkouts_per_hour: 600,
+      failed_payments_per_hour: 25,
     },
     business_pro: {
       requests_per_minute: 600,
       requests_per_day: 200_000,
       open_checkouts: 2_000,
+      checkouts_per_hour: 1_200,
+      failed_payments_per_hour: 50,
     },
   });
   assert.equal(TEST_MODE_REQUESTS_PER_MINUTE, 60);
