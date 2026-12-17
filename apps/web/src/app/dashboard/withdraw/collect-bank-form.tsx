@@ -15,6 +15,7 @@ import { BankPicker } from '@/components/account/bank-picker';
 import { CodeField } from '@/components/account/code-field';
 import { messageFor } from '@/components/account/get-paid-card';
 import { addFailureWords } from '@/lib/collect-bank-add-words';
+import { COLLECT_BANK_CHANGED } from '@/lib/owner-attention';
 import { apiFetch } from '@/lib/session-client';
 
 type Step =
@@ -287,6 +288,7 @@ export function CollectBankForm({
     );
     if (result.ok) {
       setAdded({ state: result.data.state, over: latestRead.current });
+      window.dispatchEvent(new Event(COLLECT_BANK_CHANGED));
       onAdded(result.data.state);
       return;
     }
@@ -317,7 +319,10 @@ export function CollectBankForm({
       return;
     }
     // No answer: whether it was added is unknown, so the page reads where it stands.
-    if (result.status === 0 || result.status >= 500) onAdded(null);
+    if (result.status === 0 || result.status >= 500) {
+      window.dispatchEvent(new Event(COLLECT_BANK_CHANGED));
+      onAdded(null);
+    }
     // The code is spent once it is right, so another try needs a new one, except where it wasn't
     // reached or can't be told (addFailureWords). Not while the answer is still awaited: the
     // details may already be added, so nothing invites another try.

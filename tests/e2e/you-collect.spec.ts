@@ -302,6 +302,12 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(
         main.getByRole('link', { name: COPY.addBank }),
       ).toHaveAttribute('href', '/dashboard/withdraw');
+      // The to-do under the balance: where to add the bank, even on a brand-new account.
+      const todo = main.getByRole('region', { name: 'Reminders' });
+      await expect(todo.getByText('Add your bank account')).toBeVisible();
+      await expect(
+        todo.getByRole('link', { name: 'Add bank account' }),
+      ).toHaveAttribute('href', '/dashboard/settings#get-paid');
 
       await tipAsVisitor(browser, handle);
       await page.goto('/dashboard');

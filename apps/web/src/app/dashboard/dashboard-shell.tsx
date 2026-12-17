@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type {
   BachsPaymentAccountStatus,
+  CollectStatusView,
   MyAccount,
   MyBusinessRoles,
   MyGivingRoles,
@@ -42,6 +43,8 @@ import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import {
   attentionHere,
   ownerAttention,
+  COLLECT_BANK_CHANGED,
+  collectBankSaved,
   RECOVERY_EMAIL_CHANGED,
 } from '@/lib/owner-attention';
 import { apiFetch } from '@/lib/session-client';
@@ -224,12 +227,26 @@ export function DashboardShell({
     BachsPaymentAccountStatus | null | undefined
   >(undefined);
   const [visitsToday, setVisitsToday] = useState<number | null>(null);
+  // Whether a You collect recipient has a bank saved (GET /v1/me/collect, the read Get paid and
+  // Withdraw use); null until it answers. A failed re-read keeps the last answer, so the to-do
+  // never appears from a failure.
+  const [bankSaved, setBankSaved] = useState<boolean | null>(null);
+  const readBank = useCallback(
+    () =>
+      apiFetch<CollectStatusView>('/v1/me/collect').then((result) => {
+        if (result.ok && result.data.mode === 'collect')
+          setBankSaved(collectBankSaved(result.data));
+      }),
+    [],
+  );
   const readPayments = useCallback(
     () =>
       apiFetch<BachsPaymentAccountStatus>('/v1/me/payment-account').then(
         (result) => {
           const account = result.ok ? result.data : null;
           setPayments(account);
+          // Only a recipient on You collect has a bank here; for anyone else it is a 404.
+          if (account?.collecting) void readBank();
           // Only worth asking while tips are blocked: the number is shown in that notice alone.
           if (
             account?.enabled &&
@@ -240,13 +257,19 @@ export function DashboardShell({
             );
         },
       ),
-    [],
+    [readBank],
   );
   const refreshAttention = useCallback(
     () => void readPayments(),
     [readPayments],
   );
   useEffect(refreshAttention, [refreshAttention, pathname]);
+  // A bank added in Settings or Withdraw clears its to-do at once.
+  useEffect(() => {
+    const refresh = () => void readBank();
+    window.addEventListener(COLLECT_BANK_CHANGED, refresh);
+    return () => window.removeEventListener(COLLECT_BANK_CHANGED, refresh);
+  }, [readBank]);
   const [needsRecoveryEmail, setNeedsRecoveryEmail] = useState(false);
   const [accountRound, setAccountRound] = useState(0);
   useEffect(() => {
@@ -274,6 +297,7 @@ export function DashboardShell({
           // that failed says nothing (null), and nothing is said about payments then.
           // An API from before `collecting` sends none: null too, never read as direct (R2-M3).
           collect: payments ? (payments.collecting ?? null) : null,
+          bankSaved,
         })
       : null;
   // The nav dots keep the full list; the reminders shown are this page's own.
