@@ -8,10 +8,16 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 export function WaitingSteps({
   business,
   email,
+  sharesOn,
 }: {
   business: BusinessDetail;
   /** The login's own email, where TipMe writes. */
   email: string | null;
+  /**
+   * The `business_shares` switch. Money (and its bank account) works only while it is on, so the
+   * bank step and its "while you wait" mention show only then.
+   */
+  sharesOn: boolean;
 }) {
   const first = firstName(business.contact.name);
   const location = business.locations.find((place) => !place.closed);
@@ -56,22 +62,26 @@ export function WaitingSteps({
               : 'Print one for each location.'}
           </span>
         </li>
-        <li>
-          <strong>Add your bank account</strong>
-          <span>
-            {business.name
-              ? `So tips for ${business.name} can be paid to you.`
-              : 'So your tips can be paid to you.'}
-          </span>
-        </li>
+        {sharesOn && (
+          <li>
+            <strong>Add your bank account</strong>
+            <span>
+              {business.name
+                ? `So tips for ${business.name} can be paid to you.`
+                : 'So your tips can be paid to you.'}
+            </span>
+          </li>
+        )}
         <li>
           <strong>Invite your staff</strong>
           <span>Each gets their own page.</span>
         </li>
       </ol>
       <p className="business-waiting__meanwhile">
-        <strong>While you wait</strong> You can add your logo, invite staff and
-        set up your bank account now. Nothing goes live until you’re verified.
+        <strong>While you wait</strong>{' '}
+        {sharesOn
+          ? 'You can add your logo, invite staff and set up your bank account now. Nothing goes live until you’re verified.'
+          : 'You can add your logo and invite staff now. Nothing goes live until you’re verified.'}
       </p>
     </section>
   );

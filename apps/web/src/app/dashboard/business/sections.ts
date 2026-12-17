@@ -33,9 +33,6 @@ export type BusinessSection = {
 
 export const BUSINESS_SECTIONS: readonly BusinessSection[] = [
   { id: 'details', title: 'Details', Card: DetailsCard },
-  // R2-B: the business's own balance and withdrawals, owners only. Second, since a new business
-  // needs its bank account early (audit #14).
-  { id: 'money', title: 'Money', Card: MoneyCard, needs: 'owner' },
   { id: 'locations', title: 'Locations', Card: LocationsCard },
   { id: 'managers', title: 'Managers', Card: ManagersCard },
   { id: 'people', title: 'People', Card: PeopleCard },
@@ -46,4 +43,7 @@ export const BUSINESS_SECTIONS: readonly BusinessSection[] = [
   // B8
   { id: 'codes', title: 'Codes', Card: CodesSection },
   { id: 'shares', title: 'Share of tips', Card: SharesSection },
+  // R2-B: the business's own balance and withdrawals, owners only. Last here; with shares on the
+  // pages move it after Details (`orderBusinessSections`, audit #14).
+  { id: 'money', title: 'Money', Card: MoneyCard, needs: 'owner' },
 ];

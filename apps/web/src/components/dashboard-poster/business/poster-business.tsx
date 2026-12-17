@@ -9,6 +9,7 @@ import type {
   BusinessWeek,
   MemberRow,
 } from '@tipme/contracts';
+import { orderBusinessSections } from '@/app/dashboard/business/section-order';
 import { BUSINESS_SECTIONS } from '@/app/dashboard/business/sections';
 import { useBusinessPage } from '@/app/dashboard/business/use-business-page';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
@@ -115,6 +116,7 @@ function BusinessHome() {
     account,
     accountOnly,
     signup,
+    sharesOn,
     manages,
     current,
     onChange,
@@ -251,10 +253,15 @@ function BusinessHome() {
         preview={preview}
         picker={picker}
         onChange={onChange}
+        sharesOn={sharesOn}
       >
         {signup && detail.you.celebrate && <VerifiedMoment business={detail} />}
         {signup && detail.status === 'pending' && (
-          <WaitingSteps business={detail} email={account?.email ?? null} />
+          <WaitingSteps
+            business={detail}
+            email={account?.email ?? null}
+            sharesOn={sharesOn}
+          />
         )}
         {signup && accountOnly && detail.you.role === 'owner' && (
           <OwnPageCard businessName={detail.name} />
@@ -272,6 +279,7 @@ function Loaded({
   preview,
   picker,
   onChange,
+  sharesOn,
   children,
 }: {
   business: BusinessDetail;
@@ -280,6 +288,7 @@ function Loaded({
   preview: ReactNode;
   picker: ReactNode;
   onChange: (next: BusinessDetail) => void;
+  sharesOn: boolean;
   children: ReactNode;
 }) {
   // A share proposal the API took, from today's Share of tips section: the money moment.
@@ -316,25 +325,27 @@ function Loaded({
       {/* Today's sections, each unchanged, on the reference's cards: every change to the business
           (details, locations, managers, people, shifts, codes, shares, money) is made here. */}
       <div className="dpb-sections">
-        {BUSINESS_SECTIONS.filter(
-          (section) =>
-            section.needs !== 'owner' || business.you.role === 'owner',
-        ).map(({ id, title, Card }) => (
-          <section
-            key={id}
-            id={id}
-            aria-labelledby={`${id}-title`}
-            className="business-section dpb-card dpb-sec"
-          >
-            <h2 id={`${id}-title`} className="dpb-h2">
-              {title}
-            </h2>
-            {id === 'this-week' && (
-              <PlaceWeekHead business={business} money={money} />
-            )}
-            <Card business={business} onChange={onChange} />
-          </section>
-        ))}
+        {orderBusinessSections(BUSINESS_SECTIONS, sharesOn)
+          .filter(
+            (section) =>
+              section.needs !== 'owner' || business.you.role === 'owner',
+          )
+          .map(({ id, title, Card }) => (
+            <section
+              key={id}
+              id={id}
+              aria-labelledby={`${id}-title`}
+              className="business-section dpb-card dpb-sec"
+            >
+              <h2 id={`${id}-title`} className="dpb-h2">
+                {title}
+              </h2>
+              {id === 'this-week' && (
+                <PlaceWeekHead business={business} money={money} />
+              )}
+              <Card business={business} onChange={onChange} />
+            </section>
+          ))}
       </div>
     </>
   );
