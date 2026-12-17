@@ -1,21 +1,417 @@
-/* A developer's hosted checkout (public API step 3): the tip and its total, one row each. */
-.hosted-checkout__sum {
-  display: grid;
-  gap: var(--space-2);
+/*
+ * The hosted checkout (the public boards C1–C7, owner 17 Dec 2026), on top of the poster receipt's
+ * sheet (tip-receipt-poster.css: the frame, the tokens, .tpr-r, .tpr-wait, .tpr-pill, .tpr-back).
+ * Values are ported from the board (c.css: .pbfrom, .pbto, .pbini, .pbtile, .pbvb, .pbpay, .pbmsg,
+ * .pbtrust, .pbnext, .pbq, .pbmk, .pbsum; the base .lead and .acdots). A creator's Page Studio style
+ * swaps the tokens and faces only, as on the receipt. Every rule sits under .tpr.
+ */
+
+/* ---------- who the tip is for (.pbfrom, .pbto, .lead) ---------- */
+.tpr-from {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 36px;
   margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.3;
 }
-.hosted-checkout__sum > div {
+
+.tpr-from .tpr-i {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.tpr-from b {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.tpr-to {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+}
+
+.tpr-face {
+  display: contents;
+}
+
+.tpr-ini {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  overflow: hidden;
+  background: var(--av);
+  color: var(--avfg);
+  font-family: var(--rdisp);
+  font-weight: var(--rdispw);
+  font-size: 34px;
+  line-height: 1;
+}
+
+.tpr-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border-radius: 20px;
+  background: var(--acc);
+  color: var(--accfg);
+  font-weight: 800;
+  font-size: 30px;
+}
+
+@container tpr (min-width: 960px) {
+  .tpr-to .tpr-ini,
+  .tpr-tile {
+    width: 112px;
+    height: 112px;
+    flex-basis: 112px;
+    font-size: 52px;
+  }
+
+  .tpr-tile {
+    border-radius: 30px;
+  }
+}
+
+.tpr-to__n {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tpr-r .tpr-to h1 {
+  font-size: clamp(40px, 4.6cqi, 60px);
+  line-height: 1;
+}
+
+.tpr-k {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--sub);
+  font-family: var(--rui);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.tpr-handle {
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.tpr-vb {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ok);
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+.tpr-vb .tpr-i {
+  width: 15px;
+  height: 15px;
+  stroke-width: 3;
+}
+
+.tpr-by {
+  max-width: 40ch;
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.tpr-by b {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+/* ---------- the tip card (.pbpay) ---------- */
+.tpr-pay {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 24px 22px;
+  border-radius: 28px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.tpr-pay h2 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+
+.tpr-pay__big {
+  margin: 0;
+  font-family: var(--font-manrope);
+  font-weight: 600;
+  font-size: clamp(64px, 7cqi, 96px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tpr-pay dl {
+  margin: 0;
+  border-top: 1.5px dashed var(--fld);
+}
+
+.tpr-pay dl div {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-4);
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15.5px;
 }
-.hosted-checkout__sum dd {
-  margin: 0;
+
+.tpr-pay dt {
+  color: var(--sub);
+  font-weight: 600;
 }
-.hosted-checkout__note {
+
+.tpr-pay dd {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-quiet);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tpr-pay .tpr-pay__tot dt {
+  color: var(--fg);
+  font-weight: 800;
+}
+
+.tpr-pay .tpr-pay__tot dd {
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.tpr-pill.tpr-paybtn {
+  width: 100%;
+  height: 58px;
+  background: var(--acc);
+  color: var(--accfg);
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.tpr-pill.tpr-paybtn.tpr-pill--ol {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+/* Busy: three dots (.acdots), still with reduced motion. */
+.tpr-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.tpr-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: tpr-dot 1s ease-in-out infinite;
+}
+
+.tpr-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.tpr-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes tpr-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tpr-plive {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tpr-plive:empty {
+  display: none;
+}
+
+.tpr-stat {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.tpr-trust {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.tpr-trust .tpr-i {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin-top: 1px;
+}
+
+.tpr-next {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* The note on the card (.pbmsg): red, amber (warn) or the page's own (calm). */
+.tpr-msg {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--badbg);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.tpr-msg b {
+  display: block;
+  color: var(--bad);
+  font-weight: 800;
+}
+
+.tpr-msg .tpr-i {
+  flex: 0 0 18px;
+  margin-top: 1px;
+  color: var(--bad);
+}
+
+.tpr-msg--warn {
+  background: var(--warnbg);
+}
+
+.tpr-msg--warn b,
+.tpr-msg--warn .tpr-i {
+  color: var(--warn);
+}
+
+.tpr-msg--calm {
+  background: var(--card2);
+}
+
+.tpr-msg--calm b,
+.tpr-msg--calm .tpr-i {
+  color: var(--fg);
+}
+
+/* ---------- the quiet screens: expired, paid, unknown (.pbq, .pbmk, .pbsum) ---------- */
+.tpr-q {
+  gap: 16px;
+}
+
+.tpr-q__say {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tpr-mk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: var(--card);
+}
+
+.tpr-mk .tpr-i {
+  width: 26px;
+  height: 26px;
+  stroke-width: 3;
+}
+
+/* The sentence's own type (.pbwait p) with the small initial beside it. */
+.tpr-sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tpr-sum .tpr-ini {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  font-size: 17px;
+}
+
+.tpr-ck .tpr-acts .tpr-pill {
+  height: 56px;
+}
+
+.tpr-ck .tpr-glink {
+  min-height: 44px;
+  color: var(--fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tpr-dots i {
+    animation: none;
+  }
 }

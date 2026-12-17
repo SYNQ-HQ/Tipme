@@ -1,6 +1,8 @@
 'use client';
 import { useId } from 'react';
 import { BUSINESS_NOTE_LIMIT, BUSINESS_NOTE_TAGS } from '@tipme/contracts';
+import { returnHostOf } from '@/components/developer-return-link';
+import { safeReturnHref } from '@/lib/return-back';
 import { useBusinessNote } from '@/app/tip/[tipId]/use-business-note';
 import { useRecognitionChoice } from '@/app/tip/[tipId]/use-recognition-choice';
 
@@ -12,6 +14,39 @@ import { useRecognitionChoice } from '@/app/tip/[tipId]/use-recognition-choice';
 export const TICK = 'M5 12.5l4.5 4.5L19 7.5';
 export const WARN =
   'M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z';
+
+/** The board's back chevron (P.back). Decoration. */
+export const BACK = 'M15 6l-6 6 6 6';
+
+/**
+ * "Back to <site>" after a developer's checkout (the public board's C4, C5, C6 and C8, owner 17 Dec
+ * 2026): the registered return URL with `checkout_id`, as the API builds it. Only the host shows;
+ * an address that isn't http or https renders nothing.
+ */
+export function ReturnBack({
+  href,
+  outline = false,
+  className,
+}: {
+  href: string;
+  outline?: boolean;
+  className?: string;
+}) {
+  const safe = safeReturnHref(href);
+  if (!safe) return null;
+  return (
+    <a
+      className={`tpr-pill tpr-back${outline ? ' tpr-pill--ol' : ''}${
+        className ? ` ${className}` : ''
+      }`}
+      href={safe}
+      rel="noreferrer"
+    >
+      <Icon d={BACK} />
+      Back to {returnHostOf(safe)}
+    </a>
+  );
+}
 
 export function Icon({ d }: { d: string }) {
   return (

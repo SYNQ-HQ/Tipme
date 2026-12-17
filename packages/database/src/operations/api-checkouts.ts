@@ -55,6 +55,11 @@ export interface ApiCheckoutRecord {
   keyUuid: string;
   handle: string;
   displayName: string;
+  /**
+   * The page's photo (an API path), only while the page is public and active, as its public page
+   * shows it; null otherwise.
+   */
+  avatarPath: string | null;
   amountMinor: bigint;
   currency: string;
   supporterName: string | null;
@@ -66,6 +71,11 @@ export interface ApiCheckoutRecord {
   quoteId: string | null;
   /** Only once the tip is paid. */
   tipPublicId: string | null;
+  /**
+   * The tip's receipt id (`/tip/<id>`), only once it is paid, so the hosted page can open the receipt
+   * in the tab that paid (which alone holds its status token). Never its token.
+   */
+  receiptTipId: string | null;
   expiresAt: Date;
   createdAt: Date;
 }
@@ -203,6 +213,9 @@ async function selectApiCheckouts(
       keyUuid: apiCheckouts.keyId,
       handle: profiles.handle,
       displayName: profiles.displayName,
+      photo: profiles.avatarPath,
+      pageVisibility: profiles.visibility,
+      pageStatus: profiles.status,
       amountMinor: apiCheckouts.amountMinor,
       currency: apiCheckouts.currency,
       supporterName: apiCheckouts.supporterName,
@@ -213,6 +226,7 @@ async function selectApiCheckouts(
       quoteId: apiCheckouts.quoteId,
       tipPublicId: apiCheckouts.tipPublicId,
       tipStatus: tips.status,
+      tipUuid: tips.id,
       expiresAt: apiCheckouts.expiresAt,
       createdAt: apiCheckouts.createdAt,
     })
@@ -222,14 +236,28 @@ async function selectApiCheckouts(
     .leftJoin(paymentIntents, eq(paymentIntents.quoteId, apiCheckouts.quoteId))
     .leftJoin(tips, eq(tips.intentId, paymentIntents.id))
     .where(where);
-  return rows.map(({ stored, tipStatus, tipPublicId, ...rest }) => {
-    const status = statusOf(stored, tipStatus);
-    return {
-      ...rest,
-      status,
-      tipPublicId: status === 'paid' ? tipPublicId : null,
-    };
-  });
+  return rows.map(
+    ({
+      stored,
+      tipStatus,
+      tipPublicId,
+      tipUuid,
+      photo,
+      pageVisibility,
+      pageStatus,
+      ...rest
+    }) => {
+      const status = statusOf(stored, tipStatus);
+      return {
+        ...rest,
+        avatarPath:
+          pageVisibility === 'public' && pageStatus === 'active' ? photo : null,
+        status,
+        tipPublicId: status === 'paid' ? tipPublicId : null,
+        receiptTipId: status === 'paid' ? tipUuid : null,
+      };
+    },
+  );
 }
 
 /**
@@ -558,6 +586,18 @@ export async function apiCheckoutReturnLink(
   db: Database,
   tipId: string,
 ): Promise<string | null> {
+  return (await apiCheckoutReturnOf(db, tipId))?.link ?? null;
+}
+
+/**
+ * Where a tip made through a hosted checkout goes back to: the registered return URL's host from the
+ * start (the receipt says a link will appear), and the link itself (as apiCheckoutReturnLink) only
+ * once the tip is final. Null for a tip with no checkout, or a checkout with no return URL.
+ */
+export async function apiCheckoutReturnOf(
+  db: Database,
+  tipId: string,
+): Promise<{ host: string; link: string | null } | null> {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       tipId,
@@ -576,9 +616,9 @@ export async function apiCheckoutReturnLink(
     .where(eq(tips.id, tipId))
     .limit(1);
   if (!row?.returnUrl) return null;
-  if (!['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(row.tipStatus))
-    return null;
   const url = new URL(row.returnUrl);
+  if (!['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(row.tipStatus))
+    return { host: url.host, link: null };
   url.searchParams.set('checkout_id', row.publicId);
-  return url.toString();
+  return { host: url.host, link: url.toString() };
 }
