@@ -27,6 +27,36 @@ export const OPERATION_TEXT = {
     description:
       "A checkout's current status (pending, paying, paid, failed or expired), its amount and, once paid, its tip. Check it when the supporter comes back to your return URL: the return link alone never proves a payment. Secret keys only.",
   },
+  'Tips.list': {
+    summary: 'List your tips',
+    description:
+      'The paid tips on your own page, newest first by when the tip was made (not when it was paid, so a slow payment can land below newer tips; to see what is new, use GET /v1/events): amount, fee, business share and what you keep, in kobo as strings, with the status (paid, refunded or reversed). A test key lists test tips only, a live key live tips only. The supporter’s message comes only with the tips.messages:read scope. Pages of up to 100 (20 by default): pass next_cursor back as cursor for the next page. Secret keys with tips:read.',
+  },
+  'Tips.read': {
+    summary: 'Read a tip',
+    description:
+      'One of your own tips by its tip_ id, as it stands now. A tip on another account, or from the other mode, is not found. Secret keys with tips:read.',
+  },
+  'Balance.read': {
+    summary: 'Read your balance',
+    description:
+      'What you can withdraw now (available), what is still on its way to you (waiting) and what is held, in kobo as strings. Available can be below zero after a refund or chargeback. A test key reads the sum of its test tips. Secret keys with balance:read.',
+  },
+  'Payouts.list': {
+    summary: 'List your payouts',
+    description:
+      'Your withdrawals, newest first, with their status (requested, processing, paid, failed or reversed), amount and fee. Bank details are never shown. Test mode has no payouts, so a test key gets an empty list. Secret keys with payouts:read.',
+  },
+  'Events.list': {
+    summary: 'List your events',
+    description:
+      'The last 30 days of events on your account, newest first, each with its object as it stands now: use it to catch up on webhooks you missed, or to poll. Only the types whose objects your key may read are listed (tip events need tips:read, payout events payouts:read, checkout events checkouts:write). Live events are recorded only while your account holds a live key that is not revoked: revoke them all and nothing new is recorded from then on, except for checkouts you already made. Secret keys with events:read.',
+  },
+  'Events.read': {
+    summary: 'Read an event',
+    description:
+      'One event by its evt_ id, from the last 30 days, with its object as it stands now. Secret keys with events:read.',
+  },
 };
 
 const METHODS = [

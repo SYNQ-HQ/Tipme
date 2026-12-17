@@ -49,10 +49,17 @@ test('no internal route is in the public file', () => {
   const internal = JSON.parse(
     readFileSync(new URL('../../docs/api/openapi.json', import.meta.url)),
   );
-  for (const path of Object.keys(document.paths)) {
+  // By method and path: the public host is its own app, so a shared path with another method (the
+  // app's POST /v1/events for visitor analytics, the public GET /v1/events) is not a leak.
+  for (const [path, item] of Object.entries(document.paths)) {
     assert.doesNotMatch(path, /^\/v1\/(ops|auth|me\/)/, path);
     if (path.startsWith('/v1/'))
-      assert.equal(internal.paths[path], undefined, `${path} is internal`);
+      for (const method of Object.keys(item))
+        assert.equal(
+          internal.paths[path]?.[method],
+          undefined,
+          `${method.toUpperCase()} ${path} is internal`,
+        );
   }
 });
 

@@ -6329,7 +6329,7 @@ export const developerLimits = pgTable(
     ),
     check(
       'developer_limits_name',
-      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour')`,
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys')`,
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
@@ -6444,7 +6444,7 @@ export const devTestEvents = pgTable(
   (table) => [
     check(
       'dev_test_events_type',
-      sql`${table.type} IN ('checkout.expired', 'tip.paid')`,
+      sql`${table.type} IN ('checkout.expired', 'checkout.paid', 'tip.paid')`,
     ),
     unique('dev_test_events_once').on(table.type, table.objectId),
     index('dev_test_events_user').on(table.userId, table.createdAt.desc()),
@@ -6550,8 +6550,12 @@ export const apiCheckouts = pgTable(
 );
 
 /**
- * Live events, recorded for reading (step 4) and delivery (step 5), as `dev_test_events` is for test
- * mode. The type and the object's id only: the body is drawn from the object when sent.
+ * Live events (`dev_test_events` is test mode's), recorded for reading (`GET /v1/events`, step 4) and
+ * delivery (step 5). The type, the object's public id and a link to the object only: the body is drawn
+ * from the object when read or sent. One of each type per object. Recorded in the same transaction as
+ * the change it describes, once the money state is final (operations/api-events.ts); kept 30 days.
+ * Exactly one link for the types so far: `checkout.*` → checkout_id, `tip.*` → tip_id, `payout.*` →
+ * payout_id (step 4 made checkout_id nullable and added the other two).
  */
 export const apiEvents = pgTable(
   'api_events',
@@ -6561,17 +6565,50 @@ export const apiEvents = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
-    checkoutId: uuid('checkout_id')
-      .notNull()
-      .references(() => apiCheckouts.id),
+    checkoutId: uuid('checkout_id').references(() => apiCheckouts.id),
+    tipId: uuid('tip_id').references(() => tips.id),
+    payoutId: uuid('payout_id').references(() => payouts.id),
     type: text('type').notNull(),
     objectId: text('object_id').notNull(),
     createdAt: createdAt(),
   },
   (table) => [
-    check('api_events_type', sql`${table.type} IN ('checkout.expired')`),
+    check(
+      'api_events_type',
+      sql`${table.type} IN ('checkout.expired', 'checkout.paid', 'tip.paid', 'tip.refunded', 'tip.reversed', 'payout.paid', 'payout.failed')`,
+    ),
+    check(
+      'api_events_subject',
+      sql`num_nonnulls(${table.checkoutId}, ${table.tipId}, ${table.payoutId}) <= 1
+        AND (${table.type} NOT LIKE 'checkout.%' OR ${table.checkoutId} IS NOT NULL)
+        AND (${table.type} NOT LIKE 'tip.%' OR ${table.tipId} IS NOT NULL)
+        AND (${table.type} NOT LIKE 'payout.%' OR ${table.payoutId} IS NOT NULL)`,
+    ),
     unique('api_events_once').on(table.type, table.objectId),
     index('api_events_user').on(table.userId, table.createdAt.desc()),
     index('api_events_created').on(table.createdAt),
   ],
 );
+
+/**
+ * Public ids (`tip_…`, `po_…`) of tips and payouts, made the first time the public API names one (an
+ * event or a read), so `tips` and `payouts` themselves are never changed for the API. A tip paid
+ * through a hosted checkout keeps the id its checkout already shows.
+ */
+/*
+ * Public ids for tips and payouts made outside the API (step 4), made the first time they are read.
+ * No foreign keys on purpose: a first read's insert would need KEY SHARE on the tip or payout row,
+ * which a money transaction may hold FOR UPDATE while it inserts the same id for its event, and the
+ * two would deadlock (losing the event). Tips and payouts are never deleted, so no orphans arise.
+ */
+export const apiTipIds = pgTable('api_tip_ids', {
+  tipId: uuid('tip_id').primaryKey(),
+  publicId: text('public_id').notNull().unique(),
+  createdAt: createdAt(),
+});
+
+export const apiPayoutIds = pgTable('api_payout_ids', {
+  payoutId: uuid('payout_id').primaryKey(),
+  publicId: text('public_id').notNull().unique(),
+  createdAt: createdAt(),
+});

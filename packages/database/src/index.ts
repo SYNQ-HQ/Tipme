@@ -201,3 +201,5 @@ export * from './operations/api-keys.js';
 export * from './operations/api-idempotency.js';
 export * from './operations/developer-test.js';
 export * from './operations/api-checkouts.js';
+export * from './operations/api-reads.js';
+export * from './operations/api-events.js';

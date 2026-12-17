@@ -4,7 +4,7 @@ import {
   CHECKOUT_TTL_MS,
   type PublicCheckoutStatus,
 } from '@tipme/contracts';
-import { and, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { v5 } from 'uuid';
 import type { Database, Tx } from '../client.js';
 import {
@@ -165,7 +165,37 @@ async function readApiCheckout(
   publicId: string,
   userId?: string,
 ): Promise<ApiCheckoutRecord | null> {
-  const [row] = await db
+  const [record] = await selectApiCheckouts(
+    db,
+    and(
+      eq(apiCheckouts.publicId, publicId),
+      userId === undefined ? undefined : eq(apiCheckouts.userId, userId),
+    ),
+  );
+  return record ?? null;
+}
+
+/**
+ * The account's live checkouts with these ids (step 4: an event's body is its checkout as it stands).
+ * Never expires one: a checkout an event names is already expired or paid for.
+ */
+export async function apiCheckoutsByIds(
+  db: Database | Tx,
+  userId: string,
+  uuids: string[],
+): Promise<ApiCheckoutRecord[]> {
+  if (uuids.length === 0) return [];
+  return selectApiCheckouts(
+    db,
+    and(eq(apiCheckouts.userId, userId), inArray(apiCheckouts.id, uuids)),
+  );
+}
+
+async function selectApiCheckouts(
+  db: Database | Tx,
+  where: SQL | undefined,
+): Promise<ApiCheckoutRecord[]> {
+  const rows = await db
     .select({
       uuid: apiCheckouts.id,
       publicId: apiCheckouts.publicId,
@@ -191,21 +221,15 @@ async function readApiCheckout(
     // The claimed quote's intent and tip, if Pay got that far (a quote funds exactly one tip).
     .leftJoin(paymentIntents, eq(paymentIntents.quoteId, apiCheckouts.quoteId))
     .leftJoin(tips, eq(tips.intentId, paymentIntents.id))
-    .where(
-      and(
-        eq(apiCheckouts.publicId, publicId),
-        userId === undefined ? undefined : eq(apiCheckouts.userId, userId),
-      ),
-    )
-    .limit(1);
-  if (!row) return null;
-  const { stored, tipStatus, tipPublicId, ...rest } = row;
-  const status = statusOf(stored, tipStatus);
-  return {
-    ...rest,
-    status,
-    tipPublicId: status === 'paid' ? tipPublicId : null,
-  };
+    .where(where);
+  return rows.map(({ stored, tipStatus, tipPublicId, ...rest }) => {
+    const status = statusOf(stored, tipStatus);
+    return {
+      ...rest,
+      status,
+      tipPublicId: status === 'paid' ? tipPublicId : null,
+    };
+  });
 }
 
 /**
