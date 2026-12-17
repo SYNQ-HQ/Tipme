@@ -164,7 +164,7 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
     const profileId = rows[0]!.id;
     await page.goto('/dashboard');
     const main = page.getByRole('main');
-    await expect(main.getByText(COPY.noBank)).toBeVisible();
+    await expect(main.getByText('Add your bank account')).toBeVisible();
 
     // 2. A supporter tips. The checkout is TipMe's own (the pretend partner's collect checkout).
     const context = await browser.newContext();

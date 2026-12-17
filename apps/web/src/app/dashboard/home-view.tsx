@@ -189,7 +189,11 @@ export default function DashboardHome() {
         )
       }
     />
-  ) : collect && !collect.verified && !collect.bank ? (
+  ) : collect &&
+    !collect.verified &&
+    !collect.bank &&
+    // One prompt: the add-bank to-do (same signal) replaces this passive line when it shows.
+    !homeReminders(attention).some((item) => item.id === 'add_bank') ? (
     <p className="collect-line">
       {COLLECT_COPY.dashboardNoBank}{' '}
       <Link href="/dashboard/withdraw">{COLLECT_COPY.withdrawNoBank}</Link>

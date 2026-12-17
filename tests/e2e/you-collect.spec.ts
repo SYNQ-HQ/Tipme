@@ -22,6 +22,8 @@ import { tipFromProfile } from '../shared/tip-flow';
 // The spec's words (§10), as a reader sees them. COLLECT_COPY is checked against the spec in
 // apps/web/test/collect-copy.test.mjs; these are what the browser must show.
 const COPY = {
+  // The Home to-do that replaces the passive noBank line while no bank is saved.
+  todo: 'Add your bank account',
   noBank:
     'You can take tips now. Add your bank details when you want to withdraw.',
   kept: 'Kept for you until you add your bank details.',
@@ -298,16 +300,14 @@ for (const [label, viewport] of VIEWPORTS) {
 
       await page.goto('/dashboard');
       const main = page.getByRole('main');
-      await expect(main.getByText(COPY.noBank)).toBeVisible();
+      await expect(main.getByText(COPY.todo)).toBeVisible();
+      // One prompt: the passive line is replaced by the to-do, which leads to Withdraw.
+      await expect(main.getByText(COPY.noBank)).toHaveCount(0);
       await expect(
-        main.getByRole('link', { name: COPY.addBank }),
+        main
+          .getByRole('region', { name: 'Reminders' })
+          .getByRole('link', { name: 'Add bank account' }),
       ).toHaveAttribute('href', '/dashboard/withdraw');
-      // The to-do under the balance: where to add the bank, even on a brand-new account.
-      const todo = main.getByRole('region', { name: 'Reminders' });
-      await expect(todo.getByText('Add your bank account')).toBeVisible();
-      await expect(
-        todo.getByRole('link', { name: 'Add bank account' }),
-      ).toHaveAttribute('href', '/dashboard/settings#get-paid');
 
       await tipAsVisitor(browser, handle);
       await page.goto('/dashboard');
@@ -316,7 +316,7 @@ for (const [label, viewport] of VIEWPORTS) {
       // The tip's share is in the balance, and none of it is ready to withdraw.
       await expect(balance.getByTestId('balance')).not.toHaveText('₦0');
       await expect(balance.getByTestId('ready')).toHaveCount(0);
-      await expect(main.getByText(COPY.noBank)).toBeVisible();
+      await expect(main.getByText(COPY.todo)).toBeVisible();
 
       await page.goto('/dashboard/earnings');
       await expect(page.getByRole('main').getByTestId('kept')).toContainText(
@@ -841,7 +841,7 @@ test('a collect recipient is never told to set up payments, even with a live pay
   }
   // The first-day steps say nothing about payments either.
   await page.goto('/dashboard');
-  await expect(page.getByRole('main').getByText(COPY.noBank)).toBeVisible();
+  await expect(page.getByRole('main').getByText(COPY.todo)).toBeVisible();
   await expect(page.getByText('Set up payments and payouts')).toHaveCount(0);
 });
 
@@ -1551,7 +1551,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     // checked on the same load, and a load that caught only one is read again.
     await expect(async () => {
       await page.goto('/dashboard');
-      await expect(main.getByText(COPY.noBank)).toBeVisible({ timeout: 2000 });
+      await expect(main.getByText(COPY.todo)).toBeVisible({ timeout: 2000 });
       await expect(notice).toHaveCount(0, { timeout: 2000 });
     }).toPass({ timeout: 40_000, intervals: [2000] });
     // Read-only: still undecided. The first quote (or adding bank details) fixes it.

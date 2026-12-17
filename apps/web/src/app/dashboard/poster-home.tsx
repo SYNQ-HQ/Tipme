@@ -494,7 +494,9 @@ export default function PosterHome() {
       {withdraw.notice.body}
     </Banner>
   );
-  const collectNoBank = collect &&
+  // One prompt: the add-bank to-do (same signal) replaces this passive line when it shows.
+  const collectNoBank = !reminders.some((item) => item.id === 'add_bank') &&
+    collect &&
     !collect.paused &&
     !collect.verified &&
     !collect.bank && (

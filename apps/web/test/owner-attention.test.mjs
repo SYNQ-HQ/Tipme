@@ -316,7 +316,7 @@ test('You collect: the add-bank to-do shows only when it is known that no bank i
     'Add the bank account you want your tips paid to, so you can withdraw as soon as they arrive.',
   );
   assert.deepEqual(item.action, {
-    href: '/dashboard/settings#get-paid',
+    href: '/dashboard/withdraw',
     label: 'Add bank account',
   });
   assert.equal(item.navHref, '/dashboard/settings');
@@ -405,9 +405,9 @@ test('the add-bank to-do is drawn on Home only, is no payment problem, and light
   assert.ok(items.some((item) => item.navHref === '/dashboard/settings'));
 });
 
-test('a collect bank counts as saved once added, even while checked; none, or one to add again, does not', () => {
+test('a collect bank counts as saved as Home’s passive line reads it: a bank (even being checked) or verified', () => {
   const bank = { state: 'checking', last4: '1234', bankName: 'B' };
-  assert.equal(collectBankSaved({ bank, readdBank: false }), true);
-  assert.equal(collectBankSaved({ bank: null, readdBank: false }), false);
-  assert.equal(collectBankSaved({ bank, readdBank: true }), false);
+  assert.equal(collectBankSaved({ bank, verified: false }), true);
+  assert.equal(collectBankSaved({ bank: null, verified: true }), true);
+  assert.equal(collectBankSaved({ bank: null, verified: false }), false);
 });

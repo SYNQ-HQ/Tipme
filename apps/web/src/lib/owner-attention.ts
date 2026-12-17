@@ -177,7 +177,7 @@ export function ownerAttention({
       id: 'add_bank',
       title: 'Add your bank account',
       body: 'Add the bank account you want your tips paid to, so you can withdraw as soon as they arrive.',
-      action: { href: `${SETTINGS}#get-paid`, label: 'Add bank account' },
+      action: { href: '/dashboard/withdraw', label: 'Add bank account' },
       navHref: SETTINGS,
     });
   // Last: it protects the account, but nothing is stopping tips.
@@ -200,12 +200,13 @@ export const isPaymentAttention = (item: AttentionItem) =>
   item.id !== 'add_recovery_email';
 
 /**
- * Whether a You collect recipient has a bank saved: one added (even while still being checked) and
- * not one support asked them to add again. From `GET /v1/me/collect`.
+ * Whether a You collect recipient has a bank saved, from `GET /v1/me/collect`: the same test as
+ * Home's passive "You can take tips now" line (no bank and not verified), so the two never
+ * disagree. A bank still being checked counts as saved.
  */
 export const collectBankSaved = (
-  collect: Pick<CollectStatusView, 'bank' | 'readdBank'>,
-): boolean => collect.bank !== null && !collect.readdBank;
+  collect: Pick<CollectStatusView, 'bank' | 'verified'>,
+): boolean => collect.verified || collect.bank !== null;
 
 /**
  * The reminders the shell shows above this page (WithdrawRedesign, "What changes"). The
