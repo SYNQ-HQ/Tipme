@@ -6,15 +6,16 @@ import type {
   CollectBankLookupResponse,
   CollectBankState,
   CollectBankView,
-  PayoutBank,
 } from '@tipme/contracts';
 import { collectLegalNameSchema } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { Button, InputField, Slip, Surface } from '@tipme/ui';
+import { BankListFailed } from '@/components/account/bank-list-failed';
 import { BankPicker } from '@/components/account/bank-picker';
 import { CodeField } from '@/components/account/code-field';
 import { messageFor } from '@/components/account/get-paid-card';
 import { addFailureWords } from '@/lib/collect-bank-add-words';
+import { bankListSlot, type PayoutBanksState } from '@/lib/payout-banks';
 import { apiFetch } from '@/lib/session-client';
 
 type Step =
@@ -72,7 +73,8 @@ function Checking() {
 export function CollectBankForm({
   bank,
   read,
-  banks,
+  bankList,
+  onRetryBanks,
   onAdded,
   onCheckAgain,
   title = COLLECT_COPY.withdrawNoBank,
@@ -80,13 +82,16 @@ export function CollectBankForm({
   bank: CollectBankView | null;
   /** The status read `bank` came from: a new object for each read, even when `bank` is unchanged. */
   read: object;
-  /** The partner's list (`GET /v1/payout-banks`), or null while it loads or when it failed. */
-  banks: PayoutBank[] | null;
+  /** The partner's list (`GET /v1/payout-banks`): loading, loaded or failed. */
+  bankList: PayoutBanksState;
+  /** Try again, after a failed read. */
+  onRetryBanks?: () => void;
   onAdded: (state: CollectBankState | null) => void;
   onCheckAgain: () => Promise<void>;
   title?: string;
 }) {
   const id = useId();
+  const slot = bankListSlot(bankList);
   const [step, setStep] = useState<Step>({ kind: 'details' });
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
@@ -383,10 +388,10 @@ export function CollectBankForm({
                 clearError('last');
               }}
             />
-            {banks ? (
+            {slot.kind === 'list' ? (
               <BankPicker
                 id={id}
-                banks={banks}
+                banks={slot.banks}
                 value={bankCode}
                 disabled={step.kind === 'looking'}
                 error={fieldErrors.bank}
@@ -394,6 +399,11 @@ export function CollectBankForm({
                   setBankCode(next);
                   clearError('bank');
                 }}
+              />
+            ) : slot.kind === 'failed' ? (
+              <BankListFailed
+                retrying={slot.retrying}
+                onRetry={() => onRetryBanks?.()}
               />
             ) : (
               <p className="tm-hint">Loading the list of banks…</p>
@@ -421,7 +431,7 @@ export function CollectBankForm({
             <Button
               type="submit"
               variant="continue"
-              disabled={step.kind === 'looking' || !banks}
+              disabled={step.kind === 'looking' || slot.kind !== 'list'}
               aria-busy={step.kind === 'looking'}
             >
               Continue
