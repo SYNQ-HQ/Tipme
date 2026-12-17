@@ -43,7 +43,7 @@
 
 - Pay is the tip page's path: the hosted controller calls `CheckoutService.quote` and `createIntent` and imports nothing else that moves money (static test).
 - Two Pay presses at once → one quote claimed, one tip (integration test).
-- `createIntent` refusing (hold on, page closed) releases the claim; a press after the hold lifts pays (integration test).
+- The hold refuses Pay before any claim (`quote` answers `TIPPING_NOT_OPEN`) and a press after it lifts pays; a claim whose quote expired before its intent is released and paid with a fresh quote (integration tests). Release never happens once an intent uses the claimed quote (database test).
 - A test key's `GET` of a live checkout and a live key's `GET` of a test checkout → 404 (integration test).
 - A paused key can't make checkouts, and its pending checkout can't be paid.
 
@@ -113,12 +113,12 @@
 
 - Create: `apps/api/src/api-checkout/hosted-checkout.controller.ts` + module (imports `CheckoutModule`), in `AppModule`; `app.factory.ts` (`/v1/hosted-checkouts/` cross-origin)
 - Modify: `apps/api/src/checkout/status.controller.ts` (`returnUrl`), `checkout/rate-limit.guard.ts` (`hosted_checkouts`)
-- Create: `apps/web/src/app/checkout/[id]/page.tsx`, `hosted-checkout-view.tsx`; modify `apps/web/src/lib/api-client.ts`, `apps/web/src/lib/seo.ts`, the two receipt views
+- Create: `apps/web/src/app/checkout/[id]/page.tsx`, `hosted-checkout-view.tsx`, `components/developer-return-link.tsx`; modify `apps/web/src/lib/api-client.ts`, `apps/web/src/lib/seo.ts`, the two receipt views, `apps/web/test/pay-path.test.mjs` (the hosted page's one way to pay); reserve `checkout` in `packages/domain/src/handles.ts`
 - Test: `tests/integration/hosted-checkout.test.mjs` (app stack, mock provider)
 
 **Interfaces:** `GET /v1/hosted-checkouts/:id` → `{ data: HostedCheckoutView }`; `POST /v1/hosted-checkouts/:id/pay` (no body) → `{ data: HostedCheckoutPayment }`.
 
-- [ ] **Step 1:** Failing tests: switch off → 404; unknown id → 404; view hides the message; Pay → a quote and an intent through today's routes' rules (`tip_quotes`, `tips` rows for the page, `checkoutUrl` to the pretend partner page), checkout reads `paying`; Pay again → same tip; two Pays at once → one tip; pretend success → `GET /v1/checkouts` reads `paid` with `tip_…`; pretend failure → `failed`; hold on → `409 TIPPING_NOT_OPEN`, claim released, Pay after the hold lifts works; expired → `409 TIP_NOT_PAYABLE`; paused key → `409 TIPPING_NOT_OPEN`; the receipt's `returnUrl` carries `checkout_id` once paid; static: the controller's money imports are `CheckoutService` only.
+- [ ] **Step 1:** Failing tests: switch off → 404; unknown id → 404; view hides the message; Pay → a quote and an intent through today's routes' rules (`tip_quotes`, `tips` rows for the page, `checkoutUrl` to the pretend partner page), checkout reads `paying`; Pay again → same tip; two Pays at once → one tip; pretend success → `GET /v1/checkouts` reads `paid` with `tip_…`; pretend failure → `failed`; hold on → `409 TIPPING_NOT_OPEN`, checkout still pending, Pay after the hold lifts works; a claimed quote that expired before its intent → released and paid with a fresh quote; expired → `409 TIP_NOT_PAYABLE`; paused key → `409 TIPPING_NOT_OPEN`; the receipt's `returnUrl` carries `checkout_id` once paid; static: the controller's money imports are `CheckoutService` only.
 - [ ] **Step 2:** build, run → FAIL; implement; → PASS. Regenerate `pnpm api:openapi` and `pnpm api:public-openapi`; words in `apps/docs/lib/public-document.mjs`.
 - [ ] **Step 3:** Commit `feat: hosted live checkout page and receipt return link`.
 
