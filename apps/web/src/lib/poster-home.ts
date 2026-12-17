@@ -328,3 +328,18 @@ export const NEW_TAPE = [
   'Put your QR where people can see it',
   'A little tip goes a long way',
 ] as const;
+
+/**
+ * On a phone the add-bank to-do alone sits up under the greeting, inside the first screen (owner,
+ * 17 Dec 2026); every other reminder stays in the Reminders region. Never both places, and wider
+ * screens keep it with the rest.
+ */
+export function splitBankTodo<T extends { id: string }>(
+  reminders: readonly T[],
+  phone: boolean,
+): { top: T | null; rest: T[] } {
+  const top = phone
+    ? (reminders.find((item) => item.id === 'add_bank') ?? null)
+    : null;
+  return { top, rest: reminders.filter((item) => item !== top) };
+}

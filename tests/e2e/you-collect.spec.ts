@@ -303,10 +303,9 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(main.getByText(COPY.todo)).toBeVisible();
       // One prompt: the passive line is replaced by the to-do, which leads to Withdraw.
       await expect(main.getByText(COPY.noBank)).toHaveCount(0);
+      // On a phone it sits under the greeting, wider it is in Reminders: one place either way.
       await expect(
-        main
-          .getByRole('region', { name: 'Reminders' })
-          .getByRole('link', { name: 'Add bank account' }),
+        main.getByRole('link', { name: 'Add bank account' }),
       ).toHaveAttribute('href', '/dashboard/withdraw');
 
       await tipAsVisitor(browser, handle);

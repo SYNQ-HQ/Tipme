@@ -14,6 +14,7 @@ import {
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
+import { usePhone } from '@/components/dashboard/use-phone';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
 import { useLatestNotes } from '@/components/dashboard/week-notes';
@@ -60,6 +61,7 @@ import {
   posterCopyState,
   posterHomeState,
   shownBalanceMinor,
+  splitBankTodo,
   NEW_TAPE,
   NOTE_SPOTS,
   noteWhen,
@@ -327,6 +329,9 @@ export default function PosterHome() {
       notesPile(story, notes) === 'notes' &&
       notes?.state === 'read',
   );
+  // The add-bank to-do alone moves up under the greeting on a phone (splitBankTodo), so a new person
+  // sees it on the first screen. Drawn in one place only.
+  const phone = usePhone();
   const fine = useSyncExternalStore(
     noSubscribe,
     () => matchMedia('(hover: hover) and (pointer: fine)').matches,
@@ -388,6 +393,7 @@ export default function PosterHome() {
   const hint = summary ? emptyHint(story) : null;
   const pile = story === 'loading' ? 'nothing' : notesPile(story, notes);
   const reminders = homeReminders(attention);
+  const { top: bankTop, rest: restReminders } = splitBankTodo(reminders, phone);
   // When the figures on screen were last read: the older of the two that failed to refresh.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
@@ -531,7 +537,7 @@ export default function PosterHome() {
     Boolean(collectNoBank) ||
     Boolean(disputeNotice) ||
     Boolean(feeWaiverNotice) ||
-    reminders.length > 0;
+    restReminders.length > 0;
 
   return (
     <>
@@ -568,6 +574,22 @@ export default function PosterHome() {
             kind="bell"
             style={stickerSpot(undefined, { right: '-1%', bottom: '30%' }, 8)}
           />
+          {bankTop && summary && sentence && (
+            // Appears with the sentence below it, so nothing is pushed down after the first paint
+            // for want of this notice.
+            <section
+              className="dp-banners dp-banners--top"
+              aria-label="Bank account"
+            >
+              <Banner
+                icon={bannerIcon(bankTop.id)}
+                title={bankTop.title}
+                action={bankTop.action}
+              >
+                {bankTop.body}
+              </Banner>
+            </section>
+          )}
           <div className="dp-bal dp-rl">
             <div className="dp-bal-label">
               <span id="dp-balance-label">Your balance</span>
@@ -781,7 +803,7 @@ export default function PosterHome() {
             {collectNoBank}
             {disputeNotice}
             {feeWaiverNotice}
-            {reminders.map((item) => (
+            {restReminders.map((item) => (
               <Banner
                 key={item.id}
                 icon={bannerIcon(item.id)}

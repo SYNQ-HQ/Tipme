@@ -19,6 +19,7 @@ import { PageCard } from '@/components/dashboard/page-card';
 import { RecapTeaser } from '@/components/dashboard/recap-teaser';
 import { TrendChart } from '@/components/dashboard/trend-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
+import { usePhone } from '@/components/dashboard/use-phone';
 import {
   CollectHeldNotes,
   withAmount,
@@ -33,6 +34,7 @@ import { recipientReturned, track } from '@/lib/analytics';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
+import { splitBankTodo } from '@/lib/poster-home';
 import { withdrawableNow } from '@/lib/withdraw-state';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
@@ -74,6 +76,9 @@ export default function DashboardHome() {
   // The shell reads the You collect status once for the whole dashboard (null for everyone not on it).
   const { profile, attention, paymentsNeedSetup, collect, collectKnown } =
     useRecipient();
+  // On a phone the add-bank to-do leads the page, above the setup card, so it is on the first
+  // screen; drawn in one place only (splitBankTodo).
+  const phone = usePhone();
   const copy = paymentModeCopy(usePaymentMode());
   // Referral links: null while the switch is off, and then More has no Referrals link.
   const referrals = useReferralConfig() !== null;
@@ -280,7 +285,31 @@ export default function DashboardHome() {
   const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
   // UI-08: a reminder that stops nothing (the recovery email) comes after the balance or the setup
   // steps, never before them; the shell leaves it to Home.
-  const reminders = homeReminders(attention);
+  const { top: bankTop, rest: reminders } = splitBankTodo(
+    homeReminders(attention),
+    phone,
+  );
+  const bankTopSlip = bankTop && (
+    <section
+      className="owner-attention owner-attention--home"
+      aria-label="Bank account"
+    >
+      <Slip tone="neutral" title={bankTop.title}>
+        {bankTop.body}
+        {bankTop.action && (
+          <>
+            {' '}
+            <Link
+              className="tm-button tm-button--primary owner-attention__action"
+              href={bankTop.action.href}
+            >
+              {bankTop.action.label}
+            </Link>
+          </>
+        )}
+      </Slip>
+    </section>
+  );
   const reminderSlips = reminders.length > 0 && (
     <section
       className="owner-attention owner-attention--home"
@@ -323,6 +352,7 @@ export default function DashboardHome() {
         {collectNotice}
         {disputeNotice}
         {feeWaiverNotice}
+        {bankTopSlip}
         {setup === 'reset' && (
           <section
             className="first-day recipient-setup"
