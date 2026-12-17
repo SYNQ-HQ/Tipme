@@ -749,6 +749,8 @@ export async function resendWebhookDelivery(
   userId: string,
   deliveryPublicId: string,
   now = new Date(),
+  /** When given, the delivery must be this endpoint's. */
+  endpointPublicId?: string,
 ): Promise<WebhookDeliveryView> {
   return db.transaction(async (tx) => {
     const [found] = await tx
@@ -766,6 +768,9 @@ export async function resendWebhookDelivery(
         and(
           eq(webhookDeliveries.publicId, deliveryPublicId),
           eq(webhookEndpoints.userId, userId),
+          ...(endpointPublicId
+            ? [eq(webhookEndpoints.publicId, endpointPublicId)]
+            : []),
           gt(
             webhookDeliveries.createdAt,
             new Date(now.getTime() - WEBHOOK_LOG_DAYS * DAY_MS),

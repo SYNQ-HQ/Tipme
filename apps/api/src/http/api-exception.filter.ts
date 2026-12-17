@@ -411,6 +411,14 @@ const messages: Record<ApiErrorCode, string> = {
     'You can’t withdraw for this organisation. Ask an owner.',
   GIVING_SETTLEMENT_NOT_ALLOWED:
     'You can’t change how this organisation is paid. Ask an owner.',
+  // Developer webhooks (public API step 5).
+  WEBHOOK_ENDPOINT_NOT_FOUND: 'We couldn’t find that webhook endpoint.',
+  WEBHOOK_ENDPOINT_LIMIT:
+    'You have as many webhook endpoints as your plan allows in this mode. Delete one first.',
+  WEBHOOK_URL_REFUSED:
+    'Use a public https address. Local, private and internal addresses can’t receive webhooks.',
+  WEBHOOK_ENDPOINT_DISABLED:
+    'This webhook endpoint is off. Turn it on before resending.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -837,6 +845,13 @@ const operationErrors: Partial<
     status: 403,
     code: 'GIVING_SETTLEMENT_NOT_ALLOWED',
   },
+  // Developer webhooks (public API step 5).
+  WEBHOOK_ENDPOINT_NOT_FOUND: {
+    status: 404,
+    code: 'WEBHOOK_ENDPOINT_NOT_FOUND',
+  },
+  WEBHOOK_ENDPOINT_LIMIT: { status: 409, code: 'WEBHOOK_ENDPOINT_LIMIT' },
+  WEBHOOK_ENDPOINT_DISABLED: { status: 409, code: 'WEBHOOK_ENDPOINT_DISABLED' },
 };
 
 function classify(exception: unknown): {
