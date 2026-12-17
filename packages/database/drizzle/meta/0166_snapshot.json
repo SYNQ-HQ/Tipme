@@ -1,5 +1,5 @@
 {
-  "id": "31a37122-e723-4425-b93c-b15acb32cf08",
+  "id": "40296989-0da2-4ab3-9667-cd606c7ee9a1",
   "prevId": "cd51f4be-feb4-4251-a2f7-c93982a90cee",
   "version": "7",
   "dialect": "postgresql",
@@ -6035,7 +6035,7 @@
         },
         "developer_limits_name": {
           "name": "developer_limits_name",
-          "value": "\"developer_limits\".\"name\" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour')"
+          "value": "\"developer_limits\".\"name\" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys')"
         },
         "developer_limits_value": {
           "name": "developer_limits_value",

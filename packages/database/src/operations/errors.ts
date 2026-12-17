@@ -16,6 +16,8 @@ export type OperationErrorCode =
   | 'PAYOUT_NOT_FOUND'
   | 'ATTEMPT_NOT_FOUND'
   | 'INVALID_INPUT'
+  // Public API keys: the account holds as many live secret keys as its plan allows.
+  | 'KEY_LIMIT_REACHED'
   | 'QUOTE_ALREADY_USED'
   | 'HANDLE_TAKEN'
   | 'HANDLE_CHANGE_PRO_REQUIRED'
