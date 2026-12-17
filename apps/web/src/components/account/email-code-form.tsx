@@ -29,6 +29,7 @@ export function EmailCodeForm({
     changeCode,
     step,
     busy,
+    hydrated,
     error,
     referral,
     setReferral,
@@ -62,7 +63,12 @@ export function EmailCodeForm({
           onState={setReferral}
         />
       )}
-      <Button type="submit" variant="continue" disabled={busy} aria-busy={busy}>
+      <Button
+        type="submit"
+        variant="continue"
+        disabled={busy || !hydrated}
+        aria-busy={busy}
+      >
         {busy ? 'Sending…' : 'Send code'}
       </Button>
     </form>
