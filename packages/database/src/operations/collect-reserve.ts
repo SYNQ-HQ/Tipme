@@ -34,7 +34,9 @@ import {
  *   broken    own < 0 where money is held (the rule broken)          as critical, plus a
  *                                                                     `collect_invariant_broken` issue that
  *                                                                     pauses You collect sign-ups until
- *                                                                     staff clear it
+ *                                                                     staff clear it, or two readings in a
+ *                                                                     row cover what is held (it then
+ *                                                                     closes itself: autoResolveIssues)
  *
  * Alerts follow today's rule: once per level per spell, again every 6 hours while it lasts, claimed
  * under an advisory lock so two checks at once send one (`claimReserveAlert`). Automatic payouts on

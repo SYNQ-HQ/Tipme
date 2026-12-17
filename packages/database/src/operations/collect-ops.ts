@@ -1076,7 +1076,16 @@ export function collectReserveForStaff(
         ),
       )
     ).flat();
+    // collectSignupsPaused's own condition (any open collect_invariant_broken), read from the list
+    // above: the oldest one is the issue the banner links to.
+    const [pausedBy] = open
+      .filter((issue) => issue.kind === 'collect_invariant_broken')
+      .sort(
+        (a, b) =>
+          new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime(),
+      );
     return {
+      signupsPaused: pausedBy ? { issueId: pausedBy.id } : null,
       currencies: readings.rows.map((r) => ({
         provider: r.provider,
         currency: r.currency,

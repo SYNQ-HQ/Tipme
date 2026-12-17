@@ -952,6 +952,21 @@ export function autoResolveIssues(
                 SELECT 1 FROM issues pi
                  WHERE pi.status = 'open' AND pi.subject->>'payoutId' = p.id::text))
       UNION ALL
+      -- The You collect rule holds again: the two latest reserve readings in the issue's currency
+      -- (its dedupe key's scope, collect_invariant_broken.<CUR>.<id>) were both taken after it
+      -- opened and both read a balance that covers what is held. An unread one (level NULL) never
+      -- counts, so a failing read can't close it. Closing it resumes You collect sign-ups.
+      SELECT i.id, 'TipMe''s balance covered what it holds for recipients in two readings in a row.'
+        FROM issues i
+       WHERE i.status = 'open' AND i.kind = 'collect_invariant_broken'
+         AND (SELECT count(*) FROM (
+                SELECT r.level, r.read_at FROM collect_reserve_readings r
+                 WHERE r.currency = split_part(i.dedupe_key, '.', 2)
+                 ORDER BY r.read_at DESC, r.id DESC
+                 LIMIT 2) latest
+               WHERE latest.read_at > i.opened_at
+                 AND latest.level IS NOT NULL AND latest.level <> 'breach') = 2
+      UNION ALL
       -- Raised after its release check finished (the misreported tip never confirms).
       SELECT i.id, 'The release check that raised it has finished.'
         FROM issues i

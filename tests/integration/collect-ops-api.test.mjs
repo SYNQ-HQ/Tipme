@@ -1575,4 +1575,14 @@ test('the reserve: the latest reading per currency with its level, automatic pay
   for (const issue of data.issues) {
     assert.ok(issue.id && issue.openedAt && issue.summary);
   }
+  // The open broken-rule issue pauses You collect sign-ups: the Ops banner links to it.
+  const broken = data.issues.find((i) => i.kind === 'collect_invariant_broken');
+  assert.deepEqual(data.signupsPaused, { issueId: broken.id });
+  assert.equal(await ops.collectSignupsPaused(database.db), true);
+  await q(
+    `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+    [broken.id],
+  );
+  const resumed = await call('GET', '/v1/ops/collect/reserve', viewer);
+  assert.equal((await resumed.json()).data.signupsPaused, null);
 });
