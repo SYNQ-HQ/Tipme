@@ -3,7 +3,6 @@ import { useId, useRef, useState } from 'react';
 import type {
   CollectStatusView,
   DashboardSummary,
-  PayoutBank,
   WithdrawalQuoteResponse,
   WithdrawalRequestResult,
   WithdrawalRow,
@@ -22,6 +21,7 @@ import { paymentModeCopy, type PaymentModeCopy } from '@/lib/payment-mode-copy';
 import { formatNaira } from '@/lib/demo-amount';
 import { parseNaira } from '@/lib/money';
 import { apiFetch } from '@/lib/session-client';
+import type { PayoutBanksState } from '@/lib/payout-banks';
 import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
@@ -111,8 +111,7 @@ export interface WithdrawModel {
   collectFailed: boolean;
   collecting: boolean;
   reloadCollect: () => Promise<void>;
-  banks: PayoutBank[] | null;
-  banksFailed: boolean;
+  bankList: PayoutBanksState;
   retryBanks: () => void;
   allSet: boolean;
   reloadAll: () => void;
@@ -194,11 +193,7 @@ export function useWithdraw(): WithdrawModel {
   const collecting =
     collect !== null && (!collect.verified || collect.readdBank);
   // The partner's bank list, only for the add-bank-details form, read once it is needed.
-  const {
-    banks,
-    failed: banksFailed,
-    retry: retryBanks,
-  } = usePayoutBanks(collecting);
+  const { state: bankList, retry: retryBanks } = usePayoutBanks(collecting);
   // Verified while this page was open: "You’re all set" stays for this visit.
   const [wasCollecting, setWasCollecting] = useState(false);
   if (collecting && !wasCollecting) setWasCollecting(true);
@@ -365,8 +360,7 @@ export function useWithdraw(): WithdrawModel {
     collectFailed,
     collecting,
     reloadCollect,
-    banks,
-    banksFailed,
+    bankList,
     retryBanks,
     allSet,
     reloadAll,

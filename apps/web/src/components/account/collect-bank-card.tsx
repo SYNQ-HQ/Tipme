@@ -24,7 +24,7 @@ export function CollectBankCard({
   /** As GetPaidCard's: how a caller draws the verified bank and Change. */
   savedRow?: SavedBankRow;
 }) {
-  const { banks, failed: banksFailed, retry: retryBanks } = usePayoutBanks();
+  const { state: bankList, retry: retryBanks } = usePayoutBanks();
   const [changing, setChanging] = useState(false);
   // As GetPaidCard: this card draws after the browser looked for the anchor.
   useEffect(() => {
@@ -69,8 +69,7 @@ export function CollectBankCard({
           <CollectBankForm
             bank={null}
             read={collect}
-            banks={banks}
-            banksFailed={banksFailed}
+            bankList={bankList}
             onRetryBanks={retryBanks}
             title="Change bank account"
             onCheckAgain={reload}
@@ -93,8 +92,7 @@ export function CollectBankCard({
         <CollectBankForm
           bank={collect.readdBank ? null : bank}
           read={collect}
-          banks={banks}
-          banksFailed={banksFailed}
+          bankList={bankList}
           onRetryBanks={retryBanks}
           onCheckAgain={reload}
           onAdded={() => void reload()}
