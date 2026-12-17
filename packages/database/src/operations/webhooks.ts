@@ -1,0 +1,871 @@
+import { hkdfSync, randomBytes } from 'node:crypto';
+import {
+  base62,
+  TEST_MODE_WEBHOOK_ENDPOINTS,
+  WEBHOOK_ALL_EVENTS,
+  WEBHOOK_DISABLE_AFTER_MS,
+  WEBHOOK_LOG_DAYS,
+  WEBHOOK_MAX_ATTEMPTS,
+  WEBHOOK_RESPONSE_KEEP_BYTES,
+  WEBHOOK_RETRY_DELAYS_MS,
+  WEBHOOK_SECRET_OVERLAP_MS,
+  WEBHOOK_SECRET_PREFIX,
+  webhookUrlShapeProblem,
+  type ApiKeyMode,
+  type WebhookDeliveryError,
+  type WebhookDeliveryStatus,
+  type WebhookDeliveryView,
+  type WebhookEndpointView,
+} from '@tipme/contracts';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import type { Database, Tx } from '../client.js';
+import {
+  apiEvents,
+  devTestEvents,
+  users,
+  webhookDeliveries,
+  webhookEndpoints,
+} from '../schema.js';
+import { developerLimits, developerPlanOf } from './api-keys.js';
+import { OperationError } from './errors.js';
+import { newId } from './ids.js';
+import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { openSecret, sealSecret } from './secret-box.js';
+import { webhookHostProblem } from './webhook-address.js';
+
+/*
+ * Outgoing webhooks (public API step 5; spec 2026-12-16-public-api-design, "Webhooks (outgoing,
+ * new)"). The event tables are the outbox: each event row is written in the same transaction as the
+ * change it describes (`dev_test_events` for test mode, `api_events` for live). The webhook job fans
+ * each new event out to one delivery per matching endpoint, then sends due deliveries. Nothing here
+ * reads an event's type beyond matching it to an endpoint's list, so any type a later step records
+ * is delivered with no change. Test endpoints read only the test table and live endpoints only the
+ * live one: the mode picks the table, and every delivery carries its endpoint's mode.
+ */
+
+const DAY_MS = 24 * 3_600_000;
+/** After this long since it was made or resent, a delivery is not tried again (a stalled worker). */
+const DELIVERY_MAX_AGE_MS =
+  WEBHOOK_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0) + DAY_MS;
+
+const EVENT_TABLES = { test: devTestEvents, live: apiEvents } as const;
+
+/** How long a claim holds a delivery; the worker claims with this lease, and Resend honours it. */
+export const WEBHOOK_LEASE_MS = 5 * 60_000;
+
+/** Failures further apart than the longest retry delay (plus slack) are separate failing spells. */
+const FAILING_SPELL_GAP_MS = Math.max(...WEBHOOK_RETRY_DELAYS_MS) + 3_600_000;
+
+const publicIdOf = (prefix: 'we' | 'whd'): string =>
+  `${prefix}_${base62(randomBytes(18)).slice(-24)}`;
+
+const newSecret = (): string =>
+  `${WEBHOOK_SECRET_PREFIX}${base62(randomBytes(32))}`;
+
+/** Its own key, derived from the sealing key, as bank names have theirs. */
+const secretKey = (sealing: MailSealing) =>
+  Buffer.from(
+    hkdfSync('sha256', sealing.key, '', 'webhook-signing-secret', 32),
+  );
+
+const endpointColumns = {
+  uuid: webhookEndpoints.id,
+  publicId: webhookEndpoints.publicId,
+  mode: webhookEndpoints.mode,
+  url: webhookEndpoints.url,
+  events: webhookEndpoints.events,
+  description: webhookEndpoints.description,
+  enabled: webhookEndpoints.enabled,
+  disabledReason: webhookEndpoints.disabledReason,
+  previousSecretUntil: webhookEndpoints.previousSecretUntil,
+  createdAt: webhookEndpoints.createdAt,
+};
+interface EndpointRow {
+  uuid: string;
+  publicId: string;
+  mode: string;
+  url: string;
+  events: string[];
+  description: string | null;
+  enabled: boolean;
+  disabledReason: string | null;
+  previousSecretUntil: Date | null;
+  createdAt: Date;
+}
+
+function endpointView(row: EndpointRow, now = new Date()): WebhookEndpointView {
+  return {
+    id: row.publicId,
+    mode: row.mode as ApiKeyMode,
+    url: row.url,
+    events: row.events,
+    description: row.description,
+    enabled: row.enabled,
+    disabledReason: row.disabledReason === 'failing' ? 'failing' : null,
+    previousSecretUntil:
+      row.previousSecretUntil && row.previousSecretUntil > now
+        ? row.previousSecretUntil.toISOString()
+        : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** The store's own check of a URL: https and no local host or private literal (no DNS here). */
+function assertStorableUrl(url: string): void {
+  if (webhookUrlShapeProblem(url) || webhookHostProblem(new URL(url).hostname))
+    throw new OperationError('INVALID_INPUT', 'url');
+}
+
+function assertEvents(events: string[]): void {
+  if (events.length < 1 || events.length > 20)
+    throw new OperationError('INVALID_INPUT', 'events');
+}
+
+const ownEndpoint = (userId: string, publicId: string) =>
+  and(
+    eq(webhookEndpoints.userId, userId),
+    eq(webhookEndpoints.publicId, publicId),
+    isNull(webhookEndpoints.deletedAt),
+  );
+
+/** How many endpoints the account may have in this mode. */
+async function endpointLimit(
+  tx: Tx,
+  userId: string,
+  mode: ApiKeyMode,
+): Promise<number> {
+  if (mode === 'test') return TEST_MODE_WEBHOOK_ENDPOINTS;
+  const limits = await developerLimits(tx, await developerPlanOf(tx, userId));
+  return limits.webhook_endpoints;
+}
+
+export interface CreateWebhookEndpointInput {
+  userId: string;
+  mode: ApiKeyMode;
+  /** Checked for its address (DNS) by the caller first; the store checks its shape and host again. */
+  url: string;
+  events: string[];
+  description?: string | null;
+  now?: Date;
+}
+
+/** Makes an endpoint and returns its signing secret, this once. */
+export async function createWebhookEndpoint(
+  db: Database,
+  sealing: MailSealing,
+  input: CreateWebhookEndpointInput,
+): Promise<{ endpoint: WebhookEndpointView; secret: string }> {
+  assertStorableUrl(input.url);
+  assertEvents(input.events);
+  // Stamped by the database clock unless a time is given (tests), so fan-out's "made before the
+  // event" doesn't depend on this host's clock.
+  const now = input.now ?? sql`now()`;
+  const secret = newSecret();
+  const row = await db.transaction(async (tx) => {
+    // One account's creates in a mode go one at a time, so two can't both slip under the limit.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`webhook_endpoints:${input.userId}:${input.mode}`}, 0))`,
+    );
+    const [{ count }] = (await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(webhookEndpoints)
+      .where(
+        and(
+          eq(webhookEndpoints.userId, input.userId),
+          eq(webhookEndpoints.mode, input.mode),
+          isNull(webhookEndpoints.deletedAt),
+        ),
+      )) as [{ count: number }];
+    if (count >= (await endpointLimit(tx, input.userId, input.mode)))
+      throw new OperationError('WEBHOOK_ENDPOINT_LIMIT');
+    const [made] = await tx
+      .insert(webhookEndpoints)
+      .values({
+        id: newId(),
+        publicId: publicIdOf('we'),
+        userId: input.userId,
+        mode: input.mode,
+        url: input.url,
+        events: [...input.events],
+        description: input.description ?? null,
+        secretSealed: sealSecret(secretKey(sealing), secret),
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning(endpointColumns);
+    return made!;
+  });
+  return { endpoint: endpointView(row), secret };
+}
+
+/** The account's endpoints in a mode, oldest first. Never a secret. */
+export async function listWebhookEndpoints(
+  db: Database,
+  userId: string,
+  mode: ApiKeyMode,
+): Promise<WebhookEndpointView[]> {
+  const rows = await db
+    .select(endpointColumns)
+    .from(webhookEndpoints)
+    .where(
+      and(
+        eq(webhookEndpoints.userId, userId),
+        eq(webhookEndpoints.mode, mode),
+        isNull(webhookEndpoints.deletedAt),
+      ),
+    )
+    .orderBy(webhookEndpoints.createdAt, webhookEndpoints.id);
+  return rows.map((row) => endpointView(row));
+}
+
+/** One of the account's endpoints, or null. */
+export async function findWebhookEndpoint(
+  db: Database,
+  userId: string,
+  publicId: string,
+): Promise<WebhookEndpointView | null> {
+  const [row] = await db
+    .select(endpointColumns)
+    .from(webhookEndpoints)
+    .where(ownEndpoint(userId, publicId));
+  return row ? endpointView(row) : null;
+}
+
+/** Fails an endpoint's waiting deliveries (it was turned off or deleted). */
+async function failPending(tx: Tx, endpointUuid: string): Promise<void> {
+  await tx
+    .update(webhookDeliveries)
+    .set({
+      status: 'failed',
+      nextAttemptAt: null,
+      lastError: sql`coalesce(${webhookDeliveries.lastError}, 'endpoint_disabled')`,
+    })
+    .where(
+      and(
+        eq(webhookDeliveries.endpointId, endpointUuid),
+        eq(webhookDeliveries.status, 'pending'),
+      ),
+    );
+}
+
+export interface WebhookEndpointPatch {
+  url?: string;
+  events?: string[];
+  description?: string;
+  enabled?: boolean;
+}
+
+/**
+ * Changes an endpoint. Turning it on clears TipMe's "failing" mark and its failure clock; turning it
+ * off fails what waits for it (events while it is off are not queued for it).
+ */
+export async function updateWebhookEndpoint(
+  db: Database,
+  userId: string,
+  publicId: string,
+  patch: WebhookEndpointPatch,
+  now = new Date(),
+): Promise<WebhookEndpointView> {
+  if (patch.url !== undefined) assertStorableUrl(patch.url);
+  if (patch.events !== undefined) assertEvents(patch.events);
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(webhookEndpoints)
+      .set({
+        ...(patch.url !== undefined ? { url: patch.url } : {}),
+        ...(patch.events !== undefined ? { events: [...patch.events] } : {}),
+        ...(patch.description !== undefined
+          ? { description: patch.description || null }
+          : {}),
+        ...(patch.enabled === true
+          ? { enabled: true, disabledReason: null, failingSince: null }
+          : patch.enabled === false
+            ? { enabled: false, disabledReason: null }
+            : {}),
+        updatedAt: now,
+      })
+      .where(ownEndpoint(userId, publicId))
+      .returning(endpointColumns);
+    if (!row) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+    if (patch.enabled === false) await failPending(tx, row.uuid);
+    return endpointView(row, now);
+  });
+}
+
+/** Deletes an endpoint: it gets nothing more, its secret is wiped, its log stays its 30 days. */
+export async function deleteWebhookEndpoint(
+  db: Database,
+  userId: string,
+  publicId: string,
+  now = new Date(),
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(webhookEndpoints)
+      .set({
+        deletedAt: now,
+        enabled: false,
+        secretSealed: null,
+        previousSecretSealed: null,
+        previousSecretUntil: null,
+        updatedAt: now,
+      })
+      .where(ownEndpoint(userId, publicId))
+      .returning({ uuid: webhookEndpoints.id });
+    if (!row) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+    await failPending(tx, row.uuid);
+  });
+}
+
+/**
+ * A new signing secret, returned this once. The old one keeps signing (a second `v1`) for 24 hours,
+ * so receivers can switch without missing a delivery. Rolling again within the overlap drops the
+ * oldest.
+ */
+export async function rollWebhookSecret(
+  db: Database,
+  sealing: MailSealing,
+  userId: string,
+  publicId: string,
+  now = new Date(),
+): Promise<{ endpoint: WebhookEndpointView; secret: string }> {
+  const secret = newSecret();
+  const [row] = await db
+    .update(webhookEndpoints)
+    .set({
+      previousSecretSealed: sql`${webhookEndpoints.secretSealed}`,
+      previousSecretUntil: new Date(now.getTime() + WEBHOOK_SECRET_OVERLAP_MS),
+      secretSealed: sealSecret(secretKey(sealing), secret),
+      updatedAt: now,
+    })
+    .where(ownEndpoint(userId, publicId))
+    .returning(endpointColumns);
+  if (!row) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+  return { endpoint: endpointView(row, now), secret };
+}
+
+/**
+ * What a delivery sends: the event's own fields. No supporter detail is ever in it; receivers read
+ * the object by its id. One fixed key order, so the stored bytes are what is signed.
+ */
+function eventBody(
+  mode: ApiKeyMode,
+  event: { publicId: string; type: string; objectId: string; createdAt: Date },
+): string {
+  return JSON.stringify({
+    id: event.publicId,
+    object: 'event',
+    type: event.type,
+    mode,
+    created_at: event.createdAt.toISOString(),
+    data: { object_id: event.objectId },
+  });
+}
+
+const wants = (events: string[], type: string) =>
+  events.includes(WEBHOOK_ALL_EVENTS) || events.includes(type);
+
+/**
+ * The outbox step: events not yet fanned out, oldest first, each becoming one pending delivery per
+ * enabled endpoint of the same account and mode that was made before the event and wants its type.
+ * Safe from several workers at once (rows are taken with SKIP LOCKED, deliveries are unique per
+ * endpoint and event). Only the modes given are read; the others wait.
+ */
+export async function fanOutWebhookEvents(
+  db: Database,
+  {
+    modes,
+    now = new Date(),
+    limit = 500,
+  }: { modes: readonly ApiKeyMode[]; now?: Date; limit?: number },
+): Promise<{ events: number; deliveries: number }> {
+  const totals = { events: 0, deliveries: 0 };
+  for (const mode of modes) {
+    const table = EVENT_TABLES[mode];
+    const done = await db.transaction(async (tx) => {
+      const events = await tx
+        .select({
+          id: table.id,
+          publicId: table.publicId,
+          userId: table.userId,
+          type: table.type,
+          objectId: table.objectId,
+          createdAt: table.createdAt,
+        })
+        .from(table)
+        .where(isNull(table.fannedOutAt))
+        .orderBy(table.createdAt, table.id)
+        .limit(limit)
+        .for('update', { skipLocked: true });
+      if (events.length === 0) return { events: 0, deliveries: 0 };
+      const endpoints = await tx
+        .select({
+          id: webhookEndpoints.id,
+          userId: webhookEndpoints.userId,
+          events: webhookEndpoints.events,
+          createdAt: webhookEndpoints.createdAt,
+        })
+        .from(webhookEndpoints)
+        .where(
+          and(
+            eq(webhookEndpoints.mode, mode),
+            eq(webhookEndpoints.enabled, true),
+            isNull(webhookEndpoints.deletedAt),
+            inArray(webhookEndpoints.userId, [
+              ...new Set(events.map((event) => event.userId)),
+            ]),
+          ),
+        );
+      const deliveries = events.flatMap((event) =>
+        endpoints
+          .filter(
+            (endpoint) =>
+              endpoint.userId === event.userId &&
+              endpoint.createdAt <= event.createdAt &&
+              wants(endpoint.events, event.type),
+          )
+          .map((endpoint) => ({
+            id: newId(),
+            publicId: publicIdOf('whd'),
+            endpointId: endpoint.id,
+            mode,
+            eventId: event.publicId,
+            eventType: event.type,
+            body: eventBody(mode, event),
+            status: 'pending',
+            windowStartedAt: now,
+            nextAttemptAt: now,
+            createdAt: now,
+          })),
+      );
+      const inserted =
+        deliveries.length > 0
+          ? await tx
+              .insert(webhookDeliveries)
+              .values(deliveries)
+              .onConflictDoNothing()
+              .returning({ id: webhookDeliveries.id })
+          : [];
+      await tx
+        .update(table)
+        .set({ fannedOutAt: now })
+        .where(
+          inArray(
+            table.id,
+            events.map((event) => event.id),
+          ),
+        );
+      return { events: events.length, deliveries: inserted.length };
+    });
+    totals.events += done.events;
+    totals.deliveries += done.deliveries;
+  }
+  return totals;
+}
+
+export interface ClaimedWebhookDelivery {
+  /** Internal; never shown. */
+  uuid: string;
+  publicId: string;
+  mode: ApiKeyMode;
+  eventId: string;
+  url: string;
+  body: string;
+  /** The current secret first, then the previous one while its overlap lasts. */
+  secrets: string[];
+  attempts: number;
+}
+
+/**
+ * Due deliveries of enabled endpoints in the given modes, each held for `leaseMs` (its next try moved
+ * on), so two workers never send the same one at once; a worker that dies leaves it due again after
+ * the lease.
+ */
+export async function claimDueWebhookDeliveries(
+  db: Database,
+  sealing: MailSealing,
+  {
+    modes,
+    now = new Date(),
+    limit = 50,
+    leaseMs = WEBHOOK_LEASE_MS,
+  }: {
+    modes: readonly ApiKeyMode[];
+    now?: Date;
+    limit?: number;
+    leaseMs?: number;
+  },
+): Promise<ClaimedWebhookDelivery[]> {
+  if (modes.length === 0) return [];
+  const leased = new Date(now.getTime() + leaseMs);
+  const claimed = await db.execute<{
+    id: string;
+    public_id: string;
+    mode: ApiKeyMode;
+    event_id: string;
+    body: string;
+    attempts: number;
+    url: string;
+    secret_sealed: string;
+    previous_secret_sealed: string | null;
+    previous_secret_until: Date | string | null;
+  }>(sql`
+    UPDATE ${webhookDeliveries} AS d SET next_attempt_at = ${leased}
+    FROM ${webhookEndpoints} AS e
+    WHERE e.id = d.endpoint_id AND d.id IN (
+      SELECT d2.id FROM ${webhookDeliveries} AS d2
+      JOIN ${webhookEndpoints} AS e2 ON e2.id = d2.endpoint_id
+      WHERE d2.status = 'pending' AND d2.next_attempt_at <= ${now}
+        AND d2.mode IN (${sql.join(
+          modes.map((mode) => sql`${mode}`),
+          sql`, `,
+        )})
+        AND e2.enabled AND e2.deleted_at IS NULL
+      ORDER BY d2.next_attempt_at, d2.id
+      LIMIT ${limit}
+      FOR UPDATE OF d2 SKIP LOCKED
+    )
+    RETURNING d.id, d.public_id, d.mode, d.event_id, d.body, d.attempts, e.url,
+      e.secret_sealed, e.previous_secret_sealed, e.previous_secret_until`);
+  const key = secretKey(sealing);
+  return claimed.rows.map((row) => {
+    const until = row.previous_secret_until
+      ? new Date(row.previous_secret_until)
+      : null;
+    return {
+      uuid: row.id,
+      publicId: row.public_id,
+      mode: row.mode,
+      eventId: row.event_id,
+      url: row.url,
+      body: row.body,
+      attempts: row.attempts,
+      secrets: [
+        openSecret(key, row.secret_sealed),
+        ...(row.previous_secret_sealed && until && until > now
+          ? [openSecret(key, row.previous_secret_sealed)]
+          : []),
+      ],
+    };
+  });
+}
+
+export interface WebhookAttemptOutcome {
+  /** A 2xx answer. */
+  ok: boolean;
+  statusCode: number | null;
+  error: WebhookDeliveryError | null;
+  /** Up to the first 1 KB of the answer, as text. */
+  response: string | null;
+}
+
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * At most `WEBHOOK_RESPONSE_KEEP_BYTES` of UTF-8, cut on a character boundary. A receiver's answer is
+ * whatever it sent: NUL bytes (which Postgres text can't hold) are dropped and broken characters
+ * become U+FFFD, so storing it can never fail the record.
+ */
+function keepResponse(text: string | null): string | null {
+  if (text === null) return null;
+  const clean = text.replaceAll('\u0000', '').replace(LONE_SURROGATE, '\uFFFD');
+  const bytes = Buffer.from(clean, 'utf8');
+  if (bytes.length <= WEBHOOK_RESPONSE_KEEP_BYTES) return clean;
+  return bytes
+    .subarray(0, WEBHOOK_RESPONSE_KEEP_BYTES)
+    .toString('utf8')
+    .replace(/�$/, '');
+}
+
+/**
+ * Records one try. A 2xx ends the delivery and clears the endpoint's failure clock. A failure waits
+ * for the next retry, or ends the delivery after the last one (or when it is too old). An endpoint
+ * that has been failing for three days with no break (no success, and always a delivery still
+ * retrying) is turned off, what waits for it is
+ * failed, and its owner is emailed once (in this transaction). A delivery no longer pending (resent,
+ * turned off or deleted meanwhile) is left as it is.
+ */
+export async function recordWebhookAttempt(
+  db: Database,
+  sealing: MailSealing,
+  {
+    deliveryUuid,
+    outcome,
+    now = new Date(),
+  }: { deliveryUuid: string; outcome: WebhookAttemptOutcome; now?: Date },
+): Promise<{ status: WebhookDeliveryStatus; disabled: boolean }> {
+  return db.transaction(async (tx) => {
+    const [delivery] = await tx
+      .select({
+        status: webhookDeliveries.status,
+        attempts: webhookDeliveries.attempts,
+        windowStartedAt: webhookDeliveries.windowStartedAt,
+        endpointId: webhookDeliveries.endpointId,
+        lastAttemptAt: webhookDeliveries.lastAttemptAt,
+        lastError: webhookDeliveries.lastError,
+      })
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.id, deliveryUuid))
+      .for('update');
+    if (!delivery) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+    if (delivery.status !== 'pending')
+      return {
+        status: delivery.status as WebhookDeliveryStatus,
+        disabled: false,
+      };
+    const attempts = delivery.attempts + 1;
+    const last = {
+      attempts,
+      lastAttemptAt: now,
+      lastStatusCode: outcome.statusCode,
+      lastError: outcome.ok ? null : outcome.error,
+      lastResponse: keepResponse(outcome.response),
+    };
+    if (outcome.ok) {
+      await tx
+        .update(webhookDeliveries)
+        .set({ ...last, status: 'succeeded', nextAttemptAt: null })
+        .where(eq(webhookDeliveries.id, deliveryUuid));
+      await tx
+        .update(webhookEndpoints)
+        .set({ failingSince: null })
+        .where(eq(webhookEndpoints.id, delivery.endpointId));
+      return { status: 'succeeded' as const, disabled: false };
+    }
+    const tooOld =
+      now.getTime() - delivery.windowStartedAt.getTime() >= DELIVERY_MAX_AGE_MS;
+    const final = attempts >= WEBHOOK_MAX_ATTEMPTS || tooOld;
+    await tx
+      .update(webhookDeliveries)
+      .set({
+        ...last,
+        status: final ? 'failed' : 'pending',
+        nextAttemptAt: final
+          ? null
+          : new Date(now.getTime() + WEBHOOK_RETRY_DELAYS_MS[attempts - 1]!),
+      })
+      .where(eq(webhookDeliveries.id, deliveryUuid));
+    // The failing spell goes on while the endpoint failed a try (this delivery's last one, or any
+    // other's) within one retry gap: retries are at most a day apart, so a spell of failures is
+    // never broken by more. Otherwise this failure starts a new spell: an endpoint with weeks between
+    // failures is not "failing for three days". A Resend (tries back to zero) keeps the clock, so
+    // only a success clears it.
+    const recentFailure = new Date(now.getTime() - FAILING_SPELL_GAP_MS);
+    const continues =
+      delivery.lastError !== null &&
+      delivery.lastAttemptAt !== null &&
+      delivery.lastAttemptAt > recentFailure
+        ? sql`true`
+        : sql`EXISTS (SELECT 1 FROM ${webhookDeliveries} AS other
+            WHERE other.endpoint_id = ${delivery.endpointId}
+              AND other.id <> ${deliveryUuid}
+              AND other.created_at > ${new Date(now.getTime() - WEBHOOK_LOG_DAYS * DAY_MS)}
+              AND other.last_error IS NOT NULL
+              AND other.last_attempt_at > ${recentFailure})`;
+    const [endpoint] = await tx
+      .update(webhookEndpoints)
+      .set({
+        failingSince: sql`CASE WHEN ${webhookEndpoints.failingSince} IS NOT NULL AND ${continues}
+          THEN ${webhookEndpoints.failingSince} ELSE ${now}::timestamptz END`,
+      })
+      .where(eq(webhookEndpoints.id, delivery.endpointId))
+      .returning({
+        uuid: webhookEndpoints.id,
+        userId: webhookEndpoints.userId,
+        mode: webhookEndpoints.mode,
+        url: webhookEndpoints.url,
+        enabled: webhookEndpoints.enabled,
+        failingSince: webhookEndpoints.failingSince,
+      });
+    const status = final ? ('failed' as const) : ('pending' as const);
+    if (
+      !endpoint?.enabled ||
+      !endpoint.failingSince ||
+      now.getTime() - endpoint.failingSince.getTime() < WEBHOOK_DISABLE_AFTER_MS
+    )
+      return { status, disabled: false };
+    await tx
+      .update(webhookEndpoints)
+      .set({ enabled: false, disabledReason: 'failing', updatedAt: now })
+      .where(eq(webhookEndpoints.id, endpoint.uuid));
+    await failPending(tx, endpoint.uuid);
+    const [owner] = await tx
+      .select({ email: users.email, verifiedAt: users.emailVerifiedAt })
+      .from(users)
+      .where(eq(users.id, endpoint.userId));
+    if (owner?.email && owner.verifiedAt)
+      await enqueueMail(tx, sealing, {
+        type: 'webhook_endpoint_disabled',
+        to: owner.email,
+        userId: endpoint.userId,
+        data: { host: new URL(endpoint.url).hostname, mode: endpoint.mode },
+        dedupeKey: `webhook_endpoint_disabled:${endpoint.uuid}:${endpoint.failingSince.toISOString()}`,
+        now,
+      });
+    return { status: 'failed' as const, disabled: true };
+  });
+}
+
+const deliveryColumns = {
+  publicId: webhookDeliveries.publicId,
+  eventId: webhookDeliveries.eventId,
+  eventType: webhookDeliveries.eventType,
+  status: webhookDeliveries.status,
+  attempts: webhookDeliveries.attempts,
+  lastAttemptAt: webhookDeliveries.lastAttemptAt,
+  lastStatusCode: webhookDeliveries.lastStatusCode,
+  lastError: webhookDeliveries.lastError,
+  lastResponse: webhookDeliveries.lastResponse,
+  nextAttemptAt: webhookDeliveries.nextAttemptAt,
+  createdAt: webhookDeliveries.createdAt,
+};
+interface DeliveryRow {
+  publicId: string;
+  eventId: string;
+  eventType: string;
+  status: string;
+  attempts: number;
+  lastAttemptAt: Date | null;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  lastResponse: string | null;
+  nextAttemptAt: Date | null;
+  createdAt: Date;
+}
+
+const deliveryView = (row: DeliveryRow): WebhookDeliveryView => ({
+  id: row.publicId,
+  eventId: row.eventId,
+  eventType: row.eventType,
+  status: row.status as WebhookDeliveryStatus,
+  attempts: row.attempts,
+  lastAttemptAt: row.lastAttemptAt?.toISOString() ?? null,
+  lastStatusCode: row.lastStatusCode,
+  lastError: row.lastError as WebhookDeliveryError | null,
+  lastResponse: row.lastResponse,
+  nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
+  createdAt: row.createdAt.toISOString(),
+});
+
+/** An endpoint's log: its last 30 days of deliveries, newest first, at most 100. */
+export async function listWebhookDeliveries(
+  db: Database,
+  userId: string,
+  endpointPublicId: string,
+  { now = new Date(), limit = 100 }: { now?: Date; limit?: number } = {},
+): Promise<WebhookDeliveryView[]> {
+  const [endpoint] = await db
+    .select({ uuid: webhookEndpoints.id })
+    .from(webhookEndpoints)
+    .where(ownEndpoint(userId, endpointPublicId));
+  if (!endpoint) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+  const rows = await db
+    .select(deliveryColumns)
+    .from(webhookDeliveries)
+    .where(
+      and(
+        eq(webhookDeliveries.endpointId, endpoint.uuid),
+        gt(
+          webhookDeliveries.createdAt,
+          new Date(now.getTime() - WEBHOOK_LOG_DAYS * DAY_MS),
+        ),
+      ),
+    )
+    .orderBy(desc(webhookDeliveries.createdAt), desc(webhookDeliveries.id))
+    .limit(limit);
+  return rows.map(deliveryView);
+}
+
+/**
+ * Resend (spec "Log and replay"): a logged delivery goes back in the queue, due now, its tries and
+ * retry window starting again. Only the account's own, and only while its endpoint is on. A pending
+ * delivery that is due, or may be claimed and being sent right now (its next try within one lease),
+ * is left as it is, so it is never sent twice at once (plan decision 12).
+ */
+export async function resendWebhookDelivery(
+  db: Database,
+  userId: string,
+  deliveryPublicId: string,
+  now = new Date(),
+  /** When given, the delivery must be this endpoint's. */
+  endpointPublicId?: string,
+  leaseMs = WEBHOOK_LEASE_MS,
+): Promise<WebhookDeliveryView> {
+  return db.transaction(async (tx) => {
+    const [found] = await tx
+      .select({
+        uuid: webhookDeliveries.id,
+        status: webhookDeliveries.status,
+        nextAttemptAt: webhookDeliveries.nextAttemptAt,
+        enabled: webhookEndpoints.enabled,
+        deletedAt: webhookEndpoints.deletedAt,
+      })
+      .from(webhookDeliveries)
+      .innerJoin(
+        webhookEndpoints,
+        eq(webhookEndpoints.id, webhookDeliveries.endpointId),
+      )
+      .where(
+        and(
+          eq(webhookDeliveries.publicId, deliveryPublicId),
+          eq(webhookEndpoints.userId, userId),
+          ...(endpointPublicId
+            ? [eq(webhookEndpoints.publicId, endpointPublicId)]
+            : []),
+          gt(
+            webhookDeliveries.createdAt,
+            new Date(now.getTime() - WEBHOOK_LOG_DAYS * DAY_MS),
+          ),
+        ),
+      )
+      .for('update', { of: webhookDeliveries });
+    if (!found) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+    if (!found.enabled || found.deletedAt)
+      throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
+    // A claim sets the next try to (claim time + lease), so anything within a lease of now may be in
+    // flight; anything earlier is due. Both are left alone.
+    if (
+      found.status === 'pending' &&
+      found.nextAttemptAt &&
+      found.nextAttemptAt.getTime() <= now.getTime() + leaseMs
+    ) {
+      const [row] = await tx
+        .select(deliveryColumns)
+        .from(webhookDeliveries)
+        .where(eq(webhookDeliveries.id, found.uuid));
+      return deliveryView(row!);
+    }
+    const [row] = await tx
+      .update(webhookDeliveries)
+      .set({
+        status: 'pending',
+        attempts: 0,
+        windowStartedAt: now,
+        nextAttemptAt: now,
+      })
+      .where(eq(webhookDeliveries.id, found.uuid))
+      .returning(deliveryColumns);
+    return deliveryView(row!);
+  });
+}
+
+/** Deletes deliveries made before `before`, in batches, for at most `maxMs`. */
+export async function purgeWebhookDeliveries(
+  db: Database,
+  before: Date,
+  { batch = 1_000, maxMs = 10_000 }: { batch?: number; maxMs?: number } = {},
+): Promise<number> {
+  const started = Date.now();
+  let total = 0;
+  for (;;) {
+    const deleted = await db.execute<{ id: string }>(sql`
+      DELETE FROM ${webhookDeliveries} WHERE id IN (
+        SELECT id FROM ${webhookDeliveries} WHERE created_at < ${before}
+        ORDER BY created_at LIMIT ${batch}
+      ) RETURNING id`);
+    total += deleted.rows.length;
+    if (deleted.rows.length < batch || Date.now() - started >= maxMs)
+      return total;
+  }
+}

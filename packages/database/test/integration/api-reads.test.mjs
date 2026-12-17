@@ -482,6 +482,14 @@ test('events: by type, newest first, paged, 30 days, and purged after', async (t
     limit: 5,
   });
   assert.equal(recent.items.length, 1);
+  // Not yet fanned out to webhooks (step 5): kept, however old, so a stuck fan-out loses nothing.
+  assert.equal(
+    await purgeApiEvents(db, new Date(Date.now() - 30 * 86_400_000)),
+    0,
+  );
+  await q(`UPDATE api_events SET fanned_out_at = now() WHERE public_id = $1`, [
+    rest.items[0].publicId,
+  ]);
   assert.equal(
     await purgeApiEvents(db, new Date(Date.now() - 30 * 86_400_000)),
     1,

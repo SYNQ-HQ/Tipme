@@ -280,6 +280,13 @@ export const apiErrorCodes = [
   'GIVING_BANK_NEEDED',
   'GIVING_WITHDRAW_NOT_ALLOWED',
   'GIVING_SETTLEMENT_NOT_ALLOWED',
+  // Developer webhooks (public API step 5): not the caller's endpoint (404); over the plan's or test
+  // mode's endpoint limit (409); a URL that is not https, names a private host or address, or resolves
+  // to one (422, with a reason); a resend for an endpoint that is off or deleted (409).
+  'WEBHOOK_ENDPOINT_NOT_FOUND',
+  'WEBHOOK_ENDPOINT_LIMIT',
+  'WEBHOOK_URL_REFUSED',
+  'WEBHOOK_ENDPOINT_DISABLED',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

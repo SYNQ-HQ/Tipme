@@ -278,7 +278,10 @@ export async function findApiEvent(
   return event ?? null;
 }
 
-/** Deletes live events made before `before` (30 days), in batches. Returns how many. */
+/**
+ * Deletes live events made before `before` (30 days), in batches. Returns how many. Only events the
+ * webhook job has already fanned out (step 5), so a stuck fan-out never loses one before delivery.
+ */
 export async function purgeApiEvents(
   db: Database,
   before: Date,
@@ -288,7 +291,9 @@ export async function purgeApiEvents(
   for (;;) {
     const deleted = await db.execute(sql`
       DELETE FROM ${apiEvents} WHERE id IN (
-        SELECT id FROM ${apiEvents} WHERE created_at < ${before} LIMIT ${batch}
+        SELECT id FROM ${apiEvents}
+        WHERE created_at < ${before} AND fanned_out_at IS NOT NULL
+        LIMIT ${batch}
       )`);
     const count = deleted.rowCount ?? 0;
     total += count;

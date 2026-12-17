@@ -6329,7 +6329,7 @@ export const developerLimits = pgTable(
     ),
     check(
       'developer_limits_name',
-      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys')`,
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'webhook_endpoints')`,
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
@@ -6439,9 +6439,14 @@ export const devTestEvents = pgTable(
       .references(() => devTestCheckouts.id, { onDelete: 'cascade' }),
     type: text('type').notNull(),
     objectId: text('object_id').notNull(),
+    // Step 5: when the webhook job made this event's deliveries (null until then; the outbox mark).
+    fannedOutAt: timestamp('fanned_out_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
+    index('dev_test_events_to_fan_out')
+      .on(table.createdAt)
+      .where(sql`fanned_out_at IS NULL`),
     check(
       'dev_test_events_type',
       sql`${table.type} IN ('checkout.expired', 'checkout.paid', 'tip.paid')`,
@@ -6570,9 +6575,14 @@ export const apiEvents = pgTable(
     payoutId: uuid('payout_id').references(() => payouts.id),
     type: text('type').notNull(),
     objectId: text('object_id').notNull(),
+    // Step 5: when the webhook job made this event's deliveries (null until then; the outbox mark).
+    fannedOutAt: timestamp('fanned_out_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
+    index('api_events_to_fan_out')
+      .on(table.createdAt)
+      .where(sql`fanned_out_at IS NULL`),
     check(
       'api_events_type',
       sql`${table.type} IN ('checkout.expired', 'checkout.paid', 'tip.paid', 'tip.refunded', 'tip.reversed', 'payout.paid', 'payout.failed')`,
@@ -6612,3 +6622,122 @@ export const apiPayoutIds = pgTable('api_payout_ids', {
   publicId: text('public_id').notNull().unique(),
   createdAt: createdAt(),
 });
+
+/*
+ * Outgoing webhooks (public API step 5; spec "Webhooks (outgoing, new)"). An endpoint belongs to one
+ * account and one mode; the mode decides which event table feeds it (`dev_test_events` for test,
+ * `api_events` for live), so test and live never mix. Managed in the dashboard only (spec "Stays
+ * internal"). The signing secret is kept sealed (the worker must sign with it), never hashed.
+ */
+export const webhookEndpoints = pgTable(
+  'webhook_endpoints',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    mode: text('mode').notNull(),
+    url: text('url').notNull(),
+    // Event names, or {'*'} for every event, now and later.
+    events: text('events').array().notNull().default(['*']),
+    description: text('description'),
+    // Null once deleted (the secret goes with the endpoint).
+    secretSealed: text('secret_sealed'),
+    // After a roll, the old secret still signs until previous_secret_until.
+    previousSecretSealed: text('previous_secret_sealed'),
+    previousSecretUntil: timestamp('previous_secret_until', {
+      withTimezone: true,
+    }),
+    enabled: boolean('enabled').notNull().default(true),
+    // 'failing': turned off by TipMe after three days of failures (the owner was emailed).
+    disabledReason: text('disabled_reason'),
+    // The first failure since the last success; null while healthy.
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('webhook_endpoints_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'webhook_endpoints_url',
+      sql`${table.url} LIKE 'https://%' AND char_length(${table.url}) <= 2048`,
+    ),
+    check(
+      'webhook_endpoints_events',
+      sql`cardinality(${table.events}) BETWEEN 1 AND 20`,
+    ),
+    check(
+      'webhook_endpoints_disabled',
+      sql`${table.disabledReason} IS NULL OR ${table.disabledReason} = 'failing'`,
+    ),
+    check(
+      'webhook_endpoints_secret',
+      sql`(${table.deletedAt} IS NULL) = (${table.secretSealed} IS NOT NULL)`,
+    ),
+    // An account's endpoints in a mode (the list and the limit).
+    index('webhook_endpoints_user')
+      .on(table.userId, table.mode)
+      .where(sql`deleted_at IS NULL`),
+  ],
+);
+
+/**
+ * One delivery of one event to one endpoint, and its log (30 days, then deleted by the job). The body
+ * is kept as sent, so every try sends the same bytes; it holds the event's own fields only.
+ */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    endpointId: uuid('endpoint_id')
+      .notNull()
+      .references(() => webhookEndpoints.id),
+    mode: text('mode').notNull(),
+    eventId: text('event_id').notNull(),
+    eventType: text('event_type').notNull(),
+    body: text('body').notNull(),
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    // When the retry window began: made, or resent.
+    windowStartedAt: timestamp('window_started_at', {
+      withTimezone: true,
+    }).notNull(),
+    // Pending: when it may be tried next (a claim moves it on by the lease).
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    lastStatusCode: integer('last_status_code'),
+    lastError: text('last_error'),
+    // The first 1 KB of the last answer.
+    lastResponse: text('last_response'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'webhook_deliveries_status',
+      sql`${table.status} IN ('pending', 'succeeded', 'failed')`,
+    ),
+    check('webhook_deliveries_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'webhook_deliveries_due',
+      sql`(${table.status} = 'pending') = (${table.nextAttemptAt} IS NOT NULL)`,
+    ),
+    check(
+      'webhook_deliveries_response',
+      sql`${table.lastResponse} IS NULL OR octet_length(${table.lastResponse}) <= 4096`,
+    ),
+    unique('webhook_deliveries_once').on(table.endpointId, table.eventId),
+    index('webhook_deliveries_due_at')
+      .on(table.nextAttemptAt)
+      .where(sql`status = 'pending'`),
+    index('webhook_deliveries_endpoint').on(
+      table.endpointId,
+      table.createdAt.desc(),
+    ),
+    index('webhook_deliveries_created').on(table.createdAt),
+  ],
+);

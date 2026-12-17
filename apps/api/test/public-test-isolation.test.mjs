@@ -238,7 +238,23 @@ test('only the schema and the test mode operations name the test tables', () => 
     );
   assert.deepEqual(naming.sort(), [
     'packages/database/src/operations/developer-test.ts',
+    'packages/database/src/operations/webhooks.ts',
     'packages/database/src/schema.ts',
+  ]);
+});
+
+// Step 5: webhooks read the test events table only as test mode's outbox, chosen by the endpoint's
+// mode in one place; nothing else there names a test table.
+test('webhooks name the test events table only in their mode-to-table map', () => {
+  const text = read('packages/database/src/operations/webhooks.ts');
+  const uses = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => !/^(\*|\/\/|\/\*)/.test(line))
+    .filter((line) => /dev_test_|devTest/.test(line));
+  assert.deepEqual(uses, [
+    'devTestEvents,',
+    'const EVENT_TABLES = { test: devTestEvents, live: apiEvents } as const;',
   ]);
 });
 
