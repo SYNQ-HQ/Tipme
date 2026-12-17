@@ -7,6 +7,7 @@ import {
   isPaymentAttention,
   ownerAttention,
   requirementWords,
+  shouldReadCollect,
 } from '../src/lib/owner-attention.ts';
 
 const ready = { emailVerified: true, pageState: 'live', suspended: false };
@@ -435,4 +436,28 @@ test('a paused collect page gets no add-bank to-do: the paused warning already c
     ),
     ['add_bank'],
   );
+});
+
+test('the collect status is re-read on every Home visit, and on any page while no read has answered', () => {
+  // A failed first read (429 or 5xx) leaves it unknown: any page reads again, so Home recovers.
+  assert.equal(
+    shouldReadCollect({ pathname: '/dashboard/settings', known: false }),
+    true,
+  );
+  assert.equal(
+    shouldReadCollect({ pathname: '/dashboard', known: false }),
+    true,
+  );
+  // Answered: only a visit to Home reads again (no extra calls elsewhere; the route is rate-limited).
+  assert.equal(
+    shouldReadCollect({ pathname: '/dashboard', known: true }),
+    true,
+  );
+  for (const pathname of [
+    '/dashboard/settings',
+    '/dashboard/withdraw',
+    '/dashboard/tips',
+    '/dashboardx',
+  ])
+    assert.equal(shouldReadCollect({ pathname, known: true }), false, pathname);
 });

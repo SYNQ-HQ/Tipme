@@ -243,3 +243,16 @@ export const RECOVERY_EMAIL_CHANGED = 'tipme:recovery-email-changed';
 
 /** Fired after a You collect bank is added, so the to-do clears without navigating. */
 export const COLLECT_BANK_CHANGED = 'tipme:collect-bank-changed';
+
+/**
+ * Whether the shell reads the You collect status on this page change: on every Home visit (as Home
+ * read it before it was shared), and on any page while no read has answered yet, so a first read
+ * that failed (a 429, a 5xx) is retried and never leaves Home blank for the whole session.
+ */
+export const shouldReadCollect = ({
+  pathname,
+  known,
+}: {
+  pathname: string;
+  known: boolean;
+}): boolean => !known || pathname === '/dashboard';

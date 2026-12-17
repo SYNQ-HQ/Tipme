@@ -45,6 +45,7 @@ import {
   ownerAttention,
   COLLECT_BANK_CHANGED,
   collectBankSaved,
+  shouldReadCollect,
   RECOVERY_EMAIL_CHANGED,
 } from '@/lib/owner-attention';
 import { apiFetch } from '@/lib/session-client';
@@ -278,15 +279,19 @@ export function DashboardShell({
     [readPayments],
   );
   useEffect(refreshAttention, [refreshAttention, pathname]);
-  // Read once the page is known, and again when a bank is added in Settings or Withdraw.
+  // Read when the page is known and on each page change that needs it (shouldReadCollect: every
+  // Home visit, and any page while no read has answered), and again when a bank is added.
   const hasProfile = Boolean(profile);
+  const collectKnown = collectRead.known;
   useEffect(() => {
-    if (!hasProfile) return;
-    void readCollect();
+    if (hasProfile && shouldReadCollect({ pathname, known: collectKnown }))
+      void readCollect();
+  }, [hasProfile, pathname, collectKnown, readCollect]);
+  useEffect(() => {
     const refresh = () => void readCollect();
     window.addEventListener(COLLECT_BANK_CHANGED, refresh);
     return () => window.removeEventListener(COLLECT_BANK_CHANGED, refresh);
-  }, [hasProfile, readCollect]);
+  }, [readCollect]);
   const [needsRecoveryEmail, setNeedsRecoveryEmail] = useState(false);
   const [accountRound, setAccountRound] = useState(0);
   useEffect(() => {
