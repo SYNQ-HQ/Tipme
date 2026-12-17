@@ -24,7 +24,9 @@ test('waiting shows what happens next; after TipMe verifies, the first visit cel
     main.getByText(`We’ll email you at ${owner.email}`),
   ).toBeVisible();
   await expect(
-    main.getByText('You can add your logo and invite staff now.'),
+    main.getByText(
+      'You can add your logo, invite staff and set up your bank account now.',
+    ),
   ).toBeVisible();
   await expectAccessible(page);
 

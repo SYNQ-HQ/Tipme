@@ -1759,6 +1759,11 @@ main.acx {
   color: var(--bad);
 }
 
+.acx .acx-slip--info .acx-slip__ic {
+  background: var(--pl);
+  color: var(--hl);
+}
+
 .acx .acx-slip--done .acx-slip__ic {
   background: var(--okbg);
   color: var(--ok);

@@ -18,6 +18,7 @@ import { GetPaidCard } from '@/components/account/get-paid-card';
 import {
   businessCanSend,
   businessMoneyState,
+  businessPayoutSteps,
 } from '@/lib/business/money-state';
 import { formatNaira } from '@/lib/demo-amount';
 import { parseNaira } from '@/lib/money';
@@ -130,6 +131,7 @@ export function MoneyCard({ business }: { business: BusinessDetail }) {
   const needsAccount =
     balance.payoutAccount === 'needed' ||
     balance.payoutAccount === 'setting_up';
+  const payoutSteps = businessPayoutSteps(balance.payoutAccount, quote);
 
   // Option B: the business's own payout account with our payment partner, set up by an owner.
   const setUpAccount = async () => {
@@ -233,6 +235,29 @@ export function MoneyCard({ business }: { business: BusinessDetail }) {
           <Money minor={heldBack} /> will be taken from the business’s next
           shares and returned to the staff member.
         </Slip>
+      )}
+      {payoutSteps && (
+        <ol
+          className="business-waiting__steps business-money__steps"
+          aria-label="Before you can be paid"
+          data-testid="business-payout-steps"
+        >
+          {payoutSteps.map((step) => (
+            <li
+              key={step.title}
+              data-done={step.status === 'done' ? 'true' : undefined}
+              aria-current={step.status === 'current' ? 'step' : undefined}
+            >
+              <strong>
+                {step.title}
+                {step.status === 'done' && (
+                  <span className="sr-only"> (done)</span>
+                )}
+              </strong>
+              <span>{step.body}</span>
+            </li>
+          ))}
+        </ol>
       )}
       {needsAccount && (
         <div className="business-money__setup">

@@ -57,13 +57,21 @@ export function WaitingSteps({
           </span>
         </li>
         <li>
+          <strong>Add your bank account</strong>
+          <span>
+            {business.name
+              ? `So tips for ${business.name} can be paid to you.`
+              : 'So your tips can be paid to you.'}
+          </span>
+        </li>
+        <li>
           <strong>Invite your staff</strong>
           <span>Each gets their own page.</span>
         </li>
       </ol>
       <p className="business-waiting__meanwhile">
-        <strong>While you wait</strong> You can add your logo and invite staff
-        now. Nothing goes live until you’re verified.
+        <strong>While you wait</strong> You can add your logo, invite staff and
+        set up your bank account now. Nothing goes live until you’re verified.
       </p>
     </section>
   );
