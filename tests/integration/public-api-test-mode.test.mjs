@@ -274,10 +274,15 @@ test('isolation: a live key or another account never reads a test checkout', asy
     404,
     'NOT_FOUND',
   );
+  // Step 3: a live key makes a live checkout, which the test key can't read either.
+  const made = await post('/v1/checkouts', live.key, checkoutBody());
+  assert.equal(made.status, 201);
+  const liveCheckout = (await made.json()).data;
+  assert.equal(liveCheckout.mode, 'live');
   await refused(
-    await post('/v1/checkouts', live.key, checkoutBody()),
-    503,
-    'API_CLOSED',
+    await get(`/v1/checkouts/${liveCheckout.id}`, key),
+    404,
+    'NOT_FOUND',
   );
   const other = await freshUserWithKey();
   await refused(

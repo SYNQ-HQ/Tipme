@@ -5,10 +5,12 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import {
+  expireApiCheckouts,
   expireTestCheckouts,
   IDEMPOTENCY_KEEP_MS,
   purgeDeveloperTestData,
   purgeIdempotencyKeys,
+  releaseStaleApiCheckoutClaims,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
 import type { Redis } from 'ioredis';
@@ -31,8 +33,9 @@ const LOCK_MS = 5 * 60_000;
 const RELEASE = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0`;
 
 /**
- * Test mode's clock (step 2): expires due test checkouts so `checkout.expired` is recorded even when
- * nobody reads them, and deletes old test data and idempotency keys. Every public process runs it, but
+ * The checkouts' clock (step 2; live checkouts from step 3): expires due test and live checkouts so
+ * `checkout.expired` is recorded even when nobody reads them, releases live claims whose Pay died
+ * before an intent was made, and deletes old test data and idempotency keys. Every public process runs it, but
  * one run at a time: a run is skipped while this process's last one is still going, or while another
  * copy holds the Redis lock, so two copies never run the batched deletes at once. Failures are logged
  * and retried at the next run.
@@ -94,6 +97,10 @@ export class TestModeSweepService
     const db = this.database.db;
     for (let i = 0; i < MAX_BATCHES; i++)
       if ((await expireTestCheckouts(db, now, { limit: BATCH })) < BATCH) break;
+    // Live checkouts (step 3): the same clock, on the live table; the two modes never meet here.
+    for (let i = 0; i < MAX_BATCHES; i++)
+      if ((await expireApiCheckouts(db, now, { limit: BATCH })) < BATCH) break;
+    await releaseStaleApiCheckoutClaims(db, now, BATCH);
     if (this.runs++ % PURGE_EVERY_RUNS === 0) {
       await purgeDeveloperTestData(
         db,

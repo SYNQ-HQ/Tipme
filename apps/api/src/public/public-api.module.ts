@@ -12,6 +12,7 @@ import {
   PublicPermissionGuard,
 } from './guards.js';
 import { PublicCheckoutsController } from './checkouts.controller.js';
+import { LiveCheckoutsService } from './live-checkouts.service.js';
 import { PublicMeController } from './me.controller.js';
 import { PublicPagesController } from './pages.controller.js';
 import {
@@ -48,6 +49,7 @@ export class PublicApiModule {
         PublicLimits,
         RequestLogService,
         TestModeSweepService,
+        LiveCheckoutsService,
         { provide: APP_GUARD, useClass: DeveloperApiOpenGuard },
         { provide: APP_GUARD, useClass: PublicAddressLimitGuard },
         { provide: APP_GUARD, useClass: ApiKeyGuard },
