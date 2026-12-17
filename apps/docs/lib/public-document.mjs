@@ -30,7 +30,7 @@ export const OPERATION_TEXT = {
   'Tips.list': {
     summary: 'List your tips',
     description:
-      'The paid tips on your own page, newest first: amount, fee, business share and what you keep, in kobo as strings, with the status (paid, refunded or reversed). A test key lists test tips only, a live key live tips only. The supporter’s message comes only with the tips.messages:read scope. Pages of up to 100 (20 by default): pass next_cursor back as cursor for the next page. Secret keys with tips:read.',
+      'The paid tips on your own page, newest first by when the tip was made (not when it was paid, so a slow payment can land below newer tips; to see what is new, use GET /v1/events): amount, fee, business share and what you keep, in kobo as strings, with the status (paid, refunded or reversed). A test key lists test tips only, a live key live tips only. The supporter’s message comes only with the tips.messages:read scope. Pages of up to 100 (20 by default): pass next_cursor back as cursor for the next page. Secret keys with tips:read.',
   },
   'Tips.read': {
     summary: 'Read a tip',
@@ -50,7 +50,7 @@ export const OPERATION_TEXT = {
   'Events.list': {
     summary: 'List your events',
     description:
-      'The last 30 days of events on your account, newest first, each with its object as it stands now: use it to catch up on webhooks you missed, or to poll. Only the types whose objects your key may read are listed (tip events need tips:read, payout events payouts:read, checkout events checkouts:write). Secret keys with events:read.',
+      'The last 30 days of events on your account, newest first, each with its object as it stands now: use it to catch up on webhooks you missed, or to poll. Only the types whose objects your key may read are listed (tip events need tips:read, payout events payouts:read, checkout events checkouts:write). Live events are recorded only while your account holds a live key that is not revoked: revoke them all and nothing new is recorded from then on, except for checkouts you already made. Secret keys with events:read.',
   },
   'Events.read': {
     summary: 'Read an event',

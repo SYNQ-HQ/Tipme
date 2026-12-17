@@ -38,7 +38,10 @@
 12. **Events and scopes:** `events:read` lists only events whose object the key may read: `tip.*` needs `tips:read`, `payout.*` `payouts:read`, `checkout.*` `checkouts:write`. Messages inside event objects follow decision 4; a checkout's message too.
 13. **Retention:** live events older than 30 days are deleted by the public sweep (every 10 minutes, batches), and `GET /v1/events` never shows older ones. Test events go with their test checkouts (30 days, step 2).
 14. **Failed payouts:** `payout.failed` covers the partner's failure and a staff failure (both release the money back to the balance; final either way).
-15. **Recording failures:** logged nowhere (the database package has no logger) but swallowed in a savepoint; integration tests cover every hook.
+15. **Recording failures:** rolled back to a savepoint so the money work always commits, and logged with `console.warn('[api-events] not recorded', { type, objectId, code })` (the database package already logs with console.warn, as in referral-notices.ts and page-images.ts); no error message, so no personal data. Integration tests cover every hook and the logged failure.
+16. **Public id mapping tables have no foreign keys:** a first read inserting into `api_tip_ids` / `api_payout_ids` would need KEY SHARE on a tip or payout row that a money transaction may hold FOR UPDATE while inserting the same id for its event, a deadlock that loses the event. Tips and payouts are never deleted, so no orphans arise. Their unique constraints stay.
+17. **Migration 0166 lock timeout:** it starts with `SET LOCAL lock_timeout = '10s'` and sets it back to default at its end, so adding the api_events foreign keys can't queue tip and payout writes behind a long transaction; a timeout fails the deploy cleanly for a retry.
+18. **Live secret key cap (owner, 17 Dec):** Free 2, Pro 10, Business Pro 20, admin-settable as `live_secret_keys`; `createApiKey` refuses with `KEY_LIMIT_REACHED`. Its HTTP mapping comes with step 6 (dashboard key creation).
 
 ## Review Focus
 

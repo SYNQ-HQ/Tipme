@@ -304,8 +304,9 @@ test('payout.paid and payout.failed for a person with a live key; reads show the
   );
 });
 
-test('a failure to record an event never fails the payment it follows', async (t) => {
+test('a failure to record an event is logged and never fails the payment it follows', async (t) => {
   const { q, tipOn, events } = await setup(t);
+  const warn = t.mock.method(console, 'warn', () => {});
   await q(`CREATE OR REPLACE FUNCTION api_events_refuse() RETURNS trigger AS $$
            BEGIN RAISE EXCEPTION 'refused for the test'; END $$ LANGUAGE plpgsql`);
   await q('DROP TRIGGER IF EXISTS api_events_refuse ON api_events');
@@ -321,6 +322,16 @@ test('a failure to record an event never fails the payment it follows', async (t
     );
     assert.equal(posting.n, 1);
     assert.equal((await events('tip.paid')).length, 0);
+    // Logged once, with the type, the tip's id and the database error code; no message.
+    const logged = warn.mock.calls
+      .map((c) => c.arguments)
+      .filter(([text]) => text === '[api-events] not recorded');
+    assert.deepEqual(logged, [
+      [
+        '[api-events] not recorded',
+        { type: 'tip.paid', objectId: tipId, code: 'P0001' },
+      ],
+    ]);
   } finally {
     await q('DROP TRIGGER IF EXISTS api_events_refuse ON api_events');
     await q('DROP FUNCTION IF EXISTS api_events_refuse()');

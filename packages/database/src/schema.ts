@@ -6595,18 +6595,20 @@ export const apiEvents = pgTable(
  * event or a read), so `tips` and `payouts` themselves are never changed for the API. A tip paid
  * through a hosted checkout keeps the id its checkout already shows.
  */
+/*
+ * Public ids for tips and payouts made outside the API (step 4), made the first time they are read.
+ * No foreign keys on purpose: a first read's insert would need KEY SHARE on the tip or payout row,
+ * which a money transaction may hold FOR UPDATE while it inserts the same id for its event, and the
+ * two would deadlock (losing the event). Tips and payouts are never deleted, so no orphans arise.
+ */
 export const apiTipIds = pgTable('api_tip_ids', {
-  tipId: uuid('tip_id')
-    .primaryKey()
-    .references(() => tips.id),
+  tipId: uuid('tip_id').primaryKey(),
   publicId: text('public_id').notNull().unique(),
   createdAt: createdAt(),
 });
 
 export const apiPayoutIds = pgTable('api_payout_ids', {
-  payoutId: uuid('payout_id')
-    .primaryKey()
-    .references(() => payouts.id),
+  payoutId: uuid('payout_id').primaryKey(),
   publicId: text('public_id').notNull().unique(),
   createdAt: createdAt(),
 });

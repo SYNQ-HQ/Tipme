@@ -34,7 +34,7 @@ import { newId } from './ids.js';
  *   checkout.expired         a hosted checkout expired unpaid (api-checkouts.ts, step 3)
  *
  * Recording never fails the money work it follows: it runs in a savepoint, and any error in it is
- * rolled back to that savepoint and dropped. One of each type per object (unique type and object id),
+ * rolled back to that savepoint and logged (type, object id and database error code only). One of each type per object (unique type and object id),
  * so a repeat of the same partner event, or a second partial refund, records nothing new.
  */
 
@@ -45,14 +45,34 @@ export const API_EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 /** Live events are kept, and shown, for 30 days (spec "First public routes"). */
 export const API_EVENT_DAYS = 30;
 
-/** Runs `work` in a savepoint of the caller's transaction; false (and nothing kept) if it fails. */
+/** A database error's code (Postgres SQLSTATE), also when the driver wraps it; never its message. */
+function errorCodeOf(error: unknown): string | undefined {
+  for (let e = error, depth = 0; e && depth < 3; depth += 1) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === 'string') return code;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+/**
+ * Runs `work` in a savepoint of the caller's transaction. If it fails, nothing of it is kept, the
+ * money work goes on, and the loss is logged with the event type, the object's internal id and the
+ * error code: no message, so no personal data. False when nothing was recorded.
+ */
 async function safely(
   tx: Tx,
+  event: { type: string; objectId: string },
   work: (savepoint: Tx) => Promise<boolean>,
 ): Promise<boolean> {
   try {
     return await tx.transaction(work);
-  } catch {
+  } catch (error) {
+    console.warn('[api-events] not recorded', {
+      type: event.type,
+      objectId: event.objectId,
+      code: errorCodeOf(error),
+    });
     return false;
   }
 }
@@ -70,7 +90,7 @@ export function recordTipEvent(
     now?: Date;
   },
 ): Promise<boolean> {
-  return safely(tx, async (sp) => {
+  return safely(tx, { type: input.type, objectId: input.tipId }, async (sp) => {
     const now = input.now ?? new Date();
     const [tip] = await sp
       .select({
@@ -135,32 +155,36 @@ export function recordPayoutEvent(
     now?: Date;
   },
 ): Promise<boolean> {
-  return safely(tx, async (sp) => {
-    const [payout] = await sp
-      .select({ userId: profiles.userId })
-      .from(payouts)
-      .innerJoin(profiles, eq(profiles.id, payouts.profileId))
-      .where(eq(payouts.id, input.payoutId));
-    if (!payout?.userId || !(await hasLiveApiKey(sp, payout.userId)))
-      return false;
-    const publicId = (await payoutPublicIds(sp, [input.payoutId])).get(
-      input.payoutId,
-    );
-    if (!publicId) return false;
-    await sp
-      .insert(apiEvents)
-      .values({
-        id: newId(),
-        publicId: eventIdOf(),
-        userId: payout.userId,
-        payoutId: input.payoutId,
-        type: input.type,
-        objectId: publicId,
-        createdAt: input.now ?? new Date(),
-      })
-      .onConflictDoNothing();
-    return true;
-  });
+  return safely(
+    tx,
+    { type: input.type, objectId: input.payoutId },
+    async (sp) => {
+      const [payout] = await sp
+        .select({ userId: profiles.userId })
+        .from(payouts)
+        .innerJoin(profiles, eq(profiles.id, payouts.profileId))
+        .where(eq(payouts.id, input.payoutId));
+      if (!payout?.userId || !(await hasLiveApiKey(sp, payout.userId)))
+        return false;
+      const publicId = (await payoutPublicIds(sp, [input.payoutId])).get(
+        input.payoutId,
+      );
+      if (!publicId) return false;
+      await sp
+        .insert(apiEvents)
+        .values({
+          id: newId(),
+          publicId: eventIdOf(),
+          userId: payout.userId,
+          payoutId: input.payoutId,
+          type: input.type,
+          objectId: publicId,
+          createdAt: input.now ?? new Date(),
+        })
+        .onConflictDoNothing();
+      return true;
+    },
+  );
 }
 
 export interface ApiEventRecord {

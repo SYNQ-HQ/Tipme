@@ -1350,17 +1350,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "api_payout_ids_payout_id_payouts_id_fk": {
-          "name": "api_payout_ids_payout_id_payouts_id_fk",
-          "tableFrom": "api_payout_ids",
-          "tableTo": "payouts",
-          "columnsFrom": ["payout_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "api_payout_ids_public_id_unique": {
@@ -1530,17 +1520,7 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "api_tip_ids_tip_id_tips_id_fk": {
-          "name": "api_tip_ids_tip_id_tips_id_fk",
-          "tableFrom": "api_tip_ids",
-          "tableTo": "tips",
-          "columnsFrom": ["tip_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "api_tip_ids_public_id_unique": {
