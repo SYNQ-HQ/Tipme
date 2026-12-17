@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Container, Skeleton } from '@tipme/ui';
 import { HostedCheckoutView } from './hosted-checkout-view';
+// Only this page's rules: the home page's stylesheet budget stays untouched.
+import './hosted-checkout.css';
 
 export const metadata: Metadata = {
   title: 'Send your tip',
