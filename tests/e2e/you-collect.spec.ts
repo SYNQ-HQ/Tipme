@@ -868,10 +868,19 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   await form.getByRole('button', { name: 'Add bank details' }).click();
   await expect(card.getByText('Pretend Guaranty Bank ••6789')).toBeVisible();
 
-  // With a bank saved, Home no longer asks for one.
+  // With a bank saved, Home no longer asks for one. Home's 'Your balance' region is not on a new
+  // page's first-day Home, so wait for what the to-do itself depends on instead: the shell's
+  // collect answer, and the reminders (the recovery email is always among them for this account),
+  // so the absence below is checked after Home has drawn them.
+  const collectRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/v1/me/collect' &&
+      response.request().method() === 'GET',
+  );
   await page.goto('/dashboard');
+  await collectRead;
   await expect(
-    page.getByRole('main').getByRole('region', { name: 'Your balance' }),
+    page.getByRole('main').getByText('Add a recovery email'),
   ).toBeVisible();
   await expect(page.getByRole('main').getByText(COPY.todo)).toHaveCount(0);
 
