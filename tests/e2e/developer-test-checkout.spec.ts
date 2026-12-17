@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './helpers';
 import { sql, withDatabase } from './ops-helpers';
+import { API_ORIGIN } from './stack';
 
 // Public API test mode (step 2): a developer's test checkout opens TipMe's pretend pay page, where
 // "Pay (test)" or "Fail (test)" decides it and a link goes back to the developer's site with the
@@ -15,7 +16,7 @@ async function testCheckout(ageMs = 0): Promise<string> {
      VALUES ('developer_test_mode', true, 'staff', now(), 'e2e: test checkouts')
      ON CONFLICT (key) DO UPDATE SET enabled = true`,
   );
-  return withDatabase(async (db, ops) => {
+  const id = await withDatabase(async (db, ops) => {
     const [ada] = await sql<{ user_id: string }>(
       `SELECT user_id FROM profiles WHERE handle_lower = 'ada'`,
     );
@@ -42,6 +43,15 @@ async function testCheckout(ageMs = 0): Promise<string> {
     });
     return checkout.publicId as string;
   });
+  // The API keeps switches for up to 15 seconds: wait until it answers for this checkout, or a
+  // page opened sooner says it doesn't exist. Every 2 s keeps well under its 30-a-minute limit.
+  await expect
+    .poll(
+      async () => (await fetch(`${API_ORIGIN}/v1/test-checkouts/${id}`)).status,
+      { timeout: 40_000, intervals: [2000] },
+    )
+    .toBe(200);
+  return id;
 }
 
 const main = (page: Page) => page.getByRole('main');
