@@ -1,6 +1,6 @@
 ---
 title: Webhooks
-description: Signed messages to your server when something happens, such as a tip being paid.
+description: Signed messages to your server when something happens, such as a checkout expiring.
 ---
 
 <Callout title="Coming soon">
@@ -10,7 +10,12 @@ description: Signed messages to your server when something happens, such as a ti
 
 ## Endpoints
 
-You will add an endpoint (an `https` address on your server) in your dashboard, choose its events and get a signing secret starting with `tm_whsec_`.
+You add an endpoint in your dashboard: an `https` address on your server, the events it should get (or every event), and whether it is for test or live. You get a signing secret starting with `tm_whsec_`, shown once.
+
+- **Test endpoints get test events only, and live endpoints live events only.** Use a test endpoint while you build with test keys.
+- The address must be `https` and must be reachable on the public internet. Local, private and internal addresses (such as `localhost`, `10.x.x.x` or `192.168.x.x`) are refused, both when you add the endpoint and every time we send. To try webhooks on your own computer, use a tunnel that gives you a public `https` address.
+- Free accounts get one live endpoint; Pro and Business Pro get more. Every account gets up to five test endpoints.
+- An endpoint gets the events that happen after you add it.
 
 ## Events
 
@@ -25,9 +30,47 @@ You will add an endpoint (an `https` address on your server) in your dashboard, 
 | `app.authorization.revoked` | A user disconnected your app.          |
 | `ping`                      | A test event from your dashboard.      |
 
+Choosing "every event" also gets you events added later, with no change on your side.
+
+## What we send
+
+Each delivery is a `POST` with a JSON body:
+
+```json
+{
+  "id": "evt_4TQb8rWm2KcY7nVd1HsJ6pXe",
+  "object": "event",
+  "type": "checkout.expired",
+  "mode": "test",
+  "created_at": "2026-12-17T12:00:00.000Z",
+  "data": { "object_id": "chk_9fLk2QmZr8VtB3wNc5YhD7sA" }
+}
+```
+
+and these headers:
+
+| Header            | What it is                                    |
+| ----------------- | --------------------------------------------- |
+| `TipMe-Signature` | The signature to check (below).               |
+| `TipMe-Event-Id`  | The event's id, the same as `id` in the body. |
+| `Content-Type`    | `application/json`                            |
+| `User-Agent`      | `TipMe-Webhooks/1`                            |
+
+The body names the object, never a supporter's details. Read the object with the API (for example `GET /v1/checkouts/{id}`) to get its current state.
+
 - Delivery is **at least once**: the same event may arrive twice, so use its id to skip repeats.
-- Events can arrive **out of order**; each one carries the object's current status.
-- Failed deliveries are retried for about three days.
+- Events can arrive **out of order**; read the object for its current status.
+- Answer with any `2xx` status within 10 seconds. Anything else, a redirect or no answer counts as a failure. We don't follow redirects, and we keep only the first 1 KB of your answer for your delivery log.
+
+## Retries
+
+A failed delivery is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, 12 hours, 24 hours and 24 hours: about three days in all. Then it is marked failed.
+
+If an endpoint fails every delivery for three days, we turn it off and email you. Fix it, then turn it back on in your dashboard. Events from while it was off are not sent to it later; read them with `GET /v1/events`.
+
+## Delivery log and Resend
+
+Your dashboard shows each endpoint's deliveries from the last 30 days: the event, its status, the number of tries, the last status code and when it was last tried. **Resend** sends a delivery again, as if new.
 
 ## Check the signature
 
@@ -68,4 +111,38 @@ export function verifyTipMeSignature(
 }
 ```
 
-While a secret is being rolled, a delivery carries two `v1` values, one per secret; the check above accepts either.
+The same check in Python:
+
+```python
+import hashlib
+import hmac
+import re
+import time
+
+
+def verify_tipme_signature(raw_body: bytes, header, secret: str, now=None) -> bool:
+    """raw_body: the request body exactly as received, before any JSON parsing."""
+    if not isinstance(header, str):
+        return False
+    t = None
+    given = []
+    for part in header.split(","):
+        key, _, value = part.strip().partition("=")
+        if key == "t" and value.isdigit():
+            t = int(value)
+        # While a secret is rolling, a delivery carries two v1 values: keep them all.
+        if key == "v1" and re.fullmatch(r"[0-9a-f]{64}", value):
+            given.append(value)
+    if t is None or not given:
+        return False
+    if abs((now if now is not None else time.time()) - t) > 300:
+        return False
+    wanted = hmac.new(
+        secret.encode(), str(t).encode() + b"." + raw_body, hashlib.sha256
+    ).hexdigest()
+    return any(hmac.compare_digest(v1, wanted) for v1 in given)
+```
+
+## Rolling a secret
+
+Roll a secret in your dashboard when you think it has leaked, or on a schedule. You get the new secret once. For the next 24 hours each delivery carries two `v1` values, one per secret, so you can switch your server over without missing a delivery; the checks above accept either.
