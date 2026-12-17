@@ -57,6 +57,7 @@ export function CollectPausedBanner({
   return (
     <StandingWarning
       dense
+      className="ops-collect-paused"
       title={notice.title}
       data-testid="collect-signups-paused"
       actions={<Link href={notice.action.href}>{notice.action.label}</Link>}
