@@ -48,12 +48,20 @@ export function returnUrlProblem(url: string, mode: ApiKeyMode): string | null {
 
 const minor = z.string().regex(/^\d{1,12}$/);
 const METADATA_KEY = /^[A-Za-z0-9_.-]{1,40}$/;
+/** Metadata as JSON, at most (left to the builder by the spec): enough for ids and short notes. */
+export const METADATA_MAX_CHARACTERS = 4_096;
 
-/** Up to 20 of the developer's own string pairs, returned as given. Never shown to the supporter. */
+/**
+ * Up to 20 of the developer's own string pairs, 4,096 characters in all, returned as given. Never
+ * shown to the supporter.
+ */
 export const publicApiMetadataSchema = z
   .record(z.string().regex(METADATA_KEY), z.string().max(500))
   .refine((value) => Object.keys(value).length <= 20, {
     message: 'at most 20 keys',
+  })
+  .refine((value) => JSON.stringify(value).length <= METADATA_MAX_CHARACTERS, {
+    message: 'at most 4,096 characters',
   });
 
 /** `POST /v1/checkouts`. The page is the key owner's own (owner, 16 Dec 2026). */

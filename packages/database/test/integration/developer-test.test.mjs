@@ -5,6 +5,8 @@ import {
   createApiKey,
   createTestCheckout,
   decideTestCheckout,
+  developerLimits,
+  openTestCheckoutsOf,
   expireTestCheckouts,
   findApiKeyByHash,
   findTestCheckout,
@@ -225,37 +227,94 @@ test('a read expires a due checkout and finds only the account’s own', async (
   assert.equal(await findTestCheckout(database.db, 'chk_nope'), null);
 });
 
-test('purge removes only test rows older than the cutoff', async (t) => {
+test('purge removes old checkouts with their tips and events, even events made later', async (t) => {
   const { database, make } = await setup(t);
-  const old = await make(new Date(Date.now() - 31 * 86_400_000));
+  const longAgo = new Date(Date.now() - 31 * 86_400_000);
+  const paid = await make(longAgo);
   await decideTestCheckout(
     database.db,
-    old.publicId,
+    paid.publicId,
     'pay',
-    new Date(Date.now() - 31 * 86_400_000 + 1000),
+    new Date(longAgo.getTime() + 1000),
   );
+  // Expired, and its event recorded only now: it must still go with its checkout.
+  const expired = await make(longAgo);
+  await expireTestCheckouts(database.db, new Date());
   const kept = await make();
+  assert.equal(await count(database.pool, 'dev_test_events'), 2);
   const removed = await purgeDeveloperTestData(
     database.db,
     new Date(Date.now() - 30 * 86_400_000),
   );
   assert.equal(removed, 2);
   assert.equal(await count(database.pool, 'dev_test_tips'), 0);
+  assert.equal(await count(database.pool, 'dev_test_events'), 0);
   assert.deepEqual(
     (await rows(database.pool, 'SELECT public_id FROM dev_test_checkouts')).map(
       (r) => r.public_id,
     ),
     [kept.publicId],
   );
+  assert.ok(expired.publicId);
+});
+
+test('test data never blocks a delete: every key from the test tables cascades', async (t) => {
+  const { database } = await setup(t);
+  const fks = await rows(
+    database.pool,
+    `SELECT conrelid::regclass::text AS tab, confrelid::regclass::text AS ref, confdeltype
+       FROM pg_constraint
+      WHERE contype = 'f'
+        AND conrelid::regclass::text IN
+            ('dev_test_checkouts', 'dev_test_tips', 'dev_test_events', 'api_idempotency_keys')
+      ORDER BY 1, 2`,
+  );
+  assert.deepEqual(
+    fks.map((f) => `${f.tab} -> ${f.ref}`),
+    [
+      'api_idempotency_keys -> api_keys',
+      'dev_test_checkouts -> api_keys',
+      'dev_test_checkouts -> profiles',
+      'dev_test_checkouts -> users',
+      'dev_test_events -> dev_test_checkouts',
+      'dev_test_events -> users',
+      'dev_test_tips -> dev_test_checkouts',
+      'dev_test_tips -> profiles',
+      'dev_test_tips -> users',
+    ],
+  );
+  for (const fk of fks)
+    assert.equal(fk.confdeltype, 'c', `${fk.tab} -> ${fk.ref}`);
+});
+
+test('a key’s open checkouts: pending and unexpired only, and the cap is a plan limit', async (t) => {
+  const { database, apiKey, make } = await setup(t);
+  const one = await make();
+  await make();
+  await make(new Date(Date.now() - 3_700_000));
+  const paid = await make();
+  await decideTestCheckout(database.db, paid.publicId, 'pay');
+  const open = await database.db.transaction((tx) =>
+    openTestCheckoutsOf(tx, apiKey.uuid, new Date()),
+  );
+  assert.equal(open, 2);
+  assert.ok(one);
+  assert.equal(
+    (await developerLimits(database.db, 'free')).open_checkouts,
+    100,
+  );
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason) VALUES ('free', 'open_checkouts', 3, 'Test')`,
+  );
+  assert.equal((await developerLimits(database.db, 'free')).open_checkouts, 3);
 });
 
 const hash = (text) => createHash('sha256').update(text).digest();
 
 test('idempotency: the first answer again, a conflict on another request, nothing kept on a refusal', async (t) => {
-  const { database, ada } = await setup(t);
+  const { database, ada, apiKey } = await setup(t);
   const caller = (key, body, now = new Date()) => ({
-    userId: ada.user_id,
-    mode: 'test',
+    keyId: apiKey.uuid,
     key,
     requestHash: hash(body),
     now,
@@ -270,13 +329,23 @@ test('idempotency: the first answer again, a conflict on another request, nothin
     withIdempotency(database.db, caller('k1', 'b'), run),
     (error) => error.code === 'IDEMPOTENCY_CONFLICT',
   );
-  // Live and test never share a key.
-  const live = await withIdempotency(
+  // Another API key of the same account never shares one: a publishable key (public by design)
+  // can't claim the server key's idempotency keys, and test and live keys are different keys.
+  const { key: publishable } = await createApiKey(database.db, {
+    userId: ada.user_id,
+    name: 'Browser',
+    mode: 'test',
+    kind: 'publishable',
+    scopes: ['checkouts:write'],
+    allowedOrigins: ['https://shop.example.com'],
+  });
+  const other = await findApiKeyByHash(database.db, hashApiKey(publishable));
+  const separate = await withIdempotency(
     database.db,
-    { ...caller('k1', 'a'), mode: 'live' },
+    { ...caller('k1', 'b'), keyId: other.uuid },
     run,
   );
-  assert.equal(live.replayed, false);
+  assert.equal(separate.replayed, false);
 
   await assert.rejects(
     withIdempotency(database.db, caller('k2', 'a'), async () => {
@@ -297,13 +366,14 @@ test('idempotency: the first answer again, a conflict on another request, nothin
     false,
   );
   assert.equal(
+    // k2 and the other key's k1; k1 was claimed again 25 hours on, so it stays.
     await purgeIdempotencyKeys(database.db, new Date(Date.now() + 1000)),
     2,
   );
 });
 
 test('idempotency: two requests at once run once and answer alike', async (t) => {
-  const { database, ada } = await setup(t);
+  const { database, apiKey } = await setup(t);
   let runs = 0;
   const run = async () => {
     runs += 1;
@@ -311,8 +381,7 @@ test('idempotency: two requests at once run once and answer alike', async (t) =>
     return { status: 201, body: { n: runs } };
   };
   const caller = {
-    userId: ada.user_id,
-    mode: 'test',
+    keyId: apiKey.uuid,
     key: 'same',
     requestHash: hash('x'),
     now: new Date(),

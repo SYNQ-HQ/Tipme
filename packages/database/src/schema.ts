@@ -6327,7 +6327,7 @@ export const developerLimits = pgTable(
     ),
     check(
       'developer_limits_name',
-      sql`${table.name} IN ('requests_per_minute', 'requests_per_day')`,
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts')`,
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
@@ -6345,15 +6345,16 @@ export const devTestCheckouts = pgTable(
   {
     id: uuid('id').primaryKey(),
     publicId: text('public_id').notNull().unique(),
+    // Disposable test data: it goes with its account, key or page and never blocks their delete.
     userId: uuid('user_id')
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: 'cascade' }),
     keyId: uuid('key_id')
       .notNull()
-      .references(() => apiKeys.id),
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
     profileId: uuid('profile_id')
       .notNull()
-      .references(() => profiles.id),
+      .references(() => profiles.id, { onDelete: 'cascade' }),
     amountMinor: minor('amount_minor').notNull(),
     currency: currency(),
     supporterName: text('supporter_name'),
@@ -6380,6 +6381,10 @@ export const devTestCheckouts = pgTable(
       .on(table.expiresAt)
       .where(sql`status = 'pending'`),
     index('dev_test_checkouts_created').on(table.createdAt),
+    // A key's open checkouts (the open_checkouts cap).
+    index('dev_test_checkouts_key_open')
+      .on(table.keyId)
+      .where(sql`status = 'pending'`),
   ],
 );
 
@@ -6393,8 +6398,12 @@ export const devTestTips = pgTable(
       .notNull()
       .unique()
       .references(() => devTestCheckouts.id, { onDelete: 'cascade' }),
-    userId: uuid('user_id').notNull(),
-    profileId: uuid('profile_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
     tipMinor: minor('tip_minor').notNull(),
     feeMinor: minor('fee_minor').notNull(),
     netMinor: minor('net_minor').notNull(),
@@ -6419,7 +6428,13 @@ export const devTestEvents = pgTable(
   {
     id: uuid('id').primaryKey(),
     publicId: text('public_id').notNull().unique(),
-    userId: uuid('user_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // The checkout the event is about (a tip's, for tip.paid): events never outlive it.
+    checkoutId: uuid('checkout_id')
+      .notNull()
+      .references(() => devTestCheckouts.id, { onDelete: 'cascade' }),
     type: text('type').notNull(),
     objectId: text('object_id').notNull(),
     createdAt: createdAt(),
@@ -6436,14 +6451,16 @@ export const devTestEvents = pgTable(
 );
 
 /**
- * Public API `Idempotency-Key`s (spec "Conventions"): per caller (account and mode, so test and live
- * never share one), 24 hours, with a hash of the request and the first answer.
+ * Public API `Idempotency-Key`s (spec "Conventions"): per API key (so a publishable key, public by
+ * design, can never claim a secret key's, and test and live never share one), 24 hours, with a hash
+ * of the request and the first answer.
  */
 export const apiIdempotencyKeys = pgTable(
   'api_idempotency_keys',
   {
-    userId: uuid('user_id').notNull(),
-    mode: text('mode').notNull(),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
     key: text('key').notNull(),
     requestHash: bytea('request_hash').notNull(),
     responseStatus: integer('response_status'),
@@ -6451,8 +6468,7 @@ export const apiIdempotencyKeys = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.mode, table.key] }),
-    check('api_idempotency_keys_mode', sql`${table.mode} IN ('test', 'live')`),
+    primaryKey({ columns: [table.keyId, table.key] }),
     check(
       'api_idempotency_keys_key',
       sql`char_length(${table.key}) BETWEEN 1 AND 255`,
