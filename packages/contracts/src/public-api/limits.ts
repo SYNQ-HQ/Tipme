@@ -1,7 +1,7 @@
 /**
  * Public API limits by plan (spec "Limits by plan", Claude's proposal; admin-settable). These are the
- * defaults: a stored `developer_limits` row wins. Steps 1 and 2 enforce the request limits and open
- * checkouts; the other rows of the spec's table arrive with the steps that need them.
+ * defaults: a stored `developer_limits` row wins. Steps 1 to 3 enforce the request limits, open checkouts,
+ * live checkouts per hour and the card-testing pause; the other rows of the spec's table arrive with the steps that need them.
  */
 export const DEVELOPER_PLANS = ['free', 'pro', 'business_pro'] as const;
 export type DeveloperPlan = (typeof DEVELOPER_PLANS)[number];
@@ -11,6 +11,11 @@ export const DEVELOPER_LIMIT_NAMES = [
   'requests_per_day',
   // Unpaid, unexpired checkouts one key may hold at once (spec "Limits by plan"; step 2).
   'open_checkouts',
+  // Live checkouts one key may make in an hour (spec "Limits by plan"; step 3).
+  'checkouts_per_hour',
+  // Card testing (spec "Abuse and security"; step 3): failed payments from one key's live checkouts in
+  // an hour before the key is paused. The spec gives no number: Claude's proposal, admin-settable.
+  'failed_payments_per_hour',
 ] as const;
 export type DeveloperLimitName = (typeof DEVELOPER_LIMIT_NAMES)[number];
 
@@ -22,16 +27,22 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
       requests_per_minute: 60,
       requests_per_day: 5_000,
       open_checkouts: 100,
+      checkouts_per_hour: 60,
+      failed_payments_per_hour: 10,
     },
     pro: {
       requests_per_minute: 300,
       requests_per_day: 50_000,
       open_checkouts: 1_000,
+      checkouts_per_hour: 600,
+      failed_payments_per_hour: 25,
     },
     business_pro: {
       requests_per_minute: 600,
       requests_per_day: 200_000,
       open_checkouts: 2_000,
+      checkouts_per_hour: 1_200,
+      failed_payments_per_hour: 50,
     },
   };
 

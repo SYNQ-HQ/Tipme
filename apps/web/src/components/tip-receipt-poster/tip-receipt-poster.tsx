@@ -1,6 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { DeveloperReturnLink } from '@/components/developer-return-link';
 import { firstNameOf } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { AvatarImage } from '@/components/avatar';
@@ -411,6 +412,7 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
               <Link className="tpr-pill tpr-pill--pp" href={profile}>
                 Done
               </Link>
+              <DeveloperReturnLink href={tip.returnUrl} />
               {/* The supporter's choices about this tip. Older APIs send no `recognised`. */}
               {(showRecognition || showForget) && (
                 <section className="tpr-ch" aria-label="Your choices">
@@ -463,6 +465,7 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
               </Link>
             )}
             {copyButton}
+            <DeveloperReturnLink href={tip.returnUrl} />
           </div>
         )}
       </div>

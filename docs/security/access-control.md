@@ -141,6 +141,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/giving-images/{organisationId}/{kind}/{file}` | n/a (read) | – | – |
 | GET | `/v1/handles/{handle}/availability` | n/a (read) | `handles` | – |
 | POST | `/v1/handles/claim-link/preview` | – | `username_claims` | – |
+| GET | `/v1/hosted-checkouts/{id}` | n/a (read) | `hosted_checkouts` | – |
+| POST | `/v1/hosted-checkouts/{id}/pay` | – | `intents` | – |
 | GET | `/v1/mail/unsubscribe` | n/a (read) | – | – |
 | POST | `/v1/mail/unsubscribe` | – | `unsubscribe` | – |
 | GET | `/v1/mock-provider/accounts/{reference}` | n/a (read) | – | yes |

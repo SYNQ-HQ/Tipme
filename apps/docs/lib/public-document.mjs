@@ -20,12 +20,12 @@ export const OPERATION_TEXT = {
   'Checkouts.create': {
     summary: 'Start a checkout',
     description:
-      'Makes a checkout for one of your own pages and answers with its url: send the supporter there to pay. An Idempotency-Key header is required, so a retry never makes a second checkout. Unpaid checkouts expire after 60 minutes. Test keys only for now: a test checkout moves no money. Secret or publishable keys.',
+      'Makes a checkout for one of your own pages and answers with its url: send the supporter there to pay on TipMe’s page. With a test key it is a test checkout that moves no money; with a live key the supporter pays for real, and the payment starts only when they press Pay. An Idempotency-Key header is required, so a retry never makes a second checkout. Unpaid checkouts expire after 60 minutes. Each key may hold a limited number of open checkouts and make a limited number an hour, by plan. Secret or publishable keys.',
   },
   'Checkouts.read': {
     summary: 'Read a checkout',
     description:
-      "A checkout's current status (pending, paid, failed or expired), its amount and, once paid, its tip. Check it when the supporter comes back to your return URL. Secret keys only.",
+      "A checkout's current status (pending, paying, paid, failed or expired), its amount and, once paid, its tip. Check it when the supporter comes back to your return URL: the return link alone never proves a payment. Secret keys only.",
   },
 };
 

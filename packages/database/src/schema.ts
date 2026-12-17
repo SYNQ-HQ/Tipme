@@ -6254,6 +6254,8 @@ export const apiKeys = pgTable(
     allowedOrigins: text('allowed_origins').array().notNull().default([]),
     // Where a checkout made with this key may send the supporter back to (exact match, step 2).
     returnUrls: text('return_urls').array().notNull().default([]),
+    // Card testing (step 3): until when the key may make no live checkout and its checkouts take no Pay.
+    pausedUntil: timestamp('paused_until', { withTimezone: true }),
     createdAt: createdAt(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
@@ -6327,7 +6329,7 @@ export const developerLimits = pgTable(
     ),
     check(
       'developer_limits_name',
-      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts')`,
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour')`,
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
@@ -6474,5 +6476,102 @@ export const apiIdempotencyKeys = pgTable(
       sql`char_length(${table.key}) BETWEEN 1 AND 255`,
     ),
     index('api_idempotency_keys_created').on(table.createdAt),
+  ],
+);
+
+/*
+ * Public developer API live checkouts (step 3; spec "Checkouts: hosted pending checkout"). A row is a
+ * TipMe-hosted pending checkout: it holds no quote, intent or money until the supporter presses Pay on
+ * TipMe's page, which makes the quote through today's checkout service and claims it here. The tip is
+ * found through that quote (a quote funds exactly one tip); paid and failed are read from it, never
+ * stored. Only live keys reach this table. Kept, not purged: a paid one leads to a tip.
+ */
+export const apiCheckouts = pgTable(
+  'api_checkouts',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: currency(),
+    supporterName: text('supporter_name'),
+    message: text('message'),
+    returnUrl: text('return_url'),
+    metadata: jsonb('metadata')
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    status: text('status').notNull().default('pending'),
+    // Set when Pay claims the checkout: the quote today's checkout service made for it.
+    quoteId: uuid('quote_id')
+      .unique()
+      .references(() => tipQuotes.id),
+    // The tip's public id (`tip_…`), made with the claim and shown once the tip is paid.
+    tipPublicId: text('tip_public_id').unique(),
+    payStartedAt: timestamp('pay_started_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'api_checkouts_status',
+      sql`${table.status} IN ('pending', 'paying', 'expired')`,
+    ),
+    check(
+      'api_checkouts_claim',
+      sql`(${table.status} = 'paying') = (${table.quoteId} IS NOT NULL AND ${table.tipPublicId} IS NOT NULL AND ${table.payStartedAt} IS NOT NULL)`,
+    ),
+    check('api_checkouts_amount', sql`${table.amountMinor} > 0`),
+    check('api_checkouts_currency', sql`${table.currency} = 'NGN'`),
+    index('api_checkouts_user').on(table.userId, table.createdAt.desc()),
+    index('api_checkouts_due')
+      .on(table.expiresAt)
+      .where(sql`status = 'pending'`),
+    // A key's open checkouts (the open_checkouts cap).
+    index('api_checkouts_key_open')
+      .on(table.keyId)
+      .where(sql`status = 'pending'`),
+    // A key's checkouts this hour (checkouts_per_hour).
+    index('api_checkouts_key_created').on(table.keyId, table.createdAt),
+    // A key's paid-for checkouts this hour (failed_payments_per_hour) and stale claims.
+    index('api_checkouts_key_paying')
+      .on(table.keyId, table.payStartedAt)
+      .where(sql`status = 'paying'`),
+  ],
+);
+
+/**
+ * Live events, recorded for reading (step 4) and delivery (step 5), as `dev_test_events` is for test
+ * mode. The type and the object's id only: the body is drawn from the object when sent.
+ */
+export const apiEvents = pgTable(
+  'api_events',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    checkoutId: uuid('checkout_id')
+      .notNull()
+      .references(() => apiCheckouts.id),
+    type: text('type').notNull(),
+    objectId: text('object_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('api_events_type', sql`${table.type} IN ('checkout.expired')`),
+    unique('api_events_once').on(table.type, table.objectId),
+    index('api_events_user').on(table.userId, table.createdAt.desc()),
+    index('api_events_created').on(table.createdAt),
   ],
 );

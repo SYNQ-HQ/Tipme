@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,13 +7,7 @@ import { test } from 'node:test';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import {
-  createApiKey,
-  createDatabase,
-  findApiKeyByHash,
-  hashApiKey,
-  seedDemoProfiles,
-} from '../../dist/index.js';
+import { createDatabase, seedDemoProfiles } from '../../dist/index.js';
 import { MIGRATIONS_FOLDER } from '../../dist/migrations.js';
 import { ADA, useDatabase } from './helpers.mjs';
 
@@ -56,14 +50,14 @@ test('0164 upgrades test mode rows written under 0163', async (t) => {
   await seedDemoProfiles(old.db);
   const q = async (text, values = []) => (await pool.query(text, values)).rows;
   const [ada] = await q('SELECT user_id FROM profiles WHERE id = $1', [ADA]);
-  const { key } = await createApiKey(old.db, {
-    userId: ada.user_id,
-    name: 'Old',
-    mode: 'test',
-    kind: 'secret',
-    scopes: ['checkouts:write'],
-  });
-  const apiKey = await findApiKeyByHash(old.db, hashApiKey(key));
+  // In 0163's shape, by hand: today's createApiKey writes columns later migrations added (0165).
+  const apiKey = { uuid: randomUUID() };
+  await q(
+    `INSERT INTO api_keys (id, public_id, user_id, name, mode, kind, secret_hash, last4, scopes)
+     VALUES ($1, 'key_old000000000000000000000', $2, 'Old', 'test', 'secret', $3, 'abcd',
+             ARRAY['checkouts:write'])`,
+    [apiKey.uuid, ada.user_id, randomBytes(32)],
+  );
 
   const checkout = async (publicId, status) => {
     const id = randomUUID();

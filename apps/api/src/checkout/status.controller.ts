@@ -10,7 +10,11 @@ import {
   Res,
 } from '@nestjs/common';
 import type { ApiDataResponse, TipStatusView } from '@tipme/contracts';
-import { stopRecognition, tipStatusView } from '@tipme/database';
+import {
+  apiCheckoutReturnLink,
+  stopRecognition,
+  tipStatusView,
+} from '@tipme/database';
 import type { Response } from 'express';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -42,7 +46,15 @@ export class StatusController {
     if (!view) throw new NotFoundException();
     // Live updates on: the receipt may follow this tip on /v1/tips/:tipId/events. Off: no new
     // request at all, so the field says false rather than being left out.
-    return { data: { ...view, live: this.config.LIVE_UPDATES_ENABLED } };
+    // Public API step 3: a tip paid through a developer's hosted checkout links back, once final.
+    const returnUrl = await apiCheckoutReturnLink(this.database.db, tipId);
+    return {
+      data: {
+        ...view,
+        live: this.config.LIVE_UPDATES_ENABLED,
+        ...(returnUrl ? { returnUrl } : {}),
+      },
+    };
   }
 
   /**

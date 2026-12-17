@@ -200,3 +200,4 @@ export * from './operations/giving-settlement-view.js';
 export * from './operations/api-keys.js';
 export * from './operations/api-idempotency.js';
 export * from './operations/developer-test.js';
+export * from './operations/api-checkouts.js';

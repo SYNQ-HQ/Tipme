@@ -28,6 +28,9 @@ const CROSS_ORIGIN_PATHS = [
   '/v1/mock-provider/',
   // The pretend pay page for public API test checkouts (step 2): test tables only, never credentialed.
   '/v1/test-checkouts/',
+  // TipMe's hosted page for public API live checkouts (step 3): its Pay is the tip page's own flow.
+  // Never credentialed.
+  '/v1/hosted-checkouts/',
   '/v1/events',
   '/v1/vitals',
   // Reporting a page from its public page (PR-013); profile reads are public data anyway.

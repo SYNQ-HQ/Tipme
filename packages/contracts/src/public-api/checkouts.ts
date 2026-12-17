@@ -121,3 +121,30 @@ export interface TestCheckoutView {
   returnUrl: string | null;
   expiresAt: string;
 }
+
+/**
+ * TipMe's hosted page for a live checkout (app API `GET /v1/hosted-checkouts/:id`; step 3). The
+ * message and metadata are never on it. `returnUrl` (with `checkout_id`) only once the checkout is
+ * paid, failed or expired; `returnHost` names the site from the start, for "Back to <site>".
+ */
+export interface HostedCheckoutView {
+  status: PublicCheckoutStatus;
+  amountMinor: string;
+  currency: string;
+  recipientDisplayName: string;
+  supporterName: string | null;
+  returnUrl: string | null;
+  returnHost: string | null;
+  expiresAt: string;
+}
+
+/**
+ * What Pay answers (app API `POST /v1/hosted-checkouts/:id/pay`): the same as `/v1/tip-intents`,
+ * since it is the same tip flow. The page keeps the receipt token in the tab, then opens
+ * `checkoutUrl`, the payment partner's page.
+ */
+export interface HostedCheckoutPayment {
+  tipId: string;
+  statusToken: string;
+  checkoutUrl: string;
+}

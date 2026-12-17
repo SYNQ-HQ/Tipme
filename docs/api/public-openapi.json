@@ -820,7 +820,8 @@
                   "RETURN_URL_NOT_ALLOWED",
                   "AMOUNT_BELOW_MINIMUM",
                   "IDEMPOTENCY_CONFLICT",
-                  "TOO_MANY_OPEN_CHECKOUTS"
+                  "TOO_MANY_OPEN_CHECKOUTS",
+                  "KEY_PAUSED"
                 ]
               },
               "message": {
