@@ -105,6 +105,13 @@ import {
 } from './handlers/fee-waivers.js';
 import { handlePlatformRefusal } from './handlers/platform-refusal.js';
 import {
+  DEVELOPER_WEBHOOKS_JOB,
+  DEVELOPER_WEBHOOKS_LOCK_TTL_MS,
+  ensureDeveloperWebhooksSchedule,
+  handleDeveloperWebhooks,
+} from './handlers/developer-webhooks.js';
+import { sendWebhook } from './webhooks/transport.js';
+import {
   ensureSplitCheckSchedule,
   runProviderSplitCheck,
   SPLIT_CHECK_JOB,
@@ -870,6 +877,12 @@ export async function startJobWorker(
   const splitCheckSchedule = ensureSplitCheckSchedule({ queue, logger });
   // Fee waivers (W13, W14): account notices, the staff day-before issue and the pause alert.
   const feeWaiversSchedule = ensureFeeWaiversSchedule({ queue, logger });
+  // Developer webhooks (public API step 5): every 30 seconds; WEBHOOK_DELIVERY_INTERVAL_MS=0 removes it.
+  const developerWebhooksSchedule = ensureDeveloperWebhooksSchedule({
+    queue,
+    logger,
+    intervalMs: config.WEBHOOK_DELIVERY_INTERVAL_MS,
+  });
   const collectTransfersSchedule = ensureSchedule({
     queue,
     id: COLLECT_TRANSFERS_JOB,
@@ -1342,6 +1355,46 @@ export async function startJobWorker(
             processed.add(1, { outcome: 'split_check' });
             return 'checked';
           }
+          if (job.name === DEVELOPER_WEBHOOKS_JOB) {
+            const result = await runUnlessRunning(
+              markers,
+              {
+                key: `${config.QUEUE_PREFIX}:lock:${DEVELOPER_WEBHOOKS_JOB}`,
+                ttlMs: DEVELOPER_WEBHOOKS_LOCK_TTL_MS,
+              },
+              () =>
+                handleDeveloperWebhooks({
+                  db: database.db,
+                  sealing,
+                  // Each mode only while its switch is on: test with developer_test_mode, live with
+                  // developer_api. A mode that is off waits; nothing is lost.
+                  openModes: async () => {
+                    const [test, live] = await Promise.all([
+                      featureOn(database.db, 'developer_test_mode'),
+                      featureOn(database.db, 'developer_api'),
+                    ]);
+                    return [
+                      ...(test ? (['test'] as const) : []),
+                      ...(live ? (['live'] as const) : []),
+                    ];
+                  },
+                  send: (request) => sendWebhook(request),
+                  log: (entry) => logger.info({ ...entry, ...fields }),
+                }),
+            );
+            if (!result.ran) {
+              processed.add(1, { outcome: 'developer_webhooks_skipped' });
+              return 'skipped';
+            }
+            if (result.value.sent > 0 || result.value.purged > 0)
+              logger.info({
+                event: 'developer_webhooks.ran',
+                ...result.value,
+                ...fields,
+              });
+            processed.add(1, { outcome: 'developer_webhooks' });
+            return 'ran';
+          }
           if (job.name === FEE_WAIVERS_JOB) {
             const result = await runUnlessRunning(
               markers,
@@ -1733,6 +1786,7 @@ export async function startJobWorker(
       await collectTransfersSchedule.stop();
       await splitCheckSchedule.stop();
       await feeWaiversSchedule.stop();
+      await developerWebhooksSchedule.stop();
       await collectReconSchedule?.stop();
       await rehearsalSchedule?.stop();
       await approvalsSchedule.stop();
