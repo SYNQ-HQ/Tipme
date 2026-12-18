@@ -5,6 +5,7 @@ import { useRecipient } from '@/components/account/recipient-context';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { isPaymentAttention } from '@/lib/owner-attention';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
+import { OFFLINE_PROMPT } from '@/lib/poster-home';
 import { resetSetupSteps } from '@/lib/reset-setup';
 
 /**
@@ -129,7 +130,9 @@ export function SetupSteps({
         <p>
           {pageReady
             ? 'Your page is live. Share your link or QR code so supporters can find you.'
-            : 'Set up the page supporters will see, then share your link or QR code.'}
+            : profile.pageState === 'not_live' && !profile.suspended
+              ? OFFLINE_PROMPT
+              : 'Set up the page supporters will see, then share your link or QR code.'}
         </p>
       </div>
       <ol className="dp-setup-steps">

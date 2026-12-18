@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs';
 import { createRequire, register } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { directGetPaidSteps } from '../src/lib/direct-get-paid-steps.ts';
+import {
+  currentStep,
+  directGetPaidSteps,
+} from '../src/lib/direct-get-paid-steps.ts';
+import { ownerAttention } from '../src/lib/owner-attention.ts';
 import {
   NEW_TAPE,
   OFFLINE_PROMPT,
@@ -22,6 +26,8 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const { DirectSteps } =
   await import('../src/app/dashboard/settings/direct-steps.tsx');
 const { HandleHint } = await import('../src/app/sign-up/handle-hint.tsx');
+const { PaymentAccountConfirm, PaymentAccountSetup } =
+  await import('../src/app/dashboard/settings/payment-account-card.tsx');
 
 // ---- #13 direct accounts: one numbered flow ---------------------------------------------------
 const account = (status, extra = {}) => ({
@@ -69,22 +75,41 @@ test('a bank already saved is done even before step 1', () => {
 });
 
 test('the account is being made: step 1 waits, and the bank can be added meanwhile', () => {
-  for (const status of ['CREATING', 'UNKNOWN'])
-    assert.deepEqual(
-      states(directGetPaidSteps({ account: account(status), bank: 'none' })),
-      ['waiting', 'todo', 'later'],
-    );
+  for (const status of ['CREATING', 'UNKNOWN']) {
+    const steps = directGetPaidSteps({
+      account: account(status),
+      bank: 'none',
+    });
+    assert.deepEqual(states(steps), ['waiting', 'todo', 'later']);
+    assert.equal(steps[2].after, 1);
+  }
 });
 
-test('back from the partner’s page with no bank: step 2 is to do, step 3 after it', () => {
+// Review I1: step 3 was "To do" with no action while the account was still being made.
+test('the account is being made, bank saved: confirm who you are waits for step 1', () => {
+  for (const status of ['CREATING', 'UNKNOWN'])
+    for (const bank of ['usable', 'pending_review']) {
+      const steps = directGetPaidSteps({ account: account(status), bank });
+      assert.deepEqual(states(steps), [
+        'waiting',
+        bank === 'usable' ? 'done' : 'waiting',
+        'later',
+      ]);
+      assert.equal(steps[2].after, 1);
+      assert.equal(currentStep(steps), undefined);
+    }
+});
+
+// Review I2: an account that exists always keeps its Continue setup in sight.
+test('back from the partner’s page with no bank: step 2 is current, step 3 stays open', () => {
   const steps = directGetPaidSteps({
     account: account('ONBOARDING', {
       requirementsDue: ['payout_destination', 'individual.id_number'],
     }),
     bank: 'none',
   });
-  assert.deepEqual(states(steps), ['done', 'todo', 'later']);
-  assert.equal(steps[2].after, 2);
+  assert.deepEqual(states(steps), ['done', 'todo', 'todo']);
+  assert.equal(currentStep(steps)?.n, 2);
 });
 
 test('bank saved, details still due: confirm who you are is to do', () => {
@@ -107,7 +132,7 @@ test('a rejected bank is to do again', () => {
     states(
       directGetPaidSteps({ account: account('ONBOARDING'), bank: 'rejected' }),
     ),
-    ['done', 'todo', 'later'],
+    ['done', 'todo', 'waiting'],
   );
 });
 
@@ -135,7 +160,23 @@ test('an active account with a bank: all done', () => {
 test('while the bank is not read yet, step 2 says nothing it can’t know', () => {
   assert.deepEqual(
     states(directGetPaidSteps({ account: account('ONBOARDING'), bank: null })),
-    ['done', 'checking', 'later'],
+    ['done', 'checking', 'waiting'],
+  );
+});
+
+// Review M4: a failed bank read is said by the card itself, and blocks nothing.
+test('a failed bank read shows as failed and never blocks step 3', () => {
+  const steps = directGetPaidSteps({
+    account: account('RESTRICTED', {
+      requirementsDue: ['individual.id_number'],
+    }),
+    bank: 'failed',
+  });
+  assert.deepEqual(states(steps), ['done', 'failed', 'todo']);
+  assert.equal(currentStep(steps)?.n, 3);
+  assert.deepEqual(
+    states(directGetPaidSteps({ account: account(null), bank: 'failed' })),
+    ['todo', 'failed', 'later'],
   );
 });
 
@@ -184,6 +225,143 @@ test('done and waiting steps say so and keep their body', () => {
   assert.match(html, /body 3/);
 });
 
+const payment = {
+  busy: false,
+  error: '',
+  start() {},
+  country: 'NG',
+  entityType: 'individual',
+  setCountry() {},
+  setEntityType() {},
+};
+const confirm = (status, requirementsDue, props = {}) =>
+  renderToStaticMarkup(
+    createElement(PaymentAccountConfirm, {
+      payment,
+      account: {
+        ...account(status, { requirementsDue }),
+        environment: 'live',
+      },
+      waiting: false,
+      primary: true,
+      ...props,
+    }),
+  );
+
+// Review I2: Home's "Finish setting up payments" sends to #payments; it must find the button.
+test('every reminder that sends to #payments reaches a visible Continue setup', () => {
+  for (const requirementsDue of [
+    [],
+    ['individual.id_number'],
+    ['individual.id_number', 'payout_destination'],
+  ])
+    for (const status of ['ONBOARDING', 'RESTRICTED'])
+      for (const bank of ['none', 'usable', 'pending_review', 'rejected']) {
+        const acct = account(status, { requirementsDue });
+        const [item] = ownerAttention({
+          profile: { emailVerified: true, pageState: 'live', suspended: false },
+          payments: acct,
+        });
+        if (item.action?.href !== '/dashboard/settings#payments') continue;
+        const step = directGetPaidSteps({ account: acct, bank })[2];
+        assert.notEqual(
+          step.state,
+          'later',
+          `${status} ${requirementsDue} ${bank}`,
+        );
+        const html = confirm(status, requirementsDue, {
+          waiting: step.state === 'waiting',
+        });
+        assert.match(html, /<button[^>]*>Continue setup<\/button>/);
+      }
+});
+
+test('Continue setup is primary only on the current step', () => {
+  assert.match(
+    confirm('RESTRICTED', ['individual.id_number']),
+    /tm-button--primary[^>]*>Continue setup/,
+  );
+  assert.match(
+    confirm('ONBOARDING', [], { waiting: true, primary: false }),
+    /tm-button--secondary[^>]*>Continue setup/,
+  );
+});
+
+// Review M3 and M3b: no promise nothing keeps, no new "Our payment partner…" sentences.
+test('step 3 uses the existing intro wording and promises nothing it can’t keep', () => {
+  const todo = confirm('RESTRICTED', ['individual.id_number']);
+  assert.match(
+    todo,
+    /You’ll finish setting it up on our payment partner’s secure page/,
+  );
+  assert.match(todo, /Still needed: your ID number/);
+  const waiting = confirm('ONBOARDING', [], { waiting: true, primary: false });
+  assert.match(waiting, /This page updates when it’s done\./);
+  for (const html of [todo, waiting]) {
+    assert.doesNotMatch(html, /Our payment partner/);
+    assert.doesNotMatch(html, /We’ll tell you/);
+  }
+});
+
+test('step 1 done drops the intro about the partner’s page', () => {
+  const setup = (status) =>
+    renderToStaticMarkup(
+      createElement(PaymentAccountSetup, {
+        payment,
+        account: { ...account(status), environment: 'live' },
+      }),
+    );
+  assert.match(setup(null), /secure page/);
+  assert.doesNotMatch(setup('ONBOARDING'), /secure page/);
+  assert.match(setup('ONBOARDING'), /Your payment account is set up\./);
+});
+
+// Review M6: a #get-paid link opens the bank card even before step 1.
+test('a later step can be shown open, and then its body is not hidden', () => {
+  const steps = directGetPaidSteps({ account: account(null), bank: 'none' });
+  const html = renderToStaticMarkup(
+    createElement(DirectSteps, {
+      steps,
+      open: (step) => step.n === 2,
+      body: (step) => createElement('p', null, `body ${step.n}`),
+    }),
+  );
+  assert.match(html, /<div class="direct-step__body">\s*<p>body 2<\/p>/);
+  assert.match(
+    html,
+    /<div class="direct-step__body" hidden="">\s*<p>body 3<\/p>/,
+  );
+  assert.match(
+    read('src/app/dashboard/settings/direct-get-paid-steps.tsx'),
+    /#get-paid/,
+  );
+});
+
+// Review M5: the bank card never moves in the tree, whatever the account read does.
+test('the steps keep one place for the bank card in every mode', () => {
+  const plain = renderToStaticMarkup(
+    createElement(DirectSteps, {
+      steps: directGetPaidSteps({ account: account(null), bank: 'none' }),
+      plain: true,
+      body: (step) => createElement('p', null, `body ${step.n}`),
+    }),
+  );
+  // Plain (account loading, failed or not needed): no heads, no list semantics, no #payments.
+  assert.doesNotMatch(plain, /direct-step__head/);
+  assert.doesNotMatch(plain, /id="payments"/);
+  assert.match(plain, /role="none"/);
+  assert.match(plain, /body 2/);
+  const source = read('src/app/dashboard/settings/direct-get-paid-steps.tsx');
+  assert.equal(source.match(/<GetPaidCard/g)?.length, 1);
+  assert.match(source, /<DirectSteps/);
+  assert.equal(source.match(/<DirectSteps/g)?.length, 1);
+  // A failed refresh keeps the last good account.
+  assert.match(
+    read('src/app/dashboard/settings/payment-account-card.tsx'),
+    /prev\.kind === 'ready'/,
+  );
+});
+
 test('Settings draws the direct steps instead of two loose cards', () => {
   const section = read('src/app/dashboard/settings/sections/getting-paid.tsx');
   assert.match(section, /<DirectGetPaidSteps/);
@@ -224,6 +402,24 @@ test('offline, the old Home hides Share link and says to go online', () => {
   assert.match(
     home,
     /!offline \? \(\s*<Button variant="secondary" onClick=\{\(\) => void share\(\)\}>/,
+  );
+});
+
+// Review M1: the poster first-day card says the same as the old Home.
+test('offline, the poster first-day lede is the offline prompt', () => {
+  const steps = read('src/components/dashboard-poster/lower/setup-steps.tsx');
+  assert.match(steps, /OFFLINE_PROMPT/);
+});
+
+// Review M2: Show QR is a share action too.
+test('offline, both Homes hide Show QR', () => {
+  assert.match(
+    read('src/app/dashboard/poster-home.tsx'),
+    /\{!offline && \(\s*<Pill tone="outline" icon="qr"/,
+  );
+  assert.match(
+    read('src/app/dashboard/home-view.tsx'),
+    /\{!offline && \(\s*<Link\s+className="tm-button tm-button--secondary"\s+href="\/dashboard\/qr"/,
   );
 });
 

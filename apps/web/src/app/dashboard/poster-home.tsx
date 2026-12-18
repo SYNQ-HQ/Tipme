@@ -478,9 +478,11 @@ export default function PosterHome() {
         </Pill>
       )}
       {offlinePill || sharePill('black')}
-      <Pill tone="outline" icon="qr" href="/dashboard/qr">
-        Show QR
-      </Pill>
+      {!offline && (
+        <Pill tone="outline" icon="qr" href="/dashboard/qr">
+          Show QR
+        </Pill>
+      )}
     </>
   );
   const stampChange = (current: string, previous: string, versus: string) => {

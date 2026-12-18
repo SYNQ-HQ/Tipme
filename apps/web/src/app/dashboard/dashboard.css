@@ -2139,6 +2139,11 @@
   display: none;
 }
 
+/* Plain (no steps yet): a step with nothing in it takes no gap. */
+.direct-steps > li[role='none']:not(:has(.direct-step__body > *)) {
+  display: none;
+}
+
 /* The Bank field (BankPicker): board BankPicker.dc.html, section A. The field is the recessed
    .tm-input well; the popup is a floating card. */
 .bank-picker {

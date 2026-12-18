@@ -493,12 +493,14 @@ export default function DashboardHome() {
                     {PUT_ONLINE}
                   </Link>
                 )}
-                <Link
-                  className="tm-button tm-button--secondary"
-                  href="/dashboard/qr"
-                >
-                  Show QR
-                </Link>
+                {!offline && (
+                  <Link
+                    className="tm-button tm-button--secondary"
+                    href="/dashboard/qr"
+                  >
+                    Show QR
+                  </Link>
+                )}
               </nav>
               {!offline ? (
                 shareStatus

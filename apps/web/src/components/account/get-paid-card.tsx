@@ -76,10 +76,11 @@ export function GetPaidCard({
   title?: string | null;
   savedRow?: SavedBankRow;
   /**
-   * Told the saved bank's state each time it is read or saved ('none' when there is none), for the
+   * Told the saved bank's state each time it is read or saved ('none' when there is none, 'failed'
+   * when the read failed), for the
    * direct page's numbered steps (audit #13). Left out, nothing changes.
    */
-  onBank?: (bank: 'none' | PayoutDestinationView['status']) => void;
+  onBank?: (bank: 'none' | 'failed' | PayoutDestinationView['status']) => void;
 } = {}) {
   const id = useId();
   const [state, setState] = useState<
@@ -131,7 +132,11 @@ export function GetPaidCard({
   }, [load]);
 
   const bankState =
-    state.kind === 'ready' ? (state.destination?.status ?? 'none') : null;
+    state.kind === 'ready'
+      ? (state.destination?.status ?? 'none')
+      : state.kind === 'failed'
+        ? 'failed'
+        : null;
   useEffect(() => {
     if (bankState) onBank?.(bankState);
   }, [bankState, onBank]);

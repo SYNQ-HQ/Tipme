@@ -1,4 +1,7 @@
-import type { BachsPaymentAccountStatus } from '@tipme/contracts';
+import type {
+  BachsPaymentAccountStatus,
+  PayoutDestinationView,
+} from '@tipme/contracts';
 import { onboardingRequirements } from './owner-attention.ts';
 
 /**
@@ -13,11 +16,11 @@ export const DIRECT_STEP_TITLES = [
 ] as const;
 
 /**
- * done / to do / waiting (someone else is checking) / later (an earlier step is still to do) /
- * checking (not read yet, so nothing is said).
+ * done / to do / waiting (someone else is checking) / later (an earlier step must come first) /
+ * checking (not read yet, so nothing is said) / failed (the read failed: the card says so).
  */
 export type DirectStepState =
-  'done' | 'todo' | 'waiting' | 'later' | 'checking';
+  'done' | 'todo' | 'waiting' | 'later' | 'checking' | 'failed';
 
 export interface DirectStep {
   n: 1 | 2 | 3;
@@ -27,14 +30,21 @@ export interface DirectStep {
   after?: number;
 }
 
-/** The saved bank as GetPaidCard read it; null until it has. */
+/**
+ * The saved bank as GetPaidCard read it: its status, 'none' when there is none, 'failed' when the
+ * read failed, null until it has answered.
+ */
 export type DirectBankState =
-  'none' | 'usable' | 'pending_review' | 'rejected' | null;
+  PayoutDestinationView['status'] | 'none' | 'failed' | null;
 
 type Account = Pick<
   BachsPaymentAccountStatus,
   'status' | 'chargesEnabled' | 'requirementsDue'
 >;
+
+/** The one step whose action is out: the first still to do. */
+export const currentStep = (steps: readonly DirectStep[]) =>
+  steps.find((step) => step.state === 'todo');
 
 export function directGetPaidSteps(input: {
   account: Account;
@@ -53,38 +63,32 @@ export function directGetPaidSteps(input: {
   const two: DirectStepState =
     bank === null
       ? 'checking'
-      : bank === 'usable'
-        ? 'done'
-        : bank === 'pending_review'
-          ? 'waiting'
-          : 'todo';
+      : bank === 'failed'
+        ? 'failed'
+        : bank === 'usable'
+          ? 'done'
+          : bank === 'pending_review'
+            ? 'waiting'
+            : 'todo';
+  // Step 3 needs the account (step 1) and nothing else: an account that exists always keeps its
+  // Continue setup in sight (review I2), whatever the bank's state.
   const three: DirectStepState = active
     ? 'done'
     : one !== 'done'
-      ? 'todo'
+      ? 'later'
       : onboardingRequirements(account.requirementsDue).length > 0
         ? 'todo'
-        : // Nothing more to give but the bank: once it is in, our payment partner finishes its check.
-          bank === 'usable' || bank === 'pending_review'
-          ? 'waiting'
-          : 'todo';
+        : // Nothing more to give here: our payment partner is finishing its check.
+          'waiting';
 
-  // A step waits for the first earlier one still to do (or not read yet), so only one step at a
-  // time has its action out.
-  const raw = [one, two, three];
-  return raw.map((state, index) => {
-    const n = (index + 1) as 1 | 2 | 3;
-    const blocker = raw
-      .slice(0, index)
-      .findIndex((earlier) => earlier === 'todo' || earlier === 'checking');
-    const title = DIRECT_STEP_TITLES[index]!;
-    if (
-      state === 'done' ||
-      state === 'waiting' ||
-      state === 'checking' ||
-      blocker === -1
-    )
-      return { n, title, state };
-    return { n, title, state: 'later', after: blocker + 1 };
-  });
+  return [
+    { n: 1, title: DIRECT_STEP_TITLES[0], state: one },
+    two === 'todo' && one === 'todo'
+      ? // Before the payment account, the bank waits (a saved one still shows as done).
+        { n: 2, title: DIRECT_STEP_TITLES[1], state: 'later', after: 1 }
+      : { n: 2, title: DIRECT_STEP_TITLES[1], state: two },
+    three === 'later'
+      ? { n: 3, title: DIRECT_STEP_TITLES[2], state: 'later', after: 1 }
+      : { n: 3, title: DIRECT_STEP_TITLES[2], state: three },
+  ];
 }

@@ -59,8 +59,14 @@ export function usePaymentAccount() {
     const result = await apiFetch<BachsPaymentAccountStatus>(
       '/v1/me/payment-account',
     );
-    setLoad(
-      result.ok ? { kind: 'ready', account: result.data } : { kind: 'failed' },
+    // A failed re-read keeps the last good account on screen (review M5): only a first read that
+    // fails says so, so the steps never collapse back to the old cards on a blip.
+    setLoad((prev) =>
+      result.ok
+        ? { kind: 'ready', account: result.data }
+        : prev.kind === 'ready'
+          ? prev
+          : { kind: 'failed' },
     );
   }, []);
   const refresh = useCallback(async () => {
@@ -199,7 +205,8 @@ export function PaymentAccountSetup({
   const started = status !== null && status !== 'FAILED' && !pending;
   return (
     <Card className="settings-section">
-      <p className="tm-hint">{copy.intro}</p>
+      {/* Once set up, the partner's page belongs to step 3 (review M3b). */}
+      {!started && <p className="tm-hint">{copy.intro}</p>}
       {pending && (
         <Slip title="We’re checking your account">
           We couldn’t confirm your payment account yet. TipMe support will check
@@ -272,19 +279,23 @@ export function PaymentAccountSetup({
 }
 
 /**
- * Step 3, Confirm who you are: what our payment partner still needs, and the old card's Continue
- * setup (the same request, which for an account that exists only opens the partner's page again).
- * Done, the old "Ready to receive tips".
+ * Step 3, Confirm who you are: what is still needed, and the old card's Continue setup (the same
+ * request, which for an account that exists only opens the partner's page again). It is always
+ * there for an account that exists (review I2): Home's "Finish setting up payments" sends here.
+ * Done, the old "Ready to receive tips". Words: the card's existing intro, no new ones (M3b).
  */
 export function PaymentAccountConfirm({
   payment,
   account,
   waiting,
+  primary,
 }: {
   payment: PaymentAccount;
   account: BachsPaymentAccountStatus;
   /** Nothing more to give: our payment partner is finishing its check. */
   waiting: boolean;
+  /** The current step: its button is the primary one; otherwise secondary. */
+  primary: boolean;
 }) {
   const copy = paymentAccountCopy(account.environment);
   const active = account.status === 'ACTIVE' && account.chargesEnabled;
@@ -299,17 +310,13 @@ export function PaymentAccountConfirm({
         <p role="status" className="page-state page-state--live">
           {copy.ready}
         </p>
-      ) : waiting ? (
-        <p role="status">
-          Our payment partner is checking your details. We’ll tell you when it’s
-          done.
-        </p>
       ) : (
         <>
-          <p className="tm-hint">
-            Our payment partner needs to confirm who you are. You’ll finish this
-            on their page; it takes a few minutes.
-          </p>
+          {waiting ? (
+            <p role="status">This page updates when it’s done.</p>
+          ) : (
+            <p className="tm-hint">{copy.intro}</p>
+          )}
           {onboardingRequirements(account.requirementsDue).length > 0 && (
             <p className="tm-hint">
               Still needed:{' '}
@@ -319,7 +326,11 @@ export function PaymentAccountConfirm({
           {setupError(payment.error)}
           {started && (
             <form onSubmit={payment.start} className="settings-form" noValidate>
-              <Button type="submit" disabled={payment.busy}>
+              <Button
+                type="submit"
+                variant={primary ? 'primary' : 'secondary'}
+                disabled={payment.busy}
+              >
                 {payment.busy ? 'Opening…' : 'Continue setup'}
               </Button>
             </form>
