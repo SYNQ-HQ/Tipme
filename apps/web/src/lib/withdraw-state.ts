@@ -428,8 +428,6 @@ export function collectWithdrawView(input: {
   /** The quote, when it has been read: only a hold is taken from it. */
   quote?: WithdrawalQuoteResponse | null;
   outcomeShown?: boolean;
-  /** The Arriving row says "Ready to withdraw by {time}": the lamp would repeat it (G1). */
-  arrivingTimed?: boolean;
   /** The summary's refund reservation (G1): on hold for a refund too, so said with it. */
   refundReservedMinor?: string;
 }): CollectWithdrawView | null {
@@ -451,10 +449,9 @@ export function collectWithdrawView(input: {
       ? withdrawState({ withdrawalsAvailable: true, quote: input.quote }).notice
       : null;
   return {
-    lamp:
-      coming && !input.arrivingTimed
-        ? { tone: 'amber', text: COLLECT_WITHDRAW_WORDS.thenWithdraw }
-        : null,
+    lamp: coming
+      ? { tone: 'amber', text: COLLECT_WITHDRAW_WORDS.thenWithdraw }
+      : null,
     lines,
     newAccounts: newAccountsBox(collect, {
       availableMinor: input.availableMinor,
@@ -837,4 +834,16 @@ export function requestParts(
     amountMinor: part.amountMinor,
     state: REQUEST_STATE[part.status] ?? 'requested',
   }));
+}
+
+/**
+ * G1: once the Arriving row says "Ready to withdraw by {time}", the lamp's "You can withdraw it
+ * once it arrives." would only repeat it, so it is dropped. The view is built before the money
+ * breakdown it depends on, hence a step of its own.
+ */
+export function withoutLampWhenTimed(
+  view: CollectWithdrawView | null,
+  readyByLine: string | null | undefined,
+): CollectWithdrawView | null {
+  return view && readyByLine ? { ...view, lamp: null } : view;
 }

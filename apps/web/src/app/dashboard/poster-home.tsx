@@ -89,6 +89,7 @@ import {
 } from '@/components/dashboard-poster/hints';
 import { HINT_WORDS } from '@/lib/dashboard-hints';
 import { readDashboardLite } from '@/lib/dashboard-lite';
+import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 const WITHDRAW = '/dashboard/withdraw';
 const BANK_SETTINGS = '/dashboard/settings#get-paid';
@@ -394,6 +395,8 @@ export default function PosterHome() {
     () => false,
   );
 
+  // A passed "Ready to withdraw by" time is redrawn as plain Arriving, even with nothing live (G1).
+  useReadyByExpiry(summary?.arrivingReadyAt);
   if (state === 'failed')
     return (
       <div className="dp">

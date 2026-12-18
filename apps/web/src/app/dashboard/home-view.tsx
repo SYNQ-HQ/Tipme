@@ -45,6 +45,7 @@ import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
 import { weekTeaserLabel } from '@/lib/iso-week';
 import { useReferralConfig } from '@/lib/referral-client';
+import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 function Tile({
   label,
@@ -139,6 +140,9 @@ export default function DashboardHome() {
       // The supporter closed the share sheet.
     }
   };
+
+  // A passed "Ready to withdraw by" time is redrawn as plain Arriving, even with nothing live (G1).
+  useReadyByExpiry(summary?.arrivingReadyAt);
 
   // Only a first load that failed blanks the page; a failed refresh keeps the last numbers.
   if (balance.error === 'load' || recent.error === 'load')

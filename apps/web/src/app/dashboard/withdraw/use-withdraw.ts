@@ -36,6 +36,7 @@ import {
 import {
   belowMinimum,
   collectWithdrawView,
+  withoutLampWhenTimed,
   withdrawableNow,
   firstWithdrawalNote,
   withdrawFee,
@@ -53,6 +54,7 @@ import type {
   PartView,
   WithdrawState,
 } from '@/lib/withdraw-state';
+import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 // The Withdraw screen's state, reads and request (plan 2026-12-12-dashboard-withdraw-fidelity,
 // Task 1), moved verbatim out of today's WithdrawPage so today's page and the poster Withdraw
@@ -279,6 +281,8 @@ export function useWithdraw(): WithdrawModel {
           nextWithdrawals,
         })
       : null;
+  // A passed "Ready to withdraw by" time is redrawn as plain Arriving, even with nothing live (G1).
+  useReadyByExpiry(summary?.arrivingReadyAt);
   // Adding the bank, or verified with nothing to withdraw: nothing can go now, and no quote is
   // waited for. Otherwise the quote's rule, as Home reads it.
   const money =
@@ -308,10 +312,7 @@ export function useWithdraw(): WithdrawModel {
         })
       : null;
   // G1 fix round 1 (c): the Arriving row says when it is ready, so the lamp would only repeat it.
-  const onItsWay =
-    arrivingView && money?.readyByLine
-      ? { ...arrivingView, lamp: null }
-      : arrivingView;
+  const onItsWay = withoutLampWhenTimed(arrivingView, money?.readyByLine);
   const chosen = amount === null ? null : BigInt(amount);
   const tooSmall = derived?.tooSmall ?? false;
   const figures = derived?.figures ?? null;
