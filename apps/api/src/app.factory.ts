@@ -135,8 +135,9 @@ export async function createApp(
               'idempotency-key',
               'x-tipme-device',
             ],
-      // The art route says when it drew a marked preview.
-      exposedHeaders: ['x-qr-preview'],
+      // The art route says when it drew a marked preview. Retry-After: the web waits that long
+      // before its one retry of a refused read (session-client.ts); unexposed, it can't read it.
+      exposedHeaders: ['x-qr-preview', 'retry-after'],
       credentials: credentialed,
     });
   });

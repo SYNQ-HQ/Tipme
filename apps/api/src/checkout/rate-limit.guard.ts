@@ -38,6 +38,7 @@ type RateLimitedRoute =
   | 'qr_thumb'
   | 'bank_resolve'
   | 'bank_read'
+  | 'bank_list'
   | 'live_connect'
   | 'live_connect_user'
   | 'tip_live_connect'
@@ -185,6 +186,13 @@ export class RateLimitGuard implements CanActivate {
     if (route === 'bank_read')
       return this.count(route, `user:${userId}`, {
         limit: this.config.RATE_LIMIT_BANK_READ_PER_MIN,
+        windowMs: 60_000,
+      });
+    // The bank list, per person and apart from bank_read: it is served from a cache, so reading it
+    // must never use up the reads that can reach the payment partner (18 Dec 2026).
+    if (route === 'bank_list')
+      return this.count(route, `user:${userId}`, {
+        limit: this.config.RATE_LIMIT_BANK_LIST_PER_MIN,
         windowMs: 60_000,
       });
     if (route === 'live_connect_user')

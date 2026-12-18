@@ -30034,7 +30034,7 @@
           }
         },
         "x-tipme-access": "recipient",
-        "x-tipme-rate-limit": "bank_read",
+        "x-tipme-rate-limit": "bank_list",
         "security": [
           {
             "session": []
