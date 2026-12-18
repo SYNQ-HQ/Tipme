@@ -4,7 +4,18 @@ import {
   CHECKOUT_TTL_MS,
   type PublicCheckoutStatus,
 } from '@tipme/contracts';
-import { and, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { v5 } from 'uuid';
 import type { Database, Tx } from '../client.js';
 import {
@@ -15,7 +26,7 @@ import {
   profiles,
   tips,
 } from '../schema.js';
-import { developerLimits, developerPlanOf } from './api-keys.js';
+import { developerLimits, developerPlanOf, rollChainOf } from './api-keys.js';
 import { newId } from './ids.js';
 import { openIssue } from './issues.js';
 import { tipAmountsOf } from './profiles.js';
@@ -450,24 +461,26 @@ export function apiCheckoutIntentKey(record: {
 }
 
 /**
- * How many unpaid, unexpired checkouts a key holds, under a lock on that key until the transaction
- * ends, so two checkouts made at once can't both pass the cap (spec "Limits by plan"). Paying ones
- * don't count: they are tips under today's limits.
+ * How many unpaid, unexpired checkouts a key holds, with every key in its roll chain (step 6a: a roll
+ * never resets the count), under a lock on the chain until the transaction ends, so two checkouts made
+ * at once can't both pass the cap (spec "Limits by plan": per key or app). Paying ones don't count:
+ * they are tips under today's limits.
  */
 export async function openApiCheckoutsOf(
   tx: Tx,
   keyUuid: string,
   now: Date,
 ): Promise<number> {
+  const chain = await rollChainOf(tx, keyUuid, now);
   await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_open:${keyUuid}`}, 0))`,
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_open:${chain[0] ?? keyUuid}`}, 0))`,
   );
   const [row] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(apiCheckouts)
     .where(
       and(
-        eq(apiCheckouts.keyId, keyUuid),
+        inArray(apiCheckouts.keyId, chain.length ? chain : [keyUuid]),
         eq(apiCheckouts.status, 'pending'),
         sql`${apiCheckouts.expiresAt} > ${now}`,
       ),
@@ -475,12 +488,20 @@ export async function openApiCheckoutsOf(
   return row?.n ?? 0;
 }
 
-/** The key's checkouts made at or after `since`, and when the oldest of them was (for Retry-After). */
+/**
+ * The account's live checkouts made at or after `since`, and when the oldest of them was (for
+ * Retry-After). Per account, as the spec's "Checkouts created per hour (live)" row (step 6a; review of
+ * #542): under a lock on the account until the transaction ends, so checkouts from two keys at once
+ * can't both pass the limit.
+ */
 export async function apiCheckoutsMadeSince(
-  tx: Database | Tx,
-  keyUuid: string,
+  tx: Tx,
+  userId: string,
   since: Date,
 ): Promise<{ count: number; oldest: Date | null }> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_hour:${userId}`}, 0))`,
+  );
   const [row] = await tx
     .select({
       n: sql<number>`count(*)::int`,
@@ -491,28 +512,39 @@ export async function apiCheckoutsMadeSince(
     })
     .from(apiCheckouts)
     .where(
-      and(eq(apiCheckouts.keyId, keyUuid), gte(apiCheckouts.createdAt, since)),
+      and(eq(apiCheckouts.userId, userId), gte(apiCheckouts.createdAt, since)),
     );
   return { count: row?.n ?? 0, oldest: row?.oldest ?? null };
 }
 
-/** The checkout's key was revoked: its checkouts take no new Pay (review of #526). */
+/**
+ * The checkout's key was revoked, or was rolled out and its 24 hours ended (step 6a): its checkouts
+ * take no new Pay (review of #526).
+ */
 export async function apiCheckoutKeyRevoked(
   db: Database | Tx,
   keyUuid: string,
+  now = new Date(),
 ): Promise<boolean> {
   const [key] = await db
-    .select({ revokedAt: apiKeys.revokedAt })
+    .select({ revokedAt: apiKeys.revokedAt, expiresAt: apiKeys.expiresAt })
     .from(apiKeys)
     .where(eq(apiKeys.id, keyUuid));
-  return !key || key.revokedAt !== null;
+  return (
+    !key ||
+    key.revokedAt !== null ||
+    (key.expiresAt !== null && key.expiresAt <= now)
+  );
 }
 
 /**
- * Card testing (spec "Abuse and security"): whether the key is paused now. A key whose checkouts saw
- * at least its plan's `failed_payments_per_hour` failed tips, Pay pressed within the last hour, is
- * paused for 24 hours and a `developer_key_paused` issue is opened for staff, once per pause. The
- * pause ends by itself; Ops' screen to lift it early is step 10.
+ * Card testing (spec "Abuse and security"): whether the key is paused now. Failed tips are counted
+ * over the whole account's live checkouts, Pay pressed within the last hour (re-review of #542, m1: so
+ * neither a roll nor revoking and making a new key gives a fresh count). At the plan's
+ * `failed_payments_per_hour`, every working live key of the account is paused for 24 hours and a
+ * `developer_key_paused` issue is opened for staff, once per pause. A key made later starts unpaused,
+ * but its failures add to the same count. The pause ends by itself; Ops' screen to lift it early is
+ * step 10.
  */
 export async function cardTestingPause(
   db: Database,
@@ -527,10 +559,19 @@ export async function cardTestingPause(
         pausedUntil: apiKeys.pausedUntil,
       })
       .from(apiKeys)
-      .where(eq(apiKeys.id, keyUuid))
-      .for('update');
+      .where(eq(apiKeys.id, keyUuid));
     if (!key) return false;
     if (key.pausedUntil && key.pausedUntil > now) return true;
+    // One account's pause decided in turn.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_card_testing:${key.userId}`}, 0))`,
+    );
+    const [current] = await tx
+      .select({ pausedUntil: apiKeys.pausedUntil })
+      .from(apiKeys)
+      .where(eq(apiKeys.id, keyUuid));
+    if (current?.pausedUntil && current.pausedUntil > now) return true;
+    const hourAgo = new Date(now.getTime() - HOUR_MS);
     const [failed] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(apiCheckouts)
@@ -541,9 +582,12 @@ export async function cardTestingPause(
       .innerJoin(tips, eq(tips.intentId, paymentIntents.id))
       .where(
         and(
-          eq(apiCheckouts.keyId, keyUuid),
+          eq(apiCheckouts.userId, key.userId),
+          // Pay is pressed before the checkout's 60 minutes end, so one paid for within the last hour
+          // was made within the last two: this bound lets api_checkouts_user serve the count.
+          gte(apiCheckouts.createdAt, new Date(now.getTime() - 2 * HOUR_MS)),
           eq(apiCheckouts.status, 'paying'),
-          gte(apiCheckouts.payStartedAt, new Date(now.getTime() - HOUR_MS)),
+          gte(apiCheckouts.payStartedAt, hourAgo),
           lte(apiCheckouts.payStartedAt, now),
           eq(tips.status, 'FAILED'),
         ),
@@ -557,7 +601,14 @@ export async function cardTestingPause(
     await tx
       .update(apiKeys)
       .set({ pausedUntil: until })
-      .where(eq(apiKeys.id, keyUuid));
+      .where(
+        and(
+          eq(apiKeys.userId, key.userId),
+          eq(apiKeys.mode, 'live'),
+          isNull(apiKeys.revokedAt),
+          or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now)),
+        ),
+      );
     const [page] = await tx
       .select({ id: profiles.id })
       .from(profiles)

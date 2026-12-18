@@ -22,6 +22,7 @@ import {
   recordWebhookAttempt,
   resendWebhookDelivery,
   rollWebhookSecret,
+  sendWebhookTestEvent,
   testCheckoutPage,
   updateWebhookEndpoint,
 } from '../../dist/index.js';
@@ -873,4 +874,136 @@ test('a Resend never restarts the endpoint’s failing clock: only a success cle
   // Three days after the first failure, the endpoint is turned off as usual.
   const off = await record(new Date(start.getTime() + 3 * DAY));
   assert.equal(off.disabled, true);
+});
+
+test('a test event is one ping to that test endpoint alone, never in the events table', async (t) => {
+  const { database, ada, tobi, endpoint, claim } = await setup(t);
+  const chosen = await endpoint({ events: ['tip.paid'] });
+  const other = await endpoint();
+  const now = new Date();
+  const sent = await sendWebhookTestEvent(
+    database.db,
+    ada.user_id,
+    chosen.endpoint.id,
+    now,
+  );
+  assert.equal(sent.eventType, 'ping');
+  assert.equal(sent.status, 'pending');
+  assert.match(sent.eventId, /^evt_[0-9A-Za-z]{24}$/);
+  const [stored] = await rows(
+    database.pool,
+    'SELECT body, endpoint_id FROM webhook_deliveries',
+  );
+  assert.deepEqual(JSON.parse(stored.body), {
+    id: sent.eventId,
+    object: 'event',
+    type: 'ping',
+    mode: 'test',
+    created_at: now.toISOString(),
+    data: { object_id: chosen.endpoint.id },
+  });
+  assert.equal(
+    (await listWebhookDeliveries(database.db, ada.user_id, other.endpoint.id))
+      .length,
+    0,
+  );
+  assert.equal(await database.count('dev_test_events'), 0);
+  const claimed = await claim(now);
+  assert.equal(claimed.length, 1);
+  // Live endpoints, turned-off ones and other people's are refused.
+  const live = await endpoint({ mode: 'live' });
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, ada.user_id, live.endpoint.id),
+    (e) => e.code === 'WEBHOOK_TEST_ONLY',
+  );
+  await updateWebhookEndpoint(database.db, ada.user_id, other.endpoint.id, {
+    enabled: false,
+  });
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, ada.user_id, other.endpoint.id),
+    (e) => e.code === 'WEBHOOK_ENDPOINT_DISABLED',
+  );
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, tobi.user_id, chosen.endpoint.id),
+    (e) => e.code === 'WEBHOOK_ENDPOINT_NOT_FOUND',
+  );
+});
+
+test('a test ping is never retried, and an account sends at most 200 a UTC day', async (t) => {
+  const { database, ada, endpoint, claim } = await setup(t);
+  const chosen = await endpoint();
+  const now = new Date('2026-12-18T10:00:00Z');
+  await sendWebhookTestEvent(database.db, ada.user_id, chosen.endpoint.id, now);
+  const [delivery] = await claim(now);
+  const result = await recordWebhookAttempt(database.db, sealing, {
+    deliveryUuid: delivery.uuid,
+    outcome: {
+      ok: false,
+      statusCode: 500,
+      error: 'http_status',
+      response: 'oops',
+    },
+    now,
+  });
+  assert.equal(result.status, 'failed', 'one try only');
+  const [row] = await rows(
+    database.pool,
+    'SELECT next_attempt_at FROM webhook_deliveries',
+  );
+  assert.equal(row.next_attempt_at, null);
+  // 198 more today (any of the account's test endpoints, counted per account and UTC day).
+  await database.pool.query(
+    `UPDATE webhook_test_sends SET sends = sends + 198 WHERE user_id = $1`,
+    [ada.user_id],
+  );
+  // Resending a ping counts too (re-review note): the 200th send, then nothing more today.
+  const [ping] = await rows(
+    database.pool,
+    `SELECT public_id FROM webhook_deliveries WHERE event_type = 'ping'`,
+  );
+  await resendWebhookDelivery(database.db, ada.user_id, ping.public_id, now);
+  const [{ sends }] = await rows(
+    database.pool,
+    'SELECT sends FROM webhook_test_sends WHERE user_id = $1',
+    [ada.user_id],
+  );
+  assert.equal(sends, 200);
+  await database.pool.query(
+    `UPDATE webhook_deliveries SET status = 'failed', next_attempt_at = NULL WHERE public_id = $1`,
+    [ping.public_id],
+  );
+  await assert.rejects(
+    resendWebhookDelivery(database.db, ada.user_id, ping.public_id, now),
+    (e) => e.code === 'WEBHOOK_TEST_LIMIT',
+  );
+  const other = await endpoint();
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, ada.user_id, other.endpoint.id, now),
+    (e) => e.code === 'WEBHOOK_TEST_LIMIT',
+  );
+  await sendWebhookTestEvent(
+    database.db,
+    ada.user_id,
+    other.endpoint.id,
+    new Date('2026-12-19T00:00:01Z'),
+  );
+});
+
+test('the purge also deletes test-send counts older than two days', async (t) => {
+  const { database, ada } = await setup(t);
+  const day = (ago) =>
+    new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
+  await database.pool.query(
+    `INSERT INTO webhook_test_sends (user_id, day, sends) VALUES ($1, $2, 5), ($1, $3, 7), ($1, $4, 9)`,
+    [ada.user_id, day(3), day(2), day(0)],
+  );
+  await purgeWebhookDeliveries(database.db, new Date(Date.now() - 30 * DAY));
+  const left = await rows(
+    database.pool,
+    `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM webhook_test_sends ORDER BY day`,
+  );
+  assert.deepEqual(
+    left.map((r) => r.day),
+    [day(2), day(0)],
+  );
 });

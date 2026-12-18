@@ -198,6 +198,8 @@ export * from './operations/giving-withdraw-notices.js';
 export * from './operations/giving-withdraw-list.js';
 export * from './operations/giving-settlement-view.js';
 export * from './operations/api-keys.js';
+export * from './operations/developer-key-codes.js';
+export * from './operations/developer-dashboard.js';
 export * from './operations/api-idempotency.js';
 export * from './operations/developer-test.js';
 export * from './operations/api-checkouts.js';

@@ -18,6 +18,13 @@ export type OperationErrorCode =
   | 'INVALID_INPUT'
   // Public API keys: the account holds as many live secret keys as its plan allows.
   | 'KEY_LIMIT_REACHED'
+  // The dashboard's key routes (step 6a): not one of the caller's working keys; a 24-hour roll while
+  // another of that mode and kind runs; live keys held after an email change (`detail`: until when);
+  // too many wrong live key codes.
+  | 'API_KEY_NOT_FOUND'
+  | 'API_KEY_ROLL_RUNNING'
+  | 'LIVE_KEY_HELD'
+  | 'CODE_LOCKED'
   | 'QUOTE_ALREADY_USED'
   | 'HANDLE_TAKEN'
   | 'HANDLE_CHANGE_PRO_REQUIRED'
@@ -266,7 +273,11 @@ export type OperationErrorCode =
   // Developer webhooks (public API step 5; statuses in api-exception.filter).
   | 'WEBHOOK_ENDPOINT_NOT_FOUND'
   | 'WEBHOOK_ENDPOINT_LIMIT'
-  | 'WEBHOOK_ENDPOINT_DISABLED';
+  | 'WEBHOOK_ENDPOINT_DISABLED'
+  // "Send a test event" (step 6a) on a live endpoint.
+  | 'WEBHOOK_TEST_ONLY'
+  // The account's test events for the UTC day are used (step 6a).
+  | 'WEBHOOK_TEST_LIMIT';
 
 /**
  * Expected business outcomes callers map to responses; never carries request values. `detail` is

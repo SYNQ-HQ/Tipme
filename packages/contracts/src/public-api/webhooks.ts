@@ -48,6 +48,17 @@ export const WEBHOOK_LOG_DAYS = 30;
 export const TEST_MODE_WEBHOOK_ENDPOINTS = 5;
 export const WEBHOOK_URL_MAX_LENGTH = 2_048;
 export const WEBHOOK_EVENTS_PER_ENDPOINT = 20;
+/**
+ * "Send a test event" (owner, 18 Dec 2026; step 6a): a delivery to one test endpoint, whatever events
+ * it chose. Its `data.object_id` is the endpoint's own id. Never written to the events tables, so
+ * `GET /v1/events` never lists it.
+ */
+export const WEBHOOK_TEST_EVENT_TYPE = 'ping';
+/**
+ * Test events one account may send a UTC day (review of #542, M6), on top of 10 a minute: a ping is
+ * tried once, never retried, so TipMe's worker can't be made to call a chosen URL without end.
+ */
+export const WEBHOOK_TEST_EVENTS_PER_DAY = 200;
 /** Every event, now and later. */
 export const WEBHOOK_ALL_EVENTS = '*';
 /**

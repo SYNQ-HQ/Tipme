@@ -10,6 +10,8 @@ import {
   WEBHOOK_RETRY_DELAYS_MS,
   WEBHOOK_SECRET_OVERLAP_MS,
   WEBHOOK_SECRET_PREFIX,
+  WEBHOOK_TEST_EVENT_TYPE,
+  WEBHOOK_TEST_EVENTS_PER_DAY,
   webhookUrlShapeProblem,
   type ApiKeyMode,
   type WebhookDeliveryError,
@@ -17,7 +19,7 @@ import {
   type WebhookDeliveryView,
   type WebhookEndpointView,
 } from '@tipme/contracts';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   apiEvents,
@@ -25,6 +27,7 @@ import {
   users,
   webhookDeliveries,
   webhookEndpoints,
+  webhookTestSends,
 } from '../schema.js';
 import { developerLimits, developerPlanOf } from './api-keys.js';
 import { OperationError } from './errors.js';
@@ -600,6 +603,7 @@ export async function recordWebhookAttempt(
       .select({
         status: webhookDeliveries.status,
         attempts: webhookDeliveries.attempts,
+        eventType: webhookDeliveries.eventType,
         windowStartedAt: webhookDeliveries.windowStartedAt,
         endpointId: webhookDeliveries.endpointId,
         lastAttemptAt: webhookDeliveries.lastAttemptAt,
@@ -635,7 +639,11 @@ export async function recordWebhookAttempt(
     }
     const tooOld =
       now.getTime() - delivery.windowStartedAt.getTime() >= DELIVERY_MAX_AGE_MS;
-    const final = attempts >= WEBHOOK_MAX_ATTEMPTS || tooOld;
+    // A test ping is tried once, never retried (review of #542, M6).
+    const final =
+      attempts >= WEBHOOK_MAX_ATTEMPTS ||
+      tooOld ||
+      delivery.eventType === WEBHOOK_TEST_EVENT_TYPE;
     await tx
       .update(webhookDeliveries)
       .set({
@@ -798,6 +806,7 @@ export async function resendWebhookDelivery(
         uuid: webhookDeliveries.id,
         status: webhookDeliveries.status,
         nextAttemptAt: webhookDeliveries.nextAttemptAt,
+        eventType: webhookDeliveries.eventType,
         enabled: webhookEndpoints.enabled,
         deletedAt: webhookEndpoints.deletedAt,
       })
@@ -836,6 +845,9 @@ export async function resendWebhookDelivery(
         .where(eq(webhookDeliveries.id, found.uuid));
       return deliveryView(row!);
     }
+    // A test ping sent again counts towards the day's test sends (re-review of #542).
+    if (found.eventType === WEBHOOK_TEST_EVENT_TYPE)
+      await countTestSend(tx, userId, now);
     const [row] = await tx
       .update(webhookDeliveries)
       .set({
@@ -850,12 +862,100 @@ export async function resendWebhookDelivery(
   });
 }
 
-/** Deletes deliveries made before `before`, in batches, for at most `maxMs`. */
+/**
+ * "Send a test event" (owner, 18 Dec 2026; step 6a): one `ping` delivery to this test endpoint alone,
+ * due now, whatever events it chose, signed and logged like any other but tried once, never retried.
+ * Its object is the endpoint itself, so the body keeps every event's shape. Never written to
+ * `dev_test_events`, so `GET /v1/events` never lists it. A live endpoint: `WEBHOOK_TEST_ONLY`; a
+ * turned-off or deleted one: `WEBHOOK_ENDPOINT_DISABLED`; anyone else's: `WEBHOOK_ENDPOINT_NOT_FOUND`;
+ * past the account's 200 test sends a UTC day (Resends of a ping count too): `WEBHOOK_TEST_LIMIT`.
+ */
+export async function sendWebhookTestEvent(
+  db: Database,
+  userId: string,
+  endpointPublicId: string,
+  now = new Date(),
+): Promise<WebhookDeliveryView> {
+  return db.transaction(async (tx) => {
+    const [endpoint] = await tx
+      .select({
+        uuid: webhookEndpoints.id,
+        mode: webhookEndpoints.mode,
+        enabled: webhookEndpoints.enabled,
+      })
+      .from(webhookEndpoints)
+      .where(ownEndpoint(userId, endpointPublicId));
+    if (!endpoint) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+    if (endpoint.mode !== 'test') throw new OperationError('WEBHOOK_TEST_ONLY');
+    if (!endpoint.enabled)
+      throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
+    await countTestSend(tx, userId, now);
+    const event = {
+      publicId: `evt_${base62(randomBytes(18)).slice(-24)}`,
+      type: WEBHOOK_TEST_EVENT_TYPE,
+      objectId: endpointPublicId,
+      createdAt: now,
+    };
+    const [row] = await tx
+      .insert(webhookDeliveries)
+      .values({
+        id: newId(),
+        publicId: publicIdOf('whd'),
+        endpointId: endpoint.uuid,
+        mode: 'test',
+        eventId: event.publicId,
+        eventType: event.type,
+        body: eventBody('test', event),
+        status: 'pending',
+        windowStartedAt: now,
+        nextAttemptAt: now,
+        createdAt: now,
+      })
+      .returning(deliveryColumns);
+    return deliveryView(row!);
+  });
+}
+
+/**
+ * Counts one test send (a new ping, or Resend of one) against the account's UTC day, refusing past
+ * WEBHOOK_TEST_EVENTS_PER_DAY with `WEBHOOK_TEST_LIMIT`. One row per account and day, raised in place,
+ * so two sends at once can't both take the last one.
+ */
+async function countTestSend(tx: Tx, userId: string, now: Date) {
+  const [counted] = await tx
+    .insert(webhookTestSends)
+    .values({ userId, day: now.toISOString().slice(0, 10), sends: 1 })
+    .onConflictDoUpdate({
+      target: [webhookTestSends.userId, webhookTestSends.day],
+      set: { sends: sql`${webhookTestSends.sends} + 1` },
+      setWhere: sql`${webhookTestSends.sends} < ${WEBHOOK_TEST_EVENTS_PER_DAY}`,
+    })
+    .returning({ sends: webhookTestSends.sends });
+  if (!counted) throw new OperationError('WEBHOOK_TEST_LIMIT');
+}
+
+/**
+ * Deletes deliveries made before `before`, in batches, for at most `maxMs`, and test-send counts older
+ * than two days.
+ */
 export async function purgeWebhookDeliveries(
   db: Database,
   before: Date,
-  { batch = 1_000, maxMs = 10_000 }: { batch?: number; maxMs?: number } = {},
+  {
+    batch = 1_000,
+    maxMs = 10_000,
+    now = new Date(),
+  }: { batch?: number; maxMs?: number; now?: Date } = {},
 ): Promise<number> {
+  // Test-send counts matter only for their own UTC day: older than two days, they go (re-review 2).
+  await db
+    .delete(webhookTestSends)
+    .where(
+      lt(
+        webhookTestSends.day,
+        new Date(now.getTime() - 2 * DAY_MS).toISOString().slice(0, 10),
+      ),
+    );
   const started = Date.now();
   let total = 0;
   for (;;) {

@@ -624,3 +624,21 @@ function pageOf<T extends { publicId: string }>(
       rows.length > limit ? (items[items.length - 1]?.publicId ?? null) : null,
   };
 }
+
+/** Whether the account ever paid one of its test checkouts (board D1's third step; step 6a). */
+export async function hasPaidTestCheckout(
+  db: Database,
+  userId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: devTestCheckouts.id })
+    .from(devTestCheckouts)
+    .where(
+      and(
+        eq(devTestCheckouts.userId, userId),
+        eq(devTestCheckouts.status, 'paid'),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}

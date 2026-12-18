@@ -112,14 +112,15 @@ export class LiveCheckoutsService {
           tx,
           await developerPlanOf(tx, key.userId),
         );
-        // Under the key's lock (openApiCheckoutsOf), so racing checkouts can't both pass either cap.
+        // Open checkouts count the key's roll chain under the chain's lock, the hour the account's
+        // under the account's lock (step 6a), so racing checkouts can't both pass either cap.
         if (
           (await openApiCheckoutsOf(tx, key.uuid, now)) >= limits.open_checkouts
         )
           throw new PublicApiException('TOO_MANY_OPEN_CHECKOUTS');
         const made = await apiCheckoutsMadeSince(
           tx,
-          key.uuid,
+          key.userId,
           new Date(now.getTime() - HOUR_MS),
         );
         if (made.count >= limits.checkouts_per_hour)

@@ -45,3 +45,13 @@ export class FeeWaiverConfirmException extends CodedHttpException {
     super(400, 'FEE_WAIVER_CONFIRM_REQUIRED', reason);
   }
 }
+
+/**
+ * 409 LIVE_KEY_HELD (public API step 6a): no live key is made or rolled for 72 hours after the sign-in
+ * email changed; `availableFrom` (ISO 8601) is when it can be again.
+ */
+export class LiveKeyHeldException extends CodedHttpException {
+  constructor(readonly availableFrom: string) {
+    super(409, 'LIVE_KEY_HELD');
+  }
+}

@@ -32,6 +32,7 @@ import {
   listWebhookEndpoints,
   resendWebhookDelivery,
   rollWebhookSecret,
+  sendWebhookTestEvent,
   updateWebhookEndpoint,
   type MailSealing,
   type WebhookLookup,
@@ -43,6 +44,7 @@ import {
   SessionGuard,
   type AuthContext,
 } from '../auth/session.guard.js';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -178,10 +180,15 @@ export class WebhookEndpointsController {
     };
   }
 
-  /** Resend (spec "Log and replay"): due now, its tries starting again. */
+  /**
+   * Resend (spec "Log and replay"): due now, its tries starting again. Each one makes TipMe's worker
+   * call the endpoint, so it shares the test-event bucket, 10 a minute per person (re-review of #542);
+   * a test ping resent counts towards the 200 test sends a day.
+   */
   @Post(':id/deliveries/:deliveryId/resend')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
+  @RateLimit('developer_test_events')
   async resend(
     @CurrentUser() auth: AuthContext,
     @Param('id') id: string,
@@ -198,6 +205,24 @@ export class WebhookEndpointsController {
         new Date(),
         id,
       ),
+    };
+  }
+
+  /**
+   * "Send a test event" (owner, 18 Dec 2026): one `ping` to this test endpoint alone, due now, signed
+   * and logged like any delivery. Test endpoints only.
+   */
+  @Post(':id/test-event')
+  @HttpCode(201)
+  @Header('Cache-Control', 'private, no-store')
+  @RateLimit('developer_test_events')
+  async testEvent(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<ApiDataResponse<WebhookDeliveryView>> {
+    await this.own(auth, id);
+    return {
+      data: await sendWebhookTestEvent(this.database.db, auth.userId, id),
     };
   }
 

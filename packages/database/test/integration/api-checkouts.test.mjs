@@ -20,6 +20,8 @@ import {
   openApiCheckoutsOf,
   releaseApiCheckoutClaim,
   releaseStaleApiCheckoutClaims,
+  rollApiKey,
+  rollChainOf,
 } from '../../dist/index.js';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
@@ -286,7 +288,7 @@ test('open checkouts count pending, unexpired ones only; made-this-hour counts a
   );
   assert.equal(open, 1);
   const made = await database.db.transaction((tx) =>
-    apiCheckoutsMadeSince(tx, apiKey.uuid, new Date(now.getTime() - HOUR)),
+    apiCheckoutsMadeSince(tx, apiKey.userId, new Date(now.getTime() - HOUR)),
   );
   assert.equal(made.count, 2);
   assert.equal(made.oldest.getTime(), now.getTime());
@@ -435,5 +437,247 @@ test('a claim with no intent after 20 minutes is released by the sweep', async (
   assert.equal(
     (await findApiCheckout(database.db, used.publicId, { now: later })).status,
     'paying',
+  );
+});
+
+test('a roll keeps the chain’s counts: failures, open checkouts; the hour is the account’s', async (t) => {
+  const { database, ada, apiKey, make, quote, pay } = await setup(t);
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason)
+     VALUES ('free', 'failed_payments_per_hour', 2, 'Test')`,
+  );
+  const now = new Date();
+  const fail = async (keyUuid) => {
+    const record = await make(now, { keyUuid });
+    const { record: claimed } = await claimApiCheckout(
+      database.db,
+      record.publicId,
+      (await quote()).quoteId,
+      now,
+    );
+    await setTip(database.pool, (await pay(claimed)).tipId, 'FAILED');
+  };
+  // At failures − 1, a roll that stops the old key gives a key that still carries the count.
+  await fail(apiKey.uuid);
+  const pending = await make(now);
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), false);
+  const rolled = await rollApiKey(database.db, {
+    userId: ada.user_id,
+    publicId: apiKey.publicId,
+    old: 'stop_now',
+    now,
+  });
+  const next = await findApiKeyByHash(database.db, hashApiKey(rolled.key));
+  const open = await database.db.transaction((tx) =>
+    openApiCheckoutsOf(tx, next.uuid, now),
+  );
+  assert.equal(open, 1, 'the old key’s open checkout counts for the new one');
+  assert.ok(pending);
+  await fail(next.uuid);
+  assert.equal(await cardTestingPause(database.db, next.uuid, now), true);
+  // Every working key in the chain is paused, and checkouts this hour count the whole account.
+  const other = await createApiKey(database.db, {
+    userId: ada.user_id,
+    name: 'Other',
+    mode: 'live',
+    kind: 'secret',
+    scopes: ['checkouts:write'],
+  });
+  const otherKey = await findApiKeyByHash(database.db, hashApiKey(other.key));
+  await make(now, { keyUuid: otherKey.uuid });
+  const made = await database.db.transaction((tx) =>
+    apiCheckoutsMadeSince(tx, ada.user_id, new Date(now.getTime() - HOUR)),
+  );
+  assert.equal(made.count, 4);
+  assert.equal(
+    await cardTestingPause(database.db, otherKey.uuid, now),
+    true,
+    'a pause stops every live key of the account (re-review m1)',
+  );
+});
+
+test('card testing counts the account: revoking and making a new key gives no fresh count', async (t) => {
+  const { database, ada, apiKey, make, quote, pay } = await setup(t);
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason)
+     VALUES ('free', 'failed_payments_per_hour', 2, 'Test')`,
+  );
+  const now = new Date();
+  const fail = async (keyUuid) => {
+    const record = await make(now, { keyUuid });
+    const { record: claimed } = await claimApiCheckout(
+      database.db,
+      record.publicId,
+      (await quote()).quoteId,
+      now,
+    );
+    await setTip(database.pool, (await pay(claimed)).tipId, 'FAILED');
+  };
+  await fail(apiKey.uuid);
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), false);
+  await database.pool.query(
+    'UPDATE api_keys SET revoked_at = now() WHERE id = $1',
+    [apiKey.uuid],
+  );
+  const made = await createApiKey(database.db, {
+    userId: ada.user_id,
+    name: 'Fresh',
+    mode: 'live',
+    kind: 'secret',
+    scopes: ['checkouts:write'],
+  });
+  const fresh = await findApiKeyByHash(database.db, hashApiKey(made.key));
+  await fail(fresh.uuid);
+  assert.equal(await cardTestingPause(database.db, fresh.uuid, now), true);
+  const pub = await createApiKey(database.db, {
+    userId: ada.user_id,
+    name: 'Button',
+    mode: 'live',
+    kind: 'publishable',
+    scopes: ['checkouts:write'],
+    allowedOrigins: ['https://shop.example.com'],
+  });
+  const pubKey = await findApiKeyByHash(database.db, hashApiKey(pub.key));
+  assert.ok(
+    pubKey.pausedUntil > now,
+    'made during the pause, it starts paused (re-review 2)',
+  );
+  const paused = await rows(
+    database.pool,
+    `SELECT kind FROM api_keys WHERE user_id = $1 AND mode = 'live'
+       AND revoked_at IS NULL AND paused_until > now()`,
+    [ada.user_id],
+  );
+  assert.deepEqual(paused.map((k) => k.kind).sort(), ['publishable', 'secret']);
+});
+
+test('the roll chain walk keeps only keys that could still hold an open checkout', async (t) => {
+  const { database, ada, apiKey } = await setup(t);
+  const now = new Date();
+  const first = await rollApiKey(database.db, {
+    userId: ada.user_id,
+    publicId: apiKey.publicId,
+    old: 'stop_now',
+    now: new Date(now.getTime() - 2 * HOUR),
+  });
+  const second = await rollApiKey(database.db, {
+    userId: ada.user_id,
+    publicId: first.created.id,
+    old: 'stop_now',
+    now,
+  });
+  const ids = async (publicId) =>
+    (
+      await rows(
+        database.pool,
+        'SELECT id FROM api_keys WHERE public_id = $1',
+        [publicId],
+      )
+    )[0].id;
+  const latest = await ids(second.created.id);
+  assert.deepEqual(await rollChainOf(database.db, latest, now), [
+    await ids(first.created.id),
+    latest,
+  ]);
+});
+
+test('a 24-hour roll pauses the old key with the new one', async (t) => {
+  const { database, ada, apiKey, make, quote, pay } = await setup(t);
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason)
+     VALUES ('free', 'failed_payments_per_hour', 1, 'Test')`,
+  );
+  const now = new Date();
+  const rolled = await rollApiKey(database.db, {
+    userId: ada.user_id,
+    publicId: apiKey.publicId,
+    old: 'keep_24h',
+    now,
+  });
+  const next = await findApiKeyByHash(database.db, hashApiKey(rolled.key));
+  const record = await make(now, { keyUuid: next.uuid });
+  const { record: claimed } = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    (await quote()).quoteId,
+    now,
+  );
+  await setTip(database.pool, (await pay(claimed)).tipId, 'FAILED');
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), true);
+  const paused = await rows(
+    database.pool,
+    'SELECT paused_until FROM api_keys WHERE user_id = $1 ORDER BY created_at',
+    [ada.user_id],
+  );
+  assert.ok(paused.every((k) => k.paused_until?.getTime() > now.getTime()));
+  const issues = await rows(
+    database.pool,
+    `SELECT id FROM issues WHERE kind = 'developer_key_paused'`,
+  );
+  assert.equal(issues.length, 1, 'one issue for the chain’s pause');
+});
+
+test('a key made or rolled during the account’s card-testing pause starts paused until it ends', async (t) => {
+  const { database, ada, apiKey, make, quote, pay } = await setup(t);
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason)
+     VALUES ('free', 'failed_payments_per_hour', 1, 'Test')`,
+  );
+  const now = new Date();
+  const record = await make(now);
+  const { record: claimed } = await claimApiCheckout(
+    database.db,
+    record.publicId,
+    (await quote()).quoteId,
+    now,
+  );
+  await setTip(database.pool, (await pay(claimed)).tipId, 'FAILED');
+  assert.equal(await cardTestingPause(database.db, apiKey.uuid, now), true);
+  const [{ paused_until: pausedUntil }] = await rows(
+    database.pool,
+    'SELECT paused_until FROM api_keys WHERE id = $1',
+    [apiKey.uuid],
+  );
+  // Revoking the paused key and making a new one doesn't lift the pause.
+  await database.pool.query(
+    'UPDATE api_keys SET revoked_at = now() WHERE id = $1',
+    [apiKey.uuid],
+  );
+  const made = await createApiKey(database.db, {
+    userId: ada.user_id,
+    name: 'Fresh',
+    mode: 'live',
+    kind: 'publishable',
+    scopes: ['checkouts:write'],
+    allowedOrigins: ['https://shop.example.com'],
+  });
+  const fresh = await findApiKeyByHash(database.db, hashApiKey(made.key));
+  assert.equal(fresh.pausedUntil?.getTime(), pausedUntil.getTime());
+  assert.equal(await cardTestingPause(database.db, fresh.uuid, now), true);
+  // A roll of the new key carries it too, and test keys are never paused.
+  const rolled = await rollApiKey(database.db, {
+    userId: ada.user_id,
+    publicId: fresh.publicId,
+    old: 'stop_now',
+    now,
+  });
+  assert.equal(rolled.created.pausedUntil, pausedUntil.toISOString());
+  const testKey = await createApiKey(database.db, {
+    userId: ada.user_id,
+    name: 'Test',
+    mode: 'test',
+    kind: 'secret',
+    scopes: ['checkouts:write'],
+  });
+  assert.equal(
+    (await findApiKeyByHash(database.db, hashApiKey(testKey.key))).pausedUntil,
+    null,
+  );
+  // Once the pause ends, the new key makes checkouts again.
+  const later = new Date(pausedUntil.getTime() + 1000);
+  const rolledKey = await findApiKeyByHash(database.db, hashApiKey(rolled.key));
+  assert.equal(
+    await cardTestingPause(database.db, rolledKey.uuid, later),
+    false,
   );
 });

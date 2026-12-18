@@ -14,6 +14,8 @@ import {
 } from '../../packages/database/dist/index.js';
 import {
   browserHeaders,
+  Redis,
+  REDIS_URL,
   setSwitch,
   signIn,
   startStack,
@@ -293,4 +295,64 @@ test('the log lists a delivery and Resend puts it back in the queue; not for an 
     409,
     'WEBHOOK_ENDPOINT_DISABLED',
   );
+});
+
+test('send a test event: one ping to that test endpoint, in its log; live endpoints refuse (step 6a)', async () => {
+  const { data: chosen } = await (
+    await create({ events: ['tip.paid'] })
+  ).json();
+  const { data: other } = await (await create({})).json();
+  const sent = await call('POST', `${BASE}/${chosen.id}/test-event`);
+  assert.equal(sent.status, 201);
+  const { data } = await sent.json();
+  assert.equal(data.eventType, 'ping');
+  assert.equal(data.status, 'pending');
+  const log = (
+    await (await call('GET', `${BASE}/${chosen.id}/deliveries`)).json()
+  ).data;
+  assert.deepEqual(
+    log.map((d) => d.id),
+    [data.id],
+  );
+  assert.deepEqual(
+    (await (await call('GET', `${BASE}/${other.id}/deliveries`)).json()).data,
+    [],
+  );
+  const { data: live } = await (await create({ mode: 'live' })).json();
+  await refused(
+    await call('POST', `${BASE}/${live.id}/test-event`),
+    409,
+    'WEBHOOK_TEST_ONLY',
+  );
+  await call('PATCH', `${BASE}/${other.id}`, { body: { enabled: false } });
+  await refused(
+    await call('POST', `${BASE}/${other.id}/test-event`),
+    409,
+    'WEBHOOK_ENDPOINT_DISABLED',
+  );
+  await refused(
+    await call('POST', `${BASE}/${chosen.id}/test-event`, {
+      cookie: tobi.cookie,
+    }),
+    404,
+    'WEBHOOK_ENDPOINT_NOT_FOUND',
+  );
+});
+
+test('resend shares the developer bucket: 10 a minute with test events, then 429', async () => {
+  const redis = new Redis(REDIS_URL);
+  try {
+    const keys = await redis.keys(`rl:${stack.prefix}:developer_test_events:*`);
+    if (keys.length) await redis.del(...keys);
+  } finally {
+    redis.disconnect();
+  }
+  const { data: endpoint } = await (await create({})).json();
+  const { data: ping } = await (
+    await call('POST', `${BASE}/${endpoint.id}/test-event`)
+  ).json();
+  const resend = () =>
+    call('POST', `${BASE}/${endpoint.id}/deliveries/${ping.id}/resend`);
+  for (let i = 0; i < 9; i++) assert.equal((await resend()).status, 200);
+  await refused(await resend(), 429, 'RATE_LIMITED');
 });

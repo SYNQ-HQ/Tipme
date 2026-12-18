@@ -546,6 +546,7 @@ const CODE_TYPES = [
   'email_change_code',
   'payout_destination_code',
   'giving_withdrawal_code',
+  'developer_live_key_code',
   'recovery_email_code',
   'recovery_change_code',
   'recovery_code',
@@ -1585,4 +1586,65 @@ test('the tip email’s preview line matches its body: kept, not in a balance, f
     /Kept for you until you add your bank account\./,
   );
   assert.doesNotMatch(preheaderOf(noBank.html), /balance/);
+});
+
+test('the live API key code and the browser-use mail name no partner, imply no approval, hold no key', () => {
+  const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
+  assert.equal(code.subject, 'Confirm your new live API key');
+  assert.ok(code.text.includes('482913'));
+  assert.ok(!code.subject.includes('482913'));
+  const used = renderMail(
+    'api_key_used_in_browser',
+    { name: 'Shop server', mode: 'live', last4: 'h3Kd' },
+    ctx,
+  );
+  assert.equal(used.subject, 'A secret API key was used from a web browser');
+  assert.match(used.text, /Shop server/);
+  assert.match(used.text, /h3Kd/);
+  assert.doesNotMatch(used.text, /tm_(live|test)_sk_/);
+  for (const out of [code, used]) {
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+    );
+    assert.equal(out.snapshot, null, 'a security mail keeps no snapshot');
+  }
+  assert.throws(() =>
+    renderMail(
+      'api_key_used_in_browser',
+      { name: 'x', mode: 'live', last4: 'h3Kd', key: 'tm_live_sk_x' },
+      ctx,
+    ),
+  );
+});
+
+test('the live key code covers making and rolling; the new-key notice names the key, never the key', () => {
+  const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
+  assert.match(code.text, /make or roll a live API key/);
+  assert.match(code.text, /make or roll a live API key on your TipMe account/);
+  for (const how of ['made', 'rolled']) {
+    const notice = renderMail(
+      'developer_live_key_made',
+      { name: 'Shop server', last4: 'h3Kd', how },
+      ctx,
+    );
+    assert.equal(notice.subject, 'A new live API key was made on your account');
+    assert.match(notice.text, /Shop server/);
+    assert.match(notice.text, /h3Kd/);
+    assert.match(notice.text, how === 'made' ? /was made/ : /was rolled/);
+    assert.match(notice.text, /revoke it/);
+    assert.doesNotMatch(notice.text, /tm_(live|test)_(sk|pk)_/);
+    assert.doesNotMatch(
+      `${notice.subject} ${notice.text} ${notice.html}`,
+      /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+    );
+    assert.equal(notice.snapshot, null, 'a security mail keeps no snapshot');
+  }
+  assert.throws(() =>
+    renderMail(
+      'developer_live_key_made',
+      { name: 'x', last4: 'h3Kd', how: 'made', key: 'tm_live_sk_x' },
+      ctx,
+    ),
+  );
 });
