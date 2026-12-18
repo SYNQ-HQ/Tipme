@@ -99,7 +99,7 @@ const CLEARS = [
   'your tip amounts and thank-you message',
   'your campaigns, monthly recaps and the supporters who chose to be recognised',
 ];
-const CLEARS_PAYMENT = 'your bank details and your link to our payment partner';
+const CLEARS_PAYMENT = 'your bank account and your link to our payment partner';
 // Owner, 3 Dec 2026 (P-6): no Giving line here.
 const keepsFor = (handle: string) => [
   'your sign-in',
@@ -110,7 +110,7 @@ const keepsFor = (handle: string) => [
   'all your tips, withdrawals and statements',
 ];
 const KEEPS_PAYMENT =
-  'your bank details and payment setup, because money has already been paid through them. You can change your bank details as usual from your settings.';
+  'your bank account and payment setup, because money has already been paid through them. You can change your bank account as usual from your settings.';
 
 const refusedView = (refusal: string | undefined): ResetView => ({
   kind: 'refused',

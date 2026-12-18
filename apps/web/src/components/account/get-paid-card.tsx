@@ -65,11 +65,14 @@ export function GetPaidCard({
   destinationPath = '/v1/me/payout-destination',
   anchor = 'get-paid',
   intro = 'The bank account your withdrawals go to.',
+  title = 'Bank account',
   savedRow,
 }: {
   destinationPath?: string;
   anchor?: string;
   intro?: string;
+  /** The card's heading; null where its section already has that title (Settings). */
+  title?: string | null;
   savedRow?: SavedBankRow;
 } = {}) {
   const id = useId();
@@ -243,14 +246,14 @@ export function GetPaidCard({
   if (state.kind === 'loading')
     return (
       <Card id={anchor} className="settings-section" aria-busy="true">
-        <h3>Get paid</h3>
+        {title && <h3>{title}</h3>}
         <p className="tm-hint">Checking your bank account…</p>
       </Card>
     );
   if (state.kind === 'failed')
     return (
       <Card id={anchor} className="settings-section">
-        <h3>Get paid</h3>
+        {title && <h3>{title}</h3>}
         <Slip
           tone="error"
           title="Couldn’t load your bank account"
@@ -272,7 +275,7 @@ export function GetPaidCard({
 
   return (
     <Card id={anchor} className="settings-section">
-      <h3>Get paid</h3>
+      {title && <h3>{title}</h3>}
       <p className="tm-hint">{intro}</p>
       {destination &&
         (savedRow ? (

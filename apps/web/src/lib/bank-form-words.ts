@@ -21,7 +21,7 @@ export function bankFormMessage(code: string): string {
       return 'Our payment partner couldn’t accept this bank account. Please check the details.';
     // A reset archived the payment setup the bank was being added to (spec 2026-11-27 §4.6).
     case 'ACCOUNT_CHANGED':
-      return 'Your payment setup changed while you were saving. Please add your bank details again.';
+      return 'Your payment setup changed while you were saving. Please add your bank account again.';
     default:
       return 'We couldn’t reach our payment partner. Please try again in a moment.';
   }

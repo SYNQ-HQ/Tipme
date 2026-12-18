@@ -454,8 +454,12 @@ export default function PosterHome() {
   ) : (
     <>
       {state === 'no_bank' ? (
-        <Pill tone="white" href={withdraw.notice.href ?? BANK_SETTINGS}>
-          Add a bank account to withdraw
+        <Pill
+          tone="white"
+          // You collect adds its bank on Withdraw; a direct page adds it on Settings' own card.
+          href={collect ? WITHDRAW : (withdraw.notice.href ?? BANK_SETTINGS)}
+        >
+          Add bank account
         </Pill>
       ) : withdrawReason ? (
         <Pill tone="white" icon="withdraw" disabled>

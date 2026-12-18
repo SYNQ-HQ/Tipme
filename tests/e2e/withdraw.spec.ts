@@ -174,7 +174,7 @@ test('the withdraw page says every state the provider can put it in', async ({
   await expect(slip.locator('.tm-slip__stamp')).toHaveCount(0);
   await expect(page.getByText(/add a bank/i)).toHaveCount(0);
   await expect(
-    slip.getByRole('link', { name: 'Go to Get paid' }),
+    slip.getByRole('link', { name: 'Add bank account' }),
   ).toHaveAttribute('href', '/dashboard/settings#get-paid');
 
   await page.unroute('**/v1/me/withdrawal-quote');

@@ -31,6 +31,9 @@ export const links = (
   [
     { href: '/dashboard', label: 'Home', phone: true },
     { href: '/dashboard/tips', label: 'Tips', phone: true },
+    // Withdraw is where a bank account is added (owner, 17 Dec 2026): the old menu reaches it too,
+    // not from Home only.
+    { href: '/dashboard/withdraw', label: 'Withdraw', phone: false },
     // Pro insights: earnings for everyone (the basics on Free), and campaign links.
     { href: '/dashboard/earnings', label: 'Earnings', phone: false },
     { href: '/dashboard/campaigns', label: 'Campaigns', phone: false },
@@ -113,7 +116,7 @@ const WITHDRAW: NavLink = {
 
 /**
  * The poster frame's top-row tabs: the reference's seven, in its order. Withdraw is a tab there,
- * though today's nav reaches it from Home only; the rest come from `all`, with its labels.
+ * though today's nav used to reach it from Home only; the rest come from `all`, with its labels.
  */
 export function posterTabs(all: readonly NavLink[]): NavLink[] {
   return POSTER_TAB_HREFS.flatMap((href) => {

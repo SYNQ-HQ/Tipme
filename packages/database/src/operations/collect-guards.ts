@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lagosDayStart } from '@tipme/domain';
+import { lagosDayStart, lagosDayWords } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { notifications, profiles, tipQuotes } from '../schema.js';
@@ -31,7 +31,7 @@ export interface CollectStatusResult {
   verified: boolean;
   /** What TipMe holds for them on its own account now (their `held_for_recipients`). */
   heldMinor: bigint;
-  /** Held while they have no verified bank details: "Kept for you until you add your bank details". */
+  /** Held while they have no verified bank account: "Kept for you until you add your bank account". */
   keptMinor: bigint;
   /** Held once verified, its transfers still to arrive: "On its way to you". */
   onItsWayMinor: bigint;
@@ -353,26 +353,6 @@ export function withinCollectLimits(
   return most;
 }
 
-const LONG_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-/** "20 December": the Lagos calendar day of `at` (Lagos is UTC+1 all year). */
-function lagosDay(at: Date): string {
-  const local = new Date(at.getTime() + 3_600_000);
-  return `${local.getUTCDate()} ${LONG_MONTHS[local.getUTCMonth()]}`;
-}
-
 const naira = (minor: bigint) =>
   `₦${new Intl.NumberFormat('en').format(minor / 100n)}${
     minor % 100n === 0n ? '' : `.${String(minor % 100n).padStart(2, '0')}`
@@ -432,13 +412,13 @@ export function sendCollectReminders(
         day === lastDay && status.pausedReason !== 'amount'
           ? 'last'
           : 'waiting';
-      const byDate = lagosDay(
+      const byDate = lagosDayWords(
         new Date(status.firstWaitingAt.getTime() + settings.capDays * DAY_MS),
       );
       const body =
         kind === 'last'
-          ? `Add your bank details by ${byDate}, or your page will pause new tips.`
-          : `You have ${naira(status.heldMinor)} in tips waiting. Add your bank details to withdraw it.`;
+          ? `Add your bank account by ${byDate}, or your page will pause new tips.`
+          : `You have ${naira(status.heldMinor)} in tips waiting. Add your bank account to withdraw it.`;
       // The waiting spell is in the key (M6): once every held share is settled and money waits
       // again, its first tip's day differs, so the new spell is reminded from day one.
       const spell = new Date(status.firstWaitingAt.getTime() + 3_600_000)
@@ -470,7 +450,7 @@ export function sendCollectReminders(
             id: idFromKey(dedupeKey),
             userId: row.user_id,
             kind: 'collect_reminder',
-            title: 'Add your bank details',
+            title: 'Add your bank account',
             body,
             createdAt: i.now,
           })

@@ -71,7 +71,7 @@ function decide(quote: WithdrawalQuoteResponse | null): Decided {
         title: 'Add the business’s bank account',
         body: 'Add the bank account the business wants to be paid to.',
         href: BANK,
-        linkLabel: 'Add a bank account',
+        linkLabel: 'Add bank account',
       });
     case 'destination_pending':
       return no({

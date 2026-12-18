@@ -500,7 +500,7 @@ test.describe('with the switch on', () => {
     await expect(
       page
         .getByRole('navigation', { name: 'Actions' })
-        .getByRole('link', { name: 'Add a bank account to withdraw' }),
+        .getByRole('link', { name: 'Add bank account' }),
     ).toBeVisible();
     await expect(page.getByText('Hold the number to withdraw')).toHaveCount(0);
     await expect(

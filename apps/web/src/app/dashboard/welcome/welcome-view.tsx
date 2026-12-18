@@ -94,6 +94,8 @@ export function WelcomeView() {
     firstName,
     position,
     live,
+    bankNext,
+    actionsReady,
   } = useWelcome();
 
   if (step === 'hello')
@@ -184,14 +186,37 @@ export function WelcomeView() {
           <p role="status" className="tm-hint">
             {copied}
           </p>
-          <ActionLink
-            ref={dashboardLink}
-            variant="continue"
-            className="welcome-continue"
-            href="/dashboard"
-          >
-            Go to my dashboard <Arrow />
-          </ActionLink>
+          {!actionsReady ? (
+            <div className="welcome-hold" aria-hidden="true" />
+          ) : bankNext ? (
+            <>
+              <p className="welcome-next">{bankNext.line}</p>
+              <ActionLink
+                ref={dashboardLink}
+                variant="continue"
+                className="welcome-continue"
+                href={bankNext.action.href}
+              >
+                {bankNext.action.label} <Arrow />
+              </ActionLink>
+              <ActionLink
+                variant="secondary"
+                className="welcome-continue"
+                href="/dashboard"
+              >
+                Go to my dashboard
+              </ActionLink>
+            </>
+          ) : (
+            <ActionLink
+              ref={dashboardLink}
+              variant="continue"
+              className="welcome-continue"
+              href="/dashboard"
+            >
+              Go to my dashboard <Arrow />
+            </ActionLink>
+          )}
         </Surface>
         {/* Below the share card, so its arrival never moves what is already on screen. */}
         {offer && !skipped && (
@@ -216,7 +241,7 @@ export function WelcomeView() {
               className="welcome-later welcome-templates__skip"
               onClick={() => {
                 setSkipped(true);
-                dashboardLink.current?.focus();
+                (dashboardLink.current ?? heading.current)?.focus();
               }}
             >
               {TEMPLATE_UI.skip}

@@ -208,7 +208,7 @@ test('a partial match pauses withdrawals for staff', async (t) => {
   assert.equal(holds.length, 1);
   assert.equal(holds[0].issue_id, review.issue_id);
   assert.deepEqual(await s.notices(), [
-    { kind: 'collect_bank_review', title: 'We’re checking your bank details' },
+    { kind: 'collect_bank_review', title: 'We’re checking your bank account' },
   ]);
   assert.deepEqual(await s.mail(), ['collect_bank_review']);
 });

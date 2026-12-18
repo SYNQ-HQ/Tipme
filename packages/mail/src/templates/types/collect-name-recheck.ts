@@ -18,18 +18,18 @@ export const collectNameRecheck = defineMailType({
     letter(
       {
         tone: 'ink',
-        subject: 'Add your bank details again',
-        heading: `${data.firstName}, add your bank details again`,
+        subject: 'Add your bank account again',
+        heading: `${data.firstName}, add your bank account again`,
         preheader: 'So we can check your new name and send your tips.',
         blocks: [
           {
             kind: 'text',
-            text: 'Your verified name was changed. Add your bank details again so our payment partner can check the new name and send your tips. Your tips are kept for you until then.',
+            text: 'Your verified name was changed. Add your bank account again so our payment partner can check the new name and send your tips. Your tips are kept for you until then.',
           },
           {
             kind: 'button',
-            label: 'Add your bank details',
-            href: mailLink(ctx, '/dashboard', 'collect_name_recheck'),
+            label: 'Add bank account',
+            href: mailLink(ctx, '/dashboard/withdraw', 'collect_name_recheck'),
           },
           {
             kind: 'quiet',

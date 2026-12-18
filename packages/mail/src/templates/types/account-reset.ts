@@ -56,7 +56,7 @@ export const accountResetConfirm = defineMailType({
               ...(data.paymentSetup === 'clear'
                 ? [
                     plain(
-                      'your bank details and your link to our payment partner',
+                      'your bank account and your link to our payment partner',
                     ),
                   ]
                 : []),
@@ -77,7 +77,7 @@ export const accountResetConfirm = defineMailType({
               ...(data.paymentSetup === 'keep'
                 ? [
                     plain(
-                      'your bank details and payment setup, because money has already been paid through them. You can change your bank details as usual from your settings.',
+                      'your bank account and payment setup, because money has already been paid through them. You can change your bank account as usual from your settings.',
                     ),
                   ]
                 : []),

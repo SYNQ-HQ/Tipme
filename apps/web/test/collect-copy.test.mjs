@@ -135,12 +135,12 @@ test('the Withdraw wait line and daily line are the spec’s words (spec §4.6)'
 test('the bank-name notices are the plan’s words', () => {
   assert.deepEqual(COLLECT_BANK_NAME_NOTICES, {
     review: {
-      title: 'We’re checking your bank details',
-      body: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+      title: 'We’re checking your bank account',
+      body: 'We’re checking your bank account by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
     },
     approved: {
-      title: 'Your bank details are checked',
-      body: 'Your bank details are checked. You can withdraw again.',
+      title: 'Your bank account is checked',
+      body: 'Your bank account is checked. You can withdraw again.',
     },
     refused: {
       title: 'Add a bank account in your name',

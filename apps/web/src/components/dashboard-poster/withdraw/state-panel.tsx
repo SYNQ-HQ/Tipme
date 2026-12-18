@@ -26,7 +26,7 @@ import { StateBanner, StateIcon } from './state-banner';
 
 const GET_PAID = '/dashboard/settings#get-paid';
 /** The reference's add-bank pill, with its plus (every-screen.html 1533). */
-const ADD_BANK = 'Add a bank account';
+const ADD_BANK = 'Add bank account';
 
 /**
  * Every Withdraw screen where nothing can be sent yet, as the reference's compositions

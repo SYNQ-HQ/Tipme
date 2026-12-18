@@ -18,7 +18,7 @@ export const collectVerified = defineMailType({
     letter(
       {
         tone: 'purple',
-        subject: 'Your bank details are verified',
+        subject: 'Your bank account is verified',
         heading: `${data.firstName}, you're all set`,
         preheader: 'Your tips are on their way to you.',
         blocks: [
@@ -33,11 +33,11 @@ export const collectVerified = defineMailType({
           },
           {
             kind: 'quiet',
-            text: 'If you didn’t add these bank details, contact support@usetipme.xyz now.',
+            text: 'If you didn’t add this bank account, contact support@usetipme.xyz now.',
           },
         ],
         reason:
-          'You get this email when the bank details on your TipMe account are verified.',
+          'You get this email when the bank account on your TipMe account is verified.',
       },
       ctx,
     ),

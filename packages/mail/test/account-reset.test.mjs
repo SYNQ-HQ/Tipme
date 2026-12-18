@@ -28,27 +28,27 @@ test('both emails are security mail, and only the confirm one is waited on', () 
   assert.equal(MAIL_TYPES.account_reset_done.waiting, false);
 });
 
-test('clear lists the bank details and partner link under what is cleared', () => {
+test('clear lists the bank account and partner link under what is cleared', () => {
   const { text } = confirm('clear');
   const clears = section(text, 'This will clear', 'This keeps');
   const keeps = text.slice(text.indexOf('This keeps'));
   assert.match(
     clears,
-    /your bank details and your link to our payment partner/,
+    /your bank account and your link to our payment partner/,
   );
-  assert.doesNotMatch(keeps, /bank details/);
+  assert.doesNotMatch(keeps, /bank account/);
   assert.doesNotMatch(text, /because money has already been paid/);
 });
 
-test('keep lists the bank details under what is kept, and not the clear line', () => {
+test('keep lists the bank account under what is kept, and not the clear line', () => {
   const { text } = confirm('keep');
   const clears = section(text, 'This will clear', 'This keeps');
   const keeps = text.slice(text.indexOf('This keeps'));
   assert.match(
     keeps,
-    /because money has already been paid through them\. You can change your bank details as usual from your settings\./,
+    /because money has already been paid through them\. You can change your bank account as usual from your settings\./,
   );
-  assert.doesNotMatch(clears, /bank details|payment partner/);
+  assert.doesNotMatch(clears, /bank account|payment partner/);
   assert.doesNotMatch(text, /your link to our payment partner/);
 });
 

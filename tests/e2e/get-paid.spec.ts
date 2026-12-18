@@ -43,8 +43,9 @@ test('adding a bank: pick a bank, enter a number, see the name, enter the code, 
   // Where Task 7's withdraw and payout failure copy sends people.
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');
+  // The section's own title names it; the card has no second heading.
   await expect(
-    card.getByRole('heading', { name: 'Get paid' }),
+    card.getByText('The bank account your withdrawals go to.'),
   ).toBeInViewport();
 
   // The pretend list has 058, so GTBank's key shows, and no other popular key.

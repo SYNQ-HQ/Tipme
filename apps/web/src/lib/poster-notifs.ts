@@ -67,9 +67,9 @@ const PAGES: Record<string, string> = {
 const SETTINGS: Record<string, string> = {
   page: 'My page',
   yours: 'Make it yours',
-  paid: 'Getting paid',
-  'get-paid': 'Getting paid',
-  payments: 'Getting paid',
+  paid: 'Bank account',
+  'get-paid': 'Bank account',
+  payments: 'Bank account',
   notifications: 'Notifications',
   security: 'Sign-in and security',
   recovery: 'Sign-in and security',

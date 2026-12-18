@@ -33,26 +33,26 @@ export const collectReminder = defineMailType({
     letter(
       {
         tone: 'purple',
-        subject: 'Your tips are waiting for your bank details',
-        heading: `${data.firstName}, add your bank details`,
-        preheader: 'Add your bank details to withdraw your tips.',
+        subject: 'Your tips are waiting for your bank account',
+        heading: `${data.firstName}, add your bank account`,
+        preheader: 'Add your bank account to withdraw your tips.',
         blocks: [
           {
             kind: 'text',
             text:
               data.kind === 'last'
-                ? `Add your bank details by ${data.byDate}, or your page will pause new tips.`
-                : `You have ${naira(data.heldMinor)} in tips waiting. Add your bank details to withdraw it.`,
+                ? `Add your bank account by ${data.byDate}, or your page will pause new tips.`
+                : `You have ${naira(data.heldMinor)} in tips waiting. Add your bank account to withdraw it.`,
           },
           {
             kind: 'button',
-            label: 'Add bank details',
+            label: 'Add bank account',
             href: mailLink(ctx, '/dashboard/withdraw', 'add_bank_details'),
           },
           { kind: 'quiet', text: 'Use a bank account in your own name.' },
         ],
         reason:
-          'You get this email when tips are waiting for your bank details on TipMe.',
+          'You get this email when tips are waiting for your bank account on TipMe.',
       },
       ctx,
     ),

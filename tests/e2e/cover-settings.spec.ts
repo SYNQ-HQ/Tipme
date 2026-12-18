@@ -412,7 +412,7 @@ test('removing the page photo keeps focus in the Photo card', async ({
 const SECTIONS: [string, string][] = [
   ['My page', 'page'],
   ['Make it yours', 'yours'],
-  ['Getting paid', 'paid'],
+  ['Bank account', 'paid'],
   ['Notifications', 'notifications'],
   ['Sign-in and security', 'security'],
   ['Plan', 'plan'],
@@ -439,12 +439,12 @@ async function reachEachSection(page: Page) {
   // Arriving with the hash: the bank card is there, in its section, on screen.
   await page.goto('/dashboard/settings#paid');
   await expect(
-    page.locator('section#paid').getByRole('heading', { name: 'Getting paid' }),
+    page.locator('section#paid').getByRole('heading', { name: 'Bank account' }),
   ).toBeInViewport();
   await expect(
-    page.locator('section#paid #get-paid').getByRole('heading', {
-      name: 'Get paid',
-    }),
+    page
+      .locator('section#paid #get-paid')
+      .getByText('The bank account your withdrawals go to.'),
   ).toBeVisible();
   expect(await fitsViewport(page)).toBe(true);
   await expectAccessible(page);

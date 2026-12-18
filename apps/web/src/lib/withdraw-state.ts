@@ -234,7 +234,7 @@ function decide(input: {
             body: 'Add the bank account you want to be paid to.',
             tone: 'neutral',
             href: `${SETTINGS}#get-paid`,
-            linkLabel: 'Go to Get paid',
+            linkLabel: 'Add bank account',
           },
           'slip',
         ),

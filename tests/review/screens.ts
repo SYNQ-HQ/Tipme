@@ -123,7 +123,7 @@ async function addLinks(page: Page) {
   await section.getByRole('status').getByText('Saved').waitFor();
 }
 
-/** The Get paid card with the stand-in bank list, for the bank picker screens. */
+/** The Bank account card with the stand-in bank list, for the bank picker screens. */
 async function getPaid(page: Page, ctx: ReviewContext) {
   await ctx.recipient();
   await standInBanks(page);
@@ -642,7 +642,7 @@ export const SCREENS: ReviewScreen[] = [
     [
       ['My page', 'page'],
       ['Make it yours', 'yours'],
-      ['Getting paid', 'paid'],
+      ['Bank account', 'paid'],
       ['Notifications', 'notifications'],
       ['Sign-in and security', 'security'],
       ['Plan', 'plan'],
@@ -734,49 +734,49 @@ export const SCREENS: ReviewScreen[] = [
     },
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Bank picker, open',
     board: 'BankPicker',
     open: picker(),
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Bank picker, typed gtb',
     board: 'BankPicker',
     open: picker('gtb'),
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Bank picker, no match',
     board: 'BankPicker',
     open: picker('gtbnk zz'),
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Name check, checking',
     board: 'BankPicker',
     open: nameCheck('0123456789', 'held'),
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Name check, found',
     board: 'BankPicker',
     open: nameCheck('0123456789'),
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Name check, not found',
     board: 'BankPicker',
     open: nameCheck('1234560000'),
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Name check, failed',
     board: 'BankPicker',
     open: nameCheck('0123456789', 'failed'),
   },
   {
-    group: 'Get paid',
+    group: 'Bank account',
     name: 'Bank sheet, typed fir',
     board: 'BankPicker',
     // On a phone the sheet fills the screen, so it is shot one screen tall.

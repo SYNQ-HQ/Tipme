@@ -193,7 +193,7 @@ export function PaymentAccountCard() {
           )}
           {needsBankAccount(account.requirementsDue) && (
             <p className="tm-hint">
-              Your bank account goes under <a href="#get-paid">Get paid</a>.
+              Your bank account goes under <a href="#get-paid">Bank account</a>.
             </p>
           )}
           {error && (

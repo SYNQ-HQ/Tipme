@@ -23,10 +23,11 @@ export function AddBankSheet({
     <PosterSheet
       open={open}
       onClose={onClose}
-      title="Add a bank account"
+      title="Add bank account"
       className="dpw-sheet"
     >
       <CollectBankForm
+        hideTitle
         bank={collect.readdBank ? null : collect.bank}
         read={collect}
         bankList={model.bankList}

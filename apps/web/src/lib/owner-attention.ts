@@ -1,3 +1,5 @@
+import { COLLECT_COPY } from '@tipme/contracts/copy';
+import { lagosDayWords } from '@tipme/domain';
 import type {
   BachsPaymentAccountStatus,
   CollectStatusView,
@@ -58,6 +60,20 @@ export const requirementWords = (requirementsDue: readonly string[]) => [
   ),
 ];
 
+const ADD_BANK_BODY =
+  'Add the bank account you want your tips paid to, so you can withdraw as soon as they arrive.';
+
+/**
+ * The to-do's words: with the date the page pauses once a tip is held (the same date, in the same
+ * words, as the last reminder: the Lagos calendar day), else the usual ones.
+ */
+function addBankBody(pausesOn: string | null): string {
+  const date = pausesOn ? new Date(pausesOn) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? COLLECT_COPY.reminderLast(lagosDayWords(date))
+    : ADD_BANK_BODY;
+}
+
 /**
  * Everything that stops the owner earning, most urgent first, in their words. Owners otherwise
  * find out only when a supporter is turned away ("Not sent yet"), which they never see.
@@ -70,6 +86,7 @@ export function ownerAttention({
   collect = false,
   bankSaved = null,
   collectPaused = false,
+  pausesOn = null,
 }: {
   profile: Pick<MyProfile, 'emailVerified' | 'pageState' | 'suspended'>;
   payments: Pick<
@@ -92,6 +109,11 @@ export function ownerAttention({
   bankSaved?: boolean | null;
   /** The collect page is paused: its own warning already carries the add-bank action. */
   collectPaused?: boolean;
+  /**
+   * When the page will pause new tips if no bank is added (`pauseOn` of `GET /v1/me/collect`, an
+   * instant): set from the first held tip, null before. The to-do then says the date.
+   */
+  pausesOn?: string | null;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
   // A real number makes it concrete: people came, and couldn't tip. Otherwise the usual words
@@ -160,7 +182,7 @@ export function ownerAttention({
                 ),
         action:
           left === 0 && needsBankAccount(payments.requirementsDue)
-            ? { href: `${SETTINGS}#get-paid`, label: 'Add your bank account' }
+            ? { href: `${SETTINGS}#get-paid`, label: 'Add bank account' }
             : { href: `${SETTINGS}#payments`, label: 'Continue setup' },
         navHref: SETTINGS,
       });
@@ -179,7 +201,7 @@ export function ownerAttention({
     items.push({
       id: 'add_bank',
       title: 'Add your bank account',
-      body: 'Add the bank account you want your tips paid to, so you can withdraw as soon as they arrive.',
+      body: addBankBody(pausesOn),
       action: { href: '/dashboard/withdraw', label: 'Add bank account' },
       navHref: SETTINGS,
     });
@@ -245,8 +267,8 @@ export const RECOVERY_EMAIL_CHANGED = 'tipme:recovery-email-changed';
 export const COLLECT_BANK_CHANGED = 'tipme:collect-bank-changed';
 
 /**
- * Whether the shell reads the You collect status on this page change: on Home only, as Home read it
- * before it was shared. GET /v1/me/collect is rate-limited per person (bank_read, 30 a minute,
+ * Whether the shell reads the You collect status on this page change: on Home and the welcome (its last
+ * step asks for the bank account), as Home read it before it was shared. GET /v1/me/collect is rate-limited per person (bank_read, 30 a minute,
  * shared with the payout-bank reads), so no other page reads it for the shell: Withdraw and
  * Settings already read it themselves. A read that failed is tried again on the next Home visit.
  */
@@ -254,4 +276,4 @@ export const shouldReadCollect = ({
   pathname,
 }: {
   pathname: string;
-}): boolean => pathname === '/dashboard';
+}): boolean => pathname === '/dashboard' || pathname === '/dashboard/welcome';

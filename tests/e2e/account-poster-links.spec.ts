@@ -731,7 +731,7 @@ test.describe('with the switch on', () => {
       'your page style and designs',
       'your tip amounts and thank-you message',
       'your campaigns, monthly recaps and the supporters who chose to be recognised',
-      'your bank details and your link to our payment partner',
+      'your bank account and your link to our payment partner',
     ]);
     const keeps = card(page).getByRole('region', { name: 'This keeps' });
     await expect(keeps.locator('li')).toHaveText([
@@ -788,7 +788,7 @@ test.describe('with the switch on', () => {
       await page.evaluate(() => sessionStorage.getItem('tipme.reset-link')),
     ).toBeNull();
 
-    // The bank details kept, the decline, and a refusal before the choice.
+    // The bank account kept, the decline, and a refusal before the choice.
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await api(page, PREVIEW, {
       data: { state: 'open', handle: 'ada', paymentSetup: 'keep' },
@@ -803,7 +803,7 @@ test.describe('with the switch on', () => {
         .locator('li')
         .last(),
     ).toHaveText(
-      'your bank details and payment setup, because money has already been paid through them. You can change your bank details as usual from your settings.',
+      'your bank account and payment setup, because money has already been paid through them. You can change your bank account as usual from your settings.',
     );
     await card(page).getByRole('button', { name: "Don't reset" }).click();
     await expect(title(page)).toHaveText('Nothing on your page changed.');

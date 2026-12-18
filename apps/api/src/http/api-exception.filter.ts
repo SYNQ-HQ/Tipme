@@ -387,11 +387,11 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_HOLD: 'Their withdrawals are on hold.',
   PAYMENT_SETUP_IN_PROGRESS:
     'Their payment setup is stuck mid-way. Resolve it first (payment repair), then start the reset again.',
-  BANK_CHANGE_IN_PROGRESS: 'They’re changing their bank details right now.',
+  BANK_CHANGE_IN_PROGRESS: 'They’re changing their bank account right now.',
   RECOVERY_OPEN: 'An account recovery is open.',
   CANNOT_RESET_SELF: 'You can’t reset your own page.',
   ACCOUNT_CHANGED:
-    'Your payment setup changed while you were saving. Please add your bank details again.',
+    'Your payment setup changed while you were saving. Please add your bank account again.',
   PAGE_NOT_SET_UP: 'This page isn’t set up yet.',
   INTERNAL_ERROR: 'Something went wrong.',
   // Giving slice 2
