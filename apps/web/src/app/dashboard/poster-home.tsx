@@ -62,9 +62,11 @@ import {
   posterHomeState,
   shownBalanceMinor,
   splitBankTodo,
-  NEW_TAPE,
+  newTape,
   NOTE_SPOTS,
   noteWhen,
+  OFFLINE_PROMPT,
+  PUT_ONLINE,
   tapeItems,
   todaySentence,
   todayTipCount,
@@ -384,7 +386,7 @@ export default function PosterHome() {
   const isNew = state === 'new';
   const shownMinor = summary ? shownBalanceMinor(summary) : '0';
   const pending = summary ? pendingLine(summary.confirmingMinor) : null;
-  const sentence =
+  const daySentence =
     summary && story !== 'loading'
       ? todaySentence(story, {
           todayMinor: summary.today,
@@ -394,6 +396,11 @@ export default function PosterHome() {
             notes?.state === 'read' ? (notes.notes[0]?.note ?? null) : null,
         })
       : null;
+  // Offline, a new page is asked to go online, not to share (audit #17).
+  const sentence =
+    daySentence && story === 'new' && offline
+      ? { text: OFFLINE_PROMPT, highlight: 'online' }
+      : daySentence;
   const hint = summary ? emptyHint(story) : null;
   const pile = story === 'loading' ? 'nothing' : notesPile(story, notes);
   const reminders = homeReminders(attention);
@@ -419,7 +426,7 @@ export default function PosterHome() {
             </>
           ),
         }))
-      : NEW_TAPE.map((line) => ({
+      : newTape(Boolean(offline)).map((line) => ({
           id: line,
           content: line.startsWith('A little tip') ? (
             <>
@@ -446,7 +453,7 @@ export default function PosterHome() {
       tone={isNew ? 'white' : 'black'}
       href={offline.action?.href ?? '/dashboard/settings#page'}
     >
-      Put my page back online
+      {PUT_ONLINE}
     </Pill>
   );
   const pills = isNew ? (

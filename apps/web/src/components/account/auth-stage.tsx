@@ -6,11 +6,14 @@ export function AuthStage({
   title,
   lede,
   promises,
+  after,
   children,
 }: {
   title: string;
   /** Optional: a screen whose title says it all has none. */
   lede?: ReactNode;
+  /** Under the lede: sign-up's link to come, from the landing claim (audit #23). */
+  after?: ReactNode;
   /** Short, true reassurances shown beside the form. */
   promises?: readonly string[];
   children: ReactNode;
@@ -21,6 +24,7 @@ export function AuthStage({
         <div className="auth-intro">
           <h1 className="auth-title">{title}</h1>
           {lede && <p className="auth-lede">{lede}</p>}
+          {after}
           {promises && (
             <ul className="auth-promises">
               {promises.map((promise) => (

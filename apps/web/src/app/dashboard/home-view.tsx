@@ -34,7 +34,7 @@ import { recipientReturned, track } from '@/lib/analytics';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
-import { splitBankTodo } from '@/lib/poster-home';
+import { OFFLINE_PROMPT, PUT_ONLINE, splitBankTodo } from '@/lib/poster-home';
 import { withdrawableNow } from '@/lib/withdraw-state';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
@@ -155,6 +155,8 @@ export default function DashboardHome() {
   const pageReady =
     profileDetailsComplete && profile.pageState === 'live' && !paymentTodo;
   const live = profile.pageState === 'live';
+  // Taken offline (or never put online), not paused by TipMe: the owner can put it online (#17).
+  const offline = profile.pageState === 'not_live' && !profile.suspended;
   // When the figures on screen were last read: the older of the two that failed to refresh.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
@@ -395,7 +397,9 @@ export default function DashboardHome() {
               <p>
                 {pageReady
                   ? 'Your page is live. Share your link or QR code so supporters can find you.'
-                  : 'Set up the page supporters will see, then share your link or QR code.'}
+                  : offline
+                    ? OFFLINE_PROMPT
+                    : 'Set up the page supporters will see, then share your link or QR code.'}
               </p>
             </div>
             <ol className="recipient-setup__steps">
@@ -476,9 +480,19 @@ export default function DashboardHome() {
                 >
                   Withdraw
                 </Link>
-                <Button variant="secondary" onClick={() => void share()}>
-                  Share link
-                </Button>
+                {/* Offline, there is no link to share yet (audit #17). */}
+                {!offline ? (
+                  <Button variant="secondary" onClick={() => void share()}>
+                    Share link
+                  </Button>
+                ) : (
+                  <Link
+                    className="tm-button tm-button--secondary"
+                    href="/dashboard/settings#page"
+                  >
+                    {PUT_ONLINE}
+                  </Link>
+                )}
                 <Link
                   className="tm-button tm-button--secondary"
                   href="/dashboard/qr"
@@ -486,7 +500,13 @@ export default function DashboardHome() {
                   Show QR
                 </Link>
               </nav>
-              {shareStatus}
+              {!offline ? (
+                shareStatus
+              ) : (
+                <p className="tm-hint dashboard-share-status">
+                  {OFFLINE_PROMPT}
+                </p>
+              )}
             </section>
             {/* Not part of "Your balance", so said below it, never in its notes (R5-M2). */}
             {summary.refundHeldMinor !== '0' && (

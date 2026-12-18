@@ -233,8 +233,10 @@ test('Settings has one heading for the bank account: the section’s, not a seco
     }),
   );
   assert.doesNotMatch(html, /<h3/);
+  // A direct page's bank card sits in step 2 of the numbered steps (PR E, audit #13), still
+  // without a heading of its own.
   assert.match(
-    read('src/app/dashboard/settings/sections/getting-paid.tsx'),
+    read('src/app/dashboard/settings/direct-get-paid-steps.tsx'),
     /title=\{null\}/,
   );
   assert.doesNotMatch(

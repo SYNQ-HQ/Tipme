@@ -67,6 +67,7 @@ export function GetPaidCard({
   intro = 'The bank account your withdrawals go to.',
   title = 'Bank account',
   savedRow,
+  onBank,
 }: {
   destinationPath?: string;
   anchor?: string;
@@ -74,6 +75,11 @@ export function GetPaidCard({
   /** The card's heading; null where its section already has that title (Settings). */
   title?: string | null;
   savedRow?: SavedBankRow;
+  /**
+   * Told the saved bank's state each time it is read or saved ('none' when there is none), for the
+   * direct page's numbered steps (audit #13). Left out, nothing changes.
+   */
+  onBank?: (bank: 'none' | PayoutDestinationView['status']) => void;
 } = {}) {
   const id = useId();
   const [state, setState] = useState<
@@ -123,6 +129,12 @@ export function GetPaidCard({
       await load();
     })();
   }, [load]);
+
+  const bankState =
+    state.kind === 'ready' ? (state.destination?.status ?? 'none') : null;
+  useEffect(() => {
+    if (bankState) onBank?.(bankState);
+  }, [bankState, onBank]);
 
   // This page draws itself after the browser has looked for the anchor, so links to #get-paid
   // (the withdraw page and payout emails) would otherwise land at the top. Instant, so reduced

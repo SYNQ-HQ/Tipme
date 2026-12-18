@@ -12,10 +12,7 @@ import { Button, Card, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { useLiveEvents } from '@/components/live/live-provider';
 import { apiFetch } from '@/lib/session-client';
-
-const PAYMENTS_CHANGED = ['payments.changed'] as const;
 import {
-  needsBankAccount,
   onboardingRequirements,
   requirementWords,
 } from '@/lib/owner-attention';
@@ -23,6 +20,8 @@ import {
   paymentAccountCopy,
   type PaymentAccountCopy,
 } from '@/lib/payment-account-copy';
+
+const PAYMENTS_CHANGED = ['payments.changed'] as const;
 
 type Load =
   | { kind: 'loading' }
@@ -39,11 +38,12 @@ const messageFor = (code: string, copy: PaymentAccountCopy): string => {
 };
 
 /**
- * Shown when the API runs Bachs, sandbox or live. Its words follow the account's environment, so
- * a live recipient is never told this is a test.
+ * The payment account's read and setup, as the old card had them: the same read, the same return
+ * from the partner's page (re-checked by the server, never trusted from the URL), the same live
+ * updates and the same request. The direct page's numbered steps (audit #13) draw it as step 1 and
+ * step 3; nothing here changed but where it is drawn.
  */
-export function PaymentAccountCard() {
-  const id = useId();
+export function usePaymentAccount() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [country, setCountry] = useState<PaymentCountryCode>(
     DEFAULT_PAYMENT_COUNTRY,
@@ -131,77 +131,89 @@ export function PaymentAccountCard() {
     await refresh();
   };
 
-  if (load.kind === 'loading')
+  return {
+    load,
+    refresh,
+    start,
+    busy,
+    error,
+    country,
+    setCountry,
+    entityType,
+    setEntityType,
+  };
+}
+
+export type PaymentAccount = ReturnType<typeof usePaymentAccount>;
+
+/** Before the account is read, or when the read failed: the old card's words. */
+export function PaymentAccountUnread({ payment }: { payment: PaymentAccount }) {
+  if (payment.load.kind === 'loading')
     return (
       <Card id="payments" className="settings-section" aria-busy="true">
         <h3>{paymentAccountCopy(null).heading}</h3>
         <p className="tm-hint">Checking your payment account…</p>
       </Card>
     );
-  if (load.kind === 'failed')
-    return (
-      <Card id="payments" className="settings-section">
-        <h3>{paymentAccountCopy(null).heading}</h3>
-        <Slip
-          tone="error"
-          title="Couldn’t load your payment account"
-          actions={
-            <Button variant="secondary" onClick={() => void refresh()}>
-              Try again
-            </Button>
-          }
-        >
-          Please try again.
-        </Slip>
-      </Card>
-    );
-
-  const { account } = load;
-  if (!account.enabled) return null;
-  const status = account.status;
-  const active = status === 'ACTIVE' && account.chargesEnabled;
-  const pending = status === 'CREATING' || status === 'UNKNOWN';
-  const copy = paymentAccountCopy(account.environment);
-
   return (
     <Card id="payments" className="settings-section">
-      <h3>{copy.heading}</h3>
+      <h3>{paymentAccountCopy(null).heading}</h3>
+      <Slip
+        tone="error"
+        title="Couldn’t load your payment account"
+        actions={
+          <Button variant="secondary" onClick={() => void payment.refresh()}>
+            Try again
+          </Button>
+        }
+      >
+        Please try again.
+      </Slip>
+    </Card>
+  );
+}
+
+const setupError = (error: string) =>
+  error && (
+    <Slip tone="error" title="Not set up">
+      {error}
+    </Slip>
+  );
+
+/**
+ * Step 1, Set up your payment account: the old card's Country and Account type, and its button.
+ * Done, it says so in a line; waiting, the old "we're checking" note.
+ */
+export function PaymentAccountSetup({
+  payment,
+  account,
+}: {
+  payment: PaymentAccount;
+  account: BachsPaymentAccountStatus;
+}) {
+  const id = useId();
+  const { busy, country, entityType } = payment;
+  const status = account.status;
+  const copy = paymentAccountCopy(account.environment);
+  const pending = status === 'CREATING' || status === 'UNKNOWN';
+  const started = status !== null && status !== 'FAILED' && !pending;
+  return (
+    <Card className="settings-section">
       <p className="tm-hint">{copy.intro}</p>
-      {active && (
-        <p role="status" className="page-state page-state--live">
-          {copy.ready}
-        </p>
-      )}
       {pending && (
         <Slip title="We’re checking your account">
           We couldn’t confirm your payment account yet. TipMe support will check
           it; please don’t start again.
         </Slip>
       )}
-      {!active && !pending && (
+      {started && <p role="status">Your payment account is set up.</p>}
+      {!pending && !started && (
         <>
           <p role="status">
-            {status === 'ONBOARDING' || status === 'RESTRICTED'
-              ? 'Finish setting up your payment account to receive tips.'
-              : 'Tips can’t be paid until you set up your payment account.'}
+            Tips can’t be paid until you set up your payment account.
           </p>
-          {onboardingRequirements(account.requirementsDue).length > 0 && (
-            <p className="tm-hint">
-              Still needed:{' '}
-              {requirementWords(account.requirementsDue).join(', ')}
-            </p>
-          )}
-          {needsBankAccount(account.requirementsDue) && (
-            <p className="tm-hint">
-              Your bank account goes under <a href="#get-paid">Bank account</a>.
-            </p>
-          )}
-          {error && (
-            <Slip tone="error" title="Not set up">
-              {error}
-            </Slip>
-          )}
-          <form onSubmit={start} className="settings-form" noValidate>
+          {setupError(payment.error)}
+          <form onSubmit={payment.start} className="settings-form" noValidate>
             <div className="tm-field">
               <label htmlFor={`${id}-country`}>Country</label>
               <select
@@ -217,7 +229,7 @@ export function PaymentAccountCard() {
                   const chosen = PAYMENT_COUNTRIES.find(
                     (option) => option.code === event.target.value,
                   );
-                  if (chosen) setCountry(chosen.code);
+                  if (chosen) payment.setCountry(chosen.code);
                 }}
               >
                 {PAYMENT_COUNTRIES.map((option) => (
@@ -240,7 +252,7 @@ export function PaymentAccountCard() {
                 value={entityType}
                 disabled={busy}
                 onChange={(event) =>
-                  setEntityType(
+                  payment.setEntityType(
                     event.target.value === 'company' ? 'company' : 'individual',
                   )
                 }
@@ -250,13 +262,68 @@ export function PaymentAccountCard() {
               </select>
             </div>
             <Button type="submit" disabled={busy}>
-              {busy
-                ? 'Opening…'
-                : status === 'ONBOARDING' || status === 'RESTRICTED'
-                  ? 'Continue setup'
-                  : copy.setUp}
+              {busy ? 'Opening…' : copy.setUp}
             </Button>
           </form>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Step 3, Confirm who you are: what our payment partner still needs, and the old card's Continue
+ * setup (the same request, which for an account that exists only opens the partner's page again).
+ * Done, the old "Ready to receive tips".
+ */
+export function PaymentAccountConfirm({
+  payment,
+  account,
+  waiting,
+}: {
+  payment: PaymentAccount;
+  account: BachsPaymentAccountStatus;
+  /** Nothing more to give: our payment partner is finishing its check. */
+  waiting: boolean;
+}) {
+  const copy = paymentAccountCopy(account.environment);
+  const active = account.status === 'ACTIVE' && account.chargesEnabled;
+  // An account that exists: Continue setup only re-opens the partner's page for it.
+  const started =
+    account.status === 'ONBOARDING' ||
+    account.status === 'RESTRICTED' ||
+    account.status === 'ACTIVE';
+  return (
+    <Card className="settings-section">
+      {active ? (
+        <p role="status" className="page-state page-state--live">
+          {copy.ready}
+        </p>
+      ) : waiting ? (
+        <p role="status">
+          Our payment partner is checking your details. We’ll tell you when it’s
+          done.
+        </p>
+      ) : (
+        <>
+          <p className="tm-hint">
+            Our payment partner needs to confirm who you are. You’ll finish this
+            on their page; it takes a few minutes.
+          </p>
+          {onboardingRequirements(account.requirementsDue).length > 0 && (
+            <p className="tm-hint">
+              Still needed:{' '}
+              {requirementWords(account.requirementsDue).join(', ')}
+            </p>
+          )}
+          {setupError(payment.error)}
+          {started && (
+            <form onSubmit={payment.start} className="settings-form" noValidate>
+              <Button type="submit" disabled={payment.busy}>
+                {payment.busy ? 'Opening…' : 'Continue setup'}
+              </Button>
+            </form>
+          )}
         </>
       )}
     </Card>

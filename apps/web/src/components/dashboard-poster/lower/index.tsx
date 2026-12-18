@@ -157,6 +157,9 @@ export function PosterHomeLower({
                   arriving={arriving}
                   highlighted={highlighted}
                   onShare={() => void share()}
+                  offline={
+                    profile.pageState === 'not_live' && !profile.suspended
+                  }
                 />
               </div>
               <div className="dp-c5 dp-rr dp-side">
