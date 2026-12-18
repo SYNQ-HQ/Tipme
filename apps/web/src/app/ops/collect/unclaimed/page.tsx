@@ -57,8 +57,10 @@ export default function CollectUnclaimedPage() {
                   {PAUSED_WORDS[row.pausedReason]}
                 </span>
                 <span className="tm-hint">
-                  Oldest tip {row.oldestTipAt ? when(row.oldestTipAt) : '—'} ·{' '}
-                  {row.remindersSent} reminder
+                  Oldest tip held{' '}
+                  {row.oldestTipAt ? when(row.oldestTipAt) : '—'} · Pause clock
+                  started {row.clockStartedAt ? when(row.clockStartedAt) : '—'}{' '}
+                  · {row.remindersSent} reminder
                   {row.remindersSent === 1 ? '' : 's'} sent
                 </span>
               </li>

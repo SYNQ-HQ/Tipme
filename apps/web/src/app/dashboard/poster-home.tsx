@@ -593,8 +593,11 @@ export default function PosterHome() {
   );
   // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line waits
   // for the reminders to be known so it never paints and then swaps.
+  // Sign-ups paused (owner, 18 Dec 2026): "tips start soon" says it, never "take tips now".
   const collectNoBank = attention !== null &&
-    !reminders.some((item) => item.id === 'add_bank') &&
+    !reminders.some(
+      (item) => item.id === 'add_bank' || item.id === 'tips_start_soon',
+    ) &&
     collect &&
     !collect.paused &&
     !collect.verified &&

@@ -843,6 +843,7 @@ const held = (over = {}) => ({
   currency: 'NGN',
   verified: false,
   oldestTipAt: '2026-12-09T10:00:00.000Z',
+  clockStartedAt: '2026-12-09T10:00:00.000Z',
   daysLeft: 20,
   remindersSent: 1,
   paused: false,

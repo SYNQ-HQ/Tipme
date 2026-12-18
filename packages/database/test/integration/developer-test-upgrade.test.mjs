@@ -47,7 +47,12 @@ test('0164 upgrades test mode rows written under 0163', async (t) => {
   await writeFile(journalPath, JSON.stringify(journal));
   await migrate(drizzle(pool), { migrationsFolder: folder });
 
+  // The seed writes today's profile columns; the pause clock arrives later (0169_collect_waiting_since).
+  await pool.query(
+    `ALTER TABLE profiles ADD COLUMN collect_waiting_since timestamptz`,
+  );
   await seedDemoProfiles(old.db);
+  await pool.query(`ALTER TABLE profiles DROP COLUMN collect_waiting_since`);
   const q = async (text, values = []) => (await pool.query(text, values)).rows;
   const [ada] = await q('SELECT user_id FROM profiles WHERE id = $1', [ADA]);
   // In 0163's shape, by hand: today's createApiKey writes columns later migrations added (0165).

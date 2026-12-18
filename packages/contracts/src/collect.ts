@@ -234,7 +234,13 @@ export interface OpsCollectHeldRecipient {
   verified: boolean;
   /** When the oldest tip whose share TipMe still holds settled. */
   oldestTipAt: string | null;
-  /** Whole days until the holding cap's days run out; null when it doesn't apply (verified). */
+  /**
+   * When the holding cap's clock started (S4, `collect_waiting_since`): the first waiting tip of an
+   * unverified recipient. A refund never moves it, so it can be older than `oldestTipAt`; `daysLeft`
+   * counts from it. Null when it doesn't apply (verified).
+   */
+  clockStartedAt: string | null;
+  /** Whole days until the holding cap's days run out (from `clockStartedAt`); null when verified. */
   daysLeft: number | null;
   remindersSent: number;
   paused: boolean;
@@ -414,6 +420,8 @@ export interface OpsCollectUnclaimed {
   heldMinor: string;
   currency: string;
   oldestTipAt: string | null;
+  /** When the holding cap's clock started (as OpsCollectHeldRecipient's). */
+  clockStartedAt: string | null;
   pausedReason: 'amount' | 'days';
   remindersSent: number;
 }

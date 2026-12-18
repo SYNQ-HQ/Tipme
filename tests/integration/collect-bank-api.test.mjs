@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { ApiExceptionFilter } from '../../apps/api/dist/http/api-exception.filter.js';
 import { ZodValidationPipe } from '../../apps/api/dist/http/zod-validation.pipe.js';
+import { tipReadiness } from '../../apps/api/dist/checkout/collection-mode.js';
 import { CollectBankController } from '../../apps/api/dist/profiles/collect-bank.controller.js';
 import { PayoutDestinationController } from '../../apps/api/dist/profiles/payout-destination.controller.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
@@ -1813,6 +1814,135 @@ test('with the switch on, an undecided recipient whose first quote would go to c
     data: { state: 'verified' },
   });
   assert.equal(await stored(), 'collect');
+});
+
+// Owner, 18 Dec 2026 ("they should start from you collect"): during the sign-ups pause an undecided
+// recipient is shown You collect and adds their bank as usual. Nothing assigns collect meanwhile;
+// once the pause lifts, their next quote does, even though their bank now hangs from an account of
+// their own at our payment partner.
+test('during the sign-ups pause an undecided recipient adds their bank on You collect’s path, stays undecided, and the next quote after the lift assigns collect', async () => {
+  const controller = controllerFor(partner().provider);
+  const stored = async () =>
+    (
+      await q(`SELECT collection_mode FROM profiles WHERE id = $1`, [TOBI.id])
+    )[0].collection_mode;
+  const issue = await ops.openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  assert.equal(await stored(), null);
+  const view = await controller.status({ userId: TOBI.userId });
+  assert.equal(view.data.mode, 'collect');
+  assert.equal(view.data.bank, null);
+  assert.deepEqual(await addBank(controller, TOBI), {
+    data: { state: 'verified' },
+  });
+  // Still undecided: the pause never assigns collect.
+  assert.equal(await stored(), null);
+  const after = await controller.status({ userId: TOBI.userId });
+  assert.equal(after.data.verified, true);
+  assert.equal(after.data.bank.state, 'verified');
+  const quote = () =>
+    ops.createQuote(database.db, {
+      handle: TOBI.handle,
+      tipMinor: GROSS,
+      currency: 'NGN',
+      youCollectOn: true,
+      provider: 'bachs',
+      environment: 'sandbox',
+      activeProvider: 'bachs-sandbox',
+    });
+  const ready = () =>
+    ops.readyForNewTips(
+      database.db,
+      TOBI.id,
+      tipReadiness(database.db, 'bachs-sandbox'),
+    );
+  // Fix round 2 (I-A): the account its bank hangs from becomes ACTIVE and chargeable meanwhile
+  // (a reused direct-capable one). Its screens say "tips start soon", so it takes no tip: the
+  // quote is refused and its public page is not ready.
+  await q(
+    `UPDATE payment_accounts SET status = 'ACTIVE', charges_enabled = true,
+            fee_collector = 'platform' WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  assert.deepEqual(await refused(quote), {
+    status: undefined,
+    code: 'PAGE_PAUSED',
+  });
+  assert.equal(await ready(), false);
+  assert.equal(await stored(), null);
+  // The pause lifts: the next quote assigns collect, and no direct tip was ever quoted.
+  await q(
+    `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+    [issue.id],
+  );
+  assert.equal((await quote()).collectionMode, 'collect');
+  assert.equal(await stored(), 'collect');
+  assert.equal(await ready(), true);
+  assert.equal(
+    (
+      await q(
+        `SELECT count(*)::int AS n FROM tip_quotes WHERE profile_id = $1 AND collection_mode = 'direct'`,
+        [TOBI.id],
+      )
+    )[0].n,
+    0,
+  );
+});
+
+// Fix round 2: an ACTIVE direct account and no You collect name keeps dev's behaviour during the
+// pause: decided direct, and it takes direct tips.
+test('during the sign-ups pause, an undecided recipient with an active direct account and no You collect name stays on direct tips', async () => {
+  await ops.openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  await ops.beginPaymentAccountCreation(database.db, {
+    profileId: TOBI.id,
+    provider: 'bachs',
+    environment: 'sandbox',
+  });
+  await ops.updatePaymentAccountStatus(database.db, {
+    sealing,
+    profileId: TOBI.id,
+    provider: 'bachs',
+    environment: 'sandbox',
+    providerAccountReference: 'acct_tobi_direct',
+    status: 'ACTIVE',
+    chargesEnabled: true,
+    payoutsEnabled: true,
+    feeCollector: 'platform',
+    requirementsDue: [],
+  });
+  const quote = await ops.createQuote(database.db, {
+    handle: TOBI.handle,
+    tipMinor: GROSS,
+    currency: 'NGN',
+    youCollectOn: true,
+    provider: 'bachs',
+    environment: 'sandbox',
+    activeProvider: 'bachs-sandbox',
+  });
+  assert.equal(quote.collectionMode, 'direct');
+  assert.equal(
+    await ops.readyForNewTips(
+      database.db,
+      TOBI.id,
+      tipReadiness(database.db, 'bachs-sandbox'),
+    ),
+    true,
+  );
+  assert.equal(
+    (
+      await q(`SELECT collection_mode FROM profiles WHERE id = $1`, [TOBI.id])
+    )[0].collection_mode,
+    'direct',
+  );
 });
 
 test('with the switch on, an undecided recipient whose first quote would stay direct is unchanged (Task 14 R2-I1)', async () => {

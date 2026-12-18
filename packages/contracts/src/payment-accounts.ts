@@ -36,6 +36,22 @@ export type BachsPaymentAccountStatus = {
    * no payment account of their own to set up. False for everyone else (undecided reads as direct).
    */
   collecting: boolean;
+  /**
+   * You collect (S4): the recipient's page has paused new tips (the holding cap) until a bank is
+   * verified. False for everyone not collecting. Optional for an API from before it.
+   */
+  paused?: boolean;
+  /**
+   * You collect (S4): a bank account is on file (verified, or saved and being checked), as
+   * `GET /v1/me/collect` reads it. Null for everyone not collecting. Optional for an API from before it.
+   */
+  bank?: boolean | null;
+  /**
+   * You collect (owner, 18 Dec 2026): sign-ups are paused, so this undecided recipient, shown You
+   * collect, can't take tips yet; they start once the pause lifts. False for everyone else. Optional
+   * for an API from before it.
+   */
+  tipsStartSoon?: boolean;
 };
 
 export type BachsOnboardingResponse =

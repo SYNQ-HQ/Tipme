@@ -323,22 +323,21 @@ test('below ₦500,000 warns, below ₦250,000 pages and emails owners, below he
     [page.profileId],
   );
   assert.equal(signedUp.collection_mode, null);
-  // ...and its first quote stays direct, leaving it undecided for a later quote.
+  // ...and its first quote is refused (fix round 2, I-A: its screens say tips start soon, owner
+  // 18 Dec 2026), leaving it undecided for a later quote.
   await q(`UPDATE profiles SET page_state = 'live' WHERE id = $1`, [
     page.profileId,
   ]);
   await q(`UPDATE profiles SET collection_mode = NULL WHERE id = $1`, [ADA.id]);
-  const quote = await ops.createQuote(database.db, {
-    handle: 'ada',
-    tipMinor: GROSS,
-    currency: 'NGN',
-    ...SWITCHED_ON,
-  });
-  const [quoted] = await q(
-    `SELECT collection_mode FROM tip_quotes WHERE id = $1`,
-    [quote.quoteId],
+  await assert.rejects(
+    ops.createQuote(database.db, {
+      handle: 'ada',
+      tipMinor: GROSS,
+      currency: 'NGN',
+      ...SWITCHED_ON,
+    }),
+    { code: 'PAGE_PAUSED' },
   );
-  assert.equal(quoted.collection_mode, 'direct');
   const [ada] = await q(`SELECT collection_mode FROM profiles WHERE id = $1`, [
     ADA.id,
   ]);

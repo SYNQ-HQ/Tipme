@@ -106,6 +106,7 @@ test('staff see held money, a transfer in review, a dispute with its deadline, a
                 currency: 'NGN',
                 verified: false,
                 oldestTipAt: now,
+                clockStartedAt: now,
                 daysLeft: 23,
                 remindersSent: 1,
                 paused: false,

@@ -21,6 +21,7 @@ import {
   markAttemptInitiated,
   OperationError,
   featureOn,
+  screenCollectionMode,
   guarded,
 } from '@tipme/database';
 import {
@@ -301,6 +302,25 @@ export class CheckoutService {
 
     const quote = await findQuoteCharge(db, request.quoteId);
     if (!quote) throw new OperationError('QUOTE_NOT_FOUND');
+    // Fix round 3 (re-review 2, m1): a direct quote made while You collect was off is not paid once
+    // the page's screens say "Tips start soon" (the switch turned on during the sign-ups pause): the
+    // same condition the screens and the quote use, on every provider.
+    // Routed as this checkout's own quote is.
+    if (
+      quote.collectionMode !== 'collect' &&
+      (await featureOn(db, 'you_collect')) &&
+      (
+        await screenCollectionMode(db, {
+          profileId: quote.profileId,
+          switchOn: true,
+          ...quoteRouting(
+            this.defaultProvider.name,
+            this.bachsProvider?.environment,
+          ),
+        })
+      ).startsSoon
+    )
+      throw new CodedHttpException(409, 'PAGE_PAUSED');
     // Profit guards (Part 2): card only when TipMe's quoted share covers the card cost as it stood
     // when the quote was made, so every start of this attempt sends the same list (the idempotency
     // key does not include it). Bank transfer always. A database error fails the start.

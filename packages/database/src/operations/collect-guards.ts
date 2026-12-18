@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { COLLECT_COPY } from '@tipme/contracts';
 import { lagosDayStart, lagosDayWords } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -44,6 +45,11 @@ export interface CollectStatusResult {
   disputeReviewMinor: bigint;
   /** When the oldest tip whose share TipMe still holds settled. */
   firstWaitingAt: Date | null;
+  /**
+   * S4: when the holding cap's days started (`collect_waiting_since`): the first waiting tip while
+   * not verified, fixed until verification. A refund never moves it.
+   */
+  waitingSince: Date | null;
   /** The page takes no new tips (holding cap reached, not verified). */
   paused: boolean;
   pausedReason: 'amount' | 'days' | null;
@@ -75,6 +81,7 @@ interface Facts {
   refundHeldMinor: bigint;
   disputeReviewMinor: bigint;
   firstWaitingAt: Date | null;
+  waitingSince: Date | null;
   /** Withdrawals asked for and not failed, since verification (all of them before it). */
   withdrawals: number;
 }
@@ -89,6 +96,7 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
     refund_held: string;
     dispute_review: string;
     first_ms: string | null;
+    waiting_ms: string | null;
     withdrawals: number;
   }>(sql`
     SELECT ${profiles.collectionMode} AS mode,
@@ -101,6 +109,13 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
            (SELECT (extract(epoch FROM min(t.completed_at)) * 1000)::bigint::text
               FROM collect_transfers c JOIN tips t ON t.id = c.tip_id
              WHERE c.profile_id = profiles.id AND c.kind = 'share' AND c.status IN ${HELD_SHARE}) AS first_ms,
+           -- Fix round 1 (I2): the stored clock, else the oldest held tip's, so a clock left unset
+           -- (a share booked by older code during the deploy) never switches the cap off.
+           (extract(epoch FROM COALESCE(profiles.collect_waiting_since,
+              (SELECT min(t.completed_at)
+                 FROM collect_transfers c JOIN tips t ON t.id = c.tip_id
+                WHERE c.profile_id = profiles.id AND c.kind = 'share' AND c.status IN ${HELD_SHARE})))
+             * 1000)::bigint::text AS waiting_ms,
            (SELECT count(*)::int FROM payouts o
              WHERE o.profile_id = profiles.id AND o.status <> 'FAILED'
                AND (profiles.collect_verified_at IS NULL
@@ -116,6 +131,7 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
     refundHeldMinor: BigInt(row.refund_held),
     disputeReviewMinor: BigInt(row.dispute_review),
     firstWaitingAt: msOf(row.first_ms),
+    waitingSince: msOf(row.waiting_ms),
     withdrawals: row.withdrawals,
   };
 }
@@ -138,9 +154,10 @@ export async function collectStatus(
   const verified = facts.verifiedAt !== null;
   // The cap holds only money waiting for bank details: a verified recipient's moves on (§5).
   const capped = collecting && !verified;
+  // S4: from the stored clock, not the oldest tip still held, so a refund never moves the day.
   const pauseOn =
-    capped && facts.firstWaitingAt
-      ? new Date(facts.firstWaitingAt.getTime() + settings.capDays * DAY_MS)
+    capped && facts.waitingSince
+      ? new Date(facts.waitingSince.getTime() + settings.capDays * DAY_MS)
       : null;
   const pausedReason =
     capped && facts.heldMinor > 0n && facts.heldMinor >= settings.capMinor
@@ -165,6 +182,7 @@ export async function collectStatus(
       facts.disputeReviewMinor,
     ),
     firstWaitingAt: facts.firstWaitingAt,
+    waitingSince: capped ? facts.waitingSince : null,
     paused: pausedReason !== null,
     pausedReason,
     pauseOn,
@@ -370,13 +388,70 @@ export function idFromKey(key: string): string {
 }
 
 /**
+ * The words of the paused page's banner, to-do, notice and email (S4; fix round 1: one line
+ * everywhere, the spec's own).
+ */
+export const COLLECT_PAUSED_WORDS = COLLECT_COPY.pausedRecipient;
+
+const WEEK_MS = 7 * DAY_MS;
+/** Fix round 1: the weekly paused reminders stop after this many weeks (the in-app to-do stays). */
+export const PAUSED_REMINDER_WEEKS = 8;
+
+/** A day's name in a key: its Lagos calendar day (UTC+1, no daylight saving). */
+const lagosDayKey = (at: Date) =>
+  new Date(at.getTime() + 3_600_000).toISOString().slice(0, 10);
+
+type ReminderRecipient = {
+  user_id: string;
+  display_name: string;
+  email: string | null;
+  email_verified: boolean;
+  deleted: boolean;
+  verified: boolean;
+  /** Suspended by TipMe or taken offline: adding a bank would not start tips there. */
+  away: boolean;
+  /** A bank saved and not refused or replaced (being checked, or usable), any provider's. */
+  bank_on_file: boolean;
+};
+
+/** The recipient, locked, for one notice: null once verified meanwhile (no reminder then). */
+async function lockedRecipient(
+  tx: Tx,
+  profileId: string,
+): Promise<ReminderRecipient | null> {
+  const facts = await tx.execute<ReminderRecipient>(sql`
+    SELECT p.user_id, p.display_name, u.email,
+           u.email_verified_at IS NOT NULL AS email_verified,
+           u.deleted_at IS NOT NULL AS deleted,
+           p.collect_verified_at IS NOT NULL AS verified,
+           (p.status <> 'active' OR p.page_state <> 'live') AS away,
+           EXISTS (SELECT 1 FROM payout_destinations d
+                    WHERE d.profile_id = p.id AND d.replaced_at IS NULL
+                      AND d.status IN ('usable', 'pending_review')) AS bank_on_file
+      FROM profiles p JOIN users u ON u.id = p.user_id
+     WHERE p.id = ${profileId}
+     FOR UPDATE OF p`);
+  const row = facts.rows[0];
+  return row && !row.verified ? row : null;
+}
+
+const firstNameOf = (row: ReminderRecipient) =>
+  row.display_name.split(/\s+/)[0] || row.display_name || 'there';
+
+/**
  * Reminds collect recipients with money waiting and no verified bank details (spec §2.1 step 3):
  * an in-app notice and an email, on each day in `reminder_days` after their first waiting tip,
  * once per (profile, waiting spell, day) by the dedupe key `collect_reminder.<profileId>.<spell>.<day>`
- * (the spell is the first waiting tip's Lagos day). Only the latest
- * reminder day reached is sent, so a sweep that missed a day never sends two at once; none is sent
- * once the cap's days have passed (the page has paused). The last reminder day says when the page
- * pauses: `firstWaitingAt + cap_days`, on the Lagos calendar. Returns how many were sent.
+ * (the spell is the Lagos day of `collect_waiting_since`, S4). Only the latest
+ * reminder day reached is sent, so a sweep that missed a day never sends two at once. The last
+ * reminder day says when the page pauses: `collect_waiting_since + cap_days`, on the Lagos calendar.
+ *
+ * Once the page has paused (by amount or days), the reminders stop and the paused notice goes
+ * instead (S4, owner 18 Dec 2026): one notice and one email when it is first seen paused
+ * (`collect_page_paused.<profileId>.<spell>.paused`), then one a week while it stays paused
+ * (`….week<n>`, for at most PAUSED_REMINDER_WEEKS weeks). None while a bank is on file (being
+ * checked: the screens say so) or the page is suspended or offline, and all of it stops the moment
+ * they are verified. Returns how many were sent.
  */
 export function sendCollectReminders(
   db: Database,
@@ -385,65 +460,42 @@ export function sendCollectReminders(
   return guarded(async () => {
     const settings = await collectSettingsInForce(db, i.now);
     const lastDay = Math.max(...settings.reminderDays);
+    // A paused page may hold nothing now (its held shares refunded): its clock still stands.
     const result = await db.execute<{ id: string }>(sql`
       SELECT profiles.id FROM profiles
        WHERE ${profiles.collectionMode} = 'collect' AND profiles.collect_verified_at IS NULL
          AND profiles.user_id IS NOT NULL
-         AND EXISTS (SELECT 1 FROM collect_transfers c
-                      WHERE c.profile_id = profiles.id AND c.kind = 'share' AND c.status IN ${HELD_SHARE})`);
+         AND (profiles.collect_waiting_since IS NOT NULL
+              OR EXISTS (SELECT 1 FROM collect_transfers c
+                          WHERE c.profile_id = profiles.id AND c.kind = 'share' AND c.status IN ${HELD_SHARE}))`);
     let sent = 0;
     for (const { id: profileId } of result.rows) {
       const status = await collectStatus(db, profileId, i.now);
-      if (
-        status.mode !== 'collect' ||
-        status.verified ||
-        status.heldMinor <= 0n ||
-        !status.firstWaitingAt
-      )
+      if (status.mode !== 'collect' || status.verified || !status.waitingSince)
         continue;
-      const elapsed = i.now.getTime() - status.firstWaitingAt.getTime();
-      if (elapsed >= settings.capDays * DAY_MS) continue;
+      const spell = lagosDayKey(status.waitingSince);
+      if (status.paused) {
+        if (await sendPausedNotice(db, i, profileId, spell)) sent += 1;
+        continue;
+      }
+      if (status.heldMinor <= 0n) continue;
+      const elapsed = i.now.getTime() - status.waitingSince.getTime();
       const due = settings.reminderDays.filter((d) => elapsed >= d * DAY_MS);
       const day = due.at(-1);
       if (day === undefined) continue;
-      // The last reminder says the page will pause; a page already paused by amount gets the
-      // waiting words instead (M7), which stay true.
-      const kind =
-        day === lastDay && status.pausedReason !== 'amount'
-          ? 'last'
-          : 'waiting';
+      const kind = day === lastDay ? 'last' : 'waiting';
       const byDate = lagosDayWords(
-        new Date(status.firstWaitingAt.getTime() + settings.capDays * DAY_MS),
+        new Date(status.waitingSince.getTime() + settings.capDays * DAY_MS),
       );
       const body =
         kind === 'last'
           ? `Add your bank account by ${byDate}, or your page will pause new tips.`
           : `You have ${naira(status.heldMinor)} in tips waiting. Add your bank account to withdraw it.`;
-      // The waiting spell is in the key (M6): once every held share is settled and money waits
-      // again, its first tip's day differs, so the new spell is reminded from day one.
-      const spell = new Date(status.firstWaitingAt.getTime() + 3_600_000)
-        .toISOString()
-        .slice(0, 10);
       const dedupeKey = `collect_reminder.${profileId}.${spell}.${day}`;
       const created = await db.transaction(async (tx) => {
-        const facts = await tx.execute<{
-          user_id: string;
-          display_name: string;
-          email: string | null;
-          email_verified: boolean;
-          deleted: boolean;
-          verified: boolean;
-        }>(sql`
-          SELECT p.user_id, p.display_name, u.email,
-                 u.email_verified_at IS NOT NULL AS email_verified,
-                 u.deleted_at IS NOT NULL AS deleted,
-                 p.collect_verified_at IS NOT NULL AS verified
-            FROM profiles p JOIN users u ON u.id = p.user_id
-           WHERE p.id = ${profileId}
-           FOR UPDATE OF p`);
-        const row = facts.rows[0];
+        const row = await lockedRecipient(tx, profileId);
         // Verified meanwhile: their money is on its way, no reminder.
-        if (!row || row.verified) return false;
+        if (!row) return false;
         const inserted = await tx
           .insert(notifications)
           .values({
@@ -463,8 +515,7 @@ export function sendCollectReminders(
             to: row.email,
             userId: row.user_id,
             data: {
-              firstName:
-                row.display_name.split(/\s+/)[0] || row.display_name || 'there',
+              firstName: firstNameOf(row),
               kind,
               heldMinor: status.heldMinor.toString(),
               byDate,
@@ -477,5 +528,65 @@ export function sendCollectReminders(
       if (created) sent += 1;
     }
     return sent;
+  });
+}
+
+/**
+ * The paused page's notice and email (S4): the first when no paused notice of this spell exists
+ * yet, else one in each full week after it (week 1 to PAUSED_REMINDER_WEEKS), each keyed by its
+ * week, so this profile's own notices decide it (fix round 1, M9). Decided under the profile lock,
+ * so two sweeps at once send one; the key dedupes the rest. Whether one was sent.
+ */
+function sendPausedNotice(
+  db: Database,
+  i: { now: Date; sealing: MailSealing },
+  profileId: string,
+  spell: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const row = await lockedRecipient(tx, profileId);
+    if (!row) return false;
+    // A bank being checked: the screens say so, and there is nothing to add. Suspended or offline:
+    // a bank would not start tips. The in-app to-do stays either way.
+    if (row.bank_on_file || row.away) return false;
+    const prefix = `collect_page_paused.${profileId}.${spell}.`;
+    const [first] = (
+      await tx.execute<{ created_ms: string }>(sql`
+        SELECT (extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms
+          FROM notifications WHERE id = ${idFromKey(`${prefix}paused`)}`)
+    ).rows;
+    let kind: 'paused' | 'still_paused' = 'paused';
+    let dedupeKey = `${prefix}paused`;
+    if (first) {
+      const week = Math.floor(
+        (i.now.getTime() - Number(first.created_ms)) / WEEK_MS,
+      );
+      if (week < 1 || week > PAUSED_REMINDER_WEEKS) return false;
+      kind = 'still_paused';
+      dedupeKey = `${prefix}week${week}`;
+    }
+    const inserted = await tx
+      .insert(notifications)
+      .values({
+        id: idFromKey(dedupeKey),
+        userId: row.user_id,
+        kind: 'collect_page_paused',
+        title: 'Add your bank account',
+        body: COLLECT_PAUSED_WORDS,
+        createdAt: i.now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: notifications.id });
+    if (inserted.length === 0) return false;
+    if (row.email && row.email_verified && !row.deleted)
+      await enqueueMail(tx, i.sealing, {
+        type: 'collect_page_paused',
+        to: row.email,
+        userId: row.user_id,
+        data: { firstName: firstNameOf(row), kind },
+        dedupeKey,
+        now: i.now,
+      });
+    return true;
   });
 }

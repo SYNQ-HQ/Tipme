@@ -209,7 +209,10 @@ export default function DashboardHome() {
     // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line
     // waits for the reminders to be known so it never paints and then swaps.
     attention !== null &&
-    !homeReminders(attention).some((item) => item.id === 'add_bank') ? (
+    // Sign-ups paused (owner, 18 Dec 2026): "tips start soon" says it, never "take tips now".
+    !homeReminders(attention).some(
+      (item) => item.id === 'add_bank' || item.id === 'tips_start_soon',
+    ) ? (
     <p className="collect-line">
       {COLLECT_COPY.dashboardNoBank}{' '}
       <Link href="/dashboard/withdraw">{COLLECT_COPY.withdrawNoBank}</Link>

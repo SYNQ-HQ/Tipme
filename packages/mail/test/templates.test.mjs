@@ -1424,6 +1424,50 @@ test('the bank-name emails say the notices’ words and name no provider, bank, 
     );
 });
 
+// S4 gap 3 (owner, 18 Dec 2026): a You collect page paused for want of a bank, told once and weekly.
+test('the paused-page email says the to-do’s words, links to Withdraw and names no partner', () => {
+  assert.deepEqual(MAIL_TYPES.collect_page_paused.sample, {
+    firstName: 'Ada',
+    kind: 'paused',
+  });
+  assert.equal(MAIL_TYPES.collect_page_paused.category, 'account');
+  assert.equal(MAIL_TYPES.collect_page_paused.preference, null);
+  const first = renderMail(
+    'collect_page_paused',
+    { firstName: 'Ada', kind: 'paused' },
+    ctx,
+  );
+  const weekly = renderMail(
+    'collect_page_paused',
+    { firstName: 'Ada', kind: 'still_paused' },
+    ctx,
+  );
+  assert.equal(first.subject, 'Your page has paused tips');
+  assert.equal(weekly.subject, 'Your page still has paused tips');
+  for (const out of [first, weekly]) {
+    assert.ok(
+      out.text.includes(
+        'Your page has paused tips. Add your bank account to start taking tips again.',
+      ),
+      out.text,
+    );
+    assert.ok(out.text.includes('Add bank account'), out.text);
+    assert.match(
+      out.text,
+      /https:\/\/usetipme\.xyz\/dashboard\/withdraw\?ml=collect_page_paused/,
+    );
+    assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|licen[cs]ed|regulat|approved|insured|protected|wallet/i,
+    );
+    assert.equal(/[\u2013\u2014]/.test(out.subject), false);
+  }
+  assert.throws(() =>
+    renderMail('collect_page_paused', { firstName: 'Ada', kind: 'x' }, ctx),
+  );
+});
+
 test('the organisation withdrawal code mail names no partner and implies no approval', () => {
   const out = renderMail('giving_withdrawal_code', { code: '482913' }, ctx);
   assert.equal(out.subject, 'Confirm your organisation’s withdrawal');

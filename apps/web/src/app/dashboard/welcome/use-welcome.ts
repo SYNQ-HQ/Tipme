@@ -64,8 +64,14 @@ export function useWelcome() {
   const id = useId();
   const host = useSiteHost();
   // The shell reads the collect status on Home and here (shouldReadCollect): one read, shared.
-  const { profile, setProfile, collect, collectKnown, collectFailed } =
-    useRecipient();
+  const {
+    profile,
+    setProfile,
+    attention,
+    collect,
+    collectKnown,
+    collectFailed,
+  } = useRecipient();
   const [step, setStep] = useState<WelcomeStep>('hello');
   const [name, setName] = useState(
     profile.displayName === profile.handle ? '' : profile.displayName,
@@ -259,6 +265,12 @@ export function useWelcome() {
     position,
     live,
     // You collect with no bank saved: the next step is the bank account (audit #4).
+    // You collect sign-ups paused (owner, 18 Dec 2026): a live page can't take tips yet.
+    // Null until the payment status is read (m3): the live line waits for it.
+    tipsStartSoon:
+      attention === null
+        ? null
+        : attention.some((item) => item.id === 'tips_start_soon'),
     bankNext: welcomeBankNext(
       collectKnown && collect !== null && !collectBankSaved(collect),
     ),
