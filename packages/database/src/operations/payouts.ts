@@ -1292,6 +1292,12 @@ export type WithdrawalQuoteResult =
       ordinalToday: number;
       freePerDay: number;
       destination: { bankName: string; last4: string };
+      /**
+       * A person on You collect (G1 fix round 1, I1): the most the new-account limits let them
+       * withdraw now (the first-withdrawal cap and what is left of today's limit, the smaller).
+       * Null with no such limit. Never set for a business or an organisation.
+       */
+      limitRoomMinor?: bigint | null;
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }
@@ -1326,6 +1332,17 @@ export function withdrawalsAvailable(
   });
 }
 
+/** The smaller of the first-withdrawal cap and today's room left; null with neither limit. */
+function limitRoomOf(
+  room: Awaited<ReturnType<typeof collectWithdrawalRoom>>,
+): bigint | null {
+  const limits = [room.firstCapMinor, room.dailyLeftMinor].filter(
+    (minor): minor is bigint => minor !== null,
+  );
+  if (limits.length === 0) return null;
+  return limits.reduce((a, b) => (b < a ? b : a));
+}
+
 /**
  * G1 item 4: a You collect recipient whose verified name support changed (`collect_name.change`)
  * and whose bank hasn't been checked under the new name yet (`collect_name_recheck_at`). Nothing
@@ -1353,7 +1370,17 @@ async function collectNameRecheckPending(
 /** Where a withdrawal would go, from TipMe's own records; the provider is not asked here. */
 async function payoutRoute(
   db: Database,
-  input: { owner: MoneyOwner; provider: PayoutReader },
+  input: {
+    owner: MoneyOwner;
+    provider: PayoutReader;
+    /**
+     * G1 item 4: read the name recheck too. Only the route the screen's bank is read from (the
+     * quote's and the request's anchor) decides it, so other reads (other providers' routes, staff
+     * balance reads) skip that extra query. Its own query: the route's two selects are on
+     * payment_accounts and payout_destinations, either of which may have no row.
+     */
+    recheck?: boolean;
+  },
 ): Promise<{
   /** Whether this provider pays through a connected account at all. */
   accountless: boolean;
@@ -1417,6 +1444,7 @@ async function payoutRoute(
     accountChangedAt: account?.updatedAt.toISOString() ?? null,
     destination: destination ?? null,
     nameRecheck:
+      input.recheck === true &&
       'profileId' in input.owner &&
       (await collectNameRecheckPending(db, input.owner.profileId)),
   };
@@ -1917,7 +1945,7 @@ async function quoteGate(
   }
   const { hold, route } = await guarded(async () => ({
     hold: await activeHold(db, owner),
-    route: await payoutRoute(db, { owner, provider: active }),
+    route: await payoutRoute(db, { owner, provider: active, recheck: true }),
   }));
   if (hold) return { block: { state: 'paused', reason: hold } };
   // Q8 (R2-A): below zero after a reversal, withdrawals wait until it is back above zero.
@@ -2301,6 +2329,9 @@ async function quoteFor(
     withdrawableMinor: room
       ? notNegative(withinCollectLimits(withdrawable, room))
       : withdrawable,
+    ...(ownerKind(owner) === 'person'
+      ? { limitRoomMinor: room ? limitRoomOf(room) : null }
+      : {}),
     ledgerMinor,
     providerMinor,
     feeMinor: carrier.feeMinor,
@@ -2587,7 +2618,11 @@ async function readRequestParts(
     async (): Promise<{ block: WithdrawalQuoteBlock } | { route: Route }> => {
       if ('organisationId' in owner)
         return organisationAnchor(db, owner.organisationId, active, now);
-      const route = await payoutRoute(db, { owner, provider: active });
+      const route = await payoutRoute(db, {
+        owner,
+        provider: active,
+        recheck: true,
+      });
       const block = routeBlock(route);
       return block ? { block } : { route };
     },
@@ -2747,13 +2782,17 @@ async function requestFor(
             .from(profiles)
             .where(eq(profiles.id, ownerId(owner)))
             .for('update');
-          // G1 item 4, under the lock: a name changed since the route was read is seen.
-          if (await collectNameRecheckPending(tx, ownerId(owner)))
-            throw new OperationError('PAYOUT_DESTINATION_NEEDED');
           break;
       }
       const afterLock = await replayIn(tx);
       if (afterLock) return afterLock;
+      // G1 item 4, under the lock and after the replay (fix round 1, M2): a name changed since the
+      // route was read is seen, and a retry of a request already accepted still gets its answer.
+      if (
+        kind === 'person' &&
+        (await collectNameRecheckPending(tx, ownerId(owner)))
+      )
+        throw new OperationError('PAYOUT_DESTINATION_NEEDED');
       // Under the lock: an owner removed (or an admin no longer allowed) meanwhile can no longer
       // take the money, and a suspension that committed meanwhile is seen.
       await ownerCheck(tx);

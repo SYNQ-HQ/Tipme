@@ -67,6 +67,10 @@ export interface ReadyRead {
   hideParts?: boolean;
   /** The limits' reason (collectLimitNote); "New account limit" when not given. */
   limitNote?: string | null;
+  /** The person has new-account limits (hasCollectLimits): "Ready to withdraw by" must fit them. */
+  limitsApply?: boolean;
+  /** The quote's room under those limits (limitRoomFromQuote); null or absent when not known. */
+  limitRoomMinor?: bigint | null;
 }
 
 /**
@@ -112,7 +116,11 @@ const within = (part: bigint | undefined, most: bigint) => {
  * With parts shown they add up to the total, and the ready part is the ready line.
  */
 export function moneyBreakdown(
-  input: { summary: MoneySummary } & ReadyRead,
+  input: {
+    summary: MoneySummary;
+    /** The clock (tests pin it): a time that has passed is no longer said. */
+    now?: Date;
+  } & ReadyRead,
 ): MoneyBreakdown {
   const { summary } = input;
   const zero = BigInt(0);
@@ -147,10 +155,23 @@ export function moneyBreakdown(
     reaching -
     limit;
   // G1 item 1: the release time covers only the money on its way from TipMe, so it is said only
-  // when that is all the arriving money (nothing being confirmed, nothing still reaching).
+  // when that is all the arriving money (nothing being confirmed, nothing still reaching). Fix
+  // round 1: only while it is still ahead, and only when the new-account limits can't hold any of
+  // it then: what is ready now and all that arrives fit in the room they leave (I1). Limits with no
+  // known room promise nothing.
+  const at = summary.arrivingReadyAt;
+  const fitsLimits =
+    !input.limitsApply ||
+    (input.limitRoomMinor !== undefined &&
+      input.limitRoomMinor !== null &&
+      limit === zero &&
+      ready + arriving <= input.limitRoomMinor);
   const readyBy =
-    summary.arrivingReadyAt && arriving === BigInt(summary.onItsWayMinor)
-      ? MONEY_WORDS.readyBy(readyByTime(summary.arrivingReadyAt))
+    at &&
+    arriving === BigInt(summary.onItsWayMinor) &&
+    Date.parse(at) > (input.now ?? new Date()).getTime() &&
+    fitsLimits
+      ? MONEY_WORDS.readyBy(readyByTime(at))
       : null;
   const parts: MoneyPart[] = [];
   const add = (
@@ -209,6 +230,14 @@ export function collectLimitNote(
   return null;
 }
 
+/** The quote's room under the new-account limits (G1 fix round 1); null when it says none. */
+export function limitRoomFromQuote(
+  quote: WithdrawalQuoteResponse | null,
+): bigint | null {
+  if (quote?.state !== 'ready' || !quote.limitRoomMinor) return null;
+  return BigInt(quote.limitRoomMinor);
+}
+
 /**
  * You collect with no bank yet, or with the bank to add again after a name change (readdBank):
  * nothing can go, on Home and on Withdraw alike (fix round 1, M3), whatever the quote says.
@@ -238,6 +267,17 @@ export function readyFromQuote(input: {
   /** collectLimitNote: the limits' reason (G1 item 5). */
   limitNote?: string | null;
 }): ReadyRead {
+  const read = readyOfQuote(input);
+  return input.collectLimits
+    ? {
+        ...read,
+        limitsApply: true,
+        limitRoomMinor: limitRoomFromQuote(input.quote),
+      }
+    : read;
+}
+
+function readyOfQuote(input: Parameters<typeof readyFromQuote>[0]): ReadyRead {
   const { quote } = input;
   const zero = BigInt(0);
   if (input.collectBlocked) return { ready: zero };

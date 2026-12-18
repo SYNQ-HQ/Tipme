@@ -1126,3 +1126,28 @@ test('the fee copy comes from the shared copy, with the fee from its constant', 
   );
   assert.equal(withdrawFee(ready()), WITHDRAW_FEE_COPY.line('₦50'));
 });
+
+// G1 fix round 1: the lamp would repeat a timed Arriving row; a refund's reservation is explained.
+test('collect, money arriving with its time shown: no lamp repeating it (fix round 1)', () => {
+  assert.equal(collectView({}, '0', { arrivingTimed: true }).lamp, null);
+  assert.deepEqual(collectView({}, '0', { arrivingTimed: false }).lamp, {
+    tone: 'amber',
+    text: 'You can withdraw it once it arrives.',
+  });
+});
+
+test('collect, a refund about to take money back: the On hold reason says so (fix round 1)', () => {
+  assert.deepEqual(
+    collectView({ refundHeldMinor: '0' }, '0', {
+      refundReservedMinor: '700000',
+    }).lines,
+    ['₦7,000 is on hold while a refund is settled.'],
+  );
+  // Taken back and reserved: one line, both counted.
+  assert.deepEqual(
+    collectView({ refundHeldMinor: '300000' }, '0', {
+      refundReservedMinor: '700000',
+    }).lines,
+    ['₦10,000 is on hold while a refund is settled.'],
+  );
+});

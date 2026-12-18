@@ -32,7 +32,8 @@ export interface DashboardSummary {
   /**
    * G1 item 1: when the money arriving to a verified You collect recipient (`onItsWayMinor`) will
    * all have been sent on to their account (an ISO instant): the latest release time of their
-   * waiting shares, only while every one is still ahead and nothing stops it. Null when that can't
+   * waiting shares plus 5 minutes (the sweep and the payment partner's confirmation), rounded up to
+   * the minute, only while every one is still ahead and nothing stops it. Null when that can't
    * be known (a share past its time, held in review, the bank being checked), with nothing waiting,
    * and for everyone else. Shown as "Ready to withdraw by {time}" in place of "Arriving".
    */
@@ -278,6 +279,12 @@ export type WithdrawalQuote =
       /** Always 0: nobody has free withdrawals (owner, 25 Nov 2026). Kept for older screens. */
       freePerDay: number;
       destination: { bankName: string; last4: string };
+      /**
+       * A person on You collect (G1 fix round 1): the most the new-account limits let them withdraw
+       * now (the first-withdrawal cap and what is left of today's limit, the smaller); null with no
+       * such limit, and always for a business or an organisation. Absent from an API before it.
+       */
+      limitRoomMinor?: string | null;
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }

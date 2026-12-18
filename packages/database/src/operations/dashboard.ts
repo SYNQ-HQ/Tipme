@@ -20,6 +20,17 @@ import { tipProof } from './proof.js';
 /** Day, week (ISO, Monday) and month boundaries follow Lagos time while D-01 is open. */
 export const DASHBOARD_TIME_ZONE = 'Africa/Lagos';
 
+/**
+ * G1 fix round 1 (M1): released is not yet withdrawable. The sweep sends a released share within 2
+ * minutes and the payment partner confirms it after, so the time said is the release plus 5
+ * minutes, rounded up to the next whole minute.
+ */
+const READY_MARGIN_MS = 5 * 60_000;
+function readyWithMargin(released: Date): string {
+  const at = released.getTime() + READY_MARGIN_MS;
+  return new Date(Math.ceil(at / 60_000) * 60_000).toISOString();
+}
+
 /** The recipient's numbers: net amounts of confirmed tips by when they were confirmed. */
 export function dashboardSummary(
   db: Database,
@@ -128,7 +139,7 @@ export function dashboardSummary(
       // G1 item 2: a collect refund's reservation, the balance's own term (counted once).
       refundReservedMinor: BigInt(row?.refund_reserved ?? '0').toString(),
       arrivingReadyAt: row?.arriving_ready_at
-        ? new Date(row.arriving_ready_at).toISOString()
+        ? readyWithMargin(new Date(row.arriving_ready_at))
         : null,
       today: row?.today ?? '0',
       yesterday: row?.yesterday ?? '0',

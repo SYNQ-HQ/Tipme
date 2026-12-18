@@ -428,6 +428,10 @@ export function collectWithdrawView(input: {
   /** The quote, when it has been read: only a hold is taken from it. */
   quote?: WithdrawalQuoteResponse | null;
   outcomeShown?: boolean;
+  /** The Arriving row says "Ready to withdraw by {time}": the lamp would repeat it (G1). */
+  arrivingTimed?: boolean;
+  /** The summary's refund reservation (G1): on hold for a refund too, so said with it. */
+  refundReservedMinor?: string;
 }): CollectWithdrawView | null {
   const { collect } = input;
   if (!collect || !collect.verified || collect.readdBank) return null;
@@ -435,10 +439,11 @@ export function collectWithdrawView(input: {
   if (BigInt(input.availableMinor) > BigInt(0)) return null;
   const coming = collect.onItsWayMinor !== '0';
   const lines: string[] = [];
-  if (collect.refundHeldMinor !== '0')
-    lines.push(
-      COLLECT_HELD_NOTE.refundHeld(formatNaira(collect.refundHeldMinor)),
-    );
+  // What a refund took back and what it is about to take back: one reason, both counted (G1).
+  const forRefund =
+    BigInt(collect.refundHeldMinor) + BigInt(input.refundReservedMinor ?? '0');
+  if (forRefund > BigInt(0))
+    lines.push(COLLECT_HELD_NOTE.refundHeld(formatNaira(forRefund)));
   if (collect.disputeHeldMinor !== '0')
     lines.push(COLLECT_COPY.disputeHold(formatNaira(collect.disputeHeldMinor)));
   const hold =
@@ -446,9 +451,10 @@ export function collectWithdrawView(input: {
       ? withdrawState({ withdrawalsAvailable: true, quote: input.quote }).notice
       : null;
   return {
-    lamp: coming
-      ? { tone: 'amber', text: COLLECT_WITHDRAW_WORDS.thenWithdraw }
-      : null,
+    lamp:
+      coming && !input.arrivingTimed
+        ? { tone: 'amber', text: COLLECT_WITHDRAW_WORDS.thenWithdraw }
+        : null,
     lines,
     newAccounts: newAccountsBox(collect, {
       availableMinor: input.availableMinor,
