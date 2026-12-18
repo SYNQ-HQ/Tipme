@@ -245,14 +245,13 @@ export const RECOVERY_EMAIL_CHANGED = 'tipme:recovery-email-changed';
 export const COLLECT_BANK_CHANGED = 'tipme:collect-bank-changed';
 
 /**
- * Whether the shell reads the You collect status on this page change: on every Home visit (as Home
- * read it before it was shared), and on any page while no read has answered yet, so a first read
- * that failed (a 429, a 5xx) is retried and never leaves Home blank for the whole session.
+ * Whether the shell reads the You collect status on this page change: on Home only, as Home read it
+ * before it was shared. GET /v1/me/collect is rate-limited per person (bank_read, 30 a minute,
+ * shared with the payout-bank reads), so no other page reads it for the shell: Withdraw and
+ * Settings already read it themselves. A read that failed is tried again on the next Home visit.
  */
 export const shouldReadCollect = ({
   pathname,
-  known,
 }: {
   pathname: string;
-  known: boolean;
-}): boolean => !known || pathname === '/dashboard';
+}): boolean => pathname === '/dashboard';

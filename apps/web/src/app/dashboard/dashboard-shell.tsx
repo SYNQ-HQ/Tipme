@@ -282,20 +282,10 @@ export function DashboardShell({
   // Read when the page is known and on each page change that needs it (shouldReadCollect: every
   // Home visit, and any page while no read has answered), and again when a bank is added.
   const hasProfile = Boolean(profile);
-  // Read through a ref: the answer arriving must not run this effect again, or every Home load
-  // would read twice. /v1/me/collect is rate-limited per person (bank_read, 30 a minute, shared
-  // with the payout-bank reads), and Withdraw's own read of it would be the one refused (CI,
-  // 18 Dec 2026: "We couldn't load your balance" on Withdraw).
-  const collectKnown = useRef(false);
+  // On Home only (shouldReadCollect): the route is rate-limited per person, and Withdraw and
+  // Settings read it themselves. One read per Home load; a failed one is tried on the next visit.
   useEffect(() => {
-    collectKnown.current = collectRead.known;
-  }, [collectRead.known]);
-  useEffect(() => {
-    if (
-      hasProfile &&
-      shouldReadCollect({ pathname, known: collectKnown.current })
-    )
-      void readCollect();
+    if (hasProfile && shouldReadCollect({ pathname })) void readCollect();
   }, [hasProfile, pathname, readCollect]);
   useEffect(() => {
     const refresh = () => void readCollect();
@@ -545,6 +535,7 @@ export function DashboardShell({
         onProfile={readProfile}
         onPayments={readPayments}
         onCollect={readCollect}
+        home={shouldReadCollect({ pathname })}
         onAccount={() => setAccountRound((n) => n + 1)}
       />
       {frame}
@@ -690,17 +681,20 @@ function LiveShellSync({
   onProfile,
   onPayments,
   onCollect,
+  home,
   onAccount,
 }: {
   onProfile: () => Promise<void>;
   onPayments: () => Promise<void>;
   onCollect: () => Promise<void>;
+  /** On Home, the only page that reads the collect status for the shell. */
+  home: boolean;
   onAccount: () => void;
 }) {
   useLiveEvents(PROFILE_CHANGED, onProfile);
   useLiveEvents(PAYMENTS_CHANGED, onPayments, { resync: false });
-  // Not on a resync or poll: Home's visit reads it again anyway, and this runs on every page.
-  useLiveEvents(COLLECT_CHANGED, onCollect, { resync: false });
+  // Its resync and poll read only on Home, as Home's own read did; other pages never read it here.
+  useLiveEvents(COLLECT_CHANGED, onCollect, { resync: home });
   useLiveEvents(ACCOUNT_CHANGED, async () => onAccount(), { resync: false });
   return null;
 }
