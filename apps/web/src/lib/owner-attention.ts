@@ -267,8 +267,8 @@ export const RECOVERY_EMAIL_CHANGED = 'tipme:recovery-email-changed';
 export const COLLECT_BANK_CHANGED = 'tipme:collect-bank-changed';
 
 /**
- * Whether the shell reads the You collect status on this page change: on Home only, as Home read it
- * before it was shared. GET /v1/me/collect is rate-limited per person (bank_read, 30 a minute,
+ * Whether the shell reads the You collect status on this page change: on Home and the welcome (its last
+ * step asks for the bank account), as Home read it before it was shared. GET /v1/me/collect is rate-limited per person (bank_read, 30 a minute,
  * shared with the payout-bank reads), so no other page reads it for the shell: Withdraw and
  * Settings already read it themselves. A read that failed is tried again on the next Home visit.
  */
@@ -276,4 +276,5 @@ export const shouldReadCollect = ({
   pathname,
 }: {
   pathname: string;
-}): boolean => pathname === '/dashboard';
+}): boolean =>
+  pathname === '/dashboard' || pathname === '/dashboard/welcome';

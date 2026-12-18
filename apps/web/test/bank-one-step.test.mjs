@@ -32,7 +32,7 @@ test('the old menu has Withdraw, after Tips, going to /dashboard/withdraw', () =
 });
 
 // ---- #3 sign-up promise ----------------------------------------------------------------------
-const PROMISE = 'You’ll add your bank account before your first withdrawal.';
+const PROMISE = 'You’ll add your bank account before your first withdrawal';
 
 test('sign-up says the bank account comes before the first withdrawal, in both flows', () => {
   for (const file of [
@@ -133,7 +133,7 @@ test('Settings with no bank links to Withdraw instead of showing a second form',
       reload: async () => {},
     }),
   );
-  assert.match(html, /<h3>Bank account<\/h3>/);
+  assert.match(html, /The bank account your withdrawals go to\./);
   assert.match(
     html,
     /<a [^>]*href="\/dashboard\/withdraw"[^>]*>Add bank account<\/a>/,
@@ -207,4 +207,73 @@ test('a retry that fails again is announced again: the alert is a new element af
   assert.match(busy, /We couldn’t load the list of banks\./);
   const source = read('src/components/account/bank-list-failed.tsx');
   assert.match(source, /key="retrying"[\s\S]*key="failed"/);
+});
+
+// ---- fix round 1 -----------------------------------------------------------------------------
+test('Settings with a bank to add again after a name change links to Withdraw too, never its own form', () => {
+  const html = renderToStaticMarkup(
+    createElement(CollectBankCard, {
+      collect: {
+        verified: true,
+        readdBank: true,
+        bank: { state: 'verified', bankName: 'Opay', last4: '5629' },
+      },
+      reload: async () => {},
+    }),
+  );
+  assert.match(html, /href="\/dashboard\/withdraw"[^>]*>Add bank account</);
+  assert.doesNotMatch(html, /First name|<form/);
+});
+
+test('Settings has one heading for the bank account: the section’s, not a second one on the card', () => {
+  const html = renderToStaticMarkup(
+    createElement(CollectBankCard, {
+      collect: { verified: false, readdBank: false, bank: null },
+      reload: async () => {},
+    }),
+  );
+  assert.doesNotMatch(html, /<h3/);
+  assert.match(
+    read('src/app/dashboard/settings/sections/getting-paid.tsx'),
+    /title=\{null\}/,
+  );
+  assert.doesNotMatch(
+    read('src/app/dashboard/settings/sections/getting-paid.tsx'),
+    /<h3/,
+  );
+});
+
+test('the welcome shares the shell’s one collect read (Home and welcome only) and holds its actions until it answers', () => {
+  for (const file of [
+    'src/app/dashboard/welcome/use-welcome.ts',
+    'src/app/dashboard/welcome/welcome-view.tsx',
+    'src/app/dashboard/welcome/poster-welcome.tsx',
+  ])
+    assert.doesNotMatch(read(file), /useCollectStatus/, file);
+  assert.match(
+    read('src/app/dashboard/welcome/use-welcome.ts'),
+    /collectKnown/,
+  );
+  for (const file of [
+    'src/app/dashboard/welcome/welcome-view.tsx',
+    'src/app/dashboard/welcome/poster-welcome.tsx',
+  ])
+    assert.match(read(file), /!actionsReady \?/, file);
+});
+
+test('the tip email’s kept line is the contracts’ balance note, word for word', () => {
+  assert.ok(
+    read('../../packages/mail/src/templates/types/tip-received.ts').includes(
+      `'${COLLECT_COPY.balanceNote}'`,
+    ),
+  );
+});
+
+test('the refused-bank and name-recheck emails send the button to Withdraw', () => {
+  for (const file of ['collect-bank-refused', 'collect-name-recheck'])
+    assert.match(
+      read(`../../packages/mail/src/templates/types/${file}.ts`),
+      /mailLink\(ctx, '\/dashboard\/withdraw'/,
+      file,
+    );
 });

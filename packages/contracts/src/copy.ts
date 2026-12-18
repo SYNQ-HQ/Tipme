@@ -159,7 +159,7 @@ export const WITHDRAW_SPLIT_COPY = {
     'Some of your balance can’t be withdrawn right now. Try again later.',
   bankTitle: 'Bank account needed',
   bank: 'Add your bank account again to withdraw all of your balance.',
-  bankLink: 'Add bank account',
+  bankLink: 'Add bank account again',
   heldTitle: 'Some tips can’t be paid out yet',
   held: 'Some of your tips were paid in a way TipMe can’t pay out from yet. Your tips are safe, and your balance stays here until withdrawals open.',
   mayArrive: (n: number) => `This may arrive as ${n} payments.`,

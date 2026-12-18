@@ -28,8 +28,8 @@ export const collectBankRefused = defineMailType({
           },
           {
             kind: 'button',
-            label: 'Add your bank account',
-            href: mailLink(ctx, '/dashboard', 'collect_bank_refused'),
+            label: 'Add bank account',
+            href: mailLink(ctx, '/dashboard/withdraw', 'collect_bank_refused'),
           },
           {
             kind: 'quiet',

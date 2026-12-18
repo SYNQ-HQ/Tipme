@@ -16,22 +16,23 @@ import { notificationLink } from '../src/lib/notification-link.ts';
 // (written from COLLECT_BANK_NAME_NOTICES when it is stored). The one that asks the person to do
 // something, a refused bank, also takes them to where a bank is added.
 
-test('a refused bank leads to Get paid, in the words Withdraw already uses', () => {
+test('a refused bank leads to Withdraw, the one place a collect recipient adds a bank', () => {
   assert.deepEqual(notificationLink('collect_bank_refused'), {
-    href: '/dashboard/settings#get-paid',
-    label: WITHDRAW_SPLIT_COPY.bankLink,
+    href: '/dashboard/withdraw',
+    label: 'Add bank account',
   });
   // The notice itself asks for that step.
   assert.match(COLLECT_BANK_NAME_NOTICES.refused.body, /Add an account/);
 });
 
 // Partner event gaps (spec 2026-12-11): the partner refused the person's payout bank, so they add another.
-test('a bank the partner rejected leads to Get paid, in the words Withdraw already uses', () => {
+test('a bank the partner rejected leads to the bank account card in Settings', () => {
   assert.deepEqual(notificationLink('payout_bank_rejected'), {
     href: '/dashboard/settings#get-paid',
     label: 'Add bank account',
   });
-  assert.equal(WITHDRAW_SPLIT_COPY.bankLink, 'Add bank account');
+  // Withdraw's own link, for a bank to add again, says so (the first add has no "again").
+  assert.equal(WITHDRAW_SPLIT_COPY.bankLink, 'Add bank account again');
   assert.deepEqual(PAYOUT_BANK_REJECTED_NOTICE, {
     title: 'Your bank account wasn’t accepted',
     body: 'Our payment partner can’t pay to this account. Please add another.',

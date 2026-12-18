@@ -9,7 +9,7 @@ import {
 import { chooseBank, standInBanks } from './bank-fixtures';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 
-/** A new recipient on the Get paid card, with the stand-in bank list. */
+/** A new recipient on the Bank account card, with the stand-in bank list. */
 async function openCard(
   page: Page,
   testInfo: TestInfo,

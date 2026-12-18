@@ -457,6 +457,18 @@ test('a tip email asks a collect page with no bank to add one, and only that pag
     ADA,
   ]);
   assert.equal((await tipEmail()).data.addBank, true);
+  // A refused (rejected) bank, or one replaced by a newer, is no bank: still asked.
+  const dest = (status, replaced = 'NULL') =>
+    rows(
+      `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code,
+         bank_name, account_last4, status, replaced_at) VALUES ($1, $2, 'bachs', $3, '044', 'Access Bank', '1234', $4, ${replaced})`,
+      [randomUUID(), ADA, `dest_${randomUUID()}`, status],
+    );
+  await dest('rejected');
+  assert.equal((await tipEmail()).data.addBank, true);
+  await dest('usable', 'now()');
+  assert.equal((await tipEmail()).data.addBank, true);
+  await rows(`DELETE FROM payout_destinations WHERE profile_id = $1`, [ADA]);
   // With a bank saved (being checked counts, as on Home), or verified: not asked.
   await rows(
     `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code,

@@ -106,6 +106,7 @@ export function PosterWelcome() {
     position,
     live,
     bankNext,
+    actionsReady,
   } = useWelcome();
 
   const actions = (
@@ -255,10 +256,16 @@ export function PosterWelcome() {
             <p role="status" className="acx-ok acx-ok--copy">
               {copied}
             </p>
-            {bankNext && (
+            {!actionsReady ? (
+              <div className="welcome-hold" aria-hidden="true" />
+            ) : bankNext ? (
               <>
                 <p className="acx-next">{bankNext.line}</p>
-                <Link className="acx-go" href={bankNext.action.href}>
+                <Link
+                  ref={dashboardLink}
+                  className="acx-go"
+                  href={bankNext.action.href}
+                >
                   {bankNext.action.label}
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path
@@ -271,15 +278,13 @@ export function PosterWelcome() {
                     />
                   </svg>
                 </Link>
+                <Link className="acx-pill acx-pill--line" href="/dashboard">
+                  Go to my dashboard
+                </Link>
               </>
-            )}
-            <Link
-              ref={dashboardLink}
-              className={bankNext ? 'acx-pill acx-pill--line' : 'acx-go'}
-              href="/dashboard"
-            >
-              Go to my dashboard
-              {!bankNext && (
+            ) : (
+              <Link ref={dashboardLink} className="acx-go" href="/dashboard">
+                Go to my dashboard
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <path
                     d="M5 12h14M13 6l6 6-6 6"
@@ -290,8 +295,8 @@ export function PosterWelcome() {
                     strokeLinejoin="round"
                   />
                 </svg>
-              )}
-            </Link>
+              </Link>
+            )}
           </AccountStage>
           {/* Below the share card, so its arrival never moves what is already on screen. */}
           {offer && !skipped && (

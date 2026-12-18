@@ -11,7 +11,7 @@ import { useSignUpFlow } from './use-sign-up-flow';
 
 const PROMISES = [
   'No card or bank account to start',
-  'You’ll add your bank account before your first withdrawal.',
+  'You’ll add your bank account before your first withdrawal',
   'Your email stays private',
   'Skip anything and finish later',
 ] as const;

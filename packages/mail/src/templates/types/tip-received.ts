@@ -40,15 +40,8 @@ export const tipReceived = defineMailType({
     const tips = mailLink(ctx, '/dashboard/tips', 'see_tips');
     // Same link key as the reminder's, so both count as the one add-bank step.
     const addBank = mailLink(ctx, '/dashboard/withdraw', 'add_bank_details');
+    const note = `${data.supporterLabel ?? 'Your supporter'} left you a note.`;
     const blocks: Block[] = [
-      ...(data.hasNote
-        ? [
-            {
-              kind: 'text' as const,
-              text: `${data.supporterLabel ?? 'Your supporter'} left you a note.`,
-            },
-          ]
-        : []),
       ...(data.addBank
         ? [
             {
@@ -60,18 +53,37 @@ export const tipReceived = defineMailType({
               label: 'Add bank account',
               href: addBank,
             },
+            // The note stays readable: a quiet way to it beside the one button.
+            ...(data.hasNote
+              ? [
+                  {
+                    kind: 'signature' as const,
+                    title: 'Read it on TipMe',
+                    text: note,
+                    href: tips,
+                  },
+                ]
+              : []),
+            // The words of COLLECT_COPY.balanceNote (@tipme/contracts; this package doesn't depend
+            // on it, apps/web/test/bank-one-step.test.mjs keeps them equal). The tip is kept for
+            // them, not in a balance they can withdraw from yet.
+            {
+              kind: 'quiet' as const,
+              text: 'Kept for you until you add your bank account.',
+            },
           ]
         : [
+            ...(data.hasNote ? [{ kind: 'text' as const, text: note }] : []),
             {
               kind: 'button' as const,
               label: data.hasNote ? 'Read it on TipMe' : 'See your tips',
               href: tips,
             },
+            {
+              kind: 'quiet' as const,
+              text: `It is in your balance now.${data.minWithdrawalMinor ? ` You can withdraw from ${naira(data.minWithdrawalMinor)}.` : ''}`,
+            },
           ]),
-      {
-        kind: 'quiet',
-        text: `It is in your balance now.${data.minWithdrawalMinor ? ` You can withdraw from ${naira(data.minWithdrawalMinor)}.` : ''}`,
-      },
       ...(data.pretendPayment
         ? [
             {

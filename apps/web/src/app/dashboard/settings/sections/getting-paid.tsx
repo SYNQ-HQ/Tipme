@@ -24,7 +24,6 @@ export function GettingPaidSection({
     <SettingsChapter id="paid">
       {failed ? (
         <Card id="get-paid" className="settings-section">
-          <h3>Bank account</h3>
           <Slip
             tone="error"
             title="Couldn’t load your bank account"
@@ -39,7 +38,6 @@ export function GettingPaidSection({
         </Card>
       ) : !known ? (
         <Card id="get-paid" className="settings-section" aria-busy="true">
-          <h3>Bank account</h3>
           <p className="tm-hint">Checking your bank account…</p>
         </Card>
       ) : collect ? (
@@ -51,7 +49,7 @@ export function GettingPaidSection({
       ) : (
         <>
           <PaymentAccountCard />
-          <GetPaidCard savedRow={savedRow} />
+          <GetPaidCard title={null} savedRow={savedRow} />
         </>
       )}
     </SettingsChapter>

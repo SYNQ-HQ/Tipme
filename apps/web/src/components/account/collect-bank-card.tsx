@@ -39,12 +39,11 @@ export function CollectBankCard({
       ? bank
       : null;
   // Adding a bank account has one place, Withdraw (owner, 17 Dec 2026): with none saved, Settings
-  // links there. A bank being checked, or one to add again after a name change, is still this
-  // card's form.
-  const noBank = !settled && !collect.readdBank && bank === null;
+  // links there. A bank being checked is still this card's form. After a name change the
+  // bank is added again, also on Withdraw.
+  const noBank = !settled && (bank === null || collect.readdBank);
   return (
     <Card id="get-paid" className="settings-section">
-      <h3>Bank account</h3>
       <p className="tm-hint">The bank account your withdrawals go to.</p>
       {settled &&
         !changing &&

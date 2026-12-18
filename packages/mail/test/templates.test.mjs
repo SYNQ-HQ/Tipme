@@ -1407,7 +1407,7 @@ test('the bank-name emails say the notices’ words and name no provider, bank, 
   );
   assert.match(
     refused.text,
-    /https:\/\/usetipme\.xyz\/dashboard\?ml=collect_bank_refused/,
+    /https:\/\/usetipme\.xyz\/dashboard\/withdraw\?ml=collect_bank_refused/,
   );
   for (const out of [review, refused]) {
     assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
@@ -1510,6 +1510,11 @@ test('the acted-alone email for a switch closed by one person says who, when and
 
 // PR B (owner, 17 Dec 2026): a tip email to a You collect recipient with no bank asks for the bank
 // account, with one button to the one place to add it.
+const hrefs = (html) =>
+  [...html.matchAll(/href="([^"]+)"/g)].map((m) =>
+    m[1].replaceAll('&amp;', '&'),
+  );
+
 test('the tip email for a collect page with no bank says to add the bank account and links to Withdraw', () => {
   const out = renderMail(
     'tip_received',
@@ -1522,12 +1527,32 @@ test('the tip email for a collect page with no bank says to add the bank account
   );
   assert.ok(out.text.includes('Add bank account'), out.text);
   assert.doesNotMatch(out.text, /See your tips/);
-  const link = [...out.html.matchAll(/href="([^"]+)"/g)]
-    .map((m) => m[1].replaceAll('&amp;', '&'))
-    .find((href) => href.includes('/dashboard/withdraw'));
+  const link = hrefs(out.html).find((href) =>
+    href.includes('/dashboard/withdraw'),
+  );
   assert.ok(link, 'a link to Withdraw');
   assert.equal(new URL(link).searchParams.get('ml'), 'add_bank_details');
   assert.doesNotMatch(out.html, /\/dashboard\/tips/);
+  // The money is kept for them, not in a balance they can withdraw from: no balance line.
+  assert.ok(
+    out.text.includes('Kept for you until you add your bank account.'),
+    out.text,
+  );
+  assert.doesNotMatch(out.text, /in your balance now|You can withdraw from/);
+});
+
+test('with a note and no bank, the note can still be read: a Read it on TipMe link to the tips', () => {
+  const out = renderMail(
+    'tip_received',
+    { ...MAIL_TYPES.tip_received.sample, hasNote: true, addBank: true },
+    ctx,
+  );
+  assert.ok(out.text.includes('Read it on TipMe'), out.text);
+  assert.ok(hrefs(out.html).some((href) => href.includes('/dashboard/tips')));
+  assert.ok(
+    hrefs(out.html).some((href) => href.includes('/dashboard/withdraw')),
+  );
+  assert.ok(out.text.includes('Add bank account'), out.text);
 });
 
 test('the tip email for everyone else is unchanged', () => {
@@ -1538,6 +1563,7 @@ test('the tip email for everyone else is unchanged', () => {
     const out = renderMail('tip_received', data, ctx);
     assert.ok(!out.text.includes('Add your bank account'), out.text);
     assert.ok(out.text.includes('Read it on TipMe'), out.text);
+    assert.ok(out.text.includes('It is in your balance now.'), out.text);
     assert.match(out.html, /\/dashboard\/tips/);
   }
 });

@@ -8,7 +8,7 @@ import { startTip } from '../shared/tip-flow';
 
 /*
  * You collect, end to end in the browser (plan Task 16; Task 7's pretend collect checkout page):
- * a new recipient on You collect takes a tip before adding any bank details, adds them at their
+ * a new recipient on You collect takes a tip before adding a bank account, adds one at their
  * first withdrawal, and withdraws once the tip has moved to them. The `you_collect` switch stays off
  * on this shared stack (turning it on would change every other spec's sign-ups), so the test puts
  * its own page on `collect`, as a sign-up with the switch on does; the switch itself is proven in
@@ -202,7 +202,7 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
     await expect(supporter.locator('body')).not.toContainText(/bachs/i);
     await context.close();
 
-    // 3. Held for them: kept, not withdrawable, and Withdraw asks for bank details first.
+    // 3. Held for them: kept, not withdrawable, and Withdraw asks for a bank account first.
     const share = async () =>
       (
         await db.pool.query<{ status: string }>(
@@ -220,7 +220,7 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
     await expect(form).toBeVisible();
     await expect(page.getByLabel('Amount (NGN)')).toHaveCount(0);
 
-    // 4. Bank details: their name, their bank, the code from their email. Verified.
+    // 4. Bank account: their name, their bank, the code from their email. Verified.
     await form.getByLabel('First name').fill('Ada');
     await form.getByLabel('Last name').fill('Okafor');
     await pickBank(page, form);

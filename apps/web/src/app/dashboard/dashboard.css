@@ -1962,6 +1962,11 @@
   font-weight: 700;
 }
 
+.welcome-hold {
+  /* Where the actions will be, until the collect read answers: nothing moves when they arrive. */
+  min-height: 7rem;
+}
+
 .welcome-next {
   margin: 0;
   font-weight: 600;

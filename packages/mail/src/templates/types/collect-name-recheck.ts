@@ -28,8 +28,8 @@ export const collectNameRecheck = defineMailType({
           },
           {
             kind: 'button',
-            label: 'Add your bank account',
-            href: mailLink(ctx, '/dashboard', 'collect_name_recheck'),
+            label: 'Add bank account',
+            href: mailLink(ctx, '/dashboard/withdraw', 'collect_name_recheck'),
           },
           {
             kind: 'quiet',

@@ -625,7 +625,7 @@ test.describe('states', () => {
     expect(rows).toHaveLength(1);
   };
 
-  test('states: no bank on a direct page links to Get paid', async ({
+  test("states: no bank on a direct page links to Settings' Bank account card", async ({
     page,
   }, testInfo) => {
     await signUpRecipient(page, testInfo);

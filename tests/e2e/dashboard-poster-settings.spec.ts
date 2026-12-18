@@ -230,7 +230,7 @@ test.describe('with the switch on', () => {
     );
   }
 
-  test('getting paid: the bank row shows the account holder with its state', async ({
+  test('bank account: the bank row shows the account holder with its state', async ({
     page,
   }, testInfo) => {
     await bankSays(page, 'Chidi Okeke');

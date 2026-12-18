@@ -304,8 +304,11 @@ for (const [label, viewport] of VIEWPORTS) {
       // One prompt: the passive line is replaced by the to-do, which leads to Withdraw.
       await expect(main.getByText(COPY.noBank)).toHaveCount(0);
       // On a phone it sits under the greeting, wider it is in Reminders: one place either way.
+      // (Home's pill may show the same link too; every one of them goes to Withdraw.)
       await expect(
-        main.getByRole('link', { name: 'Add bank account' }),
+        main
+          .getByRole('link', { name: 'Add bank account', exact: true })
+          .first(),
       ).toHaveAttribute('href', '/dashboard/withdraw');
 
       await tipAsVisitor(browser, handle);
@@ -760,16 +763,16 @@ test('nothing changes for a recipient who is not on You collect', async ({
   await expect(main.getByTestId('withdraw-available')).toBeVisible();
   await expect(bankForm(page)).toHaveCount(0);
   await expect(main.getByText(/New accounts can withdraw/)).toHaveCount(0);
-  // Today's bank chip, with its Change into Get paid.
+  // Today's bank chip, with its Change into the Bank account card.
   await expect(main.getByRole('link', { name: 'Change' })).toHaveAttribute(
     'href',
     '/dashboard/settings#get-paid',
   );
-  // Get paid is today's card: its own form, never the You collect one.
+  // A direct page's Bank account card is today's: its own form, never the You collect one.
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');
   await expect(
-    card.getByRole('heading', { name: 'Bank account' }),
+    card.getByText('The bank account your withdrawals go to.'),
   ).toBeVisible();
   await expect(bankForm(page)).toHaveCount(0);
 });
@@ -1158,7 +1161,7 @@ test('a refused review tells the person', async ({
   );
   await expect(
     notice.getByRole('link', { name: 'Add bank account' }),
-  ).toHaveAttribute('href', '/dashboard/settings#get-paid');
+  ).toHaveAttribute('href', '/dashboard/withdraw');
   await expect(panel).not.toContainText(/TOBI NWOSU|bachs/i);
   await expectAccessible(page);
 
@@ -1590,7 +1593,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
       await expect(main.getByText(COPY.todo)).toBeVisible({ timeout: 2000 });
       await expect(notice).toHaveCount(0, { timeout: 2000 });
     }).toPass({ timeout: 40_000, intervals: [2000] });
-    // Read-only: still undecided. The first quote (or adding bank details) fixes it.
+    // Read-only: still undecided. The first quote (or adding a bank account) fixes it.
     expect(await collectionModeOf(handle)).toBeNull();
   } finally {
     // Back to the lane's seed: off.
@@ -1621,8 +1624,8 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
 });
 
 // Task 15 fix round 2: support changed a verified recipient's name. Their tips wait, and Withdraw
-// and Get paid ask for their bank details again (the name lock and the partner's check still
-// apply); a passing check under the new name releases what waited, through the usual sweep.
+// asks for their bank account again (Settings links to it; the name lock and the partner's check
+// still apply); a passing check under the new name releases what waited, through the usual sweep.
 test('after a name change the recipient adds their bank again, and their held tip then moves', async ({
   page,
   browser,
@@ -1681,15 +1684,16 @@ test('after a name change the recipient adds their bank again, and their held ti
     await sweepTransfers(db);
     expect(await share()).toBe('waiting');
 
-    // Get paid in Settings asks for the bank again, with the plain line above the form.
+    // The Bank account card in Settings says it too, and links to Withdraw: no second form.
     await page.goto('/dashboard/settings#get-paid');
     const card = page.locator('#get-paid');
     await expect(card.getByTestId('name-recheck-line')).toHaveText(
       'Your name was updated. Add your bank account again so we can check it.',
     );
     await expect(
-      card.getByRole('region', { name: COPY.addBank }).getByLabel('First name'),
-    ).toBeVisible();
+      card.getByRole('link', { name: 'Add bank account' }),
+    ).toHaveAttribute('href', '/dashboard/withdraw');
+    await expect(card.getByLabel('First name')).toHaveCount(0);
 
     // So does Withdraw.
     await page.goto('/dashboard/withdraw');

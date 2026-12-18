@@ -438,8 +438,10 @@ test('a paused collect page gets no add-bank to-do: the paused warning already c
   );
 });
 
-test('the collect status is read on Home only, never on another page (the route is rate-limited)', () => {
+test('the collect status is read on Home and the welcome only, never on another page (the route is rate-limited)', () => {
   assert.equal(shouldReadCollect({ pathname: '/dashboard' }), true);
+  // The welcome's last step asks for the bank account, from the shell's one read.
+  assert.equal(shouldReadCollect({ pathname: '/dashboard/welcome' }), true);
   for (const pathname of [
     '/dashboard/settings',
     '/dashboard/withdraw',
