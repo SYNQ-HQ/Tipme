@@ -109,26 +109,53 @@ export function advanceReferralStages(
 ): Promise<ReferralStageMoves> {
   const { now } = input;
   let noticed = 0;
-  /** Runs a stage's UPDATE … RETURNING a.id; with notices on, tells the referrers in the same transaction. */
+  /** Referrals whose first tip the qualified statement filled (see there). */
+  let filledFirstTip = 0;
+  type Moved = { id: string; first_tip_filled?: boolean };
+  /**
+   * Runs a stage's UPDATE … RETURNING a.id; with notices on, tells the referrers in the same
+   * transaction. A row the qualified statement also gave its first tip (`first_tip_filled`) is told
+   * its first tip before it is told it qualified, as the daily run tells them in order.
+   */
   const moved = async (
     stage: 'page_live' | 'first_tip' | 'qualified',
-    update: (executor: Database | Tx) => Promise<{ rows: { id: string }[] }>,
+    update: (executor: Database | Tx) => Promise<{ rows: Moved[] }>,
   ): Promise<number> => {
-    if (!input.notices) return (await update(db)).rows.length;
-    return db.transaction(async (tx) => {
-      const { rows } = await update(tx);
+    const tell = async (tx: Tx, rows: Moved[]) => {
+      const filled = rows.filter((row) => row.first_tip_filled === true);
       try {
-        noticed += await tx.transaction((sp) =>
-          noticeStageMoves(sp, {
-            stage,
-            attributionIds: rows.map((row) => row.id),
-            now,
-          }),
-        );
+        noticed += await tx.transaction(async (sp) => {
+          let written = 0;
+          if (filled.length > 0)
+            written += await noticeStageMoves(sp, {
+              stage: 'first_tip',
+              attributionIds: filled.map((row) => row.id),
+              now,
+            });
+          return (
+            written +
+            (await noticeStageMoves(sp, {
+              stage,
+              attributionIds: rows.map((row) => row.id),
+              now,
+            }))
+          );
+        });
       } catch (error) {
         warnNoticeFailed(error);
       }
+    };
+    const count = (rows: Moved[]) => {
+      filledFirstTip += rows.filter(
+        (row) => row.first_tip_filled === true,
+      ).length;
       return rows.length;
+    };
+    if (!input.notices) return count((await update(db)).rows);
+    return db.transaction(async (tx) => {
+      const { rows } = await update(tx);
+      await tell(tx, rows);
+      return count(rows);
     });
   };
   const only = (alias: string) => {
@@ -176,11 +203,15 @@ export function advanceReferralStages(
           AND t.completed_at <= c.ends_at AND t.completed_at <= ${at(now)}
           AND ${NO_REFUND_OR_DISPUTE}`,
     )})`;
+    // Qualified locks its candidates (in id order, so runs never deadlock) to read each one's
+    // first_tip_at as it is now, not as the statement's snapshot had it: a run that set first tip
+    // in between has told it, so this one must not count or tell it again.
     const candidates = (unreached: 'first_tip_at' | 'qualified_at') => sql`
-        SELECT x.id, x.user_id, x.created_at,
+        SELECT x.id, x.user_id, x.created_at, x.first_tip_at,
                x.created_at + make_interval(days => ${settings.windowDays}::int) AS ends_at
           FROM referral_attributions x
-         WHERE x.${sql.raw(unreached)} IS NULL AND x.excluded_at IS NULL ${only('x')}`;
+         WHERE x.${sql.raw(unreached)} IS NULL AND x.excluded_at IS NULL ${only('x')}
+         ${unreached === 'qualified_at' ? sql`ORDER BY x.id FOR UPDATE OF x` : sql``}`;
 
     // First tip: the completed_at of the first tip that counts. Before qualified, so a referral that
     // qualifies in this run has its first tip too (and is told in order).
@@ -203,9 +234,9 @@ export function advanceReferralStages(
     // Qualified: the completed_at of the tip at which both thresholds were first met, counting each
     // tip once (the UNION) however many ways the account owns it, inside the window from sign-up.
     // Qualified implies first tip: one still unset (a tip completing between the two statements)
-    // takes the first counting tip here.
+    // takes the first counting tip here, and is counted and told as a first tip too, exactly once.
     const qualified = await moved('qualified', (executor) =>
-      executor.execute<{ id: string }>(sql`
+      executor.execute<Moved>(sql`
       WITH candidates AS (${candidates('qualified_at')}),
       pool AS (
         SELECT c.id AS attribution_id, t.tip_id, t.completed_at, t.gross_minor
@@ -217,9 +248,10 @@ export function advanceReferralStages(
         WINDOW w AS (PARTITION BY attribution_id ORDER BY completed_at, tip_id)
       ), reached AS (
         SELECT attribution_id, min(completed_at) AS at,
+               bool_and(c.first_tip_at IS NULL) AS first_tip_filled,
                (SELECT min(p.completed_at) FROM pool p
                  WHERE p.attribution_id = running.attribution_id) AS first_at
-          FROM running
+          FROM running JOIN candidates c ON c.id = running.attribution_id
          WHERE n >= ${settings.minTips} AND total >= ${String(settings.minTotalMinor)}::numeric
          GROUP BY attribution_id
       )
@@ -229,7 +261,7 @@ export function advanceReferralStages(
         FROM reached
        WHERE a.id = reached.attribution_id
          AND a.qualified_at IS NULL AND a.excluded_at IS NULL
-      RETURNING a.id`),
+      RETURNING a.id, reached.first_tip_filled`),
     );
 
     // Same bank account on both sides (any account the person or a business they own ever saved).
@@ -291,7 +323,7 @@ export function advanceReferralStages(
 
     return {
       pageLive: live,
-      firstTip,
+      firstTip: firstTip + filledFirstTip,
       qualified,
       flagged: sameBank.rows.length + refunded.rows.length + joined.rows.length,
       noticed,

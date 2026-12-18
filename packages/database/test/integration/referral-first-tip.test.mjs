@@ -9,6 +9,7 @@ import {
   myReferrals,
   opsBrmSummaries,
   opsReferralRows,
+  verifyBusiness,
 } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
 import { DAY, referralWorld } from './referral-fixtures.mjs';
@@ -160,6 +161,104 @@ test('qualifying in the same run sets first tip too, never after qualified', asy
   );
 });
 
+/**
+ * Stands in for a tip committing between the first-tip and qualified statements: while it is on,
+ * the first-tip statement misses every row, so the qualified statement is the one to fill first tip.
+ */
+async function missFirstTipStatement(w, run) {
+  await w.query(`CREATE OR REPLACE FUNCTION rft_miss_first_tip() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN
+      IF OLD.first_tip_at IS NULL AND NEW.first_tip_at IS NOT NULL AND NEW.qualified_at IS NULL
+      THEN RETURN NULL; END IF;
+      RETURN NEW;
+    END $$`);
+  await w.query(`CREATE TRIGGER rft_miss_first_tip BEFORE UPDATE ON referral_attributions
+    FOR EACH ROW EXECUTE FUNCTION rft_miss_first_tip()`);
+  try {
+    return await run();
+  } finally {
+    await w.query(
+      `DROP TRIGGER IF EXISTS rft_miss_first_tip ON referral_attributions`,
+    );
+    await w.query(`DROP FUNCTION IF EXISTS rft_miss_first_tip()`);
+  }
+}
+
+test('qualified filling first tip tells the first tip too, exactly once', async (t) => {
+  const { w, referrer, profileId, advance, firstTipAt, notices } =
+    await setup(t);
+  await w.tip({ profileId }, later(1), { gross: 100000 });
+  await w.tip({ profileId }, later(2), { gross: 100000 });
+  const moved = await missFirstTipStatement(w, () =>
+    advance({ notices: true }),
+  );
+  assert.equal(moved.firstTip, 1);
+  assert.equal(moved.qualified, 1);
+  assert.equal(moved.noticed, 2);
+  assert.equal(await firstTipAt(), later(1).toISOString());
+  assert.equal((await notices(referrer)).length, 1);
+  assert.equal((await notices(referrer, 'referral_qualified')).length, 1);
+  // The daily run after it tells nobody again.
+  assert.equal((await advance({ notices: true })).noticed, 0);
+  assert.equal((await notices(referrer)).length, 1);
+});
+
+test('runs racing on the qualified fill give one first-tip and one qualified notice', async (t) => {
+  const { database, w, referrer, referred, profileId, firstTipAt, notices } =
+    await setup(t);
+  await w.tip({ profileId }, later(1), { gross: 100000 });
+  await w.tip({ profileId }, later(2), { gross: 100000 });
+  const results = await missFirstTipStatement(w, () =>
+    Promise.all(
+      [1, 2, 3, 4].map(() =>
+        advanceReferralStages(database.db, {
+          now: WHEN,
+          referredUserId: referred,
+          notices: true,
+        }),
+      ),
+    ),
+  );
+  const sum = (key) => results.reduce((n, r) => n + r[key], 0);
+  assert.equal(sum('firstTip'), 1);
+  assert.equal(sum('qualified'), 1);
+  assert.equal(sum('noticed'), 2);
+  assert.equal(await firstTipAt(), later(1).toISOString());
+  assert.equal((await notices(referrer)).length, 1);
+  assert.equal((await notices(referrer, 'referral_qualified')).length, 1);
+});
+
+test('a business verified a second time queues a second referral check', async (t) => {
+  const { database, w } = await setup(t);
+  const owner = await w.user();
+  const staff = await w.user();
+  const { businessId } = await w.business(owner, { status: 'pending' });
+  const verify = (now) =>
+    database.db.transaction((tx) =>
+      verifyBusiness(tx, {
+        businessId,
+        staffUserId: staff,
+        reason: 'Checked the business on a call today',
+        now,
+      }),
+    );
+  await verify(later(1));
+  await w.query(
+    `UPDATE businesses SET status = 'pending', verified_at = NULL, verified_by = NULL WHERE id = $1`,
+    [businessId],
+  );
+  await verify(later(2));
+  assert.equal(
+    (
+      await w.rows(
+        `SELECT 1 FROM outbox_events WHERE event_type = 'referral.check' AND payload->>'businessId' = $1`,
+        [businessId],
+      )
+    ).length,
+    2,
+  );
+});
+
 test('an excluded referral never reaches first tip', async (t) => {
   const { w, profileId, advance, firstTipAt, id } = await setup(t);
   await w.query(
@@ -263,8 +362,12 @@ test('every read shows first tip as a stage and a date, never an amount', async 
   assert.equal(row.stage, 'first_tip');
   assert.equal(row.firstTipAt, later(2).toISOString());
 
+  // The random referral code (and the link carrying it) can hold any digits: left out.
   for (const read of [mine, ops, brm, row])
-    assert.doesNotMatch(JSON.stringify(read), /1234|gross|amount/i);
+    assert.doesNotMatch(
+      JSON.stringify(read).replace(/"(code|link)":"[^"]*"/g, ''),
+      /1234|gross|amount/i,
+    );
 });
 
 /* The instant path */
@@ -473,7 +576,44 @@ test('the backfill sets first tip from counting tips, and from qualified when no
     [damiId, WHEN],
   );
 
+  // Business owners: Sade joined as a co-owner on day 10, so the day-4 team tip is not hers and
+  // the day-11 one is; Femi's tip was made at his location (a member's page) on day 12; Lola was
+  // removed and Wale only manages a location, so neither gets the business's tips.
+  const founder = await w.user();
+  const { businessId, locationId } = await w.business(founder, {
+    verifiedAt: later(1),
+  });
+  const sade = await w.user();
+  const sadeId = await w.referral(referrer, sade, { createdAt: SIGNED_UP });
+  await w.manage(businessId, sade, { joinedAt: later(10) });
+  await w.tip({ teamLocationId: locationId }, later(4));
+  await w.tip({ teamLocationId: locationId }, later(11));
+  const femi = await w.user();
+  const femiId = await w.referral(referrer, femi, { createdAt: SIGNED_UP });
+  const femiBusiness = await w.business(femi, { verifiedAt: later(1) });
+  const staffer = await w.user();
+  await w.tip({ profileId: await w.profile(staffer) }, later(12), {
+    locationId: femiBusiness.locationId,
+  });
+  const lola = await w.user();
+  const lolaId = await w.referral(referrer, lola, { createdAt: SIGNED_UP });
+  await w.manage(businessId, lola, { removed: true });
+  const wale = await w.user();
+  const waleId = await w.referral(referrer, wale, { createdAt: SIGNED_UP });
+  await w.manage(businessId, wale, { role: 'location_manager', locationId });
+
+  // Tunde's only tip came after his 90-day window ended.
+  const tunde = await w.user();
+  const tundeProfile = await w.profile(tunde);
+  const tundeId = await w.referral(referrer, tunde, { createdAt: SIGNED_UP });
+  await w.tip({ profileId: tundeProfile }, later(91));
+
   await database.pool.query(backfill);
+  assert.equal(await firstTipAt(sadeId), later(11).toISOString());
+  assert.equal(await firstTipAt(femiId), later(12).toISOString());
+  assert.equal(await firstTipAt(lolaId), null);
+  assert.equal(await firstTipAt(waleId), null);
+  assert.equal(await firstTipAt(tundeId), null);
   assert.equal(await firstTipAt(id), later(3).toISOString());
   assert.equal(await firstTipAt(tolaId), later(4).toISOString());
   assert.equal(await firstTipAt(bayoId), null);

@@ -397,8 +397,13 @@ export async function verifyBusiness(
       verifiedBy: input.staffUserId,
     })
     .where(eq(businesses.id, input.businessId));
-  // Referrals (owner, 18 Dec 2026): its owners' page-live stage moves straight away. Queued.
-  await queueReferralCheck(tx, { businessId: input.businessId }, 'verified');
+  // Referrals (owner, 18 Dec 2026): its owners' page-live stage moves straight away. Queued, one
+  // check per verification, so a business verified again is checked again.
+  await queueReferralCheck(
+    tx,
+    { businessId: input.businessId },
+    `verified.${input.now.getTime()}`,
+  );
   const waiting = await tx
     .select({ id: issues.id })
     .from(issues)
