@@ -468,12 +468,18 @@
   margin: 0;
 }
 .dpd .dpd-kv > div {
-  /* Board .row: the value stays beside its label and breaks inside itself (fix round 1, M12). */
+  /* A long value (a key's websites and return URLs) drops under its label. */
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
+}
+.dpd .dpd-kv.plain > div {
+  /* Board .row: the endpoint's value stays beside its label and breaks inside itself (fix round
+     1, M12). */
+  flex-wrap: nowrap;
 }
 .dpd .dpd-kv > div:first-child {
   border-top: 0;
@@ -493,6 +499,11 @@
   display: block;
   font-weight: 600;
   color: var(--mute);
+}
+.dpd .dpd-kv dd .dpd-mono {
+  /* A URL wider than the card breaks inside its chip (re-review N1). */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dpd .dpd-meta {
   display: flex;

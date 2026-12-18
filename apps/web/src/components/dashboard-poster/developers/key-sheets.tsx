@@ -46,10 +46,12 @@ export function LimitSlip({
   kind,
   limit,
   onOtherKind,
+  stepFocus = false,
 }: {
   kind: 'secret' | 'publishable';
   limit: LimitInfo;
   onOtherKind: () => void;
+  stepFocus?: boolean;
 }) {
   const plural = `live ${kind} key${limit.held === 1 ? '' : 's'}`;
   const other = kind === 'secret' ? 'publishable' : 'secret';
@@ -57,6 +59,7 @@ export function LimitSlip({
     <Slip
       tone="error"
       alert
+      stepFocus={stepFocus}
       title={`You have ${limit.held} ${plural}, the most on ${planName(limit.plan)}.`}
       actions={
         <>
@@ -113,8 +116,11 @@ export function MakeKeyForm({
   };
   return (
     <form className="dpd-form" onSubmit={submit} noValidate>
+      {/* Whatever stopped the key takes focus when the sheet steps back from the code (re-review
+          N2); with nothing to say, the name does. */}
       {full && limit && (
         <LimitSlip
+          stepFocus
           kind={form.kind}
           limit={limit}
           onOtherKind={() =>
@@ -123,7 +129,7 @@ export function MakeKeyForm({
         />
       )}
       {refusal && (
-        <Slip tone="error" alert>
+        <Slip tone="error" alert stepFocus={!full}>
           {refusal}
         </Slip>
       )}
@@ -142,6 +148,7 @@ export function MakeKeyForm({
         {(c) => (
           <input
             {...c}
+            data-step-focus={(!full && !refusal) || undefined}
             value={form.name}
             maxLength={60}
             autoComplete="off"

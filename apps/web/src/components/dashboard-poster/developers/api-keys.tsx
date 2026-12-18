@@ -111,16 +111,24 @@ function Keys({ ctx }: { ctx: DevContext }) {
   // pause, whichever mode the list shows. In Live mode the list itself is the live keys, so they
   // aren't read twice (fix round 1, M2).
   const [otherLive, setOtherLive] = useState<ApiKeyView[] | null>(null);
+  // The plan's numbers don't change with the mode shown, so a switch doesn't read them again
+  // (re-review N3).
   useEffect(() => {
     if (!overview.modes.live) return;
     let live = true;
     void developerApi.usage('live').then((r) => {
       if (live && r.ok) setUsage(r.data);
     });
-    if (mode !== 'live')
-      void developerApi.keys('live').then((r) => {
-        if (live && r.ok) setOtherLive(r.data);
-      });
+    return () => {
+      live = false;
+    };
+  }, [overview.modes.live, round]);
+  useEffect(() => {
+    if (!overview.modes.live || mode === 'live') return;
+    let live = true;
+    void developerApi.keys('live').then((r) => {
+      if (live && r.ok) setOtherLive(r.data);
+    });
     return () => {
       live = false;
     };

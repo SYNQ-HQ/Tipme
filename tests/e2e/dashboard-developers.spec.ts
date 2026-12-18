@@ -256,6 +256,10 @@ test.describe('developer dashboard', () => {
     await expect(sheet).toContainText(
       /Live keys can be made from .+, 72 hours after your email changed\./,
     );
+    // Back on the form, the refusal takes focus rather than leaving it on the page (re-review N2).
+    await expect(
+      sheet.getByRole('alert').filter({ hasText: 'Live keys can be made' }),
+    ).toBeFocused();
   });
 
   test('D2: revoke asks, then the key goes', async ({ page }, testInfo) => {
@@ -425,13 +429,14 @@ test.describe('developer dashboard', () => {
     page,
   }, testInfo) => {
     const until = '2026-12-19T15:00:00.000Z';
-    await stub(page, {
+    const api: Api = {
       keys: [
         key(1, { mode: 'live', pausedUntil: until }),
         key(2, { mode: 'live', kind: 'publishable', pausedUntil: until }),
       ],
       usage: usage({ liveSecretKeys: 1, livePublishableKeys: 1 }),
-    });
+    };
+    await stub(page, api);
     await signedIn(page, testInfo);
     await page.goto('/dashboard/developers/keys');
     await useMode(page, 'Live');
@@ -443,6 +448,14 @@ test.describe('developer dashboard', () => {
     await expect(screen.getByText('Paused', { exact: true })).toHaveCount(2);
     await expect(screen).not.toContainText('this key’s checkouts');
     await expectDevelopersAccessible(page);
+    // Switching modes doesn't read the plan's live numbers again (re-review N3).
+    await useMode(page, 'Test');
+    await expect(screen.getByText(/^Your live keys are paused/)).toHaveCount(0);
+    await useMode(page, 'Live');
+    await expect(screen.getByText(/^Your live keys are paused/)).toHaveCount(1);
+    expect(
+      api.seen!.filter((r) => r.startsWith('GET /usage') && r.includes('live')),
+    ).toHaveLength(1);
   });
 
   test('D3: an edit can clear the description', async ({ page }, testInfo) => {
@@ -572,7 +585,13 @@ test.describe('developer dashboard', () => {
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await stub(page, {
-      keys: [key(1), key(2, { kind: 'publishable' })],
+      keys: [
+        key(1, {
+          allowedOrigins: ['https://shop.example-store.com'],
+          returnUrls: ['https://shop.example-store.com/thanks/after-tipping'],
+        }),
+        key(2, { kind: 'publishable' }),
+      ],
       endpoints: [endpoint(1)],
       on: {
         'GET /requests': (route) =>
@@ -599,6 +618,36 @@ test.describe('developer dashboard', () => {
       );
       expect(wide, `sideways scroll on ${path || '/'}`).toBeLessThanOrEqual(0);
     }
+    // A key's Details: long websites and return URLs stay inside their rows (re-review N1).
+    await page.goto('/dashboard/developers/keys');
+    await page.getByRole('button', { name: 'Details' }).first().click();
+    const rows = page.locator('.dpd-kv > div');
+    await expect(rows.first()).toBeVisible();
+    await expect(page.locator('.dpd-kv')).toContainText(
+      '/thanks/after-tipping',
+    );
+    // Every value sits inside its row and clear of its label (an end-aligned overflow runs left,
+    // where scrollWidth can't see it).
+    const over = await rows.evaluateAll((els) =>
+      els
+        .filter((row) => {
+          const box = row.getBoundingClientRect();
+          const label = row.querySelector('dt')?.getBoundingClientRect();
+          return [...row.querySelectorAll('dd, dd *')].some((el) => {
+            const r = el.getBoundingClientRect();
+            return (
+              r.left < box.left - 0.5 ||
+              r.right > box.right + 0.5 ||
+              (label !== undefined &&
+                r.top < label.bottom &&
+                r.bottom > label.top &&
+                r.left < label.right - 0.5)
+            );
+          });
+        })
+        .map((row) => row.textContent),
+    );
+    expect(over, 'Details rows wider than the card').toEqual([]);
   });
 });
 

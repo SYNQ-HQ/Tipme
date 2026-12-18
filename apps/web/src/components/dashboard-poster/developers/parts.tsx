@@ -305,6 +305,7 @@ export function Slip({
   actions,
   alert = false,
   label,
+  stepFocus = false,
 }: {
   tone: SlipTone;
   title?: ReactNode;
@@ -313,12 +314,16 @@ export function Slip({
   alert?: boolean;
   /** A group name, for a confirm slip (its buttons belong to it). */
   label?: string;
+  /** Takes focus when its sheet steps back to it (useStepFocus). */
+  stepFocus?: boolean;
 }) {
   return (
     <div
       className={`dpd-slip ${tone} dp-rv`}
       role={alert ? 'alert' : label ? 'group' : undefined}
       aria-label={label}
+      tabIndex={stepFocus ? -1 : undefined}
+      data-step-focus={stepFocus || undefined}
     >
       <span className="dpd-slip-ic" aria-hidden="true">
         <Icon name={SLIP_ICON[tone]} />
