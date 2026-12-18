@@ -33,6 +33,8 @@ export type SessionResult<T> =
       costEstimateMinor?: string;
       /** LIVE_KEY_HELD: when live keys can be made again (developer dashboard, step 6b). */
       availableFrom?: string;
+      /** SIGN_IN_LOCKED or TOO_MANY_CODES from a code request: seconds until one can be asked for. */
+      retryAfterSeconds?: number;
     };
 
 interface ApiFetchInit {
@@ -262,6 +264,7 @@ async function readAnswer<T>(
             issues?: StudioIssue[];
             costEstimateMinor?: string;
             availableFrom?: string;
+            retryAfterSeconds?: number;
           };
         } | null);
   // Staging: the preview ticket ran out. The page goes to the password page; this is not a
@@ -307,6 +310,9 @@ async function readAnswer<T>(
         : {}),
       ...(typeof body?.error?.availableFrom === 'string'
         ? { availableFrom: body.error.availableFrom }
+        : {}),
+      ...(typeof body?.error?.retryAfterSeconds === 'number'
+        ? { retryAfterSeconds: body.error.retryAfterSeconds }
         : {}),
     },
   };

@@ -32,6 +32,11 @@ Recipients need accounts to see their tips, earnings and settings. The user chos
     staff issue (`RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR`).
   - 5 wrong codes lock the number for 15 minutes.
   - The code request always answers 202, so it never reveals whether a number has an account.
+    Amended 2026-12-18 (owner, email codes): wrong codes count per address **and purpose**, and a wrong code more
+    than an hour after the last one starts the count again. When no code is sent, the request answers 429
+    `SIGN_IN_LOCKED` (locked) or `TOO_MANY_CODES` (3 in the hour) with `retryAfterSeconds` and `Retry-After`. Both
+    limits are per address whether or not an account holds it, so this still reveals nothing about accounts. A right
+    code past its 10 minutes is 400 `CODE_EXPIRED`.
 - **Delivery:** through a pretend messenger. A development-only `GET /v1/dev/inbox` and `/dev/inbox` page show what would have been sent. It is registered only with `MESSAGING_PROVIDER=mock`, which is refused in production. On a preview copy (staging) it also needs the release token (amended 2026-10-25), because the shared preview password alone would hand out every sign-in code.
 - **Sessions:**
   - A 256-bit random token in cookie `tipme_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` except on plain-HTTP localhost.

@@ -1,0 +1,73 @@
+/**
+ * Words for the email-code steps (sign-in, bank, payout and Giving codes). Since 18 Dec 2026 a code
+ * request that sends nothing answers 429 SIGN_IN_LOCKED (five wrong codes) or TOO_MANY_CODES (three
+ * in the last hour) with `retryAfterSeconds`, and a right code past its 10 minutes is CODE_EXPIRED.
+ */
+
+/** A refusal as the session client reads it: the code and, on a 429 from a code request, the wait. */
+export interface CodeRefusal {
+  code: string;
+  retryAfterSeconds?: number;
+}
+
+/** The lock's full length: the wait when the answer gave none (a lock met when checking a code). */
+const LOCK_MINUTES = 15;
+/** The hour the three codes are counted in: the longest wait for the next one. */
+const CODE_HOUR_MINUTES = 60;
+
+/** Whole minutes from the API's seconds, rounded up and never under one. */
+export function minutesToWait(
+  seconds: number | undefined,
+  fallback = LOCK_MINUTES,
+): number {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0)
+    return fallback;
+  return Math.max(1, Math.ceil(seconds / 60));
+}
+
+const minutes = (n: number) => `${n} ${n === 1 ? 'minute' : 'minutes'}`;
+
+export const CODE_EXPIRED_WORDS = 'That code has expired. Send a new one.';
+
+/** The lock, said with when a new code can be asked for. */
+export const lockedWords = (seconds?: number) =>
+  `Too many wrong codes. You can ask for a new code in ${minutes(minutesToWait(seconds))}.`;
+
+/** Three codes in the hour: the newest email still works, or wait for the oldest to age out. */
+export const tooManyCodesWords = (seconds?: number) =>
+  `You’ve asked for 3 codes in the last hour. Use the newest email, or try again in ${minutes(
+    minutesToWait(seconds, CODE_HOUR_MINUTES),
+  )}.`;
+
+/** A code request that sent nothing because of the lock or the hourly limit; null for anything else. */
+export function codeRequestRefusal(result: CodeRefusal): string | null {
+  if (result.code === 'SIGN_IN_LOCKED')
+    return lockedWords(result.retryAfterSeconds);
+  if (result.code === 'TOO_MANY_CODES')
+    return tooManyCodesWords(result.retryAfterSeconds);
+  return null;
+}
+
+/** Sign-in's "Send code" refused (use-email-code.ts). */
+export function signInCodeWords(result: CodeRefusal): string {
+  return (
+    codeRequestRefusal(result) ??
+    (result.code === 'RATE_LIMITED'
+      ? 'Too many codes were requested. Please wait a while and try again.'
+      : 'We couldn’t send a code. Check your connection and try again.')
+  );
+}
+
+/** Sign-in's code check refused, for the codes it words itself; null leaves it to the caller. */
+export function signInVerifyWords(result: CodeRefusal): string | null {
+  switch (result.code) {
+    case 'CODE_EXPIRED':
+      return CODE_EXPIRED_WORDS;
+    case 'SIGN_IN_LOCKED':
+      return lockedWords(result.retryAfterSeconds);
+    case 'CODE_INVALID':
+      return 'That code isn’t right or has expired. Check it, or send a new one.';
+    default:
+      return null;
+  }
+}

@@ -19,6 +19,11 @@ import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
 import { useLiveEvents } from '@/components/live/live-provider';
 
 const ACCOUNT_CHANGED = ['account.changed'] as const;
+import {
+  CODE_EXPIRED_WORDS,
+  codeRequestRefusal,
+  lockedWords,
+} from '@/lib/email-code-words';
 import { apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
 
@@ -452,7 +457,8 @@ export function ContactDetails() {
         setEmailNote(
           result.code === 'STAFF_EMAIL_LOCKED'
             ? STAFF_EMAIL_LOCKED_NOTE
-            : 'Check the email address and try again.',
+            : (codeRequestRefusal(result) ??
+                'Check the email address and try again.'),
         );
       return;
     }
@@ -485,8 +491,10 @@ export function ContactDetails() {
           : result.code === 'STAFF_EMAIL_LOCKED'
             ? STAFF_EMAIL_LOCKED_NOTE
             : result.code === 'SIGN_IN_LOCKED'
-              ? 'Too many wrong codes. Please wait 15 minutes and try again.'
-              : 'That code isn’t right or has expired.',
+              ? lockedWords()
+              : result.code === 'CODE_EXPIRED'
+                ? CODE_EXPIRED_WORDS
+                : 'That code isn’t right or has expired.',
       );
     }
   };

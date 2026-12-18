@@ -233,6 +233,7 @@ export const GIVING_SETTLEMENT_COPY = {
         'We can’t reach our payment partner just now. Try again in a few minutes.',
       CODE_INVALID:
         'That code isn’t right or has expired. Check it, or ask for a new one.',
+      CODE_EXPIRED: 'That code has expired. Send a new one.',
       SIGN_IN_LOCKED: 'Too many wrong codes. Wait 15 minutes and try again.',
       TOO_MANY_CODES: 'Too many codes asked for. Wait a while and try again.',
       EMAIL_VERIFICATION_REQUIRED:
@@ -408,6 +409,7 @@ export const GIVING_SETTLEMENT_COPY = {
         'The bank didn’t give a name for this account. Check the bank and number.',
       CODE_INVALID:
         'That code isn’t right or has expired. Check it, or ask for a new one.',
+      CODE_EXPIRED: 'That code has expired. Send a new one.',
       SIGN_IN_LOCKED: 'Too many wrong codes. Wait 15 minutes and try again.',
       TOO_MANY_CODES: 'Too many codes asked for. Wait a while and try again.',
       RATE_LIMITED: 'Too many tries. Wait a while and try again.',

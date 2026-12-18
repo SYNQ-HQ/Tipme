@@ -5,6 +5,7 @@ import type {
 } from '@tipme/contracts';
 import { GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from '../demo-amount.ts';
+import { codeRequestRefusal } from '../email-code-words.ts';
 import { withdrawSummary } from '../withdraw-state.ts';
 
 // TipMe Giving, slice 3b (Task 15): the Settlement view, the withdraw sheet and Paid out, decided
@@ -242,7 +243,17 @@ const amountIn = (message: string | undefined): string | null =>
  * message; without one they say it in general. Anything unknown may have followed a request that
  * arrived, so it says to check before trying again.
  */
-export function withdrawRefusalWords(code: string, message?: string): string {
+export function withdrawRefusalWords(
+  code: string,
+  message?: string,
+  /** A code request's wait, when it sent nothing (18 Dec 2026). */
+  retryAfterSeconds?: number,
+): string {
+  const waited = codeRequestRefusal({
+    code,
+    ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+  });
+  if (waited) return waited;
   const W = COPY.withdraw;
   const amount = amountIn(message);
   if (code === 'WITHDRAWAL_FIRST_CAP' && amount) return W.firstCap(amount);
@@ -279,6 +290,7 @@ export function refusalStep(
 ): 'code' | 'amount' | 'refused' | 'unsure' {
   if (
     code === 'CODE_INVALID' ||
+    code === 'CODE_EXPIRED' ||
     code === 'SIGN_IN_LOCKED' ||
     code === 'RATE_LIMITED'
   )
