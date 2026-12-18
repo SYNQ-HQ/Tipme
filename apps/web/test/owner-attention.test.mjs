@@ -438,26 +438,14 @@ test('a paused collect page gets no add-bank to-do: the paused warning already c
   );
 });
 
-test('the collect status is re-read on every Home visit, and on any page while no read has answered', () => {
-  // A failed first read (429 or 5xx) leaves it unknown: any page reads again, so Home recovers.
-  assert.equal(
-    shouldReadCollect({ pathname: '/dashboard/settings', known: false }),
-    true,
-  );
-  assert.equal(
-    shouldReadCollect({ pathname: '/dashboard', known: false }),
-    true,
-  );
-  // Answered: only a visit to Home reads again (no extra calls elsewhere; the route is rate-limited).
-  assert.equal(
-    shouldReadCollect({ pathname: '/dashboard', known: true }),
-    true,
-  );
+test('the collect status is read on Home only, never on another page (the route is rate-limited)', () => {
+  assert.equal(shouldReadCollect({ pathname: '/dashboard' }), true);
   for (const pathname of [
     '/dashboard/settings',
     '/dashboard/withdraw',
     '/dashboard/tips',
+    '/dashboard/tips/t1',
     '/dashboardx',
   ])
-    assert.equal(shouldReadCollect({ pathname, known: true }), false, pathname);
+    assert.equal(shouldReadCollect({ pathname }), false, pathname);
 });
