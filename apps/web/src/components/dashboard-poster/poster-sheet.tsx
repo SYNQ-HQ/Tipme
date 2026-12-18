@@ -73,9 +73,14 @@ export function PosterSheet({
   // then ends in onClose. A dialog open again by then (React's dev double run) keeps its state.
   // Mid-send too, on purpose: `busy` holds the sheet against Escape, the backdrop and Close, not
   // against leaving the page; a refusal that lands after the page is gone is not said.
+  // `leaving` marks that close as the page's, so a held sheet doesn't open itself again behind
+  // the next page (or throw, detached).
+  const leaving = useRef(false);
   useLayoutEffect(() => {
     const el = dialog.current;
+    leaving.current = false;
     return () => {
+      leaving.current = true;
       if (el?.open) el.close();
     };
   }, []);
@@ -113,7 +118,7 @@ export function PosterSheet({
         if (!el || el.open) return;
         // A held sheet closed by the browser anyway (a second Escape can skip cancel): open it
         // again, as it was.
-        if (held && open) el.showModal();
+        if (held && open && !leaving.current && el.isConnected) el.showModal();
         else onClose();
       }}
       // Escape while a send is in flight, or on a held sheet: stay open.

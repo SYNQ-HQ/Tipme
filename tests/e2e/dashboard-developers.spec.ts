@@ -264,6 +264,44 @@ test.describe('developer dashboard', () => {
     ).toBeFocused();
   });
 
+  test('D2: Back from a held reveal leaves no sheet over the page', async ({
+    page,
+  }, testInfo) => {
+    const api: Api = { keys: [] };
+    api.on = {
+      'POST /keys': (route) =>
+        ok(
+          route,
+          {
+            ...key(7, { name: 'Shop server', last4: 'Zx9Q' }),
+            key: 'tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx9Q',
+          },
+          201,
+        ),
+    };
+    await stub(page, api);
+    await signedIn(page, testInfo);
+    await page.goto('/dashboard/developers');
+    await page.getByRole('link', { name: 'API keys' }).first().click();
+    await expect(page).toHaveURL(/\/dashboard\/developers\/keys$/);
+    await page.getByRole('button', { name: 'Make a key' }).first().click();
+    const sheet = keySheet(page);
+    await sheet.getByLabel('Name').fill('Shop server');
+    await sheet.getByRole('button', { name: 'Make key' }).click();
+    await expect(sheet.getByTestId('dpd-revealed')).toBeVisible();
+    // Leaving the page is not closing the sheet: the held sheet mustn't open again behind the
+    // next page (re-review of M6).
+    await page.goBack();
+    await expect(page).toHaveURL(/\/dashboard\/developers$/);
+    await page.waitForTimeout(300);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await page
+      .getByRole('link', { name: 'API keys' })
+      .first()
+      .click({ timeout: 5000 });
+    await expect(page).toHaveURL(/\/dashboard\/developers\/keys$/);
+  });
+
   test('D2: revoke asks, then the key goes', async ({ page }, testInfo) => {
     const api: Api = { keys: [key(1)] };
     api.on = {
