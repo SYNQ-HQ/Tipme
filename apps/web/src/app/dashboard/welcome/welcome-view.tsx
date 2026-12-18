@@ -241,7 +241,7 @@ export function WelcomeView() {
               className="welcome-later welcome-templates__skip"
               onClick={() => {
                 setSkipped(true);
-                dashboardLink.current?.focus();
+                (dashboardLink.current ?? heading.current)?.focus();
               }}
             >
               {TEMPLATE_UI.skip}

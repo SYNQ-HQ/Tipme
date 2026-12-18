@@ -252,7 +252,7 @@ test('the welcome shares the shell’s one collect read (Home and welcome only) 
     assert.doesNotMatch(read(file), /useCollectStatus/, file);
   assert.match(
     read('src/app/dashboard/welcome/use-welcome.ts'),
-    /collectKnown/,
+    /collectKnown || collectFailed || gaveUp/,
   );
   for (const file of [
     'src/app/dashboard/welcome/welcome-view.tsx',
@@ -274,6 +274,25 @@ test('the refused-bank and name-recheck emails send the button to Withdraw', () 
     assert.match(
       read(`../../packages/mail/src/templates/types/${file}.ts`),
       /mailLink\(ctx, '\/dashboard\/withdraw'/,
+      file,
+    );
+});
+
+test('the shell hands the welcome its collect read’s failure, so a failed read ends the wait at once', () => {
+  assert.match(
+    read('src/app/dashboard/dashboard-shell.tsx'),
+    /collectFailed: collectRead\.failed/,
+  );
+});
+
+test('skipping the templates while the welcome waits for the collect read keeps focus: the heading when no action is drawn yet', () => {
+  for (const file of [
+    'src/app/dashboard/welcome/welcome-view.tsx',
+    'src/app/dashboard/welcome/poster-welcome.tsx',
+  ])
+    assert.match(
+      read(file),
+      /\(dashboardLink\.current \?\? heading\.current\)\?\.focus\(\)/,
       file,
     );
 });

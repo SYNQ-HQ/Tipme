@@ -788,7 +788,7 @@ test.describe('with the switch on', () => {
       await page.evaluate(() => sessionStorage.getItem('tipme.reset-link')),
     ).toBeNull();
 
-    // The bank details kept, the decline, and a refusal before the choice.
+    // The bank account kept, the decline, and a refusal before the choice.
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await api(page, PREVIEW, {
       data: { state: 'open', handle: 'ada', paymentSetup: 'keep' },

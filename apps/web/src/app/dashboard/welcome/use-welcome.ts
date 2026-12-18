@@ -64,7 +64,8 @@ export function useWelcome() {
   const id = useId();
   const host = useSiteHost();
   // The shell reads the collect status on Home and here (shouldReadCollect): one read, shared.
-  const { profile, setProfile, collect, collectKnown } = useRecipient();
+  const { profile, setProfile, collect, collectKnown, collectFailed } =
+    useRecipient();
   const [step, setStep] = useState<WelcomeStep>('hello');
   const [name, setName] = useState(
     profile.displayName === profile.handle ? '' : profile.displayName,
@@ -261,8 +262,8 @@ export function useWelcome() {
     bankNext: welcomeBankNext(
       collectKnown && collect !== null && !collectBankSaved(collect),
     ),
-    // The done screen draws its actions once the collect read answered (or after a moment, if it
-    // never does), so the main action never swaps under a finger.
-    actionsReady: collectKnown || gaveUp,
+    // The done screen draws its actions once the collect read answered (or it failed, or after a moment if it
+    // never answers), so the main action never swaps under a finger.
+    actionsReady: collectKnown || collectFailed || gaveUp,
   };
 }

@@ -1567,3 +1567,22 @@ test('the tip email for everyone else is unchanged', () => {
     assert.match(out.html, /\/dashboard\/tips/);
   }
 });
+
+test('the tip email’s preview line matches its body: kept, not in a balance, for a page with no bank', () => {
+  const withBank = renderMail(
+    'tip_received',
+    MAIL_TYPES.tip_received.sample,
+    ctx,
+  );
+  const noBank = renderMail(
+    'tip_received',
+    { ...MAIL_TYPES.tip_received.sample, addBank: true },
+    ctx,
+  );
+  assert.match(preheaderOf(withBank.html), /It is in your balance now\./);
+  assert.match(
+    preheaderOf(noBank.html),
+    /Kept for you until you add your bank account\./,
+  );
+  assert.doesNotMatch(preheaderOf(noBank.html), /balance/);
+});

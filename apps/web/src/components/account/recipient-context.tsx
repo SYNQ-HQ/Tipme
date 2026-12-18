@@ -15,6 +15,8 @@ export interface RecipientContextValue {
   collect: CollectStatusView | null;
   /** The collect read answered: a status, or a 404 saying direct. */
   collectKnown: boolean;
+  /** The collect read failed before any answer (not a 404): the welcome stops waiting for it. */
+  collectFailed: boolean;
   /** Whether payments need the owner's own provider account; null until known. */
   paymentsNeedSetup: boolean | null;
   /** Re-reads the payment account, after a change made outside the profile. */

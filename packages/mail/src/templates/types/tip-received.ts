@@ -100,8 +100,10 @@ export const tipReceived = defineMailType({
         subject: `You got a ${naira(data.netMinor)} tip on TipMe`,
         heading: `${data.firstName}, you got a tip.`,
         // Names nobody: the preview shows on lock screens.
-        preheader:
-          'Confirmed by our payment partner. It is in your balance now.',
+        // Says what the body says: with no bank the tip is kept, not in a balance.
+        preheader: data.addBank
+          ? 'Confirmed by our payment partner. Kept for you until you add your bank account.'
+          : 'Confirmed by our payment partner. It is in your balance now.',
         slab: {
           amount: naira(data.netMinor),
           line: `From ${data.supporterLabel ?? 'Anonymous'}. Confirmed by our payment partner.`,

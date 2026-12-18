@@ -481,6 +481,7 @@ export function DashboardShell({
               attention,
               collect: collectRead.collect,
               collectKnown: collectRead.known,
+              collectFailed: collectRead.failed,
               refreshAttention,
               paymentsNeedSetup:
                 payments === undefined ? null : Boolean(payments?.enabled),

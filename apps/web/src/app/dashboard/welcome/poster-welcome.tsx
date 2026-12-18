@@ -314,7 +314,7 @@ export function PosterWelcome() {
                 className="acx-glink"
                 onClick={() => {
                   setSkipped(true);
-                  dashboardLink.current?.focus();
+                  (dashboardLink.current ?? heading.current)?.focus();
                 }}
               >
                 {TEMPLATE_UI.skip}
