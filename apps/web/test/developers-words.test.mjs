@@ -64,19 +64,46 @@ test('events chosen', () => {
 
 test('a delivery’s last answer: the code, or the board’s fixed words', () => {
   const d = (o) => ({ lastStatusCode: null, lastError: null, ...o });
-  assert.equal(lastAnswer(d({ lastStatusCode: 500, lastError: 'http_status' })), '500');
-  assert.equal(lastAnswer(d({ lastError: 'timeout' })), 'No answer in 10 seconds');
-  assert.equal(lastAnswer(d({ lastError: 'refused_address' })), 'Address not allowed');
+  assert.equal(
+    lastAnswer(d({ lastStatusCode: 500, lastError: 'http_status' })),
+    '500',
+  );
+  assert.equal(
+    lastAnswer(d({ lastError: 'timeout' })),
+    'No answer in 10 seconds',
+  );
+  assert.equal(
+    lastAnswer(d({ lastError: 'refused_address' })),
+    'Address not allowed',
+  );
   assert.equal(lastAnswer(d({ lastError: 'dns_failed' })), 'Name not found');
-  assert.equal(lastAnswer(d({ lastError: 'connection_failed' })), 'Couldn’t connect');
-  assert.equal(lastAnswer(d({ lastError: 'redirect' })), 'Answered with a redirect');
+  assert.equal(
+    lastAnswer(d({ lastError: 'connection_failed' })),
+    'Couldn’t connect',
+  );
+  assert.equal(
+    lastAnswer(d({ lastError: 'redirect' })),
+    'Answered with a redirect',
+  );
   assert.equal(lastAnswer(d({})), '—');
 });
 
 test('delivery tags and tries', () => {
-  assert.deepEqual(deliveryTag('succeeded'), { tone: 'ok', text: 'Delivered', dot: false });
-  assert.deepEqual(deliveryTag('pending'), { tone: 'warn', text: 'Retrying', dot: true });
-  assert.deepEqual(deliveryTag('failed'), { tone: 'bad', text: 'Failed', dot: false });
+  assert.deepEqual(deliveryTag('succeeded'), {
+    tone: 'ok',
+    text: 'Delivered',
+    dot: false,
+  });
+  assert.deepEqual(deliveryTag('pending'), {
+    tone: 'warn',
+    text: 'Retrying',
+    dot: true,
+  });
+  assert.deepEqual(deliveryTag('failed'), {
+    tone: 'bad',
+    text: 'Failed',
+    dot: false,
+  });
   assert.equal(triesOf({ attempts: 3, eventType: 'tip.paid' }), '3 of 9');
   // A test ping is tried once, never retried (6a decision 6, M6).
   assert.equal(triesOf({ attempts: 1, eventType: 'ping' }), '1 of 1');
@@ -108,7 +135,10 @@ test('emails are masked as the board draws them', () => {
 });
 
 test('the URL without its scheme, for the endpoint head', () => {
-  assert.equal(hostPath('https://shop.example.com/webhooks/tipme'), 'shop.example.com/webhooks/tipme');
+  assert.equal(
+    hostPath('https://shop.example.com/webhooks/tipme'),
+    'shop.example.com/webhooks/tipme',
+  );
 });
 
 test('lines: one per line, trimmed, blanks dropped', () => {
@@ -132,13 +162,25 @@ test('steps tick each on their own; the first undone one is now', () => {
     count: 2,
   });
   assert.equal(
-    stepsOf({ testKey: true, testCall: true, testCheckoutPaid: true, testEndpoint: true, liveKey: true }).now,
+    stepsOf({
+      testKey: true,
+      testCall: true,
+      testCheckoutPaid: true,
+      testEndpoint: true,
+      liveKey: true,
+    }).now,
     -1,
   );
 });
 
 test('D1’s say line follows the board’s states', () => {
-  const none = { testKey: false, testCall: false, testCheckoutPaid: false, testEndpoint: false, liveKey: false };
+  const none = {
+    testKey: false,
+    testCall: false,
+    testCheckoutPaid: false,
+    testEndpoint: false,
+    liveKey: false,
+  };
   assert.equal(sayFor('test', true, none).em, 'never touch real money');
   assert.equal(
     sayFor('test', true, { ...none, testKey: true, testCall: true }).em,
@@ -150,13 +192,19 @@ test('D1’s say line follows the board’s states', () => {
 
 test('key fields the server marked, in the board’s words', () => {
   assert.deepEqual(
-    keyFieldErrors(['name', 'allowedOrigins', 'returnUrls'], 'live', 'https://shop.example.com/checkout'),
+    keyFieldErrors(
+      ['name', 'allowedOrigins', 'returnUrls'],
+      'live',
+      'https://shop.example.com/checkout',
+    ),
     {
-    name: 'Enter a name, up to 60 characters.',
-    allowedOrigins:
-      'Use only the start of the address, like https://shop.example.com. Take off /checkout.',
-    returnUrls: 'http://localhost works only on test keys. Use an https address.',
-  });
+      name: 'Enter a name, up to 60 characters.',
+      allowedOrigins:
+        'Use only the start of the address, like https://shop.example.com. Take off /checkout.',
+      returnUrls:
+        'http://localhost works only on test keys. Use an https address.',
+    },
+  );
   assert.equal(
     keyFieldErrors(['allowedOrigins'], 'test', 'shop').allowedOrigins,
     'Use only the start of the address, like https://shop.example.com.',
@@ -165,7 +213,10 @@ test('key fields the server marked, in the board’s words', () => {
     keyFieldErrors(['returnUrls'], 'test').returnUrls,
     'Use https addresses, or http://localhost, one per line, up to 10.',
   );
-  assert.equal(keyFieldErrors(['scopes'], 'test').scopes, 'Choose at least one scope.');
+  assert.equal(
+    keyFieldErrors(['scopes'], 'test').scopes,
+    'Choose at least one scope.',
+  );
 });
 
 test('endpoint address refusals', () => {
@@ -185,7 +236,10 @@ test('endpoint address refusals', () => {
 
 test('the new refusals, in plain words (brief)', () => {
   assert.equal(
-    refusal({ code: 'API_KEY_ROLL_RUNNING' }, { endsAt: '2026-12-18T10:02:00Z' }),
+    refusal(
+      { code: 'API_KEY_ROLL_RUNNING' },
+      { endsAt: '2026-12-18T10:02:00Z' },
+    ),
     'A roll is already running for this key type. It ends 18 Dec 2026, 11:02.',
   );
   assert.equal(
@@ -193,26 +247,45 @@ test('the new refusals, in plain words (brief)', () => {
     'Live keys can be made from 20 Dec 2026, 09:00, 72 hours after your email changed.',
   );
   assert.equal(
-    refusal({ code: 'WEBHOOK_TEST_ONLY', message: 'Test events can only be sent to test endpoints.' }),
+    refusal({
+      code: 'WEBHOOK_TEST_ONLY',
+      message: 'Test events can only be sent to test endpoints.',
+    }),
     'Test events can only be sent to test endpoints.',
   );
   assert.equal(
     refusal({ code: 'CODE_INVALID' }),
     'That code isn’t right. Check it, or send a new code.',
   );
-  assert.equal(refusal({ code: 'NETWORK' }), 'We couldn’t reach TipMe. Check your connection and try again.');
-  assert.equal(refusal({ code: 'SOMETHING', message: 'API words.' }), 'API words.');
+  assert.equal(
+    refusal({ code: 'NETWORK' }),
+    'We couldn’t reach TipMe. Check your connection and try again.',
+  );
+  assert.equal(
+    refusal({ code: 'SOMETHING', message: 'API words.' }),
+    'API words.',
+  );
 });
 
 test('request log path: filters, cursor, never an empty one', () => {
   assert.equal(
-    requestLogPath('test', { key: '', status: '', route: '', window: '7d', requestId: '' }, null),
+    requestLogPath(
+      'test',
+      { key: '', status: '', route: '', window: '7d', requestId: '' },
+      null,
+    ),
     '/v1/me/developer/requests?mode=test&window=7d',
   );
   assert.equal(
     requestLogPath(
       'live',
-      { key: 'key_abc', status: '4xx', route: '/v1/checkouts', window: 'today', requestId: '' },
+      {
+        key: 'key_abc',
+        status: '4xx',
+        route: '/v1/checkouts',
+        window: 'today',
+        requestId: '',
+      },
       '123_45',
     ),
     '/v1/me/developer/requests?mode=live&key=key_abc&status=4xx&route=%2Fv1%2Fcheckouts&window=today&cursor=123_45',

@@ -26,7 +26,9 @@ test('More holds Developers, before Settings, only while the API is open', () =>
     (l) => l.href === DEVELOPERS,
   )?.label;
   assert.equal(label, 'Developers');
-  assert.ok(!moreLinks(all, { developers: false }).some((l) => l.href === DEVELOPERS));
+  assert.ok(
+    !moreLinks(all, { developers: false }).some((l) => l.href === DEVELOPERS),
+  );
   assert.ok(!moreLinks(all).some((l) => l.href === DEVELOPERS));
 });
 

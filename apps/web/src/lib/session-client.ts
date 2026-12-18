@@ -31,6 +31,8 @@ export type SessionResult<T> =
       issues?: StudioIssue[];
       /** FEE_WAIVER_CONFIRM_REQUIRED: the live monthly cost estimate to show and confirm. */
       costEstimateMinor?: string;
+      /** LIVE_KEY_HELD: when live keys can be made again (developer dashboard, step 6b). */
+      availableFrom?: string;
     };
 
 interface ApiFetchInit {
@@ -259,6 +261,7 @@ async function readAnswer<T>(
             message?: string;
             issues?: StudioIssue[];
             costEstimateMinor?: string;
+            availableFrom?: string;
           };
         } | null);
   // Staging: the preview ticket ran out. The page goes to the password page; this is not a
@@ -301,6 +304,9 @@ async function readAnswer<T>(
         : {}),
       ...(typeof body?.error?.costEstimateMinor === 'string'
         ? { costEstimateMinor: body.error.costEstimateMinor }
+        : {}),
+      ...(typeof body?.error?.availableFrom === 'string'
+        ? { availableFrom: body.error.availableFrom }
         : {}),
     },
   };

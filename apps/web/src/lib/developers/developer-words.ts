@@ -101,14 +101,17 @@ export function deliveryTag(status: WebhookDeliveryView['status']): {
   text: string;
   dot: boolean;
 } {
-  if (status === 'succeeded') return { tone: 'ok', text: 'Delivered', dot: false };
-  if (status === 'pending') return { tone: 'warn', text: 'Retrying', dot: true };
+  if (status === 'succeeded')
+    return { tone: 'ok', text: 'Delivered', dot: false };
+  if (status === 'pending')
+    return { tone: 'warn', text: 'Retrying', dot: true };
   return { tone: 'bad', text: 'Failed', dot: false };
 }
 
 /** A delivery is tried up to 9 times; a test ping once (6a decision 6). */
-export const triesOf = (d: Pick<WebhookDeliveryView, 'attempts' | 'eventType'>) =>
-  `${d.attempts} of ${d.eventType === 'ping' ? 1 : 9}`;
+export const triesOf = (
+  d: Pick<WebhookDeliveryView, 'attempts' | 'eventType'>,
+) => `${d.attempts} of ${d.eventType === 'ping' ? 1 : 9}`;
 
 /** Board D4's answer tags: 2xx ok, 4xx warn, 5xx bad. */
 export const statusTone = (code: number): TagTone =>
@@ -167,25 +170,61 @@ export function sayFor(
   steps: DeveloperOverview['steps'],
 ): { before: string; em: string; after: string } {
   if (mode === 'live' && !liveOpen)
-    return { before: 'The live API ', em: 'isn’t open yet', after: '. Test mode works now.' };
+    return {
+      before: 'The live API ',
+      em: 'isn’t open yet',
+      after: '. Test mode works now.',
+    };
   if (mode === 'live')
-    return { before: 'Live keys take ', em: 'real tips', after: ' on your own pages.' };
+    return {
+      before: 'Live keys take ',
+      em: 'real tips',
+      after: ' on your own pages.',
+    };
   const { now } = stepsOf(steps);
   switch (STEP_ORDER[now]) {
     case 'testKey':
-      return { before: 'Build with test keys first. They ', em: 'never touch real money', after: '.' };
+      return {
+        before: 'Build with test keys first. They ',
+        em: 'never touch real money',
+        after: '.',
+      };
     case 'testCall':
-      return { before: 'Your test key is made. Next, ', em: 'make your first call', after: '.' };
+      return {
+        before: 'Your test key is made. Next, ',
+        em: 'make your first call',
+        after: '.',
+      };
     case 'testCheckoutPaid':
-      return { before: 'Your test key works. Next, ', em: 'pay a test checkout', after: '.' };
+      return {
+        before: 'Your test key works. Next, ',
+        em: 'pay a test checkout',
+        after: '.',
+      };
     case 'testEndpoint':
-      return { before: 'Your test checkout was paid. Next, ', em: 'add a test endpoint', after: '.' };
+      return {
+        before: 'Your test checkout was paid. Next, ',
+        em: 'add a test endpoint',
+        after: '.',
+      };
     case 'liveKey':
       return liveOpen
-        ? { before: 'Test mode works. Next, ', em: 'make a live key', after: '.' }
-        : { before: 'Test mode works. Live keys come ', em: 'when the live API opens', after: '.' };
+        ? {
+            before: 'Test mode works. Next, ',
+            em: 'make a live key',
+            after: '.',
+          }
+        : {
+            before: 'Test mode works. Live keys come ',
+            em: 'when the live API opens',
+            after: '.',
+          };
     default:
-      return { before: 'Everything is set up. Test keys ', em: 'never touch real money', after: '.' };
+      return {
+        before: 'Everything is set up. Test keys ',
+        em: 'never touch real money',
+        after: '.',
+      };
   }
 }
 
@@ -208,7 +247,12 @@ export function keyFieldErrors(
   fields: readonly string[],
   mode: ApiKeyMode,
   origins = '',
-): Partial<Record<'name' | 'scopes' | 'allowedOrigins' | 'returnUrls' | 'emailCode', string>> {
+): Partial<
+  Record<
+    'name' | 'scopes' | 'allowedOrigins' | 'returnUrls' | 'emailCode',
+    string
+  >
+> {
   const out: ReturnType<typeof keyFieldErrors> = {};
   const has = (name: string) =>
     fields.some((f) => f === name || f.startsWith(`${name}.`));
@@ -223,7 +267,8 @@ export function keyFieldErrors(
       mode === 'live'
         ? 'http://localhost works only on test keys. Use an https address.'
         : 'Use https addresses, or http://localhost, one per line, up to 10.';
-  if (has('emailCode')) out.emailCode = 'Enter the 6-digit code we emailed you.';
+  if (has('emailCode'))
+    out.emailCode = 'Enter the 6-digit code we emailed you.';
   return out;
 }
 
@@ -232,7 +277,10 @@ const URL_SHAPE =
 
 /** An endpoint address refused (board D3.5, D3.6). */
 export function endpointUrlError(code: string, reason?: string): string {
-  if (code === 'WEBHOOK_URL_REFUSED' && (reason === 'address' || reason === 'host'))
+  if (
+    code === 'WEBHOOK_URL_REFUSED' &&
+    (reason === 'address' || reason === 'host')
+  )
     return 'This address is on a private network. Use one on the public internet, or a tunnel that gives you a public https address.';
   if (code === 'WEBHOOK_URL_REFUSED' && reason === 'dns')
     return 'We couldn’t find that address. Check its spelling.';
@@ -249,7 +297,10 @@ export type Refused = {
  * A refusal in plain words: the brief's new ones, the code step's, and the API's own words for the
  * rest (step 6a's messages are already plain).
  */
-export function refusal(r: Refused, ctx: { endsAt?: string | null } = {}): string {
+export function refusal(
+  r: Refused,
+  ctx: { endsAt?: string | null } = {},
+): string {
   switch (r.code) {
     case 'API_KEY_ROLL_RUNNING':
       return ctx.endsAt

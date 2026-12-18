@@ -8,7 +8,8 @@ export const developerHref = {
   keys: `${DEVELOPERS}/keys`,
   webhooks: `${DEVELOPERS}/webhooks`,
   /** An endpoint's own page: the Webhooks page with its id (one client page, no dynamic segment). */
-  endpoint: (id: string) => `${DEVELOPERS}/webhooks?id=${encodeURIComponent(id)}`,
+  endpoint: (id: string) =>
+    `${DEVELOPERS}/webhooks?id=${encodeURIComponent(id)}`,
   log: `${DEVELOPERS}/log`,
   usage: `${DEVELOPERS}/usage`,
 } as const;
