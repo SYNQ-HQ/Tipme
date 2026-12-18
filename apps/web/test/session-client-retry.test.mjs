@@ -149,11 +149,19 @@ test('a read refused 429 waits, then is tried once more', async () => {
   assert.equal(calls.length, 2);
 });
 
-test('the retry waits for Retry-After', async () => {
+test('the retry waits exactly Retry-After (no jitter drawn), not a moment less', async (t) => {
+  const { tick, settle } = clock(t, 0);
   const calls = answers(refused('1'), [200, { data: 1 }]);
-  assert.equal((await apiFetch('/v1/me/payout-destination')).ok, true);
-  assert.equal(calls.length, 2);
-  assert.ok(calls[1].at - calls[0].at >= 950, 'waited about a second');
+  const pending = apiFetch('/v1/me/payout-destination');
+  await settle();
+  assert.equal(calls.length, 1);
+  tick(999);
+  await settle();
+  assert.equal(calls.length, 1, 'still waiting at 999 ms');
+  tick(1);
+  await settle();
+  assert.equal(calls.length, 2, 'retried at 1,000 ms');
+  assert.equal((await pending).ok, true);
 });
 
 test('only once: a second 429 is the answer', async () => {
@@ -192,6 +200,22 @@ test('the wait: Retry-After seconds up to 5 s, at least 250 ms, 2 s when missing
   );
   assert.equal(rateLimitWaitMs(new Date(0).toUTCString()), 250);
 });
+
+/**
+ * Mocked setTimeout and Date (node:test mock.timers), so waits are checked by ticking the clock,
+ * never by wall time; Math.random is fixed. settle() lets fetch's promises run between ticks.
+ */
+function clock(t, random = 0) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(Math, 'random', () => random);
+  return {
+    tick: (ms) => t.mock.timers.tick(ms),
+    settle: async () => {
+      for (let i = 0; i < 20; i += 1)
+        await new Promise((resolve) => setImmediate(resolve));
+    },
+  };
+}
 
 /**
  * Timers run at once and are recorded; Math.random is fixed. Only for calls with no timeoutMs, so
@@ -271,18 +295,34 @@ test('HEAD is never retried', async () => {
   }
 });
 
-test('a cancel during the wait ends the read at once, with no second fetch', async () => {
+test('a cancel during the wait ends the read at once, with no second fetch', async (t) => {
+  const { tick, settle } = clock(t);
   const calls = answers(refused('1'), [200, { data: 1 }]);
   const cancel = new AbortController();
-  const started = Date.now();
-  const pending = apiFetch('/v1/me/collect', { signal: cancel.signal });
-  setTimeout(() => cancel.abort(), 50);
-  assert.deepEqual(await pending, { ok: false, status: 0, code: 'NETWORK' });
-  assert.ok(Date.now() - started < 600, 'did not sit out the wait');
+  let done = false;
+  const pending = apiFetch('/v1/me/collect', { signal: cancel.signal }).then(
+    (result) => ((done = true), result),
+  );
+  await settle();
   assert.equal(calls.length, 1);
+  // Mid-wait, with the clock stopped: the cancel alone ends it, no timer needed.
+  tick(500);
+  cancel.abort();
+  // Checked without waiting on the read, so a wait that ignores the cancel fails here, not hangs.
+  await settle();
+  assert.equal(done, true, 'ended by the cancel, with the clock stopped');
+  assert.deepEqual(await pending, { ok: false, status: 0, code: 'NETWORK' });
+  tick(10_000);
+  await settle();
+  assert.equal(
+    calls.length,
+    1,
+    'no second fetch, even after the wait would have ended',
+  );
 });
 
-test('a read with a time limit never retries past it, and the retry gets only the time left', async () => {
+test('a read with a time limit skips a retry it has no time for (429 and 503)', async (t) => {
+  clock(t);
   // 1.5 s limit, a 1 s wait: less than wait + 1 s is left, so the first 429 is the answer.
   let calls = answers(refused('1'), [200, { data: 1 }]);
   assert.equal(
@@ -290,21 +330,30 @@ test('a read with a time limit never retries past it, and the retry gets only th
     429,
   );
   assert.equal(calls.length, 1);
-  // The 503 retry keeps to the same limit.
+  // The 503 retry keeps to the same limit: a 400 ms wait + 1 s doesn't fit in 1 s.
   calls = answers(busy, [200, { data: 1 }]);
   assert.equal(
     (await apiFetch('/v1/me/collect', { timeoutMs: 1000 })).status,
     503,
   );
   assert.equal(calls.length, 1);
-  // Room to spare: the retry runs, and is cut off by what is left of the limit, not a fresh one.
-  let second = 0;
-  globalThis.fetch = async (url, init) => {
-    second += 1;
-    if (second === 1)
-      return new Response(JSON.stringify({ error: { code: 'RATE_LIMITED' } }), {
-        status: 429,
-        headers: { 'retry-after': '0' },
+});
+
+test('a retry gets only what is left of the time limit, not a fresh one', async (t) => {
+  const { tick, settle } = clock(t);
+  let answerFirst;
+  let fetches = 0;
+  globalThis.fetch = (url, init) => {
+    fetches += 1;
+    if (fetches === 1)
+      return new Promise((resolve) => {
+        answerFirst = () =>
+          resolve(
+            new Response(JSON.stringify({ error: { code: 'RATE_LIMITED' } }), {
+              status: 429,
+              headers: { 'retry-after': '0' },
+            }),
+          );
       });
     return new Promise((_resolve, reject) =>
       init.signal.addEventListener('abort', () =>
@@ -312,12 +361,27 @@ test('a read with a time limit never retries past it, and the retry gets only th
       ),
     );
   };
-  const started = Date.now();
-  const result = await apiFetch('/v1/me/collect', { timeoutMs: 2000 });
-  const took = Date.now() - started;
-  assert.deepEqual(result, { ok: false, status: 0, code: 'NETWORK' });
-  assert.equal(second, 2);
-  assert.ok(took >= 1900 && took < 2600, `took ${took} ms`);
+  let done = false;
+  const pending = apiFetch('/v1/me/collect', { timeoutMs: 2000 }).then(
+    (result) => ((done = true), result),
+  );
+  await settle();
+  // The first answer takes 500 ms: 1,500 ms left; the wait is 250 ms (the floor, no jitter).
+  tick(500);
+  answerFirst();
+  await settle();
+  assert.equal(fetches, 1);
+  tick(250);
+  await settle();
+  assert.equal(fetches, 2, 'retried after the 250 ms wait');
+  // The retry has 1,250 ms: still going at 1,249, cut off at 1,250 (a fresh limit would be 2,000).
+  tick(1249);
+  await settle();
+  assert.equal(done, false);
+  tick(1);
+  await settle();
+  assert.equal(done, true);
+  assert.deepEqual(await pending, { ok: false, status: 0, code: 'NETWORK' });
 });
 
 test('a panel showing data keeps it when its refresh is refused twice', async () => {
