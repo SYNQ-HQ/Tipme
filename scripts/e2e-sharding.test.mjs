@@ -266,7 +266,7 @@ test('CI gives @alone jobs of their own in the matrix, not behind a shard', () =
     job('integration'),
     /TEST_SHARD: \$\{\{ matrix\.shard \}\}\/4\n/,
   );
-  assert.match(job('integration'), /timeout-minutes: 15\n/);
+  assert.match(job('integration'), /timeout-minutes: 20\n/);
   assert.match(ci, /fail-fast: false/);
 });
 
