@@ -57,6 +57,7 @@ import { reverseTip } from './reversals.js';
 import { scheduleCollectRecover } from './share-transfers.js';
 import { recordTipEvent } from './api-events.js';
 import { recordTransition } from './transitions.js';
+import { queueReferralCheck } from './referral-check.js';
 
 /*
  * Staff "Refund tip" (owner, 14 Nov 2026), behind the `tip_refunds` switch (off by default). TipMe keeps its fee:
@@ -752,6 +753,8 @@ export async function askTipRefund(
     cause: 'staff',
     traceId: activeTraceId(),
   });
+  // Referrals (owner, 18 Dec 2026): from now the tip counts toward no later stage. Queued.
+  await queueReferralCheck(tx, { tipId: input.tipId }, `refund.${id}`);
   return { refundId: id, amountMinor: String(facts.refundMinor) };
 }
 
@@ -841,6 +844,8 @@ async function askCollectRefund(
     cause: 'staff',
     traceId: activeTraceId(),
   });
+  // Referrals (owner, 18 Dec 2026): from now the tip counts toward no later stage. Queued.
+  await queueReferralCheck(tx, { tipId: input.tipId }, `refund.${id}`);
   const { share } = read;
   if (facts.personMinor > 0n && share.state === 'held') {
     const held = await takeUnsentShare(tx, {
@@ -2304,6 +2309,12 @@ export async function recordUnbookedRefund(
       outcome: absorbed > 0n ? 'written_off' : 'resolved_by_provider',
       now,
     });
+  // Referrals (owner, 18 Dec 2026): a refund landed on the tip. Queued, as at asking.
+  await queueReferralCheck(
+    tx,
+    { tipId: input.tipId },
+    `refund.${row.id}.booked`,
+  );
   return {
     refundId: row.id,
     amountMinor: String(refunded),

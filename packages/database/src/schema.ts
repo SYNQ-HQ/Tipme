@@ -1104,7 +1104,8 @@ export const notifications = pgTable(
       // Bank-name check (spec 2026-12-09): the bank name is with staff, or staff decided it.
       // Fee waivers (spec 2026-11-23, W13): TipMe started or stopped paying an account's fees.
       // Giving get-ready (spec 2026-12-10): TipMe verified the organisation, or needs more.
-      // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a qualified referral.
+      // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a first tip
+      // (owner, 18 Dec 2026), a qualified referral.
       // Partner event gaps (spec 2026-12-11): the partner rejected the person's payout bank.
       sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
@@ -6086,6 +6087,8 @@ export const referralAttributions = pgTable(
     deviceHash: text('device_hash'),
     createdAt: createdAt(),
     pageLiveAt: timestamp('page_live_at', { withTimezone: true }),
+    // First tip (owner, 18 Dec 2026): the completed_at of the first tip counting under the qualifying rule.
+    firstTipAt: timestamp('first_tip_at', { withTimezone: true }),
     qualifiedAt: timestamp('qualified_at', { withTimezone: true }),
     excludedAt: timestamp('excluded_at', { withTimezone: true }),
     excludedReason: text('excluded_reason'),

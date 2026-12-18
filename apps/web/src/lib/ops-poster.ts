@@ -831,12 +831,13 @@ export function reservedRow(row: OpsReservation) {
   };
 }
 
-/** One BRM's counts, today's three stages. */
+/** One BRM's counts, today's four stages. */
 export function brmRow(row: OpsBrmSummary) {
   return {
     name: row.displayName,
     signedUp: String(row.counts.signedUp),
     pageLive: String(row.counts.pageLive),
+    firstTip: String(row.counts.firstTip),
     qualified: String(row.counts.qualified),
   };
 }

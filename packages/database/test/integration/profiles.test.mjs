@@ -92,6 +92,24 @@ test('profiles, handles and page states', async (t) => {
       await claimHandle(database.db, { userId: kemi, handle: 'kemi', now });
       assert.equal(await publicProfile(database.db, 'kemi'), null);
       await setPageState(database.db, kemi, 'live');
+      // Referrals (owner, 18 Dec 2026): the first publication moves page live at once, queued;
+      // going live again later queues nothing more.
+      const checks = () =>
+        database.pool
+          .query(
+            `SELECT payload->>'profileId' AS profile FROM outbox_events WHERE event_type = 'referral.check'`,
+          )
+          .then((r) => r.rows);
+      const [{ id: kemiPage }] = (
+        await database.pool.query(
+          `SELECT id FROM profiles WHERE user_id = $1`,
+          [kemi],
+        )
+      ).rows;
+      assert.deepEqual(await checks(), [{ profile: kemiPage }]);
+      await setPageState(database.db, kemi, 'not_live');
+      await setPageState(database.db, kemi, 'live');
+      assert.equal((await checks()).length, 1);
       await updateMyProfile(database.db, kemi, {
         displayName: 'Kemi Bello',
         role: 'Hairdresser at Glow Studio',

@@ -54,7 +54,7 @@ const BASE = {
   code: 'K7M3PQ2',
   codeActive: true,
   link: LINK,
-  counts: { signedUp: 3, pageLive: 2, qualified: 1 },
+  counts: { signedUp: 3, pageLive: 2, firstTip: 4, qualified: 1 },
 };
 const html = (data) =>
   renderToStaticMarkup(
@@ -72,7 +72,7 @@ const text = (markup) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-test('everyone sees their link, Copy, Share, the QR and three counts', () => {
+test('everyone sees their link, Copy, Share, the QR and four counts', () => {
   const markup = html(BASE);
   const words = text(markup);
   assert.ok(words.includes(LINK), words);
@@ -82,9 +82,16 @@ test('everyone sees their link, Copy, Share, the QR and three counts', () => {
   for (const [label, n] of [
     ['Signed up', 3],
     ['Page live', 2],
+    ['First tip', 4],
     ['Qualified', 1],
   ])
     assert.match(words, new RegExp(`${label} ${n}\\b`));
+  // In stage order, each a term with its count (First tip, owner 18 Dec 2026).
+  assert.deepEqual(
+    [...markup.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]),
+    ['Signed up', 'Page live', 'First tip', 'Qualified'],
+  );
+  assert.match(words, /First tip 4 Got their first tip/);
 });
 
 test('the people table shows only for a BRM, when the answer carries people', () => {
@@ -101,14 +108,16 @@ test('the people table shows only for a BRM, when the answer carries people', ()
         stage: 'qualified',
         signedUpAt: '2026-11-02T09:00:00.000Z',
         pageLiveAt: '2026-11-03T09:00:00.000Z',
+        firstTipAt: '2026-11-10T09:00:00.000Z',
         qualifiedAt: '2026-11-20T09:00:00.000Z',
       },
       {
         name: 'Mama Put Ikeja',
         kind: 'business',
-        stage: 'page_live',
+        stage: 'first_tip',
         signedUpAt: '2026-11-05T09:00:00.000Z',
         pageLiveAt: '2026-11-06T09:00:00.000Z',
+        firstTipAt: '2026-11-08T09:00:00.000Z',
         qualifiedAt: null,
       },
       {
@@ -117,16 +126,30 @@ test('the people table shows only for a BRM, when the answer carries people', ()
         stage: 'signed_up',
         signedUpAt: '2026-11-07T09:00:00.000Z',
         pageLiveAt: null,
+        firstTipAt: null,
         qualifiedAt: null,
       },
     ],
   });
   assert.match(markup, /<table/);
+  // Each stage a column header, First tip between Page live and Qualified, and each cell labelled
+  // for the stacked phone layout.
+  assert.deepEqual(
+    [...markup.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1]),
+    ['Name', 'Kind', 'Signed up', 'Page live', 'First tip', 'Qualified'],
+  );
+  assert.equal(markup.match(/data-label="First tip"/g)?.length, 3);
   const words = text(markup);
   assert.match(words, /People you brought in/);
-  assert.match(words, /@ada_bakes Person 2 Nov 2026 3 Nov 2026 20 Nov 2026/);
-  assert.match(words, /Mama Put Ikeja Business 5 Nov 2026 6 Nov 2026 Not yet/);
-  assert.match(words, /No page yet Person 7 Nov 2026 Not yet Not yet/);
+  assert.match(
+    words,
+    /@ada_bakes Person 2 Nov 2026 3 Nov 2026 10 Nov 2026 20 Nov 2026/,
+  );
+  assert.match(
+    words,
+    /Mama Put Ikeja Business 5 Nov 2026 6 Nov 2026 8 Nov 2026 Not yet/,
+  );
+  assert.match(words, /No page yet Person 7 Nov 2026 Not yet Not yet Not yet/);
 });
 
 test('a BRM who has brought in no one yet is told so', () => {

@@ -32,6 +32,14 @@ test('every flag, basis and stage has words, never its stored name', () => {
     }
 });
 
+test('the First tip stage reads "First tip", in order between Page live and Qualified', () => {
+  assert.equal(STAGE_WORDS.first_tip, 'First tip');
+  assert.deepEqual(
+    REFERRAL_STAGES.map((stage) => STAGE_WORDS[stage]),
+    ['Signed up', 'Page live', 'First tip', 'Qualified'],
+  );
+});
+
 const refused = (status, code) => ({ ok: false, status, code });
 
 test('not found says what was not found, for each thing asked', () => {

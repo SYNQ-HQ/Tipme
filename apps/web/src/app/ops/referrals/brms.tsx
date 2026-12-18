@@ -154,6 +154,7 @@ export function Brms({
                 <th scope="col">Period</th>
                 <th scope="col">Signed up</th>
                 <th scope="col">Page live</th>
+                <th scope="col">First tip</th>
                 <th scope="col">Qualified</th>
                 <th scope="col">Actions</th>
               </tr>
@@ -313,6 +314,7 @@ function BrmRow({
       </td>
       <td data-label="Signed up">{row.counts.signedUp}</td>
       <td data-label="Page live">{row.counts.pageLive}</td>
+      <td data-label="First tip">{row.counts.firstTip}</td>
       <td data-label="Qualified">{row.counts.qualified}</td>
       <td data-label="Actions" className="ops-table__action">
         <BrmActions

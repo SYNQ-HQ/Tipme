@@ -20,7 +20,8 @@ const nameOf = (person: Person) =>
 
 /**
  * Dashboard → Referrals (spec 2026-12-08-referral-links-design §8): the link with Copy, Share and
- * its QR code (none of them while staff have switched the link off), and three counts. A BRM also sees who they brought in: name, kind and the date of
+ * its QR code (none of them while staff have switched the link off), and four counts (First tip,
+ * owner 18 Dec 2026, never an amount). A BRM also sees who they brought in: name, kind and the date of
  * each stage. Only the fields named here are drawn, so an amount or a flag never reaches the page
  * whatever an answer holds. No imports beyond the design system and the date helper, so it can be rendered in tests.
  */
@@ -104,6 +105,11 @@ export function ReferralsPanel({
             <dd className="tm-hint">Their page or business went live</dd>
           </div>
           <div>
+            <dt>First tip</dt>
+            <dd>{counts.firstTip}</dd>
+            <dd className="tm-hint">Got their first tip</dd>
+          </div>
+          <div>
             <dt>Qualified</dt>
             <dd>{counts.qualified}</dd>
             <dd className="tm-hint">Reached the tipping milestone</dd>
@@ -136,6 +142,7 @@ function People({ people }: { people: Person[] }) {
                   <th scope="col">Kind</th>
                   <th scope="col">Signed up</th>
                   <th scope="col">Page live</th>
+                  <th scope="col">First tip</th>
                   <th scope="col">Qualified</th>
                 </tr>
               </thead>
@@ -152,6 +159,9 @@ function People({ people }: { people: Person[] }) {
                     </td>
                     <td data-label="Page live">
                       {stageDay(person.pageLiveAt)}
+                    </td>
+                    <td data-label="First tip">
+                      {stageDay(person.firstTipAt)}
                     </td>
                     <td data-label="Qualified">
                       {stageDay(person.qualifiedAt)}

@@ -503,7 +503,8 @@ const sideways = (page: Page) =>
 
 /**
  * A referrer with a live page who is a BRM, and three people they brought in, set up in the
- * database: one qualified, one with a live page, one with no page yet.
+ * database: one qualified (so past first tip), one with a live page and a first tip, one with no
+ * page yet.
  */
 async function brmWithPeople(page: Page, testInfo: TestInfo) {
   const who = await signUpRecipient(page, testInfo);
@@ -526,9 +527,9 @@ async function brmWithPeople(page: Page, testInfo: TestInfo) {
   );
   const handles = [`${who.handle}_r1`, `${who.handle}_r2`];
   const people = [
-    { handle: handles[0], live: true, qualified: true },
-    { handle: handles[1], live: true, qualified: false },
-    { handle: null, live: false, qualified: false },
+    { handle: handles[0], live: true, firstTip: true, qualified: true },
+    { handle: handles[1], live: true, firstTip: true, qualified: false },
+    { handle: null, live: false, firstTip: false, qualified: false },
   ];
   for (const [i, person] of people.entries()) {
     const [referred] = await sql<{ id: string }>(
@@ -544,17 +545,26 @@ async function brmWithPeople(page: Page, testInfo: TestInfo) {
       );
     await sql(
       `INSERT INTO referral_attributions
-         (id, user_id, code_id, referrer_user_id, basis, created_at, page_live_at, qualified_at)
+         (id, user_id, code_id, referrer_user_id, basis, created_at, page_live_at,
+          first_tip_at, qualified_at)
        VALUES (gen_random_uuid(), $1, $2, $3, 'cookie', now() - interval '3 days',
                CASE WHEN $4::boolean THEN now() - interval '2 days' END,
+               CASE WHEN $6::boolean THEN now() - interval '36 hours' END,
                CASE WHEN $5::boolean THEN now() - interval '1 day' END)`,
-      [referred!.id, made!.id, userId, person.live, person.qualified],
+      [
+        referred!.id,
+        made!.id,
+        userId,
+        person.live,
+        person.qualified,
+        person.firstTip,
+      ],
     );
   }
   return { ...who, userId, code, displayName, handles };
 }
 
-test('a BRM sees their link, three counts and who they brought in, at 390 and 1440', async ({
+test('a BRM sees their link, four counts and who they brought in, at 390 and 1440', async ({
   page,
 }, testInfo) => {
   const brm = await brmWithPeople(page, testInfo);
@@ -588,9 +598,19 @@ test('a BRM sees their link, three counts and who they brought in, at 390 and 14
   const counts = main.getByRole('region', { name: 'Your referrals' });
   await expect(counts).toContainText(/Signed up\s*3/);
   await expect(counts).toContainText(/Page live\s*2/);
+  await expect(counts).toContainText(/First tip\s*2/);
   await expect(counts).toContainText(/Qualified\s*1/);
   const people = main.getByRole('table', { name: 'People you brought in' });
   await expect(people.getByRole('row')).toHaveCount(4);
+  // First tip (owner, 18 Dec 2026): its own column, between Page live and Qualified.
+  await expect(people.getByRole('columnheader')).toHaveText([
+    'Name',
+    'Kind',
+    'Signed up',
+    'Page live',
+    'First tip',
+    'Qualified',
+  ]);
   await expect(
     people.getByRole('row').filter({ hasText: `@${brm.handles[0]}` }),
   ).toBeVisible();
@@ -830,7 +850,8 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
     .getByRole('row')
     .filter({ hasText: name });
   await expect(row).toContainText(brm.code);
-  await expect(row).toContainText(/3\s*2\s*1/);
+  // Signed up, page live, first tip, qualified.
+  await expect(row).toContainText(/3\s*2\s*2\s*1/);
 
   await row.getByRole('button', { name: 'View referrals' }).click();
   const theirs = main.getByRole('table', { name: `Referrals by ${name}` });
@@ -1085,6 +1106,7 @@ test('excluding a referral and changing its referrer each need a second person',
   const count = (row: ReturnType<typeof brmRow>, stage: string) =>
     row.locator(`td[data-label="${stage}"]`);
   await expect(count(sourceRow, 'Signed up')).toHaveText('3');
+  await expect(count(sourceRow, 'First tip')).toHaveText('2');
   await expect(count(sourceRow, 'Qualified')).toHaveText('1');
 
   const waiting = main
@@ -1119,6 +1141,7 @@ test('excluding a referral and changing its referrer each need a second person',
   await page.reload();
   await expect(count(sourceRow, 'Signed up')).toHaveText('2');
   await expect(count(sourceRow, 'Page live')).toHaveText('1');
+  await expect(count(sourceRow, 'First tip')).toHaveText('1');
   await expect(count(sourceRow, 'Qualified')).toHaveText('0');
   await openSource();
   await expect(personRow(source.handles[0]!)).toContainText('Excluded');

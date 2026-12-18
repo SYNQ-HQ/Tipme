@@ -27,7 +27,7 @@ test('constants', () => {
   assert.equal(REFERRAL_WINDOW_DAYS, 30);
   assert.deepEqual(
     [...REFERRAL_STAGES],
-    ['signed_up', 'page_live', 'qualified'],
+    ['signed_up', 'page_live', 'first_tip', 'qualified'],
   );
   assert.deepEqual([...REFERRAL_BASES], ['cookie', 'device', 'typed']);
   assert.equal(REFERRAL_FLAG_KINDS.length, 8);
@@ -161,7 +161,7 @@ test('opsMakeBrmSchema: exactly one of email or accountId', () => {
   );
 });
 
-test('five referral notice kinds, in order', () => {
+test('six referral notice kinds, in order', () => {
   assert.deepEqual(
     [...REFERRAL_NOTIFICATION_KINDS],
     [
@@ -169,9 +169,22 @@ test('five referral notice kinds, in order', () => {
       'referral_brm_ended',
       'referral_signed_up',
       'referral_page_live',
+      'referral_first_tip',
       'referral_qualified',
     ],
   );
+});
+
+test('the first-tip notice: "{handle} got their first tip", never an amount', () => {
+  assert.equal(
+    REFERRAL_NOTICE_COPY.firstTipTitle('@ada_okafor'),
+    '@ada_okafor got their first tip',
+  );
+  assert.equal(
+    REFERRAL_NOTICE_COPY.firstTipTitle(null),
+    'Someone you referred got their first tip',
+  );
+  assert.doesNotMatch(REFERRAL_NOTICE_COPY.firstTipBody, /₦|\d/);
 });
 
 test('referralWho puts @ before a handle only', () => {

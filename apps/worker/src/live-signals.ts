@@ -4,6 +4,7 @@ import {
   PAYOUT_DESTINATION_REJECTED_EVENT,
   PAYOUT_START_EVENT,
   PLATFORM_REFUSAL_EVENT,
+  REFERRAL_CHECK_EVENT,
   WITHDRAWAL_FREEZE_OPENED_EVENT,
   WITHDRAWALS_SWITCH_EVENT,
   approvalsChanged,
@@ -112,6 +113,9 @@ const OUTBOX_SIGNALS: Readonly<Record<string, Mapping>> = {
   [PAYOUT_DESTINATION_REJECTED_EVENT]: toProfile('notifications.changed'),
   // TipMe-wide: every open dashboard re-reads, each after its own random wait (live-refetch.ts).
   [WITHDRAWALS_SWITCH_EVENT]: toAll('withdrawals.changed'),
+  // Referrals (owner, 18 Dec 2026): nothing has moved yet when it is queued; the referrer's bell
+  // and Referrals page read the move on their next refresh.
+  [REFERRAL_CHECK_EVENT]: none,
 };
 
 export const LIVE_SIGNAL_MAPPED_EVENTS: ReadonlySet<string> = new Set(

@@ -100,7 +100,7 @@ test('an ordinary referrer’s summary has the day’s counts and the totals, an
   assert.equal(out.subject, 'Your referrals on Thursday 10 December');
   assert.match(out.text, /2\s+signed up/);
   assert.match(out.text, /1\s+page live/);
-  assert.match(out.text, /14 signed up, 9 page live, 4 qualified/);
+  assert.match(out.text, /14 signed up, 9 page live, 0 first tip, 4 qualified/);
   assert.ok(
     out.text.includes(
       'https://usetipme.xyz/dashboard/referrals?ml=referral_summary',
@@ -110,6 +110,28 @@ test('an ordinary referrer’s summary has the day’s counts and the totals, an
   assert.doesNotMatch(out.text, /@(?!usetipme)|Someone/);
   assert.throws(() =>
     renderMail('referral_summary', summary({ today: counts(-1, 0, 0) }), ctx),
+  );
+});
+
+test('the summary counts first tips, today and in total, and a summary queued before them still renders', () => {
+  const out = renderMail(
+    'referral_summary',
+    summary({
+      today: { ...counts(2, 1, 0), firstTip: 3 },
+      totals: { ...counts(14, 9, 4), firstTip: 6 },
+      people: [person('ada_okafor', 'person', ['page_live', 'first_tip'])],
+    }),
+    ctx,
+  );
+  assert.match(out.text, /3\s+first tip/);
+  assert.match(out.text, /14 signed up, 9 page live, 6 first tip, 4 qualified/);
+  assert.match(out.text, /@ada_okafor: page live, first tip/);
+  assert.doesNotMatch(out.text, FORBIDDEN);
+  // Queued before First tip shipped: no firstTip count, read as none.
+  const older = renderMail('referral_summary', summary(), ctx);
+  assert.match(
+    older.text,
+    /14 signed up, 9 page live, 0 first tip, 4 qualified/,
   );
 });
 

@@ -1191,6 +1191,13 @@
       "when": 1797592850758,
       "tag": "0169_collect_waiting_since",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1797599548797,
+      "tag": "0170_referral_first_tip",
+      "breakpoints": true
     }
   ]
 }

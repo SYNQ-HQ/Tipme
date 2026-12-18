@@ -189,6 +189,7 @@ export * from './operations/giving-direct-money.js';
 export * from './operations/giving-direct-collection.js';
 export * from './operations/giving-collect-transfers.js';
 export * from './operations/referrals.js';
+export * from './operations/referral-check.js';
 export * from './operations/referral-stages.js';
 export * from './operations/referral-admin.js';
 export * from './operations/referral-notices.js';

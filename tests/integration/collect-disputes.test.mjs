@@ -354,6 +354,13 @@ test('created then won: the fee stays an expense and the hold is released', asyn
     'opened',
   );
   const opened = await disputeOf(tip.disputeRef);
+  // Referrals (owner, 18 Dec 2026): a later stage stops using this tip; checked straight away, queued.
+  assert.deepEqual(
+    await q(
+      `SELECT payload->>'tipId' AS tip FROM outbox_events WHERE event_type = 'referral.check'`,
+    ),
+    [{ tip: tip.tipId }],
+  );
   // Ready but never sent: held for the dispute, keeping its account (P13).
   assert.deepEqual(
     { ...(await shareOf(tip.rowId)), sent_at: undefined },

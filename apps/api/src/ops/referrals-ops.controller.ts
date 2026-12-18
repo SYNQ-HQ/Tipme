@@ -197,13 +197,22 @@ export class OpsReferralsController {
       'attachment; filename="tipme-brm-referrals.csv"',
     );
     return csv([
-      ['name', 'kind', 'stage', 'signed_up_at', 'page_live_at', 'qualified_at'],
+      [
+        'name',
+        'kind',
+        'stage',
+        'signed_up_at',
+        'page_live_at',
+        'first_tip_at',
+        'qualified_at',
+      ],
       ...rows.map((row) => [
         row.name,
         row.kind,
         row.stage,
         row.signedUpAt,
         row.pageLiveAt,
+        row.firstTipAt,
         row.qualifiedAt,
       ]),
     ]);

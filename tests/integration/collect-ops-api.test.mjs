@@ -955,6 +955,13 @@ test('a refund the partner paid unexpectedly is booked once, from what TipMe hol
   const lone = await person();
   const outcome = await ask(lone, 'tip_refund.record_paid', { tipId });
   assert.equal(outcome.state, 'ran', JSON.stringify(outcome));
+  // Referrals (owner, 18 Dec 2026): the refund is checked against the referral stages, queued.
+  assert.deepEqual(
+    await q(
+      `SELECT payload->>'tipId' AS tip FROM outbox_events WHERE event_type = 'referral.check'`,
+    ),
+    [{ tip: tipId }],
+  );
   const books = await q(
     `SELECT operation_type FROM ledger_transactions WHERE operation_key = $1`,
     [`collect_refund.${refundId}`],

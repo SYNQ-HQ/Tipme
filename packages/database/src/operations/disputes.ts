@@ -57,6 +57,7 @@ import {
   tellRefundAndDispute,
   yieldRefundsToLostDispute,
 } from './tip-refunds.js';
+import { queueReferralCheck } from './referral-check.js';
 
 /*
  * You collect (plan Task 9, spec §6.2, R4, R6, P13, P14, P20, P27). A dispute on a tip TipMe
@@ -253,6 +254,8 @@ export function applyDisputeEvent(
           note: `Dispute ${event.partnerDisputeId}: ${naira(event.amountMinor)} ${event.currency}${event.reason ? `, reason ${event.reason}` : ''}. ${event.respondBy ? `Respond by ${event.respondBy.toISOString()}.` : 'The partner gives no response deadline.'}`,
           now,
         });
+        // Referrals (owner, 18 Dec 2026): a disputed tip counts toward no later stage. Queued.
+        await queueReferralCheck(tx, { tipId: tip.id }, `dispute.${row.id}`);
       } else {
         const status = disputeStatusAfter(
           row.status as DisputeStatus,
