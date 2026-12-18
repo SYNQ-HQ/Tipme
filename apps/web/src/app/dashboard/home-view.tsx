@@ -34,6 +34,7 @@ import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
 import { OFFLINE_PROMPT, PUT_ONLINE, splitBankTodo } from '@/lib/poster-home';
 import {
   collectBlocksWithdraw,
+  collectLimitNote,
   hasCollectLimits,
   moneyBreakdown,
   readyFromQuote,
@@ -44,6 +45,7 @@ import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
 import { weekTeaserLabel } from '@/lib/iso-week';
 import { useReferralConfig } from '@/lib/referral-client';
+import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 function Tile({
   label,
@@ -139,6 +141,9 @@ export default function DashboardHome() {
     }
   };
 
+  // A passed "Ready to withdraw by" time is redrawn as plain Arriving, even with nothing live (G1).
+  useReadyByExpiry(summary?.arrivingReadyAt);
+
   // Only a first load that failed blanks the page; a failed refresh keeps the last numbers.
   if (balance.error === 'load' || recent.error === 'load')
     return (
@@ -177,6 +182,8 @@ export default function DashboardHome() {
       // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
       collectBlocked: collectBlocksWithdraw(collect),
       collectLimits: hasCollectLimits(collect),
+      // G1 item 5: "Daily limit" once only the daily limit applies.
+      limitNote: collectLimitNote(collect),
     }),
   });
   const balanceMinor = money.totalMinor;
@@ -454,6 +461,12 @@ export default function DashboardHome() {
                 {money.readyLine && (
                   <span className="balance-card__note" data-testid="ready-line">
                     {money.readyLine}
+                  </span>
+                )}
+                {/* G1 item 1: when the arriving money is ready, once known. No amount. */}
+                {money.readyByLine && (
+                  <span className="balance-card__note" data-testid="ready-by">
+                    {money.readyByLine}
                   </span>
                 )}
                 {/* You collect with no bank: #536's words, the bank to-do says what to do. */}

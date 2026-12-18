@@ -1769,6 +1769,45 @@ async function disputePartOf(profile) {
     term: BigInt(row.reserved) - BigInt(refunds),
   };
 }
+/**
+ * G1 item 2: a collect refund's reservation (`tip_refunds.held_minor`, its transfer back not paid)
+ * is shown under On hold and in the one total: the very term the balance reserves, so it is counted
+ * once. With it every part of the person's money is in the total exactly once: the total is what
+ * the ledger owes them (`recipient_payable`, nothing in flight here) plus what is being confirmed.
+ */
+async function oneTotalOf(profile) {
+  const {
+    rows: [row],
+  } = await database.db.execute(ops.balanceQuery(profile.id));
+  const [{ refunds }] = await q(
+    `SELECT COALESCE(SUM(r.held_minor), 0)::text AS refunds
+       FROM tip_refunds r JOIN tips t ON t.id = r.tip_id WHERE t.profile_id = $1`,
+    [profile.id],
+  );
+  const summary = await ops.dashboardSummary(
+    database.db,
+    profile.id,
+    new Date(),
+  );
+  const balance = await ops.balanceOf(database.db, profile.id);
+  // The web's moneyTotalMinor (apps/web/src/lib/money-words.ts), on the summary.
+  const total = [
+    'availableMinor',
+    'confirmingMinor',
+    'keptMinor',
+    'onItsWayMinor',
+    'refundHeldMinor',
+    'refundReservedMinor',
+    'disputeHeldMinor',
+  ].reduce((sum, key) => sum + BigInt(summary[key] ?? 'missing'), 0n);
+  return {
+    reservedShown: BigInt(summary.refundReservedMinor ?? '-1'),
+    reservedBalance: balance.refundReservedMinor,
+    reservedTerm: BigInt(refunds),
+    total,
+    owed: BigInt(row.payable) + BigInt(row.confirming),
+  };
+}
 /** Every posting balances: debits equal credits, per currency. */
 const ledgerBalanced = async () =>
   (
@@ -1957,6 +1996,18 @@ for (const scenario of MONEY_CASES)
       const dispute = await disputePartOf(TOBI);
       assert.equal(dispute.shown, dispute.term, `dispute part after ${step}`);
       assert.equal(dispute.balance, dispute.term, `balance part after ${step}`);
+      const money = await oneTotalOf(TOBI);
+      assert.equal(
+        money.reservedShown,
+        money.reservedTerm,
+        `reservation after ${step}`,
+      );
+      assert.equal(
+        money.reservedBalance,
+        money.reservedTerm,
+        `balance reservation after ${step}`,
+      );
+      assert.equal(money.total, money.owed, `one total after ${step}`);
     }
   });
 
@@ -2095,6 +2146,7 @@ async function onlyRefundHeld(profile) {
     onItsWayMinor: 0n,
     refundHeldMinor: NET,
     disputeHeldMinor: 0n,
+    refundReservedMinor: 0n,
   });
   return tip;
 }

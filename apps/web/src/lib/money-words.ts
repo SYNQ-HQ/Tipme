@@ -6,6 +6,7 @@ import type {
 } from '@tipme/contracts';
 import { COLLECT_HELD_WORDS, MONEY_WORDS } from '@tipme/contracts/copy';
 import { formatNaira } from './demo-amount.ts';
+import { dateOf, timeOf } from './lagos-time.ts';
 import { withdrawableNow } from './withdraw-state.ts';
 
 export type MoneySummary = Pick<
@@ -16,15 +17,20 @@ export type MoneySummary = Pick<
   | 'onItsWayMinor'
   | 'refundHeldMinor'
 > &
-  // Read as "0" when absent: an API from before fix round 1 (I4) doesn't send it.
-  Partial<Pick<DashboardSummary, 'disputeHeldMinor'>>;
+  // Read as "0" (or null) when absent: an API from before fix round 1 (I4) or G1 doesn't send them.
+  Partial<
+    Pick<
+      DashboardSummary,
+      'disputeHeldMinor' | 'refundReservedMinor' | 'arrivingReadyAt'
+    >
+  >;
 
 export interface MoneyPart {
   /** `limit`: the On hold row the new-account limits hold, apart from other On hold money. */
   key: 'arriving' | 'kept' | 'ready' | 'on_hold' | 'limit';
   label: string;
   minor: string;
-  /** A short reason under the part: "New account limit" when the limits hold some of it. */
+  /** A short reason beside the part: "New account limit" or "Daily limit" (the limits' row). */
   note?: string;
 }
 
@@ -35,6 +41,11 @@ export interface MoneyBreakdown {
   readyLine: string | null;
   /** Y, when the line names an amount: a screen hiding amounts hides it (fix round 1, M4). */
   readyMinor: string | null;
+  /**
+   * "Ready to withdraw by {time}" (G1 item 1): Home's line for the arriving part, when the parts
+   * show it with its time. Null otherwise. Names no amount.
+   */
+  readyByLine: string | null;
   /**
    * Arriving, kept (You collect, no bank), ready and on hold: only the non-zero ones, adding up to
    * the total. Empty whenever a part would guess or mislead: what can go isn't known yet, the
@@ -54,6 +65,12 @@ export interface ReadyRead {
   limitMinor?: bigint;
   /** No parts: no bank on a direct page, or a balance under the fee (M2). */
   hideParts?: boolean;
+  /** The limits' reason (collectLimitNote); "New account limit" when not given. */
+  limitNote?: string | null;
+  /** The person has new-account limits (hasCollectLimits): "Ready to withdraw by" must fit them. */
+  limitsApply?: boolean;
+  /** The quote's room under those limits (limitRoomFromQuote); null or absent when not known. */
+  limitRoomMinor?: bigint | null;
 }
 
 /**
@@ -67,8 +84,14 @@ export function moneyTotalMinor(summary: MoneySummary): string {
     BigInt(summary.keptMinor) +
     BigInt(summary.onItsWayMinor) +
     BigInt(summary.refundHeldMinor) +
+    BigInt(summary.refundReservedMinor ?? '0') +
     BigInt(summary.disputeHeldMinor ?? '0')
   ).toString();
+}
+
+/** 19 Dec, 14:05: when arriving money is ready, in Lagos time (lagos-time's date and time). */
+export function readyByTime(iso: string): string {
+  return `${dateOf(iso)}, ${timeOf(iso)}`;
 }
 
 /** The one line under the total; null while what can go now isn't known (no line is guessed). */
@@ -93,18 +116,26 @@ const within = (part: bigint | undefined, most: bigint) => {
  * With parts shown they add up to the total, and the ready part is the ready line.
  */
 export function moneyBreakdown(
-  input: { summary: MoneySummary } & ReadyRead,
+  input: {
+    summary: MoneySummary;
+    /** The clock (tests pin it): a time that has passed is no longer said. */
+    now?: Date;
+  } & ReadyRead,
 ): MoneyBreakdown {
   const { summary } = input;
   const zero = BigInt(0);
   const available = BigInt(summary.availableMinor);
-  const result = (parts: MoneyPart[]): MoneyBreakdown => ({
+  const result = (
+    parts: MoneyPart[],
+    readyByLine: string | null = null,
+  ): MoneyBreakdown => ({
     totalMinor: moneyTotalMinor(summary),
     readyLine: readyLine(input.ready),
     readyMinor:
       input.ready !== null && input.ready > zero
         ? input.ready.toString()
         : null,
+    readyByLine,
     parts,
   });
   if (input.ready === null || available < zero || input.hideParts)
@@ -118,10 +149,30 @@ export function moneyBreakdown(
   // The limits' part is its own row, so no other hold (a refund, a dispute) takes its reason.
   const onHold =
     BigInt(summary.refundHeldMinor) +
+    BigInt(summary.refundReservedMinor ?? '0') +
     BigInt(summary.disputeHeldMinor ?? '0') +
     rest -
     reaching -
     limit;
+  // G1 item 1: the release time covers only the money on its way from TipMe, so it is said only
+  // when that is all the arriving money (nothing being confirmed, nothing still reaching). Fix
+  // round 1: only while it is still ahead, and only when the new-account limits can't hold any of
+  // it then: what is ready now and all that arrives fit in the room they leave (I1). Limits with no
+  // known room promise nothing.
+  const at = summary.arrivingReadyAt;
+  const fitsLimits =
+    !input.limitsApply ||
+    (input.limitRoomMinor !== undefined &&
+      input.limitRoomMinor !== null &&
+      limit === zero &&
+      ready + arriving <= input.limitRoomMinor);
+  const readyBy =
+    at &&
+    arriving === BigInt(summary.onItsWayMinor) &&
+    Date.parse(at) > (input.now ?? new Date()).getTime() &&
+    fitsLimits
+      ? MONEY_WORDS.readyBy(readyByTime(at))
+      : null;
   const parts: MoneyPart[] = [];
   const add = (
     key: MoneyPart['key'],
@@ -137,12 +188,17 @@ export function moneyBreakdown(
         ...(note ? { note } : {}),
       });
   };
-  add('arriving', MONEY_WORDS.arriving, arriving);
+  add('arriving', readyBy ?? MONEY_WORDS.arriving, arriving);
   add('kept', COLLECT_HELD_WORDS.kept, BigInt(summary.keptMinor));
   add('ready', MONEY_WORDS.ready, ready);
   add('on_hold', MONEY_WORDS.onHold, onHold);
-  add('limit', MONEY_WORDS.onHold, limit, MONEY_WORDS.newAccountLimit);
-  return result(parts);
+  add(
+    'limit',
+    MONEY_WORDS.onHold,
+    limit,
+    input.limitNote ?? MONEY_WORDS.newAccountLimit,
+  );
+  return result(parts, arriving > zero ? readyBy : null);
 }
 
 /**
@@ -156,6 +212,30 @@ export function hasCollectLimits(
   } | null,
 ): boolean {
   return Boolean(collect?.firstWithdrawalCapMinor || collect?.dailyLimitMinor);
+}
+
+/**
+ * Why the limits hold part of the balance (G1 item 5): "New account limit" while the
+ * first-withdrawal cap applies (with or without the daily limit), "Daily limit" once only the daily
+ * limit does. Null without either.
+ */
+export function collectLimitNote(
+  collect: {
+    firstWithdrawalCapMinor: string | null;
+    dailyLimitMinor: string | null;
+  } | null,
+): string | null {
+  if (collect?.firstWithdrawalCapMinor) return MONEY_WORDS.newAccountLimit;
+  if (collect?.dailyLimitMinor) return MONEY_WORDS.dailyLimit;
+  return null;
+}
+
+/** The quote's room under the new-account limits (G1 fix round 1); null when it says none. */
+export function limitRoomFromQuote(
+  quote: WithdrawalQuoteResponse | null,
+): bigint | null {
+  if (quote?.state !== 'ready' || !quote.limitRoomMinor) return null;
+  return BigInt(quote.limitRoomMinor);
 }
 
 /**
@@ -184,7 +264,20 @@ export function readyFromQuote(input: {
   collectBlocked?: boolean;
   /** hasCollectLimits: only then is a shortfall the new-account limits (I6). */
   collectLimits?: boolean;
+  /** collectLimitNote: the limits' reason (G1 item 5). */
+  limitNote?: string | null;
 }): ReadyRead {
+  const read = readyOfQuote(input);
+  return input.collectLimits
+    ? {
+        ...read,
+        limitsApply: true,
+        limitRoomMinor: limitRoomFromQuote(input.quote),
+      }
+    : read;
+}
+
+function readyOfQuote(input: Parameters<typeof readyFromQuote>[0]): ReadyRead {
   const { quote } = input;
   const zero = BigInt(0);
   if (input.collectBlocked) return { ready: zero };
@@ -217,5 +310,6 @@ export function readyFromQuote(input: {
     ready,
     stillArrivingMinor: reaching > zero ? reaching : zero,
     limitMinor: limit > zero ? limit : zero,
+    limitNote: input.limitNote ?? null,
   };
 }

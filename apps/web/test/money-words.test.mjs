@@ -3,10 +3,13 @@ import { test } from 'node:test';
 import { MONEY_WORDS } from '@tipme/contracts/copy';
 import {
   collectBlocksWithdraw,
+  collectLimitNote,
   hasCollectLimits,
+  limitRoomFromQuote,
   moneyBreakdown,
   moneyTotalMinor,
   readyFromQuote,
+  readyByTime,
   readyLine,
 } from '../src/lib/money-words.ts';
 
@@ -367,4 +370,230 @@ test('new-account limits are a You collect person’s first cap or daily limit (
     }),
     true,
   );
+});
+
+// G1 (owner, 18 Dec 2026): money follow-ups after #539.
+
+test('a refund’s reservation is in the total and on hold, once (G1 item 2)', () => {
+  const s = summary({
+    availableMinor: '10000',
+    refundHeldMinor: '200',
+    refundReservedMinor: '700',
+    disputeHeldMinor: '3000',
+  });
+  assert.equal(moneyTotalMinor(s), '13900');
+  const view = moneyBreakdown({ summary: s, ready: BigInt(10000) });
+  assert.deepEqual(view.parts, [
+    { key: 'ready', label: 'Ready to withdraw', minor: '10000' },
+    { key: 'on_hold', label: 'On hold', minor: '3900' },
+  ]);
+  const sum = view.parts.reduce((a, p) => a + BigInt(p.minor), BigInt(0));
+  assert.equal(sum.toString(), view.totalMinor);
+  // An API from before G1 leaves it out: read as nothing.
+  const { refundReservedMinor, ...older } = s;
+  void refundReservedMinor;
+  assert.equal(moneyTotalMinor(older), '13200');
+});
+
+// A moment before every time these tests name, so they never depend on today's date.
+const BEFORE = new Date('2026-12-18T12:00:00.000Z');
+
+test('arriving money with a known time says when it is ready, on Withdraw and Home (G1 item 1)', () => {
+  assert.equal(
+    MONEY_WORDS.readyBy('19 Dec, 14:05'),
+    'Ready to withdraw by 19 Dec, 14:05',
+  );
+  // 13:05 UTC is 14:05 in Lagos.
+  const at = '2026-12-19T13:05:00.000Z';
+  assert.equal(readyByTime(at), '19 Dec, 14:05');
+  const view = moneyBreakdown({
+    summary: summary({
+      availableMinor: '0',
+      onItsWayMinor: '950000',
+      arrivingReadyAt: at,
+    }),
+    ready: BigInt(0),
+    now: BEFORE,
+  });
+  assert.deepEqual(view.parts, [
+    {
+      key: 'arriving',
+      label: 'Ready to withdraw by 19 Dec, 14:05',
+      minor: '950000',
+    },
+  ]);
+  assert.equal(view.readyByLine, 'Ready to withdraw by 19 Dec, 14:05');
+  assert.equal(view.readyLine, 'Nothing ready to withdraw yet');
+});
+
+test('the time is said only when it covers all the arriving money (G1 item 1)', () => {
+  const at = '2026-12-19T13:05:00.000Z';
+  // Money still being confirmed is arriving too, with no time of its own.
+  const confirming = moneyBreakdown({
+    summary: summary({
+      onItsWayMinor: '950000',
+      confirmingMinor: '5000',
+      arrivingReadyAt: at,
+    }),
+    ready: BigInt(0),
+    now: BEFORE,
+  });
+  assert.equal(confirming.parts[0].label, 'Arriving');
+  assert.equal(confirming.readyByLine, null);
+  // Money the payment partner hasn't received yet: no time either.
+  const reaching = moneyBreakdown({
+    summary: summary({
+      availableMinor: '5000',
+      onItsWayMinor: '950000',
+      arrivingReadyAt: at,
+    }),
+    ready: BigInt(2000),
+    stillArrivingMinor: BigInt(3000),
+    now: BEFORE,
+  });
+  assert.equal(reaching.parts[0].label, 'Arriving');
+  assert.equal(reaching.readyByLine, null);
+  // No time known: plain Arriving, no line.
+  const unknown = moneyBreakdown({
+    summary: summary({ onItsWayMinor: '950000', arrivingReadyAt: null }),
+    ready: BigInt(0),
+  });
+  assert.equal(unknown.parts[0].label, 'Arriving');
+  assert.equal(unknown.readyByLine, null);
+  // Nothing guessed while what can go isn't known: no parts, no line.
+  const loading = moneyBreakdown({
+    summary: summary({ onItsWayMinor: '950000', arrivingReadyAt: at }),
+    ready: null,
+  });
+  assert.equal(loading.readyByLine, null);
+});
+
+test('when only the daily limit applies, its On hold row says Daily limit (G1 item 5)', () => {
+  assert.equal(MONEY_WORDS.dailyLimit, 'Daily limit');
+  assert.equal(collectLimitNote(null), null);
+  assert.equal(
+    collectLimitNote({ firstWithdrawalCapMinor: null, dailyLimitMinor: null }),
+    null,
+  );
+  // The first withdrawal: its cap applies (with the daily limit), so New account limit.
+  assert.equal(
+    collectLimitNote({
+      firstWithdrawalCapMinor: '5000000',
+      dailyLimitMinor: '20000000',
+    }),
+    'New account limit',
+  );
+  assert.equal(
+    collectLimitNote({
+      firstWithdrawalCapMinor: null,
+      dailyLimitMinor: '20000000',
+    }),
+    'Daily limit',
+  );
+  const daily = { firstWithdrawalCapMinor: null, dailyLimitMinor: '20000000' };
+  const read = fromQuote(
+    quote({
+      withdrawableMinor: '5000000',
+      ledgerMinor: '30000000',
+      providerMinor: '30000000',
+    }),
+    {
+      availableMinor: '30000000',
+      collectLimits: hasCollectLimits(daily),
+      limitNote: collectLimitNote(daily),
+    },
+  );
+  const view = moneyBreakdown({
+    summary: summary({ availableMinor: '30000000' }),
+    ...read,
+  });
+  assert.deepEqual(view.parts, [
+    { key: 'ready', label: 'Ready to withdraw', minor: '5000000' },
+    { key: 'limit', label: 'On hold', minor: '25000000', note: 'Daily limit' },
+  ]);
+});
+
+// G1 fix round 1 (controller's rulings, I1 and minors).
+
+test('no time when the new-account limits would hold any of it: ₦120k arriving under a ₦50k cap (fix round 1, I1)', () => {
+  const at = '2026-12-19T13:05:00.000Z';
+  const s = summary({
+    availableMinor: '0',
+    onItsWayMinor: '12000000',
+    arrivingReadyAt: at,
+  });
+  const capped = moneyBreakdown({
+    summary: s,
+    ready: BigInt(0),
+    limitsApply: true,
+    limitRoomMinor: BigInt(5000000),
+    now: BEFORE,
+  });
+  assert.deepEqual(capped.parts, [
+    { key: 'arriving', label: 'Arriving', minor: '12000000' },
+  ]);
+  assert.equal(capped.readyByLine, null);
+  // Room for all of it, what is ready now included: the time is said.
+  const room = moneyBreakdown({
+    summary: summary({
+      availableMinor: '1000000',
+      onItsWayMinor: '12000000',
+      arrivingReadyAt: at,
+    }),
+    ready: BigInt(1000000),
+    limitsApply: true,
+    limitRoomMinor: BigInt(13000000),
+    now: BEFORE,
+  });
+  assert.equal(room.readyByLine, 'Ready to withdraw by 19 Dec, 14:05');
+  // One naira over the room with what is ready: no time.
+  const over = moneyBreakdown({
+    summary: summary({
+      availableMinor: '1000001',
+      onItsWayMinor: '12000000',
+      arrivingReadyAt: at,
+    }),
+    ready: BigInt(1000001),
+    limitsApply: true,
+    limitRoomMinor: BigInt(13000000),
+    now: BEFORE,
+  });
+  assert.equal(over.readyByLine, null);
+  // Limits apply but the room isn't known (no quote): nothing is promised.
+  const unknown = moneyBreakdown({
+    summary: s,
+    ready: BigInt(0),
+    limitsApply: true,
+    now: BEFORE,
+  });
+  assert.equal(unknown.readyByLine, null);
+  // From the quote: its room rides along with the limits.
+  const read = fromQuote(
+    quote({
+      withdrawableMinor: '0',
+      ledgerMinor: '0',
+      providerMinor: '0',
+      limitRoomMinor: '5000000',
+    }),
+    { availableMinor: '0', collectLimits: true },
+  );
+  assert.equal(read.limitsApply, true);
+  assert.equal(read.limitRoomMinor, BigInt(5000000));
+  assert.equal(limitRoomFromQuote(quote({ limitRoomMinor: null })), null);
+  assert.equal(limitRoomFromQuote(null), null);
+  assert.equal(
+    moneyBreakdown({ summary: s, ...read, now: BEFORE }).readyByLine,
+    null,
+  );
+});
+
+test('once the time has passed it is no longer said: plain Arriving (fix round 1)', () => {
+  const at = '2026-12-19T13:05:00.000Z';
+  const view = moneyBreakdown({
+    summary: summary({ onItsWayMinor: '950000', arrivingReadyAt: at }),
+    ready: BigInt(0),
+    now: new Date(at),
+  });
+  assert.equal(view.parts[0].label, 'Arriving');
+  assert.equal(view.readyByLine, null);
 });

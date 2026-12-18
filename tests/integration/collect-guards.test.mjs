@@ -881,6 +881,8 @@ test('the first withdrawal is capped at ₦50,000', async () => {
   });
   assert.equal(quote.state, 'ready');
   assert.equal(quote.withdrawableMinor, 5_000_000n);
+  // G1 fix round 1 (I1): the room the limits leave, for "Ready to withdraw by".
+  assert.equal(quote.limitRoomMinor, 5_000_000n);
   const over = await withdraw(TOBI, 5_000_001n).catch((error) => error);
   assert.equal(over.code, 'WITHDRAWAL_FIRST_CAP');
   // The spec's words (§10), with the cap in force.
@@ -936,6 +938,8 @@ test('the daily limit for new accounts counts the Lagos day', async () => {
     now: later,
   });
   assert.equal(quote.withdrawableMinor, 5_000_000n);
+  // Only the daily limit: what is left of it today.
+  assert.equal(quote.limitRoomMinor, 5_000_000n);
   assert.equal((await withdraw(TOBI, 10_000_000n, next)).status, 'REQUESTED');
 });
 
@@ -1099,4 +1103,195 @@ test('no new-account delay when the setting is zero hours', async () => {
     (await ops.collectStatus(database.db, TOBI.id, NOW)).newAccountDelay,
     null,
   );
+});
+
+// G1 item 4: support changed the recipient's verified name (`collect_name.change`), and the bank
+// isn't checked under the new name yet (`collect_name_recheck_at`). Nothing more moves to them, and
+// nothing leaves for a bank not checked under the name: the quote says the bank is being checked
+// and the request is refused the same way, with the same code and words.
+test('a withdrawal is refused while the bank is checked again after a name change, and the quote agrees', async () => {
+  for (let i = 0; i < 2; i += 1) await directTip(TOBI, 10_000_000n);
+  await collect(TOBI);
+  await verify(TOBI, new Date(NOW.getTime() - 5 * DAY));
+  await payoutRoute(TOBI);
+  await q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+    TOBI.id,
+    new Date(NOW.getTime() - HOUR),
+  ]);
+  const quote = await ops.withdrawalQuote(database.db, {
+    profileId: TOBI.id,
+    providers: { active: partner(), withdrawOnly: [] },
+    now: NOW,
+  });
+  assert.equal(quote.state, 'destination_pending');
+  const refused = await withdraw(TOBI, 1_000_000n).catch((error) => error);
+  assert.equal(refused.code, 'PAYOUT_DESTINATION_NEEDED');
+  assert.equal(answered(refused).status, 409);
+  assert.equal((await q(`SELECT 1 FROM payouts`)).length, 0);
+  // The check passed: the recheck clears, and the same request goes.
+  await q(`UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`, [
+    TOBI.id,
+  ]);
+  assert.equal(
+    (
+      await ops.withdrawalQuote(database.db, {
+        profileId: TOBI.id,
+        providers: { active: partner(), withdrawOnly: [] },
+        now: NOW,
+      })
+    ).state,
+    'ready',
+  );
+  assert.equal((await withdraw(TOBI, 1_000_000n)).status, 'REQUESTED');
+  // A direct recipient never has a recheck: one left over from collect days doesn't stop them.
+  for (let i = 0; i < 2; i += 1) await directTip(ADA, 10_000_000n);
+  await payoutRoute(ADA);
+  const direct = await ops.withdrawalQuote(database.db, {
+    profileId: ADA.id,
+    providers: { active: partner(), withdrawOnly: [] },
+    now: NOW,
+  });
+  assert.equal(direct.limitRoomMinor, null);
+  await q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+    ADA.id,
+    NOW,
+  ]);
+  assert.equal((await withdraw(ADA, 1_000_000n)).status, 'REQUESTED');
+});
+
+// G1 item 1: "Ready to withdraw by {time}". The summary says when the money arriving to a verified
+// recipient will all have been sent on: the latest release time of their waiting shares, only while
+// every one is still ahead and they can receive it now. Otherwise nothing is promised (null).
+test('the summary says when arriving money will all have been sent on, or nothing when it can’t know', async () => {
+  const first = await collectTip(TOBI, new Date(NOW.getTime() - 2 * HOUR));
+  const second = await collectTip(TOBI, new Date(NOW.getTime() - HOUR));
+  const readyAt = async () =>
+    (await ops.dashboardSummary(database.db, TOBI.id, NOW)).arrivingReadyAt;
+  const releaseAt = (tipId, at) =>
+    q(
+      `UPDATE collect_transfers SET release_after = $2 WHERE tip_id = $1 AND kind = 'share'`,
+      [tipId, at],
+    );
+  await releaseAt(first, new Date(NOW.getTime() + 2 * HOUR));
+  await releaseAt(second, new Date(NOW.getTime() + 5 * HOUR));
+  // Not verified yet: the money is kept for them, not arriving.
+  assert.equal(await readyAt(), null);
+  await verify(TOBI, new Date(NOW.getTime() - 3 * DAY));
+  await payoutRoute(TOBI);
+  const summary = await ops.dashboardSummary(database.db, TOBI.id, NOW);
+  assert.equal(summary.onItsWayMinor, String(2n * NET));
+  // All of it by the later one's time, never the earlier one's, with 5 minutes for the sweep and
+  // the partner's confirmation (fix round 1), rounded up to the minute.
+  assert.equal(
+    summary.arrivingReadyAt,
+    new Date(NOW.getTime() + 5 * HOUR + 5 * MIN).toISOString(),
+  );
+  await releaseAt(second, new Date(NOW.getTime() + 5 * HOUR + 1_000));
+  assert.equal(
+    await readyAt(),
+    new Date(NOW.getTime() + 5 * HOUR + 6 * MIN).toISOString(),
+  );
+  await releaseAt(second, new Date(NOW.getTime() + 5 * HOUR));
+  // A share past its time and still waiting: something holds it, so no time is promised.
+  await releaseAt(first, new Date(NOW.getTime() - MIN));
+  assert.equal(await readyAt(), null);
+  await releaseAt(first, new Date(NOW.getTime() + 2 * HOUR));
+  // Something that stops the transfers (the bank checked again after a name change): no time.
+  await q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+    TOBI.id,
+    NOW,
+  ]);
+  assert.equal(await readyAt(), null);
+  await q(`UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`, [
+    TOBI.id,
+  ]);
+  // One sent already (on its way now) and one waiting: the waiting one's time.
+  await q(
+    `UPDATE collect_transfers SET status = 'ready', account_reference = 'acct_x' WHERE tip_id = $1`,
+    [second],
+  );
+  assert.equal(
+    await readyAt(),
+    new Date(NOW.getTime() + 2 * HOUR + 5 * MIN).toISOString(),
+  );
+  // One held for review (not a refund or a dispute): it is in the arriving money, with no time.
+  await q(
+    `UPDATE collect_transfers SET status = 'review', review_reason = 'same_bank' WHERE tip_id = $1`,
+    [second],
+  );
+  assert.equal(await readyAt(), null);
+  // Nothing waiting: nothing to say.
+  await q(
+    `UPDATE collect_transfers SET status = 'ready', account_reference = 'acct_x', review_reason = NULL`,
+  );
+  assert.equal(await readyAt(), null);
+  // A direct recipient: always null.
+  assert.equal(
+    (await ops.dashboardSummary(database.db, ADA.id, NOW)).arrivingReadyAt,
+    null,
+  );
+});
+
+/**
+ * Fix round 1 (M2, M3): the recheck is read again under the owner lock. A name change that commits
+ * while the request reads the partner is refused there; a retry of a request already accepted is
+ * answered with that request (its replay), never refused.
+ */
+test('a name change during the partner read is refused under the lock, and a retry of an accepted request replays', async () => {
+  for (let i = 0; i < 2; i += 1) await directTip(TOBI, 10_000_000n);
+  await collect(TOBI);
+  await verify(TOBI, new Date(NOW.getTime() - 5 * DAY));
+  await payoutRoute(TOBI);
+  const recheck = () =>
+    q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+      TOBI.id,
+      NOW,
+    ]);
+  /** The partner, with `during` run once while the request reads its balance (before the lock). */
+  const readingThen = (during) => {
+    const base = partner();
+    let ran = false;
+    return {
+      ...base,
+      async payoutBalance(...args) {
+        if (!ran) {
+          ran = true;
+          await during();
+        }
+        return base.payoutBalance(...args);
+      },
+    };
+  };
+  const ask = (key, provider) =>
+    ops.requestWithdrawal(database.db, {
+      profileId: TOBI.id,
+      amountMinor: 1_000_000n,
+      idempotencyKey: key,
+      providers: { active: provider, withdrawOnly: [] },
+      now: NOW,
+    });
+  // The route was read before the change: only the check under the lock sees it.
+  const refused = await ask(randomUUID(), readingThen(recheck)).catch(
+    (error) => error,
+  );
+  assert.equal(refused.code, 'PAYOUT_DESTINATION_NEEDED');
+  assert.equal((await q(`SELECT 1 FROM payouts`)).length, 0);
+  await q(`UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`, [
+    TOBI.id,
+  ]);
+  // A double tap: the first request is accepted while the second reads the partner, then the name
+  // changes. The second, the same key, gets the first one's answer.
+  const key = randomUUID();
+  let first;
+  const second = await ask(
+    key,
+    readingThen(async () => {
+      first = await ask(key, partner());
+      await recheck();
+    }),
+  );
+  assert.equal(first.status, 'REQUESTED');
+  assert.equal(second.replayed, true);
+  assert.equal(second.payoutId, first.payoutId);
+  assert.equal((await q(`SELECT 1 FROM payouts`)).length, 1);
 });

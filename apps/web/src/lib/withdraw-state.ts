@@ -428,6 +428,8 @@ export function collectWithdrawView(input: {
   /** The quote, when it has been read: only a hold is taken from it. */
   quote?: WithdrawalQuoteResponse | null;
   outcomeShown?: boolean;
+  /** The summary's refund reservation (G1): on hold for a refund too, so said with it. */
+  refundReservedMinor?: string;
 }): CollectWithdrawView | null {
   const { collect } = input;
   if (!collect || !collect.verified || collect.readdBank) return null;
@@ -435,10 +437,11 @@ export function collectWithdrawView(input: {
   if (BigInt(input.availableMinor) > BigInt(0)) return null;
   const coming = collect.onItsWayMinor !== '0';
   const lines: string[] = [];
-  if (collect.refundHeldMinor !== '0')
-    lines.push(
-      COLLECT_HELD_NOTE.refundHeld(formatNaira(collect.refundHeldMinor)),
-    );
+  // What a refund took back and what it is about to take back: one reason, both counted (G1).
+  const forRefund =
+    BigInt(collect.refundHeldMinor) + BigInt(input.refundReservedMinor ?? '0');
+  if (forRefund > BigInt(0))
+    lines.push(COLLECT_HELD_NOTE.refundHeld(formatNaira(forRefund)));
   if (collect.disputeHeldMinor !== '0')
     lines.push(COLLECT_COPY.disputeHold(formatNaira(collect.disputeHeldMinor)));
   const hold =
@@ -831,4 +834,16 @@ export function requestParts(
     amountMinor: part.amountMinor,
     state: REQUEST_STATE[part.status] ?? 'requested',
   }));
+}
+
+/**
+ * G1: once the Arriving row says "Ready to withdraw by {time}", the lamp's "You can withdraw it
+ * once it arrives." would only repeat it, so it is dropped. The view is built before the money
+ * breakdown it depends on, hence a step of its own.
+ */
+export function withoutLampWhenTimed(
+  view: CollectWithdrawView | null,
+  readyByLine: string | null | undefined,
+): CollectWithdrawView | null {
+  return view && readyByLine ? { ...view, lamp: null } : view;
 }

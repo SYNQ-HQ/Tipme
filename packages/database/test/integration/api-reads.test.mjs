@@ -404,16 +404,42 @@ test('tips: newest first, paged by id, only the account’s own paid tips, messa
 });
 
 test('balance is today’s balance in the API’s words', async (t) => {
-  const { db, ada, tipOn } = await setup(t);
-  await tipOn('ada');
+  const { db, database, ada, tipOn } = await setup(t);
+  const { pool } = database;
+  const { tipId } = await tipOn('ada');
+  // G1 item 3: `held` counts what a dispute holds, as the dashboard's On hold does. A dispute on
+  // the tip holds ₦10 of the balance (raw: the row as the partner's events leave it).
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL session_replication_role = replica');
+    await client.query(
+      `INSERT INTO disputes (id, provider, partner_dispute_id, tip_id, amount_minor, currency,
+              status, held_minor, last_event_at)
+       VALUES (gen_random_uuid(), 'mock', $1, $2, 1000, 'NGN', 'open', 1000, now())`,
+      [`dsp_${randomUUID()}`, tipId],
+    );
+    await client.query('COMMIT');
+  } finally {
+    client.release();
+  }
   const balance = await apiBalanceOf(db, ada.user_id);
   const today = await balanceOf(db, ADA);
+  assert.equal(today.disputeHeldMinor, 1000n);
   assert.equal(balance.availableMinor, today.availableMinor);
   assert.equal(
     balance.waitingMinor,
     today.confirmingMinor + today.onItsWayMinor,
   );
-  assert.equal(balance.heldMinor, today.keptMinor + today.refundHeldMinor);
+  // Everything the dashboard shows under On hold (or kept for them), each counted once.
+  assert.equal(
+    balance.heldMinor,
+    today.keptMinor +
+      today.refundHeldMinor +
+      today.refundReservedMinor +
+      today.disputeHeldMinor,
+  );
+  assert.equal(balance.heldMinor, 1000n);
   assert.deepEqual(await apiBalanceOf(db, randomUUID()), {
     availableMinor: 0n,
     waitingMinor: 0n,

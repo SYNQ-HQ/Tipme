@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withdrawalPartCount } from '@tipme/domain';
 import {
+  withoutLampWhenTimed,
   TOO_SMALL,
   belowMinimum,
   partsView,
@@ -1125,4 +1126,38 @@ test('the fee copy comes from the shared copy, with the fee from its constant', 
     WITHDRAW_FEE_COPY.tipmePays,
   );
   assert.equal(withdrawFee(ready()), WITHDRAW_FEE_COPY.line('₦50'));
+});
+
+// G1 fix round 1: the lamp would repeat a timed Arriving row; a refund's reservation is explained.
+test('collect, money arriving with its time shown: no lamp repeating it (fix round 1)', () => {
+  // The one path use-withdraw takes: the view, then the lamp dropped once the time row shows.
+  const view = collectView({}, '0');
+  assert.equal(
+    withoutLampWhenTimed(view, 'Ready to withdraw by 19 Dec, 14:10').lamp,
+    null,
+  );
+  assert.deepEqual(withoutLampWhenTimed(view, null).lamp, {
+    tone: 'amber',
+    text: 'You can withdraw it once it arrives.',
+  });
+  assert.equal(
+    withoutLampWhenTimed(null, 'Ready to withdraw by 19 Dec, 14:10'),
+    null,
+  );
+});
+
+test('collect, a refund about to take money back: the On hold reason says so (fix round 1)', () => {
+  assert.deepEqual(
+    collectView({ refundHeldMinor: '0' }, '0', {
+      refundReservedMinor: '700000',
+    }).lines,
+    ['₦7,000 is on hold while a refund is settled.'],
+  );
+  // Taken back and reserved: one line, both counted.
+  assert.deepEqual(
+    collectView({ refundHeldMinor: '300000' }, '0', {
+      refundReservedMinor: '700000',
+    }).lines,
+    ['₦10,000 is on hold while a refund is settled.'],
+  );
 });

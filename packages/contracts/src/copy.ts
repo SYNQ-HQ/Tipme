@@ -84,6 +84,10 @@ export const MONEY_WORDS = {
   nothingReady: 'Nothing ready to withdraw yet',
   /** Why part is on hold: over the first-withdrawal cap or today's limit (fix round 1, I1). */
   newAccountLimit: 'New account limit',
+  /** Why part is on hold when only the daily limit applies, the first cap behind them (G1). */
+  dailyLimit: 'Daily limit',
+  /** Arriving money with a known time, in place of "Arriving" (G1; time as `19 Dec, 14:05`). */
+  readyBy: (time: string) => `Ready to withdraw by ${time}`,
 } as const;
 
 /**

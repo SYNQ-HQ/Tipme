@@ -136,15 +136,18 @@
                         },
                         "available": {
                           "type": "string",
-                          "pattern": "^-?\\d{1,15}$"
+                          "pattern": "^-?\\d{1,15}$",
+                          "description": "What can be withdrawn now. Below zero after a refund or chargeback of money already paid out."
                         },
                         "waiting": {
                           "type": "string",
-                          "pattern": "^\\d{1,15}$"
+                          "pattern": "^\\d{1,15}$",
+                          "description": "Being confirmed by the payment partner, or on its way to your account."
                         },
                         "held": {
                           "type": "string",
-                          "pattern": "^\\d{1,15}$"
+                          "pattern": "^\\d{1,15}$",
+                          "description": "Kept until your bank details are added, or on hold: held while a refund is settled (including what a refund is about to take back) or while a dispute is open."
                         }
                       },
                       "required": [

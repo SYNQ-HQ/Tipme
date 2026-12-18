@@ -466,6 +466,33 @@ function currentAccount(alias: string): SQL {
 }
 
 /**
+ * G1 item 1 ("Ready to withdraw by {time}"): when a verified recipient's arriving money will all
+ * have been sent on to them, as SQL (a timestamptz, or NULL). Their tips' shares still with TipMe
+ * (`held_for_recipients`, less what a refund or a dispute holds) are waiting, ready, sent, unknown
+ * or in review; it is the latest `release_after` of the waiting ones, and only while every waiting
+ * one's time is still ahead and nothing stops it now (`canReceive`: verified, a usable bank, no
+ * recheck, no shared-bank review, no dispute), and none is in an unknown send or held in review for
+ * another reason. Anything else could keep money back past that time, so nothing is promised: NULL.
+ * The latest, not the earliest: the time is said of all the arriving money, so it must hold for all
+ * of it. The sweep sends a released share within minutes (every 2 minutes).
+ */
+export function arrivingReadyAtSql(profileId: string, now: Date): SQL {
+  const at = now.toISOString();
+  return sql`(SELECT CASE
+        WHEN COUNT(*) FILTER (WHERE w.status = 'waiting') > 0
+         AND BOOL_AND(w.status IN ('waiting', 'ready', 'sent'))
+         AND BOOL_AND(w.status <> 'waiting'
+                      OR (COALESCE(w.release_after > ${at}::timestamptz, false)
+                          AND ${canReceive('w')}))
+        THEN MAX(w.release_after) FILTER (WHERE w.status = 'waiting') END
+      FROM collect_transfers w
+     WHERE w.profile_id = ${profileId} AND w.kind = 'share' AND w.gift_id IS NULL
+       AND (w.status IN ('waiting', 'ready', 'sent', 'unknown')
+            OR (w.status = 'review'
+                AND COALESCE(w.review_reason, '') NOT IN ('refund', 'dispute'))))`;
+}
+
+/**
  * Whether the row's recipient can receive it now (spec §5, §8): verified, a `usable` bank that
  * hasn't been replaced, no shared bank account in review or open as an issue (Task 13), no open
  * dispute on the tip (nor a lost one TipMe is still recovering, nor a closed one whose hold is kept

@@ -13,11 +13,23 @@ import type {
 import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { balanceQuery, heldParts } from './balance.js';
+import { arrivingReadyAtSql } from './collect-transfers.js';
 import { guarded } from './errors.js';
 import { tipProof } from './proof.js';
 
 /** Day, week (ISO, Monday) and month boundaries follow Lagos time while D-01 is open. */
 export const DASHBOARD_TIME_ZONE = 'Africa/Lagos';
+
+/**
+ * G1 fix round 1 (M1): released is not yet withdrawable. The sweep sends a released share within 2
+ * minutes and the payment partner confirms it after, so the time said is the release plus 5
+ * minutes, rounded up to the next whole minute.
+ */
+const READY_MARGIN_MS = 5 * 60_000;
+function readyWithMargin(released: Date): string {
+  const at = released.getTime() + READY_MARGIN_MS;
+  return new Date(Math.ceil(at / 60_000) * 60_000).toISOString();
+}
 
 /** The recipient's numbers: net amounts of confirmed tips by when they were confirmed. */
 export function dashboardSummary(
@@ -38,6 +50,8 @@ export function dashboardSummary(
       refund_held: string;
       dispute_review: string;
       dispute_held: string;
+      refund_reserved: string;
+      arriving_ready_at: Date | string | null;
       verified: boolean | null;
       confirming: string;
       date: string;
@@ -87,7 +101,10 @@ export function dashboardSummary(
       balance AS (${balanceQuery(profileId)})
       SELECT totals.today, totals.yesterday, totals.this_week, totals.last_week,
              balance.payable, balance.reserved, balance.held, balance.refund_held, balance.dispute_review,
-             balance.dispute_held,
+             balance.dispute_held, balance.refund_reserved,
+             -- G1 item 1: when the arriving money will all have been sent on (verified only).
+             CASE WHEN balance.verified THEN ${arrivingReadyAtSql(profileId, now)} END
+               AS arriving_ready_at,
              balance.verified,
              balance.confirming,
              days.date, days.net
@@ -119,6 +136,11 @@ export function dashboardSummary(
       disputeHeldMinor: (
         BigInt(row?.dispute_held ?? '0') + parts.disputeReviewMinor
       ).toString(),
+      // G1 item 2: a collect refund's reservation, the balance's own term (counted once).
+      refundReservedMinor: BigInt(row?.refund_reserved ?? '0').toString(),
+      arrivingReadyAt: row?.arriving_ready_at
+        ? readyWithMargin(new Date(row.arriving_ready_at))
+        : null,
       today: row?.today ?? '0',
       yesterday: row?.yesterday ?? '0',
       thisWeek: row?.this_week ?? '0',

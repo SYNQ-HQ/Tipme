@@ -26,7 +26,9 @@ import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   collectBlocksWithdraw,
+  collectLimitNote,
   hasCollectLimits,
+  limitRoomFromQuote,
   moneyBreakdown,
   readyFromQuote,
   type MoneyBreakdown,
@@ -34,6 +36,7 @@ import {
 import {
   belowMinimum,
   collectWithdrawView,
+  withoutLampWhenTimed,
   withdrawableNow,
   firstWithdrawalNote,
   withdrawFee,
@@ -51,6 +54,7 @@ import type {
   PartView,
   WithdrawState,
 } from '@/lib/withdraw-state';
+import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 // The Withdraw screen's state, reads and request (plan 2026-12-12-dashboard-withdraw-fidelity,
 // Task 1), moved verbatim out of today's WithdrawPage so today's page and the poster Withdraw
@@ -252,20 +256,22 @@ export function useWithdraw(): WithdrawModel {
   // partner's quote isn't waited for (a hold it reports is said once it is read). A balance keeps
   // today's screen below, and so does a withdrawal just asked for: withdrawing the whole balance
   // reloads it as ₦0, and its slip (or a "not confirmed" one) must stay.
-  const onItsWay =
+  const arrivingView =
     read && summary
       ? collectWithdrawView({
           collect,
           availableMinor: summary.availableMinor,
           quote: latest.error ? null : latest.data,
           outcomeShown: done !== null || unsure !== null || error !== '',
+          // G1 fix round 1: what a refund is about to take back is on hold for a refund too.
+          refundReservedMinor: summary.refundReservedMinor,
         })
       : null;
   // A quote that failed to refresh is no quote: it is never read as a yes.
   const derived =
     read &&
     summary &&
-    !(collect && onItsWay) &&
+    !(collect && arrivingView) &&
     !(!latest.data && !latest.error && !latest.needsCheck)
       ? derive({
           summary,
@@ -275,14 +281,23 @@ export function useWithdraw(): WithdrawModel {
           nextWithdrawals,
         })
       : null;
+  // A passed "Ready to withdraw by" time is redrawn as plain Arriving, even with nothing live (G1).
+  useReadyByExpiry(summary?.arrivingReadyAt);
   // Adding the bank, or verified with nothing to withdraw: nothing can go now, and no quote is
   // waited for. Otherwise the quote's rule, as Home reads it.
   const money =
     summary && collectKnown && !collectFailed
       ? moneyBreakdown({
           summary,
-          ...(collect && onItsWay
-            ? { ready: BigInt(0) }
+          ...(collect && arrivingView
+            ? {
+                ready: BigInt(0),
+                // G1 fix round 1 (I1): the time is said only if the limits leave room for it all.
+                limitsApply: hasCollectLimits(collect),
+                limitRoomMinor: limitRoomFromQuote(
+                  latest.error ? null : latest.data,
+                ),
+              }
             : readyFromQuote({
                 availableMinor: summary.availableMinor,
                 withdrawalsAvailable: summary.withdrawalsAvailable,
@@ -291,9 +306,13 @@ export function useWithdraw(): WithdrawModel {
                 // The rule Home shares (fix round 1, M3): no bank yet, or the bank to add again.
                 collectBlocked: collecting,
                 collectLimits: hasCollectLimits(collect),
+                // G1 item 5: "Daily limit" once only the daily limit applies.
+                limitNote: collectLimitNote(collect),
               })),
         })
       : null;
+  // G1 fix round 1 (c): the Arriving row says when it is ready, so the lamp would only repeat it.
+  const onItsWay = withoutLampWhenTimed(arrivingView, money?.readyByLine);
   const chosen = amount === null ? null : BigInt(amount);
   const tooSmall = derived?.tooSmall ?? false;
   const figures = derived?.figures ?? null;
