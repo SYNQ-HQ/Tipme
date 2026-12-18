@@ -1,10 +1,6 @@
 'use client';
 import type { FormEvent, ReactNode } from 'react';
-import {
-  PUBLIC_API_EVENT_TYPES,
-  type ApiKeyMode,
-  type WebhookEndpointView,
-} from '@tipme/contracts';
+import { PUBLIC_API_EVENT_TYPES, type ApiKeyMode } from '@tipme/contracts';
 import { endpointUrlError } from '@/lib/developers/developer-words';
 import { Choice, Field, Icon, Pill, Slip } from './parts';
 
@@ -31,36 +27,13 @@ const EVENTS = [
   'payout.failed',
 ].filter((e) => (PUBLIC_API_EVENT_TYPES as readonly string[]).includes(e));
 
-export type EndpointForm = {
-  url: string;
-  description: string;
-  every: boolean;
-  events: string[];
-};
-
-export const blankEndpoint = (): EndpointForm => ({
-  url: '',
-  description: '',
-  every: true,
-  // Choosing starts with the two checkout events ticked (board D3.4).
-  events: ['checkout.paid', 'checkout.expired'],
-});
-
-export const endpointFormOf = (e: WebhookEndpointView): EndpointForm => {
-  const every = e.events.length === 1 && e.events[0] === '*';
-  return {
-    url: e.url,
-    description: e.description ?? '',
-    every,
-    events: every ? ['checkout.paid', 'checkout.expired'] : e.events,
-  };
-};
-
-export const endpointBody = (form: EndpointForm) => ({
-  url: form.url.trim(),
-  events: form.every ? ['*'] : form.events,
-  ...(form.description.trim() ? { description: form.description.trim() } : {}),
-});
+export {
+  blankEndpoint,
+  endpointBody,
+  endpointFormOf,
+  type EndpointForm,
+} from '@/lib/developers/endpoint-data';
+import type { EndpointForm } from '@/lib/developers/endpoint-data';
 
 export type EndpointErrors = Partial<
   Record<'url' | 'events' | 'description', string>
@@ -157,7 +130,7 @@ export function EndpointFormBody({
           <input
             {...c}
             value={form.description}
-            maxLength={120}
+            maxLength={100}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
         )}
@@ -236,12 +209,15 @@ export function EndpointLimitSlip({
   cap,
   plan,
   proCap,
+  testCap,
 }: {
   mode: ApiKeyMode;
   held: number;
   cap: number;
   plan: string;
   proCap: number;
+  /** Test endpoints on every plan (stored, admin-settable). */
+  testCap: number;
 }) {
   if (mode === 'test')
     return (
@@ -273,7 +249,7 @@ export function EndpointLimitSlip({
     >
       Delete {cap === 1 ? 'it' : 'one'} to add another
       {free ? `, or move to Pro for up to ${proCap}` : ''}. Test endpoints don’t
-      count: you can have 5 on any plan.
+      count: you can have {testCap} on any plan.
     </Slip>
   );
 }

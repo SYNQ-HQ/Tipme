@@ -139,3 +139,17 @@ export function rollEndsAt(
   );
   return other?.expiresAt ?? null;
 }
+
+/**
+ * When a failed-payment pause ends: it holds every live key of the account at once (step 6a, m1),
+ * so D2 says it once (fix round 1, I1). The latest end among working live keys, or null.
+ */
+export function livePause(keys: readonly ApiKeyView[]): string | null {
+  let end: string | null = null;
+  for (const k of keys) {
+    if (k.mode !== 'live' || k.status === 'revoked' || !k.pausedUntil) continue;
+    if (!end || Date.parse(k.pausedUntil) > Date.parse(end))
+      end = k.pausedUntil;
+  }
+  return end;
+}

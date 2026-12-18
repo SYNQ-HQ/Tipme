@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   endpoint,
+  expectDevelopersAccessible,
   ID,
   key,
   keySheet,
@@ -15,7 +16,6 @@ import {
   useMode,
   type Api,
 } from './developer-stubs';
-import { expectAccessible } from './helpers';
 import { sql } from './ops-helpers';
 import { posterOn } from './poster-preview';
 
@@ -50,7 +50,25 @@ test.describe('developer dashboard', () => {
     await expect(
       page.getByRole('link', { name: 'Back to Home' }),
     ).toHaveAttribute('href', '/dashboard');
-    await expectAccessible(page);
+    await expectDevelopersAccessible(page);
+  });
+
+  test('the old dashboard never asks about Developers', async ({
+    browser,
+  }, testInfo) => {
+    // A browser without the poster: the old dashboard has no Developers link (fix round 1, M1).
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/v1/me/developer/')) asked.push(r.url());
+    });
+    await signedIn(page, testInfo);
+    await page.goto('/dashboard');
+    await expect(page.locator('main.dps')).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    expect(asked).toEqual([]);
+    await context.close();
   });
 
   test('open: More leads to Developers; D1 shows the steps', async ({
@@ -77,7 +95,7 @@ test.describe('developer dashboard', () => {
         .getByRole('navigation', { name: 'Developers' })
         .getByRole('link', { name: 'Overview' }),
     ).toHaveAttribute('aria-current', 'page');
-    await expectAccessible(page);
+    await expectDevelopersAccessible(page);
   });
 
   test('D2: a test key is shown once, then masked', async ({
@@ -107,9 +125,15 @@ test.describe('developer dashboard', () => {
       'tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx9Q',
     );
     await expect(sheet).toContainText('You won’t see this key again');
-    await expectAccessible(page);
+    // The new step takes focus: Copy (fix round 1, I2).
+    await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
+    await expectDevelopersAccessible(page);
     await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
     await expect(sheet).toBeHidden();
+    // Back to the button that opened it.
+    await expect(
+      page.getByRole('button', { name: 'Make a key' }).first(),
+    ).toBeFocused();
     await expect(page.getByTestId('developers-keys')).toContainText(
       'tm_test_sk_••••Zx9Q',
     );
@@ -156,13 +180,14 @@ test.describe('developer dashboard', () => {
       sheet.getByRole('heading', { name: 'Check it’s you' }),
     ).toBeVisible();
     expect(api.seen).toContain('POST /keys/code');
+    await expect(sheet.getByLabel('Code')).toBeFocused();
     await sheet.getByLabel('Code').fill('111111');
     await sheet.getByRole('button', { name: 'Make live key' }).click();
     await expect(sheet).toContainText(
       'That code isn’t right. Check it, or send a new code.',
     );
     await expect(sheet.getByLabel('Code')).toBeVisible();
-    await expectAccessible(page);
+    await expectDevelopersAccessible(page);
     await sheet.getByLabel('Code').fill('123456');
     await sheet.getByRole('button', { name: 'Make live key' }).click();
     await expect(sheet.getByTestId('dpd-revealed')).toHaveText(
@@ -184,7 +209,7 @@ test.describe('developer dashboard', () => {
       usage: usage({ liveSecretKeys: 2 }),
       on: {
         'POST /keys': (route) =>
-          refuse(route, 403, {
+          refuse(route, 409, {
             code: 'LIVE_KEY_HELD',
             message: 'Held.',
             availableFrom: '2026-12-20T09:00:00.000Z',
@@ -200,11 +225,17 @@ test.describe('developer dashboard', () => {
     const screen = page.getByTestId('developers-keys');
     await screen.getByRole('button', { name: 'Roll' }).first().click();
     const sheet = keySheet(page);
+    await expect(
+      sheet.getByLabel('Keep it working for 24 hours'),
+    ).toBeFocused();
     await sheet.getByRole('button', { name: 'Roll key' }).click();
     await expect(sheet).toContainText(
       'A roll is already running for this key type. It ends',
     );
     await sheet.getByRole('button', { name: 'Cancel' }).click();
+    await expect(
+      screen.getByRole('button', { name: 'Roll' }).first(),
+    ).toBeFocused();
     // Live: the plan's two secret keys are held.
     await useMode(page, 'Live');
     await expect(screen).toContainText('Live secret keys');
@@ -290,14 +321,27 @@ test.describe('developer dashboard', () => {
     await expect(sheet.getByTestId('dpd-revealed')).toHaveText(
       'tm_whsec_cccccccccccccccccccc',
     );
+    await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
     await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Add an endpoint' }).first(),
+    ).toBeFocused();
     // A test endpoint: the test event is offered and sent.
     await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 1)}`);
     await page.getByRole('button', { name: 'Send a test event' }).click();
     await expect(
       page.getByText('Test event sent. It shows in the deliveries below.'),
     ).toBeVisible();
-    await expectAccessible(page);
+    await expectDevelopersAccessible(page);
+    // Roll secret asks first; focus goes to Yes, and back on Cancel (fix round 1, M11).
+    await page.getByRole('button', { name: 'Roll secret' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Yes, roll it' }),
+    ).toBeFocused();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Roll secret' }),
+    ).toBeFocused();
     // A live endpoint: no test event.
     await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 2)}`);
     await expect(
@@ -306,6 +350,131 @@ test.describe('developer dashboard', () => {
     await expect(
       page.getByRole('button', { name: 'Send a test event' }),
     ).toHaveCount(0);
+  });
+
+  test('D2: a live roll asks for the emailed code first', async ({
+    page,
+  }, testInfo) => {
+    const liveKey = key(5, { mode: 'live', name: 'Live server' });
+    const rolls: unknown[] = [];
+    const api: Api = { keys: [liveKey], usage: usage({ liveSecretKeys: 1 }) };
+    api.on = {
+      [`POST /keys/${ID('key', 5)}/roll`]: (route, body) => {
+        rolls.push(body);
+        if ((body as { emailCode?: string }).emailCode !== '123456')
+          return refuse(route, 400, {
+            code: 'CODE_INVALID',
+            message: 'Wrong code.',
+          });
+        const made = key(6, {
+          mode: 'live',
+          name: 'Live server',
+          last4: 'Rl06',
+        });
+        const previous = key(5, {
+          mode: 'live',
+          name: 'Live server',
+          status: 'expiring',
+          expiresAt: '2026-12-19T12:00:00.000Z',
+        });
+        api.keys = [made, previous];
+        return ok(
+          route,
+          { ...made, key: 'tm_live_sk_ddddddddddddddddddddRl06', previous },
+          201,
+        );
+      },
+    };
+    await stub(page, api);
+    await signedIn(page, testInfo);
+    await page.goto('/dashboard/developers/keys');
+    await useMode(page, 'Live');
+    await page.getByRole('button', { name: 'Roll' }).click();
+    const sheet = keySheet(page);
+    await expect(
+      sheet.getByRole('heading', { name: 'Check it’s you' }),
+    ).toBeVisible();
+    expect(api.seen).toContain('POST /keys/code');
+    await expect(sheet.getByLabel('Code')).toBeFocused();
+    // A wrong code comes back to the code step with the refusal.
+    await sheet.getByLabel('Code').fill('111111');
+    await sheet.getByRole('button', { name: 'Continue' }).click();
+    await expect(
+      sheet.getByLabel('Keep it working for 24 hours'),
+    ).toBeFocused();
+    await sheet.getByRole('button', { name: 'Roll key' }).click();
+    await expect(sheet).toContainText(
+      'That code isn’t right. Check it, or send a new code.',
+    );
+    await expect(sheet.getByLabel('Code')).toBeVisible();
+    // The right code rolls, and the new key is shown once.
+    await sheet.getByLabel('Code').fill('123456');
+    await sheet.getByRole('button', { name: 'Continue' }).click();
+    await sheet.getByRole('button', { name: 'Roll key' }).click();
+    await expect(sheet.getByTestId('dpd-revealed')).toHaveText(
+      'tm_live_sk_ddddddddddddddddddddRl06',
+    );
+    await expect(sheet).toContainText('Your old key keeps working until');
+    expect(rolls).toEqual([
+      { old: 'keep_24h', emailCode: '111111' },
+      { old: 'keep_24h', emailCode: '123456' },
+    ]);
+  });
+
+  test('D2: a pause holds every live key and is said once', async ({
+    page,
+  }, testInfo) => {
+    const until = '2026-12-19T15:00:00.000Z';
+    await stub(page, {
+      keys: [
+        key(1, { mode: 'live', pausedUntil: until }),
+        key(2, { mode: 'live', kind: 'publishable', pausedUntil: until }),
+      ],
+      usage: usage({ liveSecretKeys: 1, livePublishableKeys: 1 }),
+    });
+    await signedIn(page, testInfo);
+    await page.goto('/dashboard/developers/keys');
+    await useMode(page, 'Live');
+    const screen = page.getByTestId('developers-keys');
+    await expect(
+      screen.getByText(/^Your live keys are paused until /),
+    ).toHaveCount(1);
+    await expect(screen).toContainText('A key made now starts paused too.');
+    await expect(screen.getByText('Paused', { exact: true })).toHaveCount(2);
+    await expect(screen).not.toContainText('this key’s checkouts');
+    await expectDevelopersAccessible(page);
+  });
+
+  test('D3: an edit can clear the description', async ({ page }, testInfo) => {
+    const patches: unknown[] = [];
+    const api: Api = {
+      keys: [key(1)],
+      endpoints: [endpoint(1, { description: 'Shop server' })],
+    };
+    api.on = {
+      [`PATCH /webhook-endpoints/${ID('we', 1)}`]: (route, body) => {
+        patches.push(body);
+        const next = endpoint(1, { description: null });
+        api.endpoints = [next];
+        return ok(route, next);
+      },
+    };
+    await stub(page, api);
+    await signedIn(page, testInfo);
+    await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 1)}`);
+    await page.getByRole('button', { name: 'Edit' }).click();
+    const sheet = page.getByTestId('dpd-ep-sheet');
+    await sheet.getByLabel('Description (optional)').fill('');
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(sheet).toBeHidden();
+    expect(patches).toEqual([
+      {
+        url: 'https://shop.example.com/hooks/1',
+        events: ['checkout.paid'],
+        description: '',
+      },
+    ]);
+    await expect(page.getByRole('button', { name: 'Edit' })).toBeFocused();
   });
 
   test('D4: filters ask the server; Load more brings the next page', async ({
@@ -339,7 +508,7 @@ test.describe('developer dashboard', () => {
     await log.getByRole('button', { name: 'Load more' }).click();
     await expect(table.getByRole('row')).toHaveCount(4);
     expect(api.seen!.some((s) => s.includes('cursor=123_9'))).toBe(true);
-    await expectAccessible(page);
+    await expectDevelopersAccessible(page);
     await log.getByLabel('Answer').selectOption('4xx');
     await expect(log).toContainText('No calls match these filters.');
     expect(
@@ -373,7 +542,7 @@ test.describe('developer dashboard', () => {
     const table = screen.locator('table.dpd-lim');
     await expect(table).toContainText('(your plan)');
     await expect(table).toContainText('50,000');
-    await expectAccessible(page);
+    await expectDevelopersAccessible(page);
     await useMode(page, 'Test');
     await expect(screen).toContainText(
       'calls a minute in test mode, on every plan.',

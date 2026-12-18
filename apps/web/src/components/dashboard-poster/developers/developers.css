@@ -8,7 +8,10 @@
  * div.dp.dpd, so the .dp entrances apply).
  */
 
-/* The board's base scene tokens (.gf), light; .dp sets Home's purple ones on the root. */
+/* The board's base scene tokens (.gf), light; .dp sets Home's purple ones on the root. Raised over
+   the shell's `.dps:not([data-scene]) .dp` (which hands the page root the frame's tokens), or the
+   board's darker --mute never applies and quiet text falls under 4.5:1 (fix round 1, I3). */
+.dps .dpd.dp.dpd,
 .dpd.dp {
   --bg: #f4f2ee;
   --fg: #0b0b0b;
@@ -35,7 +38,7 @@
   --stamp: #0b0b0b;
   padding-bottom: 40px;
 }
-.dps[data-theme='dark'] .dpd.dp {
+.dps[data-theme='dark'] .dpd.dp.dpd {
   --bg: #0b0b0b;
   --fg: #ffffff;
   --sub: #c9c6c0;
@@ -465,8 +468,8 @@
   margin: 0;
 }
 .dpd .dpd-kv > div {
+  /* Board .row: the value stays beside its label and breaks inside itself (fix round 1, M12). */
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   padding: 14px 0;
@@ -476,6 +479,7 @@
   border-top: 0;
 }
 .dpd .dpd-kv dt {
+  flex: 0 0 auto;
   color: var(--sub);
   font-weight: 500;
 }
@@ -1127,7 +1131,10 @@
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
-  min-height: 24px;
+  /* The whole event name is the target, at least 44 px tall (fix round 1, M10). */
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
 }
 @media (max-width: 700px) {
   .dpd .dpd-gt {
@@ -1319,4 +1326,11 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* A link inside a slip's sentence keeps the line's height (fix round 1, M7). */
+.dpd .dpd-slip .dpd-slip-t > span .dpd-link {
+  display: inline;
+  min-height: 0;
+  font-size: inherit;
 }

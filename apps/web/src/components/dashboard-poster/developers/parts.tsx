@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {
+  useEffect,
   useId,
   useState,
   type CSSProperties,
@@ -30,6 +31,20 @@ const PATHS = {
   hook: 'M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2M6 17l3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06M12 6l3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8',
 } as const;
 export type IconName = keyof typeof PATHS;
+
+/**
+ * A sheet's step changed (or it opened on that step): focus the step's first control, the one
+ * marked data-step-focus (fix round 1, I2). Run from the screen, after the sheet's own showModal,
+ * which would otherwise move focus to its Close button.
+ */
+export function useStepFocus(step: string | null) {
+  useEffect(() => {
+    if (!step) return;
+    document
+      .querySelector<HTMLElement>('dialog[open] [data-step-focus]')
+      ?.focus();
+  }, [step]);
+}
 
 export function Icon({ name }: { name: IconName }) {
   return (
@@ -197,6 +212,7 @@ export function Pill({
   onClick,
   disabled = false,
   busy = false,
+  autoFocus = false,
   children,
   ...aria
 }: {
@@ -207,6 +223,8 @@ export function Pill({
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   disabled?: boolean;
   busy?: boolean;
+  /** Focus it when it appears (a sheet's next step, fix round 1 I2). */
+  autoFocus?: boolean;
   children: ReactNode;
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
@@ -231,6 +249,8 @@ export function Pill({
       type={aria.type ?? 'button'}
       className={className}
       onClick={onClick}
+      autoFocus={autoFocus}
+      data-step-focus={autoFocus || undefined}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       aria-expanded={aria['aria-expanded']}
@@ -371,6 +391,7 @@ export function Choice({
   small,
   checked,
   disabled = false,
+  autoFocus = false,
   onChange,
 }: {
   type: 'radio' | 'checkbox';
@@ -379,6 +400,7 @@ export function Choice({
   small?: string;
   checked: boolean;
   disabled?: boolean;
+  autoFocus?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -388,6 +410,8 @@ export function Choice({
         name={name}
         checked={checked}
         disabled={disabled}
+        autoFocus={autoFocus}
+        data-step-focus={autoFocus || undefined}
         onChange={(e) => onChange(e.target.checked)}
       />
       <span>
@@ -398,37 +422,54 @@ export function Choice({
   );
 }
 
-/** Copy to the clipboard; says so in the button for a moment. */
+/**
+ * Copy to the clipboard; says so in the button for a moment. A refused copy says so too, so the
+ * value can still be selected and copied by hand (fix round 1, M12).
+ */
 export function CopyPill({
   value,
   tone = 'p',
   label = 'Copy',
+  autoFocus = false,
 }: {
   value: string;
   tone?: PillTone;
   label?: string;
+  autoFocus?: boolean;
 }) {
-  const [done, setDone] = useState(false);
+  const [said, setSaid] = useState<'' | 'done' | 'failed'>('');
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard) throw new Error('no clipboard');
+      await navigator.clipboard.writeText(value);
+      setSaid('done');
+      setTimeout(() => setSaid(''), 2000);
+    } catch {
+      setSaid('failed');
+    }
+  };
   return (
-    <Pill
-      tone={tone}
-      sm
-      icon="copy"
-      onClick={() => {
-        void navigator.clipboard?.writeText(value).then(
-          () => {
-            setDone(true);
-            setTimeout(() => setDone(false), 2000);
-          },
-          () => {},
-        );
-      }}
-    >
-      {done ? 'Copied' : label}
-      <span className="dpd-sr" role="status">
-        {done ? ' to your clipboard' : ''}
+    <>
+      <Pill
+        tone={tone}
+        sm
+        icon="copy"
+        autoFocus={autoFocus}
+        onClick={() => void copy()}
+      >
+        {said === 'done' ? 'Copied' : label}
+      </Pill>
+      <span
+        className={said === 'failed' ? 'dpd-status bad' : 'dpd-sr'}
+        role="status"
+      >
+        {said === 'done'
+          ? 'Copied to your clipboard.'
+          : said === 'failed'
+            ? 'Couldn’t copy: select it and copy.'
+            : ''}
       </span>
-    </Pill>
+    </>
   );
 }
 
@@ -459,7 +500,8 @@ export function Reveal({
         <span className="dpd-lab">{label}</span>
         <code data-testid="dpd-revealed">{value}</code>
         <div className="dpd-btns">
-          <CopyPill value={value} />
+          {/* The sheet's new step: focus goes to Copy (fix round 1, I2). */}
+          <CopyPill value={value} autoFocus />
         </div>
       </div>
       {after}

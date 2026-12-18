@@ -123,7 +123,8 @@ export function DashboardShell({
   // Null while the referrals switch is off (the API answers 404): no Referrals link then.
   const referrals = useReferralConfig() !== null;
   // Developers (public API step 6b): in More and the account menu only while the API is open.
-  const developers = useDeveloperOpen();
+  // Only the poster dashboard has the link, so the old one never reads it (fix round 1, M1).
+  const developers = useDeveloperOpen(poster === true);
 
   useEffect(() => {
     let live = true;

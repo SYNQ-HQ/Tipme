@@ -27,6 +27,7 @@ import {
   keyBody,
   keyCounts,
   keyLimit,
+  livePause,
   rollEndsAt,
   splitKeys,
   type KeyForm,
@@ -55,6 +56,7 @@ import {
   Slip,
   Stamp,
   Tag,
+  useStepFocus,
 } from './parts';
 
 // D2 API keys (board D2, approved 18 Dec 2026): L1 calm, a list; the stamps count keys against the
@@ -105,22 +107,26 @@ function Keys({ ctx }: { ctx: DevContext }) {
       live = false;
     };
   }, [mode, open, round]);
-  // The plan's numbers and the live keys held, for the live stamps and the limit slip (D2.12),
-  // whichever mode the list shows.
-  const [liveList, setLiveList] = useState<ApiKeyView[] | null>(null);
+  // The plan's numbers and the live keys held, for the live stamps, the limit slip (D2.12) and the
+  // pause, whichever mode the list shows. In Live mode the list itself is the live keys, so they
+  // aren't read twice (fix round 1, M2).
+  const [otherLive, setOtherLive] = useState<ApiKeyView[] | null>(null);
   useEffect(() => {
     if (!overview.modes.live) return;
     let live = true;
     void developerApi.usage('live').then((r) => {
       if (live && r.ok) setUsage(r.data);
     });
-    void developerApi.keys('live').then((r) => {
-      if (live && r.ok) setLiveList(r.data);
-    });
+    if (mode !== 'live')
+      void developerApi.keys('live').then((r) => {
+        if (live && r.ok) setOtherLive(r.data);
+      });
     return () => {
       live = false;
     };
-  }, [overview.modes.live, round]);
+  }, [overview.modes.live, mode, round]);
+  const liveList =
+    mode === 'live' ? (keys.kind === 'ok' ? keys.data : null) : otherLive;
 
   // Sheets and their state.
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -134,6 +140,13 @@ function Keys({ ctx }: { ctx: DevContext }) {
   const [rollRefusal, setRollRefusal] = useState('');
   const [busy, setBusy] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
+  useStepFocus(
+    sheet
+      ? sheet.step === 'code'
+        ? `code-${sheet.purpose}`
+        : sheet.step
+      : null,
+  );
 
   const openMake = useCallback(
     (forMode: ApiKeyMode) => {
@@ -164,6 +177,13 @@ function Keys({ ctx }: { ctx: DevContext }) {
     setCode('');
     setCodeError('');
     setCodeNote('');
+    // Back to the button that opened the sheet (fix round 1, I2). The dialog does this itself only
+    // when that button still had focus when it opened; a live roll's Roll is busy by then.
+    const back = opener.current;
+    opener.current = null;
+    requestAnimationFrame(() => {
+      if (back?.isConnected) back.focus();
+    });
   };
 
   const limit =
@@ -191,14 +211,18 @@ function Keys({ ctx }: { ctx: DevContext }) {
       return;
     }
     if (r.code === 'VALIDATION_FAILED' && r.fields?.length) {
-      setErrors(keyFieldErrors(r.fields, form.mode, form.origins));
+      const placed = keyFieldErrors(r.fields, form.mode, form.origins);
+      setErrors(placed);
+      // A field the form doesn't show (fix round 1, M4): say the API's words instead.
+      setMakeRefusal(Object.keys(placed).length ? '' : refusal(r));
       setSheet({ step: 'make' });
       return;
     }
-    if (r.code === 'API_KEY_LIMIT' && limit) {
-      // The limit slip (D2.12) says it, with the counts, once the lists are read again.
+    if (r.code === 'API_KEY_LIMIT') {
+      // The limit slip (D2.12) says it, with the counts, once the lists are read again; the API's
+      // words show until then, and stay if the counts still disagree (fix round 1, M3).
       reload();
-      setMakeRefusal('');
+      setMakeRefusal(refusal(r));
       setSheet({ step: 'make' });
       return;
     }
@@ -229,8 +253,8 @@ function Keys({ ctx }: { ctx: DevContext }) {
     setSheet({ step: 'code', purpose: 'make' });
   };
 
-  const startRoll = async (key: ApiKeyView) => {
-    opener.current = document.activeElement as HTMLElement | null;
+  const startRoll = async (key: ApiKeyView, from: HTMLElement | null) => {
+    opener.current = from;
     setOld('keep_24h');
     setRollRefusal('');
     setListRefusal('');
@@ -261,6 +285,15 @@ function Keys({ ctx }: { ctx: DevContext }) {
     }
     if (r.code === 'CODE_INVALID' && key.mode === 'live') {
       setCodeError(refusal(r));
+      setSheet({ step: 'code', purpose: 'roll', key });
+      return;
+    }
+    if (
+      key.mode === 'live' &&
+      r.code === 'VALIDATION_FAILED' &&
+      r.fields?.includes('emailCode')
+    ) {
+      setCodeError(refusal({ code: 'CODE_INVALID' }));
       setSheet({ step: 'code', purpose: 'roll', key });
       return;
     }
@@ -295,6 +328,12 @@ function Keys({ ctx }: { ctx: DevContext }) {
     if (!r.ok) return setListRefusal(refusal(r));
     setRevoking(null);
     reload();
+    // The row that held focus is gone (fix round 1, M11).
+    const heading = document.getElementById('dpd-hi');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
   };
 
   const working = keys.kind === 'ok' ? splitKeys(keys.data).working : [];
@@ -323,7 +362,8 @@ function Keys({ ctx }: { ctx: DevContext }) {
         small="Same for every plan"
       />
     );
-  const paused = working.filter((k) => k.pausedUntil);
+  // A failed-payment pause holds every live key at once (step 6a, m1): said once (fix round 1, I1).
+  const pausedUntil = liveList ? livePause(liveList) : null;
 
   const head = (
     <Head
@@ -390,22 +430,21 @@ function Keys({ ctx }: { ctx: DevContext }) {
               <div className="dpd-gap" />
             </>
           )}
-          {paused.length > 0 && (
+          {mode === 'live' && pausedUntil && (
             <>
               <Slip
                 tone="waiting"
-                title={
-                  paused.length === 1
-                    ? 'One of your keys is paused.'
-                    : `${paused.length} of your keys are paused.`
-                }
+                title={`Your live keys are paused until ${dateTimeOf(pausedUntil)}.`}
               >
-                {paused
-                  .map(
-                    (k) =>
-                      `${k.name} can’t start live checkouts until ${dateTimeOf(k.pausedUntil!)}.`,
-                  )
-                  .join(' ')}
+                Many payments from your live checkouts failed in the last hour,
+                so TipMe paused your live keys for 24 hours. Until then they
+                can’t start live checkouts, and their open checkouts can’t be
+                paid. Their other calls still work. A key made now starts paused
+                too. If you think this is a mistake,{' '}
+                <Link className="dpd-link" href="/dashboard/help">
+                  get help
+                </Link>
+                .
               </Slip>
               <div className="dpd-gap" />
             </>
@@ -470,7 +509,7 @@ function Keys({ ctx }: { ctx: DevContext }) {
                   onRevokeCancel={() => setRevoking(null)}
                   onRevokeYes={() => void revoke(k)}
                   revokeBusy={revokeBusy}
-                  onRoll={() => void startRoll(k)}
+                  onRoll={(from) => void startRoll(k, from)}
                   rollBusy={busy && sheet === null}
                 />
               ))}
@@ -521,7 +560,7 @@ function Keys({ ctx }: { ctx: DevContext }) {
             status={fieldsStatus(errors)}
             limit={limit}
             busy={busy}
-            refusal={makeRefusal}
+            refusal={limit?.full ? '' : makeRefusal}
             onSubmit={() => void submitMake()}
             onCancel={close}
           />
@@ -591,7 +630,7 @@ function KeyRow({
   onRevokeCancel: () => void;
   onRevokeYes: () => void;
   revokeBusy: boolean;
-  onRoll: () => void;
+  onRoll: (from: HTMLElement | null) => void;
   rollBusy: boolean;
 }) {
   const pk = k.kind === 'publishable';
@@ -641,7 +680,12 @@ function KeyRow({
             {open ? 'Hide details' : 'Details'}
           </Pill>
           {k.status === 'active' && (
-            <Pill tone="ghost" sm onClick={onRoll} busy={rollBusy}>
+            <Pill
+              tone="ghost"
+              sm
+              onClick={(event) => onRoll(event.currentTarget)}
+              busy={rollBusy}
+            >
               Roll
             </Pill>
           )}
@@ -655,21 +699,6 @@ function KeyRow({
           </button>
         </div>
       </div>
-      {k.pausedUntil && (
-        <Slip
-          tone="waiting"
-          title={`Paused until ${dateTimeOf(k.pausedUntil)}`}
-        >
-          Many payments from this key’s checkouts failed in the last hour, so
-          TipMe paused it for 24 hours. Until then it can’t start live
-          checkouts, and its open checkouts can’t be paid. Its other calls still
-          work. If you think this is a mistake,{' '}
-          <Link className="dpd-link" href="/dashboard/help">
-            get help
-          </Link>
-          .
-        </Slip>
-      )}
       {open && (
         <div id={detailsId}>
           <dl className="dpd-kv">

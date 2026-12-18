@@ -5,6 +5,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -48,6 +49,7 @@ import {
   Slip,
   SubNav,
   Tag,
+  useStepFocus,
 } from './parts';
 
 // D3's endpoint page (board D3.8–D3.13): the endpoint, its switch, Edit, Roll secret, Delete, "Send
@@ -229,6 +231,23 @@ function Endpoint({
   const [form, setForm] = useState<EndpointForm>(endpointFormOf(e));
   const [errors, setErrors] = useState<EndpointErrors>({});
   const [editRefusal, setEditRefusal] = useState('');
+  // What opened a confirm or a sheet, for focus to go back to (fix round 1, I2 and M11).
+  const trigger = useRef<HTMLElement | null>(null);
+  useStepFocus(sheet === null ? null : sheet === 'edit' ? 'edit' : 'secret');
+  const backToTrigger = () => {
+    const back = trigger.current;
+    requestAnimationFrame(() => {
+      if (back?.isConnected) back.focus();
+    });
+  };
+  const closeSheet = () => {
+    setSheet(null);
+    backToTrigger();
+  };
+  const cancelConfirm = () => {
+    setConfirm(null);
+    backToTrigger();
+  };
 
   const patch = async (body: { enabled: boolean }) => {
     setBusy(true);
@@ -280,11 +299,14 @@ function Endpoint({
   const save = async () => {
     setBusy(true);
     setEditRefusal('');
-    const r = await developerApi.updateEndpoint(e.id, endpointBody(form));
+    const r = await developerApi.updateEndpoint(
+      e.id,
+      endpointBody(form, { edit: true }),
+    );
     setBusy(false);
     if (r.ok) {
       setEndpoint(r.data);
-      setSheet(null);
+      closeSheet();
       return;
     }
     const fields = endpointErrors(r);
@@ -400,7 +422,8 @@ function Endpoint({
             <Pill
               tone="ghost"
               sm
-              onClick={() => {
+              onClick={(event) => {
+                trigger.current = event.currentTarget;
                 setForm(endpointFormOf(e));
                 setErrors({});
                 setEditRefusal('');
@@ -409,7 +432,14 @@ function Endpoint({
             >
               Edit
             </Pill>
-            <Pill tone="ghost" sm onClick={() => setConfirm('roll')}>
+            <Pill
+              tone="ghost"
+              sm
+              onClick={(event) => {
+                trigger.current = event.currentTarget;
+                setConfirm('roll');
+              }}
+            >
               Roll secret
             </Pill>
             {e.mode === 'test' && (
@@ -422,7 +452,14 @@ function Endpoint({
                 Send a test event
               </Pill>
             )}
-            <Pill tone="danger" sm onClick={() => setConfirm('delete')}>
+            <Pill
+              tone="danger"
+              sm
+              onClick={(event) => {
+                trigger.current = event.currentTarget;
+                setConfirm('delete');
+              }}
+            >
               Delete
             </Pill>
           </div>
@@ -437,7 +474,7 @@ function Endpoint({
             <div
               style={{ marginTop: 12 }}
               onKeyDown={(k) => {
-                if (k.key === 'Escape' && !busy) setConfirm(null);
+                if (k.key === 'Escape' && !busy) cancelConfirm();
               }}
             >
               {confirm === 'roll' ? (
@@ -450,12 +487,13 @@ function Endpoint({
                       <Pill
                         tone="k"
                         sm
+                        autoFocus
                         busy={busy}
                         onClick={() => void rollSecret()}
                       >
                         Yes, roll it
                       </Pill>
-                      <Pill tone="ghost" sm onClick={() => setConfirm(null)}>
+                      <Pill tone="ghost" sm onClick={cancelConfirm}>
                         Cancel
                       </Pill>
                     </>
@@ -475,12 +513,13 @@ function Endpoint({
                       <Pill
                         tone="k"
                         sm
+                        autoFocus
                         busy={busy}
                         onClick={() => void remove()}
                       >
                         Yes, delete it
                       </Pill>
-                      <Pill tone="ghost" sm onClick={() => setConfirm(null)}>
+                      <Pill tone="ghost" sm onClick={cancelConfirm}>
                         Cancel
                       </Pill>
                     </>
@@ -505,7 +544,7 @@ function Endpoint({
       />
       <PosterSheet
         open={sheet !== null}
-        onClose={() => setSheet(null)}
+        onClose={closeSheet}
         busy={busy}
         title={
           sheet === 'edit' ? 'Edit endpoint' : sheet ? 'New signing secret' : ''
@@ -528,7 +567,7 @@ function Endpoint({
             submit="Save"
             busy={busy}
             onSubmit={() => void save()}
-            onCancel={() => setSheet(null)}
+            onCancel={closeSheet}
           />
         )}
         {sheet && sheet !== 'edit' && (
@@ -536,7 +575,7 @@ function Endpoint({
             label="Signing secret"
             value={sheet.secret.secret}
             what="secret"
-            onDone={() => setSheet(null)}
+            onDone={closeSheet}
             after={
               sheet.secret.previousSecretUntil ? (
                 <p className="dpd-hint">
@@ -664,7 +703,7 @@ function Deliveries({
                       {d.lastAttemptAt ? whenAt(d.lastAttemptAt) : '—'}
                     </td>
                     <td data-label="Next try">
-                      {!failing && d.nextAttemptAt
+                      {!failing && d.status === 'pending' && d.nextAttemptAt
                         ? whenAt(d.nextAttemptAt)
                         : '—'}
                     </td>

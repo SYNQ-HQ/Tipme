@@ -130,11 +130,15 @@ function Log({ ctx }: { ctx: DevContext }) {
   const set = (patch: Partial<LogFilters>) =>
     setFilters({ ...filters, ...patch });
   const applyId = () => {
+    setIdChecked(true);
     const value = idText.trim();
     if (value === filters.requestId) return;
     if (value === '' || REQUEST_ID.test(value)) set({ requestId: value });
   };
-  const idBad = idText.trim() !== '' && !REQUEST_ID.test(idText.trim());
+  // Said once the id is entered (blur or Enter), not on the first keystroke (fix round 1, M10).
+  const [idChecked, setIdChecked] = useState(false);
+  const idBad =
+    idChecked && idText.trim() !== '' && !REQUEST_ID.test(idText.trim());
   const empty =
     !filtered &&
     page.kind === 'ok' &&
@@ -293,6 +297,7 @@ function Log({ ctx }: { ctx: DevContext }) {
                 spellCheck={false}
                 onChange={(e) => {
                   setIdText(e.target.value);
+                  setIdChecked(false);
                   if (e.target.value.trim() === '' && filters.requestId)
                     set({ requestId: '' });
                 }}

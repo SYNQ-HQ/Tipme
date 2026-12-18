@@ -143,7 +143,7 @@ export function MakeKeyForm({
           <input
             {...c}
             value={form.name}
-            maxLength={80}
+            maxLength={60}
             autoComplete="off"
             onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
@@ -325,6 +325,9 @@ export function CodeStep({
             {...c}
             value={code}
             inputMode="numeric"
+            // The sheet's new step: focus goes to the code (fix round 1, I2).
+            autoFocus
+            data-step-focus
             autoComplete="one-time-code"
             maxLength={6}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
@@ -424,6 +427,7 @@ export function RollForm({
       <fieldset className="dpd-fs">
         <legend>The old key</legend>
         <Choice
+          autoFocus
           type="radio"
           name="dpd-roll"
           label="Keep it working for 24 hours"

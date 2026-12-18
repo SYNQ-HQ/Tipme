@@ -155,3 +155,24 @@ test('a roll already running ends when the other key of its kind stops', () => {
   assert.equal(rollEndsAt(list, list[0]), '2026-12-18T10:02:00Z');
   assert.equal(rollEndsAt([key({ id: 'a' })], key({ id: 'a' })), null);
 });
+
+// Fix round 1, I1: a failed-payment pause holds every live key of the account (step 6a, m1), so
+// D2 says it once, with the time it ends.
+test('livePause: the latest end of a pause among working live keys, else null', async () => {
+  const { livePause } = await import('../src/lib/developers/key-form.ts');
+  assert.equal(livePause([]), null);
+  assert.equal(livePause([key({ pausedUntil: null })]), null);
+  assert.equal(
+    livePause([
+      key({ id: 'a', pausedUntil: '2026-12-19T10:00:00.000Z' }),
+      key({ id: 'b', pausedUntil: '2026-12-19T11:00:00.000Z' }),
+      key({ id: 'c', mode: 'test', pausedUntil: '2026-12-20T11:00:00.000Z' }),
+      key({
+        id: 'd',
+        status: 'revoked',
+        pausedUntil: '2026-12-21T11:00:00.000Z',
+      }),
+    ]),
+    '2026-12-19T11:00:00.000Z',
+  );
+});

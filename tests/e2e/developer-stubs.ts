@@ -1,4 +1,5 @@
-import type { Page, Route } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, type Route } from '@playwright/test';
 import type {
   ApiKeyView,
   DeveloperOverview,
@@ -9,6 +10,7 @@ import type {
 import { DEVELOPER_LIMIT_DEFAULTS } from '../../packages/contracts/src/public-api/limits';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
+import { UI_CHECKS } from './ui-checks';
 import { WEB_ORIGIN } from './stack';
 
 // Answers for the developer dashboard's routes (public API step 6b), shared by its spec and its
@@ -212,3 +214,22 @@ export async function useMode(page: Page, mode: 'Test' | 'Live') {
 }
 
 export const keySheet = (page: Page) => page.getByTestId('dpd-key-sheet');
+
+/**
+ * No axe violations in the developer screens (their sheets render inside them), when
+ * TIPME_UI_CHECKS=enforce. The shell around them (footer, Test mode pill) has its own findings on
+ * every base-scene poster page, reported apart (fix round 1, I3).
+ */
+export async function expectDevelopersAccessible(page: Page) {
+  if (UI_CHECKS !== 'enforce') return;
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .include('.dpd')
+    .analyze();
+  expect(
+    violations.map(
+      ({ id, nodes }) =>
+        `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
+    ),
+  ).toEqual([]);
+}

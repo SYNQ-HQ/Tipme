@@ -1,6 +1,6 @@
 'use client';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   DeveloperUsage,
   WebhookEndpointView,
@@ -42,6 +42,7 @@ import {
   Slip,
   Stamp,
   Tag,
+  useStepFocus,
 } from './parts';
 import { EndpointPage } from './webhook-endpoint';
 
@@ -120,7 +121,11 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
   const [errors, setErrors] = useState<EndpointErrors>({});
   const [addRefusal, setAddRefusal] = useState('');
   const [busy, setBusy] = useState(false);
+  // What opened the sheet, for focus to go back to (fix round 1, I2).
+  const opener = useRef<HTMLElement | null>(null);
+  useStepFocus(sheet === null ? null : sheet === 'add' ? 'add' : 'secret');
   const openAdd = useCallback(() => {
+    opener.current = document.activeElement as HTMLElement | null;
     setForm(blankEndpoint());
     setErrors({});
     setAddRefusal('');
@@ -140,6 +145,15 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
   const full = cap !== null && list.kind === 'ok' && held >= cap;
   const plan = usage ? planName(usage.plan) : '';
   const proCap = usage?.plans.pro.webhook_endpoints ?? 5;
+
+  const closeSheet = () => {
+    setSheet(null);
+    const back = opener.current;
+    opener.current = null;
+    requestAnimationFrame(() => {
+      if (back?.isConnected) back.focus();
+    });
+  };
 
   const add = async () => {
     setBusy(true);
@@ -278,7 +292,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
         ))}
       <PosterSheet
         open={sheet !== null}
-        onClose={() => setSheet(null)}
+        onClose={closeSheet}
         busy={busy}
         title={
           sheet === 'add'
@@ -304,6 +318,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
                     cap={cap}
                     plan={plan}
                     proCap={proCap}
+                    testCap={usage?.testWebhookEndpoints ?? 5}
                   />
                 )}
                 {addRefusal && !full && (
@@ -317,7 +332,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
             disabled={full}
             busy={busy}
             onSubmit={() => void add()}
-            onCancel={() => setSheet(null)}
+            onCancel={closeSheet}
           />
         )}
         {sheet && sheet !== 'add' && (
@@ -332,7 +347,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
               label="Signing secret"
               value={sheet.made.secret}
               what="secret"
-              onDone={() => setSheet(null)}
+              onDone={closeSheet}
               after={
                 <p className="dpd-hint">
                   Check each delivery’s TipMe-Signature with it.{' '}
