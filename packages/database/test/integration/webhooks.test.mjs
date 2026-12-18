@@ -988,3 +988,22 @@ test('a test ping is never retried, and an account sends at most 200 a UTC day',
     new Date('2026-12-19T00:00:01Z'),
   );
 });
+
+test('the purge also deletes test-send counts older than two days', async (t) => {
+  const { database, ada } = await setup(t);
+  const day = (ago) =>
+    new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
+  await database.pool.query(
+    `INSERT INTO webhook_test_sends (user_id, day, sends) VALUES ($1, $2, 5), ($1, $3, 7), ($1, $4, 9)`,
+    [ada.user_id, day(3), day(2), day(0)],
+  );
+  await purgeWebhookDeliveries(database.db, new Date(Date.now() - 30 * DAY));
+  const left = await rows(
+    database.pool,
+    `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM webhook_test_sends ORDER BY day`,
+  );
+  assert.deepEqual(
+    left.map((r) => r.day),
+    [day(2), day(0)],
+  );
+});

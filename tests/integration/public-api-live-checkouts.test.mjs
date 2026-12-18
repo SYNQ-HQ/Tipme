@@ -39,6 +39,9 @@ after(async () => {
 });
 beforeEach(async () => {
   await revokeAllApiKeys(database.pool);
+  // A new live key inherits the account's running card-testing pause (re-review 2 of #542): each
+  // test starts with none.
+  await database.pool.query('UPDATE api_keys SET paused_until = NULL');
   await setSwitch(database.pool, 'developer_api', true);
   await setSwitch(database.pool, 'developer_test_mode', true);
   await setSwitch(database.pool, 'live_payments', true);

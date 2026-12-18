@@ -154,9 +154,14 @@ export async function createApiKey(
       : null;
     if (spent && 'refused' in spent) return spent.refused;
     const uuid = newId();
+    const pausedUntil =
+      input.mode === 'live'
+        ? await accountPausedUntil(tx, input.userId, now)
+        : null;
     await tx.insert(apiKeys).values({
       id: uuid,
       publicId: id,
+      pausedUntil,
       userId: input.userId,
       name,
       mode: input.mode,
@@ -183,6 +188,37 @@ export async function createApiKey(
   if (refused) throw codeRefusal(refused);
   return { key, id };
 }
+
+/**
+ * The account's card-testing pause still running, if any: the latest `paused_until` in the future on
+ * any of its live keys, revoked ones included (re-review 2 of #542). A live key made or rolled while it
+ * runs starts paused until then, so a new key never dodges the pause.
+ */
+async function accountPausedUntil(
+  tx: Tx,
+  userId: string,
+  now: Date,
+): Promise<Date | null> {
+  const [row] = await tx
+    .select({
+      until: sql<Date | null>`max(${apiKeys.pausedUntil})`.mapWith(
+        (value: string | Date | null) =>
+          value === null ? null : new Date(value),
+      ),
+    })
+    .from(apiKeys)
+    .where(
+      and(
+        eq(apiKeys.userId, userId),
+        eq(apiKeys.mode, 'live'),
+        gt(apiKeys.pausedUntil, now),
+      ),
+    );
+  return row?.until ?? null;
+}
+
+const laterOf = (a: Date | null, b: Date | null): Date | null =>
+  a && b ? (a > b ? a : b) : (a ?? b);
 
 /** One account's keys are made, rolled and counted in turn: held until the transaction ends. */
 async function lockAccountKeys(tx: Tx, userId: string): Promise<void> {
@@ -509,7 +545,12 @@ export async function rollApiKey(
         scopes: old.scopes,
         allowedOrigins: old.allowedOrigins,
         returnUrls: old.returnUrls,
-        pausedUntil: old.pausedUntil,
+        pausedUntil: laterOf(
+          old.pausedUntil,
+          mode === 'live'
+            ? await accountPausedUntil(tx, input.userId, now)
+            : null,
+        ),
         rolledFrom: old.uuid,
         createdAt: now,
       })

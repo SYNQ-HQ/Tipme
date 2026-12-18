@@ -33,7 +33,7 @@ Choosing "every event" also gets you events added later, with no change on your 
 
 ### Send a test event
 
-On a **test** endpoint, "Send a test event" in your dashboard sends it one `ping` event straight away, whatever events it chose. Its `data.object_id` is the endpoint's own id (`we_…`). It is signed and logged like any other delivery, but tried only once, never retried, and it is not an event on your account, so `GET /v1/events` never lists it. Live endpoints can't be sent test events. You can send up to 200 test events a day, resending one counts too (the day starts at midnight UTC, 1:00 am in Lagos).
+On a **test** endpoint, "Send a test event" in your dashboard sends it one `ping` event straight away, whatever events it chose. Its `data.object_id` is the endpoint's own id (`we_…`). It is signed and logged like any other delivery, but tried only once, never retried, and it is not an event on your account, so `GET /v1/events` never lists it. Live endpoints can't be sent test events. You can send up to 200 test events a day, resending one counts too (the day starts at midnight UTC, 1:00 am in Lagos). Test events and Resends together are limited to 10 a minute.
 
 ## What we send
 

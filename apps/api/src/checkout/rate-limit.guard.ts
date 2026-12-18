@@ -67,6 +67,7 @@ const BANK_RESOLVES_PER_USER_PER_DAY = 10;
 const DAY_MS = 86_400_000;
 // The developer dashboard (step 6a), per signed-in person.
 const DEVELOPER_KEYS_PER_USER_PER_HOUR = 30;
+// "Send a test event" and Resend share this bucket (the name predates Resend joining it).
 const DEVELOPER_TEST_EVENTS_PER_USER_PER_MIN = 10;
 // TipMe's hosted page for public API live checkouts (step 3), read per address, as the pretend page.
 // Its Pay counts as an intent ('intents'), as the tip page's does.
@@ -361,8 +362,10 @@ export class RateLimitGuard implements CanActivate {
         windowMs: 60_000,
       },
       hosted_checkouts: { limit: HOSTED_CHECKOUTS_PER_MIN, windowMs: 60_000 },
-      // The developer dashboard (step 6a), per signed-in person: making or rolling keys, and "Send a
-      // test event". A real developer makes a handful; a script making keys or pings stops here.
+      // The developer dashboard (step 6a), per signed-in person: making or rolling keys
+      // (`developer_keys`), and "Send a test event" together with Resend of any delivery
+      // (`developer_test_events`: both make TipMe's worker call the endpoint). A real developer makes
+      // a handful; a script making keys, pings or resends stops here.
       developer_keys: {
         limit: DEVELOPER_KEYS_PER_USER_PER_HOUR,
         windowMs: 3_600_000,

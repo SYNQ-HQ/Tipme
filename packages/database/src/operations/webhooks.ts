@@ -19,7 +19,7 @@ import {
   type WebhookDeliveryView,
   type WebhookEndpointView,
 } from '@tipme/contracts';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   apiEvents,
@@ -934,12 +934,28 @@ async function countTestSend(tx: Tx, userId: string, now: Date) {
   if (!counted) throw new OperationError('WEBHOOK_TEST_LIMIT');
 }
 
-/** Deletes deliveries made before `before`, in batches, for at most `maxMs`. */
+/**
+ * Deletes deliveries made before `before`, in batches, for at most `maxMs`, and test-send counts older
+ * than two days.
+ */
 export async function purgeWebhookDeliveries(
   db: Database,
   before: Date,
-  { batch = 1_000, maxMs = 10_000 }: { batch?: number; maxMs?: number } = {},
+  {
+    batch = 1_000,
+    maxMs = 10_000,
+    now = new Date(),
+  }: { batch?: number; maxMs?: number; now?: Date } = {},
 ): Promise<number> {
+  // Test-send counts matter only for their own UTC day: older than two days, they go (re-review 2).
+  await db
+    .delete(webhookTestSends)
+    .where(
+      lt(
+        webhookTestSends.day,
+        new Date(now.getTime() - 2 * DAY_MS).toISOString().slice(0, 10),
+      ),
+    );
   const started = Date.now();
   let total = 0;
   for (;;) {
