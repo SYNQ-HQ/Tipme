@@ -98,7 +98,7 @@ test('welcome done: a live page says tips start soon while sign-ups are paused, 
   }
   assert.match(
     read('src/app/dashboard/welcome/use-welcome.ts'),
-    /tipsStartSoon: attention\?\.some\(\(item\) => item\.id === 'tips_start_soon'\)/,
+    /tipsStartSoon:\s*attention\?\.some\(\s*\(item\) => item\.id === 'tips_start_soon',?\s*\)/,
   );
 });
 
