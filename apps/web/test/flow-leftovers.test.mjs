@@ -8,6 +8,7 @@ import {
   directGetPaidSteps,
 } from '../src/lib/direct-get-paid-steps.ts';
 import { ownerAttention } from '../src/lib/owner-attention.ts';
+import { firstDayLede } from '../src/lib/first-day-lede.ts';
 import {
   NEW_TAPE,
   OFFLINE_PROMPT,
@@ -405,10 +406,49 @@ test('offline, the old Home hides Share link and says to go online', () => {
   );
 });
 
-// Review M1: the poster first-day card says the same as the old Home.
-test('offline, the poster first-day lede is the offline prompt', () => {
+// Review M1, then CI on a15cf131d: once C raised the first-day list beside the Home sentence, the
+// prompt showed twice. It is said once, in the Home sentence; the list's lede gives way.
+test('offline, the poster first-day lede gives way to the Home sentence', () => {
+  assert.equal(firstDayLede({ pageReady: false, offline: true }), null);
+  assert.equal(
+    firstDayLede({ pageReady: false, offline: false }),
+    'Set up the page supporters will see, then share your link or QR code.',
+  );
+  assert.equal(
+    firstDayLede({ pageReady: true, offline: false }),
+    'Your page is live. Share your link or QR code so supporters can find you.',
+  );
   const steps = read('src/components/dashboard-poster/lower/setup-steps.tsx');
-  assert.match(steps, /OFFLINE_PROMPT/);
+  assert.doesNotMatch(steps, /OFFLINE_PROMPT/);
+  assert.match(steps, /firstDayLede\(/);
+});
+
+test('the offline poster Home says the prompt exactly once', () => {
+  const home = read('src/app/dashboard/poster-home.tsx');
+  // Once, in the sentence (dp-say); nowhere else on Home's head.
+  assert.equal(home.match(/OFFLINE_PROMPT/g)?.length, 2); // the import and the sentence
+  assert.match(home, /\{ text: OFFLINE_PROMPT, highlight: 'online' \}/);
+  // The tip list's prompt is only drawn after the first day, when the sentence isn't the new one.
+  const lower = read('src/components/dashboard-poster/lower/index.tsx');
+  assert.match(
+    lower,
+    /showNumbers\(setup\) && \([\s\S]*<TipList[\s\S]*offline=/,
+  );
+});
+
+test('the old Home says it once too: the first-day card and the balance card never show together', () => {
+  const home = read('src/app/dashboard/home-view.tsx');
+  const uses = [...home.matchAll(/\{?OFFLINE_PROMPT\}?/g)].map((m) => m.index);
+  // The import, the first-day lede, the balance card's line.
+  assert.equal(uses.length, 3);
+  const firstDay = home.indexOf("setup === 'first-day' ? (");
+  const greeting = home.indexOf('<header className="dashboard-greeting">');
+  assert.ok(firstDay > 0 && greeting > firstDay);
+  assert.ok(
+    uses[1] > firstDay && uses[1] < greeting,
+    'lede in the first-day branch',
+  );
+  assert.ok(uses[2] > greeting, 'line in the other branch');
 });
 
 // Review M2: Show QR is a share action too.
