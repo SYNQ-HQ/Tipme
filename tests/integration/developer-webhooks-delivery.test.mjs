@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { publicApiEventSchema } from '../../packages/contracts/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
   apiCheckoutPage,
@@ -19,7 +20,9 @@ import {
   hashApiKey,
   listWebhookDeliveries,
   mailSealing,
+  resendWebhookDelivery,
   seedDemoProfiles,
+  sendWebhookTestEvent,
   testCheckoutPage,
 } from '../../packages/database/dist/index.js';
 import { handleDeveloperWebhooks } from '../../apps/worker/dist/handlers/developer-webhooks.js';
@@ -34,6 +37,9 @@ import { MAIL_SEAL_KEY } from './helpers.mjs';
 const [ADA] = DEMO_PROFILES;
 const sealing = mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64'));
 const HOUR = 3_600_000;
+const WEB = 'https://usetipme.xyz';
+/** Every delivery names the body's version (owner, 18 Dec 2026). */
+const VERSION = '2026-12-16';
 
 // The guide's JavaScript check, run as a developer would run it.
 const guide = readFileSync(
@@ -106,6 +112,7 @@ const run = (modes, transport = toReceiver) =>
   handleDeveloperWebhooks({
     db: database.db,
     sealing,
+    webOrigin: WEB,
     openModes: async () => modes,
     send: (request) => sendWebhook(request, transport),
   });
@@ -186,13 +193,22 @@ test('a test event reaches a test endpoint signed as the guide checks it, and a 
     ),
     false,
   );
-  const body = JSON.parse(delivery.body);
+  const body = publicApiEventSchema.parse(JSON.parse(delivery.body));
   assert.equal(body.type, 'checkout.expired');
   assert.equal(body.mode, 'test');
-  assert.equal(body.data.object_id, checkout.publicId);
+  // The whole object, as GET /v1/events/{id} shows it: its status when the event was sent.
+  assert.equal(body.data.object.id, checkout.publicId);
+  assert.equal(body.data.object.status, 'expired');
+  assert.equal(body.data.object.supporter_name, 'Bola');
+  assert.equal(
+    body.data.object.url,
+    `${WEB}/test-checkout/${checkout.publicId}`,
+  );
   assert.equal(delivery.headers['tipme-event-id'], body.id);
-  // Never the supporter's name or message.
-  assert.doesNotMatch(delivery.body, /Bola|private note/);
+  assert.equal(delivery.headers['tipme-webhook-version'], VERSION);
+  // Never the supporter's message, email or phone.
+  assert.equal(body.data.object.message, null);
+  assert.doesNotMatch(delivery.body, /private note|email|phone/i);
   const [logged] = await listWebhookDeliveries(
     database.db,
     ADA.userId,
@@ -283,4 +299,81 @@ test('a receiver that answers with a NUL byte gets one recorded try, not a loop,
   // Its retry is a minute away: the next run doesn't send it again.
   assert.equal((await run(['test'])).sent, 0);
   assert.equal(received.length, 1);
+});
+
+test('a Resend sends the very bytes first sent, signed afresh, with the version header', async () => {
+  const { endpoint, secret } = await createWebhookEndpoint(
+    database.db,
+    sealing,
+    {
+      userId: ADA.userId,
+      mode: 'test',
+      url: URL_OF(),
+      events: ['*'],
+    },
+  );
+  await testEvent();
+  await run(['test']);
+  assert.equal(received.length, 1);
+  const [{ body: stored }] = (
+    await database.pool.query('SELECT body FROM webhook_deliveries')
+  ).rows;
+  assert.equal(received[0].body, stored);
+  // The object changes after it was sent; the resend still carries the status as it was.
+  await database.pool.query(
+    `UPDATE dev_test_checkouts SET metadata = '{"changed":"yes"}'`,
+  );
+  const [logged] = await listWebhookDeliveries(
+    database.db,
+    ADA.userId,
+    endpoint.id,
+  );
+  await resendWebhookDelivery(database.db, ADA.userId, logged.id);
+  await run(['test']);
+  assert.equal(received.length, 2);
+  const [first, again] = received;
+  assert.equal(again.body, first.body);
+  assert.equal(again.headers['tipme-webhook-version'], VERSION);
+  assert.equal(
+    verifyTipMeSignature(again.body, again.headers['tipme-signature'], secret),
+    true,
+  );
+});
+
+test('a test ping sends data.object null, signed, with the version header', async () => {
+  const { endpoint, secret } = await createWebhookEndpoint(
+    database.db,
+    sealing,
+    {
+      userId: ADA.userId,
+      mode: 'test',
+      url: URL_OF(),
+      events: ['tip.paid'],
+    },
+  );
+  const sent = await sendWebhookTestEvent(database.db, ADA.userId, endpoint.id);
+  await run(['test']);
+  assert.equal(received.length, 1);
+  const [ping] = received;
+  assert.deepEqual(JSON.parse(ping.body), {
+    object: 'event',
+    id: sent.eventId,
+    mode: 'test',
+    type: 'ping',
+    created_at: JSON.parse(ping.body).created_at,
+    data: { object: null },
+  });
+  assert.equal(ping.headers['tipme-webhook-version'], VERSION);
+  assert.equal(
+    verifyTipMeSignature(ping.body, ping.headers['tipme-signature'], secret),
+    true,
+  );
+});
+
+test('the guide’s example body is a valid event', () => {
+  const example = /## What we send[\s\S]*?```json\n([\s\S]*?)```/.exec(
+    guide,
+  )[1];
+  const body = publicApiEventSchema.parse(JSON.parse(example));
+  assert.equal(body.type, 'checkout.expired');
 });

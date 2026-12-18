@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
+import { publicApiEventSchema } from '@tipme/contracts';
 import {
   apiCheckoutPage,
+  claimApiCheckout,
   claimDueWebhookDeliveries,
+  createPaymentIntent,
+  createPayout,
+  createQuote,
   createApiCheckout,
   createApiKey,
   createTestCheckout,
@@ -15,11 +20,19 @@ import {
   fanOutWebhookEvents,
   findApiKeyByHash,
   hashApiKey,
+  listApiEvents,
+  listTestEvents,
   listWebhookDeliveries,
   listWebhookEndpoints,
   mailSealing,
+  markAttemptInitiated,
   purgeWebhookDeliveries,
+  recordPayoutOutcome,
+  recordProviderEvent,
+  recordTipEvent,
   recordWebhookAttempt,
+  renderLiveEvents,
+  renderTestEvents,
   resendWebhookDelivery,
   rollWebhookSecret,
   sendWebhookTestEvent,
@@ -37,6 +50,18 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const URL_A = 'https://hooks.example.com/tipme';
+const WEB = 'https://usetipme.xyz';
+const ALL_TYPES = [
+  'checkout.expired',
+  'checkout.paid',
+  'tip.paid',
+  'tip.refunded',
+  'tip.reversed',
+  'payout.paid',
+  'payout.failed',
+];
+/** A body may carry no message, and never an email address or a phone number. */
+const LEAKS = /private note|email|phone|@example/i;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 const rows = async (pool, text, values = []) =>
   (await pool.query(text, values)).rows;
@@ -252,16 +277,18 @@ test('fan-out: test endpoints get test events only, live endpoints live events o
   const testCheckout = await testEvent(at);
   const liveCheckout = await liveEvent(at);
   const first = await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
     modes: ['test', 'live'],
     now: at,
   });
-  assert.deepEqual(first, { events: 2, deliveries: 2 });
+  assert.deepEqual(first, { events: 2, deliveries: 2, missing: [] });
   assert.deepEqual(
     await fanOutWebhookEvents(database.db, {
+      webOrigin: WEB,
       modes: ['test', 'live'],
       now: at,
     }),
-    { events: 0, deliveries: 0 },
+    { events: 0, deliveries: 0, missing: [] },
   );
   const testLog = await listWebhookDeliveries(
     database.db,
@@ -282,21 +309,25 @@ test('fan-out: test endpoints get test events only, live endpoints live events o
   const claimed = await claim(at);
   assert.equal(claimed.length, 2);
   const testOne = claimed.find((d) => d.mode === 'test');
-  const body = JSON.parse(testOne.body);
-  assert.deepEqual(Object.keys(body), [
-    'id',
+  const body = publicApiEventSchema.parse(JSON.parse(testOne.body));
+  assert.deepEqual(Object.keys(JSON.parse(testOne.body)), [
     'object',
-    'type',
+    'id',
     'mode',
+    'type',
     'created_at',
     'data',
   ]);
   assert.equal(body.object, 'event');
   assert.equal(body.mode, 'test');
-  assert.equal(body.data.object_id, testCheckout.publicId);
+  assert.equal(body.data.object.id, testCheckout.publicId);
+  assert.equal(body.data.object.status, 'expired');
+  assert.equal('object_id' in body.data, false);
   assert.deepEqual(testOne.secrets, [testSecret]);
   const liveOne = claimed.find((d) => d.mode === 'live');
-  assert.equal(JSON.parse(liveOne.body).data.object_id, liveCheckout.publicId);
+  const liveBody = publicApiEventSchema.parse(JSON.parse(liveOne.body));
+  assert.equal(liveBody.data.object.id, liveCheckout.publicId);
+  assert.equal(liveBody.data.object.mode, 'live');
   assert.doesNotMatch(testOne.body + liveOne.body, UUID);
   // Claimed: not due again until the lease ends.
   assert.equal((await claim(at)).length, 0);
@@ -319,10 +350,11 @@ test('fan-out skips a mode not asked for, other accounts, events before the endp
   await testEvent(at);
   await liveEvent(at);
   const done = await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
     modes: ['test'],
     now: at,
   });
-  assert.deepEqual(done, { events: 2, deliveries: 1 });
+  assert.deepEqual(done, { events: 2, deliveries: 1, missing: [] });
   assert.equal(
     (await listWebhookDeliveries(database.db, ada.user_id, only.id)).length,
     0,
@@ -333,7 +365,7 @@ test('fan-out skips a mode not asked for, other accounts, events before the endp
     JSON.parse(
       (await rows(database.pool, 'SELECT body FROM webhook_deliveries'))[0]
         .body,
-    ).data.object_id,
+    ).data.object.id,
     past.publicId,
   );
   // The live event waits for its mode.
@@ -365,7 +397,11 @@ test('a test tip.paid reaches the endpoint that chose it', async (t) => {
     now,
   });
   await decideTestCheckout(database.db, made.publicId, 'pay', now);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
   const [delivery] = await listWebhookDeliveries(
     database.db,
     ada.user_id,
@@ -379,7 +415,11 @@ test('an event type the code never names reaches every-event endpoints (no code 
   const { endpoint: all } = await endpoint({ mode: 'live' });
   const at = new Date(Date.now() + MIN);
   const checkout = await liveEvent(at);
-  await fanOutWebhookEvents(database.db, { modes: ['live'], now: at });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['live'],
+    now: at,
+  });
   const [definition] = await rows(
     database.pool,
     `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'api_events_type'`,
@@ -394,7 +434,11 @@ test('an event type the code never names reaches every-event endpoints (no code 
        FROM api_checkouts WHERE public_id = $2`,
       [new Date(at.getTime() + 1), checkout.publicId],
     );
-    await fanOutWebhookEvents(database.db, { modes: ['live'], now: at });
+    await fanOutWebhookEvents(database.db, {
+      webOrigin: WEB,
+      modes: ['live'],
+      now: at,
+    });
     const log = await listWebhookDeliveries(database.db, ada.user_id, all.id);
     assert.deepEqual(log.map((d) => d.eventType).sort(), [
       'checkout.expired',
@@ -418,7 +462,11 @@ test('retries follow the schedule, a 2xx succeeds and clears the failure clock, 
   const { endpoint: ep } = await endpoint();
   let now = new Date(Date.now() + MIN);
   await testEvent(now);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
   const fail = {
     ok: false,
     statusCode: 500,
@@ -471,7 +519,11 @@ test('retries follow the schedule, a 2xx succeeds and clears the failure clock, 
   // A later success clears the clock.
   const later = new Date(now.getTime() + MIN);
   await testEvent(later);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now: later });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now: later,
+  });
   const [next] = await claim(later);
   const ok = await recordWebhookAttempt(database.db, sealing, {
     deliveryUuid: next.uuid,
@@ -497,7 +549,11 @@ test('an endpoint failing every delivery for three days is turned off once, its 
     response: null,
   };
   await testEvent(start);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now: start });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now: start,
+  });
   const [first] = await claim(start);
   // Its tries keep failing, never more than a day apart.
   for (const days of [0, 1, 2])
@@ -510,7 +566,11 @@ test('an endpoint failing every delivery for three days is turned off once, its 
   const later = new Date(start.getTime() + 3 * DAY);
   await testEvent(new Date(later.getTime() - 2 * MIN));
   await testEvent(new Date(later.getTime() - MIN));
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now: later });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now: later,
+  });
   const due = await claim(later);
   const result = await recordWebhookAttempt(database.db, sealing, {
     deliveryUuid: due[0].uuid,
@@ -560,7 +620,11 @@ test('resend puts a logged delivery back in the queue; not for another account, 
   const { endpoint: ep } = await endpoint();
   const now = new Date(Date.now() + MIN);
   await testEvent(now);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
   const [claimed] = await claim(now);
   await recordWebhookAttempt(database.db, sealing, {
     deliveryUuid: claimed.uuid,
@@ -614,7 +678,11 @@ test('deliveries older than 30 days are purged; newer ones stay', async (t) => {
   const now = new Date(Date.now() + MIN);
   await testEvent(now);
   await testEvent(new Date(now.getTime() + 1));
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
   await database.pool.query(
     `UPDATE webhook_deliveries SET created_at = now() - interval '31 days'
      WHERE id = (SELECT id FROM webhook_deliveries ORDER BY created_at LIMIT 1)`,
@@ -641,7 +709,11 @@ test('the signing secrets a claim returns sign as receivers check: the new one f
     now,
   );
   await testEvent(now);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
   const [delivery] = await claim(now);
   assert.deepEqual(delivery.secrets, [fresh, old]);
   const v1 = createHmac('sha256', delivery.secrets[0])
@@ -662,7 +734,11 @@ test('a receiver answer with NUL bytes or broken text is stored cleaned, and the
   const { endpoint: ep } = await endpoint();
   const now = new Date(Date.now() + MIN);
   await testEvent(now);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
   const [claimed] = await claim(now);
   const result = await recordWebhookAttempt(database.db, sealing, {
     deliveryUuid: claimed.uuid,
@@ -691,7 +767,11 @@ test('an endpoint with weeks between failures is not turned off: only three days
   };
   const failEveryTry = async (at) => {
     await testEvent(at);
-    await fanOutWebhookEvents(database.db, { modes: ['test'], now: at });
+    await fanOutWebhookEvents(database.db, {
+      webOrigin: WEB,
+      modes: ['test'],
+      now: at,
+    });
     const [{ id }] = await rows(
       database.pool,
       `SELECT id FROM webhook_deliveries WHERE status = 'pending' ORDER BY created_at DESC LIMIT 1`,
@@ -720,6 +800,7 @@ test('an endpoint with weeks between failures is not turned off: only three days
   const weeksLater = new Date(start.getTime() + 21 * DAY);
   await testEvent(weeksLater);
   await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
     modes: ['test'],
     now: weeksLater,
   });
@@ -748,7 +829,11 @@ test('resend leaves a delivery that is due or being sent as it is; one waiting f
   const { endpoint: ep } = await endpoint();
   const now = new Date(Date.now() + MIN);
   await testEvent(now);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
   const state = async () =>
     (
       await rows(
@@ -836,7 +921,11 @@ test('a Resend never restarts the endpoint’s failing clock: only a success cle
   };
   const start = new Date(Date.now() + MIN);
   await testEvent(start);
-  await fanOutWebhookEvents(database.db, { modes: ['test'], now: start });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now: start,
+  });
   const [{ id, public_id: deliveryId }] = await rows(
     database.pool,
     'SELECT id, public_id FROM webhook_deliveries',
@@ -900,8 +989,17 @@ test('a test event is one ping to that test endpoint alone, never in the events 
     type: 'ping',
     mode: 'test',
     created_at: now.toISOString(),
-    data: { object_id: chosen.endpoint.id },
+    data: { object: null },
   });
+  // The same envelope as every event, its keys in the same order.
+  assert.deepEqual(Object.keys(JSON.parse(stored.body)), [
+    'object',
+    'id',
+    'mode',
+    'type',
+    'created_at',
+    'data',
+  ]);
   assert.equal(
     (await listWebhookDeliveries(database.db, ada.user_id, other.endpoint.id))
       .length,
@@ -1006,4 +1104,316 @@ test('the purge also deletes test-send counts older than two days', async (t) =>
     left.map((r) => r.day),
     [day(2), day(0)],
   );
+});
+
+// --- Full-object bodies (owner, 18 Dec 2026) ------------------------------------------------------
+// Each delivery's body is rendered once, at fan-out, by the same view `GET /v1/events/{id}` uses (for
+// a key without `tips.messages:read`), and stored: what is signed, sent and resent is those bytes.
+
+/** A live tip on Ada's page, paid on the pretend partner's verified event, optionally via a checkout. */
+async function livePaidTip(database, { checkout } = {}) {
+  const now = new Date();
+  const { quoteId } = await createQuote(database.db, {
+    handle: 'ada',
+    tipMinor: 500_000n,
+    currency: 'NGN',
+  });
+  if (checkout)
+    assert.equal(
+      (await claimApiCheckout(database.db, checkout, quoteId, now)).claimed,
+      true,
+    );
+  const intent = await createPaymentIntent(database.db, {
+    quoteId,
+    idempotencyKey: `intent-${quoteId}`,
+    payerDisplayLabel: 'Bola',
+    message: 'A private note',
+  });
+  const reference = `mock_pay_${quoteId}`;
+  await markAttemptInitiated(database.db, {
+    attemptId: intent.attemptId,
+    provider: 'mock',
+    providerReference: reference,
+  });
+  await recordProviderEvent(database.db, {
+    provider: 'mock',
+    providerEventId: `evt_${quoteId}`,
+    eventType: 'payment.succeeded',
+    attemptId: intent.attemptId,
+    providerReference: reference,
+    amountMinor: 500_000n,
+    currency: 'NGN',
+    providerFeeMinor: 10_000n,
+    signatureVerified: true,
+    payload: {},
+  });
+  return intent.tipId;
+}
+
+async function livePayout(database, tipId, outcome) {
+  const payout = await createPayout(database.db, {
+    profileId: ADA,
+    tipIds: [tipId],
+    idempotencyKey: `payout-${tipId}`,
+  });
+  await recordPayoutOutcome(database.db, {
+    payoutId: payout.payoutId,
+    provider: 'mock',
+    providerEventId: `po-${tipId}`,
+    providerReference: `out-${payout.payoutId}`,
+    outcome,
+    signatureVerified: true,
+    payload: {},
+  });
+}
+
+/** Each stored body, by its event id. */
+const storedBodies = async (database) =>
+  new Map(
+    (
+      await rows(
+        database.pool,
+        'SELECT event_id, event_type, body FROM webhook_deliveries',
+      )
+    ).map((row) => [row.event_id, row]),
+  );
+
+test('every live type: the body is the GET /v1/events view, parses as an event, and has no message, email or phone', async (t) => {
+  const { database, ada, keys, endpoint } = await setup(t);
+  await endpoint({ mode: 'live' });
+  const page = await apiCheckoutPage(database.db, ada.user_id, 'ada');
+  const viaCheckout = await createApiCheckout(database.db, {
+    userId: ada.user_id,
+    keyUuid: keys.live.uuid,
+    profileId: page.profileId,
+    amountMinor: 500_000n,
+    supporterName: 'Bola',
+    message: 'A private note',
+    returnUrl: null,
+    metadata: { order: '42' },
+    now: new Date(),
+  });
+  const tipped = await livePaidTip(database, {
+    checkout: viaCheckout.publicId,
+  });
+  const second = await livePaidTip(database);
+  const third = await livePaidTip(database);
+  await livePayout(database, second, 'paid');
+  await livePayout(database, third, 'failed');
+  // Refunds and chargebacks record their events where their reversals post; the event alone is
+  // enough here, as the body is the tip as it stands.
+  await database.db.transaction(async (tx) => {
+    await recordTipEvent(tx, { tipId: tipped, type: 'tip.refunded' });
+    await recordTipEvent(tx, { tipId: second, type: 'tip.reversed' });
+  });
+  const expired = await createApiCheckout(database.db, {
+    userId: ada.user_id,
+    keyUuid: keys.live.uuid,
+    profileId: page.profileId,
+    amountMinor: 500_000n,
+    supporterName: 'Bola',
+    message: 'A private note',
+    returnUrl: null,
+    metadata: {},
+    now: new Date(Date.now() - 2 * HOUR),
+  });
+  await expireApiCheckouts(database.db, new Date(), {
+    publicId: expired.publicId,
+  });
+
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['live'],
+    now: new Date(Date.now() + MIN),
+  });
+  const page1 = await listApiEvents(database.db, ada.user_id, {
+    types: ALL_TYPES,
+    since: new Date(Date.now() - DAY),
+    limit: 100,
+  });
+  const views = await renderLiveEvents(database.db, ada.user_id, page1.items, {
+    withMessages: false,
+    webOrigin: WEB,
+  });
+  // The tips do have a message: a key with `tips.messages:read` reads it; a body never carries it.
+  const withNotes = await renderLiveEvents(
+    database.db,
+    ada.user_id,
+    page1.items,
+    { withMessages: true, webOrigin: WEB },
+  );
+  assert.match(JSON.stringify(withNotes), /A private note/);
+  const stored = await storedBodies(database);
+  assert.deepEqual(
+    [...new Set(page1.items.map((e) => e.type))].sort(),
+    [...ALL_TYPES].sort(),
+  );
+  assert.equal(stored.size, page1.items.length);
+  for (const [index, view] of views.entries()) {
+    const event = page1.items[index];
+    const { body } = stored.get(event.publicId);
+    assert.ok(view, event.type);
+    assert.equal(body, JSON.stringify(view), event.type);
+    const parsed = publicApiEventSchema.parse(JSON.parse(body));
+    assert.equal(parsed.type, event.type);
+    assert.equal(parsed.data.object.id, event.objectId);
+    assert.doesNotMatch(body, LEAKS, event.type);
+    assert.doesNotMatch(body, UUID, event.type);
+  }
+  const payoutPaid = JSON.parse(
+    [...stored.values()].find((d) => d.event_type === 'payout.paid').body,
+  );
+  assert.equal(payoutPaid.data.object.status, 'paid');
+  const checkoutPaid = JSON.parse(
+    [...stored.values()].find((d) => d.event_type === 'checkout.paid').body,
+  );
+  assert.equal(checkoutPaid.data.object.message, null);
+  assert.equal(checkoutPaid.data.object.metadata.order, '42');
+  assert.equal(
+    checkoutPaid.data.object.url,
+    `${WEB}/checkout/${viaCheckout.publicId}`,
+  );
+});
+
+test('every test type: the body is the GET /v1/events view and has no message', async (t) => {
+  const { database, ada, keys, endpoint } = await setup(t);
+  await endpoint();
+  const page = await testCheckoutPage(database.db, ada.user_id, 'ada');
+  const now = new Date();
+  const paid = await createTestCheckout(database.db, {
+    userId: ada.user_id,
+    keyUuid: keys.test.uuid,
+    profileId: page.profileId,
+    amountMinor: 500_000n,
+    supporterName: 'Bola',
+    message: 'A private note',
+    returnUrl: null,
+    metadata: {},
+    now,
+  });
+  await decideTestCheckout(database.db, paid.publicId, 'pay', now);
+  const expired = await createTestCheckout(database.db, {
+    userId: ada.user_id,
+    keyUuid: keys.test.uuid,
+    profileId: page.profileId,
+    amountMinor: 500_000n,
+    supporterName: 'Bola',
+    message: 'A private note',
+    returnUrl: null,
+    metadata: {},
+    now: new Date(now.getTime() - 2 * HOUR),
+  });
+  await expireTestCheckouts(database.db, now, { publicId: expired.publicId });
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now: new Date(now.getTime() + MIN),
+  });
+  const events = await listTestEvents(database.db, ada.user_id, {
+    types: ALL_TYPES,
+    since: new Date(now.getTime() - DAY),
+    limit: 100,
+  });
+  const views = await renderTestEvents(database.db, ada.user_id, events.items, {
+    withMessages: false,
+    webOrigin: WEB,
+  });
+  const stored = await storedBodies(database);
+  assert.deepEqual(events.items.map((e) => e.type).sort(), [
+    'checkout.expired',
+    'checkout.paid',
+    'tip.paid',
+  ]);
+  assert.equal(stored.size, 3);
+  for (const [index, view] of views.entries()) {
+    const event = events.items[index];
+    const { body } = stored.get(event.publicId);
+    assert.equal(body, JSON.stringify(view), event.type);
+    const parsed = publicApiEventSchema.parse(JSON.parse(body));
+    assert.equal(parsed.mode, 'test');
+    assert.equal(parsed.data.object.id, event.objectId);
+    assert.doesNotMatch(body, LEAKS, event.type);
+  }
+});
+
+test('an event whose object is gone at fan-out gets no delivery, is named in the result, and is not tried again', async (t) => {
+  const { database, ada, endpoint, testEvent } = await setup(t);
+  const { endpoint: ep } = await endpoint();
+  const at = new Date(Date.now() + MIN);
+  const gone = await testEvent(at);
+  const kept = await testEvent(at);
+  const [goneEvent] = await rows(
+    database.pool,
+    'SELECT public_id FROM dev_test_events WHERE object_id = $1',
+    [gone.publicId],
+  );
+  // The event names an object that can no longer be read (deleting the checkout would take its
+  // event with it).
+  await database.pool.query(
+    `UPDATE dev_test_events SET object_id = 'chk_gonegonegonegonegonegone' WHERE object_id = $1`,
+    [gone.publicId],
+  );
+  const done = await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now: at,
+  });
+  assert.deepEqual(done, {
+    events: 2,
+    deliveries: 1,
+    missing: [goneEvent.public_id],
+  });
+  const log = await listWebhookDeliveries(database.db, ada.user_id, ep.id);
+  assert.equal(log.length, 1);
+  const [stored] = await rows(
+    database.pool,
+    'SELECT body FROM webhook_deliveries',
+  );
+  assert.equal(JSON.parse(stored.body).data.object.id, kept.publicId);
+  // Fanned out all the same: the next run doesn't look at it again.
+  assert.deepEqual(
+    await fanOutWebhookEvents(database.db, {
+      webOrigin: WEB,
+      modes: ['test'],
+      now: at,
+    }),
+    { events: 0, deliveries: 0, missing: [] },
+  );
+});
+
+test('the body is fixed at fan-out: a later change to the object, a retry and a Resend all send the stored bytes', async (t) => {
+  const { database, ada, endpoint, testEvent, claim } = await setup(t);
+  const { endpoint: ep } = await endpoint();
+  const now = new Date(Date.now() + MIN);
+  const checkout = await testEvent(now);
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    now,
+  });
+  const [{ body: stored }] = await rows(
+    database.pool,
+    'SELECT body FROM webhook_deliveries',
+  );
+  await database.pool.query(
+    `UPDATE dev_test_checkouts SET metadata = '{"changed":"yes"}' WHERE public_id = $1`,
+    [checkout.publicId],
+  );
+  const [first] = await claim(now);
+  assert.equal(first.body, stored);
+  await recordWebhookAttempt(database.db, sealing, {
+    deliveryUuid: first.uuid,
+    outcome: { ok: true, statusCode: 200, error: null, response: 'ok' },
+    now,
+  });
+  const [logged] = await listWebhookDeliveries(database.db, ada.user_id, ep.id);
+  await resendWebhookDelivery(
+    database.db,
+    ada.user_id,
+    logged.id,
+    new Date(now.getTime() + HOUR),
+  );
+  const [again] = await claim(new Date(now.getTime() + HOUR));
+  assert.equal(again.body, stored);
+  assert.doesNotMatch(again.body, /changed/);
 });

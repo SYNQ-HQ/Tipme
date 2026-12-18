@@ -33,33 +33,69 @@ Choosing "every event" also gets you events added later, with no change on your 
 
 ### Send a test event
 
-On a **test** endpoint, "Send a test event" in your dashboard sends it one `ping` event straight away, whatever events it chose. Its `data.object_id` is the endpoint's own id (`we_…`). It is signed and logged like any other delivery, but tried only once, never retried, and it is not an event on your account, so `GET /v1/events` never lists it. Live endpoints can't be sent test events. You can send up to 200 test events a day, resending one counts too (the day starts at midnight UTC, 1:00 am in Lagos). Test events and Resends together are limited to 10 a minute.
+On a **test** endpoint, "Send a test event" in your dashboard sends it one `ping` event straight away, whatever events it chose. It has no object: its `data.object` is `null`, so it is not a normal event object and does not match the event shape the API publishes. Check `type` first and skip `ping` before you read the object. It is signed and logged like any other delivery, but tried only once, never retried, and it is not an event on your account, so `GET /v1/events` never lists it. Live endpoints can't be sent test events. You can send up to 200 test events a day, resending one counts too (the day starts at midnight UTC, 1:00 am in Lagos). Test events and Resends together are limited to 10 a minute.
 
 ## What we send
 
-Each delivery is a `POST` with a JSON body:
+Each delivery is a `POST` with a JSON body. The body is the event exactly as `GET /v1/events/{id}` shows it to a key without `tips.messages:read`, with the whole object in `data.object`:
 
 ```json
 {
-  "id": "evt_4TQb8rWm2KcY7nVd1HsJ6pXe",
   "object": "event",
-  "type": "checkout.expired",
+  "id": "evt_4TQb8rWm2KcY7nVd1HsJ6pXe",
   "mode": "test",
+  "type": "checkout.expired",
   "created_at": "2026-12-17T12:00:00.000Z",
-  "data": { "object_id": "chk_9fLk2QmZr8VtB3wNc5YhD7sA" }
+  "data": {
+    "object": {
+      "object": "checkout",
+      "id": "chk_9fLk2QmZr8VtB3wNc5YhD7sA",
+      "mode": "test",
+      "status": "expired",
+      "page": "ada",
+      "amount": "500000",
+      "currency": "NGN",
+      "supporter_name": "Bola",
+      "message": null,
+      "return_url": "https://shop.example.com/thanks",
+      "metadata": { "order_id": "1042" },
+      "url": "https://usetipme.xyz/test-checkout/chk_9fLk2QmZr8VtB3wNc5YhD7sA",
+      "expires_at": "2026-12-17T12:00:00.000Z",
+      "created_at": "2026-12-17T11:00:00.000Z",
+      "tip": null
+    }
+  }
 }
 ```
 
-and these headers:
+| Field         | What it is                                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | The event's id (`evt_…`). Use it to skip repeats.                                                                                              |
+| `mode`        | `test` or `live`, the same as the endpoint's.                                                                                                  |
+| `type`        | One of the events above.                                                                                                                       |
+| `created_at`  | When the event happened.                                                                                                                       |
+| `data.object` | The tip, payout or checkout, in the same shape the API returns it: the object's status when the event was sent; GET the object for the latest. |
 
-| Header            | What it is                                    |
-| ----------------- | --------------------------------------------- |
-| `TipMe-Signature` | The signature to check (below).               |
-| `TipMe-Event-Id`  | The event's id, the same as `id` in the body. |
-| `Content-Type`    | `application/json`                            |
-| `User-Agent`      | `TipMe-Webhooks/1`                            |
+What the object never carries:
 
-The body names the object, never a supporter's details. Read the object with the API (for example `GET /v1/checkouts/{id}`) to get its current state.
+- **No messages.** A tip's `message` is left out, and a checkout's `message` is `null`. If your key has `tips.messages:read`, read the tip with `GET /v1/tips/{id}` to get its message.
+- **No supporter email address or phone number**, ever.
+
+`supporter_name` is the name the supporter chose to show with their tip, as `GET /v1/tips` returns it, and may be `null` when they left it blank. Treat it as personal data on your side.
+
+The body is made once, when the event is sent out to your endpoints, and every try and every Resend sends exactly the same bytes. So a retry hours later still shows the status from when the event was sent.
+
+Each delivery comes with these headers:
+
+| Header                  | What it is                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `TipMe-Signature`       | The signature to check (below).                                                      |
+| `TipMe-Event-Id`        | The event's id, the same as `id` in the body.                                        |
+| `TipMe-Webhook-Version` | `2026-12-16`: the version of the body's shape. Resends and test events carry it too. |
+| `Content-Type`          | `application/json`                                                                   |
+| `User-Agent`            | `TipMe-Webhooks/1`                                                                   |
+
+If we ever change the body's shape, the new shape comes with a new `TipMe-Webhook-Version`.
 
 - Delivery is **at least once**: the same event may arrive twice, so use its id to skip repeats.
 - Events can arrive **out of order**; read the object for its current status.

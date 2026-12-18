@@ -406,9 +406,10 @@ test.describe('with the switch on', () => {
     expect(await fits(page)).toBe(true);
   });
   // The live payments hold (#481): every page reads closed, in general words that blame nobody (the
-  // board's "Paying online opens here soon"). Today's code path decides; last, so the hold can't touch
-  // the others. Closed directly (the API keeps the switch 15 s), and open again before it ends.
-  test('during the live payments hold: paying online opens here soon', async ({
+  // board's "Paying online opens here soon"). Today's code path decides. Closed directly (the API keeps
+  // the switch 15 s), and open again before it ends. @alone: the switch is global, so a tip page tested
+  // in parallel on the same lane (note-consent.spec.ts) would read closed while it is off.
+  test('@alone during the live payments hold: paying online opens here soon', async ({
     page,
   }) => {
     await givePosterShows(page, true);
