@@ -243,7 +243,7 @@ test('the handle line reads as the poster’s: host/@handle', () => {
   );
   assert.match(html, /usetipme\.xyz\/@/);
   assert.match(html, /ada/);
-  assert.match(html, /class="auth-handle-link"/);
+  assert.match(html, /class="auth-lede"/);
 });
 
 test('the old sign-up shows it during the email and code steps, like the poster', () => {
