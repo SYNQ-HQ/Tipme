@@ -174,21 +174,150 @@ test('a write refused 429 is never repeated', async () => {
   }
 });
 
-test('the wait: Retry-After seconds, at most 5 s, 2 s when missing or unreadable', () => {
+test('the wait: Retry-After seconds up to 5 s, at least 250 ms, 2 s when missing; none past 5 s', () => {
   assert.equal(rateLimitWaitMs('1'), 1000);
   assert.equal(rateLimitWaitMs('3'), 3000);
   assert.equal(rateLimitWaitMs('5'), 5000);
-  assert.equal(rateLimitWaitMs('42'), 5000);
-  assert.equal(rateLimitWaitMs('0'), 0);
+  // Past 5 s the minute window can't reopen inside the cap: no retry at all (null).
+  assert.equal(rateLimitWaitMs('6'), null);
+  assert.equal(rateLimitWaitMs('42'), null);
+  assert.equal(rateLimitWaitMs('0'), 250);
   assert.equal(rateLimitWaitMs(null), 2000);
   assert.equal(rateLimitWaitMs(''), 2000);
   assert.equal(rateLimitWaitMs('soon'), 2000);
   assert.equal(rateLimitWaitMs('-3'), 2000);
-  // The date form: a moment 60 s ahead still waits only 5 s.
   assert.equal(
     rateLimitWaitMs(new Date(Date.now() + 60_000).toUTCString()),
-    5000,
+    null,
   );
+  assert.equal(rateLimitWaitMs(new Date(0).toUTCString()), 250);
+});
+
+/**
+ * Timers run at once and are recorded; Math.random is fixed. Only for calls with no timeoutMs, so
+ * the only timer apiFetch sets is the retry's wait.
+ */
+function fastTimers(t, random = 0) {
+  const waits = [];
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    waits.push(ms);
+    setImmediate(fn);
+    return 0;
+  });
+  t.mock.method(Math, 'random', () => random);
+  return waits;
+}
+
+test('end to end: Retry-After up to 5 s waits that long plus up to 300 ms, then retries', async (t) => {
+  for (const [header, low] of [
+    ['5', 5000],
+    ['1', 1000],
+    ['0', 250],
+    [null, 2000],
+  ]) {
+    const waits = fastTimers(t, 0.999);
+    const calls = answers(refused(header), [200, { data: 1 }]);
+    assert.equal((await apiFetch('/v1/me/collect')).ok, true, String(header));
+    assert.equal(calls.length, 2, String(header));
+    assert.equal(waits.length, 1, String(header));
+    assert.ok(
+      waits[0] >= low && waits[0] < low + 300,
+      `${header}: ${waits[0]}`,
+    );
+    t.mock.restoreAll();
+  }
+});
+
+test('end to end: Retry-After past 5 s answers the first 429 at once, with no wait', async (t) => {
+  for (const header of [
+    '6',
+    '59',
+    new Date(Date.now() + 60_000).toUTCString(),
+  ]) {
+    const waits = fastTimers(t);
+    const calls = answers(refused(header), [200, { data: 1 }]);
+    const result = await apiFetch('/v1/me/collect');
+    assert.equal(result.status, 429, header);
+    assert.equal(calls.length, 1, header);
+    assert.deepEqual(waits, [], header);
+    t.mock.restoreAll();
+  }
+});
+
+test('only a rate limit 429 is retried: RATE_LIMITED or no body', async () => {
+  let calls = answers(
+    [429, { error: { code: 'LIVE_LIMIT' } }, { 'retry-after': '0' }],
+    [200, { data: 1 }],
+  );
+  assert.equal((await apiFetch('/v1/me/collect')).status, 429);
+  assert.equal(calls.length, 1);
+  calls = answers([429, null, { 'retry-after': '0' }], [200, { data: 1 }]);
+  assert.equal((await apiFetch('/v1/me/collect')).ok, true);
+  assert.equal(calls.length, 2);
+});
+
+test('a 429 then a 503 sends no third request', async () => {
+  const calls = answers(refused(), busy, [200, { data: 1 }]);
+  const result = await apiFetch('/v1/me/collect');
+  assert.equal(result.status, 503);
+  assert.equal(calls.length, 2);
+});
+
+test('HEAD is never retried', async () => {
+  for (const reply of [refused(), busy]) {
+    const calls = answers(reply, [200, { data: 1 }]);
+    await apiFetch('/v1/me/collect', { method: 'HEAD' });
+    assert.equal(calls.length, 1);
+  }
+});
+
+test('a cancel during the wait ends the read at once, with no second fetch', async () => {
+  const calls = answers(refused('1'), [200, { data: 1 }]);
+  const cancel = new AbortController();
+  const started = Date.now();
+  const pending = apiFetch('/v1/me/collect', { signal: cancel.signal });
+  setTimeout(() => cancel.abort(), 50);
+  assert.deepEqual(await pending, { ok: false, status: 0, code: 'NETWORK' });
+  assert.ok(Date.now() - started < 600, 'did not sit out the wait');
+  assert.equal(calls.length, 1);
+});
+
+test('a read with a time limit never retries past it, and the retry gets only the time left', async () => {
+  // 1.5 s limit, a 1 s wait: less than wait + 1 s is left, so the first 429 is the answer.
+  let calls = answers(refused('1'), [200, { data: 1 }]);
+  assert.equal(
+    (await apiFetch('/v1/me/collect', { timeoutMs: 1500 })).status,
+    429,
+  );
+  assert.equal(calls.length, 1);
+  // The 503 retry keeps to the same limit.
+  calls = answers(busy, [200, { data: 1 }]);
+  assert.equal(
+    (await apiFetch('/v1/me/collect', { timeoutMs: 1000 })).status,
+    503,
+  );
+  assert.equal(calls.length, 1);
+  // Room to spare: the retry runs, and is cut off by what is left of the limit, not a fresh one.
+  let second = 0;
+  globalThis.fetch = async (url, init) => {
+    second += 1;
+    if (second === 1)
+      return new Response(JSON.stringify({ error: { code: 'RATE_LIMITED' } }), {
+        status: 429,
+        headers: { 'retry-after': '0' },
+      });
+    return new Promise((_resolve, reject) =>
+      init.signal.addEventListener('abort', () =>
+        reject(new DOMException('aborted', 'AbortError')),
+      ),
+    );
+  };
+  const started = Date.now();
+  const result = await apiFetch('/v1/me/collect', { timeoutMs: 2000 });
+  const took = Date.now() - started;
+  assert.deepEqual(result, { ok: false, status: 0, code: 'NETWORK' });
+  assert.equal(second, 2);
+  assert.ok(took >= 1900 && took < 2600, `took ${took} ms`);
 });
 
 test('a panel showing data keeps it when its refresh is refused twice', async () => {
