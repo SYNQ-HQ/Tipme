@@ -5,6 +5,7 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { HealthController } from '../health/health.controller.js';
 import { ReadinessService } from '../health/readiness.service.js';
 import { InfraModule } from '../infra/infra.module.js';
+import { mailSealingProvider } from '../mail/mail-providers.provider.js';
 import { LOGGER } from '../tokens.js';
 import {
   ApiKeyGuard,
@@ -14,6 +15,7 @@ import {
 import { PublicBalanceController } from './balance.controller.js';
 import { PublicCheckoutsController } from './checkouts.controller.js';
 import { PublicEventsController } from './events.controller.js';
+import { KeyLeakAlerts } from './key-leak-alerts.js';
 import { LiveCheckoutsService } from './live-checkouts.service.js';
 import { PublicMeController } from './me.controller.js';
 import { PublicPagesController } from './pages.controller.js';
@@ -59,6 +61,8 @@ export class PublicApiModule {
         RequestLogService,
         TestModeSweepService,
         LiveCheckoutsService,
+        mailSealingProvider,
+        KeyLeakAlerts,
         { provide: APP_GUARD, useClass: DeveloperApiOpenGuard },
         { provide: APP_GUARD, useClass: PublicAddressLimitGuard },
         { provide: APP_GUARD, useClass: ApiKeyGuard },

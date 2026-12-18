@@ -63,10 +63,17 @@ export interface CreateApiKeyInput {
 }
 
 /** Makes a key and returns it once, with its public id. */
-export async function createApiKey(
-  db: Database,
-  input: CreateApiKeyInput,
-): Promise<{ key: string; id: string }> {
+/**
+ * Throws `INVALID_INPUT` (with the field) when a key can't be made from this input. The dashboard
+ * checks it before spending a live key's emailed code, so a typo never costs a code.
+ */
+export function checkApiKeyInput(
+  input: Omit<CreateApiKeyInput, 'userId'>,
+): void {
+  normalisedKeyInput(input);
+}
+
+function normalisedKeyInput(input: Omit<CreateApiKeyInput, 'userId'>) {
   const name = input.name.trim();
   const scopes = [...new Set(input.scopes)];
   const origins = [...new Set(input.allowedOrigins ?? [])];
@@ -89,6 +96,14 @@ export async function createApiKey(
     !returnUrls.every((url) => returnUrlProblem(url, input.mode) === null)
   )
     throw new OperationError('INVALID_INPUT', 'returnUrls');
+  return { name, scopes, origins, returnUrls };
+}
+
+export async function createApiKey(
+  db: Database,
+  input: CreateApiKeyInput,
+): Promise<{ key: string; id: string }> {
+  const { name, scopes, origins, returnUrls } = normalisedKeyInput(input);
   const key = formatApiKey(input.mode, input.kind, base62(randomBytes(32)));
   const id = newPublicKeyId();
   await db.transaction(async (tx) => {

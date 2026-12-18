@@ -17,6 +17,7 @@ import {
   type PublicRequest,
 } from './access.js';
 import { PublicApiException } from './errors.js';
+import { KeyLeakAlerts } from './key-leak-alerts.js';
 
 /** The route's rule; null for health (open), and a refusal for any route that forgot one. */
 export function accessRuleOf(
@@ -103,16 +104,18 @@ export class ApiKeyGuard implements CanActivate {
 
 /**
  * Where the key is used from (a secret key never from a browser, a publishable key only from its
- * listed origins), then the route's kinds and scopes. Runs after the account's limit.
+ * listed origins), then the route's kinds and scopes. Runs after the account's limit, so a flood of
+ * browser calls with a leaked key is limited before any leak email is considered.
  */
 @Injectable()
 export class PublicPermissionGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(LOGGER) private readonly logger: Logger,
+    @Inject(KeyLeakAlerts) private readonly leaks: KeyLeakAlerts,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const rule = accessRuleOf(this.reflector, context);
     if (!rule) return true;
     const request = context.switchToHttp().getRequest<PublicRequest>();
@@ -125,6 +128,8 @@ export class PublicPermissionGuard implements CanActivate {
         event: 'public_api.secret_key_in_browser',
         key_id: key.publicId,
       });
+      // And its owner is emailed, at most once a day per key (step 6a). Never changes the refusal.
+      await this.leaks.secretKeyInBrowser(key);
       throw new PublicApiException('SECRET_KEY_IN_BROWSER');
     }
     if (

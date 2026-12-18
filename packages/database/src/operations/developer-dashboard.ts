@@ -13,11 +13,11 @@ import {
   apiCheckouts,
   apiKeys,
   apiRequestLog,
-  devTestCheckouts,
   webhookEndpoints,
 } from '../schema.js';
 import { liveSecretKeysHeld } from './api-keys.js';
 import { hasLiveApiKey } from './api-reads.js';
+import { hasPaidTestCheckout } from './developer-test.js';
 
 /*
  * The developer dashboard's reads (public API step 6a; boards D1, D4 and D5 in artifact
@@ -52,18 +52,7 @@ export async function developerOverview(
           .where(and(testKeys, sql`${apiKeys.lastUsedAt} IS NOT NULL`))
           .limit(1),
       ),
-      any(
-        db
-          .select({ id: devTestCheckouts.id })
-          .from(devTestCheckouts)
-          .where(
-            and(
-              eq(devTestCheckouts.userId, userId),
-              eq(devTestCheckouts.status, 'paid'),
-            ),
-          )
-          .limit(1),
-      ),
+      hasPaidTestCheckout(db, userId),
       any(
         db
           .select({ id: webhookEndpoints.id })

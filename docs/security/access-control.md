@@ -278,6 +278,15 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/dashboard` | n/a (read) | – | – |
 | GET | `/v1/me/dashboard-preview` | n/a (read) | – | – |
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
+| GET | `/v1/me/developer/keys` | n/a (read) | – | – |
+| POST | `/v1/me/developer/keys` | yes | `developer_keys` | – |
+| DELETE | `/v1/me/developer/keys/{id}` | yes | – | – |
+| POST | `/v1/me/developer/keys/{id}/roll` | yes | `developer_keys` | – |
+| POST | `/v1/me/developer/keys/code` | yes | `auth_code` | – |
+| GET | `/v1/me/developer/overview` | n/a (read) | – | – |
+| GET | `/v1/me/developer/requests` | n/a (read) | – | – |
+| GET | `/v1/me/developer/requests/summary` | n/a (read) | – | – |
+| GET | `/v1/me/developer/usage` | n/a (read) | – | – |
 | GET | `/v1/me/developer/webhook-endpoints` | n/a (read) | – | – |
 | POST | `/v1/me/developer/webhook-endpoints` | yes | – | – |
 | DELETE | `/v1/me/developer/webhook-endpoints/{id}` | yes | – | – |
@@ -285,6 +294,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/developer/webhook-endpoints/{id}/deliveries` | n/a (read) | – | – |
 | POST | `/v1/me/developer/webhook-endpoints/{id}/deliveries/{deliveryId}/resend` | yes | – | – |
 | POST | `/v1/me/developer/webhook-endpoints/{id}/roll-secret` | yes | – | – |
+| POST | `/v1/me/developer/webhook-endpoints/{id}/test-event` | yes | `developer_test_events` | – |
 | GET | `/v1/me/earnings` | n/a (read) | – | – |
 | GET | `/v1/me/earnings/figures` | n/a (read) | – | – |
 | GET | `/v1/me/earnings/period` | n/a (read) | – | – |

@@ -294,3 +294,45 @@ test('the log lists a delivery and Resend puts it back in the queue; not for an 
     'WEBHOOK_ENDPOINT_DISABLED',
   );
 });
+
+test('send a test event: one ping to that test endpoint, in its log; live endpoints refuse (step 6a)', async () => {
+  const { data: chosen } = await (
+    await create({ events: ['tip.paid'] })
+  ).json();
+  const { data: other } = await (await create({})).json();
+  const sent = await call('POST', `${BASE}/${chosen.id}/test-event`);
+  assert.equal(sent.status, 201);
+  const { data } = await sent.json();
+  assert.equal(data.eventType, 'ping');
+  assert.equal(data.status, 'pending');
+  const log = (
+    await (await call('GET', `${BASE}/${chosen.id}/deliveries`)).json()
+  ).data;
+  assert.deepEqual(
+    log.map((d) => d.id),
+    [data.id],
+  );
+  assert.deepEqual(
+    (await (await call('GET', `${BASE}/${other.id}/deliveries`)).json()).data,
+    [],
+  );
+  const { data: live } = await (await create({ mode: 'live' })).json();
+  await refused(
+    await call('POST', `${BASE}/${live.id}/test-event`),
+    409,
+    'WEBHOOK_TEST_ONLY',
+  );
+  await call('PATCH', `${BASE}/${other.id}`, { body: { enabled: false } });
+  await refused(
+    await call('POST', `${BASE}/${other.id}/test-event`),
+    409,
+    'WEBHOOK_ENDPOINT_DISABLED',
+  );
+  await refused(
+    await call('POST', `${BASE}/${chosen.id}/test-event`, {
+      cookie: tobi.cookie,
+    }),
+    404,
+    'WEBHOOK_ENDPOINT_NOT_FOUND',
+  );
+});

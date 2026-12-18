@@ -23,6 +23,8 @@ You will make keys in your TipMe dashboard, under Developers.
 - **Secret keys** only work from servers. A secret key sent from a browser is refused, because it has probably leaked.
 - **Publishable keys** can only read a public tip page and start a checkout. They can never read tips, balances or payouts.
 - A full key is shown **once**, when you make it. TipMe keeps only a fingerprint of it.
+- **Live keys need a code.** Before a live key is made (or rolled), we email a six-digit code to your account's address. Test keys need no code.
+- **Keys can't be changed.** To change a key's scopes, websites or return URLs, make a new key and revoke the old one.
 
 Send a key in the `Authorization` header. Keep it in an environment variable (here `TIPME_SECRET_KEY`), never in your code:
 
@@ -45,6 +47,15 @@ Each key is limited to the actions you pick.
 | `payouts:read`       | Read your withdrawals.                            |
 | `events:read`        | Read your recent events.                          |
 
+## Rolling a key
+
+Rolling gives you a new key with the same name, scopes, websites and return URLs, shown once. You then choose what happens to the old key:
+
+- **Keep it working for 24 hours**, so you have time to put the new key on your server. It stops on its own after that.
+- **Stop it now**, if the key may have leaked.
+
 ## If a key leaks
 
-Revoke it in your dashboard straight away and make a new one. Key prefixes are fixed so that leaked keys are easy to spot.
+Revoke or roll it in your dashboard straight away. Key prefixes are fixed so that leaked keys are easy to spot.
+
+If a secret key is sent from a web browser, we refuse the call and email you, at most once a day for each key: a secret key in a web page or an app can be copied by anyone.

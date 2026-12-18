@@ -419,6 +419,11 @@ const messages: Record<ApiErrorCode, string> = {
     'Use a public https address. Local, private and internal addresses can’t receive webhooks.',
   WEBHOOK_ENDPOINT_DISABLED:
     'This webhook endpoint is off. Turn it on before resending.',
+  // Developer dashboard (public API step 6a).
+  API_KEY_NOT_FOUND: 'We couldn’t find that key, or it no longer works.',
+  API_KEY_LIMIT:
+    'You have as many live secret keys as your plan allows. Revoke one you no longer use first.',
+  WEBHOOK_TEST_ONLY: 'Test events can only be sent to test endpoints.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -852,6 +857,10 @@ const operationErrors: Partial<
   },
   WEBHOOK_ENDPOINT_LIMIT: { status: 409, code: 'WEBHOOK_ENDPOINT_LIMIT' },
   WEBHOOK_ENDPOINT_DISABLED: { status: 409, code: 'WEBHOOK_ENDPOINT_DISABLED' },
+  // Developer dashboard (public API step 6a).
+  KEY_LIMIT_REACHED: { status: 409, code: 'API_KEY_LIMIT' },
+  API_KEY_NOT_FOUND: { status: 404, code: 'API_KEY_NOT_FOUND' },
+  WEBHOOK_TEST_ONLY: { status: 409, code: 'WEBHOOK_TEST_ONLY' },
 };
 
 function classify(exception: unknown): {
