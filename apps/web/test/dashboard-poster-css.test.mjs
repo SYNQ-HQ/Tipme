@@ -172,7 +172,8 @@ test('the Home grid is the reference’s, with no coin pit row', () => {
   );
   assert.equal(
     unquote(ruleIn(NARROW, '.dp .dp-loud').get('grid-template-areas')),
-    '"stage" "top" "bal" "copy" "pile"',
+    // 'todo' is the add-bank to-do's row on a phone: empty, so no height, when nothing is in it.
+    '"stage" "top" "todo" "bal" "copy" "pile"',
   );
 });
 

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type {
   BachsPaymentAccountStatus,
+  CollectStatusView,
   MyAccount,
   MyBusinessRoles,
   MyGivingRoles,
@@ -42,6 +43,9 @@ import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import {
   attentionHere,
   ownerAttention,
+  COLLECT_BANK_CHANGED,
+  collectBankSaved,
+  shouldReadCollect,
   RECOVERY_EMAIL_CHANGED,
 } from '@/lib/owner-attention';
 import { apiFetch } from '@/lib/session-client';
@@ -224,6 +228,34 @@ export function DashboardShell({
     BachsPaymentAccountStatus | null | undefined
   >(undefined);
   const [visitsToday, setVisitsToday] = useState<number | null>(null);
+  // The one read of the You collect status (GET /v1/me/collect) for the whole dashboard: Home's
+  // passive line, the add-bank to-do and the nav dot all come from it, so they never disagree and
+  // it costs one request, not one per page change (the route is rate-limited). Same rules as
+  // useCollectStatus: only a 404 means direct; a failure before a first answer is `failed`; a failed
+  // re-read keeps the last answer.
+  const [collectRead, setCollectRead] = useState<{
+    collect: CollectStatusView | null;
+    known: boolean;
+    failed: boolean;
+  }>({ collect: null, known: false, failed: false });
+  const readCollect = useCallback(
+    () =>
+      apiFetch<CollectStatusView>('/v1/me/collect').then((result) => {
+        if (result.ok)
+          setCollectRead({
+            collect: result.data.mode === 'collect' ? result.data : null,
+            known: true,
+            failed: false,
+          });
+        else if (result.status === 404)
+          setCollectRead({ collect: null, known: true, failed: false });
+        else
+          setCollectRead((prev) =>
+            prev.known ? prev : { ...prev, failed: true },
+          );
+      }),
+    [],
+  );
   const readPayments = useCallback(
     () =>
       apiFetch<BachsPaymentAccountStatus>('/v1/me/payment-account').then(
@@ -247,6 +279,19 @@ export function DashboardShell({
     [readPayments],
   );
   useEffect(refreshAttention, [refreshAttention, pathname]);
+  // Read when the page is known and on each page change that needs it (shouldReadCollect: every
+  // Home visit, and any page while no read has answered), and again when a bank is added.
+  const hasProfile = Boolean(profile);
+  // On Home only (shouldReadCollect): the route is rate-limited per person, and Withdraw and
+  // Settings read it themselves. One read per Home load; a failed one is tried on the next visit.
+  useEffect(() => {
+    if (hasProfile && shouldReadCollect({ pathname })) void readCollect();
+  }, [hasProfile, pathname, readCollect]);
+  useEffect(() => {
+    const refresh = () => void readCollect();
+    window.addEventListener(COLLECT_BANK_CHANGED, refresh);
+    return () => window.removeEventListener(COLLECT_BANK_CHANGED, refresh);
+  }, [readCollect]);
   const [needsRecoveryEmail, setNeedsRecoveryEmail] = useState(false);
   const [accountRound, setAccountRound] = useState(0);
   useEffect(() => {
@@ -274,6 +319,11 @@ export function DashboardShell({
           // that failed says nothing (null), and nothing is said about payments then.
           // An API from before `collecting` sends none: null too, never read as direct (R2-M3).
           collect: payments ? (payments.collecting ?? null) : null,
+          // Known only once the collect read answered; null while loading or failed.
+          bankSaved: collectRead.collect
+            ? collectBankSaved(collectRead.collect)
+            : null,
+          collectPaused: collectRead.collect?.paused ?? false,
         })
       : null;
   // The nav dots keep the full list; the reminders shown are this page's own.
@@ -427,6 +477,8 @@ export function DashboardShell({
               profile,
               setProfile,
               attention,
+              collect: collectRead.collect,
+              collectKnown: collectRead.known,
               refreshAttention,
               paymentsNeedSetup:
                 payments === undefined ? null : Boolean(payments?.enabled),
@@ -482,6 +534,8 @@ export function DashboardShell({
       <LiveShellSync
         onProfile={readProfile}
         onPayments={readPayments}
+        onCollect={readCollect}
+        home={shouldReadCollect({ pathname })}
         onAccount={() => setAccountRound((n) => n + 1)}
       />
       {frame}
@@ -608,6 +662,14 @@ export function DashboardShell({
 
 const PROFILE_CHANGED = ['profile.changed'] as const;
 const PAYMENTS_CHANGED = ['payments.changed'] as const;
+// What moves the You collect status: a tip changes what is kept, a check that ends writes a
+// notification, a withdrawal ends the first-withdrawal cap (as useCollectStatus).
+const COLLECT_CHANGED = [
+  'tips.changed',
+  'payments.changed',
+  'notifications.changed',
+  'withdrawals.changed',
+] as const;
 const ACCOUNT_CHANGED = ['account.changed'] as const;
 
 /**
@@ -618,14 +680,21 @@ const ACCOUNT_CHANGED = ['account.changed'] as const;
 function LiveShellSync({
   onProfile,
   onPayments,
+  onCollect,
+  home,
   onAccount,
 }: {
   onProfile: () => Promise<void>;
   onPayments: () => Promise<void>;
+  onCollect: () => Promise<void>;
+  /** On Home, the only page that reads the collect status for the shell. */
+  home: boolean;
   onAccount: () => void;
 }) {
   useLiveEvents(PROFILE_CHANGED, onProfile);
   useLiveEvents(PAYMENTS_CHANGED, onPayments, { resync: false });
+  // Its resync and poll read only on Home, as Home's own read did; other pages never read it here.
+  useLiveEvents(COLLECT_CHANGED, onCollect, { resync: home });
   useLiveEvents(ACCOUNT_CHANGED, async () => onAccount(), { resync: false });
   return null;
 }

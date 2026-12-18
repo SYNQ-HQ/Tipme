@@ -22,6 +22,8 @@ import { tipFromProfile } from '../shared/tip-flow';
 // The spec's words (§10), as a reader sees them. COLLECT_COPY is checked against the spec in
 // apps/web/test/collect-copy.test.mjs; these are what the browser must show.
 const COPY = {
+  // The Home to-do that replaces the passive noBank line while no bank is saved.
+  todo: 'Add your bank account',
   noBank:
     'You can take tips now. Add your bank details when you want to withdraw.',
   kept: 'Kept for you until you add your bank details.',
@@ -290,7 +292,7 @@ for (const [label, viewport] of VIEWPORTS) {
   test.describe(`${label}`, () => {
     test.use({ viewport });
 
-    test('a new collect recipient sees "You can take tips now…" and the kept-for-you note after a tip', async ({
+    test('a new collect recipient sees the add-bank to-do (not the passive line), and the kept-for-you note after a tip', async ({
       page,
       browser,
     }, testInfo) => {
@@ -298,9 +300,12 @@ for (const [label, viewport] of VIEWPORTS) {
 
       await page.goto('/dashboard');
       const main = page.getByRole('main');
-      await expect(main.getByText(COPY.noBank)).toBeVisible();
+      await expect(main.getByText(COPY.todo)).toBeVisible();
+      // One prompt: the passive line is replaced by the to-do, which leads to Withdraw.
+      await expect(main.getByText(COPY.noBank)).toHaveCount(0);
+      // On a phone it sits under the greeting, wider it is in Reminders: one place either way.
       await expect(
-        main.getByRole('link', { name: COPY.addBank }),
+        main.getByRole('link', { name: 'Add bank account' }),
       ).toHaveAttribute('href', '/dashboard/withdraw');
 
       await tipAsVisitor(browser, handle);
@@ -310,7 +315,7 @@ for (const [label, viewport] of VIEWPORTS) {
       // The tip's share is in the balance, and none of it is ready to withdraw.
       await expect(balance.getByTestId('balance')).not.toHaveText('₦0');
       await expect(balance.getByTestId('ready')).toHaveCount(0);
-      await expect(main.getByText(COPY.noBank)).toBeVisible();
+      await expect(main.getByText(COPY.todo)).toBeVisible();
 
       await page.goto('/dashboard/earnings');
       await expect(page.getByRole('main').getByTestId('kept')).toContainText(
@@ -663,6 +668,13 @@ for (const [label, viewport] of VIEWPORTS) {
       await page.goto('/dashboard/withdraw');
       const form = bankForm(page);
       await expect(form.getByLabel('First name')).toBeVisible();
+      // The bank list loads first (a hint stands in for the Bank field until it has), so wait for
+      // the field itself: a Tab pressed before it exists lands on the account number instead.
+      await expect(
+        onPhone(page)
+          ? form.getByRole('button', { name: /^Bank/ })
+          : form.getByRole('combobox', { name: 'Bank' }),
+      ).toBeVisible();
       await expectAccessible(page);
 
       await form.getByLabel('First name').focus();
@@ -734,6 +746,7 @@ test('nothing changes for a recipient who is not on You collect', async ({
   ).toBeVisible();
   for (const words of [
     COPY.noBank,
+    COPY.todo,
     COPY.kept,
     COPY.paused,
     'On its way to you',
@@ -835,7 +848,7 @@ test('a collect recipient is never told to set up payments, even with a live pay
   }
   // The first-day steps say nothing about payments either.
   await page.goto('/dashboard');
-  await expect(page.getByRole('main').getByText(COPY.noBank)).toBeVisible();
+  await expect(page.getByRole('main').getByText(COPY.todo)).toBeVisible();
   await expect(page.getByText('Set up payments and payouts')).toHaveCount(0);
 });
 
@@ -861,6 +874,22 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   const first = await form.getByLabel('6-digit code').inputValue();
   await form.getByRole('button', { name: 'Add bank details' }).click();
   await expect(card.getByText('Pretend Guaranty Bank ••6789')).toBeVisible();
+
+  // With a bank saved, Home no longer asks for one. Home's 'Your balance' region is not on a new
+  // page's first-day Home, so wait for what the to-do itself depends on instead: the shell's
+  // collect answer, and the reminders (the recovery email is always among them for this account),
+  // so the absence below is checked after Home has drawn them.
+  const collectRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/v1/me/collect' &&
+      response.request().method() === 'GET',
+  );
+  await page.goto('/dashboard');
+  await collectRead;
+  await expect(
+    page.getByRole('main').getByText('Add a recovery email'),
+  ).toBeVisible();
+  await expect(page.getByRole('main').getByText(COPY.todo)).toHaveCount(0);
 
   // Withdraw's Change leads here.
   await page.goto('/dashboard/withdraw');
@@ -1529,6 +1558,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
   await page.goto('/dashboard');
   await expect(notice).toBeVisible();
   await expect(main.getByText(COPY.noBank)).toHaveCount(0);
+  await expect(main.getByText(COPY.todo)).toHaveCount(0);
 
   const db = await database();
   try {
@@ -1545,7 +1575,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     // checked on the same load, and a load that caught only one is read again.
     await expect(async () => {
       await page.goto('/dashboard');
-      await expect(main.getByText(COPY.noBank)).toBeVisible({ timeout: 2000 });
+      await expect(main.getByText(COPY.todo)).toBeVisible({ timeout: 2000 });
       await expect(notice).toHaveCount(0, { timeout: 2000 });
     }).toPass({ timeout: 40_000, intervals: [2000] });
     // Read-only: still undecided. The first quote (or adding bank details) fixes it.
@@ -1573,6 +1603,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     await expect(main.getByText(COPY.noBank)).toHaveCount(0, {
       timeout: 2000,
     });
+    await expect(main.getByText(COPY.todo)).toHaveCount(0, { timeout: 2000 });
   }).toPass({ timeout: 40_000, intervals: [2000] });
   expect(await collectionModeOf(handle)).toBeNull();
 });

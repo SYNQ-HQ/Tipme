@@ -328,3 +328,35 @@ export const NEW_TAPE = [
   'Put your QR where people can see it',
   'A little tip goes a long way',
 ] as const;
+
+export type BankTodoPlace = 'top' | 'reminders';
+
+/**
+ * Where the add-bank to-do is drawn for this visit, decided once at the first paint of the Home
+ * content (owner, 17 Dec 2026). On a phone it leads (under the greeting) only if it was already
+ * known when the content first painted; one that arrives later waits in Reminders, so nothing
+ * above the content is pushed down. Before the content paints, or if it never does (a failed or
+ * unreadable summary), and on wider screens, it is in Reminders: so it is always drawn in exactly
+ * one place. `todoKnownAtFirstPaint` is null until the content first paints.
+ */
+export function bankTodoPlacement(input: {
+  phone: boolean;
+  contentShown: boolean;
+  todoKnownAtFirstPaint: boolean | null;
+}): BankTodoPlace {
+  return input.phone && input.contentShown && input.todoKnownAtFirstPaint
+    ? 'top'
+    : 'reminders';
+}
+
+/** The reminders split by that placement: the add-bank item alone goes on top, never in both. */
+export function splitBankTodo<T extends { id: string }>(
+  reminders: readonly T[],
+  place: BankTodoPlace,
+): { top: T | null; rest: T[] } {
+  const top =
+    place === 'top'
+      ? (reminders.find((item) => item.id === 'add_bank') ?? null)
+      : null;
+  return { top, rest: reminders.filter((item) => item !== top) };
+}

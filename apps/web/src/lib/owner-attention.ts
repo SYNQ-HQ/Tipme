@@ -1,4 +1,8 @@
-import type { BachsPaymentAccountStatus, MyProfile } from '@tipme/contracts';
+import type {
+  BachsPaymentAccountStatus,
+  CollectStatusView,
+  MyProfile,
+} from '@tipme/contracts';
 
 export type AttentionItem = {
   id:
@@ -7,6 +11,7 @@ export type AttentionItem = {
     | 'finish_payments'
     | 'payments_checking'
     | 'page_offline'
+    | 'add_bank'
     | 'add_recovery_email';
   title: string;
   body: string;
@@ -63,6 +68,8 @@ export function ownerAttention({
   needsRecoveryEmail = false,
   visitsToday,
   collect = false,
+  bankSaved = null,
+  collectPaused = false,
 }: {
   profile: Pick<MyProfile, 'emailVerified' | 'pageState' | 'suspended'>;
   payments: Pick<
@@ -78,6 +85,13 @@ export function ownerAttention({
    * recipient is never told to set one up meanwhile. False (or left out) for everyone else.
    */
   collect?: boolean | null;
+  /**
+   * For a You collect recipient: whether a bank is saved (collectBankSaved). Null while that read
+   * is loading or failed, and for everyone else: the to-do shows only on a known false.
+   */
+  bankSaved?: boolean | null;
+  /** The collect page is paused: its own warning already carries the add-bank action. */
+  collectPaused?: boolean;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
   // A real number makes it concrete: people came, and couldn't tip. Otherwise the usual words
@@ -160,6 +174,15 @@ export function ownerAttention({
       action: { href: `${SETTINGS}#page`, label: 'Make my page live' },
       navHref: SETTINGS,
     });
+  // A missing bank doesn't stop tips (an offline page does), so it comes after the page.
+  if (collect === true && bankSaved === false && !collectPaused)
+    items.push({
+      id: 'add_bank',
+      title: 'Add your bank account',
+      body: 'Add the bank account you want your tips paid to, so you can withdraw as soon as they arrive.',
+      action: { href: '/dashboard/withdraw', label: 'Add bank account' },
+      navHref: SETTINGS,
+    });
   // Last: it protects the account, but nothing is stopping tips.
   if (needsRecoveryEmail)
     items.push({
@@ -174,7 +197,19 @@ export function ownerAttention({
 
 /** Whether this notice is about taking payments, not the page or the account. */
 export const isPaymentAttention = (item: AttentionItem) =>
-  item.id !== 'page_offline' && item.id !== 'add_recovery_email';
+  item.id !== 'page_offline' &&
+  // A missing bank doesn't stop tips, so it never holds back "your page is ready".
+  item.id !== 'add_bank' &&
+  item.id !== 'add_recovery_email';
+
+/**
+ * Whether a You collect recipient has a bank saved, from `GET /v1/me/collect`: the same test as
+ * Home's passive "You can take tips now" line (no bank and not verified), so the two never
+ * disagree. A bank still being checked counts as saved.
+ */
+export const collectBankSaved = (
+  collect: Pick<CollectStatusView, 'bank' | 'verified'>,
+): boolean => collect.verified || collect.bank !== null;
 
 /**
  * The reminders the shell shows above this page (WithdrawRedesign, "What changes"). The
@@ -189,14 +224,34 @@ export function attentionHere(
 ): AttentionItem[] | null {
   if (items === null) return null;
   const settings = pathname === SETTINGS || pathname.startsWith(`${SETTINGS}/`);
+  // The bank to-do is Home's alone: Settings has the Get paid card itself, and nothing else stops
+  // for it.
+  const rest = items.filter((item) => item.id !== 'add_bank');
   return settings
-    ? items
-    : items.filter((item) => item.id !== 'add_recovery_email');
+    ? rest
+    : rest.filter((item) => item.id !== 'add_recovery_email');
 }
 
 /** What Home shows under the balance: the reminders that stop nothing (UI-08). */
 export const homeReminders = (items: AttentionItem[] | null): AttentionItem[] =>
-  (items ?? []).filter((item) => item.id === 'add_recovery_email');
+  (items ?? []).filter(
+    (item) => item.id === 'add_bank' || item.id === 'add_recovery_email',
+  );
 
 /** Fired after the recovery email changes, so the reminders update without navigating. */
 export const RECOVERY_EMAIL_CHANGED = 'tipme:recovery-email-changed';
+
+/** Fired after a You collect bank is added, so the to-do clears without navigating. */
+export const COLLECT_BANK_CHANGED = 'tipme:collect-bank-changed';
+
+/**
+ * Whether the shell reads the You collect status on this page change: on Home only, as Home read it
+ * before it was shared. GET /v1/me/collect is rate-limited per person (bank_read, 30 a minute,
+ * shared with the payout-bank reads), so no other page reads it for the shell: Withdraw and
+ * Settings already read it themselves. A read that failed is tried again on the next Home visit.
+ */
+export const shouldReadCollect = ({
+  pathname,
+}: {
+  pathname: string;
+}): boolean => pathname === '/dashboard';

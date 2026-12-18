@@ -19,9 +19,9 @@ import { PageCard } from '@/components/dashboard/page-card';
 import { RecapTeaser } from '@/components/dashboard/recap-teaser';
 import { TrendChart } from '@/components/dashboard/trend-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
+import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import {
   CollectHeldNotes,
-  useCollectStatus,
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
@@ -34,6 +34,7 @@ import { recipientReturned, track } from '@/lib/analytics';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
+import { splitBankTodo } from '@/lib/poster-home';
 import { withdrawableNow } from '@/lib/withdraw-state';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
@@ -72,7 +73,9 @@ function Tile({
 }
 
 export default function DashboardHome() {
-  const { profile, attention, paymentsNeedSetup } = useRecipient();
+  // The shell reads the You collect status once for the whole dashboard (null for everyone not on it).
+  const { profile, attention, paymentsNeedSetup, collect, collectKnown } =
+    useRecipient();
   const copy = paymentModeCopy(usePaymentMode());
   // Referral links: null while the switch is off, and then More has no Referrals link.
   const referrals = useReferralConfig() !== null;
@@ -96,6 +99,13 @@ export default function DashboardHome() {
   );
   const summary = balance.data;
   const activity = recent.data;
+  // On a phone the add-bank to-do leads the page, above the setup card, if it is known when the page
+  // body first paints (decided once per visit, so it never pushes the page down); else it waits in
+  // the reminders. Drawn in exactly one place (bankTodoPlacement).
+  const bankPlace = useBankTodoPlace(
+    Boolean(summary && activity),
+    homeReminders(attention).some((item) => item.id === 'add_bank'),
+  );
   const { arriving, highlighted } = useArrivals(activity);
   const balanceRose = useBalanceRose(summary);
   const latestWeek = week.data?.[0] ?? null;
@@ -106,7 +116,6 @@ export default function DashboardHome() {
     ? weekTeaserLabel(latestWeek.week, openedAt)
     : null;
   // You collect (plan Task 14, spec §2.1): null for everyone not on it, so nothing below changes.
-  const { collect, known: collectKnown } = useCollectStatus();
   const [shared, setShared] = useState('');
   const firstName = profile.displayName.split(/\s+/)[0];
 
@@ -189,7 +198,13 @@ export default function DashboardHome() {
         )
       }
     />
-  ) : collect && !collect.verified && !collect.bank ? (
+  ) : collect &&
+    !collect.verified &&
+    !collect.bank &&
+    // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line
+    // waits for the reminders to be known so it never paints and then swaps.
+    attention !== null &&
+    !homeReminders(attention).some((item) => item.id === 'add_bank') ? (
     <p className="collect-line">
       {COLLECT_COPY.dashboardNoBank}{' '}
       <Link href="/dashboard/withdraw">{COLLECT_COPY.withdrawNoBank}</Link>
@@ -274,7 +289,31 @@ export default function DashboardHome() {
   const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
   // UI-08: a reminder that stops nothing (the recovery email) comes after the balance or the setup
   // steps, never before them; the shell leaves it to Home.
-  const reminders = homeReminders(attention);
+  const { top: bankTop, rest: reminders } = splitBankTodo(
+    homeReminders(attention),
+    bankPlace,
+  );
+  const bankTopSlip = bankTop && (
+    <section
+      className="owner-attention owner-attention--home"
+      aria-label="Bank account"
+    >
+      <Slip tone="neutral" title={bankTop.title}>
+        {bankTop.body}
+        {bankTop.action && (
+          <>
+            {' '}
+            <Link
+              className="tm-button tm-button--primary owner-attention__action"
+              href={bankTop.action.href}
+            >
+              {bankTop.action.label}
+            </Link>
+          </>
+        )}
+      </Slip>
+    </section>
+  );
   const reminderSlips = reminders.length > 0 && (
     <section
       className="owner-attention owner-attention--home"
@@ -317,6 +356,7 @@ export default function DashboardHome() {
         {collectNotice}
         {disputeNotice}
         {feeWaiverNotice}
+        {bankTopSlip}
         {setup === 'reset' && (
           <section
             className="first-day recipient-setup"

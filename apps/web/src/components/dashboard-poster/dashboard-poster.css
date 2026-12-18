@@ -670,6 +670,12 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* The add-bank to-do on a phone: under the greeting, above the balance, so all of it is on the
+   first screen (390x844, the floating nav included; poster-home.tsx). */
+.dp .dp-banners--top {
+  grid-area: todo;
+  padding-top: 14px;
+}
 @media (max-width: 600px) {
   .dp .dp-banner {
     flex-wrap: wrap;
@@ -777,7 +783,7 @@
 @media (max-width: 860px) {
   .dp .dp-loud {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'stage' 'top' 'bal' 'copy' 'pile';
+    grid-template-areas: 'stage' 'top' 'todo' 'bal' 'copy' 'pile';
     gap: 0;
   }
   .dp .dp-top {

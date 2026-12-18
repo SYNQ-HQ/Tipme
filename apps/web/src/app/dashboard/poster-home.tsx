@@ -11,10 +11,10 @@ import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
 import { useRecipient } from '@/components/account/recipient-context';
 import {
   CollectHeldNotes,
-  useCollectStatus,
   withAmount,
 } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
+import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
 import { useLatestNotes } from '@/components/dashboard/week-notes';
@@ -61,6 +61,7 @@ import {
   posterCopyState,
   posterHomeState,
   shownBalanceMinor,
+  splitBankTodo,
   NEW_TAPE,
   NOTE_SPOTS,
   noteWhen,
@@ -218,7 +219,8 @@ function Sentence({
  * money notices, and the hold on the balance only opens Withdraw: it never sends money.
  */
 export default function PosterHome() {
-  const { profile, attention } = useRecipient();
+  // The shell reads the You collect status once for the whole dashboard.
+  const { profile, attention, collect, collectKnown } = useRecipient();
   const router = useRouter();
   const balance = usePanel<DashboardSummary>('/v1/me/dashboard', {
     live: ['tips.changed', 'withdrawals.changed'],
@@ -247,7 +249,6 @@ export default function PosterHome() {
     () => readDashboardLite(window),
     () => false,
   );
-  const { collect, known: collectKnown } = useCollectStatus();
   const fees = usePlanFees();
   const notes = useLatestNotes(NOTE_SPOTS.length);
   const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
@@ -328,6 +329,13 @@ export default function PosterHome() {
       notesPile(story, notes) === 'notes' &&
       notes?.state === 'read',
   );
+  // The add-bank to-do alone moves up under the greeting on a phone, if it is known when the content
+  // first paints (decided once per visit, so it never pushes the content down); else it waits in
+  // Reminders. Drawn in exactly one place (bankTodoPlacement).
+  const bankPlace = useBankTodoPlace(
+    Boolean(summary) && story !== 'loading',
+    homeReminders(attention).some((item) => item.id === 'add_bank'),
+  );
   const fine = useSyncExternalStore(
     noSubscribe,
     () => matchMedia('(hover: hover) and (pointer: fine)').matches,
@@ -389,6 +397,10 @@ export default function PosterHome() {
   const hint = summary ? emptyHint(story) : null;
   const pile = story === 'loading' ? 'nothing' : notesPile(story, notes);
   const reminders = homeReminders(attention);
+  const { top: bankTop, rest: restReminders } = splitBankTodo(
+    reminders,
+    bankPlace,
+  );
   // When the figures on screen were last read: the older of the two that failed to refresh.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
@@ -494,7 +506,11 @@ export default function PosterHome() {
       {withdraw.notice.body}
     </Banner>
   );
-  const collectNoBank = collect &&
+  // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line waits
+  // for the reminders to be known so it never paints and then swaps.
+  const collectNoBank = attention !== null &&
+    !reminders.some((item) => item.id === 'add_bank') &&
+    collect &&
     !collect.paused &&
     !collect.verified &&
     !collect.bank && (
@@ -528,7 +544,7 @@ export default function PosterHome() {
     Boolean(collectNoBank) ||
     Boolean(disputeNotice) ||
     Boolean(feeWaiverNotice) ||
-    reminders.length > 0;
+    restReminders.length > 0;
 
   return (
     <>
@@ -565,6 +581,22 @@ export default function PosterHome() {
             kind="bell"
             style={stickerSpot(undefined, { right: '-1%', bottom: '30%' }, 8)}
           />
+          {bankTop && (
+            // Appears with the sentence below it, so nothing is pushed down after the first paint
+            // for want of this notice.
+            <section
+              className="dp-banners dp-banners--top"
+              aria-label="Bank account"
+            >
+              <Banner
+                icon={bannerIcon(bankTop.id)}
+                title={bankTop.title}
+                action={bankTop.action}
+              >
+                {bankTop.body}
+              </Banner>
+            </section>
+          )}
           <div className="dp-bal dp-rl">
             <div className="dp-bal-label">
               <span id="dp-balance-label">Your balance</span>
@@ -778,7 +810,7 @@ export default function PosterHome() {
             {collectNoBank}
             {disputeNotice}
             {feeWaiverNotice}
-            {reminders.map((item) => (
+            {restReminders.map((item) => (
               <Banner
                 key={item.id}
                 icon={bannerIcon(item.id)}
