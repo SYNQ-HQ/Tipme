@@ -10,6 +10,7 @@ import {
   WEBHOOK_RETRY_DELAYS_MS,
   WEBHOOK_SECRET_OVERLAP_MS,
   WEBHOOK_SECRET_PREFIX,
+  WEBHOOK_TEST_EVENT_TYPE,
   webhookUrlShapeProblem,
   type ApiKeyMode,
   type WebhookDeliveryError,
@@ -848,6 +849,55 @@ export async function resendWebhookDelivery(
       .returning(deliveryColumns);
     return deliveryView(row!);
   });
+}
+
+/**
+ * "Send a test event" (owner, 18 Dec 2026; step 6a): one `ping` delivery to this test endpoint alone,
+ * due now, whatever events it chose, signed, retried and logged like any other. Its object is the
+ * endpoint itself, so the body keeps every event's shape. Never written to `dev_test_events`, so
+ * `GET /v1/events` never lists it. A live endpoint: `WEBHOOK_TEST_ONLY`; a turned-off or deleted one:
+ * `WEBHOOK_ENDPOINT_DISABLED`; anyone else's: `WEBHOOK_ENDPOINT_NOT_FOUND`.
+ */
+export async function sendWebhookTestEvent(
+  db: Database,
+  userId: string,
+  endpointPublicId: string,
+  now = new Date(),
+): Promise<WebhookDeliveryView> {
+  const [endpoint] = await db
+    .select({
+      uuid: webhookEndpoints.id,
+      mode: webhookEndpoints.mode,
+      enabled: webhookEndpoints.enabled,
+    })
+    .from(webhookEndpoints)
+    .where(ownEndpoint(userId, endpointPublicId));
+  if (!endpoint) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+  if (endpoint.mode !== 'test') throw new OperationError('WEBHOOK_TEST_ONLY');
+  if (!endpoint.enabled) throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
+  const event = {
+    publicId: `evt_${base62(randomBytes(18)).slice(-24)}`,
+    type: WEBHOOK_TEST_EVENT_TYPE,
+    objectId: endpointPublicId,
+    createdAt: now,
+  };
+  const [row] = await db
+    .insert(webhookDeliveries)
+    .values({
+      id: newId(),
+      publicId: publicIdOf('whd'),
+      endpointId: endpoint.uuid,
+      mode: 'test',
+      eventId: event.publicId,
+      eventType: event.type,
+      body: eventBody('test', event),
+      status: 'pending',
+      windowStartedAt: now,
+      nextAttemptAt: now,
+      createdAt: now,
+    })
+    .returning(deliveryColumns);
+  return deliveryView(row!);
 }
 
 /** Deletes deliveries made before `before`, in batches, for at most `maxMs`. */

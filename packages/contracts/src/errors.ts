@@ -287,6 +287,11 @@ export const apiErrorCodes = [
   'WEBHOOK_ENDPOINT_LIMIT',
   'WEBHOOK_URL_REFUSED',
   'WEBHOOK_ENDPOINT_DISABLED',
+  // Developer dashboard (public API step 6a): not one of the caller's working keys (404); the plan's
+  // live secret keys are all held (409); "Send a test event" on a live endpoint (409).
+  'API_KEY_NOT_FOUND',
+  'API_KEY_LIMIT',
+  'WEBHOOK_TEST_ONLY',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

@@ -88,7 +88,13 @@ export class ApiKeyGuard implements CanActivate {
     const given = bearerKeyOf(request);
     if (!given) throw new PublicApiException('UNAUTHENTICATED');
     const key = await findApiKeyByHash(this.database.db, hashApiKey(given));
-    if (!key || key.revokedAt || !key.ownerActive)
+    // A rolled-out key (step 6a) answers as revoked once its 24 hours end.
+    if (
+      !key ||
+      key.revokedAt ||
+      (key.expiresAt && key.expiresAt <= new Date()) ||
+      !key.ownerActive
+    )
       throw new PublicApiException('UNAUTHENTICATED');
     request.apiKey = key;
     return true;

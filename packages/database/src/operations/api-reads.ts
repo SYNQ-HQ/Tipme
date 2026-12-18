@@ -4,7 +4,17 @@ import {
   type PublicPayoutStatus,
   type PublicTipStatus,
 } from '@tipme/contracts';
-import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   apiCheckouts,
@@ -423,10 +433,14 @@ export async function apiPayoutsByIds(
   );
 }
 
-/** Whether the account has a live key it has not revoked (who live events are recorded for). */
+/**
+ * Whether the account has a live key that still works: not revoked, and not a rolled-out key past
+ * its end (who live events are recorded for).
+ */
 export async function hasLiveApiKey(
   db: Database | Tx,
   userId: string,
+  now = new Date(),
 ): Promise<boolean> {
   const [key] = await db
     .select({ id: apiKeys.id })
@@ -436,6 +450,7 @@ export async function hasLiveApiKey(
         eq(apiKeys.userId, userId),
         eq(apiKeys.mode, 'live'),
         isNull(apiKeys.revokedAt),
+        or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now)),
       ),
     )
     .limit(1);

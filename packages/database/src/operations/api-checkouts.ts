@@ -496,16 +496,24 @@ export async function apiCheckoutsMadeSince(
   return { count: row?.n ?? 0, oldest: row?.oldest ?? null };
 }
 
-/** The checkout's key was revoked: its checkouts take no new Pay (review of #526). */
+/**
+ * The checkout's key was revoked, or was rolled out and its 24 hours ended (step 6a): its checkouts
+ * take no new Pay (review of #526).
+ */
 export async function apiCheckoutKeyRevoked(
   db: Database | Tx,
   keyUuid: string,
+  now = new Date(),
 ): Promise<boolean> {
   const [key] = await db
-    .select({ revokedAt: apiKeys.revokedAt })
+    .select({ revokedAt: apiKeys.revokedAt, expiresAt: apiKeys.expiresAt })
     .from(apiKeys)
     .where(eq(apiKeys.id, keyUuid));
-  return !key || key.revokedAt !== null;
+  return (
+    !key ||
+    key.revokedAt !== null ||
+    (key.expiresAt !== null && key.expiresAt <= now)
+  );
 }
 
 /**

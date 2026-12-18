@@ -22,6 +22,7 @@ import {
   recordWebhookAttempt,
   resendWebhookDelivery,
   rollWebhookSecret,
+  sendWebhookTestEvent,
   testCheckoutPage,
   updateWebhookEndpoint,
 } from '../../dist/index.js';
@@ -873,4 +874,57 @@ test('a Resend never restarts the endpoint’s failing clock: only a success cle
   // Three days after the first failure, the endpoint is turned off as usual.
   const off = await record(new Date(start.getTime() + 3 * DAY));
   assert.equal(off.disabled, true);
+});
+
+test('a test event is one ping to that test endpoint alone, never in the events table', async (t) => {
+  const { database, ada, tobi, endpoint, claim } = await setup(t);
+  const chosen = await endpoint({ events: ['tip.paid'] });
+  const other = await endpoint();
+  const now = new Date();
+  const sent = await sendWebhookTestEvent(
+    database.db,
+    ada.user_id,
+    chosen.endpoint.id,
+    now,
+  );
+  assert.equal(sent.eventType, 'ping');
+  assert.equal(sent.status, 'pending');
+  assert.match(sent.eventId, /^evt_[0-9A-Za-z]{24}$/);
+  const [stored] = await rows(
+    database.pool,
+    'SELECT body, endpoint_id FROM webhook_deliveries',
+  );
+  assert.deepEqual(JSON.parse(stored.body), {
+    id: sent.eventId,
+    object: 'event',
+    type: 'ping',
+    mode: 'test',
+    created_at: now.toISOString(),
+    data: { object_id: chosen.endpoint.id },
+  });
+  assert.equal(
+    (await listWebhookDeliveries(database.db, ada.user_id, other.endpoint.id))
+      .length,
+    0,
+  );
+  assert.equal(await database.count('dev_test_events'), 0);
+  const claimed = await claim(now);
+  assert.equal(claimed.length, 1);
+  // Live endpoints, turned-off ones and other people's are refused.
+  const live = await endpoint({ mode: 'live' });
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, ada.user_id, live.endpoint.id),
+    (e) => e.code === 'WEBHOOK_TEST_ONLY',
+  );
+  await updateWebhookEndpoint(database.db, ada.user_id, other.endpoint.id, {
+    enabled: false,
+  });
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, ada.user_id, other.endpoint.id),
+    (e) => e.code === 'WEBHOOK_ENDPOINT_DISABLED',
+  );
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, tobi.user_id, chosen.endpoint.id),
+    (e) => e.code === 'WEBHOOK_ENDPOINT_NOT_FOUND',
+  );
 });

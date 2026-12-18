@@ -218,7 +218,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -6259,6 +6259,8 @@ export const apiKeys = pgTable(
     createdAt: createdAt(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    // A rolled-out key (step 6a): it keeps working until this time, then answers as revoked.
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
   },
   (table) => [
     check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
@@ -6300,7 +6302,14 @@ export const apiRequestLog = pgTable(
     durationMs: integer('duration_ms').notNull(),
   },
   (table) => [
-    index('api_request_log_user_at').on(table.userId, table.at.desc()),
+    // The dashboard's log and counts read one account's mode by time, and count by status, from the
+    // index alone (step 6a).
+    index('api_request_log_user_mode_at').on(
+      table.userId,
+      table.mode,
+      table.at.desc(),
+      table.status,
+    ),
     index('api_request_log_at').on(table.at),
   ],
 );

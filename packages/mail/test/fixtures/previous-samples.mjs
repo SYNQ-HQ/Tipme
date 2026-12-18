@@ -150,4 +150,7 @@ export const PREVIOUS_SAMPLES = {
   payout_bank_rejected: MAIL_TYPES.payout_bank_rejected.sample,
   // Developer webhooks (public API step 5): a new type.
   webhook_endpoint_disabled: MAIL_TYPES.webhook_endpoint_disabled.sample,
+  // Developer dashboard (public API step 6a): new types.
+  developer_live_key_code: MAIL_TYPES.developer_live_key_code.sample,
+  api_key_used_in_browser: MAIL_TYPES.api_key_used_in_browser.sample,
 };

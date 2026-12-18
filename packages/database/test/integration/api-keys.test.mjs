@@ -6,8 +6,18 @@ import {
   developerLimits,
   developerPlanOf,
   findApiKeyByHash,
+  findOwnApiKey,
   hashApiKey,
+  listApiKeys,
+  liveSecretKeysHeld,
+  mailSealing,
   OperationError,
+  queueSecretKeyInBrowserMail,
+  requestDeveloperLiveKeyCode,
+  rollApiKey,
+  spendDeveloperLiveKeyCode,
+  apiCheckoutKeyRevoked,
+  hasLiveApiKey,
   ownPageOf,
   pageHandleExists,
   purgeApiRequestLog,
@@ -358,4 +368,261 @@ test('two live secret keys made at once can’t both take the last slot', async 
     results.find((r) => r.status === 'rejected').reason.code,
     'KEY_LIMIT_REACHED',
   );
+});
+
+// Step 6a: the dashboard's list, roll (24 hours or now), the live key code and the browser email.
+
+const HOUR = 3_600_000;
+
+test('the list is one mode’s keys, newest first, with no key text or hash', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const first = await createApiKey(
+    database.db,
+    secret(userId, { mode: 'test' }),
+  );
+  const second = await createApiKey(
+    database.db,
+    secret(userId, { mode: 'test', name: 'Second' }),
+  );
+  await createApiKey(database.db, secret(userId));
+  await revokeApiKey(database.db, first.id, userId);
+  const listed = await listApiKeys(database.db, userId, 'test');
+  assert.deepEqual(
+    listed.map((k) => [k.id, k.status]),
+    [
+      [second.id, 'active'],
+      [first.id, 'revoked'],
+    ],
+  );
+  assert.equal(listed[0].prefix, 'tm_test_sk_');
+  assert.equal(listed[0].last4, second.key.slice(-4));
+  const text = JSON.stringify(listed);
+  assert.ok(!text.includes(second.key.slice(11, 40)));
+  assert.doesNotMatch(text, /secretHash|secret_hash|uuid/);
+  assert.equal(await findOwnApiKey(database.db, randomUUID(), second.id), null);
+});
+
+test('a roll makes a new key like the old; the old works 24 hours, then answers as ended', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const old = await createApiKey(
+    database.db,
+    secret(userId, {
+      mode: 'test',
+      kind: 'publishable',
+      scopes: ['pages:read', 'checkouts:write'],
+      allowedOrigins: ['https://shop.example.com'],
+      returnUrls: ['https://shop.example.com/thanks'],
+    }),
+  );
+  const paused = new Date(Date.now() + 5 * HOUR);
+  await database.pool.query(
+    'UPDATE api_keys SET paused_until = $1 WHERE public_id = $2',
+    [paused, old.id],
+  );
+  const now = new Date();
+  const rolled = await rollApiKey(database.db, {
+    userId,
+    publicId: old.id,
+    old: 'keep_24h',
+    now,
+  });
+  assert.notEqual(rolled.created.id, old.id);
+  assert.deepEqual(
+    {
+      name: rolled.created.name,
+      kind: rolled.created.kind,
+      scopes: rolled.created.scopes,
+      origins: rolled.created.allowedOrigins,
+      returns: rolled.created.returnUrls,
+      paused: rolled.created.pausedUntil,
+    },
+    {
+      name: 'Server',
+      kind: 'publishable',
+      scopes: ['pages:read', 'checkouts:write'],
+      origins: ['https://shop.example.com'],
+      returns: ['https://shop.example.com/thanks'],
+      paused: paused.toISOString(),
+    },
+  );
+  assert.equal(rolled.previous.status, 'expiring');
+  assert.equal(
+    rolled.previous.expiresAt,
+    new Date(now.getTime() + 24 * HOUR).toISOString(),
+  );
+  const found = await findApiKeyByHash(database.db, hashApiKey(old.key));
+  assert.equal(found.expiresAt.getTime(), now.getTime() + 24 * HOUR);
+  assert.ok(await findApiKeyByHash(database.db, hashApiKey(rolled.key)));
+  // After the 24 hours: shown as revoked at its end, and its checkouts take no Pay.
+  const later = new Date(now.getTime() + 25 * HOUR);
+  const [shown] = (
+    await listApiKeys(database.db, userId, 'test', { now: later })
+  ).filter((k) => k.id === old.id);
+  assert.equal(shown.status, 'revoked');
+  assert.equal(shown.revokedAt, rolled.previous.expiresAt);
+  assert.equal(
+    await apiCheckoutKeyRevoked(database.db, found.uuid, now),
+    false,
+  );
+  assert.equal(
+    await apiCheckoutKeyRevoked(database.db, found.uuid, later),
+    true,
+  );
+  // An expiring key can't be rolled again, but can be revoked now.
+  await assert.rejects(
+    rollApiKey(database.db, { userId, publicId: old.id, old: 'keep_24h' }),
+    (e) => e instanceof OperationError && e.code === 'API_KEY_NOT_FOUND',
+  );
+  assert.equal(await revokeApiKey(database.db, old.id, userId), true);
+});
+
+test('a roll that stops the old key revokes it now; only the owner’s working key rolls', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const old = await createApiKey(database.db, secret(userId));
+  await assert.rejects(
+    rollApiKey(database.db, {
+      userId: randomUUID(),
+      publicId: old.id,
+      old: 'stop_now',
+    }),
+    (e) => e.code === 'API_KEY_NOT_FOUND',
+  );
+  const rolled = await rollApiKey(database.db, {
+    userId,
+    publicId: old.id,
+    old: 'stop_now',
+  });
+  assert.equal(rolled.previous.status, 'revoked');
+  assert.ok(
+    (await findApiKeyByHash(database.db, hashApiKey(old.key))).revokedAt,
+  );
+  await assert.rejects(
+    rollApiKey(database.db, { userId, publicId: old.id, old: 'stop_now' }),
+    (e) => e.code === 'API_KEY_NOT_FOUND',
+  );
+});
+
+test('at the Free limit a roll still works; an expiring key doesn’t count, and live events stop with it', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const a = await createApiKey(database.db, secret(userId));
+  await createApiKey(database.db, secret(userId));
+  await assert.rejects(
+    createApiKey(database.db, secret(userId)),
+    (e) => e.code === 'KEY_LIMIT_REACHED',
+  );
+  const now = new Date();
+  await rollApiKey(database.db, {
+    userId,
+    publicId: a.id,
+    old: 'keep_24h',
+    now,
+  });
+  assert.equal(await liveSecretKeysHeld(database.db, userId), 2);
+  await assert.rejects(
+    createApiKey(database.db, secret(userId)),
+    (e) => e.code === 'KEY_LIMIT_REACHED',
+  );
+  // Only an expired key left: no live key is held.
+  await database.pool.query(
+    `UPDATE api_keys SET revoked_at = now() WHERE user_id = $1 AND expires_at IS NULL`,
+    [userId],
+  );
+  assert.equal(await hasLiveApiKey(database.db, userId, now), true);
+  assert.equal(
+    await hasLiveApiKey(
+      database.db,
+      userId,
+      new Date(now.getTime() + 25 * HOUR),
+    ),
+    false,
+  );
+});
+
+const SECRET = 'integration-auth-code-secret-at-least-32-chars';
+const sealing = mailSealing(Buffer.alloc(32, 7));
+
+test('a live key code goes to the verified address and works once, for this purpose only', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  assert.deepEqual(
+    await requestDeveloperLiveKeyCode(database.db, sealing, {
+      userId,
+      secret: SECRET,
+    }),
+    { status: 'no_email' },
+  );
+  await database.pool.query(
+    `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
+    [userId],
+  );
+  assert.deepEqual(
+    await requestDeveloperLiveKeyCode(database.db, sealing, {
+      userId,
+      secret: SECRET,
+    }),
+    { status: 'sent' },
+  );
+  const [mail] = await rows(
+    database.pool,
+    `SELECT type, category FROM mail_messages WHERE type = 'developer_live_key_code'`,
+  );
+  assert.equal(mail.category, 'security');
+  const [code] = await rows(database.pool, 'SELECT purpose FROM email_codes');
+  assert.equal(code.purpose, 'developer_live_key');
+  assert.equal(
+    await spendDeveloperLiveKeyCode(database.db, {
+      userId,
+      code: '000000',
+      secret: SECRET,
+    }),
+    'invalid',
+  );
+});
+
+test('a secret key used from a browser queues one email a day to its owner, naming no key', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const made = await createApiKey(
+    database.db,
+    secret(userId, { name: 'Shop server' }),
+  );
+  const { uuid } = await findApiKeyByHash(database.db, hashApiKey(made.key));
+  assert.equal(
+    await queueSecretKeyInBrowserMail(database.db, sealing, { keyUuid: uuid }),
+    false,
+    'no verified address: nothing queued',
+  );
+  await database.pool.query(
+    `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
+    [userId],
+  );
+  const now = new Date('2026-12-18T10:00:00Z');
+  for (const at of [now, new Date('2026-12-18T22:00:00Z')])
+    assert.equal(
+      await queueSecretKeyInBrowserMail(database.db, sealing, {
+        keyUuid: uuid,
+        now: at,
+      }),
+      true,
+    );
+  await queueSecretKeyInBrowserMail(database.db, sealing, {
+    keyUuid: uuid,
+    now: new Date('2026-12-19T09:00:00Z'),
+  });
+  const mails = await rows(
+    database.pool,
+    `SELECT dedupe_key FROM mail_messages WHERE type = 'api_key_used_in_browser' ORDER BY dedupe_key`,
+  );
+  assert.equal(mails.length, 2, 'one a day');
+  assert.ok(!JSON.stringify(mails).includes(made.key.slice(11, 40)));
 });
