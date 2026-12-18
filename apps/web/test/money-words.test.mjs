@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MONEY_WORDS } from '@tipme/contracts/copy';
 import {
+  collectBlocksWithdraw,
   moneyBreakdown,
   moneyTotalMinor,
   readyFromQuote,
@@ -17,8 +18,28 @@ const summary = (over = {}) => ({
   keptMinor: '0',
   onItsWayMinor: '0',
   refundHeldMinor: '0',
+  disputeHeldMinor: '0',
   ...over,
 });
+
+const quote = (over = {}) => ({
+  state: 'ready',
+  withdrawableMinor: '180000',
+  ledgerMinor: '180000',
+  providerMinor: '500000',
+  feeMinor: '5000',
+  feePaidBy: 'user',
+  destination: { bankName: 'GTBank', last4: '1234' },
+  inReview: false,
+  ...over,
+});
+const fromQuote = (q, over = {}) =>
+  readyFromQuote({
+    availableMinor: '180000',
+    withdrawalsAvailable: true,
+    quote: q,
+    ...over,
+  });
 
 test('the three words are the owner’s', () => {
   assert.equal(MONEY_WORDS.arriving, 'Arriving');
@@ -37,11 +58,16 @@ test('the total is everything that is the person’s: arriving, kept, ready and 
         keptMinor: '3000',
         onItsWayMinor: '400',
         refundHeldMinor: '50',
+        disputeHeldMinor: '5',
       }),
     ),
-    '123450',
+    '123455',
   );
   assert.equal(moneyTotalMinor(summary()), '0');
+  // An API from before the dispute part (fix round 1, I4) leaves it out: read as nothing.
+  const { disputeHeldMinor, ...older } = summary({ availableMinor: '7' });
+  void disputeHeldMinor;
+  assert.equal(moneyTotalMinor(older), '7');
 });
 
 test('the ready line says the amount, or that nothing is ready yet', () => {
@@ -108,66 +134,164 @@ test('money still reaching the account behind a ready quote is arriving', () => 
   ]);
 });
 
-test('before the quote answers, the balance is shown as ready and no line is said', () => {
+test('before the quote answers, no parts and no line: nothing is guessed (fix round 1, I3)', () => {
   const view = moneyBreakdown({
-    summary: summary({ availableMinor: '5000' }),
+    summary: summary({ availableMinor: '5000', onItsWayMinor: '100' }),
     ready: null,
   });
+  assert.equal(view.totalMinor, '5100');
   assert.equal(view.readyLine, null);
+  assert.equal(view.readyMinor, null);
+  assert.deepEqual(view.parts, []);
+});
+
+test('a negative balance shows the total but no parts (fix round 1, I2)', () => {
+  const view = moneyBreakdown({
+    summary: summary({ availableMinor: '-100000', onItsWayMinor: '500000' }),
+    ready: BigInt(0),
+  });
+  assert.equal(view.totalMinor, '400000');
+  assert.deepEqual(view.parts, []);
+});
+
+test('money held for a dispute is in the total and on hold (fix round 1, I4)', () => {
+  const view = moneyBreakdown({
+    summary: summary({
+      availableMinor: '10000',
+      refundHeldMinor: '200',
+      disputeHeldMinor: '3000',
+    }),
+    ready: BigInt(10000),
+  });
+  assert.equal(view.totalMinor, '13200');
   assert.deepEqual(view.parts, [
-    { key: 'ready', label: 'Ready to withdraw', minor: '5000' },
+    { key: 'ready', label: 'Ready to withdraw', minor: '10000' },
+    { key: 'on_hold', label: 'On hold', minor: '3200' },
   ]);
 });
 
-const quote = (over = {}) => ({
-  state: 'ready',
-  withdrawableMinor: '180000',
-  ledgerMinor: '180000',
-  providerMinor: '500000',
-  feeMinor: '5000',
-  feePaidBy: 'user',
-  destination: { bankName: 'GTBank', last4: '1234' },
-  inReview: false,
-  ...over,
+test('money over the new-account limits is on hold with its reason, never arriving (fix round 1, I1)', () => {
+  // ₦300,000 in the balance, a ₦50,000 first cap: both sides hold all of it.
+  const read = readyFromQuote({
+    availableMinor: '30000000',
+    withdrawalsAvailable: true,
+    quote: quote({
+      withdrawableMinor: '5000000',
+      ledgerMinor: '30000000',
+      providerMinor: '30000000',
+    }),
+  });
+  const view = moneyBreakdown({
+    summary: summary({ availableMinor: '30000000' }),
+    ...read,
+  });
+  assert.deepEqual(view.parts, [
+    { key: 'ready', label: 'Ready to withdraw', minor: '5000000' },
+    {
+      key: 'on_hold',
+      label: 'On hold',
+      minor: '25000000',
+      note: 'New account limit',
+    },
+  ]);
+  assert.equal(view.readyLine, '₦50,000 ready to withdraw');
+  assert.equal(view.readyMinor, '5000000');
 });
-const fromQuote = (q, over = {}) =>
-  readyFromQuote({
+
+test('only what the partner hasn’t received yet is arriving (fix round 1, I1)', () => {
+  const read = readyFromQuote({
     availableMinor: '180000',
     withdrawalsAvailable: true,
-    quote: q,
-    ...over,
+    quote: quote({
+      withdrawableMinor: '80000',
+      ledgerMinor: '180000',
+      providerMinor: '80000',
+    }),
   });
-
-test('ready comes from the quote’s rule; unknown while it loads, fails or must be checked again', () => {
-  assert.deepEqual(fromQuote(quote()), {
-    ready: BigInt(180000),
-    stillArrivingMinor: BigInt(0),
+  const view = moneyBreakdown({
+    summary: summary({ availableMinor: '180000' }),
+    ...read,
   });
-  assert.deepEqual(fromQuote(null), { ready: null });
-  assert.deepEqual(fromQuote({ state: 'provider_unavailable' }), {
-    ready: null,
-  });
-  assert.deepEqual(fromQuote(quote(), { needsCheck: true }), { ready: null });
+  assert.deepEqual(view.parts, [
+    { key: 'arriving', label: 'Arriving', minor: '100000' },
+    { key: 'ready', label: 'Ready to withdraw', minor: '80000' },
+  ]);
 });
 
-test('a quote that refuses leaves nothing ready; a ready quote allowing less says the rest is arriving', () => {
-  assert.deepEqual(fromQuote({ state: 'paused', reason: 'reversal' }), {
-    ready: BigInt(0),
+test('ready comes from the quote’s rule; unknown while it loads, fails or must be checked again', () => {
+  assert.equal(fromQuote(quote()).ready, BigInt(180000));
+  assert.equal(fromQuote(null).ready, null);
+  assert.equal(fromQuote({ state: 'provider_unavailable' }).ready, null);
+  assert.equal(fromQuote(quote(), { needsCheck: true }).ready, null);
+});
+
+test('a quote that refuses leaves nothing ready', () => {
+  assert.equal(
+    fromQuote({ state: 'paused', reason: 'reversal' }).ready,
+    BigInt(0),
+  );
+  assert.equal(fromQuote({ state: 'no_destination' }).ready, BigInt(0));
+});
+
+test('no bank on a direct page, or a balance under the fee: no parts (fix round 1, M2)', () => {
+  const noBank = moneyBreakdown({
+    summary: summary({ availableMinor: '1000000' }),
+    ...fromQuote({ state: 'no_destination' }, { availableMinor: '1000000' }),
   });
-  assert.deepEqual(fromQuote({ state: 'no_destination' }), {
-    ready: BigInt(0),
+  assert.deepEqual(noBank.parts, []);
+  assert.equal(noBank.readyLine, 'Nothing ready to withdraw yet');
+  const small = moneyBreakdown({
+    summary: summary({ availableMinor: '3000' }),
+    ...fromQuote(
+      quote({
+        withdrawableMinor: '3000',
+        ledgerMinor: '3000',
+        providerMinor: '3000',
+      }),
+      { availableMinor: '3000' },
+    ),
   });
-  assert.deepEqual(fromQuote(quote({ withdrawableMinor: '80000' })), {
-    ready: BigInt(80000),
-    stillArrivingMinor: BigInt(100000),
-  });
+  assert.deepEqual(small.parts, []);
+  assert.equal(small.readyLine, 'Nothing ready to withdraw yet');
 });
 
 test('a ready quote that flags part of the balance leaves that part on hold, not arriving', () => {
-  for (const flag of ['partial', 'bankDetailsNeeded', 'heldElsewhere'])
+  for (const flag of ['partial', 'bankDetailsNeeded', 'heldElsewhere']) {
+    const view = moneyBreakdown({
+      summary: summary({ availableMinor: '180000' }),
+      ...fromQuote(
+        quote({
+          withdrawableMinor: '80000',
+          providerMinor: '80000',
+          [flag]: true,
+        }),
+      ),
+    });
     assert.deepEqual(
-      fromQuote(quote({ withdrawableMinor: '80000', [flag]: true })),
-      { ready: BigInt(80000), stillArrivingMinor: BigInt(0) },
+      view.parts,
+      [
+        { key: 'ready', label: 'Ready to withdraw', minor: '80000' },
+        { key: 'on_hold', label: 'On hold', minor: '100000' },
+      ],
       flag,
     );
+  }
+});
+
+test('Home and Withdraw share one rule for You collect: no bank yet or the bank to add again means nothing ready (fix round 1, M3)', () => {
+  assert.equal(collectBlocksWithdraw(null), false);
+  assert.equal(
+    collectBlocksWithdraw({ verified: true, readdBank: false }),
+    false,
+  );
+  assert.equal(
+    collectBlocksWithdraw({ verified: false, readdBank: false }),
+    true,
+  );
+  assert.equal(
+    collectBlocksWithdraw({ verified: true, readdBank: true }),
+    true,
+  );
+  // Even when the quote would allow it, a blocked person has nothing ready on both screens.
+  assert.equal(fromQuote(quote(), { collectBlocked: true }).ready, BigInt(0));
 });

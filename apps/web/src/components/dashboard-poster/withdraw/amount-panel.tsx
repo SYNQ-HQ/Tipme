@@ -186,7 +186,7 @@ export function AmountPanel({
           inputMode="numeric"
           autoComplete="off"
           placeholder="0"
-          // The hint first, then "Available" or what is wrong (board W1).
+          // The hint first, then the field's line or what is wrong (board W1).
           aria-describedby={h6 ? `dphx-H6 ${hintId}` : hintId}
           aria-invalid={hint.bad || undefined}
           value={shown}

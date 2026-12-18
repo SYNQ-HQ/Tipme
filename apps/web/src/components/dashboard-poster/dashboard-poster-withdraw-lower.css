@@ -398,6 +398,10 @@
   font-weight: 800;
 }
 
+.dpw .dpw-part-note {
+  font-weight: 500;
+}
+
 /* One "New accounts" box (flow fixes #12). */
 .dpw .dpw-new {
   max-width: 520px;

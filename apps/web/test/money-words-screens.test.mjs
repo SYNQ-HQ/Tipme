@@ -17,7 +17,7 @@ test('#9 both Homes show the one total and the ready line, from the shared break
   for (const file of HOMES) {
     const source = read(file);
     assert.match(source, /moneyBreakdown\(/, file);
-    assert.match(source, /data-testid="ready-line"/, file);
+    assert.match(source, /(data-testid|testId)="ready-line"/, file);
     // The old notes under the number are gone: the total holds them, Withdraw lists the parts.
     assert.doesNotMatch(source, /still being\s+confirmed/, file);
     assert.doesNotMatch(source, /pendingLine\(/, file);
@@ -122,4 +122,50 @@ test('#25 the old Withdraw history steps say where the money is', () => {
     /\[\s*'Requested',\s*'On its way to your bank',\s*'Paid into your bank',?\s*\]/,
   );
   assert.doesNotMatch(source, /Sent to our payment partner/);
+});
+
+// Fix round 1 (review of #539).
+
+test('M3 Home and Withdraw decide “nothing ready” for You collect with one shared rule', () => {
+  for (const file of [...HOMES, 'app/dashboard/withdraw/use-withdraw.ts'])
+    assert.match(read(file), /collectBlocksWithdraw\(/, file);
+});
+
+test('M4 with Hide balance on, the poster Home’s ready and kept lines hide their amounts too', () => {
+  const source = read('app/dashboard/poster-home.tsx');
+  assert.match(
+    source,
+    /<HideableAmountLine[^>]*testId="ready-line"[^>]*hidden=\{hidden\}/s,
+  );
+  assert.match(
+    source,
+    /<HideableAmountLine[^>]*testId="kept"[^>]*hidden=\{hidden\}/s,
+  );
+});
+
+test('I1 both Withdraws show a part’s reason under it (New account limit)', () => {
+  for (const file of [
+    'components/dashboard/money-total.tsx',
+    'components/dashboard-poster/withdraw/money-total.tsx',
+  ])
+    assert.match(read(file), /part\.note/, file);
+});
+
+test('M1 the old Withdraw doesn’t repeat “nothing to withdraw” under the total', () => {
+  const view = read('app/dashboard/withdraw/withdraw-view.tsx');
+  // The notice's body is left out when it only repeats the total's "Nothing ready" line.
+  assert.match(view, /notice\.body !== NOTHING_YET/);
+  assert.match(read('lib/withdraw-state.ts'), /export const NOTHING_YET =/);
+});
+
+test('I5 the in-app “you’re verified” notification says COLLECT_COPY.verified', () => {
+  const source = readFileSync(
+    new URL(
+      '../../../packages/database/src/operations/collect-verification.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.doesNotMatch(source, /Your tips are on their way to you/);
+  assert.match(source, /COLLECT_COPY\.verified/);
 });

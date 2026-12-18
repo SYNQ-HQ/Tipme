@@ -1743,6 +1743,32 @@ async function moneyOf(profile) {
     held: BigInt(row.held),
   };
 }
+/**
+ * Fix round 1 (I4): the dashboard's dispute part is the balance's own dispute term, so it is
+ * counted once (RI4): what is reserved less the tip refunds' reservation (no payouts or balance Pro
+ * here). Shown under On hold and in the one total.
+ */
+async function disputePartOf(profile) {
+  const {
+    rows: [row],
+  } = await database.db.execute(ops.balanceQuery(profile.id));
+  const [{ refunds }] = await q(
+    `SELECT COALESCE(SUM(r.held_minor), 0)::text AS refunds
+       FROM tip_refunds r JOIN tips t ON t.id = r.tip_id WHERE t.profile_id = $1`,
+    [profile.id],
+  );
+  const summary = await ops.dashboardSummary(
+    database.db,
+    profile.id,
+    new Date(),
+  );
+  const balance = await ops.balanceOf(database.db, profile.id);
+  return {
+    shown: BigInt(summary.disputeHeldMinor),
+    balance: balance.disputeHeldMinor,
+    term: BigInt(row.reserved) - BigInt(refunds),
+  };
+}
 /** Every posting balances: debits equal credits, per currency. */
 const ledgerBalanced = async () =>
   (
@@ -1928,6 +1954,9 @@ for (const scenario of MONEY_CASES)
         `after ${step}`,
       );
       assert.ok(await ledgerBalanced(), `ledger balanced after ${step}`);
+      const dispute = await disputePartOf(TOBI);
+      assert.equal(dispute.shown, dispute.term, `dispute part after ${step}`);
+      assert.equal(dispute.balance, dispute.term, `balance part after ${step}`);
     }
   });
 
@@ -2065,6 +2094,7 @@ async function onlyRefundHeld(profile) {
     keptMinor: 0n,
     onItsWayMinor: 0n,
     refundHeldMinor: NET,
+    disputeHeldMinor: 0n,
   });
   return tip;
 }

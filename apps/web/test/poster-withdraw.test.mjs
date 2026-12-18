@@ -159,7 +159,7 @@ test('circleAmount: ₦500 steps on the curve, exactly everything when full, nev
   assert.equal(circleAmount(-1, 190_000n), 0n);
 });
 
-test('amountHint: the error, over what can go, too small, else what is ready to withdraw', () => {
+test('amountHint: the error, over what can go, too small, else a neutral line (never the total’s ready line again, fix round 1 M1)', () => {
   const base = {
     chosen: null,
     withdrawable: 190_000n,
@@ -168,7 +168,7 @@ test('amountHint: the error, over what can go, too small, else what is ready to 
     error: '',
   };
   assert.deepEqual(amountHint(base), {
-    text: '₦1,900 ready to withdraw',
+    text: 'Choose how much to withdraw.',
     bad: false,
   });
   assert.deepEqual(
@@ -195,7 +195,7 @@ test('amountHint: the error, over what can go, too small, else what is ready to 
   );
   // A small amount not yet checked says nothing yet.
   assert.deepEqual(amountHint({ ...base, chosen: 100_000n }), {
-    text: '₦1,900 ready to withdraw',
+    text: 'Choose how much to withdraw.',
     bad: false,
   });
 });

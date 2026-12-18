@@ -3,7 +3,6 @@
 import type { WithdrawalRow } from '@tipme/contracts';
 import {
   FIRST_WITHDRAWAL_COPY,
-  MONEY_WORDS,
   WITHDRAW_SPLIT_COPY,
 } from '@tipme/contracts/copy';
 import { formatNaira } from './demo-amount.ts';
@@ -106,9 +105,12 @@ export function circleAmount(progress: number, withdrawable: bigint): bigint {
   return minor > withdrawable ? withdrawable : minor;
 }
 
+/** The amount field's line when nothing is wrong. */
+export const AMOUNT_HINT = 'Choose how much to withdraw.';
+
 /**
  * The line under the chips (reference #wHint): a refusal first, then an amount over what can go,
- * then today's "Too small" once checked, else what is ready to withdraw. `bad` turns it red.
+ * then today's "Too small" once checked, else a neutral line. `bad` turns it red.
  */
 export function amountHint(input: {
   chosen: bigint | null;
@@ -127,11 +129,9 @@ export function amountHint(input: {
       bad: true,
     };
   if (input.tooSmallShown) return { text: TOO_SMALL, bad: true };
-  // The money words (flow fixes #11): what can go now, never "Available".
-  return {
-    text: MONEY_WORDS.readyLine(formatNaira(input.withdrawable)),
-    bad: false,
-  };
+  // The total's ready line already says what can go (flow fixes #9): a neutral line here, never
+  // the same sentence twice (fix round 1, M1). Refusals keep this place.
+  return { text: AMOUNT_HINT, bad: false };
 }
 
 /** The giant field's width in em (reference fitAmt): it grows with the digits. */

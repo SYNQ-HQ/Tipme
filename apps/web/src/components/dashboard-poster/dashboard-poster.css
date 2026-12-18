@@ -305,6 +305,11 @@
   filter: blur(14px);
   user-select: none;
 }
+/* A line's amount under the balance (fix round 1, M4): the same hiding, at its own size. */
+.dp .dp-pend.dp-hidden .dp-amt {
+  display: inline-block;
+  filter: blur(6px);
+}
 
 /* Hold the balance: a bar fills under the number while it is held (--h from 0 to 1). */
 .dp .dp-hold {

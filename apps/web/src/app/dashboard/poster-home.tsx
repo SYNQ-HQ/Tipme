@@ -7,7 +7,8 @@ import type {
   DashboardSummary,
   WeeklyReportData,
 } from '@tipme/contracts';
-import { COLLECT_COPY } from '@tipme/contracts/copy';
+import { COLLECT_COPY, MONEY_WORDS } from '@tipme/contracts/copy';
+import { Money } from '@/components/money';
 import { useRecipient } from '@/components/account/recipient-context';
 import { withAmount } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
@@ -66,7 +67,11 @@ import {
   todayTipCount,
   withdrawPill,
 } from '@/lib/poster-home';
-import { moneyBreakdown, readyFromQuote } from '@/lib/money-words';
+import {
+  collectBlocksWithdraw,
+  moneyBreakdown,
+  readyFromQuote,
+} from '@/lib/money-words';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
@@ -166,6 +171,50 @@ const stickerSpot = (
   at: { left?: string; right?: string; bottom?: string },
   tilt: number,
 ) => ({ top, ...at, '--sr': `${tilt}deg` }) as React.CSSProperties;
+
+/**
+ * A line under the balance that names an amount (the ready line, the kept line): with Hide balance
+ * on, its amount blurs and screen readers hear it is hidden, as the total's does (fix round 1, M4).
+ * With no amount (`minor` null) it is `text` as it is.
+ */
+function HideableAmountLine({
+  testId,
+  hidden,
+  minor,
+  text,
+  sentence,
+}: {
+  testId: string;
+  hidden: boolean;
+  minor: string | null;
+  text: string | null;
+  sentence: (amount: string) => string;
+}) {
+  if (minor === null)
+    return (
+      <p className="dp-pend" data-testid={testId}>
+        {text}
+      </p>
+    );
+  if (!hidden)
+    return (
+      <p className="dp-pend" data-testid={testId}>
+        {withAmount(sentence, minor)}
+      </p>
+    );
+  const mark = '\u0000';
+  const [before = '', after = ''] = sentence(mark).split(mark);
+  return (
+    <p className="dp-pend dp-hidden" data-testid={testId}>
+      {before}
+      <span className="dp-sr">Amount hidden</span>
+      <span className="dp-amt" aria-hidden="true">
+        <Money minor={minor} />
+      </span>
+      {after}
+    </p>
+  );
+}
 
 /** The reference's eye: struck through ("eyeoff") while the amount shows, open while it is hidden. */
 function EyeIcon({ hidden }: { hidden: boolean }) {
@@ -391,6 +440,8 @@ export default function PosterHome() {
           withdrawalsAvailable,
           quote: quoteNow,
           needsCheck: quote.needsCheck,
+          // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
+          collectBlocked: collectBlocksWithdraw(collect),
         }),
       })
     : null;
@@ -696,20 +747,26 @@ export default function PosterHome() {
               </div>
             }
             {hint && <p className="dp-holdhint">{hint}</p>}
-            {/* The one line under the total (flow fixes #9): what can go now. */}
+            {/* The one line under the total (flow fixes #9): what can go now. Its amount hides
+                with the total's (fix round 1, M4). */}
             {money?.readyLine && (
-              <p className="dp-pend" data-testid="ready-line">
-                {money.readyLine}
-              </p>
+              <HideableAmountLine
+                testId="ready-line"
+                hidden={hidden}
+                minor={money.readyMinor}
+                text={money.readyLine}
+                sentence={MONEY_WORDS.readyLine}
+              />
             )}
             {/* You collect with no bank: #536's words; the bank to-do says what to do. */}
             {summary && summary.keptMinor !== '0' && (
-              <p className="dp-pend" data-testid="kept">
-                {withAmount(
-                  (amount) => `${amount} ${COLLECT_COPY.balanceNote}`,
-                  summary.keptMinor,
-                )}
-              </p>
+              <HideableAmountLine
+                testId="kept"
+                hidden={hidden}
+                minor={summary.keptMinor}
+                text={null}
+                sentence={(amount) => `${amount} ${COLLECT_COPY.balanceNote}`}
+              />
             )}
             {/* A refresh failed: the figures above are from this read, not now (today's refreshNote). */}
             {summary && lastRead && (

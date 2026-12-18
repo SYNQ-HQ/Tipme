@@ -129,7 +129,7 @@ test.describe('with the switch on', () => {
     const poster = page.locator('.dpw');
     const field = poster.getByLabel('How much?');
     await expect(poster.locator('.dpw-hint')).toHaveText(
-      '₦1,900 ready to withdraw',
+      'Choose how much to withdraw.',
     );
     // Home's same total on top, with its one ready line (flow fixes #9).
     await expect(poster.getByTestId('withdraw-total')).toHaveText('₦1,900');

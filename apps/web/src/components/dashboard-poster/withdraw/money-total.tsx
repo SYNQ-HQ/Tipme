@@ -34,7 +34,13 @@ export function PosterMoneyTotal({
         <dl className="dpw-parts" data-testid="money-parts">
           {money.parts.map((part) => (
             <div key={part.key} data-part={part.key}>
-              <dt>{part.label}</dt>
+              <dt>
+                {part.label}
+                {/* Why some of it is held (fix round 1, I1): the New accounts box explains. */}
+                {part.note && (
+                  <span className="dpw-part-note"> · {part.note}</span>
+                )}
+              </dt>
               <dd>
                 <Money minor={part.minor} />
               </dd>

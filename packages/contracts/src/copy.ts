@@ -82,6 +82,8 @@ export const MONEY_WORDS = {
   onHold: 'On hold',
   readyLine: (amount: string) => `${amount} ready to withdraw`,
   nothingReady: 'Nothing ready to withdraw yet',
+  /** Why part is on hold: over the first-withdrawal cap or today's limit (fix round 1, I1). */
+  newAccountLimit: 'New account limit',
 } as const;
 
 /**

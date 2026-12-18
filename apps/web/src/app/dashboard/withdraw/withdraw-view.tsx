@@ -28,6 +28,7 @@ import {
   TOO_SMALL,
   firstWithdrawalRowNote,
   FEE_DIFFERENCE_NOTE,
+  NOTHING_YET,
   partsView,
 } from '@/lib/withdraw-state';
 import { ExtraNotices, PartList } from '@/components/dashboard/withdraw-parts';
@@ -426,7 +427,8 @@ export default function WithdrawPage({
             <NewAccounts box={newAccountsBox(collect)} />
             {state.place === 'instrument' && !readyWithMoney && (
               <p className="withdraw__fine">
-                {notice.body}
+                {/* The total's line already says nothing is ready (fix round 1, M1). */}
+                {notice.body !== NOTHING_YET && notice.body}
                 {noticeLink && <> {noticeLink}</>}
                 {state.kind === 'needs_check' && (
                   <>

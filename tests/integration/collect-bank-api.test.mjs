@@ -489,7 +489,8 @@ test('names match: verified, held tips start moving oldest first, the page unpau
   assert.deepEqual(await notices(TOBI), [
     {
       title: 'You’re all set',
-      body: 'You’re all set. Your tips are on their way to you.',
+      // Flow fixes #10 (fix round 1, I5): the dashboard's words, COLLECT_COPY.verified.
+      body: 'You’re all set. Your tips are arriving, and you can withdraw them once they’re ready.',
     },
   ]);
   const mail = (await queuedMail(database.db, sealing, { limit: 50 })).filter(
@@ -1751,6 +1752,8 @@ test('a refund hold and a dispute hold at once: each part is counted once, and a
     [summary.keptMinor, summary.onItsWayMinor, summary.refundHeldMinor],
     [String(net), '0', String(net)],
   );
+  // Fix round 1 (I4): the dispute's share is in the summary too, for the one total and On hold.
+  assert.equal(summary.disputeHeldMinor, String(net));
   // Verified: the kept part moves to on its way; the held parts don't.
   await q(`UPDATE profiles SET collect_verified_at = now() WHERE id = $1`, [
     TOBI.id,

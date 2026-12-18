@@ -121,6 +121,8 @@ export function quoteParts(
 }
 
 const NOTHING_NOW = 'Nothing to withdraw right now';
+/** The notice's body with nothing at all to withdraw; the old Withdraw's total already says it. */
+export const NOTHING_YET = 'You have nothing to withdraw yet.';
 
 const unavailable = {
   title: 'We can’t check your balance',
@@ -258,7 +260,7 @@ function decide(input: {
             title: NOTHING_NOW,
             body:
               quote.ledgerMinor === '0'
-                ? 'You have nothing to withdraw yet.'
+                ? NOTHING_YET
                 : 'Your tips are still on the way to your account with our payment partner. You can withdraw them once they arrive.',
             tone: 'neutral',
           },

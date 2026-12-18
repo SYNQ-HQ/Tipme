@@ -6808,6 +6808,10 @@ body > .coming-soon-page {
 }
 
 /* One "New accounts" box (flow fixes #12). */
+.withdraw__part-note {
+  color: var(--text-on-night-quiet);
+}
+
 .withdraw__new {
   margin: var(--space-3) 0 0;
   padding: var(--space-3);

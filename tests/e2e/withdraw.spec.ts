@@ -59,9 +59,13 @@ test('the withdraw page: ready, nothing yet, and a real pause', async ({
 }, testInfo) => {
   const { handle } = await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/withdraw');
-  await expect(
-    page.getByText('You have nothing to withdraw yet.'),
-  ).toBeVisible();
+  // Said once, by the total's line (fix round 1, M1).
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    'Nothing ready to withdraw yet',
+  );
+  await expect(page.getByText('You have nothing to withdraw yet.')).toHaveCount(
+    0,
+  );
   await expect(page.getByRole('button', { name: 'Withdraw' })).toBeDisabled();
 
   await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });

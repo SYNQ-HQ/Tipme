@@ -32,7 +32,11 @@ import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
 import { splitBankTodo } from '@/lib/poster-home';
-import { moneyBreakdown, readyFromQuote } from '@/lib/money-words';
+import {
+  collectBlocksWithdraw,
+  moneyBreakdown,
+  readyFromQuote,
+} from '@/lib/money-words';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
 import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
@@ -167,6 +171,8 @@ export default function DashboardHome() {
       withdrawalsAvailable: summary.withdrawalsAvailable,
       quote: quote.data && !quote.error ? quote.data : null,
       needsCheck: quote.needsCheck,
+      // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
+      collectBlocked: collectBlocksWithdraw(collect),
     }),
   });
   const balanceMinor = money.totalMinor;

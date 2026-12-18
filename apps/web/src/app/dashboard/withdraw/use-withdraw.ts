@@ -25,6 +25,7 @@ import type { PayoutBanksState } from '@/lib/payout-banks';
 import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
+  collectBlocksWithdraw,
   moneyBreakdown,
   readyFromQuote,
   type MoneyBreakdown,
@@ -200,8 +201,7 @@ export function useWithdraw(): WithdrawModel {
     reload: reloadCollect,
   } = useCollectStatus();
   // Task 15 fix round 2: after support changed their name, the bank is added again (readdBank).
-  const collecting =
-    collect !== null && (!collect.verified || collect.readdBank);
+  const collecting = collectBlocksWithdraw(collect);
   // The partner's bank list, only for the add-bank-details form, read once it is needed.
   const { state: bankList, retry: retryBanks } = usePayoutBanks(collecting);
   // Verified while this page was open: "You’re all set" stays for this visit.
@@ -280,13 +280,15 @@ export function useWithdraw(): WithdrawModel {
     summary && collectKnown && !collectFailed
       ? moneyBreakdown({
           summary,
-          ...((collect && collecting) || (collect && onItsWay)
+          ...(collect && onItsWay
             ? { ready: BigInt(0) }
             : readyFromQuote({
                 availableMinor: summary.availableMinor,
                 withdrawalsAvailable: summary.withdrawalsAvailable,
                 quote: latest.error ? null : latest.data,
                 needsCheck: latest.needsCheck,
+                // The rule Home shares (fix round 1, M3): no bank yet, or the bank to add again.
+                collectBlocked: collecting,
               })),
         })
       : null;
