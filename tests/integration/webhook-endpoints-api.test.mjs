@@ -262,7 +262,7 @@ test('the log lists a delivery and Resend puts it back in the queue; not for an 
   await expireTestCheckouts(database.db, new Date(now.getTime() + 1_000), {
     publicId: checkout.publicId,
   });
-  await fanOutWebhookEvents(database.db, { modes: ['test'] });
+  await fanOutWebhookEvents(database.db, { webOrigin: WEB, modes: ['test'] });
   await database.pool.query(
     `UPDATE webhook_deliveries SET status = 'failed', next_attempt_at = NULL, attempts = 9, last_error = 'timeout'`,
   );

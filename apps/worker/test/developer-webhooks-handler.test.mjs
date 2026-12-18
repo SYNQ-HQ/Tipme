@@ -16,20 +16,36 @@ import {
 
 const NOW = new Date('2026-12-17T12:00:00Z');
 
-function fakes({ modes = ['test', 'live'], claims = [], outcomes = {} } = {}) {
-  const calls = { fanOut: [], claim: [], record: [], purge: [], sent: [] };
+function fakes({
+  modes = ['test', 'live'],
+  claims = [],
+  outcomes = {},
+  missing,
+} = {}) {
+  const calls = {
+    fanOut: [],
+    fanOutOptions: [],
+    claim: [],
+    record: [],
+    purge: [],
+    sent: [],
+    log: [],
+  };
   let batch = 0;
   return {
     calls,
     deps: {
       db: {},
       sealing: {},
+      webOrigin: 'https://usetipme.xyz',
       now: () => NOW,
+      log: (entry) => calls.log.push(entry),
       openModes: async () => modes,
       ops: {
         fanOut: async (_db, options) => {
           calls.fanOut.push(options.modes);
-          return { events: 2, deliveries: 3 };
+          calls.fanOutOptions.push(options);
+          return { events: 2, deliveries: 3, missing: missing ?? [] };
         },
         claim: async (_db, _sealing, options) => {
           calls.claim.push(options);
@@ -99,6 +115,10 @@ test('a run fans out, sends each claimed delivery signed with every secret, reco
     first.headers['TipMe-Signature'],
     `t=${t},v1=${v1('tm_whsec_new')},v1=${v1('tm_whsec_old')}`,
   );
+  // Every delivery names the body's version.
+  assert.equal(first.headers['TipMe-Webhook-Version'], '2026-12-16');
+  // Bodies are rendered at fan-out, with links on the web origin.
+  assert.equal(calls.fanOutOptions[0].webOrigin, 'https://usetipme.xyz');
   assert.deepEqual(
     calls.record.map((r) => [r.deliveryUuid, r.outcome.ok]),
     [
@@ -239,10 +259,27 @@ test('with delivery off (interval 0) a run already queued does nothing at all', 
   assert.equal(asked, false);
   assert.deepEqual(calls, {
     fanOut: [],
+    fanOutOptions: [],
     claim: [],
     record: [],
     purge: [],
     sent: [],
+    log: [],
   });
   assert.equal(result.sent, 0);
+});
+
+test('an event whose object was gone at fan-out is logged by its id, and the run goes on', async () => {
+  const { calls, deps } = fakes({
+    claims: [[delivery(1)]],
+    missing: ['evt_gone'],
+  });
+  const result = await handleDeveloperWebhooks(deps);
+  assert.equal(result.sent, 1);
+  assert.deepEqual(
+    calls.log.filter(
+      (entry) => entry.event === 'developer_webhooks.object_missing',
+    ),
+    [{ event: 'developer_webhooks.object_missing', event_id: 'evt_gone' }],
+  );
 });

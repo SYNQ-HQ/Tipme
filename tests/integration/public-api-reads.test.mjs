@@ -8,10 +8,13 @@ import {
   createPayout,
   createQuote,
   createTestCheckout,
+  createWebhookEndpoint,
   decideTestCheckout,
   DEMO_PROFILES,
+  fanOutWebhookEvents,
   findApiKeyByHash,
   hashApiKey,
+  mailSealing,
   markAttemptInitiated,
   recordPayoutOutcome,
   recordProviderEvent,
@@ -385,4 +388,70 @@ test('scopes, key kinds, cursors, other accounts and the switch', async () => {
   await setSwitch(database.pool, 'developer_api', false);
   await refused(await get('/v1/tips', key), 503, 'API_CLOSED');
   void TOBI;
+});
+
+test('a webhook body is byte for byte what GET /v1/events/{id} answers, live and test', async () => {
+  // Webhook bodies are rendered for a key without tips.messages:read.
+  const { key } = await keyFor(ADA);
+  const { key: testKey } = await keyFor(ADA, { mode: 'test' });
+  const sealing = mailSealing(Buffer.alloc(32, 7));
+  for (const mode of ['live', 'test'])
+    await createWebhookEndpoint(database.db, sealing, {
+      userId: ADA.userId,
+      mode,
+      url: 'https://hooks.example.com/tipme',
+      events: ['*'],
+      now: new Date(Date.now() - 60_000),
+    });
+  const first = await paidTip('ada', 'Lovely stream');
+  const payout = await createPayout(database.db, {
+    profileId: ADA.id,
+    tipIds: [first],
+    idempotencyKey: randomUUID(),
+  });
+  await recordPayoutOutcome(database.db, {
+    payoutId: payout.payoutId,
+    provider: 'mock',
+    providerEventId: randomUUID(),
+    providerReference: `out-${payout.payoutId}`,
+    outcome: 'paid',
+    signatureVerified: true,
+    payload: {},
+  });
+  const record = await findApiKeyByHash(database.db, hashApiKey(testKey));
+  const page = await testCheckoutPage(database.db, ADA.userId, 'ada');
+  const checkout = await createTestCheckout(database.db, {
+    userId: ADA.userId,
+    keyUuid: record.uuid,
+    profileId: page.profileId,
+    amountMinor: TIP,
+    supporterName: 'Bola',
+    message: 'Test note',
+    returnUrl: null,
+    metadata: {},
+    now: new Date(),
+  });
+  await decideTestCheckout(database.db, checkout.publicId, 'pay');
+  await fanOutWebhookEvents(database.db, {
+    modes: ['live', 'test'],
+    webOrigin: WEB,
+  });
+  const { rows } = await database.pool.query(
+    'SELECT mode, event_id, event_type, body FROM webhook_deliveries ORDER BY event_type',
+  );
+  assert.deepEqual(rows.map((row) => `${row.mode} ${row.event_type}`).sort(), [
+    'live payout.paid',
+    'live tip.paid',
+    'test checkout.paid',
+    'test tip.paid',
+  ]);
+  for (const row of rows) {
+    const answer = await get(
+      `/v1/events/${row.event_id}`,
+      row.mode === 'live' ? key : testKey,
+    );
+    const { data } = await ok(answer);
+    assert.equal(row.body, JSON.stringify(data), row.event_type);
+    assert.doesNotMatch(row.body, /Lovely stream|Test note/);
+  }
 });

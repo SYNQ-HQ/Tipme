@@ -1366,6 +1366,7 @@ export async function startJobWorker(
                 handleDeveloperWebhooks({
                   db: database.db,
                   sealing,
+                  webOrigin: config.WEB_ORIGIN,
                   // Each mode only while its switch is on: test with developer_test_mode, live with
                   // developer_api. A mode that is off waits; nothing is lost.
                   openModes: async () => {

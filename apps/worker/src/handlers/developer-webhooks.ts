@@ -1,6 +1,8 @@
 import {
   WEBHOOK_LOG_DAYS,
   WEBHOOK_SIGNATURE_HEADER,
+  WEBHOOK_VERSION,
+  WEBHOOK_VERSION_HEADER,
   type ApiKeyMode,
 } from '@tipme/contracts';
 import {
@@ -88,6 +90,8 @@ const OPS = {
 export async function handleDeveloperWebhooks(deps: {
   db: Database;
   sealing: MailSealing;
+  /** Where hosted checkouts live: a checkout's `url` in a body (WEB_ORIGIN). */
+  webOrigin: string;
   openModes: () => Promise<ApiKeyMode[]>;
   send: (request: WebhookRequest) => Promise<WebhookAttemptOutcome>;
   /** `WEBHOOK_DELIVERY_INTERVAL_MS`: `0` means delivery is off, so a run already queued does nothing. */
@@ -112,9 +116,19 @@ export async function handleDeveloperWebhooks(deps: {
   if (deps.intervalMs === 0) return result;
   const modes = await deps.openModes();
   if (modes.length > 0) {
-    const fanned = await ops.fanOut(deps.db, { modes, now: now() });
+    const fanned = await ops.fanOut(deps.db, {
+      modes,
+      webOrigin: deps.webOrigin,
+      now: now(),
+    });
     result.fannedOut = fanned.events;
     result.queued = fanned.deliveries;
+    // Its object was gone when it was rendered (as GET /v1/events leaves it out): nothing to send.
+    for (const eventId of fanned.missing)
+      deps.log?.({
+        event: 'developer_webhooks.object_missing',
+        event_id: eventId,
+      });
     for (;;) {
       if (now().getTime() - started >= RUN_BUDGET_MS) break;
       const claimed = await ops.claim(deps.db, deps.sealing, {
@@ -148,6 +162,10 @@ export async function handleDeveloperWebhooks(deps: {
             at,
           ),
           'TipMe-Event-Id': delivery.eventId,
+          // Set at send time while the body is frozen at fan-out (review m1, PR #547). Fine while
+          // there is one version. Before any version bump, store the version with each delivery
+          // (set at fan-out) and send that, so retries and Resends of an old body keep its label.
+          [WEBHOOK_VERSION_HEADER]: WEBHOOK_VERSION,
         },
       });
     } catch {

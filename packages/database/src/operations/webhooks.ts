@@ -29,6 +29,11 @@ import {
   webhookEndpoints,
   webhookTestSends,
 } from '../schema.js';
+import {
+  renderLiveEvents,
+  renderTestEvents,
+  webhookPingEvent,
+} from './api-event-views.js';
 import { developerLimits, developerPlanOf } from './api-keys.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -40,9 +45,9 @@ import { webhookHostProblem } from './webhook-address.js';
  * Outgoing webhooks (public API step 5; spec 2026-12-16-public-api-design, "Webhooks (outgoing,
  * new)"). The event tables are the outbox: each event row is written in the same transaction as the
  * change it describes (`dev_test_events` for test mode, `api_events` for live). The webhook job fans
- * each new event out to one delivery per matching endpoint, then sends due deliveries. Nothing here
- * reads an event's type beyond matching it to an endpoint's list, so any type a later step records
- * is delivered with no change. Test endpoints read only the test table and live endpoints only the
+ * each new event out to one delivery per matching endpoint, its body the event with its object (the
+ * shared view in api-event-views.ts), then sends due deliveries. A type a later step records is
+ * delivered with no change here, as long as its object is a tip, payout or checkout. Test endpoints read only the test table and live endpoints only the
  * live one: the mode picks the table, and every delivery carries its endpoint's mode.
  */
 
@@ -348,21 +353,70 @@ export async function rollWebhookSecret(
 }
 
 /**
- * What a delivery sends: the event's own fields. No supporter detail is ever in it; receivers read
- * the object by its id. One fixed key order, so the stored bytes are what is signed.
+ * What each delivery sends, rendered once here at fan-out: the event exactly as `GET /v1/events/{id}`
+ * shows it to a key without `tips.messages:read` (owner, 18 Dec 2026), its object as it stands now.
+ * Stored as it is, so the bytes signed, sent, retried and resent never change: a retry days later
+ * still carries the status when the event was sent. No message, email or phone is ever in it. By
+ * event public id; an event whose object is gone has none.
  */
-function eventBody(
+async function eventBodies(
+  tx: Tx,
   mode: ApiKeyMode,
-  event: { publicId: string; type: string; objectId: string; createdAt: Date },
-): string {
-  return JSON.stringify({
-    id: event.publicId,
-    object: 'event',
-    type: event.type,
-    mode,
-    created_at: event.createdAt.toISOString(),
-    data: { object_id: event.objectId },
-  });
+  events: {
+    uuid: string;
+    publicId: string;
+    userId: string;
+    type: string;
+    objectId: string;
+    createdAt: Date;
+  }[],
+  webOrigin: string,
+): Promise<Map<string, string>> {
+  const bodies = new Map<string, string>();
+  if (events.length === 0) return bodies;
+  // Live events link to their object; test events name it by its public id.
+  const links =
+    mode === 'live'
+      ? new Map(
+          (
+            await tx
+              .select({
+                id: apiEvents.id,
+                tipId: apiEvents.tipId,
+                payoutId: apiEvents.payoutId,
+                checkoutId: apiEvents.checkoutId,
+              })
+              .from(apiEvents)
+              .where(
+                inArray(
+                  apiEvents.id,
+                  events.map((event) => event.uuid),
+                ),
+              )
+          ).map((link) => [link.id, link]),
+        )
+      : null;
+  const options = { withMessages: false, webOrigin };
+  for (const userId of new Set(events.map((event) => event.userId))) {
+    const own = events.filter((event) => event.userId === userId);
+    const views = links
+      ? await renderLiveEvents(
+          tx,
+          userId,
+          own.map((event) => ({
+            ...event,
+            tipId: links.get(event.uuid)?.tipId ?? null,
+            payoutId: links.get(event.uuid)?.payoutId ?? null,
+            checkoutId: links.get(event.uuid)?.checkoutId ?? null,
+          })),
+          options,
+        )
+      : await renderTestEvents(tx, userId, own, options);
+    views.forEach((view, index) => {
+      if (view) bodies.set(own[index]!.publicId, JSON.stringify(view));
+    });
+  }
+  return bodies;
 }
 
 const wants = (events: string[], type: string) =>
@@ -370,19 +424,28 @@ const wants = (events: string[], type: string) =>
 
 /**
  * The outbox step: events not yet fanned out, oldest first, each becoming one pending delivery per
- * enabled endpoint of the same account and mode that was made before the event and wants its type.
- * Safe from several workers at once (rows are taken with SKIP LOCKED, deliveries are unique per
- * endpoint and event). Only the modes given are read; the others wait.
+ * enabled endpoint of the same account and mode that was made before the event and wants its type,
+ * its body rendered once (`eventBodies`). An event whose object is gone gets no delivery, as
+ * `GET /v1/events` leaves it out; its id is returned in `missing` for the caller to log, and it is
+ * marked fanned out all the same. Safe from several workers at once (rows are taken with SKIP LOCKED,
+ * deliveries are unique per endpoint and event). Only the modes given are read; the others wait.
  */
 export async function fanOutWebhookEvents(
   db: Database,
   {
     modes,
+    webOrigin,
     now = new Date(),
     limit = 500,
-  }: { modes: readonly ApiKeyMode[]; now?: Date; limit?: number },
-): Promise<{ events: number; deliveries: number }> {
-  const totals = { events: 0, deliveries: 0 };
+  }: {
+    modes: readonly ApiKeyMode[];
+    /** Where hosted checkouts live: a checkout's `url` in a body. */
+    webOrigin: string;
+    now?: Date;
+    limit?: number;
+  },
+): Promise<{ events: number; deliveries: number; missing: string[] }> {
+  const totals = { events: 0, deliveries: 0, missing: [] as string[] };
   for (const mode of modes) {
     const table = EVENT_TABLES[mode];
     const done = await db.transaction(async (tx) => {
@@ -400,7 +463,8 @@ export async function fanOutWebhookEvents(
         .orderBy(table.createdAt, table.id)
         .limit(limit)
         .for('update', { skipLocked: true });
-      if (events.length === 0) return { events: 0, deliveries: 0 };
+      if (events.length === 0)
+        return { events: 0, deliveries: 0, missing: [] as string[] };
       const endpoints = await tx
         .select({
           id: webhookEndpoints.id,
@@ -419,28 +483,43 @@ export async function fanOutWebhookEvents(
             ]),
           ),
         );
-      const deliveries = events.flatMap((event) =>
-        endpoints
-          .filter(
-            (endpoint) =>
-              endpoint.userId === event.userId &&
-              endpoint.createdAt <= event.createdAt &&
-              wants(endpoint.events, event.type),
-          )
-          .map((endpoint) => ({
-            id: newId(),
-            publicId: publicIdOf('whd'),
-            endpointId: endpoint.id,
-            mode,
-            eventId: event.publicId,
-            eventType: event.type,
-            body: eventBody(mode, event),
-            status: 'pending',
-            windowStartedAt: now,
-            nextAttemptAt: now,
-            createdAt: now,
-          })),
+      const matching = events.map((event) => ({
+        event,
+        to: endpoints.filter(
+          (endpoint) =>
+            endpoint.userId === event.userId &&
+            endpoint.createdAt <= event.createdAt &&
+            wants(endpoint.events, event.type),
+        ),
+      }));
+      // Only events some endpoint wants are rendered.
+      const wanted = matching.filter(({ to }) => to.length > 0);
+      const bodies = await eventBodies(
+        tx,
+        mode,
+        wanted.map(({ event }) => ({ ...event, uuid: event.id })),
+        webOrigin,
       );
+      const missing = wanted
+        .map(({ event }) => event.publicId)
+        .filter((publicId) => !bodies.has(publicId));
+      const deliveries = matching.flatMap(({ event, to }) => {
+        const body = bodies.get(event.publicId);
+        if (body === undefined) return [];
+        return to.map((endpoint) => ({
+          id: newId(),
+          publicId: publicIdOf('whd'),
+          endpointId: endpoint.id,
+          mode,
+          eventId: event.publicId,
+          eventType: event.type,
+          body,
+          status: 'pending',
+          windowStartedAt: now,
+          nextAttemptAt: now,
+          createdAt: now,
+        }));
+      });
       const inserted =
         deliveries.length > 0
           ? await tx
@@ -458,10 +537,11 @@ export async function fanOutWebhookEvents(
             events.map((event) => event.id),
           ),
         );
-      return { events: events.length, deliveries: inserted.length };
+      return { events: events.length, deliveries: inserted.length, missing };
     });
     totals.events += done.events;
     totals.deliveries += done.deliveries;
+    totals.missing.push(...done.missing);
   }
   return totals;
 }
@@ -865,7 +945,7 @@ export async function resendWebhookDelivery(
 /**
  * "Send a test event" (owner, 18 Dec 2026; step 6a): one `ping` delivery to this test endpoint alone,
  * due now, whatever events it chose, signed and logged like any other but tried once, never retried.
- * Its object is the endpoint itself, so the body keeps every event's shape. Never written to
+ * Its body is every event's envelope with no object (`data.object` null). Never written to
  * `dev_test_events`, so `GET /v1/events` never lists it. A live endpoint: `WEBHOOK_TEST_ONLY`; a
  * turned-off or deleted one: `WEBHOOK_ENDPOINT_DISABLED`; anyone else's: `WEBHOOK_ENDPOINT_NOT_FOUND`;
  * past the account's 200 test sends a UTC day (Resends of a ping count too): `WEBHOOK_TEST_LIMIT`.
@@ -890,12 +970,10 @@ export async function sendWebhookTestEvent(
     if (!endpoint.enabled)
       throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
     await countTestSend(tx, userId, now);
-    const event = {
+    const event = webhookPingEvent({
       publicId: `evt_${base62(randomBytes(18)).slice(-24)}`,
-      type: WEBHOOK_TEST_EVENT_TYPE,
-      objectId: endpointPublicId,
       createdAt: now,
-    };
+    });
     const [row] = await tx
       .insert(webhookDeliveries)
       .values({
@@ -903,9 +981,9 @@ export async function sendWebhookTestEvent(
         publicId: publicIdOf('whd'),
         endpointId: endpoint.uuid,
         mode: 'test',
-        eventId: event.publicId,
+        eventId: event.id,
         eventType: event.type,
-        body: eventBody('test', event),
+        body: JSON.stringify(event),
         status: 'pending',
         windowStartedAt: now,
         nextAttemptAt: now,
