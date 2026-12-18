@@ -300,7 +300,7 @@ for (const [label, viewport] of VIEWPORTS) {
 
       await page.goto('/dashboard');
       const main = page.getByRole('main');
-      await expect(main.getByText(COPY.todo)).toBeVisible();
+      await expect(main.getByText(COPY.todo, { exact: true })).toBeVisible();
       // One prompt: the passive line is replaced by the to-do, which leads to Withdraw.
       await expect(main.getByText(COPY.noBank)).toHaveCount(0);
       // On a phone it sits under the greeting, wider it is in Reminders: one place either way.
@@ -318,7 +318,7 @@ for (const [label, viewport] of VIEWPORTS) {
       // The tip's share is in the balance, and none of it is ready to withdraw.
       await expect(balance.getByTestId('balance')).not.toHaveText('₦0');
       await expect(balance.getByTestId('ready')).toHaveCount(0);
-      await expect(main.getByText(COPY.todo)).toBeVisible();
+      await expect(main.getByText(COPY.todo, { exact: true })).toBeVisible();
 
       await page.goto('/dashboard/earnings');
       await expect(page.getByRole('main').getByTestId('kept')).toContainText(
@@ -853,7 +853,9 @@ test('a collect recipient is never told to set up payments, even with a live pay
   }
   // The first-day steps say nothing about payments either.
   await page.goto('/dashboard');
-  await expect(page.getByRole('main').getByText(COPY.todo)).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(COPY.todo, { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('Set up payments and payouts')).toHaveCount(0);
 });
 
@@ -904,7 +906,9 @@ test('Settings sends a collect recipient with no bank to Withdraw, then shows th
   await expect(
     page.getByRole('main').getByText('Add a recovery email'),
   ).toBeVisible();
-  await expect(page.getByRole('main').getByText(COPY.todo)).toHaveCount(0);
+  await expect(
+    page.getByRole('main').getByText(COPY.todo, { exact: true }),
+  ).toHaveCount(0);
 
   // Withdraw's Change leads here.
   await page.goto('/dashboard/withdraw');
@@ -1573,7 +1577,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
   await page.goto('/dashboard');
   await expect(notice).toBeVisible();
   await expect(main.getByText(COPY.noBank)).toHaveCount(0);
-  await expect(main.getByText(COPY.todo)).toHaveCount(0);
+  await expect(main.getByText(COPY.todo, { exact: true })).toHaveCount(0);
 
   const db = await database();
   try {
@@ -1590,7 +1594,9 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     // checked on the same load, and a load that caught only one is read again.
     await expect(async () => {
       await page.goto('/dashboard');
-      await expect(main.getByText(COPY.todo)).toBeVisible({ timeout: 2000 });
+      await expect(main.getByText(COPY.todo, { exact: true })).toBeVisible({
+        timeout: 2000,
+      });
       await expect(notice).toHaveCount(0, { timeout: 2000 });
     }).toPass({ timeout: 40_000, intervals: [2000] });
     // Read-only: still undecided. The first quote (or adding a bank account) fixes it.
@@ -1618,7 +1624,9 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     await expect(main.getByText(COPY.noBank)).toHaveCount(0, {
       timeout: 2000,
     });
-    await expect(main.getByText(COPY.todo)).toHaveCount(0, { timeout: 2000 });
+    await expect(main.getByText(COPY.todo, { exact: true })).toHaveCount(0, {
+      timeout: 2000,
+    });
   }).toPass({ timeout: 40_000, intervals: [2000] });
   expect(await collectionModeOf(handle)).toBeNull();
 });
