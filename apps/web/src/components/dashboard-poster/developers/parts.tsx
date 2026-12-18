@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {
+  useId,
   useState,
   type CSSProperties,
   type MouseEvent,
@@ -151,12 +152,14 @@ export function Card({
   /** A name for the card when it has no title (a region a screen reader can find). */
   label?: string;
 }) {
+  const id = useId();
   return (
     <section
       className={`dpd-card dp-rv${className ? ` ${className}` : ''}`}
       aria-label={title ? undefined : label}
+      aria-labelledby={title ? id : undefined}
     >
-      {title && <h3>{title}</h3>}
+      {title && <h3 id={id}>{title}</h3>}
       {children}
     </section>
   );

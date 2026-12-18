@@ -1,0 +1,214 @@
+import type { Page, Route } from '@playwright/test';
+import type {
+  ApiKeyView,
+  DeveloperOverview,
+  DeveloperUsage,
+  RequestLogRow,
+  WebhookEndpointView,
+} from '../../packages/contracts/src';
+import { DEVELOPER_LIMIT_DEFAULTS } from '../../packages/contracts/src/public-api/limits';
+import { signUpRecipient } from './helpers';
+import { sql } from './ops-helpers';
+import { WEB_ORIGIN } from './stack';
+
+// Answers for the developer dashboard's routes (public API step 6b), shared by its spec and its
+// PR screenshots: each state exact, no switch flipped.
+
+export type Info = Parameters<typeof signUpRecipient>[1];
+export const ID = (p: string, n: number) =>
+  `${p}_${String(n).padStart(24, '0')}`;
+export const NOW = new Date().toISOString();
+
+export function key(n: number, over: Partial<ApiKeyView> = {}): ApiKeyView {
+  const mode = over.mode ?? 'test';
+  const kind = over.kind ?? 'secret';
+  return {
+    id: ID('key', n),
+    name: `Shop server ${n}`,
+    mode,
+    kind,
+    prefix: `tm_${mode}_${kind === 'secret' ? 'sk' : 'pk'}_`,
+    last4: `k${String(n).padStart(3, '0')}`,
+    scopes: ['checkouts:write'],
+    allowedOrigins: [],
+    returnUrls: [],
+    status: 'active',
+    createdAt: NOW,
+    lastUsedAt: null,
+    pausedUntil: null,
+    expiresAt: null,
+    revokedAt: null,
+    ...over,
+  };
+}
+
+export function endpoint(
+  n: number,
+  over: Partial<WebhookEndpointView> = {},
+): WebhookEndpointView {
+  return {
+    id: ID('we', n),
+    mode: 'test',
+    url: `https://shop.example.com/hooks/${n}`,
+    events: ['checkout.paid'],
+    description: null,
+    enabled: true,
+    disabledReason: null,
+    previousSecretUntil: null,
+    createdAt: NOW,
+    ...over,
+  };
+}
+
+export function usage(over: Partial<DeveloperUsage> = {}): DeveloperUsage {
+  return {
+    mode: 'live',
+    plan: 'free',
+    plans: DEVELOPER_LIMIT_DEFAULTS,
+    testRequestsPerMinute: 60,
+    testWebhookEndpoints: 5,
+    thisMinute: { secret: 3, publishable: 1 },
+    today: { secret: 1284, publishable: 312 },
+    todayResetsAt: NOW,
+    checkoutsThisHour: 9,
+    liveSecretKeys: 0,
+    livePublishableKeys: 0,
+    webhookEndpoints: 0,
+    monthCalls: 21930,
+    ...over,
+  };
+}
+
+export const row = (n: number, status = 200): RequestLogRow => ({
+  at: NOW,
+  method: 'GET',
+  route: '/v1/me',
+  status,
+  requestId: ID('req', n),
+  durationMs: 40 + n,
+  key: {
+    id: ID('key', 1),
+    name: 'Shop server 1',
+    kind: 'secret',
+    last4: 'k001',
+  },
+});
+
+export type Api = {
+  overview?: DeveloperOverview | 404;
+  keys?: ApiKeyView[];
+  usage?: DeveloperUsage;
+  endpoints?: WebhookEndpointView[];
+  /** Extra answers by "METHOD /path-after-developer", checked first. */
+  on?: Record<string, (route: Route, body: unknown) => unknown>;
+  seen?: string[];
+};
+
+/** The CORS a cross-origin credentialed call needs (the web and the API are on different ports). */
+function cors(route: Route): Record<string, string> {
+  const asked = route.request().headers()['access-control-request-headers'];
+  return {
+    'access-control-allow-origin': WEB_ORIGIN,
+    'access-control-allow-credentials': 'true',
+    'access-control-allow-methods': 'GET, POST, PATCH, DELETE',
+    ...(asked ? { 'access-control-allow-headers': asked } : {}),
+  };
+}
+/** The API's envelope: `{ data }`; 204 when there is nothing to answer. */
+export const ok = (route: Route, data: unknown, status = 200) =>
+  status === 204
+    ? route.fulfill({ status, headers: cors(route) })
+    : route.fulfill({
+        status,
+        headers: cors(route),
+        json: { data: data ?? {} },
+      });
+export const refuse = (
+  route: Route,
+  status: number,
+  error: Record<string, unknown>,
+) => route.fulfill({ status, headers: cors(route), json: { error } });
+
+/** Answers every developer route from `api`, which a test may change as it goes. */
+export async function stub(page: Page, api: Api) {
+  api.seen ??= [];
+  await page.route('**/v1/me/developer/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS')
+      return route.fulfill({ status: 204, headers: cors(route) });
+    const url = new URL(req.url());
+    const path = url.pathname.replace(/^.*\/v1\/me\/developer/, '');
+    const name = `${req.method()} ${path}`;
+    api.seen!.push(`${name}${url.search}`);
+    const body = req.postDataJSON?.() ?? null;
+    const own = api.on?.[name];
+    if (own) return own(route, body);
+    const mode = url.searchParams.get('mode') ?? 'test';
+    if (name === 'GET /overview')
+      return api.overview === 404
+        ? refuse(route, 404, { code: 'NOT_FOUND', message: 'Not found.' })
+        : ok(route, api.overview ?? overview());
+    if (name === 'GET /keys')
+      return ok(
+        route,
+        (api.keys ?? []).filter((k) => k.mode === mode),
+      );
+    if (name === 'GET /usage')
+      return ok(route, { ...(api.usage ?? usage()), mode });
+    if (name === 'GET /webhook-endpoints')
+      return ok(
+        route,
+        (api.endpoints ?? []).filter((e) => e.mode === mode),
+      );
+    if (name === 'GET /requests/summary')
+      return ok(route, { calls: 0, refused: 0, errors: 0 });
+    if (name === 'GET /requests')
+      return ok(route, { requests: [], nextCursor: null });
+    if (name === 'POST /keys/code') return ok(route, { sent: true });
+    if (/^GET \/webhook-endpoints\/[^/]+\/deliveries$/.test(name))
+      return ok(route, []);
+    return refuse(route, 404, { code: 'NOT_FOUND', message: 'Not found.' });
+  });
+}
+
+export function overview(
+  over: Partial<DeveloperOverview['steps']> = {},
+  live = true,
+): DeveloperOverview {
+  return {
+    modes: { test: true, live },
+    steps: {
+      testKey: false,
+      testCall: false,
+      testCheckoutPaid: false,
+      testEndpoint: false,
+      liveKey: false,
+      ...over,
+    },
+  };
+}
+
+export async function signedIn(
+  page: Page,
+  testInfo: Info,
+  plan: 'free' | 'pro' = 'free',
+) {
+  await page.route('**/v1/me/events', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  const { handle } = await signUpRecipient(page, testInfo);
+  await sql(`UPDATE profiles SET plan = $2 WHERE handle_lower = $1`, [
+    handle,
+    plan,
+  ]);
+  return handle;
+}
+
+export async function useMode(page: Page, mode: 'Test' | 'Live') {
+  await page
+    .getByRole('group', { name: 'Mode' })
+    .getByRole('button', { name: mode })
+    .click();
+}
+
+export const keySheet = (page: Page) => page.getByTestId('dpd-key-sheet');
