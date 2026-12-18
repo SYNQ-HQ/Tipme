@@ -276,5 +276,4 @@ export const shouldReadCollect = ({
   pathname,
 }: {
   pathname: string;
-}): boolean =>
-  pathname === '/dashboard' || pathname === '/dashboard/welcome';
+}): boolean => pathname === '/dashboard' || pathname === '/dashboard/welcome';
