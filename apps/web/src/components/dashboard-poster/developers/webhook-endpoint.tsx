@@ -546,6 +546,7 @@ function Endpoint({
         open={sheet !== null}
         onClose={closeSheet}
         busy={busy}
+        held={sheet !== null && sheet !== 'edit'}
         title={
           sheet === 'edit' ? 'Edit endpoint' : sheet ? 'New signing secret' : ''
         }

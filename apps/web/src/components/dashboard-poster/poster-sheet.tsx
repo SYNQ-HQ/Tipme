@@ -31,6 +31,7 @@ export function PosterSheet({
   labelledBy,
   testId,
   busy = false,
+  held = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -43,13 +44,18 @@ export function PosterSheet({
   testId?: string;
   /** A send in flight: the sheet stays open until it is back. */
   busy?: boolean;
+  /**
+   * Its own button is the only way out (a secret shown once: owner, M6): Escape, the backdrop and
+   * the swipe do nothing, and there is no close button.
+   */
+  held?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const madeId = useId();
   const titleId = labelledBy ?? madeId;
   const heldFromBefore = useRef(false);
   const close = () => {
-    if (!busy) onClose();
+    if (!busy && !held) onClose();
   };
 
   useEffect(() => {
@@ -103,11 +109,16 @@ export function PosterSheet({
       data-testid={testId}
       // Escape (and the browser's own close) end here: keep the state in step.
       onClose={() => {
-        if (!dialog.current?.open) onClose();
+        const el = dialog.current;
+        if (!el || el.open) return;
+        // A held sheet closed by the browser anyway (a second Escape can skip cancel): open it
+        // again, as it was.
+        if (held && open) el.showModal();
+        else onClose();
       }}
-      // Escape while a send is in flight: stay open.
+      // Escape while a send is in flight, or on a held sheet: stay open.
       onCancel={(e) => {
-        if (busy) e.preventDefault();
+        if (busy || held) e.preventDefault();
       }}
       // A click on the backdrop lands on the dialog itself.
       onClick={(e) => {
@@ -115,6 +126,7 @@ export function PosterSheet({
       }}
       onKeyDownCapture={(e) => {
         if (heldFromBefore.current && e.repeat) e.preventDefault();
+        if (held && e.key === 'Escape') e.preventDefault();
       }}
       onKeyUpCapture={() => {
         heldFromBefore.current = false;
@@ -130,15 +142,17 @@ export function PosterSheet({
         <div className="dps-grab" aria-hidden="true" />
         <div className="dps-sh">
           <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="dps-icon"
-            aria-label="Close"
-            disabled={busy}
-            onClick={close}
-          >
-            <NavIcon name="x" />
-          </button>
+          {!held && (
+            <button
+              type="button"
+              className="dps-icon"
+              aria-label="Close"
+              disabled={busy}
+              onClick={close}
+            >
+              <NavIcon name="x" />
+            </button>
+          )}
         </div>
       </div>
       <div className="dps-sb">{children}</div>

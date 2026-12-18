@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   endpoint,
   expectDevelopersAccessible,
+  expectHeldOpen,
   ID,
   key,
   keySheet,
@@ -128,6 +129,7 @@ test.describe('developer dashboard', () => {
     // The new step takes focus: Copy (fix round 1, I2).
     await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
     await expectDevelopersAccessible(page);
+    await expectHeldOpen(page, sheet, 'tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx9Q');
     await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
     await expect(sheet).toBeHidden();
     // Back to the button that opened it.
@@ -300,6 +302,11 @@ test.describe('developer dashboard', () => {
           201,
         );
       },
+      [`POST /webhook-endpoints/${ID('we', 1)}/roll-secret`]: (route) =>
+        ok(route, {
+          ...endpoint(1, { previousSecretUntil: NOW }),
+          secret: 'tm_whsec_eeeeeeeeeeeeeeeeeeee',
+        }),
       [`POST /webhook-endpoints/${ID('we', 1)}/test-event`]: (route) =>
         ok(route, {
           id: 'whd_1',
@@ -326,6 +333,7 @@ test.describe('developer dashboard', () => {
       'tm_whsec_cccccccccccccccccccc',
     );
     await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
+    await expectHeldOpen(page, sheet, 'tm_whsec_cccccccccccccccccccc');
     await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
     await expect(
       page.getByRole('button', { name: 'Add an endpoint' }).first(),
@@ -343,6 +351,18 @@ test.describe('developer dashboard', () => {
       page.getByRole('button', { name: 'Yes, roll it' }),
     ).toBeFocused();
     await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Roll secret' }),
+    ).toBeFocused();
+    // Rolled: the new secret is held open until Done, then focus is back on Roll secret.
+    await page.getByRole('button', { name: 'Roll secret' }).click();
+    await page.getByRole('button', { name: 'Yes, roll it' }).click();
+    await expect(sheet.getByTestId('dpd-revealed')).toHaveText(
+      'tm_whsec_eeeeeeeeeeeeeeeeeeee',
+    );
+    await expectHeldOpen(page, sheet, 'tm_whsec_eeeeeeeeeeeeeeeeeeee');
+    await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await expect(sheet).toBeHidden();
     await expect(
       page.getByRole('button', { name: 'Roll secret' }),
     ).toBeFocused();
@@ -419,6 +439,11 @@ test.describe('developer dashboard', () => {
       'tm_live_sk_ddddddddddddddddddddRl06',
     );
     await expect(sheet).toContainText('Your old key keeps working until');
+    await expectHeldOpen(page, sheet, 'tm_live_sk_ddddddddddddddddddddRl06');
+    await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await expect(sheet).toBeHidden();
+    // The Roll that opened it went with the old key's row: focus lands on the page heading.
+    await expect(page.locator('#dpd-hi')).toBeFocused();
     expect(rolls).toEqual([
       { old: 'keep_24h', emailCode: '111111' },
       { old: 'keep_24h', emailCode: '123456' },

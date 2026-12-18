@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import type {
   ApiKeyView,
   DeveloperOverview,
@@ -232,4 +232,22 @@ export async function expectDevelopersAccessible(page: Page) {
         `${id}: ${nodes.map((n) => n.target.join(' ')).join(', ')}`,
     ),
   ).toEqual([]);
+}
+
+/**
+ * A sheet showing a secret once stays open until Done (owner, M6): Escape and a backdrop click
+ * leave it, and the secret, where they are, and it has no close button.
+ */
+export async function expectHeldOpen(
+  page: Page,
+  sheet: Locator,
+  secret: string,
+) {
+  await expect(sheet.getByRole('button', { name: 'Close' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // The backdrop: a click outside the sheet lands on the dialog itself.
+  await page.mouse.click(4, 4);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByTestId('dpd-revealed')).toHaveText(secret);
 }

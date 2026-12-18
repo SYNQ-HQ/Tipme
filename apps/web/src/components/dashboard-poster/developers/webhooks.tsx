@@ -294,6 +294,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
         open={sheet !== null}
         onClose={closeSheet}
         busy={busy}
+        held={sheet !== null && sheet !== 'add'}
         title={
           sheet === 'add'
             ? `Add a ${mode} endpoint`

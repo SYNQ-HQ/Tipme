@@ -191,6 +191,14 @@ function Keys({ ctx }: { ctx: DevContext }) {
     opener.current = null;
     requestAnimationFrame(() => {
       if (back?.isConnected) back.focus();
+      // A rolled key's row (and its Roll) is gone by then: the page heading instead.
+      else if (back) {
+        const heading = document.getElementById('dpd-hi');
+        if (heading) {
+          heading.tabIndex = -1;
+          heading.focus();
+        }
+      }
     });
   };
 
@@ -552,6 +560,7 @@ function Keys({ ctx }: { ctx: DevContext }) {
         onClose={close}
         title={sheetTitle}
         busy={busy}
+        held={sheet?.step === 'reveal'}
         className="dpd-sheet"
         testId="dpd-key-sheet"
       >
