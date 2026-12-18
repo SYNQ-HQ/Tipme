@@ -1566,6 +1566,8 @@ export async function startJobWorker(
                 url: config.ALERT_WEBHOOK_URL,
                 log: (entry) => logger.warn({ ...entry, ...fields }),
               }),
+              // Referrals' instant stages: read only when a tip or referral check needs it.
+              referrals: { on: () => featureOn(database.db, 'referrals') },
             });
             // After the handler's own writes committed (notifications, moments). Not awaited
             // and never thrown: a lost signal is caught by the page's next refresh.

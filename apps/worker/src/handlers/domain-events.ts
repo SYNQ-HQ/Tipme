@@ -2,16 +2,19 @@ import {
   DISPUTE_HOLD_EVENT,
   OPS_GRANTS_ENDED_EVENT,
   PAYOUT_DESTINATION_REJECTED_EVENT,
+  REFERRAL_CHECK_EVENT,
   SERIOUS_ACTION_WORDS,
 } from '@tipme/contracts';
 import type { Database, MailSealing } from '@tipme/database';
 import {
+  advanceReferralsFor,
   evaluateTipMoments,
   ISSUE_EVENT_NAMES,
   mailForDomainEvent,
   notifyTipSucceeded,
   openIssueFromEvent,
   recordServerEvent,
+  type ReferralScope,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
 import { webhookAlert } from './payment-reserve.js';
@@ -49,6 +52,8 @@ export const DOMAIN_EVENT_NAMES: ReadonlySet<string> = new Set([
   DISPUTE_HOLD_EVENT,
   // Partner event gaps (spec 2026-12-11): the partner rejected a person's bank; they are emailed.
   PAYOUT_DESTINATION_REJECTED_EVENT,
+  // Referrals (owner, 18 Dec 2026): a page live, a business verified, a refund or dispute landed.
+  REFERRAL_CHECK_EVENT,
 ]);
 
 const UUID = /^[0-9a-f-]{36}$/;
@@ -107,6 +112,49 @@ export function staffAlertPoster(options: {
   };
 }
 
+/** The instant referral path's switch and mover; the worker passes the real ones. */
+export interface ReferralMover {
+  /** The `referrals` switch: notices go out only while it is on. Stages move whatever it says. */
+  on: () => Promise<boolean>;
+  advance?: typeof advanceReferralsFor;
+}
+
+/** A referral check's scope, from an outbox payload; null when it holds no usable id. */
+function referralScopeOf(data: unknown): ReferralScope | null {
+  const fields = (data ?? {}) as Record<string, unknown>;
+  for (const key of ['tipId', 'profileId', 'businessId'] as const) {
+    const id = fields[key];
+    if (typeof id === 'string' && UUID.test(id))
+      return { [key]: id } as ReferralScope;
+  }
+  return null;
+}
+
+/**
+ * Moves the referrals `scope` belongs to straight away (owner, 18 Dec 2026). Runs from the queued
+ * job, after the tip, publish, verify, refund or dispute committed, so it never fails or slows that
+ * path; and it never fails the job either: an error is logged by name only (no ids, no personal
+ * data) and the 01:00 run moves the stage instead.
+ */
+async function moveReferralsNow(
+  scope: ReferralScope,
+  deps: { db: Database; logger: Logger; referrals?: ReferralMover },
+): Promise<void> {
+  if (!deps.referrals) return;
+  try {
+    const advance = deps.referrals.advance ?? advanceReferralsFor;
+    await advance(deps.db, scope, {
+      now: new Date(),
+      notices: await deps.referrals.on(),
+    });
+  } catch (error) {
+    deps.logger.warn({
+      event: 'referral.instant_failed',
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+}
+
 /**
  * A verified tip notifies its recipient (in-app, and by email when verified); repeats of the same
  * event are no-ops. Every other event is acknowledged in the logs by name only (payloads stay out
@@ -127,9 +175,16 @@ export async function handleDomainEvent(
     /** Payments are pretend (mock provider): the tip email says so. */
     pretendPayment: boolean;
     postStaffAlert?: PostStaffAlert;
+    /** Referrals' instant stages (owner, 18 Dec 2026). */
+    referrals?: ReferralMover;
   },
 ): Promise<'logged' | 'notified' | 'duplicate' | 'skipped' | 'issue_opened'> {
   deps.logger.info({ event: 'domain_event.received', name });
+  if (name === REFERRAL_CHECK_EVENT) {
+    const scope = referralScopeOf(data);
+    if (scope) await moveReferralsNow(scope, deps);
+    return 'logged';
+  }
   // Alerts that need a person become issues in the admin inbox, once per alert (PR-009).
   if (ISSUE_EVENT_NAMES.has(name) && deps.dedupeKey) {
     const outcome = await openIssueFromEvent(deps.db, {
@@ -227,6 +282,9 @@ export async function handleDomainEvent(
     profileId,
     pretendPayment: deps.pretendPayment,
   });
+  // Referrals: the tip's page owner, and the owners of the business it was made at or for, move
+  // now (first tip, qualified). The tip itself has long committed; this never fails the event.
+  await moveReferralsNow({ tipId }, deps);
   if (deps.analyticsEnabled) {
     await recordServerEvent(deps.db, {
       name: 'tip_completed',

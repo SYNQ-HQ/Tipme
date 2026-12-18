@@ -28,6 +28,7 @@ export const BASIS_WORDS: Record<string, string> = {
 export const STAGE_WORDS: Record<string, string> = {
   signed_up: 'Signed up',
   page_live: 'Page live',
+  first_tip: 'First tip',
   qualified: 'Qualified',
 };
 

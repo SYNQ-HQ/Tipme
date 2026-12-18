@@ -34,6 +34,7 @@ test('page live is the page first_published_at, only once', async (t) => {
   const { w, referred, id, advance, database } = await setup(t);
   assert.deepEqual(await advance(), {
     pageLive: 0,
+    firstTip: 0,
     qualified: 0,
     flagged: 0,
     noticed: 0,
@@ -248,6 +249,7 @@ test('after qualifying, a dispute or refund leaves the stage and raises one flag
   const qualifiedAt = later(2);
   assert.deepEqual(await advance(), {
     pageLive: 0,
+    firstTip: 1,
     qualified: 1,
     flagged: 0,
     noticed: 0,
@@ -256,6 +258,7 @@ test('after qualifying, a dispute or refund leaves the stage and raises one flag
   await w.dispute(first, { createdAt: later(20) });
   assert.deepEqual(await advance(), {
     pageLive: 0,
+    firstTip: 0,
     qualified: 0,
     flagged: 1,
     noticed: 0,
@@ -296,6 +299,7 @@ test('a refund that came before the stage does not raise the after-qualify flag'
   await w.tip({ profileId }, later(3), { gross: 100000 });
   assert.deepEqual(await advance(), {
     pageLive: 0,
+    firstTip: 1,
     qualified: 1,
     flagged: 0,
     noticed: 0,
@@ -375,6 +379,7 @@ test('an excluded referral never advances: no stage, no flag', async (t) => {
   );
   assert.deepEqual(await advance(), {
     pageLive: 0,
+    firstTip: 0,
     qualified: 0,
     flagged: 0,
     noticed: 0,
@@ -706,6 +711,7 @@ test('a dispute before qualifying, or a refunded tip after it, raises no after-q
   });
   assert.deepEqual(await early.advance(), {
     pageLive: 0,
+    firstTip: 1,
     qualified: 1,
     flagged: 0,
     noticed: 0,
@@ -742,6 +748,7 @@ test('an excluded referral gets no after-qualify flag', async (t) => {
   await w.dispute(first, { createdAt: later(20) });
   assert.deepEqual(await advance(), {
     pageLive: 0,
+    firstTip: 0,
     qualified: 0,
     flagged: 0,
     noticed: 0,
@@ -791,6 +798,7 @@ test('co-owners who join a business verified before them: page live and its tips
   assert.deepEqual(await w.flags(founderReferral), []);
   assert.deepEqual(first, {
     pageLive: 4,
+    firstTip: 0,
     qualified: 0,
     flagged: 3,
     noticed: 0,
@@ -801,6 +809,7 @@ test('co-owners who join a business verified before them: page live and its tips
   await w.tip({ teamLocationId: locationId }, later(7), { gross: 100000 });
   assert.deepEqual(await advance(), {
     pageLive: 0,
+    firstTip: 3,
     qualified: 3,
     flagged: 0,
     noticed: 0,

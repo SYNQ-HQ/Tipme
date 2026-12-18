@@ -205,6 +205,19 @@ test('staff tip refunds', async (t) => {
       const { refundId, amountMinor } = await ask(tip.tipId);
       assert.equal(amountMinor, NET.toString());
       assert.equal((await refundRow(refundId)).status, 'REQUESTED');
+      // Referrals (owner, 18 Dec 2026): the tip stops counting now; checked at once, queued.
+      assert.deepEqual(
+        await q(
+          `SELECT payload->>'tipId' AS tip, dedupe_key FROM outbox_events
+            WHERE event_type = 'referral.check'`,
+        ),
+        [
+          {
+            tip: tip.tipId,
+            dedupe_key: `referral.check.${tip.tipId}.refund.${refundId}`,
+          },
+        ],
+      );
       const provider = partner();
       await send(provider);
       await send(provider); // claimed: never sent twice

@@ -106,6 +106,7 @@ import { publicCelebration } from './moments.js';
 import { publicStudioFor, studioPageFacts } from './studio.js';
 import { readyForNewTips, type TipReadiness } from './payment-accounts.js';
 import { signUpCollectionMode } from './collection-mode.js';
+import { queueReferralCheck } from './referral-check.js';
 
 export const HANDLE_HOLD_MS = 90 * 24 * 60 * 60 * 1000;
 /** Handle changes a Pro page gets in total, including switching back; staff can allow more. */
@@ -756,6 +757,13 @@ export function setPageState(
       // Going live ends "after a reset" (plan R4): after the profile row, as the confirm locks.
       if (state === 'live' && written.length > 0)
         await markLiveAgainAfterReset(tx, row.profile.id, now);
+      // Referrals (owner, 18 Dec 2026): the first publication moves page live straight away. Queued.
+      if (first && written.length > 0)
+        await queueReferralCheck(
+          tx,
+          { profileId: row.profile.id },
+          'published',
+        );
       return written;
     });
     return {

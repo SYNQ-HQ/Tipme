@@ -170,6 +170,13 @@ test('with nobody else qualified it runs at once and says so', async () => {
     ).length,
     1,
   );
+  // Referrals (owner, 18 Dec 2026): its owners' page-live stage moves straight away, queued.
+  assert.deepEqual(
+    await q(
+      `SELECT payload->>'businessId' AS business FROM outbox_events WHERE event_type = 'referral.check'`,
+    ),
+    [{ business: businessId }],
+  );
 });
 
 test('a slug changed after asking makes the approval stale', async () => {

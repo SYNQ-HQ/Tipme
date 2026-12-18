@@ -2,11 +2,13 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { guarded } from './errors.js';
 import { getReferralSettings } from './referral-admin.js';
+import type { ReferralScope } from './referral-check.js';
 import { noticeStageMoves, warnNoticeFailed } from './referral-notices.js';
+import { canonicalId } from './staff.js';
 
 /*
  * Referral stages (spec 2026-12-08-referral-links-design §6, §7): moves each referred account
- * through signed up → page live → qualified, and raises the flags that need money, bank or business
+ * through signed up → page live → first tip → qualified, and raises the flags that need money, bank or business
  * facts (`same_bank`, `refunded_after_qualify`, `joined_business`). The other flags are raised at
  * sign-up (referrals.ts).
  * No reward and no commission is computed anywhere: a stage is only the time it was first reached.
@@ -21,6 +23,14 @@ import { noticeStageMoves, warnNoticeFailed } from './referral-notices.js';
  * The qualifying rule reads tips as collect-trust.ts does: a tip counts when `status = 'SUCCEEDED'`
  * and it has no `tip_refunds` row that is not FAILED (`tip_refunds_one_per_tip`) and no `disputes`
  * row at all, whatever the dispute's outcome (`disputes_tip`).
+ *
+ * First tip (owner, 18 Dec 2026): the completed_at of the first tip that counts under that same rule
+ * (and inside the window). It is never an amount. Qualified implies it: a referral that qualifies in
+ * the same run gets both, and first tip is never later than qualified.
+ *
+ * Besides the daily run (the safety net), `advanceReferralsFor` moves one referral's stages straight
+ * away, from the worker, after a tip completes, a page first goes live, a business is verified, or a
+ * refund or dispute lands (each a queued outbox job, so it never fails or slows that path).
  */
 
 const DEVICE_MARK_BATCH = 1000;
@@ -71,27 +81,37 @@ const NO_REFUND_OR_DISPUTE = sql`
   NOT EXISTS (SELECT 1 FROM tip_refunds r WHERE r.tip_id = t.id AND r.status <> 'FAILED')
   AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.tip_id = t.id)`;
 
+/** The stage counts one run returns: rows changed now. */
+export interface ReferralStageMoves {
+  pageLive: number;
+  firstTip: number;
+  qualified: number;
+  flagged: number;
+  noticed: number;
+}
+
 /**
- * Sets `page_live_at`, `qualified_at` and the two flags, for every referral that has not reached
- * them yet (or one referrer's, when `referrerUserId` is given). Counts are of rows changed now.
+ * Sets `page_live_at`, `first_tip_at`, `qualified_at` and the flags, for every referral that has not
+ * reached them yet (or one referrer's, when `referrerUserId` is given, or the one referral of a
+ * referred account, when `referredUserId` is). Counts are of rows changed now.
  * With `notices`, each stage's move and its in-app notices to the referrers are one transaction, so
  * a referral is told exactly once; a notice that fails is logged and never undoes the move.
  * Whatever `notices` is, the stages move exactly the same.
  */
 export function advanceReferralStages(
   db: Database,
-  input: { now: Date; referrerUserId?: string; notices?: boolean },
-): Promise<{
-  pageLive: number;
-  qualified: number;
-  flagged: number;
-  noticed: number;
-}> {
+  input: {
+    now: Date;
+    referrerUserId?: string;
+    referredUserId?: string;
+    notices?: boolean;
+  },
+): Promise<ReferralStageMoves> {
   const { now } = input;
   let noticed = 0;
   /** Runs a stage's UPDATE … RETURNING a.id; with notices on, tells the referrers in the same transaction. */
   const moved = async (
-    stage: 'page_live' | 'qualified',
+    stage: 'page_live' | 'first_tip' | 'qualified',
     update: (executor: Database | Tx) => Promise<{ rows: { id: string }[] }>,
   ): Promise<number> => {
     if (!input.notices) return (await update(db)).rows.length;
@@ -111,10 +131,18 @@ export function advanceReferralStages(
       return rows.length;
     });
   };
-  const only = (alias: string) =>
-    input.referrerUserId
-      ? sql`AND ${sql.raw(alias)}.referrer_user_id = ${input.referrerUserId}::uuid`
-      : sql``;
+  const only = (alias: string) => {
+    const a = sql.raw(alias);
+    return sql`${
+      input.referrerUserId
+        ? sql`AND ${a}.referrer_user_id = ${input.referrerUserId}::uuid`
+        : sql``
+    } ${
+      input.referredUserId
+        ? sql`AND ${a}.user_id = ${input.referredUserId}::uuid`
+        : sql``
+    }`;
+  };
   return guarded(async () => {
     const settings = await getReferralSettings(db);
 
@@ -140,36 +168,64 @@ export function advanceReferralStages(
       RETURNING a.id`),
     );
 
-    // Qualified: the completed_at of the tip at which both thresholds were first met, counting each
-    // tip once (the UNION) however many ways the account owns it, inside the window from sign-up.
-    const qualified = await moved('qualified', (executor) =>
-      executor.execute<{ id: string }>(sql`
-      WITH candidates AS (
+    // The tips that count for a referral in `candidates` (alias c): SUCCEEDED naira tips inside the
+    // window from sign-up, none refunded or disputed, each once however many ways the account owns it.
+    const counting = sql`(${tipsOf(
+      'c.user_id',
+      sql`t.status = 'SUCCEEDED' AND t.completed_at >= c.created_at
+          AND t.completed_at <= c.ends_at AND t.completed_at <= ${at(now)}
+          AND ${NO_REFUND_OR_DISPUTE}`,
+    )})`;
+    const candidates = (unreached: 'first_tip_at' | 'qualified_at') => sql`
         SELECT x.id, x.user_id, x.created_at,
                x.created_at + make_interval(days => ${settings.windowDays}::int) AS ends_at
           FROM referral_attributions x
-         WHERE x.qualified_at IS NULL AND x.excluded_at IS NULL ${only('x')}
-      ), pool AS (
+         WHERE x.${sql.raw(unreached)} IS NULL AND x.excluded_at IS NULL ${only('x')}`;
+
+    // First tip: the completed_at of the first tip that counts. Before qualified, so a referral that
+    // qualifies in this run has its first tip too (and is told in order).
+    const firstTip = await moved('first_tip', (executor) =>
+      executor.execute<{ id: string }>(sql`
+      WITH candidates AS (${candidates('first_tip_at')}),
+      reached AS (
+        SELECT c.id AS attribution_id, min(t.completed_at) AS at
+          FROM candidates c CROSS JOIN LATERAL ${counting} t
+         GROUP BY c.id
+      )
+      UPDATE referral_attributions a
+         SET first_tip_at = reached.at
+        FROM reached
+       WHERE a.id = reached.attribution_id
+         AND a.first_tip_at IS NULL AND a.excluded_at IS NULL
+      RETURNING a.id`),
+    );
+
+    // Qualified: the completed_at of the tip at which both thresholds were first met, counting each
+    // tip once (the UNION) however many ways the account owns it, inside the window from sign-up.
+    // Qualified implies first tip: one still unset (a tip completing between the two statements)
+    // takes the first counting tip here.
+    const qualified = await moved('qualified', (executor) =>
+      executor.execute<{ id: string }>(sql`
+      WITH candidates AS (${candidates('qualified_at')}),
+      pool AS (
         SELECT c.id AS attribution_id, t.tip_id, t.completed_at, t.gross_minor
-          FROM candidates c
-         CROSS JOIN LATERAL (${tipsOf(
-           'c.user_id',
-           sql`t.status = 'SUCCEEDED' AND t.completed_at >= c.created_at
-               AND t.completed_at <= c.ends_at AND t.completed_at <= ${at(now)}
-               AND ${NO_REFUND_OR_DISPUTE}`,
-         )}) t
+          FROM candidates c CROSS JOIN LATERAL ${counting} t
       ), running AS (
         SELECT attribution_id, completed_at,
                count(*) OVER w AS n, sum(gross_minor) OVER w AS total
           FROM pool
         WINDOW w AS (PARTITION BY attribution_id ORDER BY completed_at, tip_id)
       ), reached AS (
-        SELECT attribution_id, min(completed_at) AS at FROM running
+        SELECT attribution_id, min(completed_at) AS at,
+               (SELECT min(p.completed_at) FROM pool p
+                 WHERE p.attribution_id = running.attribution_id) AS first_at
+          FROM running
          WHERE n >= ${settings.minTips} AND total >= ${String(settings.minTotalMinor)}::numeric
          GROUP BY attribution_id
       )
       UPDATE referral_attributions a
-         SET qualified_at = reached.at
+         SET qualified_at = reached.at,
+             first_tip_at = COALESCE(a.first_tip_at, reached.first_at)
         FROM reached
        WHERE a.id = reached.attribution_id
          AND a.qualified_at IS NULL AND a.excluded_at IS NULL
@@ -235,10 +291,70 @@ export function advanceReferralStages(
 
     return {
       pageLive: live,
+      firstTip,
       qualified,
       flagged: sameBank.rows.length + refunded.rows.length + joined.rows.length,
       noticed,
     };
+  });
+}
+
+/** The accounts `scope` belongs to that were referred and not excluded. */
+function referredAccountsOf(scope: ReferralScope, id: string): SQL {
+  const owners =
+    'tipId' in scope
+      ? sql`SELECT p.user_id FROM tips t JOIN profiles p ON p.id = t.profile_id
+             WHERE t.id = ${id}::uuid
+            UNION
+            SELECT m.user_id FROM tips t
+              JOIN business_locations l
+                ON l.id = t.business_location_id OR l.id = t.team_location_id
+              JOIN business_managers m ON m.business_id = l.business_id
+             WHERE t.id = ${id}::uuid AND m.role = 'owner' AND m.removed_at IS NULL`
+      : 'profileId' in scope
+        ? sql`SELECT p.user_id FROM profiles p WHERE p.id = ${id}::uuid`
+        : sql`SELECT m.user_id FROM business_managers m
+               WHERE m.business_id = ${id}::uuid AND m.role = 'owner' AND m.removed_at IS NULL`;
+  return sql`SELECT a.user_id FROM referral_attributions a
+     WHERE a.excluded_at IS NULL AND a.user_id IN (${owners})
+     ORDER BY a.user_id`;
+}
+
+/**
+ * The instant path (owner, 18 Dec 2026): moves the stages of the referrals `scope` belongs to, each
+ * scoped to its referred account, now rather than at the 01:00 run. A refund or dispute can't move a
+ * stage back; asking after one only stops a later stage using that tip and raises the after-qualify
+ * flag at once. With `notices` (the `referrals` switch), the moves are told in-app as the daily run
+ * tells them, and never twice. Called from the worker after the change committed.
+ */
+export function advanceReferralsFor(
+  db: Database,
+  scope: ReferralScope,
+  input: { now: Date; notices: boolean },
+): Promise<ReferralStageMoves> {
+  const total: ReferralStageMoves = {
+    pageLive: 0,
+    firstTip: 0,
+    qualified: 0,
+    flagged: 0,
+    noticed: 0,
+  };
+  const id = canonicalId(Object.values(scope)[0] as string);
+  return guarded(async () => {
+    if (!id) return total;
+    const accounts = await db.execute<{ user_id: string }>(
+      referredAccountsOf(scope, id),
+    );
+    for (const { user_id: referredUserId } of accounts.rows) {
+      const moved = await advanceReferralStages(db, {
+        now: input.now,
+        referredUserId,
+        notices: input.notices,
+      });
+      for (const key of Object.keys(total) as (keyof ReferralStageMoves)[])
+        total[key] += moved[key];
+    }
+    return total;
   });
 }
 

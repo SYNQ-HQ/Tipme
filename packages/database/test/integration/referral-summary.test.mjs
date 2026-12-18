@@ -28,14 +28,21 @@ async function setup(t) {
   /** A referral with its stage times; `joined` is the sign-up time. */
   const refer = async (
     referrerId,
-    { joined = IN_DAY, live = null, qualified = null, handle } = {},
+    {
+      joined = IN_DAY,
+      live = null,
+      firstTip = null,
+      qualified = null,
+      handle,
+    } = {},
   ) => {
     const referred = await w.user();
     if (handle) await w.profile(referred, { handle });
     const id = await w.referral(referrerId, referred, { createdAt: joined });
     await w.query(
-      `UPDATE referral_attributions SET page_live_at = $2, qualified_at = $3 WHERE id = $1`,
-      [id, live, qualified],
+      `UPDATE referral_attributions SET page_live_at = $2, qualified_at = $3, first_tip_at = $4
+        WHERE id = $1`,
+      [id, live, qualified, firstTip],
     );
     return { id, referred };
   };
@@ -95,14 +102,40 @@ test('one email per referrer with activity, with that day’s counts and totals;
   assert.deepEqual(mails[0].data.today, {
     signedUp: 3,
     pageLive: 1,
+    firstTip: 0,
     qualified: 0,
   });
   assert.deepEqual(mails[0].data.totals, {
     signedUp: 7,
     pageLive: 1,
+    firstTip: 0,
     qualified: 0,
   });
   assert.equal('people' in mails[0].data, false);
+});
+
+test('a first tip that day sends the summary and is counted, and named for a BRM', async (t) => {
+  const { referrer, refer, brm, run, summaries } = await setup(t);
+  const ada = await referrer();
+  await refer(ada, { joined: BEFORE, live: BEFORE, firstTip: IN_DAY });
+  await refer(ada, { joined: BEFORE, live: BEFORE, firstTip: BEFORE });
+  const funke = await referrer();
+  await brm(funke);
+  await refer(funke, {
+    joined: BEFORE,
+    live: BEFORE,
+    firstTip: IN_DAY,
+    handle: 'kemi',
+  });
+  assert.deepEqual(await run(), { referrers: 2, queued: 2, failed: 0 });
+  const mails = await summaries();
+  const of = (userId) => mails.find((m) => m.userId === userId).data;
+  assert.equal(of(ada).today.firstTip, 1);
+  assert.equal(of(ada).totals.firstTip, 2);
+  assert.equal('people' in of(ada), false);
+  assert.deepEqual(of(funke).people, [
+    { name: 'kemi', kind: 'person', stages: ['first_tip'] },
+  ]);
 });
 
 test('run twice, still one email', async (t) => {

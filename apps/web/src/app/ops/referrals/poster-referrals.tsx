@@ -143,7 +143,14 @@ export function PosterReferrals() {
           ) : (
             <OpsTable
               label="BRMs"
-              head={['BRM', 'Period', 'Signed up', 'Page live', 'Qualified']}
+              head={[
+                'BRM',
+                'Period',
+                'Signed up',
+                'Page live',
+                'First tip',
+                'Qualified',
+              ]}
               rows={rows.map((row) => {
                 const cells = brmRow(row);
                 return {
@@ -153,6 +160,7 @@ export function PosterReferrals() {
                     `${plainDay(row.startsOn)} to ${row.endsOn ? plainDay(row.endsOn) : 'now'}`,
                     cells.signedUp,
                     cells.pageLive,
+                    cells.firstTip,
                     cells.qualified,
                   ],
                   onOpen: () => setOpened(row),

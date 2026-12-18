@@ -1218,6 +1218,7 @@ export const REFERRAL_NOTIFICATION_KINDS = [
   'referral_brm_ended',
   'referral_signed_up',
   'referral_page_live',
+  'referral_first_tip',
   'referral_qualified',
 ] as const;
 export type ReferralNotificationKind =
@@ -1247,6 +1248,10 @@ export const REFERRAL_NOTICE_COPY = {
   pageLiveTitle: (who: string | null) =>
     `${who ?? 'Someone you referred'} is live on TipMe`,
   pageLiveBody: 'Their page is live.',
+  // First tip (owner, 18 Dec 2026): never an amount.
+  firstTipTitle: (who: string | null) =>
+    `${who ?? 'Someone you referred'} got their first tip`,
+  firstTipBody: 'They got their first tip.',
   qualifiedTitle: (who: string | null) =>
     `${who ?? 'Someone you referred'} reached qualified`,
   qualifiedBody: 'They reached the qualified stage.',

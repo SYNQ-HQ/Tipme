@@ -523,7 +523,12 @@ test('myReferrals: counts without names for most; excluded ones vanish; a BRM se
   assert.match(plain.code, /^[A-Z0-9]{7}$/);
   assert.equal(plain.link, `https://usetipme.xyz/r/${plain.code}`);
   assert.equal(plain.codeActive, true);
-  assert.deepEqual(plain.counts, { signedUp: 0, pageLive: 0, qualified: 0 });
+  assert.deepEqual(plain.counts, {
+    signedUp: 0,
+    pageLive: 0,
+    firstTip: 0,
+    qualified: 0,
+  });
   assert.equal('people' in plain, false);
   // The same code the second time.
   assert.equal(
@@ -568,7 +573,12 @@ test('myReferrals: counts without names for most; excluded ones vanish; a BRM se
   await w.tip({ profileId: aPage }, NOW, { gross: 123456 });
 
   const counted = await myReferrals(db, referrer, NOW);
-  assert.deepEqual(counted.counts, { signedUp: 3, pageLive: 2, qualified: 1 });
+  assert.deepEqual(counted.counts, {
+    signedUp: 3,
+    pageLive: 2,
+    firstTip: 0,
+    qualified: 1,
+  });
   assert.equal('people' in counted, false, 'not a BRM yet');
 
   await makeBrm(db, {
@@ -699,7 +709,7 @@ test('opsBrmSummaries: one row per BRM account, stage events counted inside the 
       codeActive: true,
       startsOn: '2026-12-01',
       endsOn: null,
-      counts: { signedUp: 1, pageLive: 1, qualified: 1 },
+      counts: { signedUp: 1, pageLive: 1, firstTip: 0, qualified: 1 },
     },
   );
   assert.match(december[0].code, /^[A-Z0-9]{7}$/);
@@ -715,7 +725,12 @@ test('opsBrmSummaries: one row per BRM account, stage events counted inside the 
     from: new Date('2026-12-01T00:00:00Z'),
     to: new Date('2026-12-05T00:00:00Z'),
   });
-  assert.deepEqual(until[0].counts, { signedUp: 1, pageLive: 1, qualified: 0 });
+  assert.deepEqual(until[0].counts, {
+    signedUp: 1,
+    pageLive: 1,
+    firstTip: 0,
+    qualified: 0,
+  });
   const year = await opsBrmSummaries(db, {
     from: new Date('2026-01-01T00:00:00Z'),
     to: new Date('2027-01-01T00:00:00Z'),
@@ -840,6 +855,7 @@ test('brmExportRows: a BRM referrals oldest first, no email, no amount, no flag,
     ],
   );
   assert.deepEqual(Object.keys(rows[0]).sort(), [
+    'firstTipAt',
     'kind',
     'name',
     'pageLiveAt',
@@ -884,6 +900,7 @@ test('opsBrmSummaries: a BRM who renewed after a gap still shows in a past month
   assert.deepEqual(february[0].counts, {
     signedUp: 1,
     pageLive: 0,
+    firstTip: 0,
     qualified: 0,
   });
   // A month in the gap, when they were nobody's BRM, has no row.
@@ -1105,7 +1122,12 @@ test('opsBrmSummaries counts each stage inside the range only, and leaves out pe
     day('2026-11-25T00:00:00'),
   ); // page live after, qualified before
   let [row] = await opsBrmSummaries(db, { from, to });
-  assert.deepEqual(row.counts, { signedUp: 1, pageLive: 0, qualified: 0 });
+  assert.deepEqual(row.counts, {
+    signedUp: 1,
+    pageLive: 0,
+    firstTip: 0,
+    qualified: 0,
+  });
   // One inside the range on every stage, and one at the very start of it (inclusive).
   await referral(
     day('2026-11-01T00:00:00'),
@@ -1114,7 +1136,12 @@ test('opsBrmSummaries counts each stage inside the range only, and leaves out pe
   );
   await referral(from, from, from);
   [row] = await opsBrmSummaries(db, { from, to });
-  assert.deepEqual(row.counts, { signedUp: 2, pageLive: 2, qualified: 2 });
+  assert.deepEqual(row.counts, {
+    signedUp: 2,
+    pageLive: 2,
+    firstTip: 0,
+    qualified: 2,
+  });
 
   // A BRM whose period starts after the range is not listed.
   const later = await w.user({ email: 'later@example.com' });

@@ -123,7 +123,12 @@ test('the first call makes the code, every later call shows the same one, with t
   assert.match(data.code, /^[A-HJKMNP-Z2-9]{7}$/);
   assert.equal(data.link, `${WEB}/r/${data.code}`);
   assert.equal(data.codeActive, true);
-  assert.deepEqual(data.counts, { signedUp: 0, pageLive: 0, qualified: 0 });
+  assert.deepEqual(data.counts, {
+    signedUp: 0,
+    pageLive: 0,
+    firstTip: 0,
+    qualified: 0,
+  });
   const again = (await (await me(someone.cookie)).json()).data;
   assert.equal(again.code, data.code);
   const rows = await q(`SELECT code FROM referral_codes WHERE user_id = $1`, [
@@ -141,7 +146,12 @@ test('a normal person sees counts without excluded referrals, and no people list
   const response = await me(referrer.cookie);
   assert.equal(response.status, 200);
   const { data } = await response.json();
-  assert.deepEqual(data.counts, { signedUp: 3, pageLive: 2, qualified: 1 });
+  assert.deepEqual(data.counts, {
+    signedUp: 3,
+    pageLive: 2,
+    firstTip: 0,
+    qualified: 1,
+  });
   assert.equal(data.people, undefined);
   assert.ok(!JSON.stringify(data).includes('me_'), 'no names for a person');
 });
@@ -154,7 +164,12 @@ test('stages are advanced before the counts are read', async () => {
     `UPDATE profiles SET first_published_at = now() WHERE handle_lower = 'me_advance'`,
   );
   const { data } = await (await me(referrer.cookie)).json();
-  assert.deepEqual(data.counts, { signedUp: 1, pageLive: 1, qualified: 0 });
+  assert.deepEqual(data.counts, {
+    signedUp: 1,
+    pageLive: 1,
+    firstTip: 0,
+    qualified: 0,
+  });
 });
 
 test('a BRM sees names and stage dates, and the body holds no amounts, flags or emails', async () => {
@@ -186,7 +201,12 @@ test('a BRM sees names and stage dates, and the body holds no amounts, flags or 
   assert.equal(response.status, 200);
   const text = await response.text();
   const { data } = JSON.parse(text);
-  assert.deepEqual(data.counts, { signedUp: 2, pageLive: 1, qualified: 1 });
+  assert.deepEqual(data.counts, {
+    signedUp: 2,
+    pageLive: 1,
+    firstTip: 0,
+    qualified: 1,
+  });
   assert.equal(data.people.length, 2);
   const byName = Object.fromEntries(data.people.map((p) => [p.name, p]));
   assert.equal(byName.me_named.kind, 'person');

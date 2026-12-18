@@ -190,6 +190,9 @@ test('notifications take the five referral kinds, once per referral and kind', a
   await notice('referral_signed_up');
   await assert.rejects(notice('referral_signed_up'), { code: '23505' });
   await notice('referral_page_live');
+  // First tip (owner, 18 Dec 2026): a kind of its own, told once per referral.
+  await notice('referral_first_tip');
+  await assert.rejects(notice('referral_first_tip'), { code: '23505' });
   await assert.rejects(notice('referral_reward'), { code: '23514' });
 });
 

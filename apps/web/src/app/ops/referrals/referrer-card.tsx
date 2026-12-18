@@ -150,6 +150,7 @@ export function ReferrerCard({
                 <th scope="col">How</th>
                 <th scope="col">Signed up</th>
                 <th scope="col">Page live</th>
+                <th scope="col">First tip</th>
                 <th scope="col">Qualified</th>
                 <th scope="col">Flags</th>
                 <th scope="col">Actions</th>
@@ -166,6 +167,7 @@ export function ReferrerCard({
                   <td data-label="How">{BASIS_WORDS[row.basis]}</td>
                   <td data-label="Signed up">{stageDay(row.signedUpAt)}</td>
                   <td data-label="Page live">{stageDay(row.pageLiveAt)}</td>
+                  <td data-label="First tip">{stageDay(row.firstTipAt)}</td>
                   <td data-label="Qualified">{stageDay(row.qualifiedAt)}</td>
                   <td data-label="Flags">
                     <FlagList row={row} />

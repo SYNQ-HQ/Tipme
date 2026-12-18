@@ -30,7 +30,8 @@ Goals
 - G3. The device keeps remembering when cookies are cleared, by recognising the device (the owner chose device
   recognition, 8 Dec).
 - G4. A referral is fixed to the new account when the account is created, for good. Only staff correct it.
-- G5. Each referral moves through stages: signed up → page live → qualified. "Qualified" is the future reward hook.
+- G5. Each referral moves through stages: signed up → page live → first tip → qualified (first tip added by the
+  owner, 18 Dec). "Qualified" is the future reward hook.
 - G6. Cheating signals are recorded and shown to staff for review.
 - G7. BRMs see their own referrals in their dashboard; staff see everything in /ops.
 
@@ -120,6 +121,16 @@ reached and never goes back.
   hold no payer identifier by design, and nothing is written to a supporter's device (docs/00-DECISIONS.md, analytics
   note). The three numbers (2 tips, ₦2,000, 90 days) are staff-settable in /ops with `referrals.manage`, audited; a
   change applies to referrals not yet qualified.
+- First tip (owner, 18 Dec): the `completed_at` of the first tip that counts under the qualifying rule (NGN, after
+  sign-up and inside the window, no refund that isn't failed and no dispute; a business's tips only from when the
+  person joined it as an owner). It sits between page live and qualified, shows no amount anywhere, and a refund after
+  it leaves it alone. Qualified implies it: a referral that qualifies gets both. Migration 0170 backfills it (a
+  qualified referral whose tips were all refunded since takes its qualified time).
+
+Stages move straight away (owner, 18 Dec) when a tip completes, a page first goes live, a business is verified, or a
+refund or dispute lands on a tip: a queued worker job (the outbox, after the change commits) moves that one referral,
+scoped to the referred account, and writes the in-app notices while the `referrals` switch is on. The 01:00 run stays
+as the safety net, and the unique notice index means nobody is told twice.
 
 A referral flagged and excluded by staff (§8) stops counting, at any stage.
 

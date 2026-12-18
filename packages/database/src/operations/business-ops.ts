@@ -26,6 +26,7 @@ import { newId } from './ids.js';
 import { resolveIssue } from './issues.js';
 import { mailOwnerChange } from './business-owner-mail.js';
 import type { MailSealing } from './mail-queue.js';
+import { queueReferralCheck } from './referral-check.js';
 
 // TipMe for businesses, PR B2: what TipMe staff see of a business, and the changes they make to one.
 // Contacts are masked (access-control rule 6); the full contact needs `private.view` and a reason.
@@ -396,6 +397,8 @@ export async function verifyBusiness(
       verifiedBy: input.staffUserId,
     })
     .where(eq(businesses.id, input.businessId));
+  // Referrals (owner, 18 Dec 2026): its owners' page-live stage moves straight away. Queued.
+  await queueReferralCheck(tx, { businessId: input.businessId }, 'verified');
   const waiting = await tx
     .select({ id: issues.id })
     .from(issues)
