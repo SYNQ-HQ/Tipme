@@ -111,7 +111,7 @@ test.describe('with the switch on', () => {
     });
     await page.goto('/dashboard/withdraw');
     const poster = page.locator('.dpw');
-    await expect(poster.getByText('Send it home.')).toBeVisible();
+    await expect(poster.getByText('Withdraw to your bank.')).toBeVisible();
     await expect(poster.getByText('How much?')).toBeVisible();
     await expect.poll(() => held.length).toBeGreaterThan(0);
     await expect(page.getByLabel('Loading your balance')).toHaveCount(0);
@@ -128,7 +128,14 @@ test.describe('with the switch on', () => {
     await withOneTip(page, browser, testInfo);
     const poster = page.locator('.dpw');
     const field = poster.getByLabel('How much?');
-    await expect(poster.locator('.dpw-hint')).toHaveText('Available: ₦1,900');
+    await expect(poster.locator('.dpw-hint')).toHaveText(
+      '₦1,900 ready to withdraw',
+    );
+    // Home's same total on top, with its one ready line (flow fixes #9).
+    await expect(poster.getByTestId('withdraw-total')).toHaveText('₦1,900');
+    await expect(poster.getByTestId('ready-line')).toHaveText(
+      '₦1,900 ready to withdraw',
+    );
     const chips = poster.getByRole('group', { name: 'Quick amounts' });
     await expect(chips.getByRole('button')).toHaveText(['All of it']);
     await chips.getByRole('button', { name: 'All of it' }).click();
@@ -639,7 +646,7 @@ test.describe('states', () => {
     await expect(
       poster.getByRole('link', { name: 'Add bank account' }),
     ).toHaveAttribute('href', '/dashboard/settings#get-paid');
-    await expect(poster.getByTestId('withdraw-available')).toHaveText('₦1,900');
+    await expect(poster.getByTestId('withdraw-total')).toHaveText('₦1,900');
     await expect(poster.getByLabel('How much?')).toHaveCount(0);
   });
 
@@ -690,7 +697,8 @@ test.describe('states', () => {
     await expect(
       poster.getByRole('button', { name: 'Share my link' }),
     ).toBeVisible();
-    await expect(poster.getByTestId('withdraw-available')).toHaveCount(0);
+    // The one total shows on every state, ₦0 included (flow fixes #9).
+    await expect(poster.getByTestId('withdraw-total')).toHaveText('₦0');
   });
 
   test('states: paused says so and offers no amount', async ({
@@ -762,7 +770,7 @@ test.describe('states', () => {
         },
       }),
     );
-    await fakeSummary(page, { availableMinor: '0' });
+    await fakeSummary(page, { availableMinor: '0', onItsWayMinor: '500000' });
     await page.goto('/dashboard/withdraw');
   }
 
@@ -774,11 +782,16 @@ test.describe('states', () => {
       last4: '5629',
     });
     const poster = page.locator('.dpw');
+    // The one total on top (flow fixes #9), with the share listed as Arriving.
     await expect(
-      poster.getByRole('heading', { name: 'On its way to you' }),
+      poster.getByRole('heading', { name: 'Your balance' }),
     ).toBeVisible();
-    await expect(poster.getByTestId('withdraw-collect-figure')).toHaveText(
-      '₦5,000',
+    await expect(poster.getByTestId('withdraw-total')).toHaveText('₦5,000');
+    await expect(
+      poster.getByTestId('money-parts').locator('[data-part="arriving"]'),
+    ).toContainText('Arriving');
+    await expect(poster.getByTestId('ready-line')).toHaveText(
+      'Nothing ready to withdraw yet',
     );
     await expect(
       poster.getByText('You can withdraw it once it arrives.', { exact: true }),

@@ -1,15 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { COLLECT_COPY, WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
+import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 import { withdrawalMinimumMinor } from '@tipme/domain';
 import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
-import {
-  CollectHeldNotes,
-  withAmount,
-} from '@/components/dashboard/collect-status';
 import { bankLabel } from '@/lib/withdrawal-bank';
-import { collectDailyLine, collectDelayLine } from '@/lib/withdraw-state';
+import { newAccountsBox } from '@/lib/withdraw-state';
 import {
   amountHint,
   amountWidthEm,
@@ -21,6 +17,7 @@ import { Banner } from '../banner';
 import { NavIcon } from '../nav-icons';
 import { buzz, shake } from '../effects';
 import { BankCard } from './bank-card';
+import { PosterNewAccounts } from './money-total';
 import { HoldCircle } from './hold-circle';
 import { hintDone, HintTip, playOnce, useHint } from '../hints';
 import { HINT_WORDS } from '@/lib/dashboard-hints';
@@ -120,7 +117,6 @@ export function AmountPanel({
     chosen,
     tooSmall,
     figures,
-    lamp,
     feeLine,
   } = derived;
   const hintId = `${model.id}-hint`;
@@ -224,33 +220,10 @@ export function AmountPanel({
       <p id={hintId} className="dpw-hint" data-bad={hint.bad || undefined}>
         {hint.text}
       </p>
-      {withdrawable < available && lamp && (
-        <p className="dpw-fine">{lamp.text}</p>
-      )}
+      {/* What can go now, and what is arriving or on hold, are the total's line and parts above
+          (flow fixes #9); a new account's rules are one box (#12). */}
       {feeLine && <p className="dpw-fine">{feeLine}</p>}
-      {(summary.onItsWayMinor !== '0' || summary.refundHeldMinor !== '0') && (
-        <p className="dpw-fine">
-          <CollectHeldNotes summary={summary} className="dpw-held-note" />
-        </p>
-      )}
-      {collectDelayLine(collect) && (
-        <p className="dpw-fine" data-testid="collect-delay">
-          {collectDelayLine(collect)}
-        </p>
-      )}
-      {collectDailyLine(collect) && (
-        <p className="dpw-fine" data-testid="collect-daily-limit">
-          {collectDailyLine(collect)}
-        </p>
-      )}
-      {collect?.firstWithdrawalCapMinor && (
-        <p className="dpw-fine" data-testid="first-withdrawal-cap">
-          {withAmount(
-            COLLECT_COPY.firstWithdrawalCap,
-            collect.firstWithdrawalCapMinor,
-          )}
-        </p>
-      )}
+      <PosterNewAccounts box={newAccountsBox(collect)} />
       {state.review && (
         <p className="dpw-tag dpw-tag-warn">
           <i className="dpw-dot" aria-hidden="true" />

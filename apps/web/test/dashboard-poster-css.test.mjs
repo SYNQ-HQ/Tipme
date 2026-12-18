@@ -164,7 +164,8 @@ test('the Home grid is the reference’s, with no coin pit row', () => {
   const loud = rule('.dp .dp-loud');
   assert.equal(
     unquote(loud.get('grid-template-areas')),
-    '"top stage" "bal bal" "copy pile"',
+    // 'setup' holds the raised setup steps on the first day (flow fixes #22): empty otherwise.
+    '"top stage" "setup setup" "bal bal" "copy pile"',
   );
   assert.equal(
     loud.get('grid-template-columns'),
@@ -173,7 +174,7 @@ test('the Home grid is the reference’s, with no coin pit row', () => {
   assert.equal(
     unquote(ruleIn(NARROW, '.dp .dp-loud').get('grid-template-areas')),
     // 'todo' is the add-bank to-do's row on a phone: empty, so no height, when nothing is in it.
-    '"stage" "top" "todo" "bal" "copy" "pile"',
+    '"stage" "top" "todo" "setup" "bal" "copy" "pile"',
   );
 });
 

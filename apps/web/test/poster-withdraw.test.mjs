@@ -159,7 +159,7 @@ test('circleAmount: ₦500 steps on the curve, exactly everything when full, nev
   assert.equal(circleAmount(-1, 190_000n), 0n);
 });
 
-test('amountHint: the error, over what can go, too small, else what is available', () => {
+test('amountHint: the error, over what can go, too small, else what is ready to withdraw', () => {
   const base = {
     chosen: null,
     withdrawable: 190_000n,
@@ -167,7 +167,10 @@ test('amountHint: the error, over what can go, too small, else what is available
     tooSmallShown: false,
     error: '',
   };
-  assert.deepEqual(amountHint(base), { text: 'Available: ₦1,900', bad: false });
+  assert.deepEqual(amountHint(base), {
+    text: '₦1,900 ready to withdraw',
+    bad: false,
+  });
   assert.deepEqual(
     amountHint({ ...base, error: 'The transfer fee changed.' }),
     {
@@ -192,7 +195,7 @@ test('amountHint: the error, over what can go, too small, else what is available
   );
   // A small amount not yet checked says nothing yet.
   assert.deepEqual(amountHint({ ...base, chosen: 100_000n }), {
-    text: 'Available: ₦1,900',
+    text: '₦1,900 ready to withdraw',
     bad: false,
   });
 });

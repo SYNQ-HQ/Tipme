@@ -2038,8 +2038,9 @@ test('RM7: money held for a refund shows as held for a refund, never “On its w
   // The recipient's words for each part; none names the payment partner.
   assert.deepEqual(contracts.COLLECT_HELD_WORDS, {
     kept: 'Kept for you until you add your bank account',
-    onItsWay: 'On its way to you',
-    refundHeld: 'Held while a refund is settled',
+    // Flow fixes #11 (18 Dec 2026): one money vocabulary, Arriving / Ready to withdraw / On hold.
+    onItsWay: 'Arriving',
+    refundHeld: 'On hold',
   });
 });
 

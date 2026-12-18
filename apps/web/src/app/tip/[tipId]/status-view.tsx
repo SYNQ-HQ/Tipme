@@ -234,7 +234,15 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
           {/* You collect (spec §2.2, ruling P16): TipMe took this payment, so the card statement
               says TipMe. Only when the API says so; older APIs send nothing. */}
           {tip.collectedByTipMe && (
-            <p className="tip-thanks__paid-to">{COLLECT_COPY.receipt(name)}</p>
+            <>
+              <p className="tip-thanks__paid-to">
+                {COLLECT_COPY.receipt(name)}
+              </p>
+              {/* Flow fixes #24: one plain line, no timing and no licence. */}
+              <p className="tip-thanks__paid-to" data-testid="receipt-pass-on">
+                {COLLECT_COPY.receiptPassOn(name)}
+              </p>
+            </>
           )}
           {tip.refund && (
             <p className="tip-thanks__refund" data-testid="receipt-refund">

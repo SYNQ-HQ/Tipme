@@ -7,7 +7,7 @@ import type {
   DashboardSummary,
   WeeklyReportData,
 } from '@tipme/contracts';
-import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
+import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, Slip, StandingWarning } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
@@ -20,10 +20,7 @@ import { RecapTeaser } from '@/components/dashboard/recap-teaser';
 import { TrendChart } from '@/components/dashboard/trend-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
-import {
-  CollectHeldNotes,
-  withAmount,
-} from '@/components/dashboard/collect-status';
+import { withAmount } from '@/components/dashboard/collect-status';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { withdrawalInFlight } from '@/lib/quote-merge';
@@ -35,7 +32,7 @@ import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
 import { splitBankTodo } from '@/lib/poster-home';
-import { withdrawableNow } from '@/lib/withdraw-state';
+import { moneyBreakdown, readyFromQuote } from '@/lib/money-words';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
 import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
@@ -160,28 +157,19 @@ export default function DashboardHome() {
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
     .map((panel) => panel.updatedAt as Date)
     .sort((a, b) => a.getTime() - b.getTime())[0];
-  // Pending money is named only when the API reports some, and is never counted as available.
-  const pending = summary.confirmingMinor !== '0';
-  // "Ready to withdraw" is only what the withdrawal quote allows now (the rule Withdraw uses). The
-  // ledger balance above it can be larger: tips still settling, or setup not finished. A quote that
-  // is loading or failed says nothing rather than guessing.
-  const withdrawable =
-    quote.data && !quote.error
-      ? withdrawableNow({
-          availableMinor: summary.availableMinor,
-          withdrawalsAvailable: summary.withdrawalsAvailable,
-          quote: quote.data,
-          needsCheck: quote.needsCheck,
-        })
-      : BigInt(0);
-
-  // Collect: the balance is everything TipMe holds for them too, with notes saying what is kept and
-  // what is on its way (neither withdrawable yet). Both are "0" for everyone else.
-  const balanceMinor = (
-    BigInt(summary.availableMinor) +
-    BigInt(summary.keptMinor) +
-    BigInt(summary.onItsWayMinor)
-  ).toString();
+  // One total and one line (flow fixes #9): everything that is theirs (arriving, kept, ready and
+  // on hold), the same figure as Withdraw's, and under it what the withdrawal quote allows now (the
+  // rule Withdraw uses). A quote that is loading or failed says no line rather than guessing.
+  const money = moneyBreakdown({
+    summary,
+    ...readyFromQuote({
+      availableMinor: summary.availableMinor,
+      withdrawalsAvailable: summary.withdrawalsAvailable,
+      quote: quote.data && !quote.error ? quote.data : null,
+      needsCheck: quote.needsCheck,
+    }),
+  });
+  const balanceMinor = money.totalMinor;
   const collectNotice = collect?.paused ? (
     <StandingWarning
       title={COLLECT_COPY.pausedRecipient}
@@ -451,20 +439,16 @@ export default function DashboardHome() {
                     <Money minor={balanceMinor} />
                   </strong>
                 </span>
-                <CollectHeldNotes
-                  summary={summary}
-                  className="balance-card__note"
-                  refundHeld={false}
-                />
-                {withdrawable > BigInt(0) && (
-                  <span className="balance-card__note" data-testid="ready">
-                    Ready to withdraw <Money minor={withdrawable.toString()} />
+                {money.readyLine && (
+                  <span className="balance-card__note" data-testid="ready-line">
+                    {money.readyLine}
                   </span>
                 )}
-                {pending && (
-                  <span className="balance-card__note">
-                    <Money minor={summary.confirmingMinor} /> still being
-                    confirmed
+                {/* You collect with no bank: #536's words, the bank to-do says what to do. */}
+                {summary.keptMinor !== '0' && (
+                  <span className="balance-card__note" data-testid="kept">
+                    <Money minor={summary.keptMinor} />{' '}
+                    {COLLECT_COPY.balanceNote}
                   </span>
                 )}
                 {refreshNote}
@@ -488,15 +472,6 @@ export default function DashboardHome() {
               </nav>
               {shareStatus}
             </section>
-            {/* Not part of "Your balance", so said below it, never in its notes (R5-M2). */}
-            {summary.refundHeldMinor !== '0' && (
-              <p className="balance-held-note" data-testid="refund-held-note">
-                {withAmount(
-                  COLLECT_HELD_NOTE.refundHeld,
-                  summary.refundHeldMinor,
-                )}
-              </p>
-            )}
             {reminderSlips}
             <section
               aria-labelledby="performance-title"

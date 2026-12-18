@@ -509,8 +509,8 @@ test.describe('with the switch on', () => {
     await page.unroute('**/v1/me/withdrawal-quote');
 
     await posterReady(page);
-    await expect(page.getByTestId('ready')).toHaveText(
-      'Ready to withdraw ₦1,900',
+    await expect(page.getByTestId('ready-line')).toHaveText(
+      '₦1,900 ready to withdraw',
     );
     await expect(page.getByText('Hold the number to withdraw')).toBeVisible();
     // Its name says the amount, since a name replaces what is inside it.

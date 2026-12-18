@@ -25,6 +25,11 @@ import type { PayoutBanksState } from '@/lib/payout-banks';
 import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
+  moneyBreakdown,
+  readyFromQuote,
+  type MoneyBreakdown,
+} from '@/lib/money-words';
+import {
   belowMinimum,
   collectWithdrawView,
   withdrawableNow,
@@ -144,6 +149,11 @@ export interface WithdrawModel {
   onItsWay: CollectWithdrawView | null;
   /** Null until the summary, collect and quote are read (and while onItsWay shows). */
   derived: WithdrawDerived | null;
+  /**
+   * The top figure (flow fixes #9): Home's same total, its ready line and its parts. Null until the
+   * summary and collect are read.
+   */
+  money: MoneyBreakdown | null;
 }
 
 export function useWithdraw(): WithdrawModel {
@@ -262,6 +272,22 @@ export function useWithdraw(): WithdrawModel {
           amount,
           withdrawals,
           nextWithdrawals,
+        })
+      : null;
+  // Adding the bank, or verified with nothing to withdraw: nothing can go now, and no quote is
+  // waited for. Otherwise the quote's rule, as Home reads it.
+  const money =
+    summary && collectKnown && !collectFailed
+      ? moneyBreakdown({
+          summary,
+          ...((collect && collecting) || (collect && onItsWay)
+            ? { ready: BigInt(0) }
+            : readyFromQuote({
+                availableMinor: summary.availableMinor,
+                withdrawalsAvailable: summary.withdrawalsAvailable,
+                quote: latest.error ? null : latest.data,
+                needsCheck: latest.needsCheck,
+              })),
         })
       : null;
   const chosen = amount === null ? null : BigInt(amount);
@@ -384,6 +410,7 @@ export function useWithdraw(): WithdrawModel {
     send,
     onItsWay,
     derived,
+    money,
   };
 }
 

@@ -1,5 +1,6 @@
-import type { ActivityRow, DashboardSummary } from '@tipme/contracts';
+import type { ActivityRow } from '@tipme/contracts';
 import { formatNaira as naira } from './demo-amount.ts';
+import { moneyTotalMinor, type MoneySummary } from './money-words.ts';
 
 /** What the poster Home shows, from the first matching rule in posterHomeState(). */
 export type PosterHomeState =
@@ -9,25 +10,18 @@ export type PosterHomeState =
 export const HIDE_BALANCE_KEY = 'tm-hide-balance';
 
 /** The amounts that make up the balance Home shows. */
-export type ShownBalance = Pick<
-  DashboardSummary,
-  'availableMinor' | 'keptMinor' | 'onItsWayMinor'
->;
+export type ShownBalance = MoneySummary;
 
 /**
- * The balance Home shows, as today's Home does: available, plus what TipMe keeps for a You collect
- * recipient and what is on its way to them. Kept and on its way are "0" for everyone else. Only
- * part of it may be withdrawable now (withdrawableNow), which decides the hold, not this.
+ * The balance Home shows: the one total (flow fixes #9), the same as Withdraw's top figure:
+ * arriving, kept, ready and on hold. Only part of it may be withdrawable now (withdrawableNow),
+ * which decides the hold and the ready line, not this.
  */
 export function shownBalanceMinor(summary: ShownBalance): string {
-  return (
-    BigInt(summary.availableMinor) +
-    BigInt(summary.keptMinor) +
-    BigInt(summary.onItsWayMinor)
-  ).toString();
+  return moneyTotalMinor(summary);
 }
 
-type HomeSummary = ShownBalance & Pick<DashboardSummary, 'confirmingMinor'>;
+type HomeSummary = ShownBalance;
 
 /**
  * What the balance's story is from the summary and activity alone, before the withdrawal quote
@@ -98,6 +92,19 @@ export function notesPile(
 /** The hold-to-withdraw control is live only when ready and something can go now. */
 export function canHold(state: PosterHomeState, withdrawable: bigint): boolean {
   return state === 'ready' && withdrawable > BigInt(0);
+}
+
+/**
+ * The first pill (flow fixes #21): the visible Withdraw pill is the main way to withdraw, and
+ * holding the number only an extra, so it is Withdraw in every state the hold can be live in.
+ * Without a bank it adds one; with a reason (offline) it waits and says why.
+ */
+export function withdrawPill(
+  state: PosterHomeState,
+  withdrawReason: string | null,
+): 'add-bank' | 'disabled' | 'withdraw' {
+  if (state === 'no_bank') return 'add-bank';
+  return withdrawReason ? 'disabled' : 'withdraw';
 }
 
 /** Said on the Withdraw pill while the browser is offline. */
@@ -255,11 +262,6 @@ export function emptyHint(
   story: PosterHomeState | 'new' | 'empty' | 'ready',
 ): string | null {
   return story === 'empty' ? 'Your balance is empty.' : null;
-}
-
-export function pendingLine(confirmingMinor: string): string | null {
-  if (BigInt(confirmingMinor) <= BigInt(0)) return null;
-  return `${naira(confirmingMinor)} being checked. It joins your balance once it clears.`;
 }
 
 /** Where the three notes hang in the pile, and their tilt (the reference's loudHero). */
