@@ -109,18 +109,25 @@ export const referralBrmEnded = defineMailType({
 });
 
 const count = z.number().int().min(0);
-const counts = z.object({ signedUp: count, pageLive: count, qualified: count });
+// First tip (owner, 18 Dec 2026): optional, so a summary queued before it shipped still renders.
+const counts = z.object({
+  signedUp: count,
+  pageLive: count,
+  firstTip: count.optional(),
+  qualified: count,
+});
 
 const STAGE_WORDS = {
   signed_up: 'signed up',
   page_live: 'page live',
+  first_tip: 'first tip',
   qualified: 'qualified',
 } as const;
-const stage = z.enum(['signed_up', 'page_live', 'qualified']);
+const stage = z.enum(['signed_up', 'page_live', 'first_tip', 'qualified']);
 
 type Counts = z.infer<typeof counts>;
 const countsLine = (c: Counts) =>
-  `${c.signedUp} signed up, ${c.pageLive} page live, ${c.qualified} qualified`;
+  `${c.signedUp} signed up, ${c.pageLive} page live, ${c.firstTip ?? 0} first tip, ${c.qualified} qualified`;
 
 /**
  * The daily summary: yesterday's counts and the running totals, at most one a day. Engagement
@@ -143,7 +150,7 @@ export const referralSummary = defineMailType({
             .object({
               name: z.string().min(1).max(80).nullable(),
               kind: z.enum(['person', 'business']),
-              stages: z.array(stage).min(1).max(3),
+              stages: z.array(stage).min(1).max(4),
             })
             .strict(),
         )
@@ -154,8 +161,8 @@ export const referralSummary = defineMailType({
     .strict(),
   sample: {
     day: '2026-12-10',
-    today: { signedUp: 2, pageLive: 1, qualified: 0 },
-    totals: { signedUp: 14, pageLive: 9, qualified: 4 },
+    today: { signedUp: 2, pageLive: 1, firstTip: 1, qualified: 0 },
+    totals: { signedUp: 14, pageLive: 9, firstTip: 6, qualified: 4 },
     people: [
       {
         name: 'ada_okafor',
@@ -165,7 +172,7 @@ export const referralSummary = defineMailType({
     ] as {
       name: string | null;
       kind: 'person' | 'business';
-      stages: ('signed_up' | 'page_live' | 'qualified')[];
+      stages: ('signed_up' | 'page_live' | 'first_tip' | 'qualified')[];
     }[],
     more: 0,
   },
@@ -186,6 +193,7 @@ export const referralSummary = defineMailType({
             items: [
               { value: String(data.today.signedUp), label: 'signed up' },
               { value: String(data.today.pageLive), label: 'page live' },
+              { value: String(data.today.firstTip ?? 0), label: 'first tip' },
               { value: String(data.today.qualified), label: 'qualified' },
             ],
           },

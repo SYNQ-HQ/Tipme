@@ -252,6 +252,8 @@ x-worker: &worker
     # The safety net when neither a webhook nor the open receipt confirmed a tip (as staging).
     RECONCILE_INTERVAL_MS: ${RECONCILE_INTERVAL_MS:-20000}
     RECONCILE_MIN_AGE_MS: ${RECONCILE_MIN_AGE_MS:-45000}
+    # Developer webhooks (public API step 5): delivery job interval; 0 turns delivery off.
+    WEBHOOK_DELIVERY_INTERVAL_MS: ${WEBHOOK_DELIVERY_INTERVAL_MS:-30000}
     ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
     # 0 until D-05 decides cash rewards: the worker refuses any other value on production.
     REWARD_CASH_BUDGET_MINOR_PER_MONTH: ${REWARD_CASH_BUDGET_MINOR_PER_MONTH:-0}

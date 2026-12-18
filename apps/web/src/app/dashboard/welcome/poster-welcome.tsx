@@ -12,6 +12,7 @@ import { Money } from '@/components/money';
 import { useDarkReadyPage } from '../dark-ready';
 import { TemplateLinkCards } from '../studio/template-link-cards';
 import { TEMPLATE_UI } from '../studio/template-model';
+import { welcomeLiveLede } from '@/lib/welcome-bank-next';
 import { initialsFor, useWelcome } from './use-welcome';
 
 /** Today's refusal of an empty name: on the board it sits under the name field (A7.4). */
@@ -105,6 +106,9 @@ export function PosterWelcome() {
     firstName,
     position,
     live,
+    tipsStartSoon,
+    bankNext,
+    actionsReady,
   } = useWelcome();
 
   const actions = (
@@ -225,7 +229,7 @@ export function PosterWelcome() {
               titleRef: heading,
               sticker: false,
               lede: live
-                ? 'Your page is live. Anyone with your link or QR code can tip you now.'
+                ? welcomeLiveLede(tipsStartSoon)
                 : 'Your page is ready but not online yet. You can put it online from Settings whenever you like.',
             }}
           >
@@ -254,19 +258,47 @@ export function PosterWelcome() {
             <p role="status" className="acx-ok acx-ok--copy">
               {copied}
             </p>
-            <Link ref={dashboardLink} className="acx-go" href="/dashboard">
-              Go to my dashboard
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path
-                  d="M5 12h14M13 6l6 6-6 6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </Link>
+            {!actionsReady ? (
+              <div className="welcome-hold" aria-hidden="true" />
+            ) : bankNext ? (
+              <>
+                <p className="acx-next">{bankNext.line}</p>
+                <Link
+                  ref={dashboardLink}
+                  className="acx-go"
+                  href={bankNext.action.href}
+                >
+                  {bankNext.action.label}
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path
+                      d="M5 12h14M13 6l6 6-6 6"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </Link>
+                <Link className="acx-pill acx-pill--line" href="/dashboard">
+                  Go to my dashboard
+                </Link>
+              </>
+            ) : (
+              <Link ref={dashboardLink} className="acx-go" href="/dashboard">
+                Go to my dashboard
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path
+                    d="M5 12h14M13 6l6 6-6 6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </Link>
+            )}
           </AccountStage>
           {/* Below the share card, so its arrival never moves what is already on screen. */}
           {offer && !skipped && (
@@ -284,7 +316,7 @@ export function PosterWelcome() {
                 className="acx-glink"
                 onClick={() => {
                   setSkipped(true);
-                  dashboardLink.current?.focus();
+                  (dashboardLink.current ?? heading.current)?.focus();
                 }}
               >
                 {TEMPLATE_UI.skip}

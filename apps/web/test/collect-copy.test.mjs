@@ -64,7 +64,10 @@ test('collect copy is the spec’s, and never names the partner or says wallet, 
     'Reminder, day 28': [COLLECT_COPY.reminderLast('{date}')],
     'Paused (recipient)': [COLLECT_COPY.pausedRecipient],
     'Paused (supporter)': [COLLECT_COPY.pausedSupporter('{Name}')],
-    Receipt: [COLLECT_COPY.receipt('{Name}')],
+    Receipt: [
+      COLLECT_COPY.receipt('{Name}'),
+      COLLECT_COPY.receiptPassOn('{Name}'),
+    ],
     'First withdrawal cap': [COLLECT_COPY.firstWithdrawalCap('{amount}')],
     'Dispute hold': [COLLECT_COPY.disputeHold('{amount}')],
   };
@@ -107,25 +110,42 @@ test('the strings that take a value put it where the spec does', () => {
   assert.equal(COLLECT_COPY.receipt('Ada'), 'Paid to TipMe for Ada');
   assert.equal(
     COLLECT_COPY.firstWithdrawalCap('₦20,000'),
-    'New accounts can withdraw up to ₦20,000 the first time.',
+    'Your first withdrawal can be up to ₦20,000.',
   );
+  assert.equal(
+    COLLECT_COPY.receiptPassOn('Ada'),
+    'TipMe passes your tip on to Ada.',
+  );
+  assert.equal(
+    COLLECT_COPY.verified,
+    'You’re all set. Your tips are arriving, and you can withdraw them once they’re ready.',
+  );
+  assert.equal(COLLECT_COPY.onItsWay, 'Arriving');
+  // Flow fixes #10: never "on their way to you", which read as money already going to the bank.
+  assert.doesNotMatch(COLLECT_COPY.verified, /on (its|their) way/i);
 });
 
-test('the Withdraw wait line and daily line are the spec’s words (spec §4.6)', () => {
+test('the Withdraw wait lines and daily line are the spec’s words, shortened for the New accounts box (spec §4.6, flow fixes #12)', () => {
+  assert.equal(COLLECT_WITHDRAW_WORDS.newAccountsTitle, 'New accounts');
   assert.equal(
-    COLLECT_WITHDRAW_WORDS.waitLine('₦50,000', '12 hours'),
-    'Your first ₦50,000 in tips arrives straight away. After that, tips arrive 12 hours after they’re received while your account is new.',
+    COLLECT_WITHDRAW_WORDS.waitFirst('₦50,000'),
+    'Your first ₦50,000 in tips arrives straight away.',
+  );
+  assert.equal(
+    COLLECT_WITHDRAW_WORDS.waitAfter('12 hours'),
+    'After that, tips arrive 12 hours after they’re received.',
   );
   assert.equal(
     COLLECT_WITHDRAW_WORDS.waitLineNoAllowance('12 hours'),
-    'Tips arrive 12 hours after they’re received while your account is new.',
+    'Tips arrive 12 hours after they’re received.',
   );
   assert.equal(
     COLLECT_WITHDRAW_WORDS.dailyLimit('₦200,000'),
     'You can withdraw up to ₦200,000 a day.',
   );
   for (const text of [
-    COLLECT_WITHDRAW_WORDS.waitLine('₦1', '1 hour'),
+    COLLECT_WITHDRAW_WORDS.waitFirst('₦1'),
+    COLLECT_WITHDRAW_WORDS.waitAfter('1 hour'),
     COLLECT_WITHDRAW_WORDS.dailyLimit('₦1'),
   ])
     assert.doesNotMatch(text, /bachs|verified identity|KYC|wallet|insured/i);
@@ -135,12 +155,12 @@ test('the Withdraw wait line and daily line are the spec’s words (spec §4.6)'
 test('the bank-name notices are the plan’s words', () => {
   assert.deepEqual(COLLECT_BANK_NAME_NOTICES, {
     review: {
-      title: 'We’re checking your bank details',
-      body: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+      title: 'We’re checking your bank account',
+      body: 'We’re checking your bank account by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
     },
     approved: {
-      title: 'Your bank details are checked',
-      body: 'Your bank details are checked. You can withdraw again.',
+      title: 'Your bank account is checked',
+      body: 'Your bank account is checked. You can withdraw again.',
     },
     refused: {
       title: 'Add a bank account in your name',

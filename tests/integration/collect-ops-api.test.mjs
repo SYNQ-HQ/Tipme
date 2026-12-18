@@ -408,10 +408,14 @@ test('held money lists organisations, and the totals are the sum of people, busi
 test('recipients past the holding cap are listed as unclaimed, and nothing happens to them', async () => {
   const { tipId } = await paidTip(ADA);
   await paidTip(TOBI);
-  // Ada's first tip settled 31 days ago: the cap's 30 days are over.
+  // Ada's first tip settled 31 days ago: the cap's 30 days are over (S4: the clock is stored).
   await q(
     `UPDATE tips SET completed_at = now() - interval '31 days' WHERE id = $1`,
     [tipId],
+  );
+  await q(
+    `UPDATE profiles SET collect_waiting_since = now() - interval '31 days' WHERE id = $1`,
+    [ADA.id],
   );
   const cookie = await staffWith(null);
   const rows = (
@@ -951,6 +955,13 @@ test('a refund the partner paid unexpectedly is booked once, from what TipMe hol
   const lone = await person();
   const outcome = await ask(lone, 'tip_refund.record_paid', { tipId });
   assert.equal(outcome.state, 'ran', JSON.stringify(outcome));
+  // Referrals (owner, 18 Dec 2026): the refund is checked against the referral stages, queued.
+  assert.deepEqual(
+    await q(
+      `SELECT payload->>'tipId' AS tip FROM outbox_events WHERE event_type = 'referral.check'`,
+    ),
+    [{ tip: tipId }],
+  );
   const books = await q(
     `SELECT operation_type FROM ledger_transactions WHERE operation_key = $1`,
     [`collect_refund.${refundId}`],
@@ -1410,7 +1421,7 @@ test('I3: after a name change the recipient is told to add their bank details ag
     [ADA.id],
   );
   assert.equal(notices.length, 1);
-  assert.match(notices[0].body, /Add your bank details again/);
+  assert.match(notices[0].body, /Add your bank account again/);
   assert.match(notices[0].body, /our payment partner/);
   assert.doesNotMatch(notices[0].body, /bachs/i);
   const mail = (await queuedMail(database.db, sealing, { limit: 50 })).filter(
@@ -1575,4 +1586,25 @@ test('the reserve: the latest reading per currency with its level, automatic pay
   for (const issue of data.issues) {
     assert.ok(issue.id && issue.openedAt && issue.summary);
   }
+  // The open broken-rule issue pauses You collect sign-ups: the Ops banner links to it.
+  const broken = data.issues.find((i) => i.kind === 'collect_invariant_broken');
+  assert.deepEqual(data.signupsPaused, { issueId: broken.id });
+  assert.equal(await ops.collectSignupsPaused(database.db), true);
+  await q(
+    `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+    [broken.id],
+  );
+  const resumed = await call('GET', '/v1/ops/collect/reserve', viewer);
+  assert.equal((await resumed.json()).data.signupsPaused, null);
+  // The banner reads the pause's own rule: a release-check issue pauses sign-ups too.
+  const { id: issueId } = await ops.openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  await q(`UPDATE issues SET rehearsal = true WHERE id = $1`, [issueId]);
+  assert.equal(await ops.collectSignupsPaused(database.db), true);
+  const rehearsed = await call('GET', '/v1/ops/collect/reserve', viewer);
+  assert.deepEqual((await rehearsed.json()).data.signupsPaused, { issueId });
 });

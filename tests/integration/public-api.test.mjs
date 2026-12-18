@@ -12,6 +12,7 @@ import {
 import {
   Redis,
   REDIS_URL,
+  revokeAllApiKeys,
   setSwitch,
   startPublicStack,
   WEB,
@@ -46,6 +47,7 @@ after(async () => {
   await database.close();
 });
 beforeEach(async () => {
+  await revokeAllApiKeys(database.pool);
   await database.pool.query('DELETE FROM developer_limits');
   await setSwitch(database.pool, 'developer_api', true);
   // Step 2: test keys open with their own switch.
@@ -172,6 +174,31 @@ test('a secret key from a browser is refused and logged by id only', async () =>
   );
   assert.equal(line.key_id, id);
   assert.ok(!JSON.stringify(stack.logs).includes(key), 'never the key');
+});
+
+test('a secret key from a browser emails its owner once a day, naming no key (step 6a)', async () => {
+  await database.pool.query(
+    `UPDATE users SET email = 'ada.dev@example.com', email_verified_at = now() WHERE id = $1`,
+    [ADA.userId],
+  );
+  await database.pool.query(
+    `DELETE FROM mail_messages WHERE type = 'api_key_used_in_browser'`,
+  );
+  const { key } = await keyFor(ADA, { name: 'Leaky server' });
+  for (let i = 0; i < 3; i++)
+    await refused(
+      await call('/v1/me', key, { origin: SITE }),
+      403,
+      'SECRET_KEY_IN_BROWSER',
+    );
+  const mails = (
+    await database.pool.query(
+      `SELECT user_id, category FROM mail_messages WHERE type = 'api_key_used_in_browser'`,
+    )
+  ).rows;
+  assert.deepEqual(mails, [{ user_id: ADA.userId, category: 'security' }]);
+  // From a server, the same key works and queues nothing.
+  assert.equal((await call('/v1/me', key)).status, 200);
 });
 
 test('a publishable key works only from its own origins, and only where allowed', async () => {

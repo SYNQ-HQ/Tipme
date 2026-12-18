@@ -546,6 +546,7 @@ const CODE_TYPES = [
   'email_change_code',
   'payout_destination_code',
   'giving_withdrawal_code',
+  'developer_live_key_code',
   'recovery_email_code',
   'recovery_change_code',
   'recovery_code',
@@ -1390,10 +1391,10 @@ test('the rejected-bank email says the notice’s words, links to Get paid and n
 
 test('the bank-name emails say the notices’ words and name no provider, bank, number or name (bank-name check, Task 7)', () => {
   const review = renderMail('collect_bank_review', { firstName: 'Ada' }, ctx);
-  assert.equal(review.subject, 'We’re checking your bank details');
+  assert.equal(review.subject, 'We’re checking your bank account');
   assert.ok(
     review.text.includes(
-      'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+      'We’re checking your bank account by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
     ),
     review.text,
   );
@@ -1407,7 +1408,7 @@ test('the bank-name emails say the notices’ words and name no provider, bank, 
   );
   assert.match(
     refused.text,
-    /https:\/\/usetipme\.xyz\/dashboard\?ml=collect_bank_refused/,
+    /https:\/\/usetipme\.xyz\/dashboard\/withdraw\?ml=collect_bank_refused/,
   );
   for (const out of [review, refused]) {
     assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
@@ -1421,6 +1422,50 @@ test('the bank-name emails say the notices’ words and name no provider, bank, 
     assert.throws(() =>
       renderMail(id, { firstName: 'Ada', bankAccountName: 'ADA OKAFOR' }, ctx),
     );
+});
+
+// S4 gap 3 (owner, 18 Dec 2026): a You collect page paused for want of a bank, told once and weekly.
+test('the paused-page email says the to-do’s words, links to Withdraw and names no partner', () => {
+  assert.deepEqual(MAIL_TYPES.collect_page_paused.sample, {
+    firstName: 'Ada',
+    kind: 'paused',
+  });
+  assert.equal(MAIL_TYPES.collect_page_paused.category, 'account');
+  assert.equal(MAIL_TYPES.collect_page_paused.preference, null);
+  const first = renderMail(
+    'collect_page_paused',
+    { firstName: 'Ada', kind: 'paused' },
+    ctx,
+  );
+  const weekly = renderMail(
+    'collect_page_paused',
+    { firstName: 'Ada', kind: 'still_paused' },
+    ctx,
+  );
+  assert.equal(first.subject, 'Your page has paused tips');
+  assert.equal(weekly.subject, 'Your page still has paused tips');
+  for (const out of [first, weekly]) {
+    assert.ok(
+      out.text.includes(
+        'Your page has paused tips. Add your bank account to start taking tips again.',
+      ),
+      out.text,
+    );
+    assert.ok(out.text.includes('Add bank account'), out.text);
+    assert.match(
+      out.text,
+      /https:\/\/usetipme\.xyz\/dashboard\/withdraw\?ml=collect_page_paused/,
+    );
+    assert.ok(out.snapshot, 'kept as a snapshot: no secret in it');
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|licen[cs]ed|regulat|approved|insured|protected|wallet/i,
+    );
+    assert.equal(/[\u2013\u2014]/.test(out.subject), false);
+  }
+  assert.throws(() =>
+    renderMail('collect_page_paused', { firstName: 'Ada', kind: 'x' }, ctx),
+  );
 });
 
 test('the organisation withdrawal code mail names no partner and implies no approval', () => {
@@ -1506,4 +1551,144 @@ test('the acted-alone email for a switch closed by one person says who, when and
     ctx,
   );
   assert.match(plain.text, /because nobody else was available to approve it/);
+});
+
+// PR B (owner, 17 Dec 2026): a tip email to a You collect recipient with no bank asks for the bank
+// account, with one button to the one place to add it.
+const hrefs = (html) =>
+  [...html.matchAll(/href="([^"]+)"/g)].map((m) =>
+    m[1].replaceAll('&amp;', '&'),
+  );
+
+test('the tip email for a collect page with no bank says to add the bank account and links to Withdraw', () => {
+  const out = renderMail(
+    'tip_received',
+    { ...MAIL_TYPES.tip_received.sample, hasNote: false, addBank: true },
+    ctx,
+  );
+  assert.ok(
+    out.text.includes('Add your bank account to withdraw it.'),
+    out.text,
+  );
+  assert.ok(out.text.includes('Add bank account'), out.text);
+  assert.doesNotMatch(out.text, /See your tips/);
+  const link = hrefs(out.html).find((href) =>
+    href.includes('/dashboard/withdraw'),
+  );
+  assert.ok(link, 'a link to Withdraw');
+  assert.equal(new URL(link).searchParams.get('ml'), 'add_bank_details');
+  assert.doesNotMatch(out.html, /\/dashboard\/tips/);
+  // The money is kept for them, not in a balance they can withdraw from: no balance line.
+  assert.ok(
+    out.text.includes('Kept for you until you add your bank account.'),
+    out.text,
+  );
+  assert.doesNotMatch(out.text, /in your balance now|You can withdraw from/);
+});
+
+test('with a note and no bank, the note can still be read: a Read it on TipMe link to the tips', () => {
+  const out = renderMail(
+    'tip_received',
+    { ...MAIL_TYPES.tip_received.sample, hasNote: true, addBank: true },
+    ctx,
+  );
+  assert.ok(out.text.includes('Read it on TipMe'), out.text);
+  assert.ok(hrefs(out.html).some((href) => href.includes('/dashboard/tips')));
+  assert.ok(
+    hrefs(out.html).some((href) => href.includes('/dashboard/withdraw')),
+  );
+  assert.ok(out.text.includes('Add bank account'), out.text);
+});
+
+test('the tip email for everyone else is unchanged', () => {
+  for (const data of [
+    MAIL_TYPES.tip_received.sample,
+    { ...MAIL_TYPES.tip_received.sample, addBank: false },
+  ]) {
+    const out = renderMail('tip_received', data, ctx);
+    assert.ok(!out.text.includes('Add your bank account'), out.text);
+    assert.ok(out.text.includes('Read it on TipMe'), out.text);
+    assert.ok(out.text.includes('It is in your balance now.'), out.text);
+    assert.match(out.html, /\/dashboard\/tips/);
+  }
+});
+
+test('the tip email’s preview line matches its body: kept, not in a balance, for a page with no bank', () => {
+  const withBank = renderMail(
+    'tip_received',
+    MAIL_TYPES.tip_received.sample,
+    ctx,
+  );
+  const noBank = renderMail(
+    'tip_received',
+    { ...MAIL_TYPES.tip_received.sample, addBank: true },
+    ctx,
+  );
+  assert.match(preheaderOf(withBank.html), /It is in your balance now\./);
+  assert.match(
+    preheaderOf(noBank.html),
+    /Kept for you until you add your bank account\./,
+  );
+  assert.doesNotMatch(preheaderOf(noBank.html), /balance/);
+});
+
+test('the live API key code and the browser-use mail name no partner, imply no approval, hold no key', () => {
+  const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
+  assert.equal(code.subject, 'Confirm your new live API key');
+  assert.ok(code.text.includes('482913'));
+  assert.ok(!code.subject.includes('482913'));
+  const used = renderMail(
+    'api_key_used_in_browser',
+    { name: 'Shop server', mode: 'live', last4: 'h3Kd' },
+    ctx,
+  );
+  assert.equal(used.subject, 'A secret API key was used from a web browser');
+  assert.match(used.text, /Shop server/);
+  assert.match(used.text, /h3Kd/);
+  assert.doesNotMatch(used.text, /tm_(live|test)_sk_/);
+  for (const out of [code, used]) {
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+    );
+    assert.equal(out.snapshot, null, 'a security mail keeps no snapshot');
+  }
+  assert.throws(() =>
+    renderMail(
+      'api_key_used_in_browser',
+      { name: 'x', mode: 'live', last4: 'h3Kd', key: 'tm_live_sk_x' },
+      ctx,
+    ),
+  );
+});
+
+test('the live key code covers making and rolling; the new-key notice names the key, never the key', () => {
+  const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
+  assert.match(code.text, /make or roll a live API key/);
+  assert.match(code.text, /make or roll a live API key on your TipMe account/);
+  for (const how of ['made', 'rolled']) {
+    const notice = renderMail(
+      'developer_live_key_made',
+      { name: 'Shop server', last4: 'h3Kd', how },
+      ctx,
+    );
+    assert.equal(notice.subject, 'A new live API key was made on your account');
+    assert.match(notice.text, /Shop server/);
+    assert.match(notice.text, /h3Kd/);
+    assert.match(notice.text, how === 'made' ? /was made/ : /was rolled/);
+    assert.match(notice.text, /revoke it/);
+    assert.doesNotMatch(notice.text, /tm_(live|test)_(sk|pk)_/);
+    assert.doesNotMatch(
+      `${notice.subject} ${notice.text} ${notice.html}`,
+      /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+    );
+    assert.equal(notice.snapshot, null, 'a security mail keeps no snapshot');
+  }
+  assert.throws(() =>
+    renderMail(
+      'developer_live_key_made',
+      { name: 'x', last4: 'h3Kd', how: 'made', key: 'tm_live_sk_x' },
+      ctx,
+    ),
+  );
 });

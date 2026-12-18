@@ -103,7 +103,7 @@ export async function scheduleCollectTransfer(
     if (usedBefore + tip.grossMinor <= settings.allowanceMinor) hours = 0;
   }
   const releaseAfter = new Date(i.settledAt.getTime() + hours * 3_600_000);
-  await tx
+  const booked = await tx
     .insert(collectTransfers)
     .values({
       id: newId(),
@@ -121,7 +121,22 @@ export async function scheduleCollectTransfer(
       // Due from settlement, on the caller's clock (the sweep's capability backoff moves it on).
       nextTryAt: i.settledAt,
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: collectTransfers.id });
+  // S4: the holding cap's clock starts at the first waiting tip of a recipient not yet verified, and
+  // only then: set once, under the profile lock taken above, so two first tips settling at once set
+  // it once. Cleared only by verification (markVerified).
+  if (booked.length > 0)
+    await tx
+      .update(profiles)
+      .set({ collectWaitingSince: i.settledAt })
+      .where(
+        and(
+          eq(profiles.id, i.profileId),
+          isNull(profiles.collectVerifiedAt),
+          isNull(profiles.collectWaitingSince),
+        ),
+      );
 }
 
 const PLATFORM_CHECKOUT = /^platform:[^:]+$/;
@@ -463,6 +478,33 @@ function currentAccount(alias: string): SQL {
       WHERE pa.profile_id = ${c}.profile_id AND pa.provider = ${c}.provider
         AND pa.environment = ${c}.environment),
     CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN ${c}.profile_id::text END) END`;
+}
+
+/**
+ * G1 item 1 ("Ready to withdraw by {time}"): when a verified recipient's arriving money will all
+ * have been sent on to them, as SQL (a timestamptz, or NULL). Their tips' shares still with TipMe
+ * (`held_for_recipients`, less what a refund or a dispute holds) are waiting, ready, sent, unknown
+ * or in review; it is the latest `release_after` of the waiting ones, and only while every waiting
+ * one's time is still ahead and nothing stops it now (`canReceive`: verified, a usable bank, no
+ * recheck, no shared-bank review, no dispute), and none is in an unknown send or held in review for
+ * another reason. Anything else could keep money back past that time, so nothing is promised: NULL.
+ * The latest, not the earliest: the time is said of all the arriving money, so it must hold for all
+ * of it. The sweep sends a released share within minutes (every 2 minutes).
+ */
+export function arrivingReadyAtSql(profileId: string, now: Date): SQL {
+  const at = now.toISOString();
+  return sql`(SELECT CASE
+        WHEN COUNT(*) FILTER (WHERE w.status = 'waiting') > 0
+         AND BOOL_AND(w.status IN ('waiting', 'ready', 'sent'))
+         AND BOOL_AND(w.status <> 'waiting'
+                      OR (COALESCE(w.release_after > ${at}::timestamptz, false)
+                          AND ${canReceive('w')}))
+        THEN MAX(w.release_after) FILTER (WHERE w.status = 'waiting') END
+      FROM collect_transfers w
+     WHERE w.profile_id = ${profileId} AND w.kind = 'share' AND w.gift_id IS NULL
+       AND (w.status IN ('waiting', 'ready', 'sent', 'unknown')
+            OR (w.status = 'review'
+                AND COALESCE(w.review_reason, '') NOT IN ('refund', 'dispute'))))`;
 }
 
 /**

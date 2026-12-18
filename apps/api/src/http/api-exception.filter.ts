@@ -28,6 +28,7 @@ import {
   CodedHttpException,
   FeeWaiverConfirmException,
   GiftTotalChangedException,
+  LiveKeyHeldException,
   StudioCheckFailedException,
 } from './coded.exception.js';
 import { isRetryablePersistenceError } from '../webhooks/retryable.js';
@@ -387,11 +388,11 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_HOLD: 'Their withdrawals are on hold.',
   PAYMENT_SETUP_IN_PROGRESS:
     'Their payment setup is stuck mid-way. Resolve it first (payment repair), then start the reset again.',
-  BANK_CHANGE_IN_PROGRESS: 'They’re changing their bank details right now.',
+  BANK_CHANGE_IN_PROGRESS: 'They’re changing their bank account right now.',
   RECOVERY_OPEN: 'An account recovery is open.',
   CANNOT_RESET_SELF: 'You can’t reset your own page.',
   ACCOUNT_CHANGED:
-    'Your payment setup changed while you were saving. Please add your bank details again.',
+    'Your payment setup changed while you were saving. Please add your bank account again.',
   PAGE_NOT_SET_UP: 'This page isn’t set up yet.',
   INTERNAL_ERROR: 'Something went wrong.',
   // Giving slice 2
@@ -411,6 +412,25 @@ const messages: Record<ApiErrorCode, string> = {
     'You can’t withdraw for this organisation. Ask an owner.',
   GIVING_SETTLEMENT_NOT_ALLOWED:
     'You can’t change how this organisation is paid. Ask an owner.',
+  // Developer webhooks (public API step 5).
+  WEBHOOK_ENDPOINT_NOT_FOUND: 'We couldn’t find that webhook endpoint.',
+  WEBHOOK_ENDPOINT_LIMIT:
+    'You have as many webhook endpoints as your plan allows in this mode. Delete one first.',
+  WEBHOOK_URL_REFUSED:
+    'Use a public https address. Local, private and internal addresses can’t receive webhooks.',
+  WEBHOOK_ENDPOINT_DISABLED:
+    'This webhook endpoint is off. Turn it on before resending.',
+  // Developer dashboard (public API step 6a).
+  API_KEY_NOT_FOUND: 'We couldn’t find that key, or it no longer works.',
+  API_KEY_LIMIT:
+    'You have as many live keys of this kind as your plan allows. Revoke one you no longer use first.',
+  WEBHOOK_TEST_ONLY: 'Test events can only be sent to test endpoints.',
+  API_KEY_ROLL_RUNNING:
+    'Another key like this one is still in its last 24 hours. Wait for it to stop, revoke it, or roll this key and stop it now.',
+  LIVE_KEY_HELD:
+    'Your sign-in email changed recently. For your safety, live keys can’t be made or rolled for 72 hours after a change.',
+  WEBHOOK_TEST_LIMIT:
+    'You’ve sent as many test events as you can today. Try again tomorrow.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -837,6 +857,21 @@ const operationErrors: Partial<
     status: 403,
     code: 'GIVING_SETTLEMENT_NOT_ALLOWED',
   },
+  // Developer webhooks (public API step 5).
+  WEBHOOK_ENDPOINT_NOT_FOUND: {
+    status: 404,
+    code: 'WEBHOOK_ENDPOINT_NOT_FOUND',
+  },
+  WEBHOOK_ENDPOINT_LIMIT: { status: 409, code: 'WEBHOOK_ENDPOINT_LIMIT' },
+  WEBHOOK_ENDPOINT_DISABLED: { status: 409, code: 'WEBHOOK_ENDPOINT_DISABLED' },
+  // Developer dashboard (public API step 6a).
+  KEY_LIMIT_REACHED: { status: 409, code: 'API_KEY_LIMIT' },
+  API_KEY_NOT_FOUND: { status: 404, code: 'API_KEY_NOT_FOUND' },
+  WEBHOOK_TEST_ONLY: { status: 409, code: 'WEBHOOK_TEST_ONLY' },
+  API_KEY_ROLL_RUNNING: { status: 409, code: 'API_KEY_ROLL_RUNNING' },
+  LIVE_KEY_HELD: { status: 409, code: 'LIVE_KEY_HELD' },
+  CODE_LOCKED: { status: 429, code: 'SIGN_IN_LOCKED' },
+  WEBHOOK_TEST_LIMIT: { status: 429, code: 'WEBHOOK_TEST_LIMIT' },
 };
 
 function classify(exception: unknown): {
@@ -1005,6 +1040,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body.error.issues = exception.issues;
     if (exception instanceof FeeWaiverConfirmException)
       body.error.costEstimateMinor = exception.costEstimateMinor;
+    if (exception instanceof LiveKeyHeldException)
+      body.error.availableFrom = exception.availableFrom;
     if (exception instanceof GiftTotalChangedException) {
       body.error.giverTotalMinor = exception.giverTotalMinor;
       body.error.fields = ['totalMinor'];

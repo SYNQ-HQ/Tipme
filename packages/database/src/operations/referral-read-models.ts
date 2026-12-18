@@ -28,9 +28,16 @@ export const REFERRAL_LINK_BASE = 'https://usetipme.xyz';
 
 const stageOf = (row: {
   pageLiveAt: unknown;
+  firstTipAt: unknown;
   qualifiedAt: unknown;
 }): ReferralStage =>
-  row.qualifiedAt ? 'qualified' : row.pageLiveAt ? 'page_live' : 'signed_up';
+  row.qualifiedAt
+    ? 'qualified'
+    : row.firstTipAt
+      ? 'first_tip'
+      : row.pageLiveAt
+        ? 'page_live'
+        : 'signed_up';
 
 /* Read models */
 
@@ -40,6 +47,7 @@ type PersonRow = {
   kind: 'person' | 'business';
   created_at: Date;
   page_live_at: Date | null;
+  first_tip_at: Date | null;
   qualified_at: Date | null;
 };
 
@@ -49,7 +57,7 @@ async function peopleOf(
 ): Promise<PersonRow[]> {
   const result = await db.execute<PersonRow>(sql`
     SELECT a.id, ${NAME_SQL} AS name, ${KIND_SQL} AS kind,
-           a.created_at, a.page_live_at, a.qualified_at
+           a.created_at, a.page_live_at, a.first_tip_at, a.qualified_at
       FROM referral_attributions a
      WHERE a.referrer_user_id = ${referrerUserId}::uuid AND a.excluded_at IS NULL
      ORDER BY a.created_at DESC, a.id`);
@@ -100,6 +108,7 @@ export function myReferrals(
       counts: {
         signedUp: people.length,
         pageLive: people.filter((p) => p.page_live_at).length,
+        firstTip: people.filter((p) => p.first_tip_at).length,
         qualified: people.filter((p) => p.qualified_at).length,
       },
     };
@@ -109,10 +118,12 @@ export function myReferrals(
         kind: p.kind,
         stage: stageOf({
           pageLiveAt: p.page_live_at,
+          firstTipAt: p.first_tip_at,
           qualifiedAt: p.qualified_at,
         }),
         signedUpAt: iso(p.created_at),
         pageLiveAt: isoOrNull(p.page_live_at),
+        firstTipAt: isoOrNull(p.first_tip_at),
         qualifiedAt: isoOrNull(p.qualified_at),
       }));
     return result;
@@ -142,11 +153,12 @@ export function opsBrmSummaries(
       code_active: boolean | null;
       signed_up: number;
       page_live: number;
+      first_tip: number;
       qualified: number;
     }>(sql`
       SELECT b.user_id, b.display_name, b.starts_on::text AS starts_on, b.ends_on::text AS ends_on,
              c.code, c.id AS code_id, c.active AS code_active,
-             n.signed_up, n.page_live, n.qualified
+             n.signed_up, n.page_live, n.first_tip, n.qualified
         FROM (
           SELECT DISTINCT ON (user_id) *
             FROM referral_brms
@@ -161,6 +173,7 @@ export function opsBrmSummaries(
           SELECT
             count(*) FILTER (WHERE a.created_at >= ${from}::timestamptz AND a.created_at < ${to}::timestamptz)::int AS signed_up,
             count(*) FILTER (WHERE a.page_live_at >= ${from}::timestamptz AND a.page_live_at < ${to}::timestamptz)::int AS page_live,
+            count(*) FILTER (WHERE a.first_tip_at >= ${from}::timestamptz AND a.first_tip_at < ${to}::timestamptz)::int AS first_tip,
             count(*) FILTER (WHERE a.qualified_at >= ${from}::timestamptz AND a.qualified_at < ${to}::timestamptz)::int AS qualified
             FROM referral_attributions a
            WHERE a.referrer_user_id = b.user_id AND a.excluded_at IS NULL) n
@@ -176,6 +189,7 @@ export function opsBrmSummaries(
       counts: {
         signedUp: row.signed_up,
         pageLive: row.page_live,
+        firstTip: row.first_tip,
         qualified: row.qualified,
       },
     }));
@@ -200,13 +214,14 @@ async function referralRows(
     basis: ReferralBasis;
     created_at: Date;
     page_live_at: Date | null;
+    first_tip_at: Date | null;
     qualified_at: Date | null;
     excluded_at: Date | null;
   }>(sql`
     SELECT a.id, a.referrer_user_id, c.code AS referrer_code, c.id AS referrer_code_id,
            c.switched_off_at IS NULL AS referrer_code_active, a.user_id,
            ${NAME_SQL} AS name, ${KIND_SQL} AS kind, a.basis,
-           a.created_at, a.page_live_at, a.qualified_at, a.excluded_at
+           a.created_at, a.page_live_at, a.first_tip_at, a.qualified_at, a.excluded_at
       FROM referral_attributions a JOIN referral_codes c ON c.id = a.code_id
      WHERE ${where}
      ORDER BY ${order}
@@ -249,10 +264,12 @@ async function referralRows(
     basis: row.basis,
     stage: stageOf({
       pageLiveAt: row.page_live_at,
+      firstTipAt: row.first_tip_at,
       qualifiedAt: row.qualified_at,
     }),
     signedUpAt: iso(row.created_at),
     pageLiveAt: isoOrNull(row.page_live_at),
+    firstTipAt: isoOrNull(row.first_tip_at),
     qualifiedAt: isoOrNull(row.qualified_at),
     excluded: row.excluded_at !== null,
     flags: flagsOf.get(row.id) ?? [],
@@ -306,6 +323,7 @@ export interface BrmExportRow {
   stage: ReferralStage;
   signedUpAt: string;
   pageLiveAt: string | null;
+  firstTipAt: string | null;
   qualifiedAt: string | null;
 }
 
@@ -323,10 +341,12 @@ export function brmExportRows(
       kind: p.kind,
       stage: stageOf({
         pageLiveAt: p.page_live_at,
+        firstTipAt: p.first_tip_at,
         qualifiedAt: p.qualified_at,
       }),
       signedUpAt: iso(p.created_at),
       pageLiveAt: isoOrNull(p.page_live_at),
+      firstTipAt: isoOrNull(p.first_tip_at),
       qualifiedAt: isoOrNull(p.qualified_at),
     }));
   });

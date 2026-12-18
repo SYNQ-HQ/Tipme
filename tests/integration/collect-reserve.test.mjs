@@ -323,22 +323,21 @@ test('below ₦500,000 warns, below ₦250,000 pages and emails owners, below he
     [page.profileId],
   );
   assert.equal(signedUp.collection_mode, null);
-  // ...and its first quote stays direct, leaving it undecided for a later quote.
+  // ...and its first quote is refused (fix round 2, I-A: its screens say tips start soon, owner
+  // 18 Dec 2026), leaving it undecided for a later quote.
   await q(`UPDATE profiles SET page_state = 'live' WHERE id = $1`, [
     page.profileId,
   ]);
   await q(`UPDATE profiles SET collection_mode = NULL WHERE id = $1`, [ADA.id]);
-  const quote = await ops.createQuote(database.db, {
-    handle: 'ada',
-    tipMinor: GROSS,
-    currency: 'NGN',
-    ...SWITCHED_ON,
-  });
-  const [quoted] = await q(
-    `SELECT collection_mode FROM tip_quotes WHERE id = $1`,
-    [quote.quoteId],
+  await assert.rejects(
+    ops.createQuote(database.db, {
+      handle: 'ada',
+      tipMinor: GROSS,
+      currency: 'NGN',
+      ...SWITCHED_ON,
+    }),
+    { code: 'PAGE_PAUSED' },
   );
-  assert.equal(quoted.collection_mode, 'direct');
   const [ada] = await q(`SELECT collection_mode FROM profiles WHERE id = $1`, [
     ADA.id,
   ]);
@@ -375,6 +374,177 @@ test('below ₦500,000 warns, below ₦250,000 pages and emails owners, below he
   );
   assert.equal(laterQuoted.collection_mode, 'collect');
 });
+
+/** Breaks the rule in NGN at `when`: one open collect_invariant_broken issue, sign-ups paused. */
+async function breakTheRule(when) {
+  await paidTip(TOBI);
+  const platformState = platform([['NGN', NET - 1n]]);
+  const result = await check(platformState.provider, told(), when);
+  assert.equal(ngn(result).level, 'broken');
+  assert.equal(await ops.collectSignupsPaused(database.db), true);
+  return platformState;
+}
+const autoResolved = (issueId) =>
+  q(
+    `SELECT reason FROM audit_events WHERE action = 'issue.auto_resolved' AND subject_id = $1`,
+    [issueId],
+  );
+
+test('the broken-rule issue closes itself after two healthy readings in a row, and sign-ups resume', async () => {
+  const { provider, state } = await breakTheRule(at(0));
+  const [issue] = await openIssues('collect_invariant_broken');
+  // Topped up: one healthy reading is not enough.
+  state.balances = [['NGN', NET + 1n]];
+  await check(provider, told(), at(15 * MIN));
+  await ops.autoResolveIssues(database.db, at(16 * MIN));
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+  assert.equal(await ops.collectSignupsPaused(database.db), true);
+  // The second healthy reading in a row closes it (critical is still not broken).
+  await check(provider, told(), at(30 * MIN));
+  const { resolved } = await ops.autoResolveIssues(database.db, at(31 * MIN));
+  assert.equal(resolved, 1);
+  assert.deepEqual(await openIssues('collect_invariant_broken'), []);
+  assert.equal(await ops.collectSignupsPaused(database.db), false);
+  const [row] = await q(
+    `SELECT status, resolved_by FROM issues WHERE id = $1`,
+    [issue.id],
+  );
+  assert.deepEqual(row, { status: 'resolved', resolved_by: 'system' });
+  assert.deepEqual(await autoResolved(issue.id), [
+    {
+      reason:
+        "TipMe's balance covered what it holds for recipients in two readings in a row.",
+    },
+  ]);
+});
+
+test('an unreadable reading never counts as healthy for closing the broken-rule issue', async () => {
+  const { provider, state } = await breakTheRule(at(0));
+  state.balances = [['NGN', NET + 1n]];
+  await check(provider, told(), at(15 * MIN));
+  // Then the balance can't be read: healthy + unknown is not two healthy readings.
+  state.balances = new Error('unreadable');
+  await check(provider, told(), at(30 * MIN));
+  await ops.autoResolveIssues(database.db, at(31 * MIN));
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+  // Unknown + healthy isn't either.
+  state.balances = [['NGN', NET + 1n]];
+  await check(provider, told(), at(45 * MIN));
+  await ops.autoResolveIssues(database.db, at(46 * MIN));
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+  assert.equal(await ops.collectSignupsPaused(database.db), true);
+  // Two readable healthy readings in a row do.
+  await check(provider, told(), at(60 * MIN));
+  await ops.autoResolveIssues(database.db, at(61 * MIN));
+  assert.deepEqual(await openIssues('collect_invariant_broken'), []);
+});
+
+test('the broken-rule issue stays open while the rule is broken again, and only counts its own currency', async () => {
+  const { provider, state } = await breakTheRule(at(0));
+  // Healthy, then broken again: the two latest aren't both healthy.
+  state.balances = [['NGN', NET + 1n]];
+  await check(provider, told(), at(15 * MIN));
+  state.balances = [['NGN', NET - 1n]];
+  await check(provider, told(), at(30 * MIN));
+  await ops.autoResolveIssues(database.db, at(31 * MIN));
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+  // Healthy USD readings say nothing about NGN.
+  state.balances = [
+    ['NGN', NET - 1n],
+    ['USD', 10_000n],
+  ];
+  await check(provider, told(), at(45 * MIN));
+  await check(provider, told(), at(60 * MIN));
+  await ops.autoResolveIssues(database.db, at(61 * MIN));
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+  // Readings from before the issue opened never count: a staff-opened issue with only older
+  // healthy readings stays open.
+  state.balances = [['NGN', NET + 1n]];
+  await check(provider, told(), at(75 * MIN));
+  await check(provider, told(), at(90 * MIN));
+  await ops.autoResolveIssues(database.db, at(91 * MIN));
+  assert.deepEqual(await openIssues('collect_invariant_broken'), []);
+  await ops.openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: at(100 * MIN),
+  });
+  await ops.autoResolveIssues(database.db, at(101 * MIN));
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+});
+
+/** A reading written straight to the table (held NET), for races and ties the check can't stage. */
+function reading({
+  id = randomUUID(),
+  level,
+  readAt,
+  provider = 'bachs-sandbox',
+}) {
+  const available = level === 'breach' ? NET - 1n : NET + 1n;
+  return q(
+    `INSERT INTO collect_reserve_readings (id, provider, currency, available_minor, held_minor,
+            own_minor, warning_minor, critical_minor, level, read_at)
+     VALUES ($1, $2, 'NGN', $3, $4, $5, 0, 0, $6, $7)`,
+    [id, provider, available, NET, available - NET, level, readAt],
+  );
+}
+
+test('a broken reading committed after the issue was picked keeps it open: the close re-checks under the reserve lock', async () => {
+  const { provider, state } = await breakTheRule(at(0));
+  const [issue] = await openIssues('collect_invariant_broken');
+  state.balances = [['NGN', NET + 1n]];
+  await check(provider, told(), at(15 * MIN));
+  await check(provider, told(), at(30 * MIN));
+  // Picked as covered; then a reserve check commits a broken reading before the close runs.
+  await reading({ level: 'breach', readAt: at(31 * MIN) });
+  assert.equal(
+    await ops.closeCoveredBrokenIssue(database.db, {
+      issueId: issue.id,
+      provider: 'bachs-sandbox',
+      now: at(32 * MIN),
+    }),
+    false,
+  );
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+  assert.deepEqual(await autoResolved(issue.id), []);
+});
+
+test('only the issue’s own provider’s readings count', async () => {
+  await breakTheRule(at(0));
+  await reading({ level: 'ok', readAt: at(15 * MIN), provider: 'mock' });
+  await reading({ level: 'ok', readAt: at(30 * MIN), provider: 'mock' });
+  await ops.autoResolveIssues(database.db, at(31 * MIN));
+  assert.equal((await openIssues('collect_invariant_broken')).length, 1);
+});
+
+for (const [name, breachId, healthyId, closes] of [
+  [
+    'the later id wins a same-time tie: healthy',
+    '00000000-0000-7000-8000-000000000001',
+    'ffffffff-ffff-7fff-bfff-ffffffffffff',
+    true,
+  ],
+  [
+    'the later id wins a same-time tie: broken',
+    'ffffffff-ffff-7fff-bfff-ffffffffffff',
+    '00000000-0000-7000-8000-000000000001',
+    false,
+  ],
+])
+  test(`readings at the same time are ordered by id: ${name}`, async () => {
+    const { provider, state } = await breakTheRule(at(0));
+    // Two readings at 15 minutes, then a healthy one at 30: the second latest is the tie's later id.
+    await reading({ id: breachId, level: 'breach', readAt: at(15 * MIN) });
+    await reading({ id: healthyId, level: 'ok', readAt: at(15 * MIN) });
+    state.balances = [['NGN', NET + 1n]];
+    await check(provider, told(), at(30 * MIN));
+    await ops.autoResolveIssues(database.db, at(31 * MIN));
+    assert.equal(
+      (await openIssues('collect_invariant_broken')).length,
+      closes ? 0 : 1,
+    );
+  });
 
 test('the sign-up gate is the injected reserve check: a refusal writes null, an allow writes collect', async () => {
   // Runtime, not only by source: mayAssignCollect asks the check it is given.

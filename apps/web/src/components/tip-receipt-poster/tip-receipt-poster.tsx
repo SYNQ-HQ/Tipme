@@ -1,6 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { returnHostOf } from '@/components/developer-return-link';
 import { firstNameOf } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { AvatarImage } from '@/components/avatar';
@@ -13,10 +14,12 @@ import { dateTimeOf } from '@/lib/lagos-time';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { readPendingTip } from '@/lib/pending-tip';
 import { receiptScene } from '@/lib/receipt-scene';
+import { awaitsReturnLink } from '@/lib/return-back';
 import {
   Icon,
   ReceiptNote,
   ReceiptRecognition,
+  ReturnBack,
   TICK,
   WARN,
 } from './tip-receipt-parts';
@@ -185,6 +188,11 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const retry = tip.state === 'declined' || tip.state === 'cancelled';
   const showForget = (celebration || tip.recognised) && !forgotten;
   const showRecognition = Boolean(tip.recognised && token);
+  // A tip made through a developer's checkout (board C8): "Back to <site>" replaces Done (paid) and
+  // Try again (a new try starts on the site); while not final, one line says the link will appear.
+  const back = tip.returnUrl ?? null;
+  const site = tip.returnHost ?? (back ? returnHostOf(back) : null);
+  const fromSite = site !== null;
 
   const copyButton = (
     <button
@@ -319,8 +327,9 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
                 <>
                   <h1>This payment didn’t go through</h1>
                   <p>
-                    Your tip to {name} wasn’t sent. You can try again with
-                    another card or bank.
+                    {fromSite
+                      ? `Your tip to ${name} wasn’t sent. To try again, go back to ${site} and start a new tip.`
+                      : `Your tip to ${name} wasn’t sent. You can try again with another card or bank.`}
                   </p>
                 </>
               )}
@@ -336,6 +345,11 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
               )}
             </div>
           </section>
+          {paid && back && (
+            <div className="tpr-backw">
+              <ReturnBack href={back} />
+            </div>
+          )}
           {/* Outside the live region, so the announcement stays short. Older APIs send no line. */}
           {paid && tip.thanks && (
             <figure className="tpr-paper tpr-ty" data-style={tip.thanks.style}>
@@ -392,7 +406,13 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
               {/* You collect (spec §2.2, ruling P16): TipMe took this payment, so the card statement
                   says TipMe. Only when the API says so; older APIs send nothing. */}
               {tip.collectedByTipMe && (
-                <p className="tpr-rc__paid">{COLLECT_COPY.receipt(name)}</p>
+                <>
+                  <p className="tpr-rc__paid">{COLLECT_COPY.receipt(name)}</p>
+                  {/* Flow fixes #24: one plain line, no timing and no licence. */}
+                  <p className="tpr-rc__paid" data-testid="receipt-pass-on">
+                    {COLLECT_COPY.receiptPassOn(name)}
+                  </p>
+                </>
               )}
               {tip.refund && (
                 <p className="tpr-rc__refund" data-testid="receipt-refund">
@@ -408,9 +428,11 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
                 </aside>
               )}
               {copyButton}
-              <Link className="tpr-pill tpr-pill--pp" href={profile}>
-                Done
-              </Link>
+              {!back && (
+                <Link className="tpr-pill tpr-pill--pp" href={profile}>
+                  Done
+                </Link>
+              )}
               {/* The supporter's choices about this tip. Older APIs send no `recognised`. */}
               {(showRecognition || showForget) && (
                 <section className="tpr-ch" aria-label="Your choices">
@@ -457,12 +479,20 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
             )}
             {pilotNotice}
             {notices}
-            {retry && (
+            {retry && back ? (
+              <ReturnBack href={back} />
+            ) : retry && !fromSite ? (
               <Link className="tpr-pill tpr-pill--pp" href={profile}>
                 Try again
               </Link>
-            )}
+            ) : null}
             {copyButton}
+            {awaitsReturnLink(tip.state) && site && (
+              <p className="tpr-more">
+                A link back to {site} appears here once your payment is
+                confirmed or doesn’t go through.
+              </p>
+            )}
           </div>
         )}
       </div>

@@ -27,20 +27,20 @@ const ready = (over = {}) => ({
 });
 
 /** The view for a quote, as the panel builds it. */
-const viewOf = (quote, { availableMinor = '190000', ...input } = {}) => {
+const viewOf = (quote, input = {}) => {
   const state = withdrawState({
     withdrawalsAvailable: true,
     quote,
     ...input,
   });
-  return { state, view: blockedView(state, availableMinor, quote) };
+  return { state, view: blockedView(state, quote) };
 };
 
 const PROVIDER = /paystack|flutterwave|stripe|opay|moniepoint|kuda/i;
 
-test('no bank: the figure, a bank banner in the notice words, and a link to add one', () => {
+test('no bank: no figure of its own (the page’s total is above), a bank banner in the notice words, and a link to add one', () => {
   const { state, view } = viewOf({ state: 'no_destination', inReview: false });
-  assert.deepEqual(view.figure, { caption: 'Available', minor: '190000' });
+  assert.equal(view.figure, undefined);
   assert.deepEqual(view.banner, {
     icon: 'bank',
     title: state.notice.title,
@@ -50,7 +50,7 @@ test('no bank: the figure, a bank banner in the notice words, and a link to add 
   assert.equal(view.banner.title, 'Add your bank account');
   assert.deepEqual(view.action, {
     kind: 'link',
-    label: 'Add a bank account',
+    label: 'Add bank account',
     href: '/dashboard/settings#get-paid',
   });
   assert.equal(view.empty, null);
@@ -63,7 +63,7 @@ test('identity check: a lock banner and the partner’s page when the quote has 
     onboardingUrl: 'https://example.test/verify',
   };
   const { view } = viewOf(quote);
-  assert.ok(view.figure);
+  assert.equal(view.figure, undefined);
   assert.deepEqual(view.banner, {
     icon: 'lock',
     title: FIRST_WITHDRAWAL_COPY.setupTitle,
@@ -85,7 +85,7 @@ test('a bank being checked: a clock banner tagged Checking, nothing to tap', () 
     state: 'destination_pending',
     inReview: false,
   });
-  assert.ok(view.figure);
+  assert.equal(view.figure, undefined);
   assert.deepEqual(view.banner, {
     icon: 'clock',
     title: state.notice.title,
@@ -145,15 +145,17 @@ test('money only elsewhere: an info banner', () => {
     quote: { state: 'no_destination', inReview: false },
   });
   assert.equal(state.kind, 'held_elsewhere');
-  const view = blockedView(state, '190000', null);
+  const view = blockedView(state, null);
   assert.equal(view.banner.icon, 'info');
   assert.equal(view.banner.title, state.notice.title);
   assert.equal(view.banner.body, state.notice.body);
 });
 
 test('nothing to withdraw at ₦0: the empty block and Share, no figure and no pill', () => {
-  const { state, view } = viewOf(ready(), { availableMinor: '0' });
-  assert.equal(view.figure, null);
+  const { state, view } = viewOf(
+    ready({ withdrawableMinor: '0', ledgerMinor: '0' }),
+  );
+  assert.equal(view.figure, undefined);
   assert.equal(view.banner, null);
   assert.deepEqual(view.empty, {
     title: 'Nothing to withdraw right now',
@@ -166,12 +168,11 @@ test('nothing to withdraw at ₦0: the empty block and Share, no figure and no p
   assert.deepEqual(view.action, { kind: 'share' });
 });
 
-test('nothing to withdraw with a balance: the balance still shows', () => {
+test('nothing to withdraw with a balance: the empty block, the balance is in the page’s total', () => {
   const { view } = viewOf(
     ready({ withdrawableMinor: '4000', ledgerMinor: '4000', feeMinor: '5000' }),
-    { availableMinor: '4000' },
   );
-  assert.deepEqual(view.figure, { caption: 'Available', minor: '4000' });
+  assert.equal(view.figure, undefined);
   assert.ok(view.empty);
   assert.deepEqual(view.action, { kind: 'share' });
 });
@@ -197,9 +198,8 @@ const collect = (over = {}) => ({
   ...over,
 });
 
-test('You collect without a bank: a bank banner and Add a bank account', () => {
+test('You collect without a bank: a bank banner and Add bank account', () => {
   assert.deepEqual(collectBankView(collect()), {
-    figure: null,
     banner: {
       icon: 'bank',
       title: COLLECT_COPY.withdrawNoBank,

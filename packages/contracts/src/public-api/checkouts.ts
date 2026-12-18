@@ -121,3 +121,45 @@ export interface TestCheckoutView {
   returnUrl: string | null;
   expiresAt: string;
 }
+
+/**
+ * TipMe's hosted page for a live checkout (app API `GET /v1/hosted-checkouts/:id`; step 3). The
+ * message and metadata are never on it. `returnUrl` (with `checkout_id`) only once the checkout is
+ * paid, failed or expired; `returnHost` names the site from the start, for "Back to <site>".
+ */
+export interface HostedCheckoutView {
+  status: PublicCheckoutStatus;
+  amountMinor: string;
+  currency: string;
+  recipientDisplayName: string;
+  /**
+   * Who the tip is for, as their public page shows it (hosted checkout board C1, 17 Dec 2026): the
+   * handle; the photo (an API path) only while the page is public, else null; and whether TipMe
+   * verified it as a business (a checkout is for a person's own page today, so false). Optional:
+   * the web deploys before the API.
+   */
+  recipientHandle?: string;
+  recipientAvatarPath?: string | null;
+  recipientVerifiedBusiness?: boolean;
+  supporterName: string | null;
+  returnUrl: string | null;
+  returnHost: string | null;
+  expiresAt: string;
+  /**
+   * The receipt's tip id (`/tip/<id>`), only once paid (board C5): the tab that paid holds the
+   * receipt's status token, so only it can open the receipt. The token is never sent. Optional, as
+   * `recipientHandle`.
+   */
+  tipId?: string | null;
+}
+
+/**
+ * What Pay answers (app API `POST /v1/hosted-checkouts/:id/pay`): the same as `/v1/tip-intents`,
+ * since it is the same tip flow. The page keeps the receipt token in the tab, then opens
+ * `checkoutUrl`, the payment partner's page.
+ */
+export interface HostedCheckoutPayment {
+  tipId: string;
+  statusToken: string;
+  checkoutUrl: string;
+}

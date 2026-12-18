@@ -9,13 +9,35 @@ export interface DashboardSummary {
   /**
    * You collect: money TipMe holds for the recipient, never part of `availableMinor` and never
    * withdrawable until it arrives. Before they are verified it is `keptMinor` ("Kept for you until
-   * you add your bank details"); after, `onItsWayMinor` ("On its way to you"). "0" for everyone else.
-   * What is held while a refund of one of their tips is settled is neither: `refundHeldMinor`
-   * ("Held while a refund is settled"). The words are `COLLECT_HELD_WORDS`.
+   * you add your bank account"); after, `onItsWayMinor` (shown as "Arriving"). "0" for everyone
+   * else. What is held while a refund of one of their tips is settled is neither: `refundHeldMinor`
+   * (shown under "On hold"). The words are `MONEY_WORDS` and `COLLECT_HELD_WORDS`.
    */
   keptMinor: string;
   onItsWayMinor: string;
   refundHeldMinor: string;
+  /**
+   * What a dispute on their tips holds (fix round 1, I4): the balance's dispute term, net of the
+   * tip's refunds so it is counted once (RI4), plus shares held in review for a dispute (RM11).
+   * Never part of `availableMinor`; shown under "On hold" and in the one total.
+   */
+  disputeHeldMinor: string;
+  /**
+   * What a collect refund of one of their tips is about to take back (G1 item 2): the refund's
+   * reservation before its transfer back is paid. The balance's own reserve term, so counted once
+   * (the dispute part leaves it out, RI4). Never part of `availableMinor`; shown under "On hold" and
+   * in the one total. "0" once the transfer back is paid (then it is `refundHeldMinor`).
+   */
+  refundReservedMinor: string;
+  /**
+   * G1 item 1: when the money arriving to a verified You collect recipient (`onItsWayMinor`) will
+   * all have been sent on to their account (an ISO instant): the latest release time of their
+   * waiting shares plus 5 minutes (the sweep and the payment partner's confirmation), rounded up to
+   * the minute, only while every one is still ahead and nothing stops it. Null when that can't
+   * be known (a share past its time, held in review, the bank being checked), with nothing waiting,
+   * and for everyone else. Shown as "Ready to withdraw by {time}" in place of "Arriving".
+   */
+  arrivingReadyAt: string | null;
   today: string;
   yesterday: string;
   thisWeek: string;
@@ -257,6 +279,12 @@ export type WithdrawalQuote =
       /** Always 0: nobody has free withdrawals (owner, 25 Nov 2026). Kept for older screens. */
       freePerDay: number;
       destination: { bankName: string; last4: string };
+      /**
+       * A person on You collect (G1 fix round 1): the most the new-account limits let them withdraw
+       * now (the first-withdrawal cap and what is left of today's limit, the smaller); null with no
+       * such limit, and always for a business or an organisation. Absent from an API before it.
+       */
+      limitRoomMinor?: string | null;
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }

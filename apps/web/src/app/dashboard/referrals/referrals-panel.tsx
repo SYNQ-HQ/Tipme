@@ -1,7 +1,15 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { MyReferrals } from '@tipme/contracts';
 import { Button, Card, EmptyWell, Slip } from '@tipme/ui';
 import { stageDay } from '@/lib/referral-dates';
+import {
+  STAGE_PICKS,
+  peopleNone,
+  peopleSay,
+  stageCounts,
+  withStage,
+  type StagePick,
+} from '@/lib/referral-stages';
 
 type Person = NonNullable<MyReferrals['people']>[number];
 
@@ -20,9 +28,11 @@ const nameOf = (person: Person) =>
 
 /**
  * Dashboard → Referrals (spec 2026-12-08-referral-links-design §8): the link with Copy, Share and
- * its QR code (none of them while staff have switched the link off), and three counts. A BRM also sees who they brought in: name, kind and the date of
+ * its QR code (none of them while staff have switched the link off), and four counts (First tip,
+ * owner 18 Dec 2026, never an amount). A BRM also sees who they brought in: name, kind and the date of
  * each stage. Only the fields named here are drawn, so an amount or a flag never reaches the page
- * whatever an answer holds. No imports beyond the design system and the date helper, so it can be rendered in tests.
+ * whatever an answer holds. No imports beyond the design system and the date and stage helpers, so
+ * it can be rendered in tests.
  */
 export function ReferralsPanel({
   data,
@@ -104,6 +114,11 @@ export function ReferralsPanel({
             <dd className="tm-hint">Their page or business went live</dd>
           </div>
           <div>
+            <dt>First tip</dt>
+            <dd>{counts.firstTip}</dd>
+            <dd className="tm-hint">Got their first tip</dd>
+          </div>
+          <div>
             <dt>Qualified</dt>
             <dd>{counts.qualified}</dd>
             <dd className="tm-hint">Reached the tipping milestone</dd>
@@ -116,6 +131,9 @@ export function ReferralsPanel({
 }
 
 function People({ people }: { people: Person[] }) {
+  // Not remembered: every visit starts on All (owner, 18 Dec 2026).
+  const [pick, setPick] = useState<StagePick>('all');
+  const allChip = useRef<HTMLButtonElement>(null);
   return (
     <section aria-labelledby="referrals-people" className="referrals__people">
       <h2 id="referrals-people">People you brought in</h2>
@@ -123,6 +141,79 @@ function People({ people }: { people: Person[] }) {
         <EmptyWell title="No one yet" headingLevel={3}>
           <p>People who sign up through your link appear here.</p>
         </EmptyWell>
+      ) : (
+        <PeopleAtStage
+          people={people}
+          pick={pick}
+          onPick={setPick}
+          allChip={allChip}
+        />
+      )}
+    </section>
+  );
+}
+
+/**
+ * The stage filter (owner approved 18 Dec 2026, board F1): the Tips chips, each with how many people
+ * sit at that stage, each person once, under the furthest stage reached, so the chips add up to
+ * All. The count tiles above still count everyone who reached each stage.
+ */
+export function PeopleAtStage({
+  people,
+  pick,
+  onPick,
+  allChip,
+}: {
+  people: Person[];
+  pick: StagePick;
+  onPick: (pick: StagePick) => void;
+  /** Where focus goes after Show everyone, which leaves the page as it is pressed. */
+  allChip: RefObject<HTMLButtonElement | null>;
+}) {
+  const counts = stageCounts(people);
+  const shown = withStage(people, pick);
+  return (
+    <>
+      <div
+        className="referrals-chips"
+        role="group"
+        aria-label="Show people by stage"
+      >
+        {STAGE_PICKS.map((stage) => (
+          <button
+            key={stage.value}
+            ref={stage.value === 'all' ? allChip : undefined}
+            type="button"
+            className="referrals-chip"
+            aria-pressed={pick === stage.value}
+            onClick={() => onPick(stage.value)}
+          >
+            {stage.chip}{' '}
+            <span className="referrals-chip__n">{counts[stage.value]}</span>
+            {/* Heard as "First tip 2 people"; the board shows only the number. */}
+            <span className="sr-only">
+              {counts[stage.value] === 1 ? ' person' : ' people'}
+            </span>
+          </button>
+        ))}
+      </div>
+      <p role="status" className="tm-hint referrals__say">
+        {peopleSay(pick, shown.length)}
+      </p>
+      {pick !== 'all' && shown.length === 0 ? (
+        <div className="referrals__none">
+          <h3>No one here yet</h3>
+          <p className="tm-hint">{peopleNone(pick)}</p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              onPick('all');
+              allChip.current?.focus();
+            }}
+          >
+            Show everyone
+          </Button>
+        </div>
       ) : (
         <Card className="referrals__table-card">
           <div className="referrals-table-wrap">
@@ -136,11 +227,12 @@ function People({ people }: { people: Person[] }) {
                   <th scope="col">Kind</th>
                   <th scope="col">Signed up</th>
                   <th scope="col">Page live</th>
+                  <th scope="col">First tip</th>
                   <th scope="col">Qualified</th>
                 </tr>
               </thead>
               <tbody>
-                {people.map((person, index) => (
+                {shown.map((person, index) => (
                   // The answer carries no ids (BRMs never see one); the order is the server's.
                   <tr key={index}>
                     <th scope="row" data-label="Name">
@@ -153,6 +245,9 @@ function People({ people }: { people: Person[] }) {
                     <td data-label="Page live">
                       {stageDay(person.pageLiveAt)}
                     </td>
+                    <td data-label="First tip">
+                      {stageDay(person.firstTipAt)}
+                    </td>
                     <td data-label="Qualified">
                       {stageDay(person.qualifiedAt)}
                     </td>
@@ -163,6 +258,6 @@ function People({ people }: { people: Person[] }) {
           </div>
         </Card>
       )}
-    </section>
+    </>
   );
 }

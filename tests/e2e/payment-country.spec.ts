@@ -54,6 +54,12 @@ test('Country: Nigeria preselected; choosing Ghana shows the hint and sends GH',
   await page.goto('/dashboard/settings#payments');
   const country = card(page).getByLabel('Country', { exact: true });
   await expect(country).toBeVisible();
+  // One numbered flow (audit #13): step 1 is the one to do, the others wait for it.
+  const steps = page.getByRole('list', { name: 'Get paid in three steps' });
+  await expect(
+    steps.getByRole('heading', { name: 'Step 1: Set up your payment account' }),
+  ).toBeVisible();
+  await expect(steps.getByText('After step 1')).toHaveCount(2);
   await expect(country).toHaveValue('NG');
   await expect(country.locator('option:checked')).toHaveText('Nigeria — NG');
   const options = await country.locator('option').allTextContents();

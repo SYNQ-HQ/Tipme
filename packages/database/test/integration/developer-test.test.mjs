@@ -117,7 +117,7 @@ test('the page must be the account’s own', async (t) => {
   );
 });
 
-test('pay makes one test tip and one tip.paid, and touches no money table', async (t) => {
+test('pay makes one test tip, one tip.paid and one checkout.paid, and touches no money table', async (t) => {
   const { database, ada, page, make } = await setup(t);
   const before = await moneyCounts(database.pool);
   const checkout = await make();
@@ -145,10 +145,16 @@ test('pay makes one test tip and one tip.paid, and touches no money table', asyn
   const bps = page.plan === 'pro' ? rates.proBps : rates.freeBps;
   assert.equal(BigInt(tips[0].fee_minor), (500_000n * bps) / 10_000n);
   assert.equal(BigInt(tips[0].net_minor), 500_000n - BigInt(tips[0].fee_minor));
-  const events = await rows(database.pool, 'SELECT * FROM dev_test_events');
+  const events = await rows(
+    database.pool,
+    'SELECT * FROM dev_test_events ORDER BY type',
+  );
   assert.deepEqual(
     events.map((e) => [e.type, e.object_id, e.user_id]),
-    [['tip.paid', paid.tipPublicId, ada.user_id]],
+    [
+      ['checkout.paid', checkout.publicId, ada.user_id],
+      ['tip.paid', paid.tipPublicId, ada.user_id],
+    ],
   );
   assert.deepEqual(await moneyCounts(database.pool), before);
 });
@@ -241,7 +247,8 @@ test('purge removes old checkouts with their tips and events, even events made l
   const expired = await make(longAgo);
   await expireTestCheckouts(database.db, new Date());
   const kept = await make();
-  assert.equal(await count(database.pool, 'dev_test_events'), 2);
+  // tip.paid and checkout.paid for the paid one, checkout.expired for the other.
+  assert.equal(await count(database.pool, 'dev_test_events'), 3);
   const removed = await purgeDeveloperTestData(
     database.db,
     new Date(Date.now() - 30 * 86_400_000),

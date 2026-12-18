@@ -241,6 +241,7 @@ const productionBase = {
   DATABASE_URL:
     'postgres://u:p@tipme-db.aivencloud.com:23456/tipme?sslmode=verify-full&sslrootcert=/run/secrets/db-ca.pem',
   MAIL_SEAL_KEY: Buffer.alloc(32, 5).toString('base64'),
+  WEB_ORIGIN: 'https://usetipme.xyz',
 };
 const productionIssues = (extra) => {
   try {
@@ -554,4 +555,34 @@ test('withdraw-only providers: mock_alt loads under NODE_ENV=test and is refused
     productionIssues({ PAYMENT_WITHDRAW_ONLY_PROVIDERS: 'mock_alt' }),
     /PAYMENT_WITHDRAW_ONLY_PROVIDERS/,
   );
+});
+
+// Review m5 (PR #547): webhook checkout `url`s come from the worker's WEB_ORIGIN, so a production
+// copy refuses a plain-http or local one, as the API's config does; otherwise a webhook would carry
+// http://localhost:3000/... while GET showed the right address.
+test('production refuses a plain-http, local or unset WEB_ORIGIN', () => {
+  assert.match(
+    productionIssues({ WEB_ORIGIN: 'http://usetipme.xyz' }),
+    /WEB_ORIGIN/,
+  );
+  assert.match(
+    productionIssues({ WEB_ORIGIN: 'https://localhost:3000' }),
+    /WEB_ORIGIN/,
+  );
+  assert.match(
+    productionIssues({ WEB_ORIGIN: 'https://app.localhost' }),
+    /WEB_ORIGIN/,
+  );
+  assert.match(productionIssues({ WEB_ORIGIN: undefined }), /WEB_ORIGIN/);
+  assert.equal(productionIssues({ WEB_ORIGIN: 'https://usetipme.xyz' }), '');
+});
+
+test('outside production a local WEB_ORIGIN is still fine', () => {
+  const config = loadWorkerConfig({
+    NODE_ENV: 'development',
+    REDIS_URL: 'redis://127.0.0.1:6379',
+    DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/d',
+    MAIL_SEAL_KEY: Buffer.alloc(32, 5).toString('base64'),
+  });
+  assert.equal(config.WEB_ORIGIN, 'http://localhost:3000');
 });

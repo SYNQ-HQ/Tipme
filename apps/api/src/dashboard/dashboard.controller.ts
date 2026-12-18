@@ -379,6 +379,10 @@ export class DashboardController {
               ledgerMinor: quote.ledgerMinor.toString(),
               providerMinor: quote.providerMinor.toString(),
               capsMinor: quote.capsMinor.map((minor) => minor.toString()),
+              limitRoomMinor:
+                quote.limitRoomMinor == null
+                  ? null
+                  : quote.limitRoomMinor.toString(),
               // What the person pays: nothing when TipMe pays the partner's fee, as it does for
               // every new withdrawal from a person's page (owner, 18 Nov 2026).
               feeMinor:

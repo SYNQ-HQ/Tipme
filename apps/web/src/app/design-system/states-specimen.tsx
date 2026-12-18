@@ -14,7 +14,11 @@ import {
 } from '@tipme/ui';
 
 const amountError = 'Enter ₦2,000 or more, like ₦5,000.';
-const withdrawalSteps = ['Requested', 'Sent to our payment partner', 'Paid'];
+const withdrawalSteps = [
+  'Requested',
+  'On its way to your bank',
+  'Paid into your bank',
+];
 
 /**
  * The states patterns (StatesConcepts, FeedbackMoments) with the boards' real words. Specimens

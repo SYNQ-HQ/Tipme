@@ -4,11 +4,6 @@ import { useState, type ReactNode } from 'react';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import {
-  CollectHeldNotes,
-  withAmount,
-} from '@/components/dashboard/collect-status';
-import { Money } from '@/components/money';
-import {
   withdrawActions,
   type PosterWithdrawPhase,
 } from '@/lib/poster-withdraw';
@@ -17,16 +12,17 @@ import {
   collectBankView,
   type StateView,
 } from '@/lib/poster-withdraw-states';
-import { collectDailyLine, collectDelayLine } from '@/lib/withdraw-state';
+import { newAccountsBox } from '@/lib/withdraw-state';
 import { LowerIcon } from '../lower/icons';
 import { useShareLink } from '../use-share-link';
 import { AddBankSheet } from './add-bank-sheet';
 import { BankCard } from './bank-card';
+import { PosterNewAccounts } from './money-total';
 import { StateBanner, StateIcon } from './state-banner';
 
 const GET_PAID = '/dashboard/settings#get-paid';
 /** The reference's add-bank pill, with its plus (every-screen.html 1533). */
-const ADD_BANK = 'Add a bank account';
+const ADD_BANK = 'Add bank account';
 
 /**
  * Every Withdraw screen where nothing can be sent yet, as the reference's compositions
@@ -72,12 +68,6 @@ export function StatePanel({
         {collect.paused && (
           <StateBanner icon="pause" title={COLLECT_COPY.pausedRecipient} />
         )}
-        {summary &&
-          (summary.keptMinor !== '0' || summary.refundHeldMinor !== '0') && (
-            <p className="dpw-fine">
-              <CollectHeldNotes summary={summary} className="dpw-held-note" />
-            </p>
-          )}
         <Composition
           view={view}
           busy={rechecking}
@@ -107,27 +97,19 @@ export function StatePanel({
           />
         )}
         {allSetBanner}
-        <section className="dpw-fig" aria-labelledby={`${model.id}-coming`}>
-          <h2 id={`${model.id}-coming`} className="dpw-cap">
-            {onItsWay.figure.caption}
-          </h2>
-          <p className="dpw-big" data-testid="withdraw-collect-figure">
-            <Money minor={onItsWay.figure.minor} />
-          </p>
-        </section>
-        {onItsWay.lamp.tone === 'amber' ? (
+        {/* The total, its line and its parts are the page's, above (flow fixes #9). */}
+        {onItsWay.lamp && (
           <p className="dpw-tag dpw-tag-warn">
             <i className="dpw-dot" aria-hidden="true" />
             {onItsWay.lamp.text}
           </p>
-        ) : (
-          <p className="dpw-fine">{onItsWay.lamp.text}</p>
         )}
         {onItsWay.lines.map((line) => (
           <p key={line} className="dpw-fine">
             {line}
           </p>
         ))}
+        <PosterNewAccounts box={onItsWay.newAccounts} />
         {onItsWay.bank && (
           <BankCard
             line={onItsWay.bank}
@@ -141,11 +123,9 @@ export function StatePanel({
 
   if (!derived || !summary) return null;
   const { state, quote } = derived;
-  const view = blockedView(state, summary.availableMinor, quote);
+  const view = blockedView(state, quote);
   // A pause is a standing warning: said first, above everything (today's StandingWarning).
   const warningFirst = state.place === 'warning';
-  const delay = collectDelayLine(collect);
-  const daily = collectDailyLine(collect);
   return (
     <div className="dpw-main dpw-state">
       {warningFirst && view.banner && <Banner view={view} />}
@@ -158,33 +138,13 @@ export function StatePanel({
         onCheckAgain={() => void checkAgain(model.latest.reload)}
         onShare={() => void share()}
         shared={shared}
+        // The first cap only beside a balance (newAccountsBox's rule, both dashboards).
         figureLines={
-          <>
-            {(summary.onItsWayMinor !== '0' ||
-              summary.refundHeldMinor !== '0') && (
-              <p className="dpw-fine">
-                <CollectHeldNotes summary={summary} className="dpw-held-note" />
-              </p>
-            )}
-            {delay && (
-              <p className="dpw-fine" data-testid="collect-delay">
-                {delay}
-              </p>
-            )}
-            {daily && (
-              <p className="dpw-fine" data-testid="collect-daily-limit">
-                {daily}
-              </p>
-            )}
-            {collect?.firstWithdrawalCapMinor && (
-              <p className="dpw-fine" data-testid="first-withdrawal-cap">
-                {withAmount(
-                  COLLECT_COPY.firstWithdrawalCap,
-                  collect.firstWithdrawalCapMinor,
-                )}
-              </p>
-            )}
-          </>
+          <PosterNewAccounts
+            box={newAccountsBox(collect, {
+              availableMinor: summary.availableMinor,
+            })}
+          />
         }
       />
       {/* A ready quote's notices (spec §6), as banners. */}
@@ -249,18 +209,9 @@ function Composition({
   shared: string;
   figureLines?: ReactNode;
 }) {
-  const { figure, empty, action } = view;
+  const { empty, action } = view;
   return (
     <>
-      {figure && (
-        <div className="dpw-fig">
-          <span className="dpw-cap">{figure.caption}</span>
-          <p className="dpw-big" data-testid="withdraw-available">
-            <Money minor={figure.minor} />
-          </p>
-        </div>
-      )}
-      {figure && figureLines}
       <Banner view={view} />
       {empty && (
         <div className="dpw-empty">
@@ -275,7 +226,7 @@ function Composition({
           </p>
         </div>
       )}
-      {!figure && figureLines}
+      {figureLines}
       {action?.kind === 'link' && (
         <Link className="dpw-spill" href={action.href}>
           {action.label === ADD_BANK && <StateIcon name="plus" />}

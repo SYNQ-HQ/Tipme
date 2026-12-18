@@ -40,10 +40,10 @@ Today every recipient must finish full verification before anyone can tip them: 
 
 ### 2.1 The recipient (new sign-up on You collect)
 
-1. **Sign up and share.** They choose a username and their page is live at once. No verification step. The dashboard shows a short line: "You can take tips now. Add your bank details when you want to withdraw."
-2. **First tip.** They get today's notification. Their balance shows the amount, with the note "Kept for you until you add your bank details."
+1. **Sign up and share.** They choose a username and their page is live at once. No verification step. The dashboard shows a short line: "You can take tips now. Add your bank account when you want to withdraw."
+2. **First tip.** They get today's notification. Their balance shows the amount, with the note "Kept for you until you add your bank account."
 3. **Reminders** (recommended, owner may change). If they have money waiting and no bank details: an in-app notice and an email at **7, 21 and 28 days** after their first waiting tip. Day 28 says the page will pause in 2 days.
-4. **"Add bank details to withdraw."** Tapping Withdraw with no bank details opens one short form:
+4. **"Add bank account."** Tapping Withdraw with no bank details opens one short form:
    - their first and last name ("Use the name on your bank account.");
    - bank (list) and account number.
 
@@ -54,7 +54,7 @@ Today every recipient must finish full verification before anyone can tip them: 
    - **Some words match:** the partner's team checks it. "We’re checking this by hand. We’ll tell you when it’s done."
    - **No match:** "This account isn’t in your name. Use one that is." Nothing is saved.
 6. **Withdraw.** Today's withdrawal screen and rules (two free withdrawals per Lagos day, then the partner's ₦50). Money still on its way to them shows as "On its way" and is not withdrawable yet. For a new recipient the first withdrawal is capped (section 8).
-7. **The holding cap is reached** (recommended, owner may change): once **₦50,000** is waiting, or **30 days** have passed since the first waiting tip, whichever comes first, their page stops taking new tips. Dashboard banner: "Your page has paused tips. Add your bank details to start taking tips again." Adding bank details unpauses it at once.
+7. **The holding cap is reached** (recommended, owner may change): once **₦50,000** is waiting, or **30 days** have passed since the first waiting tip, whichever comes first, their page stops taking new tips. Dashboard banner: "Your page has paused tips. Add your bank account to start taking tips again." Adding bank details unpauses it at once.
 
 **Name lock** (recommended, owner may change). The name on the verified bank account becomes the name TipMe pays. Changing it later goes through support.
 
@@ -244,30 +244,30 @@ Today's withdrawal holds, staff serious actions and the issues inbox are reused.
 
 Never name the partner. Never say "wallet", "account with TipMe", "protected", "insured" or anything implying a licence or a bank.
 
-The bank form's lines (name hint, name missing, finding the account, account not found and name mismatch) are the owner's wording of 22 Nov 2026.
+The bank form's lines (name hint, name missing, finding the account, account not found and name mismatch) are the owner's wording of 22 Nov 2026. Verified, On its way, Receipt and First withdrawal cap follow the flow fixes of 18 Dec 2026 (one money vocabulary: Arriving, Ready to withdraw, On hold).
 
-| Where                  | Text                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| Dashboard, no bank yet | "You can take tips now. Add your bank details when you want to withdraw."       |
-| Balance note           | "Kept for you until you add your bank details."                                 |
-| Withdraw, no bank      | "Add bank details to withdraw" · "Use a bank account in your own name."         |
-| Name hint              | "Use the name on your bank account."                                            |
-| Name missing           | "Enter your first name." · "Enter your last name."                              |
-| Finding the account    | "Finding your account…"                                                         |
-| Account not found      | "We couldn’t find this account. Check the bank and account number."             |
-| Name confirm           | "Is this you? {BANK NAME}"                                                      |
-| Checking               | "We’re checking your details. This usually takes a few minutes."                |
-| Manual check           | "We’re checking this by hand. We’ll tell you when it’s done."                   |
-| Name mismatch          | "This account isn’t in your name. Use one that is."                             |
-| Verified               | "You’re all set. Your tips are on their way to you."                            |
-| On its way             | "On its way to you"                                                             |
-| Reminder, day 7 / 21   | "You have {amount} in tips waiting. Add your bank details to withdraw it."      |
-| Reminder, day 28       | "Add your bank details by {date}, or your page will pause new tips."            |
-| Paused (recipient)     | "Your page has paused tips. Add your bank details to start taking tips again."  |
-| Paused (supporter)     | "{Name} can’t take tips right now. Please try again later."                     |
-| Receipt                | "Paid to TipMe for {Name}"                                                      |
-| First withdrawal cap   | "New accounts can withdraw up to {amount} the first time."                      |
-| Dispute hold           | "A payment to you is being questioned. We’ve held {amount} until it’s settled." |
+| Where                  | Text                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| Dashboard, no bank yet | "You can take tips now. Add your bank account when you want to withdraw."               |
+| Balance note           | "Kept for you until you add your bank account."                                         |
+| Withdraw, no bank      | "Add bank account" · "Use a bank account in your own name."                             |
+| Name hint              | "Use the name on your bank account."                                                    |
+| Name missing           | "Enter your first name." · "Enter your last name."                                      |
+| Finding the account    | "Finding your account…"                                                                 |
+| Account not found      | "We couldn’t find this account. Check the bank and account number."                     |
+| Name confirm           | "Is this you? {BANK NAME}"                                                              |
+| Checking               | "We’re checking your details. This usually takes a few minutes."                        |
+| Manual check           | "We’re checking this by hand. We’ll tell you when it’s done."                           |
+| Name mismatch          | "This account isn’t in your name. Use one that is."                                     |
+| Verified               | "You’re all set. Your tips are arriving, and you can withdraw them once they’re ready." |
+| On its way             | "Arriving"                                                                              |
+| Reminder, day 7 / 21   | "You have {amount} in tips waiting. Add your bank account to withdraw it."              |
+| Reminder, day 28       | "Add your bank account by {date}, or your page will pause new tips."                    |
+| Paused (recipient)     | "Your page has paused tips. Add your bank account to start taking tips again."          |
+| Paused (supporter)     | "{Name} can’t take tips right now. Please try again later."                             |
+| Receipt                | "Paid to TipMe for {Name}" · "TipMe passes your tip on to {Name}."                      |
+| First withdrawal cap   | "Your first withdrawal can be up to {amount}." (in the New accounts box)                |
+| Dispute hold           | "A payment to you is being questioned. We’ve held {amount} until it’s settled."         |
 
 The Terms and the supporter-facing fee and refund wording need updating for TipMe as the merchant of record. That wording needs legal review; this document does not write it.
 

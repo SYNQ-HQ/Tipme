@@ -1,5 +1,6 @@
 import * as givingScreens from './giving-poster-routes/index.ts';
 import type { GivingPosterRoute } from './giving-poster-routes/route.ts';
+import { DEVELOPERS, isDevelopersPath } from './developers/developer-paths.ts';
 
 // The dashboard's navigation, shared by today's bar and the poster frame (plan
 // 2026-12-12-dashboard-home-fidelity, Task 1). Relative imports only: node --test reads this file.
@@ -31,6 +32,9 @@ export const links = (
   [
     { href: '/dashboard', label: 'Home', phone: true },
     { href: '/dashboard/tips', label: 'Tips', phone: true },
+    // Withdraw is where a bank account is added (owner, 17 Dec 2026): the old menu reaches it too,
+    // not from Home only.
+    { href: '/dashboard/withdraw', label: 'Withdraw', phone: false },
     // Pro insights: earnings for everyone (the basics on Free), and campaign links.
     { href: '/dashboard/earnings', label: 'Earnings', phone: false },
     { href: '/dashboard/campaigns', label: 'Campaigns', phone: false },
@@ -113,7 +117,7 @@ const WITHDRAW: NavLink = {
 
 /**
  * The poster frame's top-row tabs: the reference's seven, in its order. Withdraw is a tab there,
- * though today's nav reaches it from Home only; the rest come from `all`, with its labels.
+ * though today's nav used to reach it from Home only; the rest come from `all`, with its labels.
  */
 export function posterTabs(all: readonly NavLink[]): NavLink[] {
   return POSTER_TAB_HREFS.flatMap((href) => {
@@ -136,8 +140,23 @@ export const TABBAR_HREFS: readonly string[] = [
  * `all`'s order (Earnings and Campaigns first) with Settings moved before What's new and Get help.
  * More is the only way to these on a phone and up to 1100px, so none of them may be left out.
  */
-export function moreLinks(all: readonly NavLink[]): NavLink[] {
-  const rest = all.filter((link) => !TABBAR_HREFS.includes(link.href));
+export function moreLinks(
+  all: readonly NavLink[],
+  extra: { developers?: boolean } = {},
+): NavLink[] {
+  // Developers (public API step 6b, owner's call 5 of 18 Dec 2026): in More and the account menu
+  // only, while the developer API is open; never a main tab, so never in `all`. With the business
+  // pages, before Settings and What’s new.
+  const tabless = all.filter((link) => !TABBAR_HREFS.includes(link.href));
+  const whatsNewAt = tabless.findIndex((link) => link.href === WHATS_NEW);
+  const devAt = whatsNewAt === -1 ? tabless.length : whatsNewAt;
+  const rest = extra.developers
+    ? [
+        ...tabless.slice(0, devAt),
+        { href: DEVELOPERS, label: 'Developers', phone: false },
+        ...tabless.slice(devAt),
+      ]
+    : tabless;
   const settings = rest.filter((link) => link.href === '/dashboard/settings');
   const others = rest.filter((link) => link.href !== '/dashboard/settings');
   const tail = others.findIndex((link) => link.href === WHATS_NEW);
@@ -217,6 +236,8 @@ const isDarkReady = (pathname: string) =>
   isWeekReport(pathname) ||
   isMonthRecap(pathname) ||
   isBusiness(pathname) ||
+  // Developers (boards D1–D5): the base scene, light and dark.
+  isDevelopersPath(pathname) ||
   givingScreenFor(pathname)?.dark === true;
 
 /** The frame's theme on a page: the saved or system theme on a remade page, light elsewhere. */

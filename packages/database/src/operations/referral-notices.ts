@@ -209,7 +209,7 @@ export async function noticeReferralSignedUp(
 }
 
 /**
- * Tells each referrer their referral's page went live, or qualified. A name is shown only to a BRM
+ * Tells each referrer their referral's page went live, got its first tip (never an amount), or qualified. A name is shown only to a BRM
  * covering the Lagos day of `now` (handle or business name, nothing else); an ordinary referrer
  * reads "Someone you referred". Excluded referrals are skipped. Returns how many were written; a
  * notice already written is left alone, so a repeat tells nobody twice.
@@ -217,7 +217,7 @@ export async function noticeReferralSignedUp(
 export async function noticeStageMoves(
   tx: Tx,
   input: {
-    stage: 'page_live' | 'qualified';
+    stage: 'page_live' | 'first_tip' | 'qualified';
     attributionIds: string[];
     now: Date;
   },
@@ -241,7 +241,24 @@ export async function noticeStageMoves(
                       AND (b.ends_on IS NULL OR b.ends_on >= ${day}::date)) AS is_brm
       FROM referral_attributions a
      WHERE a.id IN (${ids}) AND a.excluded_at IS NULL`);
-  const page = input.stage === 'page_live';
+  const words = {
+    page_live: {
+      kind: 'referral_page_live',
+      title: REFERRAL_NOTICE_COPY.pageLiveTitle,
+      body: REFERRAL_NOTICE_COPY.pageLiveBody,
+    },
+    first_tip: {
+      kind: 'referral_first_tip',
+      title: REFERRAL_NOTICE_COPY.firstTipTitle,
+      body: REFERRAL_NOTICE_COPY.firstTipBody,
+    },
+    qualified: {
+      kind: 'referral_qualified',
+      title: REFERRAL_NOTICE_COPY.qualifiedTitle,
+      body: REFERRAL_NOTICE_COPY.qualifiedBody,
+    },
+  } as const;
+  const said = words[input.stage];
   let written = 0;
   for (const row of found.rows) {
     const who = referralWho(row.is_brm ? row.name : null, row.kind);
@@ -250,14 +267,10 @@ export async function noticeStageMoves(
       .values({
         id: newId(),
         userId: row.referrer_user_id,
-        kind: page ? 'referral_page_live' : 'referral_qualified',
+        kind: said.kind,
         referralAttributionId: row.id,
-        title: page
-          ? REFERRAL_NOTICE_COPY.pageLiveTitle(who)
-          : REFERRAL_NOTICE_COPY.qualifiedTitle(who),
-        body: page
-          ? REFERRAL_NOTICE_COPY.pageLiveBody
-          : REFERRAL_NOTICE_COPY.qualifiedBody,
+        title: said.title(who),
+        body: said.body,
         createdAt: input.now,
       })
       .onConflictDoNothing()

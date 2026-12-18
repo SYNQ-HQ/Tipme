@@ -282,7 +282,12 @@ test('staff make a BRM, see it in the summary, give it a custom code, end it', a
   // The code's id rides along, so staff can switch it off from the row (Task 9).
   assert.match(row.codeId, /^[0-9a-f-]{36}$/);
   assert.equal(row.codeActive, true);
-  assert.deepEqual(row.counts, { signedUp: 0, pageLive: 0, qualified: 0 });
+  assert.deepEqual(row.counts, {
+    signedUp: 0,
+    pageLive: 0,
+    firstTip: 0,
+    qualified: 0,
+  });
 
   const custom = await call(
     'POST',
@@ -547,7 +552,7 @@ test('the CSV export needs a fresh code, writes one audit row, and holds names a
   const [header, ...lines] = text.trim().split('\n');
   assert.equal(
     header,
-    'name,kind,stage,signed_up_at,page_live_at,qualified_at',
+    'name,kind,stage,signed_up_at,page_live_at,first_tip_at,qualified_at',
   );
   assert.ok(lines.some((line) => line.startsWith('ops_csv,person,signed_up,')));
   for (const word of ['same_bank', 'gross', 'Minor', '@', named.referredId])

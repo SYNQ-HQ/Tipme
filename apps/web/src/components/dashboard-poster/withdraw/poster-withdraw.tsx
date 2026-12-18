@@ -29,6 +29,7 @@ import { Banner } from '../banner';
 import { Chip } from '../chip';
 import { Pill } from '../pill';
 import { AmountPanel, WithdrawOutcome } from './amount-panel';
+import { PosterMoneyTotal } from './money-total';
 import { burst } from './burst';
 import { ConfirmSheet } from './confirm-sheet';
 import { momentsOnNow } from '../device-prefs';
@@ -224,7 +225,7 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
       <section className="dpw-hd" aria-labelledby="dpw-hi">
         <Chip>{withdrawChip(derived?.firstNote ?? null)}</Chip>
         <h1 id="dpw-hi" className="dp-hi" tabIndex={-1}>
-          Send it home.
+          Withdraw to your bank.
         </h1>
       </section>
       {!online && (
@@ -270,6 +271,11 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
             model={model}
             ended={real !== null && NOT_ARRIVING.includes(real)}
           />
+          {/* Home's same total, its ready line and its parts, in every state, with or without a
+              bank (flow fixes #9). */}
+          {model.money && (
+            <PosterMoneyTotal id={`${model.id}-total`} money={model.money} />
+          )}
           {phase === 'amount' ? (
             <AmountPanel
               model={model}

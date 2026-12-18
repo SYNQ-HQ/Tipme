@@ -136,7 +136,7 @@ const rendered = (page: import('@playwright/test').Page) =>
       ),
   );
 
-test('the balance comes first, with what is still being confirmed under it', async ({
+test('the balance comes first: one total with what is arriving in it, and one ready line (flow fixes #9)', async ({
   page,
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
@@ -182,13 +182,14 @@ test('the balance comes first, with what is still being confirmed under it', asy
   await expect(main.getByRole('heading', { level: 1 })).toHaveText(
     'Your balance',
   );
-  await expect(page.getByTestId('balance')).toHaveText('₦48,600');
-  // The quote allows nothing on a page with no tips behind it, so none of the balance is called
-  // ready to withdraw (the ledger figure is not what can go).
-  await expect(page.getByText('Ready to withdraw')).toHaveCount(0);
-  await expect(main.getByText('₦1,900 still being confirmed')).toBeVisible();
-  // Pending money is never counted as available.
-  await expect(page.getByTestId('balance')).not.toContainText('50,400');
+  // The one total: the balance and the ₦1,900 being checked (arriving), as Withdraw's top figure.
+  await expect(page.getByTestId('balance')).toHaveText('₦50,500');
+  // The quote allows nothing on a page with no tips behind it, so none of it is ready to withdraw
+  // (the ledger figure is not what can go).
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    'Nothing ready to withdraw yet',
+  );
+  await expect(main.getByText('still being confirmed')).toHaveCount(0);
   await expectAccessible(page);
 });
 
@@ -221,8 +222,8 @@ test('Ready to withdraw is only what the withdrawal quote allows', async ({
   );
   await page.goto('/dashboard');
   await expect(page.getByTestId('balance')).toHaveText('₦10,000');
-  await expect(page.getByTestId('ready')).toHaveText(
-    'Ready to withdraw ₦5,000',
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    '₦5,000 ready to withdraw',
   );
   // A quote that refuses: the balance stays, and nothing is called ready.
   await page.unroute('**/v1/me/withdrawal-quote');
@@ -236,7 +237,9 @@ test('Ready to withdraw is only what the withdrawal quote allows', async ({
   await quoted1;
   await rendered(page);
   await expect(page.getByTestId('balance')).toHaveText('₦10,000');
-  await expect(page.getByText('Ready to withdraw')).toHaveCount(0);
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    'Nothing ready to withdraw yet',
+  );
   await page.unroute('**/v1/me/withdrawal-quote');
   await page.route('**/v1/me/withdrawal-quote', (route) =>
     route.fulfill({
@@ -250,7 +253,9 @@ test('Ready to withdraw is only what the withdrawal quote allows', async ({
   await quoted2;
   await rendered(page);
   await expect(page.getByTestId('balance')).toHaveText('₦10,000');
-  await expect(page.getByText('Ready to withdraw')).toHaveCount(0);
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    'Nothing ready to withdraw yet',
+  );
 });
 
 test('before the first tip, a checklist instead of empty numbers', async ({

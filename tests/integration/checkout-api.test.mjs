@@ -214,6 +214,19 @@ test('the 31st quote in a minute from one address is rate limited', async () => 
     assert.equal(refused.status, 429);
     assert.equal(refused.body.error.code, 'RATE_LIMITED');
     assert.ok(Number(refused.headers.get('retry-after')) >= 1);
+    // The web app (another origin) waits for Retry-After before its one retry of a refused read,
+    // so CORS must let it read the header.
+    const fromWeb = await post(
+      limited.api,
+      '/v1/tip-quotes',
+      { handle: 'ada', amountMinor: '200000', currency: 'NGN' },
+      { origin: WEB },
+    );
+    assert.equal(fromWeb.status, 429);
+    assert.match(
+      fromWeb.headers.get('access-control-expose-headers') ?? '',
+      /retry-after/i,
+    );
   } finally {
     await limited.stop();
   }

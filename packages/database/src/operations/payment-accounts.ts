@@ -577,6 +577,12 @@ export interface TipReadiness {
     environment: PaymentAccountEnvironment;
   };
   modeOf?: (profileId: string) => Promise<CollectionMode>;
+  /**
+   * Fix round 2 (I-A): whether the recipient's screens say "tips start soon" (the You collect
+   * sign-ups pause holds them back; the API's screenCollectionMode). Such a page takes no tip on
+   * any provider, the pretend one included.
+   */
+  startsSoon?: (profileId: string) => Promise<boolean>;
 }
 
 /**
@@ -591,6 +597,8 @@ export async function readyForNewTips(
   profileId: string,
   readiness: TipReadiness,
 ): Promise<boolean> {
+  if (readiness.startsSoon && (await readiness.startsSoon(profileId)))
+    return false;
   if (!readiness.requiredAccount) return true;
   if (readiness.modeOf && (await readiness.modeOf(profileId)) === 'collect')
     return true;

@@ -14,6 +14,7 @@ import { Arrow } from '@/components/brand';
 import { Money } from '@/components/money';
 import { TemplateLinkCards } from '../studio/template-link-cards';
 import { TEMPLATE_UI } from '../studio/template-model';
+import { welcomeLiveLede } from '@/lib/welcome-bank-next';
 import { initialsFor, useWelcome } from './use-welcome';
 
 /**
@@ -94,6 +95,9 @@ export function WelcomeView() {
     firstName,
     position,
     live,
+    tipsStartSoon,
+    bankNext,
+    actionsReady,
   } = useWelcome();
 
   if (step === 'hello')
@@ -164,7 +168,7 @@ export function WelcomeView() {
         </h1>
         <p className="welcome-lede">
           {live
-            ? 'Your page is live. Anyone with your link or QR code can tip you now.'
+            ? welcomeLiveLede(tipsStartSoon)
             : 'Your page is ready but not online yet. You can put it online from Settings whenever you like.'}
         </p>
         <Surface material="instrument" className="welcome-card welcome-share">
@@ -184,14 +188,37 @@ export function WelcomeView() {
           <p role="status" className="tm-hint">
             {copied}
           </p>
-          <ActionLink
-            ref={dashboardLink}
-            variant="continue"
-            className="welcome-continue"
-            href="/dashboard"
-          >
-            Go to my dashboard <Arrow />
-          </ActionLink>
+          {!actionsReady ? (
+            <div className="welcome-hold" aria-hidden="true" />
+          ) : bankNext ? (
+            <>
+              <p className="welcome-next">{bankNext.line}</p>
+              <ActionLink
+                ref={dashboardLink}
+                variant="continue"
+                className="welcome-continue"
+                href={bankNext.action.href}
+              >
+                {bankNext.action.label} <Arrow />
+              </ActionLink>
+              <ActionLink
+                variant="secondary"
+                className="welcome-continue"
+                href="/dashboard"
+              >
+                Go to my dashboard
+              </ActionLink>
+            </>
+          ) : (
+            <ActionLink
+              ref={dashboardLink}
+              variant="continue"
+              className="welcome-continue"
+              href="/dashboard"
+            >
+              Go to my dashboard <Arrow />
+            </ActionLink>
+          )}
         </Surface>
         {/* Below the share card, so its arrival never moves what is already on screen. */}
         {offer && !skipped && (
@@ -216,7 +243,7 @@ export function WelcomeView() {
               className="welcome-later welcome-templates__skip"
               onClick={() => {
                 setSkipped(true);
-                dashboardLink.current?.focus();
+                (dashboardLink.current ?? heading.current)?.focus();
               }}
             >
               {TEMPLATE_UI.skip}

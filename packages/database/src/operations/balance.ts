@@ -166,6 +166,17 @@ function noticeHeldSql(profileId: string): SQL {
                            AND b.kind = 'back')))`;
 }
 
+/**
+ * You collect (plan Task 10): what a refund of a collect tip is about to take back from their
+ * account (`tip_refunds.held_minor`, its transfer back not paid yet). Once paid, the money is in
+ * held_for_recipients and this is zero. Always zero for a direct tip's refund. One expression for
+ * the balance's reserve and for the part the person sees (G1 item 2), so they are the same sum.
+ */
+function refundReservedSql(profileId: string): SQL {
+  return sql`(SELECT COALESCE(SUM(r.held_minor), 0) FROM tip_refunds r JOIN tips rt ON rt.id = r.tip_id
+          WHERE rt.profile_id = ${profileId})`;
+}
+
 function disputeTermOnce(profileId: string): SQL {
   return sql`+ ${disputeHeldSql(profileId)}`;
 }
@@ -200,11 +211,8 @@ export function balanceQuery(
       -- You collect (R4, plan Task 9): what a dispute holds of the balance while it is open, closed
       -- and kept for a refund (P28), or lost and still being recovered. Zero once released or booked.
       ${collect ? disputeTermOnce(profileId) : disputeTermPlain(profileId)}
-      -- You collect (plan Task 10): what a refund of a collect tip is about to take back from their
-      -- account (its transfer back not paid yet). Once paid, the money is in held_for_recipients
-      -- (below) and this is zero. Always zero for a direct tip's refund.
-      + (SELECT COALESCE(SUM(r.held_minor), 0) FROM tip_refunds r JOIN tips rt ON rt.id = r.tip_id
-          WHERE rt.profile_id = ${profileId}) AS reserved,
+      -- You collect (plan Task 10): what a collect refund is about to take back (refundReservedSql).
+      + ${refundReservedSql(profileId)} AS reserved,
       -- You collect (Task 12): the person's money TipMe still holds on its own account, kept for them
       -- (not verified yet) or on its way to theirs (verified). Owed, never in their account yet.
       (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
@@ -212,6 +220,12 @@ export function balanceQuery(
         WHERE a.code = 'held_for_recipients' AND a.profile_id = ${profileId}) AS held,
       ${collect ? refundHeldSql(sql`${profileId}`) : sql`0`} AS refund_held,
       ${collect ? disputeReviewSql(sql`${profileId}`) : sql`0`} AS dispute_review,
+      -- Fix round 1 (I4): the dispute term above on its own, so the recipient sees it (On hold, in
+      -- the one total). The same sum, net of the tip's refunds (RI4); zero without collect money.
+      ${collect ? disputeHeldSql(profileId) : sql`0`} AS dispute_held,
+      -- G1 item 2: the refund reservation above on its own (On hold, in the one total). The dispute
+      -- term already leaves it out (RI4's covered), so it is counted once.
+      ${refundReservedSql(profileId)} AS refund_reserved,
       (SELECT ${profiles.collectionMode} = 'collect' FROM profiles WHERE profiles.id = ${profileId})
         OR EXISTS (SELECT 1 FROM disputes x JOIN tips dt ON dt.id = x.tip_id
                     WHERE dt.profile_id = ${profileId})
@@ -257,8 +271,21 @@ export interface Balance {
   confirmingMinor: bigint;
   keptMinor: bigint;
   onItsWayMinor: bigint;
-  /** RM7: held while a refund of one of their tips is settled ("Held while a refund is settled"). */
+  /** RM7: held while a refund of one of their tips is settled (shown under "On hold"). */
   refundHeldMinor: bigint;
+  /**
+   * Fix round 1 (I4): what a dispute on their tips holds: the balance's dispute term (net of the
+   * tip's refunds, RI4, so counted once) plus shares in review for a dispute (RM11). Never in
+   * `availableMinor`; shown under "On hold".
+   */
+  disputeHeldMinor: bigint;
+  /**
+   * G1 item 2: what a collect refund of one of their tips is about to take back
+   * (`tip_refunds.held_minor`, its transfer back not paid): the balance's own reserve term, never
+   * in `availableMinor`; shown under "On hold". Zero once the transfer back is paid (then it is
+   * `refundHeldMinor`), and always for a direct tip's refund.
+   */
+  refundReservedMinor: bigint;
 }
 
 /** The balance, and whether the person is on You collect (so callers need no second read). */
@@ -272,6 +299,8 @@ export async function balanceWithModeIn(
     held: string | null;
     refund_held: string | null;
     dispute_review: string | null;
+    dispute_held: string | null;
+    refund_reserved: string | null;
     collect_money: boolean | null;
     verified: boolean | null;
     collecting: boolean | null;
@@ -286,13 +315,14 @@ export async function balanceWithModeIn(
     result = await tx.execute<BalanceRow>(balanceQuery(profileId));
   const row = result.rows[0];
   const held = BigInt(row?.held ?? '0');
-  // RM11: a share in review for a dispute is neither kept nor on its way; the dispute notice says it.
-  const { keptMinor, onItsWayMinor, refundHeldMinor } = heldParts(
-    held,
-    BigInt(row?.refund_held ?? '0'),
-    row?.verified === true,
-    BigInt(row?.dispute_review ?? '0'),
-  );
+  // RM11: a share in review for a dispute is neither kept nor on its way: it is held for the dispute.
+  const { keptMinor, onItsWayMinor, refundHeldMinor, disputeReviewMinor } =
+    heldParts(
+      held,
+      BigInt(row?.refund_held ?? '0'),
+      row?.verified === true,
+      BigInt(row?.dispute_review ?? '0'),
+    );
   return {
     availableMinor:
       BigInt(row?.payable ?? '0') - BigInt(row?.reserved ?? '0') - held,
@@ -300,6 +330,8 @@ export async function balanceWithModeIn(
     keptMinor,
     onItsWayMinor,
     refundHeldMinor,
+    disputeHeldMinor: BigInt(row?.dispute_held ?? '0') + disputeReviewMinor,
+    refundReservedMinor: BigInt(row?.refund_reserved ?? '0'),
     collecting: row?.collecting === true,
   };
 }

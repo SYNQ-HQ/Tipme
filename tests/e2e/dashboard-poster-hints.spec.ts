@@ -88,7 +88,7 @@ test("with the switch off: no hints, nothing kept, and today's Withdraw field", 
   await expect(page.locator('.dashboard-bar')).toBeVisible();
   await expect(page.locator('[data-hint]')).toHaveCount(0);
   await page.goto('/dashboard/withdraw');
-  await expect(page.getByTestId('withdraw-available')).toHaveText('₦1,900');
+  await expect(page.getByTestId('withdraw-total')).toHaveText('₦1,900');
   await expect(page.getByLabel('Amount (NGN)')).toBeVisible();
   await expect(page.locator('.dpw')).toHaveCount(0);
   await expect(page.locator('[data-hint], .dphx-tip, .dphx-slip')).toHaveCount(
@@ -253,7 +253,7 @@ test.describe('with the switch on', () => {
       const field = await withdrawReady(page, '?lite=0');
       const h6 = hint(page, 'H6');
       await expect(h6).toHaveText('Type an amount, or pick one below.');
-      // On the "How much?" line; read before "Available", the field's name unchanged.
+      // On the "How much?" line; read before the ready line, the field's name unchanged.
       await expect(page.locator('.dphx-lrow [data-hint="H6"]')).toBeVisible();
       const described = (await field.getAttribute('aria-describedby')) ?? '';
       expect(described.split(' ')[0]).toBe('dphx-H6');

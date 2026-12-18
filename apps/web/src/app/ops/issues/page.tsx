@@ -92,7 +92,13 @@ function TodaysIssues() {
         <ul className="ops-list">
           {issues.map((issue) => (
             <li key={issue.id}>
-              <Link href={`/ops/issues/${issue.id}`} className="ops-row">
+              {/* No prefetch: up to 50 rows in view each prefetched /ops/issues/<id>, and the
+                  burst held the inbox's own reads back. A row opens one issue at a time. */}
+              <Link
+                href={`/ops/issues/${issue.id}`}
+                className="ops-row"
+                prefetch={false}
+              >
                 <span className="ops-row__head">
                   <Badge
                     className={`ops-severity ops-severity--${issue.severity}`}

@@ -21,6 +21,11 @@ export const tipReceived = defineMailType({
       hasNote: z.boolean().optional(),
       /** The policy's withdrawal minimum, passed by the trigger, never typed here. */
       minWithdrawalMinor: minor.optional(),
+      /**
+       * A You collect recipient with no bank saved: the email asks for the bank account, with a
+       * button to Withdraw, where it is added. Sent only when true.
+       */
+      addBank: z.boolean().optional(),
     })
     .strict(),
   sample: {
@@ -33,24 +38,52 @@ export const tipReceived = defineMailType({
   },
   render: (data, ctx) => {
     const tips = mailLink(ctx, '/dashboard/tips', 'see_tips');
+    // Same link key as the reminder's, so both count as the one add-bank step.
+    const addBank = mailLink(ctx, '/dashboard/withdraw', 'add_bank_details');
+    const note = `${data.supporterLabel ?? 'Your supporter'} left you a note.`;
     const blocks: Block[] = [
-      ...(data.hasNote
+      ...(data.addBank
         ? [
             {
               kind: 'text' as const,
-              text: `${data.supporterLabel ?? 'Your supporter'} left you a note.`,
+              text: 'Add your bank account to withdraw it.',
+            },
+            {
+              kind: 'button' as const,
+              label: 'Add bank account',
+              href: addBank,
+            },
+            // The note stays readable: a quiet way to it beside the one button.
+            ...(data.hasNote
+              ? [
+                  {
+                    kind: 'signature' as const,
+                    title: 'Read it on TipMe',
+                    text: note,
+                    href: tips,
+                  },
+                ]
+              : []),
+            // The words of COLLECT_COPY.balanceNote (@tipme/contracts; this package doesn't depend
+            // on it, apps/web/test/bank-one-step.test.mjs keeps them equal). The tip is kept for
+            // them, not in a balance they can withdraw from yet.
+            {
+              kind: 'quiet' as const,
+              text: 'Kept for you until you add your bank account.',
             },
           ]
-        : []),
-      {
-        kind: 'button',
-        label: data.hasNote ? 'Read it on TipMe' : 'See your tips',
-        href: tips,
-      },
-      {
-        kind: 'quiet',
-        text: `It is in your balance now.${data.minWithdrawalMinor ? ` You can withdraw from ${naira(data.minWithdrawalMinor)}.` : ''}`,
-      },
+        : [
+            ...(data.hasNote ? [{ kind: 'text' as const, text: note }] : []),
+            {
+              kind: 'button' as const,
+              label: data.hasNote ? 'Read it on TipMe' : 'See your tips',
+              href: tips,
+            },
+            {
+              kind: 'quiet' as const,
+              text: `It is in your balance now.${data.minWithdrawalMinor ? ` You can withdraw from ${naira(data.minWithdrawalMinor)}.` : ''}`,
+            },
+          ]),
       ...(data.pretendPayment
         ? [
             {
@@ -67,8 +100,10 @@ export const tipReceived = defineMailType({
         subject: `You got a ${naira(data.netMinor)} tip on TipMe`,
         heading: `${data.firstName}, you got a tip.`,
         // Names nobody: the preview shows on lock screens.
-        preheader:
-          'Confirmed by our payment partner. It is in your balance now.',
+        // Says what the body says: with no bank the tip is kept, not in a balance.
+        preheader: data.addBank
+          ? 'Confirmed by our payment partner. Kept for you until you add your bank account.'
+          : 'Confirmed by our payment partner. It is in your balance now.',
         slab: {
           amount: naira(data.netMinor),
           line: `From ${data.supporterLabel ?? 'Anonymous'}. Confirmed by our payment partner.`,

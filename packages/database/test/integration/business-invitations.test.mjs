@@ -641,6 +641,14 @@ test('business invitations', async (t) => {
         location_id: null,
         added_by: TOBI.userId,
       });
+      // Referrals (owner, 18 Dec 2026): a new owner's stages move straight away, queued.
+      const checks = () =>
+        q(
+          `SELECT payload->>'businessId' AS business FROM outbox_events
+            WHERE event_type = 'referral.check' AND aggregate_id = $1`,
+          [business.businessId],
+        );
+      assert.deepEqual(await checks(), [{ business: business.businessId }]);
       // Managing already: ALREADY_A_MEMBER.
       const second = await inviteToBusiness(
         database.db,
@@ -660,6 +668,7 @@ test('business invitations', async (t) => {
         }),
         'ALREADY_A_MEMBER',
       );
+      assert.equal((await checks()).length, 1);
     },
   );
 

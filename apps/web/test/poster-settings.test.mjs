@@ -31,7 +31,7 @@ test('the seven sections, in the order of today’s Settings', () => {
     [
       'My page',
       'Make it yours',
-      'Getting paid',
+      'Bank account',
       'Notifications',
       'Sign-in and security',
       'Plan',

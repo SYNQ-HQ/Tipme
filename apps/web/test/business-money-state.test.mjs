@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   businessCanSend,
   businessMoneyState,
+  businessPayoutSteps,
 } from '../src/lib/business/money-state.ts';
 
 // Business release 2, PR R2-B: what a business's Money section says and allows, from its quote.
@@ -148,18 +149,18 @@ test('a ready business quote adds its notices in the business’s words', () => 
     all.extraNotices.map((notice) => notice.body),
     [
       'Some of the business’s balance can’t be withdrawn right now. Try again later.',
-      'Add the business’s bank details again to withdraw all of its balance.',
+      'Add the business’s bank account again to withdraw all of its balance.',
       'Some of the business’s tips were paid in a way TipMe can’t pay out from yet. They’re safe, and stay in the business’s balance until withdrawals open.',
     ],
   );
   const bank = all.extraNotices[1];
   assert.equal(bank.href, '#business-bank');
-  assert.equal(bank.linkLabel, 'Add bank details again');
+  assert.equal(bank.linkLabel, 'Add bank account again');
   assert.deepEqual(
     all.extraNotices.map((notice) => notice.title),
     [
       'Some of the business’s balance is on hold',
-      'Bank details needed',
+      'Bank account needed',
       'Some tips can’t be paid out yet',
     ],
   );
@@ -174,4 +175,50 @@ test('a ready business quote adds its notices in the business’s words', () => 
       .extraNotices,
     [],
   );
+});
+
+// Audit #15: both setup steps, numbered, in plain words; done and current marked.
+test('account not set up: two numbered steps, the first current', () => {
+  for (const account of ['needed', 'setting_up']) {
+    const steps = businessPayoutSteps(account, { state: 'setup_needed' });
+    assert.deepEqual(
+      steps.map((step) => [step.title, step.status]),
+      [
+        ['Set up your payout account', 'current'],
+        ['Add your bank account', 'upcoming'],
+      ],
+    );
+  }
+  const steps = businessPayoutSteps('needed', null);
+  assert.equal(
+    steps[0].body,
+    'Our payment partner checks who owns the business. It opens on their site and takes a few minutes.',
+  );
+  assert.equal(steps[1].body, 'Where your business’s tips are paid.');
+});
+
+test('account ready, no bank yet: the first step is done, the second current', () => {
+  const steps = businessPayoutSteps('ready', { state: 'no_destination' });
+  assert.deepEqual(
+    steps.map((step) => step.status),
+    ['done', 'current'],
+  );
+});
+
+test('no steps once the bank is added, or when no account is needed, or when paused', () => {
+  assert.equal(
+    businessPayoutSteps('ready', { state: 'destination_pending' }),
+    null,
+  );
+  assert.equal(businessPayoutSteps('ready', ready()), null);
+  assert.equal(businessPayoutSteps('not_needed', ready()), null);
+  assert.equal(
+    businessPayoutSteps('ready', { state: 'paused', reason: 'switched_off' }),
+    null,
+  );
+});
+
+test('the steps never name the provider', () => {
+  const text = JSON.stringify(businessPayoutSteps('needed', null));
+  assert.doesNotMatch(text, /bachs|paystack|flutterwave|bank details/i);
 });

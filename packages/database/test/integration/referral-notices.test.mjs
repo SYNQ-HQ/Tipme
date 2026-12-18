@@ -427,6 +427,7 @@ test('a stage move with notices on tells the referrer once; run again, nothing n
   const first = await advance({ notices: true });
   assert.deepEqual(first, {
     pageLive: 1,
+    firstTip: 0,
     qualified: 0,
     flagged: 0,
     noticed: 1,
@@ -437,6 +438,7 @@ test('a stage move with notices on tells the referrer once; run again, nothing n
   assert.equal(told[0].body, REFERRAL_NOTICE_COPY.pageLiveBody);
   assert.deepEqual(await advance({ notices: true }), {
     pageLive: 0,
+    firstTip: 0,
     qualified: 0,
     flagged: 0,
     noticed: 0,
@@ -476,6 +478,10 @@ test("a BRM's notice names the handle or business; an ordinary referrer's says S
   assert.deepEqual(await titles(ada.userId, 'referral_qualified'), [
     'Grace Bakes reached qualified',
   ]);
+  // Qualified in the same run: the first tip is told too, never with an amount.
+  assert.deepEqual(await titles(ada.userId, 'referral_first_tip'), [
+    'Grace Bakes got their first tip',
+  ]);
   for (const user of [tomorrow.userId, plain])
     assert.deepEqual(await titles(user, 'referral_page_live'), [
       'Someone you referred is live on TipMe',
@@ -492,6 +498,7 @@ test('with notices off, stages still move and nobody is told', async (t) => {
   const before = await count();
   assert.deepEqual(await advance(), {
     pageLive: 1,
+    firstTip: 0,
     qualified: 0,
     flagged: 0,
     noticed: 0,

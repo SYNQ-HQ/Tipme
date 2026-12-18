@@ -4,7 +4,6 @@ import {
   GIVING_SETTLEMENT_COPY,
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
-  WITHDRAW_SPLIT_COPY,
 } from '@tipme/contracts/copy';
 
 const REFERRAL_KINDS: readonly string[] = REFERRAL_NOTIFICATION_KINDS;
@@ -29,12 +28,16 @@ export function notificationLink(
     case 'business_invitation':
       return { href: '/dashboard/work', label: 'See the invitation' };
     // Bank-name check (spec 2026-12-09 BC-9): staff refused the bank, so they add one in their name.
+    // A You collect recipient adds a bank on Withdraw, the one place (owner, 17 Dec 2026).
     case 'collect_bank_refused':
+    // S4: a You collect page has paused tips until the bank is added.
+    case 'collect_page_paused':
+      return { href: '/dashboard/withdraw', label: 'Add bank account' };
     // Partner event gaps (spec 2026-12-11): the partner rejected the bank, so they add another.
     case 'payout_bank_rejected':
       return {
         href: '/dashboard/settings#get-paid',
-        label: WITHDRAW_SPLIT_COPY.bankLink,
+        label: 'Add bank account',
       };
     // Giving: the notice names the organisation, so the link opens that organisation's tab.
     case 'giving_verified':

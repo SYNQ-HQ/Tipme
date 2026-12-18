@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   HIDE_BALANCE_KEY,
+  bankTodoPlacement,
+  splitBankTodo,
   canHold,
   moneyActions,
+  OFFLINE_WITHDRAW,
+  withdrawPill,
   ACTIVITY_PAGE,
   chipLine,
   emptyHint,
@@ -14,7 +18,6 @@ import {
   NOTE_SPOTS,
   noteWhen,
   notesPile,
-  pendingLine,
   posterCopyState,
   posterHomeState,
   shownBalanceMinor,
@@ -29,11 +32,13 @@ const summary = (
   keptMinor = '0',
   onItsWayMinor = '0',
   confirmingMinor = '0',
+  refundHeldMinor = '0',
 ) => ({
   availableMinor,
   keptMinor,
   onItsWayMinor,
   confirmingMinor,
+  refundHeldMinor,
 });
 const base = {
   summary: summary(),
@@ -100,7 +105,8 @@ test('“new” is today’s first day: no activity at all and nothing shown or 
       activityCount: 0,
       summary: summary('0', '0', '0', '700'),
     }),
-    'empty',
+    // Money being checked is arriving, and in the one total (flow fixes #9): never empty.
+    'ready',
   );
   assert.equal(
     posterHomeState({ ...base, activityCount: 0, summary: summary('0') }),
@@ -108,8 +114,12 @@ test('“new” is today’s first day: no activity at all and nothing shown or 
   );
 });
 
-test('the shown balance is available, kept and on its way together, as today’s Home', () => {
+test('the shown balance is the one total: ready, kept, arriving and on hold (flow fixes #9)', () => {
   assert.equal(shownBalanceMinor(summary('100', '20', '3')), '123');
+  assert.equal(
+    shownBalanceMinor(summary('100', '20', '3', '4000', '50000')),
+    '54123',
+  );
   assert.equal(shownBalanceMinor(summary('0')), '0');
 });
 
@@ -308,14 +318,6 @@ test('todayTipCount is null when ten rows are all today', () => {
   );
 });
 
-test('pendingLine names the amount being checked, or nothing at zero', () => {
-  assert.equal(
-    pendingLine('533500'),
-    '₦5,335 being checked. It joins your balance once it clears.',
-  );
-  assert.equal(pendingLine('0'), null);
-});
-
 test('the hide-balance key is stable', () => {
   assert.equal(HIDE_BALANCE_KEY, 'tm-hide-balance');
 });
@@ -363,7 +365,8 @@ test('the balance’s story is known before the withdrawal quote answers', () =>
   );
   assert.equal(
     posterCopyState({ summary: summary('0', '0', '0', '1'), activityCount: 0 }),
-    'empty',
+    // Arriving money is in the total (flow fixes #9).
+    'ready',
   );
 });
 
@@ -429,4 +432,64 @@ test('moneyActions: offline turns the hold off and says why Withdraw waits', () 
     moneyActions({ online: true, state: 'ready', withdrawable: 0n }),
     { holdable: false, withdrawReason: null },
   );
+});
+
+test('the add-bank to-do is placed once per visit: on top only on a phone, only if known at the first content paint', () => {
+  const place = bankTodoPlacement;
+  // Desktop: always with the other reminders.
+  assert.equal(
+    place({ phone: false, contentShown: true, todoKnownAtFirstPaint: true }),
+    'reminders',
+  );
+  // Loading (no content yet) or a failed or unreadable summary (content never shown): Reminders,
+  // so the item is drawn somewhere whenever it is in attention.
+  assert.equal(
+    place({ phone: true, contentShown: false, todoKnownAtFirstPaint: null }),
+    'reminders',
+  );
+  assert.equal(
+    place({ phone: true, contentShown: false, todoKnownAtFirstPaint: true }),
+    'reminders',
+  );
+  // Known before the first paint of the content: on top for the rest of the visit.
+  assert.equal(
+    place({ phone: true, contentShown: true, todoKnownAtFirstPaint: true }),
+    'top',
+  );
+  // Arriving after the first paint: Reminders, so nothing above the content is pushed down.
+  assert.equal(
+    place({ phone: true, contentShown: true, todoKnownAtFirstPaint: false }),
+    'reminders',
+  );
+});
+
+test('splitBankTodo draws the add-bank item in exactly one place', () => {
+  const bank = { id: 'add_bank' };
+  const email = { id: 'add_recovery_email' };
+  const all = [bank, email];
+  assert.deepEqual(splitBankTodo(all, 'top'), { top: bank, rest: [email] });
+  assert.deepEqual(splitBankTodo(all, 'reminders'), { top: null, rest: all });
+  assert.deepEqual(splitBankTodo([email], 'top'), { top: null, rest: [email] });
+  assert.deepEqual(splitBankTodo([], 'top'), { top: null, rest: [] });
+});
+
+// Flow fixes #21: the visible Withdraw pill is the main way to withdraw; holding the number is an
+// extra. Whenever the hold is live, the pill says Withdraw too.
+test('withdrawPill is Withdraw whenever something can be withdrawn, else says what to do', () => {
+  const states = ['new', 'empty', 'no_bank', 'check', 'ready'];
+  for (const state of states)
+    for (const withdrawable of [0n, 5000n]) {
+      const { holdable, withdrawReason } = moneyActions({
+        online: true,
+        state,
+        withdrawable,
+      });
+      if (holdable)
+        assert.equal(withdrawPill(state, withdrawReason), 'withdraw', state);
+    }
+  assert.equal(withdrawPill('ready', null), 'withdraw');
+  assert.equal(withdrawPill('empty', null), 'withdraw');
+  assert.equal(withdrawPill('check', null), 'withdraw');
+  assert.equal(withdrawPill('no_bank', null), 'add-bank');
+  assert.equal(withdrawPill('ready', OFFLINE_WITHDRAW), 'disabled');
 });

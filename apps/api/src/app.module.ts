@@ -32,6 +32,9 @@ import { BusinessModule } from './business/business.module.js';
 import { GivingModule } from './giving/giving.module.js';
 import { InsightsModule } from './insights/insights.controller.js';
 import { TestCheckoutModule } from './developer-test/test-checkout.module.js';
+import { HostedCheckoutModule } from './api-checkout/hosted-checkout.module.js';
+import { DeveloperWebhooksModule } from './developer-webhooks/developer-webhooks.module.js';
+import { DeveloperDashboardModule } from './developer-dashboard/developer-dashboard.module.js';
 
 import { LOGGER } from './tokens.js';
 
@@ -63,6 +66,9 @@ export class AppModule {
         ChangelogModule,
         InsightsModule,
         TestCheckoutModule,
+        HostedCheckoutModule,
+        DeveloperWebhooksModule,
+        DeveloperDashboardModule,
         ...(config.PAYMENT_PROVIDER === 'mock' ? [MockCheckoutModule] : []),
         ...(config.MAIL_DEFAULT_PROVIDER === 'mock'
           ? [PretendInboxModule]

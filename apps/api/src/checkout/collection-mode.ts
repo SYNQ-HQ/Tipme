@@ -3,6 +3,7 @@ import {
   decideCollectionMode,
   featureOn,
   previewCollectionMode,
+  screenCollectionMode,
   type CollectionMode,
   type Database,
   type TipReadiness,
@@ -47,10 +48,29 @@ export async function effectiveCollectionMode(
 }
 
 /**
+ * What the recipient's own screens show (owner, 18 Dec 2026): their mode, or undecided, the one
+ * their next quote would fix, and You collect during the sign-ups pause too (`startsSoon`: tips
+ * start once it lifts). Never writes. Checkout and public pages use effectiveCollectionMode.
+ */
+export async function ownCollectionMode(
+  db: Database,
+  profileId: string,
+  paymentProvider: PaymentProviderName,
+): Promise<{ mode: CollectionMode; startsSoon: boolean }> {
+  return screenCollectionMode(db, {
+    profileId,
+    switchOn: await featureOn(db, 'you_collect'),
+    ...configuredRouting(paymentProvider),
+  });
+}
+
+/**
  * Fixes an undecided recipient's mode through the quote's own decision (decideCollectionMode, in
- * its own transaction), for a step that needs it settled: adding bank details. Only when the
- * preview says collect: a recipient it would keep direct is left exactly as they are (nothing is
- * written), and a decided recipient keeps theirs.
+ * its own transaction), for a step that needs it settled: adding bank details. Only when their
+ * screens say collect: a recipient they keep direct is left exactly as they are (nothing is
+ * written), and a decided recipient keeps theirs. During the sign-ups pause nothing is written
+ * either (owner, 18 Dec 2026): the bank is added on You collect's path, and their next quote after
+ * the pause lifts decides collect.
  */
 export async function fixCollectionMode(
   db: Database,
@@ -62,7 +82,9 @@ export async function fixCollectionMode(
     switchOn: await featureOn(db, 'you_collect'),
     ...configuredRouting(paymentProvider),
   };
-  if ((await previewCollectionMode(db, inputs)) !== 'collect') return 'direct';
+  const screen = await screenCollectionMode(db, inputs);
+  if (screen.mode !== 'collect') return 'direct';
+  if (screen.startsSoon) return 'collect';
   return db.transaction((tx) => decideCollectionMode(tx, inputs));
 }
 
@@ -70,17 +92,21 @@ export async function fixCollectionMode(
  * What a public page passes to tell whether checkout can take a new tip (re-review 3 R3-C1): on
  * Bachs, a direct tip needs the recipient's own ready account in this copy's environment, and a
  * recipient effectiveCollectionMode puts on collect needs none, as checkout itself. The pretend
- * provider needs neither (nothing is passed), as before.
+ * provider needs neither, as before. A page told "tips start soon" is never ready (fix round 2).
  */
 export function tipReadiness(
   db: Database,
   paymentProvider: PaymentProviderName,
 ): TipReadiness {
+  // Fix round 2 (I-A): a page its screens tell "tips start soon" is not ready, on every provider.
+  const startsSoon = async (profileId: string) =>
+    (await ownCollectionMode(db, profileId, paymentProvider)).startsSoon;
   const environment = bachsEnvironment(paymentProvider);
-  if (!environment) return {};
+  if (!environment) return { startsSoon };
   return {
     requiredAccount: { provider: 'bachs', environment },
     modeOf: (profileId) =>
       effectiveCollectionMode(db, profileId, paymentProvider),
+    startsSoon,
   };
 }

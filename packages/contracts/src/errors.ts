@@ -280,6 +280,24 @@ export const apiErrorCodes = [
   'GIVING_BANK_NEEDED',
   'GIVING_WITHDRAW_NOT_ALLOWED',
   'GIVING_SETTLEMENT_NOT_ALLOWED',
+  // Developer webhooks (public API step 5): not the caller's endpoint (404); over the plan's or test
+  // mode's endpoint limit (409); a URL that is not https, names a private host or address, or resolves
+  // to one (422, with a reason); a resend for an endpoint that is off or deleted (409).
+  'WEBHOOK_ENDPOINT_NOT_FOUND',
+  'WEBHOOK_ENDPOINT_LIMIT',
+  'WEBHOOK_URL_REFUSED',
+  'WEBHOOK_ENDPOINT_DISABLED',
+  // Developer dashboard (public API step 6a): not one of the caller's working keys (404); the plan's
+  // live secret keys are all held (409); "Send a test event" on a live endpoint (409).
+  'API_KEY_NOT_FOUND',
+  'API_KEY_LIMIT',
+  'WEBHOOK_TEST_ONLY',
+  // A 24-hour roll while another key of that mode and kind is still in its 24 hours (409); no live key
+  // made or rolled for 72 hours after an email change (409, with `availableFrom`); the account's 200
+  // test events a UTC day are used (429).
+  'API_KEY_ROLL_RUNNING',
+  'LIVE_KEY_HELD',
+  'WEBHOOK_TEST_LIMIT',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 
@@ -305,6 +323,8 @@ export interface ApiErrorResponse {
      * digits), for the summary to show before the giver gives again (Task 19).
      */
     giverTotalMinor?: string;
+    /** LIVE_KEY_HELD: when live keys can be made or rolled again (ISO 8601). */
+    availableFrom?: string;
   };
 }
 

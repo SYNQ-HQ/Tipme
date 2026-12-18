@@ -121,7 +121,8 @@ export function quoteParts(
 }
 
 const NOTHING_NOW = 'Nothing to withdraw right now';
-const NOTHING_YET = 'You have nothing to withdraw yet.';
+/** The notice's body with nothing at all to withdraw; the old Withdraw's total already says it. */
+export const NOTHING_YET = 'You have nothing to withdraw yet.';
 
 const unavailable = {
   title: 'We can’t check your balance',
@@ -234,7 +235,7 @@ function decide(input: {
             body: 'Add the bank account you want to be paid to.',
             tone: 'neutral',
             href: `${SETTINGS}#get-paid`,
-            linkLabel: 'Go to Get paid',
+            linkLabel: 'Add bank account',
           },
           'slip',
         ),
@@ -259,7 +260,7 @@ function decide(input: {
             title: NOTHING_NOW,
             body:
               quote.ledgerMinor === '0'
-                ? 'You have nothing to withdraw yet.'
+                ? NOTHING_YET
                 : 'Your tips are still on the way to your account with our payment partner. You can withdraw them once they arrive.',
             tone: 'neutral',
           },
@@ -302,11 +303,15 @@ function decide(input: {
 
 /** What Withdraw shows a verified You collect recipient with nothing to withdraw. */
 export interface CollectWithdrawView {
-  /** The instrument's figure: what is on its way, or the (empty) balance. */
-  figure: { caption: string; minor: string };
-  lamp: { tone: LampTone; text: string };
-  /** Plain sentences under the lamp, in order. */
+  /**
+   * While money is arriving, when it can go. Null with nothing arriving: the total's line already
+   * says nothing is ready (flow fixes #9).
+   */
+  lamp: { tone: LampTone; text: string } | null;
+  /** Plain sentences under the lamp, in order: why part is on hold. */
   lines: string[];
+  /** The "New accounts" box (flow fixes #12), when any of its facts applies. */
+  newAccounts: NewAccountsBox | null;
   /** The bank chip's words ("Withdrawals go to Opay ••5629"); null without a bank on record. */
   bank: string | null;
   /** A withdrawal hold the quote reports (today's words), when there is one. */
@@ -317,30 +322,71 @@ const hoursWord = (hours: number) =>
   hours === 1 ? '1 hour' : `${hours} hours`;
 
 /**
- * The wait line (spec §4.6), from the settings in force: only while some money is on its way and a
- * tip arriving now would wait (hours above 0). Inside the allowance nothing waits, so nothing is
- * said. Today's screen says it too when part has already arrived.
+ * The wait (spec §4.6), from the settings in force: only while some money is on its way and a tip
+ * arriving now would wait (hours above 0). Inside the allowance nothing waits, so nothing is said.
+ * Today's screen says it too when part has already arrived. Two short lines, the allowance first
+ * (flow fixes #12); one with no allowance.
  */
-export function collectDelayLine(
+export function collectDelayLines(
   collect: Pick<
     CollectStatusView,
     'onItsWayMinor' | 'newAccountDelay' | 'allowanceMinor'
   > | null,
-): string | null {
+): string[] {
   if (
     !collect?.newAccountDelay ||
     collect.newAccountDelay.hours <= 0 ||
     collect.onItsWayMinor === '0'
   )
-    return null;
+    return [];
   const hours = hoursWord(collect.newAccountDelay.hours);
   // No allowance (the setting is 0): nothing arrives straight away, so say only the wait (R6).
   if (BigInt(collect.allowanceMinor) === BigInt(0))
-    return COLLECT_WITHDRAW_WORDS.waitLineNoAllowance(hours);
-  return COLLECT_WITHDRAW_WORDS.waitLine(
-    formatNaira(collect.allowanceMinor),
-    hours,
-  );
+    return [COLLECT_WITHDRAW_WORDS.waitLineNoAllowance(hours)];
+  return [
+    COLLECT_WITHDRAW_WORDS.waitFirst(formatNaira(collect.allowanceMinor)),
+    COLLECT_WITHDRAW_WORDS.waitAfter(hours),
+  ];
+}
+
+/** Withdraw's one box for a new account's rules (flow fixes #12): a title and short bullets. */
+export interface NewAccountsBox {
+  title: string;
+  lines: string[];
+}
+
+/**
+ * The wait, the daily limit and the first-withdrawal cap in one "New accounts" box: the same facts
+ * and numbers as the three lines it replaces, regrouped. Null when none applies (a direct page, or
+ * an account past them all).
+ */
+export function newAccountsBox(
+  collect: Pick<
+    CollectStatusView,
+    | 'onItsWayMinor'
+    | 'newAccountDelay'
+    | 'allowanceMinor'
+    | 'dailyLimitMinor'
+    | 'firstWithdrawalCapMinor'
+  > | null,
+  /**
+   * The balance: the first-withdrawal cap shows only beside one above zero (today's screen's rule),
+   * the same on both dashboards; Withdraw never names a cap for money that isn't there (M6).
+   */
+  { availableMinor }: { availableMinor: string },
+): NewAccountsBox | null {
+  const lines = [...collectDelayLines(collect)];
+  const daily = collectDailyLine(collect);
+  if (daily) lines.push(daily);
+  if (BigInt(availableMinor) > BigInt(0) && collect?.firstWithdrawalCapMinor)
+    lines.push(
+      COLLECT_COPY.firstWithdrawalCap(
+        formatNaira(collect.firstWithdrawalCapMinor),
+      ),
+    );
+  return lines.length > 0
+    ? { title: COLLECT_WITHDRAW_WORDS.newAccountsTitle, lines }
+    : null;
 }
 
 /** The daily limit, said in advance (spec §4.6): for every collect account, never a direct page. */
@@ -376,11 +422,14 @@ export function collectWithdrawView(input: {
     | 'newAccountDelay'
     | 'allowanceMinor'
     | 'dailyLimitMinor'
+    | 'firstWithdrawalCapMinor'
   > | null;
   availableMinor: string;
   /** The quote, when it has been read: only a hold is taken from it. */
   quote?: WithdrawalQuoteResponse | null;
   outcomeShown?: boolean;
+  /** The summary's refund reservation (G1): on hold for a refund too, so said with it. */
+  refundReservedMinor?: string;
 }): CollectWithdrawView | null {
   const { collect } = input;
   if (!collect || !collect.verified || collect.readdBank) return null;
@@ -388,15 +437,11 @@ export function collectWithdrawView(input: {
   if (BigInt(input.availableMinor) > BigInt(0)) return null;
   const coming = collect.onItsWayMinor !== '0';
   const lines: string[] = [];
-  if (!coming) lines.push(NOTHING_YET);
-  const delay = collectDelayLine(collect);
-  if (delay) lines.push(delay);
-  const daily = collectDailyLine(collect);
-  if (daily) lines.push(daily);
-  if (collect.refundHeldMinor !== '0')
-    lines.push(
-      COLLECT_HELD_NOTE.refundHeld(formatNaira(collect.refundHeldMinor)),
-    );
+  // What a refund took back and what it is about to take back: one reason, both counted (G1).
+  const forRefund =
+    BigInt(collect.refundHeldMinor) + BigInt(input.refundReservedMinor ?? '0');
+  if (forRefund > BigInt(0))
+    lines.push(COLLECT_HELD_NOTE.refundHeld(formatNaira(forRefund)));
   if (collect.disputeHeldMinor !== '0')
     lines.push(COLLECT_COPY.disputeHold(formatNaira(collect.disputeHeldMinor)));
   const hold =
@@ -404,13 +449,13 @@ export function collectWithdrawView(input: {
       ? withdrawState({ withdrawalsAvailable: true, quote: input.quote }).notice
       : null;
   return {
-    figure: coming
-      ? { caption: COLLECT_COPY.onItsWay, minor: collect.onItsWayMinor }
-      : { caption: 'Available', minor: input.availableMinor },
     lamp: coming
       ? { tone: 'amber', text: COLLECT_WITHDRAW_WORDS.thenWithdraw }
-      : { tone: 'off', text: NOTHING_NOW },
+      : null,
     lines,
+    newAccounts: newAccountsBox(collect, {
+      availableMinor: input.availableMinor,
+    }),
     bank: collect.bank
       ? COLLECT_WITHDRAW_WORDS.bank(
           `${collect.bank.bankName} ••${collect.bank.last4}`,
@@ -789,4 +834,16 @@ export function requestParts(
     amountMinor: part.amountMinor,
     state: REQUEST_STATE[part.status] ?? 'requested',
   }));
+}
+
+/**
+ * G1: once the Arriving row says "Ready to withdraw by {time}", the lamp's "You can withdraw it
+ * once it arrives." would only repeat it, so it is dropped. The view is built before the money
+ * breakdown it depends on, hence a step of its own.
+ */
+export function withoutLampWhenTimed(
+  view: CollectWithdrawView | null,
+  readyByLine: string | null | undefined,
+): CollectWithdrawView | null {
+  return view && readyByLine ? { ...view, lamp: null } : view;
 }

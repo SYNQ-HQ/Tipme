@@ -11,7 +11,7 @@ import { proFeatureGroups } from './pro-features.ts';
 export const POSTER_SETTINGS_SECTIONS = [
   { id: 'page', title: 'My page' },
   { id: 'yours', title: 'Make it yours' },
-  { id: 'paid', title: 'Getting paid' },
+  { id: 'paid', title: 'Bank account' },
   { id: 'notifications', title: 'Notifications' },
   { id: 'security', title: 'Sign-in and security' },
   { id: 'plan', title: 'Plan' },

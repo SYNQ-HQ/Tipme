@@ -30,6 +30,7 @@ export function PosterEmailCodeForm({
     changeCode,
     step,
     busy,
+    hydrated,
     error,
     referral,
     setReferral,
@@ -68,7 +69,9 @@ export function PosterEmailCodeForm({
           onState={setReferral}
         />
       )}
-      <GoButton busy={busy}>{busy ? 'Sending…' : 'Send code'}</GoButton>
+      <GoButton busy={busy} disabled={!hydrated}>
+        {busy ? 'Sending…' : 'Send code'}
+      </GoButton>
     </form>
   ) : (
     <form className="acx-form" onSubmit={verify} noValidate ref={codeForm}>

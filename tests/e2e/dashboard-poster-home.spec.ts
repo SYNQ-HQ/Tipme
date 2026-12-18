@@ -500,7 +500,7 @@ test.describe('with the switch on', () => {
     await expect(
       page
         .getByRole('navigation', { name: 'Actions' })
-        .getByRole('link', { name: 'Add a bank account to withdraw' }),
+        .getByRole('link', { name: 'Add bank account' }),
     ).toBeVisible();
     await expect(page.getByText('Hold the number to withdraw')).toHaveCount(0);
     await expect(
@@ -509,8 +509,8 @@ test.describe('with the switch on', () => {
     await page.unroute('**/v1/me/withdrawal-quote');
 
     await posterReady(page);
-    await expect(page.getByTestId('ready')).toHaveText(
-      'Ready to withdraw ₦1,900',
+    await expect(page.getByTestId('ready-line')).toHaveText(
+      '₦1,900 ready to withdraw',
     );
     await expect(page.getByText('Hold the number to withdraw')).toBeVisible();
     // Its name says the amount, since a name replaces what is inside it.
@@ -695,11 +695,22 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.dp .dp-chip')).toHaveText(
       'Your page is offline',
     );
+    const actions = page.getByRole('navigation', { name: 'Actions' });
+    // Never online (no welcome go-live), so never "back online"; and no share prompt (audit #17).
+    await expect(
+      actions.getByRole('link', { name: 'Put my page online' }),
+    ).toBeVisible();
     await expect(
       page
-        .getByRole('navigation', { name: 'Actions' })
-        .getByRole('link', { name: 'Put my page back online' }),
+        .locator('.dp')
+        .getByText('Put your page online to start getting tips.'),
     ).toBeVisible();
+    await expect(
+      page.locator('.dp').getByText('Share your link. Your first tip'),
+    ).toHaveCount(0);
+    await expect(
+      actions.getByRole('button', { name: 'Share link' }),
+    ).toHaveCount(0);
   });
 
   test.describe('keyboard on a desktop', () => {

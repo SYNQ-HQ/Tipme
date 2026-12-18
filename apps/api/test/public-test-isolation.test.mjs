@@ -63,6 +63,7 @@ const liveOperationsNamed = (text) =>
 
 /** What the test mode operations may read or write: the test tables, pages and plan fee settings. */
 const OPERATIONS_SCHEMA = [
+  'apiKeys',
   'devTestCheckouts',
   'devTestEvents',
   'devTestTips',
@@ -171,9 +172,10 @@ const TEST_MODE_FILES = {
     'normaliseHandle',
     'openTestCheckoutsOf',
     'pageHandleExists',
+    // The shared public view of a test checkout (api-event-views.ts): no query, no table.
+    'publicTestCheckout',
     'testCheckoutPage',
     'withIdempotency',
-    'TestCheckoutRecord',
   ],
   'apps/api/src/developer-test/test-checkout.controller.ts': [
     'decideTestCheckout',
@@ -182,10 +184,14 @@ const TEST_MODE_FILES = {
     'TestCheckoutRecord',
   ],
   'apps/api/src/public/test-mode-sweep.service.ts': [
+    'API_EVENT_DAYS',
+    'expireApiCheckouts',
     'expireTestCheckouts',
     'IDEMPOTENCY_KEEP_MS',
+    'purgeApiEvents',
     'purgeDeveloperTestData',
     'purgeIdempotencyKeys',
+    'releaseStaleApiCheckoutClaims',
   ],
 };
 
@@ -233,6 +239,87 @@ test('only the schema and the test mode operations name the test tables', () => 
     );
   assert.deepEqual(naming.sort(), [
     'packages/database/src/operations/developer-test.ts',
+    'packages/database/src/operations/webhooks.ts',
     'packages/database/src/schema.ts',
   ]);
+});
+
+// Step 5: webhooks read the test events table only as test mode's outbox, chosen by the endpoint's
+// mode in one place; nothing else there names a test table.
+test('webhooks name the test events table only in their mode-to-table map', () => {
+  const text = read('packages/database/src/operations/webhooks.ts');
+  const uses = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => !/^(\*|\/\/|\/\*)/.test(line))
+    .filter((line) => /dev_test_|devTest/.test(line));
+  assert.deepEqual(uses, [
+    'devTestEvents,',
+    'const EVENT_TABLES = { test: devTestEvents, live: apiEvents } as const;',
+  ]);
+});
+
+// --- Step 3: the live side never reaches test mode, and its Pay is today's checkout --------------
+
+/** Names that belong to test mode: its operations, records and tables. */
+const TEST_MODE_NAME = /TestCheckout|purgeDeveloperTestData|devTest|dev_test_/;
+const testModeNamed = (text) =>
+  [...text.matchAll(new RegExp(TEST_MODE_NAME.source, 'g'))].map((m) => m[0]);
+
+test('the live rules catch a deliberately bad fixture', () => {
+  const bad = `import { findTestCheckout, createApiCheckout } from '@tipme/database';
+const x = sql\`SELECT * FROM dev_test_checkouts\`;`;
+  assert.deepEqual(testModeNamed(bad), ['TestCheckout', 'dev_test_']);
+});
+
+test('live checkout code names nothing from test mode', () => {
+  for (const file of [
+    'apps/api/src/public/live-checkouts.service.ts',
+    'apps/api/src/api-checkout/hosted-checkout.controller.ts',
+    'packages/database/src/operations/api-checkouts.ts',
+  ])
+    assert.deepEqual(testModeNamed(read(file)), [], file);
+});
+
+test('making a live checkout reaches no money code: no quote, intent, ledger or partner', () => {
+  const text = read('apps/api/src/public/live-checkouts.service.ts');
+  assert.deepEqual(liveModules(text), []);
+  assert.deepEqual(liveOperationsNamed(text), []);
+});
+
+test('the hosted page’s Pay is today’s checkout service, nothing else that moves money', () => {
+  const text = read('apps/api/src/api-checkout/hosted-checkout.controller.ts');
+  // The tip page's own service and its per-address rate limit; no other money module.
+  assert.deepEqual(liveModules(text).sort(), [
+    '../checkout/checkout.service.js',
+  ]);
+  assert.match(text, /this\.checkout\.quote\(/);
+  assert.match(text, /this\.checkout\.createIntent\(/);
+  assert.deepEqual(liveOperationsNamed(text), []);
+});
+
+// --- Step 4: reads -------------------------------------------------------------------------------
+
+const READ_CONTROLLERS = [
+  'apps/api/src/public/tips.controller.ts',
+  'apps/api/src/public/balance.controller.ts',
+  'apps/api/src/public/payouts.controller.ts',
+  'apps/api/src/public/events.controller.ts',
+  'apps/api/src/public/reads.ts',
+];
+
+test('the read routes reach no money module and name no live write operation', () => {
+  for (const file of READ_CONTROLLERS) {
+    const text = read(file);
+    assert.deepEqual(liveModules(text), [], file);
+    assert.deepEqual(liveOperationsNamed(text), [], file);
+  }
+});
+
+test('the live reads and the live event catalogue name nothing from test mode', () => {
+  for (const file of [
+    'packages/database/src/operations/api-reads.ts',
+    'packages/database/src/operations/api-events.ts',
+  ])
+    assert.deepEqual(testModeNamed(read(file)), [], file);
 });

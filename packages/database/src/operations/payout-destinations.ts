@@ -27,7 +27,8 @@ import {
   supersedeBankNameReviewIn,
 } from './bank-name-reviews.js';
 import { idFromKey } from './collect-guards.js';
-import { flagSharedBankIn } from './collect-verification.js';
+import { flagSharedBankIn, onCollectPath } from './collect-verification.js';
+import { collectSignupsPaused } from './collect-reserve.js';
 import {
   checkEmailCode,
   issueEmailCode,
@@ -341,12 +342,23 @@ export async function savePayoutDestinationIn(
       .select({
         userId: profiles.userId,
         mode: profiles.collectionMode,
+        legalName: profiles.collectLegalName,
       })
       .from(profiles)
       .where(eq(profiles.id, input.profileId))
       .for('update');
     if (!profile) throw new OperationError('NO_PAGE');
-    if (input.nameCheck !== undefined && profile.mode !== 'collect')
+    // A checked bank is You collect's: on collect, or undecided while the sign-ups pause holds it
+    // back (owner, 18 Dec 2026), or once its You collect name is kept; never direct, and never an
+    // undecided page otherwise. Only the You collect route sends a name check.
+    if (
+      input.nameCheck !== undefined &&
+      profile.mode !== 'collect' &&
+      !(
+        profile.mode === null &&
+        (profile.legalName !== null || (await collectSignupsPaused(tx)))
+      )
+    )
       throw new OperationError('INVALID_INPUT');
     if (input.accountReference !== undefined) {
       const [account] = await tx
@@ -367,7 +379,10 @@ export async function savePayoutDestinationIn(
     }
     // The name lock (Task 13): a collect recipient's bank goes only through the route that has
     // our payment partner check it against their locked name.
-    if (profile.mode === 'collect' && input.accountHash === undefined)
+    if (
+      onCollectPath(profile.mode, profile.legalName) &&
+      input.accountHash === undefined
+    )
       throw new OperationError('NAME_LOCKED');
     // Whoever is signed in may be the thief. Checked under the same lock the freeze takes.
     if (await withdrawalsFrozen(tx, { profileId: input.profileId }))

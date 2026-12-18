@@ -1,5 +1,6 @@
-import type { ActivityRow, DashboardSummary } from '@tipme/contracts';
+import type { ActivityRow } from '@tipme/contracts';
 import { formatNaira as naira } from './demo-amount.ts';
+import { moneyTotalMinor, type MoneySummary } from './money-words.ts';
 
 /** What the poster Home shows, from the first matching rule in posterHomeState(). */
 export type PosterHomeState =
@@ -9,25 +10,18 @@ export type PosterHomeState =
 export const HIDE_BALANCE_KEY = 'tm-hide-balance';
 
 /** The amounts that make up the balance Home shows. */
-export type ShownBalance = Pick<
-  DashboardSummary,
-  'availableMinor' | 'keptMinor' | 'onItsWayMinor'
->;
+export type ShownBalance = MoneySummary;
 
 /**
- * The balance Home shows, as today's Home does: available, plus what TipMe keeps for a You collect
- * recipient and what is on its way to them. Kept and on its way are "0" for everyone else. Only
- * part of it may be withdrawable now (withdrawableNow), which decides the hold, not this.
+ * The balance Home shows: the one total (flow fixes #9), the same as Withdraw's top figure:
+ * arriving, kept, ready and on hold. Only part of it may be withdrawable now (withdrawableNow),
+ * which decides the hold and the ready line, not this.
  */
 export function shownBalanceMinor(summary: ShownBalance): string {
-  return (
-    BigInt(summary.availableMinor) +
-    BigInt(summary.keptMinor) +
-    BigInt(summary.onItsWayMinor)
-  ).toString();
+  return moneyTotalMinor(summary);
 }
 
-type HomeSummary = ShownBalance & Pick<DashboardSummary, 'confirmingMinor'>;
+type HomeSummary = ShownBalance;
 
 /**
  * What the balance's story is from the summary and activity alone, before the withdrawal quote
@@ -98,6 +92,19 @@ export function notesPile(
 /** The hold-to-withdraw control is live only when ready and something can go now. */
 export function canHold(state: PosterHomeState, withdrawable: bigint): boolean {
   return state === 'ready' && withdrawable > BigInt(0);
+}
+
+/**
+ * The first pill (flow fixes #21): the visible Withdraw pill is the main way to withdraw, and
+ * holding the number only an extra, so it is Withdraw in every state the hold can be live in.
+ * Without a bank it adds one; with a reason (offline) it waits and says why.
+ */
+export function withdrawPill(
+  state: PosterHomeState,
+  withdrawReason: string | null,
+): 'add-bank' | 'disabled' | 'withdraw' {
+  if (state === 'no_bank') return 'add-bank';
+  return withdrawReason ? 'disabled' : 'withdraw';
 }
 
 /** Said on the Withdraw pill while the browser is offline. */
@@ -257,11 +264,6 @@ export function emptyHint(
   return story === 'empty' ? 'Your balance is empty.' : null;
 }
 
-export function pendingLine(confirmingMinor: string): string | null {
-  if (BigInt(confirmingMinor) <= BigInt(0)) return null;
-  return `${naira(confirmingMinor)} being checked. It joins your balance once it clears.`;
-}
-
 /** Where the three notes hang in the pile, and their tilt (the reference's loudHero). */
 export const NOTE_SPOTS = [
   { x: '0%', y: '0px', r: -5 },
@@ -328,3 +330,52 @@ export const NEW_TAPE = [
   'Put your QR where people can see it',
   'A little tip goes a long way',
 ] as const;
+
+/**
+ * An offline page (audit #17, owner 17 Dec 2026): nothing on Home asks to share a link nobody can
+ * tip on. Said instead of "Share your link." on a new page, on both Homes.
+ */
+export const OFFLINE_PROMPT = 'Put your page online to start getting tips.';
+
+/**
+ * The offline pill. No read says whether a page was ever online (a welcome skip leaves it never
+ * online), so it never says "back online".
+ */
+export const PUT_ONLINE = 'Put my page online';
+
+/** The new page's tape: offline, its share lines give way to going online. */
+export function newTape(offline: boolean): readonly string[] {
+  return offline ? ['Put your page online', NEW_TAPE[2]] : NEW_TAPE;
+}
+
+export type BankTodoPlace = 'top' | 'reminders';
+
+/**
+ * Where the add-bank to-do is drawn for this visit, decided once at the first paint of the Home
+ * content (owner, 17 Dec 2026). On a phone it leads (under the greeting) only if it was already
+ * known when the content first painted; one that arrives later waits in Reminders, so nothing
+ * above the content is pushed down. Before the content paints, or if it never does (a failed or
+ * unreadable summary), and on wider screens, it is in Reminders: so it is always drawn in exactly
+ * one place. `todoKnownAtFirstPaint` is null until the content first paints.
+ */
+export function bankTodoPlacement(input: {
+  phone: boolean;
+  contentShown: boolean;
+  todoKnownAtFirstPaint: boolean | null;
+}): BankTodoPlace {
+  return input.phone && input.contentShown && input.todoKnownAtFirstPaint
+    ? 'top'
+    : 'reminders';
+}
+
+/** The reminders split by that placement: the add-bank item alone goes on top, never in both. */
+export function splitBankTodo<T extends { id: string }>(
+  reminders: readonly T[],
+  place: BankTodoPlace,
+): { top: T | null; rest: T[] } {
+  const top =
+    place === 'top'
+      ? (reminders.find((item) => item.id === 'add_bank') ?? null)
+      : null;
+  return { top, rest: reminders.filter((item) => item !== top) };
+}

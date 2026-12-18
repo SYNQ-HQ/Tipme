@@ -78,6 +78,7 @@ import {
 } from './types/pro-notices.js';
 import { tipReceived } from './types/tip-received.js';
 import { collectReminder } from './types/collect-reminder.js';
+import { collectPagePaused } from './types/collect-page-paused.js';
 import { collectVerified } from './types/collect-verified.js';
 import { collectReserveAlert } from './types/collect-reserve.js';
 import { collectNameRecheck } from './types/collect-name-recheck.js';
@@ -99,6 +100,10 @@ import {
 import { weeklyReport } from './types/weekly-report.js';
 import { monthlyRecap } from './types/monthly-recap.js';
 import { announcement, serviceNotice } from './types/announcement.js';
+import { webhookEndpointDisabled } from './types/webhook-endpoint-disabled.js';
+import { developerLiveKeyCode } from './types/developer-live-key-code.js';
+import { apiKeyUsedInBrowser } from './types/api-key-used-in-browser.js';
+import { developerLiveKeyMade } from './types/developer-live-key-made.js';
 
 // Heterogeneous registry: each entry checks its own data with its schema before rendering.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -106,6 +111,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
   [
     tipReceived,
     collectReminder,
+    collectPagePaused,
     collectVerified,
     collectReserveAlert,
     collectNameRecheck,
@@ -184,6 +190,10 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     givingWithdrawalCode,
     givingWithdrawalPaid,
     givingWithdrawalFailed,
+    webhookEndpointDisabled,
+    developerLiveKeyCode,
+    apiKeyUsedInBrowser,
+    developerLiveKeyMade,
   ].map((type) => [type.id, type]),
 );
 

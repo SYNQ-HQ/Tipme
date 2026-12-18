@@ -542,6 +542,8 @@ test('withdrawals through the provider', async (t) => {
         ordinalToday: 1,
         freePerDay: 0,
         destination: { bankName: 'Guaranty Trust Bank', last4: '4321' },
+        // A direct page has no new-account limits, so no room under them (G1).
+        limitRoomMinor: null,
       });
       const more = await quoteOf(withBalance(1800000n));
       assert.equal(more.withdrawableMinor, 372000n);

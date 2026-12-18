@@ -22,6 +22,7 @@ import { assertCanAddStaff } from './business-limits.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { queueReferralCheck } from './referral-check.js';
 
 // TipMe for businesses, PR B3: inviting people to a team or to help manage a business, by email,
 // by a one-time link, or by a TipMe username (owner's answer, 6 Nov 2026). A business never makes
@@ -519,6 +520,14 @@ export function acceptBusinessInvitation(
           RETURNING id`);
         if (inserted.rows.length === 0)
           throw new OperationError('ALREADY_A_MEMBER');
+        // Referrals (owner, 18 Dec 2026): a new owner's stages (page live from a verified
+        // business, first tip) move straight away. Queued; a location manager moves none.
+        if (row.manager_role === 'owner')
+          await queueReferralCheck(
+            tx,
+            { businessId: row.business_id },
+            `owner.${(inserted.rows[0] as { id: string }).id}`,
+          );
         accepted = { kind: 'manager', businessId: row.business_id };
       }
       await tx.execute(sql`

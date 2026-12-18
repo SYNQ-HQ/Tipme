@@ -28,6 +28,9 @@ const CROSS_ORIGIN_PATHS = [
   '/v1/mock-provider/',
   // The pretend pay page for public API test checkouts (step 2): test tables only, never credentialed.
   '/v1/test-checkouts/',
+  // TipMe's hosted page for public API live checkouts (step 3): its Pay is the tip page's own flow.
+  // Never credentialed.
+  '/v1/hosted-checkouts/',
   '/v1/events',
   '/v1/vitals',
   // Reporting a page from its public page (PR-013); profile reads are public data anyway.
@@ -132,8 +135,9 @@ export async function createApp(
               'idempotency-key',
               'x-tipme-device',
             ],
-      // The art route says when it drew a marked preview.
-      exposedHeaders: ['x-qr-preview'],
+      // The art route says when it drew a marked preview. Retry-After: the web waits that long
+      // before its one retry of a refused read (session-client.ts); unexposed, it can't read it.
+      exposedHeaders: ['x-qr-preview', 'retry-after'],
       credentials: credentialed,
     });
   });

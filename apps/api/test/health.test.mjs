@@ -42,4 +42,6 @@ test('/health/release reports bachs-live and paymentsLive false', async () => {
   assert.equal(data.pageStudio, false);
   // The new dashboard Home's switch (off by default).
   assert.equal(data.dashboardPoster, false);
+  // Shares are off by default, and never on without businesses.
+  assert.equal(data.businessShares, false);
 });

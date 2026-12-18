@@ -7,14 +7,12 @@ import type {
   DashboardSummary,
   WeeklyReportData,
 } from '@tipme/contracts';
-import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
+import { COLLECT_COPY, MONEY_WORDS } from '@tipme/contracts/copy';
+import { Money } from '@/components/money';
 import { useRecipient } from '@/components/account/recipient-context';
-import {
-  CollectHeldNotes,
-  useCollectStatus,
-  withAmount,
-} from '@/components/dashboard/collect-status';
+import { withAmount } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
+import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
 import { useLatestNotes } from '@/components/dashboard/week-notes';
@@ -29,13 +27,13 @@ import {
   Tape,
 } from '@/components/dashboard-poster';
 import type { TapeItem } from '@/components/dashboard-poster/tape';
-import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import {
   PosterHomeLower,
   PosterHomePit,
+  PosterHomeSetup,
 } from '@/components/dashboard-poster/lower';
 import { useOnline } from '@/components/use-online';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
@@ -57,17 +55,27 @@ import {
   keepLine,
   moneyActions,
   notesPile,
-  pendingLine,
   posterCopyState,
   posterHomeState,
   shownBalanceMinor,
-  NEW_TAPE,
+  splitBankTodo,
+  newTape,
   NOTE_SPOTS,
   noteWhen,
+  OFFLINE_PROMPT,
+  PUT_ONLINE,
   tapeItems,
   todaySentence,
   todayTipCount,
+  withdrawPill,
 } from '@/lib/poster-home';
+import {
+  collectBlocksWithdraw,
+  collectLimitNote,
+  hasCollectLimits,
+  moneyBreakdown,
+  readyFromQuote,
+} from '@/lib/money-words';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
@@ -83,6 +91,7 @@ import {
 } from '@/components/dashboard-poster/hints';
 import { HINT_WORDS } from '@/lib/dashboard-hints';
 import { readDashboardLite } from '@/lib/dashboard-lite';
+import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 const WITHDRAW = '/dashboard/withdraw';
 const BANK_SETTINGS = '/dashboard/settings#get-paid';
@@ -102,6 +111,9 @@ const summaryReadable = (summary: DashboardSummary) =>
     summary.keptMinor,
     summary.onItsWayMinor,
     summary.refundHeldMinor,
+    // In the total too; absent from an API before fix round 1 (I4) or G1, read as "0".
+    summary.disputeHeldMinor ?? '0',
+    summary.refundReservedMinor ?? '0',
     summary.today,
     summary.yesterday,
     summary.thisWeek,
@@ -168,6 +180,50 @@ const stickerSpot = (
   tilt: number,
 ) => ({ top, ...at, '--sr': `${tilt}deg` }) as React.CSSProperties;
 
+/**
+ * A line under the balance that names an amount (the ready line, the kept line): with Hide balance
+ * on, its amount blurs and screen readers hear it is hidden, as the total's does (fix round 1, M4).
+ * With no amount (`minor` null) it is `text` as it is.
+ */
+function HideableAmountLine({
+  testId,
+  hidden,
+  minor,
+  text,
+  sentence,
+}: {
+  testId: string;
+  hidden: boolean;
+  minor: string | null;
+  text: string | null;
+  sentence: (amount: string) => string;
+}) {
+  if (minor === null)
+    return (
+      <p className="dp-pend" data-testid={testId}>
+        {text}
+      </p>
+    );
+  if (!hidden)
+    return (
+      <p className="dp-pend" data-testid={testId}>
+        {withAmount(sentence, minor)}
+      </p>
+    );
+  const mark = '\u0000';
+  const [before = '', after = ''] = sentence(mark).split(mark);
+  return (
+    <p className="dp-pend dp-hidden" data-testid={testId}>
+      {before}
+      <span className="dp-sr">Amount hidden</span>
+      <span className="dp-amt" aria-hidden="true">
+        <Money minor={minor} />
+      </span>
+      {after}
+    </p>
+  );
+}
+
 /** The reference's eye: struck through ("eyeoff") while the amount shows, open while it is hidden. */
 function EyeIcon({ hidden }: { hidden: boolean }) {
   return (
@@ -218,7 +274,8 @@ function Sentence({
  * money notices, and the hold on the balance only opens Withdraw: it never sends money.
  */
 export default function PosterHome() {
-  const { profile, attention } = useRecipient();
+  // The shell reads the You collect status once for the whole dashboard.
+  const { profile, attention, collect, collectKnown } = useRecipient();
   const router = useRouter();
   const balance = usePanel<DashboardSummary>('/v1/me/dashboard', {
     live: ['tips.changed', 'withdrawals.changed'],
@@ -247,7 +304,6 @@ export default function PosterHome() {
     () => readDashboardLite(window),
     () => false,
   );
-  const { collect, known: collectKnown } = useCollectStatus();
   const fees = usePlanFees();
   const notes = useLatestNotes(NOTE_SPOTS.length);
   const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
@@ -328,12 +384,21 @@ export default function PosterHome() {
       notesPile(story, notes) === 'notes' &&
       notes?.state === 'read',
   );
+  // The add-bank to-do alone moves up under the greeting on a phone, if it is known when the content
+  // first paints (decided once per visit, so it never pushes the content down); else it waits in
+  // Reminders. Drawn in exactly one place (bankTodoPlacement).
+  const bankPlace = useBankTodoPlace(
+    Boolean(summary) && story !== 'loading',
+    homeReminders(attention).some((item) => item.id === 'add_bank'),
+  );
   const fine = useSyncExternalStore(
     noSubscribe,
     () => matchMedia('(hover: hover) and (pointer: fine)').matches,
     () => false,
   );
 
+  // A passed "Ready to withdraw by" time is redrawn as plain Arriving, even with nothing live (G1).
+  useReadyByExpiry(summary?.arrivingReadyAt);
   if (state === 'failed')
     return (
       <div className="dp">
@@ -375,8 +440,25 @@ export default function PosterHome() {
   });
   const isNew = state === 'new';
   const shownMinor = summary ? shownBalanceMinor(summary) : '0';
-  const pending = summary ? pendingLine(summary.confirmingMinor) : null;
-  const sentence =
+  // One total and one line under it (flow fixes #9), as Withdraw's top figure: what the quote
+  // allows now, said once the quote answers (never guessed while it loads or failed).
+  const money = summary
+    ? moneyBreakdown({
+        summary,
+        ...readyFromQuote({
+          availableMinor: summary.availableMinor,
+          withdrawalsAvailable,
+          quote: quoteNow,
+          needsCheck: quote.needsCheck,
+          // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
+          collectBlocked: collectBlocksWithdraw(collect),
+          collectLimits: hasCollectLimits(collect),
+          // G1 item 5: "Daily limit" once only the daily limit applies.
+          limitNote: collectLimitNote(collect),
+        }),
+      })
+    : null;
+  const daySentence =
     summary && story !== 'loading'
       ? todaySentence(story, {
           todayMinor: summary.today,
@@ -386,9 +468,18 @@ export default function PosterHome() {
             notes?.state === 'read' ? (notes.notes[0]?.note ?? null) : null,
         })
       : null;
+  // Offline, a new page is asked to go online, not to share (audit #17).
+  const sentence =
+    daySentence && story === 'new' && offline
+      ? { text: OFFLINE_PROMPT, highlight: 'online' }
+      : daySentence;
   const hint = summary ? emptyHint(story) : null;
   const pile = story === 'loading' ? 'nothing' : notesPile(story, notes);
   const reminders = homeReminders(attention);
+  const { top: bankTop, rest: restReminders } = splitBankTodo(
+    reminders,
+    bankPlace,
+  );
   // When the figures on screen were last read: the older of the two that failed to refresh.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
@@ -407,7 +498,7 @@ export default function PosterHome() {
             </>
           ),
         }))
-      : NEW_TAPE.map((line) => ({
+      : newTape(Boolean(offline)).map((line) => ({
           id: line,
           content: line.startsWith('A little tip') ? (
             <>
@@ -434,18 +525,22 @@ export default function PosterHome() {
       tone={isNew ? 'white' : 'black'}
       href={offline.action?.href ?? '/dashboard/settings#page'}
     >
-      Put my page back online
+      {PUT_ONLINE}
     </Pill>
   );
   const pills = isNew ? (
     (offlinePill ?? sharePill('white'))
   ) : (
     <>
-      {state === 'no_bank' ? (
-        <Pill tone="white" href={withdraw.notice.href ?? BANK_SETTINGS}>
-          Add a bank account to withdraw
+      {withdrawPill(state, withdrawReason) === 'add-bank' ? (
+        <Pill
+          tone="white"
+          // You collect adds its bank on Withdraw; a direct page adds it on Settings' own card.
+          href={collect ? WITHDRAW : (withdraw.notice.href ?? BANK_SETTINGS)}
+        >
+          Add bank account
         </Pill>
-      ) : withdrawReason ? (
+      ) : withdrawPill(state, withdrawReason) === 'disabled' ? (
         <Pill tone="white" icon="withdraw" disabled>
           {withdrawReason}
         </Pill>
@@ -455,9 +550,11 @@ export default function PosterHome() {
         </Pill>
       )}
       {offlinePill || sharePill('black')}
-      <Pill tone="outline" icon="qr" href="/dashboard/qr">
-        Show QR
-      </Pill>
+      {!offline && (
+        <Pill tone="outline" icon="qr" href="/dashboard/qr">
+          Show QR
+        </Pill>
+      )}
     </>
   );
   const stampChange = (current: string, previous: string, versus: string) => {
@@ -494,7 +591,14 @@ export default function PosterHome() {
       {withdraw.notice.body}
     </Banner>
   );
-  const collectNoBank = collect &&
+  // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line waits
+  // for the reminders to be known so it never paints and then swaps.
+  // Sign-ups paused (owner, 18 Dec 2026): "tips start soon" says it, never "take tips now".
+  const collectNoBank = attention !== null &&
+    !reminders.some(
+      (item) => item.id === 'add_bank' || item.id === 'tips_start_soon',
+    ) &&
+    collect &&
     !collect.paused &&
     !collect.verified &&
     !collect.bank && (
@@ -528,7 +632,7 @@ export default function PosterHome() {
     Boolean(collectNoBank) ||
     Boolean(disputeNotice) ||
     Boolean(feeWaiverNotice) ||
-    reminders.length > 0;
+    restReminders.length > 0;
 
   return (
     <>
@@ -565,6 +669,32 @@ export default function PosterHome() {
             kind="bell"
             style={stickerSpot(undefined, { right: '-1%', bottom: '30%' }, 8)}
           />
+          {bankTop && (
+            // Appears with the sentence below it, so nothing is pushed down after the first paint
+            // for want of this notice.
+            <section
+              className="dp-banners dp-banners--top"
+              aria-label="Bank account"
+            >
+              <Banner
+                icon={bannerIcon(bankTop.id)}
+                title={bankTop.title}
+                action={bankTop.action}
+              >
+                {bankTop.body}
+              </Banner>
+            </section>
+          )}
+          {/* First day (flow fixes #22): the setup list above the number, the tapes and the pit,
+              under the bank to-do, while setup items remain. */}
+          {summary && activity && (
+            <PosterHomeSetup
+              summary={summary}
+              activity={activity}
+              collect={collect}
+              collectKnown={collectKnown}
+            />
+          )}
           <div className="dp-bal dp-rl">
             <div className="dp-bal-label">
               <span id="dp-balance-label">Your balance</span>
@@ -640,35 +770,32 @@ export default function PosterHome() {
               </div>
             }
             {hint && <p className="dp-holdhint">{hint}</p>}
-            {pending && (
-              <p className="dp-pend">
-                <NavIcon name="clock" />
-                <span>{pending}</span>
-              </p>
-            )}
-            {summary && (
-              // The refund-held part is not in the balance, so it is said on its own below (R5-M2).
-              // "0" for everyone not on You collect, so it says nothing for them.
-              <CollectHeldNotes
-                summary={summary}
-                className="dp-pend"
-                refundHeld={false}
+            {/* The one line under the total (flow fixes #9): what can go now. Its amount hides
+                with the total's (fix round 1, M4). */}
+            {money?.readyLine && (
+              <HideableAmountLine
+                testId="ready-line"
+                hidden={hidden}
+                minor={money.readyMinor}
+                text={money.readyLine}
+                sentence={MONEY_WORDS.readyLine}
               />
             )}
-            {/* What the quote allows now, as today's Home says it (withdrawableNow). */}
-            {summary && withdrawable > BigInt(0) && (
-              <p className="dp-pend" data-testid="ready">
-                Ready to withdraw{' '}
-                <span className="money">{formatNaira(withdrawable)}</span>
+            {/* G1 item 1: when the arriving money is ready, once known. It names no amount. */}
+            {money?.readyByLine && (
+              <p className="dp-pend" data-testid="ready-by">
+                {money.readyByLine}
               </p>
             )}
-            {summary && summary.refundHeldMinor !== '0' && (
-              <p className="dp-pend" data-testid="refund-held-note">
-                {withAmount(
-                  COLLECT_HELD_NOTE.refundHeld,
-                  summary.refundHeldMinor,
-                )}
-              </p>
+            {/* You collect with no bank: #536's words; the bank to-do says what to do. */}
+            {summary && summary.keptMinor !== '0' && (
+              <HideableAmountLine
+                testId="kept"
+                hidden={hidden}
+                minor={summary.keptMinor}
+                text={null}
+                sentence={(amount) => `${amount} ${COLLECT_COPY.balanceNote}`}
+              />
             )}
             {/* A refresh failed: the figures above are from this read, not now (today's refreshNote). */}
             {summary && lastRead && (
@@ -778,7 +905,7 @@ export default function PosterHome() {
             {collectNoBank}
             {disputeNotice}
             {feeWaiverNotice}
-            {reminders.map((item) => (
+            {restReminders.map((item) => (
               <Banner
                 key={item.id}
                 icon={bannerIcon(item.id)}
@@ -807,8 +934,6 @@ export default function PosterHome() {
           activity={activity}
           arriving={arriving}
           highlighted={highlighted}
-          collect={collect}
-          collectKnown={collectKnown}
           latestWeek={latestWeek}
           weekLabel={weekLabel}
           notes={notes?.state === 'read' ? notes.notes : []}

@@ -359,10 +359,10 @@ test('a business quote with money held back says why, beside a usable form', asy
   const notice = money.getByTestId('withdraw-extra-notice');
   await expect(notice).toHaveCount(1);
   await expect(notice).toContainText(
-    'Add the business’s bank details again to withdraw all of its balance.',
+    'Add the business’s bank account again to withdraw all of its balance.',
   );
   await expect(
-    notice.getByRole('link', { name: 'Add bank details again' }),
+    notice.getByRole('link', { name: 'Add bank account again' }),
   ).toHaveAttribute('href', '#business-bank');
   await money.getByRole('button', { name: 'Everything' }).click();
   await expect(

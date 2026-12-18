@@ -38,6 +38,7 @@ type RateLimitedRoute =
   | 'qr_thumb'
   | 'bank_resolve'
   | 'bank_read'
+  | 'bank_list'
   | 'live_connect'
   | 'live_connect_user'
   | 'tip_live_connect'
@@ -56,11 +57,21 @@ type RateLimitedRoute =
   | 'referral_me'
   | 'referral_marks'
   | 'dashboard_preview'
-  | 'test_checkouts';
+  | 'test_checkouts'
+  | 'hosted_checkouts'
+  | 'developer_keys'
+  | 'developer_test_events';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
 const DAY_MS = 86_400_000;
+// The developer dashboard (step 6a), per signed-in person.
+const DEVELOPER_KEYS_PER_USER_PER_HOUR = 30;
+// "Send a test event" and Resend share this bucket (the name predates Resend joining it).
+const DEVELOPER_TEST_EVENTS_PER_USER_PER_MIN = 10;
+// TipMe's hosted page for public API live checkouts (step 3), read per address, as the pretend page.
+// Its Pay counts as an intent ('intents'), as the tip page's does.
+const HOSTED_CHECKOUTS_PER_MIN = 30;
 // Live stream connects per signed-in person per minute: a tab reconnecting with backoff uses few.
 const LIVE_CONNECTS_PER_USER_PER_MIN = 30;
 // A receipt's stream connects per tip (addendum §3.6): a supporter's tabs reconnecting use few in
@@ -181,6 +192,13 @@ export class RateLimitGuard implements CanActivate {
     if (route === 'bank_read')
       return this.count(route, `user:${userId}`, {
         limit: this.config.RATE_LIMIT_BANK_READ_PER_MIN,
+        windowMs: 60_000,
+      });
+    // The bank list, per person and apart from bank_read: it is served from a cache, so reading it
+    // must never use up the reads that can reach the payment partner (18 Dec 2026).
+    if (route === 'bank_list')
+      return this.count(route, `user:${userId}`, {
+        limit: this.config.RATE_LIMIT_BANK_LIST_PER_MIN,
         windowMs: 60_000,
       });
     if (route === 'live_connect_user')
@@ -343,6 +361,19 @@ export class RateLimitGuard implements CanActivate {
         limit: this.config.RATE_LIMIT_TEST_CHECKOUTS_PER_MIN,
         windowMs: 60_000,
       },
+      hosted_checkouts: { limit: HOSTED_CHECKOUTS_PER_MIN, windowMs: 60_000 },
+      // The developer dashboard (step 6a), per signed-in person: making or rolling keys
+      // (`developer_keys`), and "Send a test event" together with Resend of any delivery
+      // (`developer_test_events`: both make TipMe's worker call the endpoint). A real developer makes
+      // a handful; a script making keys, pings or resends stops here.
+      developer_keys: {
+        limit: DEVELOPER_KEYS_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      developer_test_events: {
+        limit: DEVELOPER_TEST_EVENTS_PER_USER_PER_MIN,
+        windowMs: 60_000,
+      },
       // The referral routes, per address (see REFERRAL_ROUTE_LIMIT_PER_MIN): the code check here,
       // the remembered-code read, the switch read and the visit apart. The counter key lives only in Redis and expires with
       // its window; the address is kept with no referral record.
@@ -373,14 +404,16 @@ export class RateLimitGuard implements CanActivate {
       },
     }[route];
     // Counted per signed-in person: see ops_code, ops_request, ops_read, qr_thumb,
-    // giving_document_read and referral_me.
+    // giving_document_read, referral_me and the developer routes.
     const subject =
       (route === 'ops_code' ||
         route === 'ops_request' ||
         route === 'ops_read' ||
         route === 'qr_thumb' ||
         route === 'giving_document_read' ||
-        route === 'referral_me') &&
+        route === 'referral_me' ||
+        route === 'developer_keys' ||
+        route === 'developer_test_events') &&
       request.auth
         ? `user:${request.auth.userId}`
         : ip;

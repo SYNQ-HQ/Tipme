@@ -216,9 +216,10 @@ test('@alone turning withdrawals off shows in an open Withdraw tab within 15 s',
   const recipient = await (await browser.newContext()).newPage();
   await signUpRecipient(recipient, testInfo);
   await recipient.goto('/dashboard/withdraw');
-  await expect(
-    recipient.getByText('Nothing to withdraw right now'),
-  ).toBeVisible();
+  // Nothing to withdraw: the one total's line says so (flow fixes #9, said once).
+  await expect(recipient.getByTestId('ready-line')).toHaveText(
+    'Nothing ready to withdraw yet',
+  );
   await expect(recipient.locator('[data-live="connected"]')).toBeAttached({
     timeout: 15_000,
   });
@@ -266,9 +267,12 @@ test('@alone turning withdrawals off shows in an open Withdraw tab within 15 s',
   });
   await expectAccessible(recipient);
   await recipient.getByRole('button', { name: 'Check again' }).click();
-  await expect(
-    recipient.getByText('Nothing to withdraw right now'),
-  ).toBeVisible();
+  await expect(recipient.getByTestId('ready-line')).toHaveText(
+    'Nothing ready to withdraw yet',
+  );
+  await expect(recipient.getByText('Check what you can withdraw')).toHaveCount(
+    0,
+  );
   expect(
     await recipient.evaluate(
       () => (window as unknown as { __noReload?: number }).__noReload,

@@ -267,7 +267,7 @@ test('Plan: the reference’s Free and Pro tiles, the current one black (referen
   assert.match(list[0].body, /list-style:\s*disc/);
 });
 
-test('Getting paid: the saved bank is the reference’s .bankcard row', () => {
+test('Bank account: the saved bank is the reference’s .bankcard row', () => {
   const all = blocks(read(NAME)).filter((b) => !b.parents.length);
   const row = ruleFor(all, '.dpst .dpst-bankcard');
   assert.match(row[0].body, /border-radius:\s*22px/);

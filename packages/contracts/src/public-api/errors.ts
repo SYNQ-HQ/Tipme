@@ -22,6 +22,8 @@ export const PUBLIC_API_ERROR_CODES = [
   'AMOUNT_BELOW_MINIMUM',
   'IDEMPOTENCY_CONFLICT',
   'TOO_MANY_OPEN_CHECKOUTS',
+  // Step 3 (live checkouts): a key paused for card testing.
+  'KEY_PAUSED',
 ] as const;
 export type PublicApiErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number];
 
@@ -107,6 +109,11 @@ export const PUBLIC_API_ERRORS: Record<
     status: 429,
     message:
       'This key has as many unpaid checkouts open as its plan allows. Wait until some are paid or expire, then try again.',
+  },
+  KEY_PAUSED: {
+    status: 403,
+    message:
+      'This key is paused for 24 hours because many payments from its checkouts failed in the last hour. Contact TipMe support if this is a mistake.',
   },
 };
 

@@ -6,15 +6,17 @@ import type {
   CollectBankLookupResponse,
   CollectBankState,
   CollectBankView,
-  PayoutBank,
 } from '@tipme/contracts';
 import { collectLegalNameSchema } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { Button, InputField, Slip, Surface } from '@tipme/ui';
+import { BankListFailed } from '@/components/account/bank-list-failed';
 import { BankPicker } from '@/components/account/bank-picker';
 import { CodeField } from '@/components/account/code-field';
 import { messageFor } from '@/components/account/get-paid-card';
 import { addFailureWords } from '@/lib/collect-bank-add-words';
+import { COLLECT_BANK_CHANGED } from '@/lib/owner-attention';
+import { bankListSlot, type PayoutBanksState } from '@/lib/payout-banks';
 import { apiFetch } from '@/lib/session-client';
 
 type Step =
@@ -72,21 +74,28 @@ function Checking() {
 export function CollectBankForm({
   bank,
   read,
-  banks,
+  bankList,
+  onRetryBanks,
   onAdded,
   onCheckAgain,
   title = COLLECT_COPY.withdrawNoBank,
+  hideTitle = false,
 }: {
   bank: CollectBankView | null;
   /** The status read `bank` came from: a new object for each read, even when `bank` is unchanged. */
   read: object;
-  /** The partner's list (`GET /v1/payout-banks`), or null while it loads or when it failed. */
-  banks: PayoutBank[] | null;
+  /** The partner's list (`GET /v1/payout-banks`): loading, loaded or failed. */
+  bankList: PayoutBanksState;
+  /** Try again, after a failed read. */
+  onRetryBanks?: () => void;
   onAdded: (state: CollectBankState | null) => void;
   onCheckAgain: () => Promise<void>;
   title?: string;
+  /** Hide the heading when a sheet already shows the same title; it still names the form. */
+  hideTitle?: boolean;
 }) {
   const id = useId();
+  const slot = bankListSlot(bankList);
   const [step, setStep] = useState<Step>({ kind: 'details' });
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
@@ -287,6 +296,7 @@ export function CollectBankForm({
     );
     if (result.ok) {
       setAdded({ state: result.data.state, over: latestRead.current });
+      window.dispatchEvent(new Event(COLLECT_BANK_CHANGED));
       onAdded(result.data.state);
       return;
     }
@@ -317,7 +327,10 @@ export function CollectBankForm({
       return;
     }
     // No answer: whether it was added is unknown, so the page reads where it stands.
-    if (result.status === 0 || result.status >= 500) onAdded(null);
+    if (result.status === 0 || result.status >= 500) {
+      window.dispatchEvent(new Event(COLLECT_BANK_CHANGED));
+      onAdded(null);
+    }
     // The code is spent once it is right, so another try needs a new one, except where it wasn't
     // reached or can't be told (addFailureWords). Not while the answer is still awaited: the
     // details may already be added, so nothing invites another try.
@@ -340,7 +353,9 @@ export function CollectBankForm({
   if (step.kind === 'adding')
     return (
       <section className="collect-bank" aria-labelledby={`${id}-title`}>
-        <h2 id={`${id}-title`}>{title}</h2>
+        <h2 id={`${id}-title`} hidden={hideTitle}>
+          {title}
+        </h2>
         <Checking />
       </section>
     );
@@ -351,7 +366,9 @@ export function CollectBankForm({
       className="collect-bank"
       aria-labelledby={`${id}-title`}
     >
-      <h2 id={`${id}-title`}>{title}</h2>
+      <h2 id={`${id}-title`} hidden={hideTitle}>
+        {title}
+      </h2>
       <p className="tm-hint">{COLLECT_COPY.withdrawOwnName}</p>
       <Surface material="paper" className="collect-bank__panel">
         {(step.kind === 'details' || step.kind === 'looking') && (
@@ -383,10 +400,10 @@ export function CollectBankForm({
                 clearError('last');
               }}
             />
-            {banks ? (
+            {slot.kind === 'list' ? (
               <BankPicker
                 id={id}
-                banks={banks}
+                banks={slot.banks}
                 value={bankCode}
                 disabled={step.kind === 'looking'}
                 error={fieldErrors.bank}
@@ -394,6 +411,11 @@ export function CollectBankForm({
                   setBankCode(next);
                   clearError('bank');
                 }}
+              />
+            ) : slot.kind === 'failed' ? (
+              <BankListFailed
+                retrying={slot.retrying}
+                onRetry={() => onRetryBanks?.()}
               />
             ) : (
               <p className="tm-hint">Loading the list of banks…</p>
@@ -421,7 +443,7 @@ export function CollectBankForm({
             <Button
               type="submit"
               variant="continue"
-              disabled={step.kind === 'looking' || !banks}
+              disabled={step.kind === 'looking' || slot.kind !== 'list'}
               aria-busy={step.kind === 'looking'}
             >
               Continue
@@ -480,7 +502,7 @@ export function CollectBankForm({
               }}
             />
             <Button type="submit" variant="continue">
-              Add bank details
+              Add bank account
             </Button>
             {resent && <p role="status">We’ve sent a new code.</p>}
             <div className="collect-bank__keys">

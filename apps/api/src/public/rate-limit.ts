@@ -25,6 +25,13 @@ import { REDIS } from '../infra/infra.module.js';
 import { LOGGER } from '../tokens.js';
 import type { PublicRequest } from './access.js';
 import { PublicApiException } from './errors.js';
+import {
+  publicDayKey,
+  publicMinuteKey,
+  publicRateBase,
+  RATE_DAY_MS as DAY_MS,
+  RATE_MINUTE_MS as MINUTE_MS,
+} from './rate-keys.js';
 import { accessRuleOf } from './guards.js';
 
 export interface KeyLimits {
@@ -37,8 +44,6 @@ export interface KeyLimits {
 /** How long an account's plan and limits are kept in this process before being read again. */
 const LIMITS_CACHE_MS = 60_000;
 const LIMITS_CACHE_MAX = 10_000;
-const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
 
 /** An account's plan and the limits for a key's mode (spec "Limits by plan"; admin-settable rows). */
 @Injectable()
@@ -139,9 +144,14 @@ export class PublicRateLimitGuard implements CanActivate {
     if (!key) throw new PublicApiException('UNAUTHENTICATED');
     const limits = await this.limits.of(key);
     const now = Date.now();
-    const base = `rl:${this.config.QUEUE_PREFIX}:public:${key.mode}:${key.kind}:${key.userId}`;
-    const minuteKey = `${base}:m:${Math.floor(now / MINUTE_MS)}`;
-    const dayKey = `${base}:d:${Math.floor(now / DAY_MS)}`;
+    const base = publicRateBase(
+      this.config.QUEUE_PREFIX,
+      key.mode,
+      key.kind,
+      key.userId,
+    );
+    const minuteKey = publicMinuteKey(base, now);
+    const dayKey = publicDayKey(base, now);
     let minute: number;
     let day: number | null = null;
     try {

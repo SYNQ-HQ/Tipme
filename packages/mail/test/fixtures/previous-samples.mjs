@@ -17,6 +17,8 @@ export const PREVIOUS_SAMPLES = {
   // Bank-name check (plan Task 7): new in this release, so their first samples.
   collect_bank_review: { firstName: 'Ada' },
   collect_bank_refused: { firstName: 'Ada' },
+  // You collect (S4, 18 Dec 2026): new in this release, so its first sample.
+  collect_page_paused: { firstName: 'Ada', kind: 'still_paused' },
   // You collect (plan Task 12): new in this release, so its first sample.
   collect_reminder: {
     firstName: 'Ada',
@@ -148,4 +150,10 @@ export const PREVIOUS_SAMPLES = {
   referral_summary: MAIL_TYPES.referral_summary.sample,
   // Partner event gaps (spec 2026-12-11): a new type.
   payout_bank_rejected: MAIL_TYPES.payout_bank_rejected.sample,
+  // Developer webhooks (public API step 5): a new type.
+  webhook_endpoint_disabled: MAIL_TYPES.webhook_endpoint_disabled.sample,
+  // Developer dashboard (public API step 6a): new types.
+  developer_live_key_code: MAIL_TYPES.developer_live_key_code.sample,
+  api_key_used_in_browser: MAIL_TYPES.api_key_used_in_browser.sample,
+  developer_live_key_made: MAIL_TYPES.developer_live_key_made.sample,
 };

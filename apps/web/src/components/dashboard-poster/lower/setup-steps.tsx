@@ -5,6 +5,7 @@ import { useRecipient } from '@/components/account/recipient-context';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { isPaymentAttention } from '@/lib/owner-attention';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
+import { firstDayLede } from '@/lib/first-day-lede';
 import { resetSetupSteps } from '@/lib/reset-setup';
 
 /**
@@ -118,6 +119,10 @@ export function SetupSteps({
       </section>
     );
   if (setup !== 'first-day' || !firstDay) return null;
+  const lede = firstDayLede({
+    pageReady,
+    offline: profile.pageState === 'not_live' && !profile.suspended,
+  });
   return (
     <section className="dp-card dp-setup" aria-labelledby="next">
       <div>
@@ -126,11 +131,7 @@ export function SetupSteps({
             ? 'Your page is ready to share'
             : 'Get your page ready to share'}
         </h2>
-        <p>
-          {pageReady
-            ? 'Your page is live. Share your link or QR code so supporters can find you.'
-            : 'Set up the page supporters will see, then share your link or QR code.'}
-        </p>
+        {lede && <p>{lede}</p>}
       </div>
       <ol className="dp-setup-steps">
         <li>

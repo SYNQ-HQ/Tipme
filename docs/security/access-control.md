@@ -141,6 +141,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/giving-images/{organisationId}/{kind}/{file}` | n/a (read) | – | – |
 | GET | `/v1/handles/{handle}/availability` | n/a (read) | `handles` | – |
 | POST | `/v1/handles/claim-link/preview` | – | `username_claims` | – |
+| GET | `/v1/hosted-checkouts/{id}` | n/a (read) | `hosted_checkouts` | – |
+| POST | `/v1/hosted-checkouts/{id}/pay` | – | `intents` | – |
 | GET | `/v1/mail/unsubscribe` | n/a (read) | – | – |
 | POST | `/v1/mail/unsubscribe` | – | `unsubscribe` | – |
 | GET | `/v1/mock-provider/accounts/{reference}` | n/a (read) | – | yes |
@@ -276,6 +278,23 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/dashboard` | n/a (read) | – | – |
 | GET | `/v1/me/dashboard-preview` | n/a (read) | – | – |
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
+| GET | `/v1/me/developer/keys` | n/a (read) | – | – |
+| POST | `/v1/me/developer/keys` | yes | `developer_keys` | – |
+| DELETE | `/v1/me/developer/keys/{id}` | yes | – | – |
+| POST | `/v1/me/developer/keys/{id}/roll` | yes | `developer_keys` | – |
+| POST | `/v1/me/developer/keys/code` | yes | `auth_code` | – |
+| GET | `/v1/me/developer/overview` | n/a (read) | – | – |
+| GET | `/v1/me/developer/requests` | n/a (read) | – | – |
+| GET | `/v1/me/developer/requests/summary` | n/a (read) | – | – |
+| GET | `/v1/me/developer/usage` | n/a (read) | – | – |
+| GET | `/v1/me/developer/webhook-endpoints` | n/a (read) | – | – |
+| POST | `/v1/me/developer/webhook-endpoints` | yes | – | – |
+| DELETE | `/v1/me/developer/webhook-endpoints/{id}` | yes | – | – |
+| PATCH | `/v1/me/developer/webhook-endpoints/{id}` | yes | – | – |
+| GET | `/v1/me/developer/webhook-endpoints/{id}/deliveries` | n/a (read) | – | – |
+| POST | `/v1/me/developer/webhook-endpoints/{id}/deliveries/{deliveryId}/resend` | yes | `developer_test_events` | – |
+| POST | `/v1/me/developer/webhook-endpoints/{id}/roll-secret` | yes | – | – |
+| POST | `/v1/me/developer/webhook-endpoints/{id}/test-event` | yes | `developer_test_events` | – |
 | GET | `/v1/me/earnings` | n/a (read) | – | – |
 | GET | `/v1/me/earnings/figures` | n/a (read) | – | – |
 | GET | `/v1/me/earnings/period` | n/a (read) | – | – |
@@ -424,7 +443,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/work/shares/{agreementId}/accept` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/counter` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/decline` | yes | – | – |
-| GET | `/v1/payout-banks` | n/a (read) | `bank_read` | – |
+| GET | `/v1/payout-banks` | n/a (read) | `bank_list` | – |
 | GET | `/v1/referrals/me` | n/a (read) | `referral_me` | – |
 
 #### Signed-in staff, before an admin grant

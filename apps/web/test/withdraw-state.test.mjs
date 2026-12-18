@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withdrawalPartCount } from '@tipme/domain';
 import {
+  withoutLampWhenTimed,
   TOO_SMALL,
   belowMinimum,
   partsView,
   requestParts,
   collectDailyLine,
-  collectDelayLine,
+  collectDelayLines,
   collectWithdrawView,
+  newAccountsBox,
   withdrawableNow,
   firstWithdrawalNote,
   firstWithdrawalRowNote,
@@ -153,7 +155,7 @@ test('each flag on a ready quote adds its own notice, and none adds nothing', ()
   const [bank] = of(ready({ bankDetailsNeeded: true })).extraNotices;
   assert.equal(
     bank.body,
-    'Add your bank details again to withdraw all of your balance.',
+    'Add your bank account again to withdraw all of your balance.',
   );
   assert.equal(bank.href, '/dashboard/settings#get-paid');
   assert.ok(bank.linkLabel);
@@ -164,7 +166,7 @@ test('each flag on a ready quote adds its own notice, and none adds nothing', ()
     [partial.title, bank.title, held.title],
     [
       'Some of your balance is on hold',
-      'Bank details needed',
+      'Bank account needed',
       'Some tips can’t be paid out yet',
     ],
   );
@@ -636,17 +638,21 @@ const collect = (over = {}) => ({
   dailyLimitMinor: '20000000',
   ...over,
 });
-const WAIT_24 =
-  'Your first ₦50,000 in tips arrives straight away. After that, tips arrive 24 hours after they’re received while your account is new.';
+const WAIT_24 = [
+  'Your first ₦50,000 in tips arrives straight away.',
+  'After that, tips arrive 24 hours after they’re received.',
+];
 const DAILY = 'You can withdraw up to ₦200,000 a day.';
 const collectView = (over = {}, availableMinor = '0', extra = {}) =>
   collectWithdrawView({ collect: collect(over), availableMinor, ...extra });
+const box = (...lines) => ({ title: 'New accounts', lines });
+const WITH_MONEY = { availableMinor: '190000' };
 
-test('collect, money on its way: the amount once, a lamp that says when it can go, the bank on the chip', () => {
+test('collect, money arriving: no figure of its own (the total is on top), a lamp that says when it can go, the New accounts box, the bank on the chip', () => {
   assert.deepEqual(collectView(), {
-    figure: { caption: 'On its way to you', minor: '570950000' },
     lamp: { tone: 'amber', text: 'You can withdraw it once it arrives.' },
-    lines: [WAIT_24, 'You can withdraw up to ₦200,000 a day.'],
+    lines: [],
+    newAccounts: box(...WAIT_24, DAILY),
     bank: 'Withdrawals go to Opay ••5629',
     warning: null,
   });
@@ -654,48 +660,58 @@ test('collect, money on its way: the amount once, a lamp that says when it can g
 
 test('collect words never say the money goes straight to the bank', () => {
   const view = collectView();
-  for (const text of [view.lamp.text, ...view.lines, view.bank])
+  for (const text of [
+    view.lamp?.text ?? '',
+    ...view.lines,
+    ...view.newAccounts.lines,
+    view.bank,
+  ])
     assert.doesNotMatch(text, /on its way to (Opay|your bank)|^To /);
 });
 
-test('collect: the delay line is built from the settings, and left out when none applies', () => {
-  assert.deepEqual(collectView({ newAccountDelay: { hours: 1 } }).lines, [
-    WAIT_24.replace('24 hours', '1 hour'),
-    DAILY,
-  ]);
+test('collect: the wait is built from the settings, and left out when none applies', () => {
+  assert.deepEqual(
+    collectView({ newAccountDelay: { hours: 1 } }).newAccounts,
+    box(
+      WAIT_24[0],
+      'After that, tips arrive 1 hour after they’re received.',
+      DAILY,
+    ),
+  );
   assert.deepEqual(
     collectView({ newAccountDelay: { hours: 12 }, allowanceMinor: '10000000' })
-      .lines,
-    [
-      'Your first ₦100,000 in tips arrives straight away. After that, tips arrive 12 hours after they’re received while your account is new.',
+      .newAccounts,
+    box(
+      'Your first ₦100,000 in tips arrives straight away.',
+      'After that, tips arrive 12 hours after they’re received.',
       DAILY,
-    ],
+    ),
   );
-  assert.deepEqual(collectView({ newAccountDelay: null }).lines, [DAILY]);
+  assert.deepEqual(
+    collectView({ newAccountDelay: null }).newAccounts,
+    box(DAILY),
+  );
   // Inside the allowance (a tip arriving now gets no wait): no wait line at all.
-  assert.deepEqual(collectView({ newAccountDelay: { hours: 0 } }).lines, [
-    DAILY,
-  ]);
+  assert.deepEqual(
+    collectView({ newAccountDelay: { hours: 0 } }).newAccounts,
+    box(DAILY),
+  );
 });
 
-test('collect: with no allowance (0) the wait line drops its first sentence (ruling R6)', () => {
+test('collect: with no allowance (0) the wait drops its first line (ruling R6)', () => {
   const zero = collect({ allowanceMinor: '0', newAccountDelay: { hours: 12 } });
-  assert.equal(
-    collectDelayLine(zero),
-    'Tips arrive 12 hours after they’re received while your account is new.',
+  assert.deepEqual(collectDelayLines(zero), [
+    'Tips arrive 12 hours after they’re received.',
+  ]);
+  assert.deepEqual(
+    collectDelayLines({ ...zero, newAccountDelay: { hours: 1 } }),
+    ['Tips arrive 1 hour after they’re received.'],
   );
-  assert.equal(
-    collectDelayLine({ ...zero, newAccountDelay: { hours: 1 } }),
-    'Tips arrive 1 hour after they’re received while your account is new.',
-  );
-  assert.equal(collectDelayLine({ ...zero, onItsWayMinor: '0' }), null);
+  assert.deepEqual(collectDelayLines({ ...zero, onItsWayMinor: '0' }), []);
 });
 
 test('collect: the daily limit is said in advance for every collect account, and never for a direct page', () => {
-  assert.deepEqual(collectView({ onItsWayMinor: '0' }).lines, [
-    'You have nothing to withdraw yet.',
-    DAILY,
-  ]);
+  assert.deepEqual(collectView({ onItsWayMinor: '0' }).newAccounts, box(DAILY));
   assert.equal(collectDailyLine(collect()), DAILY);
   assert.equal(
     collectDailyLine(collect({ dailyLimitMinor: '50000000' })),
@@ -705,17 +721,61 @@ test('collect: the daily limit is said in advance for every collect account, and
   assert.equal(collectDailyLine(null), null);
 });
 
-test('collect, nothing on its way: nothing to withdraw, and no delay line about money that isn’t there', () => {
+test('New accounts: the wait, the daily limit and the first cap in one box, every number kept (flow fixes #12)', () => {
+  assert.deepEqual(
+    newAccountsBox(collect({ firstWithdrawalCapMinor: '5000000' }), WITH_MONEY),
+    box(...WAIT_24, DAILY, 'Your first withdrawal can be up to ₦50,000.'),
+  );
+  assert.deepEqual(
+    newAccountsBox(
+      collect({
+        newAccountDelay: null,
+        dailyLimitMinor: null,
+        firstWithdrawalCapMinor: '2000000',
+      }),
+      WITH_MONEY,
+    ),
+    box('Your first withdrawal can be up to ₦20,000.'),
+  );
+  assert.equal(
+    newAccountsBox(
+      collect({
+        newAccountDelay: null,
+        dailyLimitMinor: null,
+        firstWithdrawalCapMinor: null,
+      }),
+      WITH_MONEY,
+    ),
+    null,
+  );
+  assert.equal(newAccountsBox(null, WITH_MONEY), null);
+});
+
+test('the first cap shows only beside a balance, on every screen alike (fix rounds 1–2, M6)', () => {
+  const view = collectView({ firstWithdrawalCapMinor: '5000000' });
+  assert.deepEqual(view.newAccounts, box(...WAIT_24, DAILY));
+  const capped = collect({ firstWithdrawalCapMinor: '5000000' });
+  assert.deepEqual(
+    newAccountsBox(capped, { availableMinor: '190000' }).lines.at(-1),
+    'Your first withdrawal can be up to ₦50,000.',
+  );
+  assert.deepEqual(
+    newAccountsBox(capped, { availableMinor: '0' }),
+    box(...WAIT_24, DAILY),
+  );
+});
+
+test('collect, nothing arriving: no lamp (the total’s line says nothing is ready), no wait line about money that isn’t there', () => {
   assert.deepEqual(collectView({ onItsWayMinor: '0' }), {
-    figure: { caption: 'Available', minor: '0' },
-    lamp: { tone: 'off', text: 'Nothing to withdraw right now' },
-    lines: ['You have nothing to withdraw yet.', DAILY],
+    lamp: null,
+    lines: [],
+    newAccounts: box(DAILY),
     bank: 'Withdrawals go to Opay ••5629',
     warning: null,
   });
 });
 
-test('collect: money held for a refund or a dispute is said on its own line', () => {
+test('collect: money on hold for a refund or a dispute is said on its own line', () => {
   assert.deepEqual(
     collectView({
       refundHeldMinor: '300000',
@@ -724,7 +784,7 @@ test('collect: money held for a refund or a dispute is said on its own line', ()
       dailyLimitMinor: null,
     }).lines,
     [
-      '₦3,000 is held while a refund is settled.',
+      '₦3,000 is on hold while a refund is settled.',
       'A payment to you is being questioned. We’ve held ₦2,500 until it’s settled.',
     ],
   );
@@ -767,15 +827,15 @@ test('collect: a withdrawal just requested (or one we couldn’t confirm) keeps 
   assert.equal(collectView({}, '0', { outcomeShown: true }), null);
 });
 
-test('the delay line on today’s screen: only with money on its way while the delay applies', () => {
-  assert.equal(collectDelayLine(collect()), WAIT_24);
-  assert.equal(
-    collectDelayLine(collect({ newAccountDelay: { hours: 0 } })),
-    null,
+test('the wait on today’s screen: only with money on its way while the delay applies', () => {
+  assert.deepEqual(collectDelayLines(collect()), WAIT_24);
+  assert.deepEqual(
+    collectDelayLines(collect({ newAccountDelay: { hours: 0 } })),
+    [],
   );
-  assert.equal(collectDelayLine(collect({ onItsWayMinor: '0' })), null);
-  assert.equal(collectDelayLine(collect({ newAccountDelay: null })), null);
-  assert.equal(collectDelayLine(null), null);
+  assert.deepEqual(collectDelayLines(collect({ onItsWayMinor: '0' })), []);
+  assert.deepEqual(collectDelayLines(collect({ newAccountDelay: null })), []);
+  assert.deepEqual(collectDelayLines(null), []);
 });
 
 test('collect words never name the payment partner', () => {
@@ -783,7 +843,12 @@ test('collect words never name the payment partner', () => {
     refundHeldMinor: '300000',
     disputeHeldMinor: '250000',
   });
-  for (const text of [view.lamp.text, ...view.lines, view.bank])
+  for (const text of [
+    view.lamp?.text ?? '',
+    ...view.lines,
+    ...view.newAccounts.lines,
+    view.bank,
+  ])
     assert.doesNotMatch(text, /bachs|paystack|flutterwave/i);
 });
 
@@ -1061,4 +1126,38 @@ test('the fee copy comes from the shared copy, with the fee from its constant', 
     WITHDRAW_FEE_COPY.tipmePays,
   );
   assert.equal(withdrawFee(ready()), WITHDRAW_FEE_COPY.line('₦50'));
+});
+
+// G1 fix round 1: the lamp would repeat a timed Arriving row; a refund's reservation is explained.
+test('collect, money arriving with its time shown: no lamp repeating it (fix round 1)', () => {
+  // The one path use-withdraw takes: the view, then the lamp dropped once the time row shows.
+  const view = collectView({}, '0');
+  assert.equal(
+    withoutLampWhenTimed(view, 'Ready to withdraw by 19 Dec, 14:10').lamp,
+    null,
+  );
+  assert.deepEqual(withoutLampWhenTimed(view, null).lamp, {
+    tone: 'amber',
+    text: 'You can withdraw it once it arrives.',
+  });
+  assert.equal(
+    withoutLampWhenTimed(null, 'Ready to withdraw by 19 Dec, 14:10'),
+    null,
+  );
+});
+
+test('collect, a refund about to take money back: the On hold reason says so (fix round 1)', () => {
+  assert.deepEqual(
+    collectView({ refundHeldMinor: '0' }, '0', {
+      refundReservedMinor: '700000',
+    }).lines,
+    ['₦7,000 is on hold while a refund is settled.'],
+  );
+  // Taken back and reserved: one line, both counted.
+  assert.deepEqual(
+    collectView({ refundHeldMinor: '300000' }, '0', {
+      refundReservedMinor: '700000',
+    }).lines,
+    ['₦10,000 is on hold while a refund is settled.'],
+  );
 });

@@ -54,6 +54,7 @@ export function useBusinessPage() {
   // of their own for a login with none. Off: today's page exactly.
   const { account, flags, accountOnly } = useAccount();
   const signup = flags?.businessSignup === true;
+  const sharesOn = flags?.businessShares === true;
 
   const manages = roles?.manages ?? [];
   const current = manages.find((entry) => entry.businessId === chosen);
@@ -70,6 +71,7 @@ export function useBusinessPage() {
     account,
     accountOnly,
     signup,
+    sharesOn,
     manages,
     current,
     onChange,

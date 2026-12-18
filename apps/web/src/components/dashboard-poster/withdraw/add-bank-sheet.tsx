@@ -23,13 +23,15 @@ export function AddBankSheet({
     <PosterSheet
       open={open}
       onClose={onClose}
-      title="Add a bank account"
+      title="Add bank account"
       className="dpw-sheet"
     >
       <CollectBankForm
+        hideTitle
         bank={collect.readdBank ? null : collect.bank}
         read={collect}
-        banks={model.banks}
+        bankList={model.bankList}
+        onRetryBanks={model.retryBanks}
         onCheckAgain={model.reloadCollect}
         onAdded={(state) => {
           void model.reloadCollect();

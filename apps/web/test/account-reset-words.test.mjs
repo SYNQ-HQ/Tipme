@@ -57,7 +57,7 @@ test('the staff words are the approved copy', () => {
     PAYMENT_IN_PROGRESS: 'A tip to them is still being paid',
     SHARE_IN_PROGRESS: 'A business share is still moving',
     PRO_PAYMENT_IN_PROGRESS: "A Pro payment isn't settled yet",
-    BANK_CHANGE_IN_PROGRESS: "They're changing their bank details right now",
+    BANK_CHANGE_IN_PROGRESS: "They're changing their bank account right now",
     WITHDRAWAL_HOLD: 'Their withdrawals are on hold',
     PAYMENT_SETUP_IN_PROGRESS:
       'Their payment setup is stuck mid-way. Resolve it first (payment repair), then start the reset again',
@@ -85,7 +85,7 @@ test('the person words are the approved copy; the rest ask them to reply to the 
     PRO_PAYMENT_IN_PROGRESS:
       "Your Pro payment isn't settled yet. Open this link again once it is.",
     BANK_CHANGE_IN_PROGRESS:
-      "You're changing your bank details. Finish that, then open this link again.",
+      "You're changing your bank account. Finish that, then open this link again.",
     WITHDRAWAL_HOLD: support,
     PAYMENT_SETUP_IN_PROGRESS: support,
     RECOVERY_OPEN: support,
@@ -101,7 +101,7 @@ test('the person words are the approved copy; the rest ask them to reply to the 
 test('the payment line says which case applies', () => {
   assert.equal(
     resetPaymentLine('keep'),
-    'Their payment setup has received money, so it stays; they change bank details the normal way',
+    'Their payment setup has received money, so it stays; they change their bank account the normal way',
   );
   assert.equal(
     resetPaymentLine('clear'),

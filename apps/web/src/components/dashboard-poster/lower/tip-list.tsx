@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { ActivityRow } from '@tipme/contracts';
 import { formatNaira } from '@/lib/demo-amount';
+import { OFFLINE_PROMPT, PUT_ONLINE } from '@/lib/poster-home';
 import { rowTag, rowWhen } from '@/lib/poster-home-lower';
 import { bankLine } from '@/lib/withdrawal-bank';
 import { HEART_PATH, LowerIcon } from './icons';
@@ -30,12 +31,15 @@ export function TipList({
   arriving = NONE,
   highlighted = NONE,
   onShare,
+  offline = false,
 }: {
   rows: ActivityRow[];
   notesById: ReadonlyMap<string, string>;
   arriving?: ReadonlySet<string>;
   highlighted?: ReadonlySet<string>;
   onShare: () => void;
+  /** The page is offline (audit #17): no share prompt, the way to go online instead. */
+  offline?: boolean;
 }) {
   const [now] = useState(() => new Date());
   const shown = rows.slice(0, 5);
@@ -63,13 +67,24 @@ export function TipList({
             />
           </svg>
           <b>No tips yet</b>
-          <span className="dp-mute">
-            Share your link or put your QR where people can see it.
-          </span>
-          <button type="button" className="dp-lpill dp-p" onClick={onShare}>
-            <LowerIcon name="share" />
-            Share my link
-          </button>
+          {offline ? (
+            <>
+              <span className="dp-mute">{OFFLINE_PROMPT}</span>
+              <Link className="dp-lpill dp-p" href="/dashboard/settings#page">
+                {PUT_ONLINE}
+              </Link>
+            </>
+          ) : (
+            <>
+              <span className="dp-mute">
+                Share your link or put your QR where people can see it.
+              </span>
+              <button type="button" className="dp-lpill dp-p" onClick={onShare}>
+                <LowerIcon name="share" />
+                Share my link
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <ul className="dp-tlist">

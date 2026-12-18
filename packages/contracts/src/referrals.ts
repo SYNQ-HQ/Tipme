@@ -14,8 +14,21 @@ export const REFERRAL_WINDOW_DAYS = 30;
 /** One day in milliseconds; the one definition the referral code shares. */
 export const DAY_MS = 86_400_000;
 
-export const REFERRAL_STAGES = ['signed_up', 'page_live', 'qualified'] as const;
+/** In order; a referral only ever moves forward. First tip (owner, 18 Dec 2026) never shows an amount. */
+export const REFERRAL_STAGES = [
+  'signed_up',
+  'page_live',
+  'first_tip',
+  'qualified',
+] as const;
 export type ReferralStage = (typeof REFERRAL_STAGES)[number];
+
+/**
+ * The queued job that moves one change's referral stages straight away (owner, 18 Dec 2026): a page
+ * first live, a business verified, a refund or a dispute. The worker handles it; a tip completing
+ * uses its own `tip.succeeded`.
+ */
+export const REFERRAL_CHECK_EVENT = 'referral.check';
 
 export const REFERRAL_BASES = ['cookie', 'device', 'typed'] as const;
 export type ReferralBasis = (typeof REFERRAL_BASES)[number];
@@ -139,7 +152,12 @@ export interface MyReferrals {
   /** False when staff switched the code off: the link then records nothing. */
   codeActive: boolean;
   link: string;
-  counts: { signedUp: number; pageLive: number; qualified: number };
+  counts: {
+    signedUp: number;
+    pageLive: number;
+    firstTip: number;
+    qualified: number;
+  };
   /** Present only while the account is a BRM. */
   people?: {
     /** Handle or business name; null while the account has no page or business yet. */
@@ -148,6 +166,7 @@ export interface MyReferrals {
     stage: ReferralStage;
     signedUpAt: string;
     pageLiveAt: string | null;
+    firstTipAt: string | null;
     qualifiedAt: string | null;
   }[];
 }
@@ -161,7 +180,12 @@ export interface OpsBrmSummary {
   codeActive: boolean;
   startsOn: string;
   endsOn: string | null;
-  counts: { signedUp: number; pageLive: number; qualified: number };
+  counts: {
+    signedUp: number;
+    pageLive: number;
+    firstTip: number;
+    qualified: number;
+  };
 }
 
 export interface OpsReferralFlag {
@@ -186,6 +210,7 @@ export interface OpsReferralRow {
   stage: ReferralStage;
   signedUpAt: string;
   pageLiveAt: string | null;
+  firstTipAt: string | null;
   qualifiedAt: string | null;
   excluded: boolean;
   flags: OpsReferralFlag[];

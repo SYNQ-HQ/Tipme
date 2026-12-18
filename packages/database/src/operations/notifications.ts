@@ -42,6 +42,13 @@ export function notifyTipSucceeded(
           email: users.email,
           emailVerifiedAt: users.emailVerifiedAt,
           wantsEmail: profiles.notifyTipEmails,
+          // You collect with no bank saved: the email asks for it. A bank in review or usable
+          // counts as saved, as collectBankView reads it (not a refused or replaced one); so does
+          // being verified. Any provider's, as no provider is known here.
+          needsBank: sql<boolean>`${profiles.collectionMode} = 'collect'
+            and ${profiles.collectVerifiedAt} is null
+            and not exists (select 1 from payout_destinations d where d.profile_id = ${profiles.id}
+              and d.replaced_at is null and d.status in ('usable', 'pending_review'))`,
           // Whether the tip has a note the recipient can read (not hidden or reported), as the
           // dashboard counts it. Only a yes or no: the note's words never leave tip_messages.
           hasNote: sql<boolean>`exists (select 1 from tip_messages m where m.tip_id = ${tips.id}
@@ -85,6 +92,8 @@ export function notifyTipSucceeded(
             pretendPayment: input.pretendPayment ?? false,
             hasNote: row.hasNote,
             minWithdrawalMinor: withdrawalMinimumMinor().toString(),
+            // Sent only when true, so every other tip email is queued exactly as before.
+            ...(row.needsBank ? { addBank: true } : {}),
           },
           dedupeKey: `tip_received.${input.tipId}`,
           ...(input.now ? { now: input.now } : {}),

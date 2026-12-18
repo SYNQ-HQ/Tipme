@@ -218,7 +218,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -795,6 +795,12 @@ export const profiles = pgTable(
     collectNameRecheckAt: timestamp('collect_name_recheck_at', {
       withTimezone: true,
     }),
+    // You collect (S4, owner 18 Dec 2026): the holding cap's days count from here, the first waiting
+    // tip of a recipient not yet verified. Set once (only while null) when a share is booked, and
+    // cleared only by verification, so a refund or a settled share never moves the day the page pauses.
+    collectWaitingSince: timestamp('collect_waiting_since', {
+      withTimezone: true,
+    }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -1098,9 +1104,10 @@ export const notifications = pgTable(
       // Bank-name check (spec 2026-12-09): the bank name is with staff, or staff decided it.
       // Fee waivers (spec 2026-11-23, W13): TipMe started or stopped paying an account's fees.
       // Giving get-ready (spec 2026-12-10): TipMe verified the organisation, or needs more.
-      // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a qualified referral.
+      // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a first tip
+      // (owner, 18 Dec 2026), a qualified referral.
       // Partner event gaps (spec 2026-12-11): the partner rejected the person's payout bank.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')
@@ -6080,6 +6087,8 @@ export const referralAttributions = pgTable(
     deviceHash: text('device_hash'),
     createdAt: createdAt(),
     pageLiveAt: timestamp('page_live_at', { withTimezone: true }),
+    // First tip (owner, 18 Dec 2026): the completed_at of the first tip counting under the qualifying rule.
+    firstTipAt: timestamp('first_tip_at', { withTimezone: true }),
     qualifiedAt: timestamp('qualified_at', { withTimezone: true }),
     excludedAt: timestamp('excluded_at', { withTimezone: true }),
     excludedReason: text('excluded_reason'),
@@ -6254,9 +6263,16 @@ export const apiKeys = pgTable(
     allowedOrigins: text('allowed_origins').array().notNull().default([]),
     // Where a checkout made with this key may send the supporter back to (exact match, step 2).
     returnUrls: text('return_urls').array().notNull().default([]),
+    // Card testing (step 3): until when the key may make no live checkout and its checkouts take no Pay.
+    pausedUntil: timestamp('paused_until', { withTimezone: true }),
     createdAt: createdAt(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    // A rolled-out key (step 6a): it keeps working until this time, then answers as revoked.
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    // The key this one was rolled from (step 6a): a roll chain shares its card-testing failures and
+    // open checkouts, so rolling never resets a key's limits.
+    rolledFrom: uuid('rolled_from').references((): AnyPgColumn => apiKeys.id),
   },
   (table) => [
     check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
@@ -6271,6 +6287,10 @@ export const apiKeys = pgTable(
     index('api_keys_user')
       .on(table.userId)
       .where(sql`revoked_at IS NULL`),
+    // Walking a roll chain down from its first key.
+    index('api_keys_rolled_from')
+      .on(table.rolledFrom)
+      .where(sql`rolled_from IS NOT NULL`),
   ],
 );
 
@@ -6298,7 +6318,15 @@ export const apiRequestLog = pgTable(
     durationMs: integer('duration_ms').notNull(),
   },
   (table) => [
-    index('api_request_log_user_at').on(table.userId, table.at.desc()),
+    // The dashboard's log pages one account's mode by (at, id), newest first, and its counts read
+    // status from the index alone (step 6a).
+    index('api_request_log_user_mode_at').on(
+      table.userId,
+      table.mode,
+      table.at.desc(),
+      table.id.desc(),
+      table.status,
+    ),
     index('api_request_log_at').on(table.at),
   ],
 );
@@ -6327,7 +6355,7 @@ export const developerLimits = pgTable(
     ),
     check(
       'developer_limits_name',
-      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts')`,
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'live_publishable_keys', 'webhook_endpoints')`,
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
@@ -6437,12 +6465,17 @@ export const devTestEvents = pgTable(
       .references(() => devTestCheckouts.id, { onDelete: 'cascade' }),
     type: text('type').notNull(),
     objectId: text('object_id').notNull(),
+    // Step 5: when the webhook job made this event's deliveries (null until then; the outbox mark).
+    fannedOutAt: timestamp('fanned_out_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
+    index('dev_test_events_to_fan_out')
+      .on(table.createdAt)
+      .where(sql`fanned_out_at IS NULL`),
     check(
       'dev_test_events_type',
-      sql`${table.type} IN ('checkout.expired', 'tip.paid')`,
+      sql`${table.type} IN ('checkout.expired', 'checkout.paid', 'tip.paid')`,
     ),
     unique('dev_test_events_once').on(table.type, table.objectId),
     index('dev_test_events_user').on(table.userId, table.createdAt.desc()),
@@ -6474,5 +6507,281 @@ export const apiIdempotencyKeys = pgTable(
       sql`char_length(${table.key}) BETWEEN 1 AND 255`,
     ),
     index('api_idempotency_keys_created').on(table.createdAt),
+  ],
+);
+
+/*
+ * Public developer API live checkouts (step 3; spec "Checkouts: hosted pending checkout"). A row is a
+ * TipMe-hosted pending checkout: it holds no quote, intent or money until the supporter presses Pay on
+ * TipMe's page, which makes the quote through today's checkout service and claims it here. The tip is
+ * found through that quote (a quote funds exactly one tip); paid and failed are read from it, never
+ * stored. Only live keys reach this table. Kept, not purged: a paid one leads to a tip.
+ */
+export const apiCheckouts = pgTable(
+  'api_checkouts',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: currency(),
+    supporterName: text('supporter_name'),
+    message: text('message'),
+    returnUrl: text('return_url'),
+    metadata: jsonb('metadata')
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    status: text('status').notNull().default('pending'),
+    // Set when Pay claims the checkout: the quote today's checkout service made for it.
+    quoteId: uuid('quote_id')
+      .unique()
+      .references(() => tipQuotes.id),
+    // The tip's public id (`tip_…`), made with the claim and shown once the tip is paid.
+    tipPublicId: text('tip_public_id').unique(),
+    payStartedAt: timestamp('pay_started_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'api_checkouts_status',
+      sql`${table.status} IN ('pending', 'paying', 'expired')`,
+    ),
+    check(
+      'api_checkouts_claim',
+      sql`(${table.status} = 'paying') = (${table.quoteId} IS NOT NULL AND ${table.tipPublicId} IS NOT NULL AND ${table.payStartedAt} IS NOT NULL)`,
+    ),
+    check('api_checkouts_amount', sql`${table.amountMinor} > 0`),
+    check('api_checkouts_currency', sql`${table.currency} = 'NGN'`),
+    index('api_checkouts_user').on(table.userId, table.createdAt.desc()),
+    index('api_checkouts_due')
+      .on(table.expiresAt)
+      .where(sql`status = 'pending'`),
+    // A key's open checkouts (the open_checkouts cap).
+    index('api_checkouts_key_open')
+      .on(table.keyId)
+      .where(sql`status = 'pending'`),
+    // A key's paid-for checkouts this hour (failed_payments_per_hour) and stale claims.
+    index('api_checkouts_key_paying')
+      .on(table.keyId, table.payStartedAt)
+      .where(sql`status = 'paying'`),
+  ],
+);
+
+/**
+ * Live events (`dev_test_events` is test mode's), recorded for reading (`GET /v1/events`, step 4) and
+ * delivery (step 5). The type, the object's public id and a link to the object only: the body is drawn
+ * from the object when read or sent. One of each type per object. Recorded in the same transaction as
+ * the change it describes, once the money state is final (operations/api-events.ts); kept 30 days.
+ * Exactly one link for the types so far: `checkout.*` → checkout_id, `tip.*` → tip_id, `payout.*` →
+ * payout_id (step 4 made checkout_id nullable and added the other two).
+ */
+export const apiEvents = pgTable(
+  'api_events',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    checkoutId: uuid('checkout_id').references(() => apiCheckouts.id),
+    tipId: uuid('tip_id').references(() => tips.id),
+    payoutId: uuid('payout_id').references(() => payouts.id),
+    type: text('type').notNull(),
+    objectId: text('object_id').notNull(),
+    // Step 5: when the webhook job made this event's deliveries (null until then; the outbox mark).
+    fannedOutAt: timestamp('fanned_out_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('api_events_to_fan_out')
+      .on(table.createdAt)
+      .where(sql`fanned_out_at IS NULL`),
+    check(
+      'api_events_type',
+      sql`${table.type} IN ('checkout.expired', 'checkout.paid', 'tip.paid', 'tip.refunded', 'tip.reversed', 'payout.paid', 'payout.failed')`,
+    ),
+    check(
+      'api_events_subject',
+      sql`num_nonnulls(${table.checkoutId}, ${table.tipId}, ${table.payoutId}) <= 1
+        AND (${table.type} NOT LIKE 'checkout.%' OR ${table.checkoutId} IS NOT NULL)
+        AND (${table.type} NOT LIKE 'tip.%' OR ${table.tipId} IS NOT NULL)
+        AND (${table.type} NOT LIKE 'payout.%' OR ${table.payoutId} IS NOT NULL)`,
+    ),
+    unique('api_events_once').on(table.type, table.objectId),
+    index('api_events_user').on(table.userId, table.createdAt.desc()),
+    index('api_events_created').on(table.createdAt),
+  ],
+);
+
+/**
+ * Public ids (`tip_…`, `po_…`) of tips and payouts, made the first time the public API names one (an
+ * event or a read), so `tips` and `payouts` themselves are never changed for the API. A tip paid
+ * through a hosted checkout keeps the id its checkout already shows.
+ */
+/*
+ * Public ids for tips and payouts made outside the API (step 4), made the first time they are read.
+ * No foreign keys on purpose: a first read's insert would need KEY SHARE on the tip or payout row,
+ * which a money transaction may hold FOR UPDATE while it inserts the same id for its event, and the
+ * two would deadlock (losing the event). Tips and payouts are never deleted, so no orphans arise.
+ */
+export const apiTipIds = pgTable('api_tip_ids', {
+  tipId: uuid('tip_id').primaryKey(),
+  publicId: text('public_id').notNull().unique(),
+  createdAt: createdAt(),
+});
+
+export const apiPayoutIds = pgTable('api_payout_ids', {
+  payoutId: uuid('payout_id').primaryKey(),
+  publicId: text('public_id').notNull().unique(),
+  createdAt: createdAt(),
+});
+
+/*
+ * Outgoing webhooks (public API step 5; spec "Webhooks (outgoing, new)"). An endpoint belongs to one
+ * account and one mode; the mode decides which event table feeds it (`dev_test_events` for test,
+ * `api_events` for live), so test and live never mix. Managed in the dashboard only (spec "Stays
+ * internal"). The signing secret is kept sealed (the worker must sign with it), never hashed.
+ */
+export const webhookEndpoints = pgTable(
+  'webhook_endpoints',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    mode: text('mode').notNull(),
+    url: text('url').notNull(),
+    // Event names, or {'*'} for every event, now and later.
+    events: text('events').array().notNull().default(['*']),
+    description: text('description'),
+    // Null once deleted (the secret goes with the endpoint).
+    secretSealed: text('secret_sealed'),
+    // After a roll, the old secret still signs until previous_secret_until.
+    previousSecretSealed: text('previous_secret_sealed'),
+    previousSecretUntil: timestamp('previous_secret_until', {
+      withTimezone: true,
+    }),
+    enabled: boolean('enabled').notNull().default(true),
+    // 'failing': turned off by TipMe after three days of failures (the owner was emailed).
+    disabledReason: text('disabled_reason'),
+    // The first failure since the last success; null while healthy.
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('webhook_endpoints_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'webhook_endpoints_url',
+      sql`${table.url} LIKE 'https://%' AND char_length(${table.url}) <= 2048`,
+    ),
+    check(
+      'webhook_endpoints_events',
+      sql`cardinality(${table.events}) BETWEEN 1 AND 20`,
+    ),
+    check(
+      'webhook_endpoints_disabled',
+      sql`${table.disabledReason} IS NULL OR ${table.disabledReason} = 'failing'`,
+    ),
+    check(
+      'webhook_endpoints_secret',
+      sql`(${table.deletedAt} IS NULL) = (${table.secretSealed} IS NOT NULL)`,
+    ),
+    // An account's endpoints in a mode (the list and the limit).
+    index('webhook_endpoints_user')
+      .on(table.userId, table.mode)
+      .where(sql`deleted_at IS NULL`),
+  ],
+);
+
+/**
+ * "Send a test event" and Resend of a test ping, counted per account and UTC day (step 6a; review of
+ * #542, M6 and its re-review): at most WEBHOOK_TEST_EVENTS_PER_DAY. Kept as a counter, not counted
+ * from deliveries, so resending one ping row counts every time.
+ */
+export const webhookTestSends = pgTable(
+  'webhook_test_sends',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    sends: integer('sends').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.day] }),
+    check('webhook_test_sends_sends', sql`${table.sends} > 0`),
+  ],
+);
+
+/**
+ * One delivery of one event to one endpoint, and its log (30 days, then deleted by the job). The body
+ * is kept as sent, so every try sends the same bytes; it holds the event's own fields only.
+ */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    endpointId: uuid('endpoint_id')
+      .notNull()
+      .references(() => webhookEndpoints.id),
+    mode: text('mode').notNull(),
+    eventId: text('event_id').notNull(),
+    eventType: text('event_type').notNull(),
+    body: text('body').notNull(),
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    // When the retry window began: made, or resent.
+    windowStartedAt: timestamp('window_started_at', {
+      withTimezone: true,
+    }).notNull(),
+    // Pending: when it may be tried next (a claim moves it on by the lease).
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    lastStatusCode: integer('last_status_code'),
+    lastError: text('last_error'),
+    // The first 1 KB of the last answer.
+    lastResponse: text('last_response'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'webhook_deliveries_status',
+      sql`${table.status} IN ('pending', 'succeeded', 'failed')`,
+    ),
+    check('webhook_deliveries_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'webhook_deliveries_due',
+      sql`(${table.status} = 'pending') = (${table.nextAttemptAt} IS NOT NULL)`,
+    ),
+    check(
+      'webhook_deliveries_response',
+      sql`${table.lastResponse} IS NULL OR octet_length(${table.lastResponse}) <= 4096`,
+    ),
+    unique('webhook_deliveries_once').on(table.endpointId, table.eventId),
+    index('webhook_deliveries_due_at')
+      .on(table.nextAttemptAt)
+      .where(sql`status = 'pending'`),
+    index('webhook_deliveries_endpoint').on(
+      table.endpointId,
+      table.createdAt.desc(),
+    ),
+    index('webhook_deliveries_created').on(table.createdAt),
   ],
 );

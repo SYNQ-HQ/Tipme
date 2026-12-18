@@ -1,6 +1,8 @@
 import type {
   GiftReceipt,
   GiftStart,
+  HostedCheckoutPayment,
+  HostedCheckoutView,
   GiftStarted,
   ProfileReportReason,
   ProPrice,
@@ -185,6 +187,19 @@ export const testCheckoutDecide = (id: string, outcome: 'pay' | 'fail') =>
   call<TestCheckoutView>(
     `/v1/test-checkouts/${encodeURIComponent(id)}`,
     json({ outcome }),
+  );
+
+/** TipMe's hosted page for public API live checkouts (step 3): its Pay is the tip page's own flow. */
+export const hostedCheckoutRead = (id: string) =>
+  call<HostedCheckoutView>(
+    `/v1/hosted-checkouts/${encodeURIComponent(id)}`,
+    {},
+  );
+
+export const hostedCheckoutPay = (id: string) =>
+  call<HostedCheckoutPayment>(
+    `/v1/hosted-checkouts/${encodeURIComponent(id)}/pay`,
+    { method: 'POST' },
   );
 
 /** The pretend partner's account set-up page (Giving): where the account stands, and moving it. */

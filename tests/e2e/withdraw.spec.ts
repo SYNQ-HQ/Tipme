@@ -59,14 +59,20 @@ test('the withdraw page: ready, nothing yet, and a real pause', async ({
 }, testInfo) => {
   const { handle } = await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/withdraw');
-  await expect(
-    page.getByText('You have nothing to withdraw yet.'),
-  ).toBeVisible();
+  // Said once, by the total's line (fix round 1, M1).
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    'Nothing ready to withdraw yet',
+  );
+  await expect(page.getByText('You have nothing to withdraw yet.')).toHaveCount(
+    0,
+  );
   await expect(page.getByRole('button', { name: 'Withdraw' })).toBeDisabled();
 
   await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
   await page.reload();
-  await expect(meter(page)).toContainText('Ready to withdraw ₦1,900');
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    '₦1,900 ready to withdraw',
+  );
   // Owner, 25 Nov 2026: a person pays the partner's ₦50 on every withdrawal, from the amount.
   await expect(meter(page)).toContainText(
     'Transfer fee: ₦50, charged by our payment partner. It comes off the amount you withdraw.',
@@ -174,7 +180,7 @@ test('the withdraw page says every state the provider can put it in', async ({
   await expect(slip.locator('.tm-slip__stamp')).toHaveCount(0);
   await expect(page.getByText(/add a bank/i)).toHaveCount(0);
   await expect(
-    slip.getByRole('link', { name: 'Go to Get paid' }),
+    slip.getByRole('link', { name: 'Add bank account' }),
   ).toHaveAttribute('href', '/dashboard/settings#get-paid');
 
   await page.unroute('**/v1/me/withdrawal-quote');
@@ -238,7 +244,9 @@ for (const [code, message] of [
     const { handle } = await signUpRecipient(page, testInfo);
     await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
     await page.goto('/dashboard/withdraw');
-    await expect(meter(page)).toContainText('Ready to withdraw ₦1,900');
+    await expect(page.getByTestId('ready-line')).toHaveText(
+      '₦1,900 ready to withdraw',
+    );
     // What a fresh quote says by the time the request is refused.
     await fakeQuote(page, {
       state: 'ready',
@@ -267,11 +275,13 @@ for (const [code, message] of [
     await reloaded;
     // Still the field's own line, beside the amount.
     await expect(page.locator('.tm-field-error')).toHaveText(message);
-    await expect(meter(page)).toContainText('Ready to withdraw ₦1,000');
+    await expect(page.getByTestId('ready-line')).toHaveText(
+      '₦1,000 ready to withdraw',
+    );
     await expect(meter(page).locator('.withdraw__chip')).toContainText(
       'GTBank ••1234',
     );
-    await expect(page.getByText('Ready to withdraw ₦1,900')).toHaveCount(0);
+    await expect(page.getByText('₦1,900 ready to withdraw')).toHaveCount(0);
   });
 }
 
@@ -283,9 +293,9 @@ test('the withdraw screen writes every amount one way, and the minimum comes fro
   await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
   await page.goto('/dashboard/withdraw');
   await expect(
-    meter(page).getByRole('heading', { name: 'Available' }),
+    meter(page).getByRole('heading', { name: 'Your balance' }),
   ).toBeVisible();
-  await expect(page.getByTestId('withdraw-available')).toHaveText('₦1,900');
+  await expect(page.getByTestId('withdraw-total')).toHaveText('₦1,900');
   // The minimum in the hint is the policy's, written in the same format.
   await expect(
     page.getByText(/The smallest withdrawal is ₦2,000, or your whole balance/),
@@ -406,9 +416,15 @@ test('progress follows the real state only', async ({ page }, testInfo) => {
   await page.goto('/dashboard/withdraw');
   const history = page.getByRole('region', { name: 'Your withdrawals' });
   const moving = history.getByRole('listitem').filter({ hasText: '₦20,000' });
-  await expect(moving.getByText('On its way')).toBeVisible();
+  await expect(moving.getByText('On its way', { exact: true })).toBeVisible();
   const steps = moving.getByRole('list', { name: 'Progress' });
   await expect(steps.getByRole('listitem')).toHaveCount(3);
+  // Where the money is (flow fixes #25), never the partner's side of it.
+  await expect(steps.getByRole('listitem')).toContainText([
+    'Requested',
+    'On its way to your bank',
+    'Paid into your bank',
+  ]);
   await expect(steps.locator('[data-filled="true"]')).toHaveCount(2);
   // Paid only because the API says sent; a failed one says the money is back.
   const paid = history.getByRole('listitem').filter({ hasText: '₦35,000' });
@@ -772,7 +788,7 @@ test('a pretend payout paid changes the status in an open tab without a reload, 
   await tipAsVisitor(browser, handle, { name: 'Ada M.' });
   await expect(async () => {
     await page.goto('/dashboard/withdraw');
-    await expect(page.getByTestId('withdraw-available')).toHaveText('₦1,900', {
+    await expect(page.getByTestId('withdraw-total')).toHaveText('₦1,900', {
       timeout: 1000,
     });
   }).toPass({ timeout: 15_000 });
@@ -803,7 +819,7 @@ test('a pretend payout paid changes the status in an open tab without a reload, 
   await expect(row.getByText('Paid', { exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(watching.getByTestId('withdraw-available')).toHaveText('₦0');
+  await expect(watching.getByTestId('withdraw-total')).toHaveText('₦0');
   // Withdrawals never celebrate: the row changes colour and label, nothing moves.
   expect(
     await row.evaluate(
@@ -885,7 +901,7 @@ test('withdrawal requested is a done slip, and the instrument shows what the API
   const { handle } = await signUpRecipient(page, testInfo);
   await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
   await page.goto('/dashboard/withdraw');
-  await expect(page.getByTestId('withdraw-available')).toHaveText('₦1,900');
+  await expect(page.getByTestId('withdraw-total')).toHaveText('₦1,900');
   await page.getByLabel('Amount (NGN)').fill('1900');
   // The figure changes only from the dashboard's own answer, re-read after the request. A read a
   // late tip signal started can land beside the request with the old balance (burn-in, 14 Nov
@@ -915,7 +931,7 @@ test('withdrawal requested is a done slip, and the instrument shows what the API
     done.getByRole('link', { name: 'Back to your dashboard' }),
   ).toHaveAttribute('href', '/dashboard');
   await expect.poll(() => balances).toContain('0');
-  await expect(page.getByTestId('withdraw-available')).toHaveText('₦0');
+  await expect(page.getByTestId('withdraw-total')).toHaveText('₦0');
   await expectAccessible(page);
 });
 
@@ -982,7 +998,9 @@ test('a visit reads the quote once, and a refusal over the amount reads it once 
       : route.continue(),
   );
   await page.goto('/dashboard/withdraw');
-  await expect(meter(page)).toContainText('Ready to withdraw ₦5,400');
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    '₦5,400 ready to withdraw',
+  );
   expect(reads).toBe(1);
   // ₦1,800 is under the minimum against ₦5,400; ₦2,500 can go.
   await page.getByLabel('Amount (NGN)').fill('2500');

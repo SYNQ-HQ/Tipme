@@ -3575,3 +3575,32 @@ a.ops-people__card:hover {
   display: grid;
   gap: var(--space-1);
 }
+
+/* A referrer's referrals by stage (owner approved 18 Dec 2026, board F2 .rfsay/.rfempty): the line
+   saying what the Stage pick shows, and the empty pick with its way back to All. */
+.ops-referrals-say {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ops-referrals-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0 2px;
+}
+
+.ops-referrals-none h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.ops-referrals-none p {
+  margin: 0;
+}
+
+/* You collect sign-ups paused: today's admin keeps the page's heading clear of the warning. */
+.ops-collect-paused {
+  margin-bottom: 1.25rem;
+}

@@ -64,10 +64,10 @@ export function withAmount(
 }
 
 /**
- * What TipMe holds for a collect recipient beside their balance: kept until they add bank details,
- * or on its way once verified, and, on its own line, what is held while a refund of one of their
- * tips is settled (RM7). None is withdrawable. Money held for a dispute is in none of these: Home's
- * dispute notice says it (RM11). All are "0" for everyone else, so nothing shows for them.
+ * Older notes beside a balance: kept until they add a bank account, or arriving once verified,
+ * and, on its own line, what is on hold while a refund of one of their tips is settled (RM7). Home
+ * and Withdraw now say these as the one total's parts (MoneyTotal, flow fixes #9), with dispute
+ * holds under On hold too. All are "0" for everyone else, so nothing shows for them.
  */
 export function CollectHeldNotes({
   summary,

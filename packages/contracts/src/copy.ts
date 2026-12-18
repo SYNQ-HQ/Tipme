@@ -23,9 +23,9 @@ export * from './giving-settlement-copy.js';
  */
 export const COLLECT_COPY = {
   dashboardNoBank:
-    'You can take tips now. Add your bank details when you want to withdraw.',
-  balanceNote: 'Kept for you until you add your bank details.',
-  withdrawNoBank: 'Add bank details to withdraw',
+    'You can take tips now. Add your bank account when you want to withdraw.',
+  balanceNote: 'Kept for you until you add your bank account.',
+  withdrawNoBank: 'Add bank account',
   withdrawOwnName: 'Use a bank account in your own name.',
   nameHint: 'Use the name on your bank account.',
   firstNameMissing: 'Enter your first name.',
@@ -37,19 +37,23 @@ export const COLLECT_COPY = {
   checking: 'We’re checking your details. This usually takes a few minutes.',
   manualCheck: 'We’re checking this by hand. We’ll tell you when it’s done.',
   nameMismatch: 'This account isn’t in your name. Use one that is.',
-  verified: 'You’re all set. Your tips are on their way to you.',
-  onItsWay: 'On its way to you',
+  verified:
+    'You’re all set. Your tips are arriving, and you can withdraw them once they’re ready.',
+  onItsWay: 'Arriving',
   reminder: (amount: string) =>
-    `You have ${amount} in tips waiting. Add your bank details to withdraw it.`,
+    `You have ${amount} in tips waiting. Add your bank account to withdraw it.`,
   reminderLast: (date: string) =>
-    `Add your bank details by ${date}, or your page will pause new tips.`,
+    `Add your bank account by ${date}, or your page will pause new tips.`,
   pausedRecipient:
-    'Your page has paused tips. Add your bank details to start taking tips again.',
+    'Your page has paused tips. Add your bank account to start taking tips again.',
   pausedSupporter: (name: string) =>
     `${name} can’t take tips right now. Please try again later.`,
   receipt: (name: string) => `Paid to TipMe for ${name}`,
+  /** Under the receipt line (flow fixes #24): only that TipMe passes it on, no timing or licence. */
+  receiptPassOn: (name: string) => `TipMe passes your tip on to ${name}.`,
+  /** A bullet in Withdraw's "New accounts" box (flow fixes #12), so the box's title says "new". */
   firstWithdrawalCap: (amount: string) =>
-    `New accounts can withdraw up to ${amount} the first time.`,
+    `Your first withdrawal can be up to ${amount}.`,
   disputeHold: (amount: string) =>
     `A payment to you is being questioned. We’ve held ${amount} until it’s settled.`,
 } as const;
@@ -59,9 +63,31 @@ export const COLLECT_COPY = {
  * copy: never names the payment partner.
  */
 export const COLLECT_HELD_WORDS = {
-  kept: 'Kept for you until you add your bank details',
-  onItsWay: 'On its way to you',
-  refundHeld: 'Held while a refund is settled',
+  kept: 'Kept for you until you add your bank account',
+  onItsWay: 'Arriving',
+  refundHeld: 'On hold',
+} as const;
+
+/**
+ * One money vocabulary (flow fixes #9, #11; owner, 18 Dec 2026): every place a tip's money is
+ * shown uses these three words. Arriving is money being checked, kept back during a new account's
+ * wait or still clearing; Ready to withdraw is what can go now; On hold is held for a refund or a
+ * check. A You collect person with no bank keeps #536's words (COLLECT_HELD_WORDS.kept). Home's big
+ * number and Withdraw's top figure are the same total, with `readyLine` under it.
+ */
+export const MONEY_WORDS = {
+  total: 'Your balance',
+  arriving: 'Arriving',
+  ready: 'Ready to withdraw',
+  onHold: 'On hold',
+  readyLine: (amount: string) => `${amount} ready to withdraw`,
+  nothingReady: 'Nothing ready to withdraw yet',
+  /** Why part is on hold: over the first-withdrawal cap or today's limit (fix round 1, I1). */
+  newAccountLimit: 'New account limit',
+  /** Why part is on hold when only the daily limit applies, the first cap behind them (G1). */
+  dailyLimit: 'Daily limit',
+  /** Arriving money with a known time, in place of "Arriving" (G1; time as `19 Dec, 14:05`). */
+  readyBy: (time: string) => `Ready to withdraw by ${time}`,
 } as const;
 
 /**
@@ -71,7 +97,7 @@ export const COLLECT_HELD_WORDS = {
  */
 export const COLLECT_HELD_NOTE = {
   refundHeld: (amount: string) =>
-    `${amount} is held while a refund is settled.`,
+    `${amount} is on hold while a refund is settled.`,
 } as const;
 
 /**
@@ -84,14 +110,19 @@ export const COLLECT_WITHDRAW_WORDS = {
   thenWithdraw: 'You can withdraw it once it arrives.',
   bank: (bank: string) => `Withdrawals go to ${bank}`,
   /**
-   * Said only while a tip would wait (spec §4.6, proposed words): the allowance is the setting in
-   * force and the hours what a tip arriving now would get, both already formatted.
+   * Said only while a tip would wait (spec §4.6; shortened into bullets by flow fixes #12): the
+   * allowance is the setting in force and the hours what a tip arriving now would get, both
+   * already formatted.
    */
-  waitLine: (allowance: string, hours: string) =>
-    `Your first ${allowance} in tips arrives straight away. After that, tips arrive ${hours} after they’re received while your account is new.`,
-  /** The wait line when the allowance in force is 0: no first sentence (ruling R6). */
+  waitFirst: (allowance: string) =>
+    `Your first ${allowance} in tips arrives straight away.`,
+  waitAfter: (hours: string) =>
+    `After that, tips arrive ${hours} after they’re received.`,
+  /** The wait when the allowance in force is 0: no first line (ruling R6). */
   waitLineNoAllowance: (hours: string) =>
-    `Tips arrive ${hours} after they’re received while your account is new.`,
+    `Tips arrive ${hours} after they’re received.`,
+  /** The box that groups the wait, the daily limit and the first cap (flow fixes #12). */
+  newAccountsTitle: 'New accounts',
   /** The daily limit, in advance, for every collect account (spec §4.6). */
   dailyLimit: (amount: string) => `You can withdraw up to ${amount} a day.`,
 } as const;
@@ -111,11 +142,11 @@ export const COLLECT_SAME_BANK_WORDS = {
  * their tips wait until our payment partner checks the new name with their bank details again.
  */
 export const COLLECT_NAME_RECHECK_NOTICE = {
-  title: 'Add your bank details again',
-  body: 'Your verified name was changed. Add your bank details again so our payment partner can check the new name and send your tips.',
+  title: 'Add your bank account again',
+  body: 'Your verified name was changed. Add your bank account again so our payment partner can check the new name and send your tips.',
   /** Above the bank form on Withdraw and Get paid while they add it again (fix round 2). */
   formLine:
-    'Your name was updated. Add your bank details again so we can check it.',
+    'Your name was updated. Add your bank account again so we can check it.',
 } as const;
 
 /**
@@ -125,12 +156,12 @@ export const COLLECT_NAME_RECHECK_NOTICE = {
  */
 export const COLLECT_BANK_NAME_NOTICES = {
   review: {
-    title: 'We’re checking your bank details',
-    body: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+    title: 'We’re checking your bank account',
+    body: 'We’re checking your bank account by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
   },
   approved: {
-    title: 'Your bank details are checked',
-    body: 'Your bank details are checked. You can withdraw again.',
+    title: 'Your bank account is checked',
+    body: 'Your bank account is checked. You can withdraw again.',
   },
   refused: {
     title: 'Add a bank account in your name',
@@ -157,9 +188,9 @@ export const WITHDRAW_SPLIT_COPY = {
   partialTitle: 'Some of your balance is on hold',
   partial:
     'Some of your balance can’t be withdrawn right now. Try again later.',
-  bankTitle: 'Bank details needed',
-  bank: 'Add your bank details again to withdraw all of your balance.',
-  bankLink: 'Go to Get paid',
+  bankTitle: 'Bank account needed',
+  bank: 'Add your bank account again to withdraw all of your balance.',
+  bankLink: 'Add bank account again',
   heldTitle: 'Some tips can’t be paid out yet',
   held: 'Some of your tips were paid in a way TipMe can’t pay out from yet. Your tips are safe, and your balance stays here until withdrawals open.',
   mayArrive: (n: number) => `This may arrive as ${n} payments.`,
@@ -213,9 +244,9 @@ export const BUSINESS_SPLIT_COPY = {
   partialTitle: 'Some of the business’s balance is on hold',
   partial:
     'Some of the business’s balance can’t be withdrawn right now. Try again later.',
-  bankTitle: 'Bank details needed',
-  bank: 'Add the business’s bank details again to withdraw all of its balance.',
-  bankLink: 'Add bank details again',
+  bankTitle: 'Bank account needed',
+  bank: 'Add the business’s bank account again to withdraw all of its balance.',
+  bankLink: 'Add bank account again',
   heldTitle: 'Some tips can’t be paid out yet',
   held: 'Some of the business’s tips were paid in a way TipMe can’t pay out from yet. They’re safe, and stay in the business’s balance until withdrawals open.',
 } as const;
@@ -1187,6 +1218,7 @@ export const REFERRAL_NOTIFICATION_KINDS = [
   'referral_brm_ended',
   'referral_signed_up',
   'referral_page_live',
+  'referral_first_tip',
   'referral_qualified',
 ] as const;
 export type ReferralNotificationKind =
@@ -1216,6 +1248,10 @@ export const REFERRAL_NOTICE_COPY = {
   pageLiveTitle: (who: string | null) =>
     `${who ?? 'Someone you referred'} is live on TipMe`,
   pageLiveBody: 'Their page is live.',
+  // First tip (owner, 18 Dec 2026): never an amount.
+  firstTipTitle: (who: string | null) =>
+    `${who ?? 'Someone you referred'} got their first tip`,
+  firstTipBody: 'They got their first tip.',
   qualifiedTitle: (who: string | null) =>
     `${who ?? 'Someone you referred'} reached qualified`,
   qualifiedBody: 'They reached the qualified stage.',

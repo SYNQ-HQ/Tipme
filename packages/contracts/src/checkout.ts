@@ -175,6 +175,17 @@ export interface TipStatusView {
    * open (7 days, once). Never carries the note.
    */
   businessNote?: TipBusinessNote;
+  /**
+   * Public API step 3: a tip paid through a developer's hosted checkout, once final, links back to the
+   * developer's registered return URL with `checkout_id=chk_…`. Absent for every other tip.
+   */
+  returnUrl?: string;
+  /**
+   * The host of that registered return URL, from the start (hosted checkout board C8, 17 Dec 2026):
+   * while the tip is not final the receipt says a link back to it will appear. Absent for every other
+   * tip.
+   */
+  returnHost?: string;
   /** Business release 2: a team tip, shared equally among `people` on shift at `location`. */
   team?: { location: string; people: number };
   /** Business release 2: the share the business received of this tip, in percentages only. */

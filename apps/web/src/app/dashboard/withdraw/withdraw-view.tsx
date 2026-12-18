@@ -19,19 +19,16 @@ import {
   Surface,
 } from '@tipme/ui';
 import type { StampTone } from '@tipme/ui';
-import {
-  CollectHeldNotes,
-  withAmount,
-} from '@/components/dashboard/collect-status';
+import { MoneyTotal, NewAccounts } from '@/components/dashboard/money-total';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { dateOf, dayKey, timeOf } from '@/lib/lagos-time';
 import { bankLine } from '@/lib/withdrawal-bank';
 import {
-  collectDelayLine,
-  collectDailyLine,
+  newAccountsBox,
   TOO_SMALL,
   firstWithdrawalRowNote,
   FEE_DIFFERENCE_NOTE,
+  NOTHING_YET,
   partsView,
 } from '@/lib/withdraw-state';
 import { ExtraNotices, PartList } from '@/components/dashboard/withdraw-parts';
@@ -48,7 +45,12 @@ const requested = (iso: string) =>
     : `Requested ${dateOf(iso)}.`;
 
 /** The three steps a withdrawal's lamps light, one by one, from the API's state only. */
-const STEPS = ['Requested', 'Sent to our payment partner', 'Paid'] as const;
+// Flow fixes #25: where the money is, never the partner's side of it.
+const STEPS = [
+  'Requested',
+  'On its way to your bank',
+  'Paid into your bank',
+] as const;
 
 /**
  * What a withdrawal row says, only from the state the API reports. `stamp` is the tone of the
@@ -94,7 +96,7 @@ function describe(row: WithdrawalRow): {
         label: 'On its way',
         stamp: 'wait',
         steps: 2,
-        note: `${requested(row.requestedAt)} Sent to our payment partner.`,
+        note: `${requested(row.requestedAt)} On its way to your bank.`,
       };
     default:
       return {
@@ -203,7 +205,8 @@ export default function WithdrawPage({
     collectFailed,
     collecting,
     reloadCollect,
-    banks,
+    bankList,
+    retryBanks,
     allSet,
     reloadAll,
     history: list,
@@ -220,6 +223,7 @@ export default function WithdrawPage({
     send,
     onItsWay,
     derived,
+    money,
   } = useWithdraw();
 
   const summary = balance.data;
@@ -239,7 +243,7 @@ export default function WithdrawPage({
         onRetry={reloadCollect}
       />
     );
-  if (!summary || !collectKnown)
+  if (!summary || !collectKnown || !money)
     return <Skeleton label="Loading your balance" />;
   const history = (
     <History
@@ -263,14 +267,13 @@ export default function WithdrawPage({
         )}
         <div className="withdraw__layout">
           <div className="withdraw__money">
-            {(summary.keptMinor !== '0' || summary.refundHeldMinor !== '0') && (
-              <p className="withdraw__held">
-                <CollectHeldNotes
-                  summary={summary}
-                  className="withdraw__held-note"
-                />
-              </p>
-            )}
+            {/* The same total as Home's, even before a bank is added (flow fixes #9). */}
+            <section
+              className="withdraw__meter"
+              aria-labelledby={`${id}-total`}
+            >
+              <MoneyTotal id={`${id}-total`} money={money} />
+            </section>
             {collect.readdBank && (
               <p
                 className="collect-bank__recheck"
@@ -282,7 +285,8 @@ export default function WithdrawPage({
             <CollectBankForm
               bank={collect.readdBank ? null : collect.bank}
               read={collect}
-              banks={banks}
+              bankList={bankList}
+              onRetryBanks={retryBanks}
               onCheckAgain={reloadCollect}
               onAdded={(state) => {
                 void reloadCollect();
@@ -317,26 +321,21 @@ export default function WithdrawPage({
           <div className="withdraw__money">
             <section
               className="withdraw__meter"
-              aria-labelledby={`${id}-coming`}
+              aria-labelledby={`${id}-total`}
             >
-              <h2 id={`${id}-coming`} className="withdraw__cap">
-                {onItsWay.figure.caption}
-              </h2>
-              <p
-                className="withdraw__figure"
-                data-testid="withdraw-collect-figure"
-              >
-                <Money minor={onItsWay.figure.minor} />
-              </p>
-              <p className="withdraw__lamp">
-                <Lamp tone={onItsWay.lamp.tone} />
-                {onItsWay.lamp.text}
-              </p>
+              <MoneyTotal id={`${id}-total`} money={money} />
+              {onItsWay.lamp && (
+                <p className="withdraw__lamp">
+                  <Lamp tone={onItsWay.lamp.tone} />
+                  {onItsWay.lamp.text}
+                </p>
+              )}
               {onItsWay.lines.map((line) => (
                 <p key={line} className="withdraw__fine">
                   {line}
                 </p>
               ))}
+              <NewAccounts box={onItsWay.newAccounts} />
               {onItsWay.bank && (
                 <p className="withdraw__chip">
                   <span>{onItsWay.bank}</span>
@@ -411,17 +410,10 @@ export default function WithdrawPage({
       )}
       <div className="withdraw__layout">
         <div className="withdraw__money">
-          <section
-            className="withdraw__meter"
-            aria-labelledby={`${id}-available`}
-          >
-            <h2 id={`${id}-available`} className="withdraw__cap">
-              Available
-            </h2>
-            <p className="withdraw__figure" data-testid="withdraw-available">
-              <Money minor={summary.availableMinor} />
-            </p>
-            {lamp && (
+          <section className="withdraw__meter" aria-labelledby={`${id}-total`}>
+            <MoneyTotal id={`${id}-total`} money={money} />
+            {/* Ready: the total's line says what can go, so the lamp would say it twice. */}
+            {lamp && state.kind !== 'ready' && (
               <p className="withdraw__lamp">
                 <Lamp tone={lamp.tone} />
                 {lamp.text}
@@ -430,38 +422,17 @@ export default function WithdrawPage({
             {readyWithMoney && feeLine && (
               <p className="withdraw__fine">{feeLine}</p>
             )}
-            {/* You collect (spec §2.1 step 6, §8): what is still on its way or held for a refund, and the
-                first cap. */}
-            {(summary.onItsWayMinor !== '0' ||
-              summary.refundHeldMinor !== '0') && (
-              <p className="withdraw__fine">
-                <CollectHeldNotes
-                  summary={summary}
-                  className="withdraw__held-note"
-                />
-              </p>
-            )}
-            {collectDelayLine(collect) && (
-              <p className="withdraw__fine" data-testid="collect-delay">
-                {collectDelayLine(collect)}
-              </p>
-            )}
-            {collectDailyLine(collect) && (
-              <p className="withdraw__fine" data-testid="collect-daily-limit">
-                {collectDailyLine(collect)}
-              </p>
-            )}
-            {collect?.firstWithdrawalCapMinor && (
-              <p className="withdraw__fine" data-testid="first-withdrawal-cap">
-                {withAmount(
-                  COLLECT_COPY.firstWithdrawalCap,
-                  collect.firstWithdrawalCapMinor,
-                )}
-              </p>
-            )}
+            {/* You collect (spec §2.1 step 6, §8): what is arriving or on hold is in the total's
+                parts; a new account's wait, daily limit and first cap are one box (flow fixes #12). */}
+            <NewAccounts
+              box={newAccountsBox(collect, {
+                availableMinor: summary.availableMinor,
+              })}
+            />
             {state.place === 'instrument' && !readyWithMoney && (
               <p className="withdraw__fine">
-                {notice.body}
+                {/* The total's line already says nothing is ready (fix round 1, M1). */}
+                {notice.body !== NOTHING_YET && notice.body}
                 {noticeLink && <> {noticeLink}</>}
                 {state.kind === 'needs_check' && (
                   <>

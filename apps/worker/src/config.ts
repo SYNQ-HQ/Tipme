@@ -116,6 +116,13 @@ export const workerConfigSchema = z
     ALERT_WEBHOOK_URL: z.url({ protocol: /^https?$/ }).optional(),
     RECONCILE_INTERVAL_MS: z.coerce.number().int().min(100).default(60_000),
     RECONCILE_MIN_AGE_MS: z.coerce.number().int().min(0).default(120_000),
+    // Developer webhooks (public API step 5): how often the delivery job runs. 0 turns delivery off
+    // and removes its schedule; otherwise at least 5 seconds.
+    WEBHOOK_DELIVERY_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .refine((ms) => ms === 0 || (ms >= 5_000 && ms <= 600_000))
+      .default(30_000),
     // Monthly budget for TipMe's cash rewards, in minor units (pretend money; D-05 pending).
     // Unset resolves below: 0 on a production copy, the pretend default everywhere else.
     REWARD_CASH_BUDGET_MINOR_PER_MONTH: z.coerce.bigint().min(0n).optional(),
@@ -172,6 +179,25 @@ export const workerConfigSchema = z
       });
     // A production copy carries none of the rehearsal settings (messages name, never show, them).
     if (isProductionCopy(config)) {
+      // Webhook checkout `url`s (and email links) are built from WEB_ORIGIN, so it must be the real
+      // public https address, as the API's config requires (apps/api/src/config.ts). The default
+      // is localhost, so an unset one is refused here too.
+      const web = new URL(config.WEB_ORIGIN);
+      if (web.protocol !== 'https:')
+        context.addIssue({
+          code: 'custom',
+          path: ['WEB_ORIGIN'],
+          message: 'production requires HTTPS',
+        });
+      if (
+        ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(web.hostname) ||
+        web.hostname.endsWith('.localhost')
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['WEB_ORIGIN'],
+          message: 'production needs the public web address, not localhost',
+        });
       // Reward cash posts to real recipients' balances, so it stays 0 until D-05 decides it.
       if ((config.REWARD_CASH_BUDGET_MINOR_PER_MONTH ?? 0n) !== 0n)
         context.addIssue({

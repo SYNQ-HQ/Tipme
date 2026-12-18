@@ -133,6 +133,8 @@ export const apiConfigSchema = z
       .min(1)
       .default(30),
     RATE_LIMIT_BANK_READ_PER_MIN: z.coerce.number().int().min(1).default(30),
+    // GET /v1/payout-banks, per signed-in person: a cached list, so it has its own allowance.
+    RATE_LIMIT_BANK_LIST_PER_MIN: z.coerce.number().int().min(1).default(60),
     // Live stream connects per address per minute, counted before the session check. Tests raise it.
     // TipMe for businesses: public location reads and search (per address, a minute), and the
     // supporter's note after paying (per address, an hour).

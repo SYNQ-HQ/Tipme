@@ -7,7 +7,7 @@ import type {
   DashboardSummary,
   WeeklyReportData,
 } from '@tipme/contracts';
-import { COLLECT_COPY, COLLECT_HELD_NOTE } from '@tipme/contracts/copy';
+import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, Slip, StandingWarning } from '@tipme/ui';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
@@ -19,11 +19,8 @@ import { PageCard } from '@/components/dashboard/page-card';
 import { RecapTeaser } from '@/components/dashboard/recap-teaser';
 import { TrendChart } from '@/components/dashboard/trend-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
-import {
-  CollectHeldNotes,
-  useCollectStatus,
-  withAmount,
-} from '@/components/dashboard/collect-status';
+import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
+import { withAmount } from '@/components/dashboard/collect-status';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { withdrawalInFlight } from '@/lib/quote-merge';
@@ -34,13 +31,21 @@ import { recipientReturned, track } from '@/lib/analytics';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
-import { withdrawableNow } from '@/lib/withdraw-state';
+import { OFFLINE_PROMPT, PUT_ONLINE, splitBankTodo } from '@/lib/poster-home';
+import {
+  collectBlocksWithdraw,
+  collectLimitNote,
+  hasCollectLimits,
+  moneyBreakdown,
+  readyFromQuote,
+} from '@/lib/money-words';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { Money } from '@/components/money';
 import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
 import { weekTeaserLabel } from '@/lib/iso-week';
 import { useReferralConfig } from '@/lib/referral-client';
+import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 function Tile({
   label,
@@ -72,7 +77,9 @@ function Tile({
 }
 
 export default function DashboardHome() {
-  const { profile, attention, paymentsNeedSetup } = useRecipient();
+  // The shell reads the You collect status once for the whole dashboard (null for everyone not on it).
+  const { profile, attention, paymentsNeedSetup, collect, collectKnown } =
+    useRecipient();
   const copy = paymentModeCopy(usePaymentMode());
   // Referral links: null while the switch is off, and then More has no Referrals link.
   const referrals = useReferralConfig() !== null;
@@ -96,6 +103,13 @@ export default function DashboardHome() {
   );
   const summary = balance.data;
   const activity = recent.data;
+  // On a phone the add-bank to-do leads the page, above the setup card, if it is known when the page
+  // body first paints (decided once per visit, so it never pushes the page down); else it waits in
+  // the reminders. Drawn in exactly one place (bankTodoPlacement).
+  const bankPlace = useBankTodoPlace(
+    Boolean(summary && activity),
+    homeReminders(attention).some((item) => item.id === 'add_bank'),
+  );
   const { arriving, highlighted } = useArrivals(activity);
   const balanceRose = useBalanceRose(summary);
   const latestWeek = week.data?.[0] ?? null;
@@ -106,7 +120,6 @@ export default function DashboardHome() {
     ? weekTeaserLabel(latestWeek.week, openedAt)
     : null;
   // You collect (plan Task 14, spec §2.1): null for everyone not on it, so nothing below changes.
-  const { collect, known: collectKnown } = useCollectStatus();
   const [shared, setShared] = useState('');
   const firstName = profile.displayName.split(/\s+/)[0];
 
@@ -128,6 +141,9 @@ export default function DashboardHome() {
     }
   };
 
+  // A passed "Ready to withdraw by" time is redrawn as plain Arriving, even with nothing live (G1).
+  useReadyByExpiry(summary?.arrivingReadyAt);
+
   // Only a first load that failed blanks the page; a failed refresh keeps the last numbers.
   if (balance.error === 'load' || recent.error === 'load')
     return (
@@ -146,33 +162,31 @@ export default function DashboardHome() {
   const pageReady =
     profileDetailsComplete && profile.pageState === 'live' && !paymentTodo;
   const live = profile.pageState === 'live';
+  // Taken offline (or never put online), not paused by TipMe: the owner can put it online (#17).
+  const offline = profile.pageState === 'not_live' && !profile.suspended;
   // When the figures on screen were last read: the older of the two that failed to refresh.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
     .map((panel) => panel.updatedAt as Date)
     .sort((a, b) => a.getTime() - b.getTime())[0];
-  // Pending money is named only when the API reports some, and is never counted as available.
-  const pending = summary.confirmingMinor !== '0';
-  // "Ready to withdraw" is only what the withdrawal quote allows now (the rule Withdraw uses). The
-  // ledger balance above it can be larger: tips still settling, or setup not finished. A quote that
-  // is loading or failed says nothing rather than guessing.
-  const withdrawable =
-    quote.data && !quote.error
-      ? withdrawableNow({
-          availableMinor: summary.availableMinor,
-          withdrawalsAvailable: summary.withdrawalsAvailable,
-          quote: quote.data,
-          needsCheck: quote.needsCheck,
-        })
-      : BigInt(0);
-
-  // Collect: the balance is everything TipMe holds for them too, with notes saying what is kept and
-  // what is on its way (neither withdrawable yet). Both are "0" for everyone else.
-  const balanceMinor = (
-    BigInt(summary.availableMinor) +
-    BigInt(summary.keptMinor) +
-    BigInt(summary.onItsWayMinor)
-  ).toString();
+  // One total and one line (flow fixes #9): everything that is theirs (arriving, kept, ready and
+  // on hold), the same figure as Withdraw's, and under it what the withdrawal quote allows now (the
+  // rule Withdraw uses). A quote that is loading or failed says no line rather than guessing.
+  const money = moneyBreakdown({
+    summary,
+    ...readyFromQuote({
+      availableMinor: summary.availableMinor,
+      withdrawalsAvailable: summary.withdrawalsAvailable,
+      quote: quote.data && !quote.error ? quote.data : null,
+      needsCheck: quote.needsCheck,
+      // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
+      collectBlocked: collectBlocksWithdraw(collect),
+      collectLimits: hasCollectLimits(collect),
+      // G1 item 5: "Daily limit" once only the daily limit applies.
+      limitNote: collectLimitNote(collect),
+    }),
+  });
+  const balanceMinor = money.totalMinor;
   const collectNotice = collect?.paused ? (
     <StandingWarning
       title={COLLECT_COPY.pausedRecipient}
@@ -189,7 +203,16 @@ export default function DashboardHome() {
         )
       }
     />
-  ) : collect && !collect.verified && !collect.bank ? (
+  ) : collect &&
+    !collect.verified &&
+    !collect.bank &&
+    // One prompt: the add-bank to-do (same read) replaces this line when it shows, and the line
+    // waits for the reminders to be known so it never paints and then swaps.
+    attention !== null &&
+    // Sign-ups paused (owner, 18 Dec 2026): "tips start soon" says it, never "take tips now".
+    !homeReminders(attention).some(
+      (item) => item.id === 'add_bank' || item.id === 'tips_start_soon',
+    ) ? (
     <p className="collect-line">
       {COLLECT_COPY.dashboardNoBank}{' '}
       <Link href="/dashboard/withdraw">{COLLECT_COPY.withdrawNoBank}</Link>
@@ -274,7 +297,31 @@ export default function DashboardHome() {
   const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
   // UI-08: a reminder that stops nothing (the recovery email) comes after the balance or the setup
   // steps, never before them; the shell leaves it to Home.
-  const reminders = homeReminders(attention);
+  const { top: bankTop, rest: reminders } = splitBankTodo(
+    homeReminders(attention),
+    bankPlace,
+  );
+  const bankTopSlip = bankTop && (
+    <section
+      className="owner-attention owner-attention--home"
+      aria-label="Bank account"
+    >
+      <Slip tone="neutral" title={bankTop.title}>
+        {bankTop.body}
+        {bankTop.action && (
+          <>
+            {' '}
+            <Link
+              className="tm-button tm-button--primary owner-attention__action"
+              href={bankTop.action.href}
+            >
+              {bankTop.action.label}
+            </Link>
+          </>
+        )}
+      </Slip>
+    </section>
+  );
   const reminderSlips = reminders.length > 0 && (
     <section
       className="owner-attention owner-attention--home"
@@ -317,6 +364,7 @@ export default function DashboardHome() {
         {collectNotice}
         {disputeNotice}
         {feeWaiverNotice}
+        {bankTopSlip}
         {setup === 'reset' && (
           <section
             className="first-day recipient-setup"
@@ -355,7 +403,9 @@ export default function DashboardHome() {
               <p>
                 {pageReady
                   ? 'Your page is live. Share your link or QR code so supporters can find you.'
-                  : 'Set up the page supporters will see, then share your link or QR code.'}
+                  : offline
+                    ? OFFLINE_PROMPT
+                    : 'Set up the page supporters will see, then share your link or QR code.'}
               </p>
             </div>
             <ol className="recipient-setup__steps">
@@ -411,20 +461,22 @@ export default function DashboardHome() {
                     <Money minor={balanceMinor} />
                   </strong>
                 </span>
-                <CollectHeldNotes
-                  summary={summary}
-                  className="balance-card__note"
-                  refundHeld={false}
-                />
-                {withdrawable > BigInt(0) && (
-                  <span className="balance-card__note" data-testid="ready">
-                    Ready to withdraw <Money minor={withdrawable.toString()} />
+                {money.readyLine && (
+                  <span className="balance-card__note" data-testid="ready-line">
+                    {money.readyLine}
                   </span>
                 )}
-                {pending && (
-                  <span className="balance-card__note">
-                    <Money minor={summary.confirmingMinor} /> still being
-                    confirmed
+                {/* G1 item 1: when the arriving money is ready, once known. No amount. */}
+                {money.readyByLine && (
+                  <span className="balance-card__note" data-testid="ready-by">
+                    {money.readyByLine}
+                  </span>
+                )}
+                {/* You collect with no bank: #536's words, the bank to-do says what to do. */}
+                {summary.keptMinor !== '0' && (
+                  <span className="balance-card__note" data-testid="kept">
+                    <Money minor={summary.keptMinor} />{' '}
+                    {COLLECT_COPY.balanceNote}
                   </span>
                 )}
                 {refreshNote}
@@ -436,27 +488,36 @@ export default function DashboardHome() {
                 >
                   Withdraw
                 </Link>
-                <Button variant="secondary" onClick={() => void share()}>
-                  Share link
-                </Button>
-                <Link
-                  className="tm-button tm-button--secondary"
-                  href="/dashboard/qr"
-                >
-                  Show QR
-                </Link>
-              </nav>
-              {shareStatus}
-            </section>
-            {/* Not part of "Your balance", so said below it, never in its notes (R5-M2). */}
-            {summary.refundHeldMinor !== '0' && (
-              <p className="balance-held-note" data-testid="refund-held-note">
-                {withAmount(
-                  COLLECT_HELD_NOTE.refundHeld,
-                  summary.refundHeldMinor,
+                {/* Offline, there is no link to share yet (audit #17). */}
+                {!offline ? (
+                  <Button variant="secondary" onClick={() => void share()}>
+                    Share link
+                  </Button>
+                ) : (
+                  <Link
+                    className="tm-button tm-button--secondary"
+                    href="/dashboard/settings#page"
+                  >
+                    {PUT_ONLINE}
+                  </Link>
                 )}
-              </p>
-            )}
+                {!offline && (
+                  <Link
+                    className="tm-button tm-button--secondary"
+                    href="/dashboard/qr"
+                  >
+                    Show QR
+                  </Link>
+                )}
+              </nav>
+              {!offline ? (
+                shareStatus
+              ) : (
+                <p className="tm-hint dashboard-share-status">
+                  {OFFLINE_PROMPT}
+                </p>
+              )}
+            </section>
             {reminderSlips}
             <section
               aria-labelledby="performance-title"

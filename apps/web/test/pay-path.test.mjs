@@ -10,6 +10,9 @@ const form = readFileSync(formPath, 'utf8');
 // TipMe Giving (Task 18): a gift's checkout opens only from the give form.
 const giveFormPath = join(src, 'components/giving/give-form.tsx');
 const giveForm = readFileSync(giveFormPath, 'utf8');
+// Public API step 3: a developer's hosted checkout opens the tip's checkout only from its Pay.
+const hostedPath = join(src, 'app/checkout/[id]/hosted-checkout-view.tsx');
+const hosted = readFileSync(hostedPath, 'utf8');
 
 function sources(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -41,7 +44,12 @@ test('nothing in the web app opens a checkout another way', () => {
     // Pro plan purchases have their own checkout (Settings > Plan, lib/pro-buy.ts); a tip's
     // checkout link is read only by the tip form. Giving Pro's buy flow moved unchanged into
     // sections/use-plan.ts, which today's Plan and the poster Plan (G12) both use.
-    if (/checkoutUrl/.test(text) && file !== formPath && file !== giveFormPath)
+    if (
+      /checkoutUrl/.test(text) &&
+      file !== formPath &&
+      file !== giveFormPath &&
+      file !== hostedPath
+    )
       assert.match(
         name,
         /(^|\/)(pro-[\w-]+\.ts|sections\/(plan\.tsx|use-plan\.ts)|dashboard-poster\/giving\/poster-giving-plan\.tsx)$/,
@@ -64,4 +72,13 @@ test('the form refuses an amount the quote does not match', () => {
     form,
     /Number\(current\.tipMinor\) !== amount \|\|\s*Number\(current\.payerTotalMinor\) !== amount/,
   );
+});
+
+test('the hosted checkout has one way to pay: location.assign(result.data.checkoutUrl) after result.ok', () => {
+  assert.equal((hosted.match(/location\.assign\(/g) ?? []).length, 1);
+  const ok = hosted.indexOf('if (result.ok) {');
+  const pay = hosted.indexOf('location.assign(result.data.checkoutUrl)');
+  assert.ok(ok > 0 && pay > ok, 'the redirect sits inside if (result.ok)');
+  assert.doesNotMatch(hosted.slice(ok, pay), /\breturn\b/);
+  assert.equal((hosted.match(/checkoutUrl/g) ?? []).length, 1);
 });

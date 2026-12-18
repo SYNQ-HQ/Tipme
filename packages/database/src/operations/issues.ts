@@ -35,6 +35,7 @@ import {
 import type { GivingIssueSummaryInput } from './giving-issue-summary.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordAudit } from './audit.js';
+import { lockCollectReserve } from './collect-reserve-lock.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { canonicalId, readMailboxes, sharesMailbox } from './staff.js';
@@ -154,6 +155,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   sign_in_code_spike: 'account',
   collect_bank_name: 'account',
   partner_app_deauthorized: 'account',
+  developer_key_paused: 'account',
   // Giving phase 2: each slice adds its severities in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_SEVERITY,
   ...GIVING_SETTLEMENT_ISSUE_SEVERITY,
@@ -314,6 +316,9 @@ function summaryOf(
       return `${page}'s bank account name didn't clearly match their legal name. Their withdrawals wait until staff approve or refuse it from You collect → Bank names.`;
     case 'support_request':
       return `A support request from ${page}. Reveal it to read their words and how to reach them.`;
+    case 'developer_key_paused':
+      // Ids only: the subject holds the account and the key's public id.
+      return `A developer key of ${page} was paused for 24 hours: many payments from its checkouts failed within an hour, which can be card testing. Check the account's recent tips before it resumes.`;
     case 'partner_app_deauthorized':
       // Ids only (spec 2026-12-11): the subject holds the account, the API log the event id.
       return 'Our payment partner said an app connection to TipMe was disconnected. TipMe uses no app connections, so check the partner dashboard, and the API log webhook.app_deauthorized for the event id.';
@@ -995,8 +1000,87 @@ export function autoResolveIssues(
         )
       )
         resolved += 1;
+    // The You collect rule holds again: each picked issue is closed under the reserve check's lock,
+    // after the same query reads it as covered again (a broken reading may have landed meanwhile).
+    for (const row of await coveredBrokenIssues(db, null))
+      if (
+        await closeCoveredBrokenIssue(db, {
+          issueId: row.id,
+          provider: row.provider,
+          now,
+        })
+      )
+        resolved += 1;
     return { resolved };
   });
+}
+
+const COVERED_REASON =
+  "TipMe's balance covered what it holds for recipients in two readings in a row.";
+
+/**
+ * Open `collect_invariant_broken` issues whose cause has cleared: the two latest reserve readings of
+ * the issue's provider in its currency (the dedupe key's scope, collect_invariant_broken.<CUR>.<id>)
+ * were both taken after it opened and both read a balance covering what is held. An unread reading
+ * (level NULL) never counts. The issue records no provider: it is the provider of the broken reading
+ * the issue opened with (the latest `breach` in its currency at or before it opened), so an issue
+ * with no broken reading behind it (opened by hand) is never closed here. Readings are ordered by
+ * (read_at, id) descending, as the (provider, currency, read_at) index. An issue whose opened_at is
+ * ahead of later readings' read_at (clock skew) never closes here: it fails safe, staff resolve it.
+ */
+function coveredBrokenIssues(
+  db: Database | Tx,
+  issueId: string | null,
+): Promise<{ id: string; provider: string }[]> {
+  return db
+    .execute<{ id: string; provider: string }>(
+      sql`
+      SELECT i.id, opened.provider
+        FROM issues i
+        CROSS JOIN LATERAL (
+          SELECT r.provider FROM collect_reserve_readings r
+           WHERE r.currency = split_part(i.dedupe_key, '.', 2)
+             AND r.level = 'breach' AND r.read_at <= i.opened_at
+           ORDER BY r.read_at DESC, r.id DESC
+           LIMIT 1) opened
+       WHERE i.status = 'open' AND i.kind = 'collect_invariant_broken'
+         ${issueId === null ? sql`` : sql`AND i.id = ${issueId}`}
+         AND (SELECT count(*) FROM (
+                SELECT r.level, r.read_at FROM collect_reserve_readings r
+                 WHERE r.provider = opened.provider
+                   AND r.currency = split_part(i.dedupe_key, '.', 2)
+                 ORDER BY r.read_at DESC, r.id DESC
+                 LIMIT 2) latest
+               WHERE latest.read_at > i.opened_at
+                 AND latest.level IS NOT NULL AND latest.level <> 'breach') = 2
+       LIMIT 500`,
+    )
+    .then((result) => result.rows);
+}
+
+/**
+ * Closes one covered `collect_invariant_broken` issue: under the reserve check's lock for its
+ * provider, it is read as covered again first, and left open if it no longer is. Closing it resumes
+ * You collect sign-ups. True when it closed.
+ */
+export function closeCoveredBrokenIssue(
+  db: Database,
+  input: { issueId: string; provider: string; now: Date },
+): Promise<boolean> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      await lockCollectReserve(tx, input.provider);
+      const [still] = await coveredBrokenIssues(tx, input.issueId);
+      if (!still || still.provider !== input.provider) return false;
+      return markResolved(tx, {
+        issueId: input.issueId,
+        resolvedBy: 'system',
+        staffUserId: null,
+        reason: COVERED_REASON,
+        now: input.now,
+      });
+    }),
+  );
 }
 
 export type IssueView = OpsIssue;

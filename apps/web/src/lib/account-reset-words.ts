@@ -26,7 +26,7 @@ export const OPS_RESET_REFUSAL_WORDS: Record<AccountResetRefusal, string> = {
   PAYMENT_IN_PROGRESS: 'A tip to them is still being paid',
   SHARE_IN_PROGRESS: 'A business share is still moving',
   PRO_PAYMENT_IN_PROGRESS: "A Pro payment isn't settled yet",
-  BANK_CHANGE_IN_PROGRESS: "They're changing their bank details right now",
+  BANK_CHANGE_IN_PROGRESS: "They're changing their bank account right now",
   WITHDRAWAL_HOLD: 'Their withdrawals are on hold',
   PAYMENT_SETUP_IN_PROGRESS:
     'Their payment setup is stuck mid-way. Resolve it first (payment repair), then start the reset again',
@@ -55,7 +55,7 @@ export const PERSON_RESET_REFUSAL_WORDS: Record<AccountResetRefusal, string> = {
   PRO_PAYMENT_IN_PROGRESS:
     "Your Pro payment isn't settled yet. Open this link again once it is.",
   BANK_CHANGE_IN_PROGRESS:
-    "You're changing your bank details. Finish that, then open this link again.",
+    "You're changing your bank account. Finish that, then open this link again.",
   WITHDRAWAL_HOLD: ASK_SUPPORT,
   PAYMENT_SETUP_IN_PROGRESS: ASK_SUPPORT,
   RECOVERY_OPEN: ASK_SUPPORT,
@@ -87,7 +87,7 @@ export const RESET_KEEPS: readonly string[] = [
 /** Whether this person's payment setup goes with the reset (§4). */
 export const resetPaymentLine = (paymentSetup: 'clear' | 'keep') =>
   paymentSetup === 'keep'
-    ? 'Their payment setup has received money, so it stays; they change bank details the normal way'
+    ? 'Their payment setup has received money, so it stays; they change their bank account the normal way'
     : "Their payment setup was never used, so it's cleared too";
 
 /** The open link, as staff read it (§5.8); null when no link is open. */

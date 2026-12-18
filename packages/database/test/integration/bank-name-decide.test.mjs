@@ -208,7 +208,7 @@ test("approve lifts the review and lets the partner's answer stand", async (t) =
   assert.ok((await s.hold()).released_at instanceof Date);
   const notices = await s.notices('collect_bank_approved');
   assert.equal(notices.length, 1);
-  assert.equal(notices[0].title, 'Your bank details are checked');
+  assert.equal(notices[0].title, 'Your bank account is checked');
 
   assert.equal(
     await refreshPendingDestination(s.db, partner('usable'), {

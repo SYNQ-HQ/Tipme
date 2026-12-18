@@ -22,21 +22,24 @@ import { tipFromProfile } from '../shared/tip-flow';
 // The spec's words (§10), as a reader sees them. COLLECT_COPY is checked against the spec in
 // apps/web/test/collect-copy.test.mjs; these are what the browser must show.
 const COPY = {
+  // The Home to-do that replaces the passive noBank line while no bank is saved.
+  todo: 'Add your bank account',
   noBank:
-    'You can take tips now. Add your bank details when you want to withdraw.',
-  kept: 'Kept for you until you add your bank details.',
-  addBank: 'Add bank details to withdraw',
+    'You can take tips now. Add your bank account when you want to withdraw.',
+  kept: 'Kept for you until you add your bank account.',
+  addBank: 'Add bank account',
   ownName: 'Use a bank account in your own name.',
   checking: 'We’re checking your details. This usually takes a few minutes.',
   manual: 'We’re checking this by hand. We’ll tell you when it’s done.',
   mismatch:
     // The owner's wording (22 Nov), now spec §10's.
     'This account isn’t in your name. Use one that is.',
-  verified: 'You’re all set. Your tips are on their way to you.',
+  verified:
+    'You’re all set. Your tips are arriving, and you can withdraw them once they’re ready.',
   paused:
-    'Your page has paused tips. Add your bank details to start taking tips again.',
-  nothingNow: 'Nothing to withdraw right now',
-  nothingYet: 'You have nothing to withdraw yet.',
+    'Your page has paused tips. Add your bank account to start taking tips again.',
+  // The one line under the total (flow fixes #9).
+  nothingReady: 'Nothing ready to withdraw yet',
   // A first tip is inside the no-wait allowance, so no wait line (spec §4.6); the daily limit is said.
   waitLine: /^Your first ₦[\d,]+ in tips arrives straight away\./,
   daily: 'You can withdraw up to ₦200,000 a day.',
@@ -290,7 +293,7 @@ for (const [label, viewport] of VIEWPORTS) {
   test.describe(`${label}`, () => {
     test.use({ viewport });
 
-    test('a new collect recipient sees "You can take tips now…" and the kept-for-you note after a tip', async ({
+    test('a new collect recipient sees the add-bank to-do (not the passive line), and the kept-for-you note after a tip', async ({
       page,
       browser,
     }, testInfo) => {
@@ -298,9 +301,15 @@ for (const [label, viewport] of VIEWPORTS) {
 
       await page.goto('/dashboard');
       const main = page.getByRole('main');
-      await expect(main.getByText(COPY.noBank)).toBeVisible();
+      await expect(main.getByText(COPY.todo, { exact: true })).toBeVisible();
+      // One prompt: the passive line is replaced by the to-do, which leads to Withdraw.
+      await expect(main.getByText(COPY.noBank)).toHaveCount(0);
+      // On a phone it sits under the greeting, wider it is in Reminders: one place either way.
+      // (Home's pill may show the same link too; every one of them goes to Withdraw.)
       await expect(
-        main.getByRole('link', { name: COPY.addBank }),
+        main
+          .getByRole('link', { name: 'Add bank account', exact: true })
+          .first(),
       ).toHaveAttribute('href', '/dashboard/withdraw');
 
       await tipAsVisitor(browser, handle);
@@ -309,8 +318,10 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(balance.getByTestId('kept')).toContainText(COPY.kept);
       // The tip's share is in the balance, and none of it is ready to withdraw.
       await expect(balance.getByTestId('balance')).not.toHaveText('₦0');
-      await expect(balance.getByTestId('ready')).toHaveCount(0);
-      await expect(main.getByText(COPY.noBank)).toBeVisible();
+      await expect(balance.getByTestId('ready-line')).toHaveText(
+        COPY.nothingReady,
+      );
+      await expect(main.getByText(COPY.todo, { exact: true })).toBeVisible();
 
       await page.goto('/dashboard/earnings');
       await expect(page.getByRole('main').getByTestId('kept')).toContainText(
@@ -319,7 +330,7 @@ for (const [label, viewport] of VIEWPORTS) {
       expect(await fitsViewport(page)).toBe(true);
     });
 
-    test('money held for a refund is said below the balance, never among its notes (R5-M2)', async ({
+    test('money on hold for a refund is in the one total, and Withdraw lists it as On hold (flow fixes #9)', async ({
       page,
       browser,
     }, testInfo) => {
@@ -339,28 +350,31 @@ for (const [label, viewport] of VIEWPORTS) {
       const main = page.getByRole('main');
       const balance = main.getByRole('region', { name: 'Your balance' });
       await expect(balance.getByTestId('kept')).toContainText(COPY.kept);
-      const note = main.getByTestId('refund-held-note');
-      await expect(note).toHaveText(
-        '₦3,000 is held while a refund is settled.',
+      await expect(balance.getByTestId('ready-line')).toHaveText(
+        COPY.nothingReady,
       );
-      // Below the balance, not inside its group, and not as a held note there either.
-      await expect(balance.getByTestId('refund-held-note')).toHaveCount(0);
-      await expect(balance.getByTestId('refund-held')).toHaveCount(0);
-      await expect(balance).not.toContainText('held while a refund');
-      const card = await balance.boundingBox();
-      const below = await note.boundingBox();
-      expect(below!.y).toBeGreaterThanOrEqual(card!.y + card!.height);
+      // No note of its own any more: it is part of the one total.
+      await expect(main.getByTestId('refund-held-note')).toHaveCount(0);
+      await expect(main).not.toContainText('held while a refund');
       expect(await fitsViewport(page)).toBe(true);
-      // For the PR. A phone's full-page picture puts the fixed tab bar over the note, so the phone
-      // shows the screen with the note in view.
-      await note.scrollIntoViewIfNeeded();
+
+      await page.goto('/dashboard/withdraw');
+      const onHold = main
+        .getByTestId('money-parts')
+        .locator('[data-part="on_hold"]');
+      await expect(onHold).toContainText('On hold');
+      await expect(onHold).toContainText('₦3,000');
+      await expect(main.getByTestId('ready-line')).toHaveText(
+        COPY.nothingReady,
+      );
+      expect(await fitsViewport(page)).toBe(true);
       await page.screenshot({
-        path: testInfo.outputPath(`${label}-30-home-refund-held.png`),
+        path: testInfo.outputPath(`${label}-30-withdraw-on-hold.png`),
         fullPage: label === 'desktop',
       });
     });
 
-    test('adding bank details: confirm the name, see checking, then all set', async ({
+    test('adding bank account: confirm the name, see checking, then all set', async ({
       page,
     }, testInfo) => {
       const { email } = await collectRecipient(page, testInfo);
@@ -391,7 +405,7 @@ for (const [label, viewport] of VIEWPORTS) {
         await held;
         await route.continue();
       });
-      await form.getByRole('button', { name: 'Add bank details' }).click();
+      await form.getByRole('button', { name: 'Add bank account' }).click();
       await expect(
         page.getByRole('main').getByText(COPY.checking),
       ).toBeVisible();
@@ -399,12 +413,16 @@ for (const [label, viewport] of VIEWPORTS) {
 
       const main = page.getByRole('main');
       await expect(main.getByText(COPY.verified)).toBeVisible();
-      // Nothing to withdraw and nothing on its way (owner, 23 Nov 2026): said plainly, with no
-      // amount field, no Withdraw key and no first-withdrawal cap for money that isn't there.
-      await expect(main.getByText(COPY.nothingNow)).toBeVisible();
-      await expect(main.getByText(COPY.nothingYet)).toBeVisible();
+      // Nothing to withdraw and nothing arriving (owner, 23 Nov 2026): the total's one line says
+      // it, with no amount field, no Withdraw key and no first-withdrawal cap for money that isn't
+      // there.
+      await expect(main.getByTestId('ready-line')).toHaveText(
+        COPY.nothingReady,
+      );
       await expect(page.getByLabel('Amount (NGN)')).toHaveCount(0);
-      await expect(main.getByText(/New accounts can withdraw/)).toHaveCount(0);
+      await expect(
+        main.getByText(/Your first withdrawal can be up to/),
+      ).toHaveCount(0);
       await expect(bankForm(page)).toHaveCount(0);
       await expect(page.locator('body')).not.toContainText(accountNumber);
       await expect(page.locator('body')).not.toContainText(/bachs/i);
@@ -422,7 +440,7 @@ for (const [label, viewport] of VIEWPORTS) {
       const form = bankForm(page);
       await enterDetails(page, form);
       await confirmAndEnterCode(page, form, email);
-      await form.getByRole('button', { name: 'Add bank details' }).click();
+      await form.getByRole('button', { name: 'Add bank account' }).click();
       const main = page.getByRole('main');
       await expect(main.getByText(COPY.verified)).toBeVisible();
 
@@ -430,12 +448,19 @@ for (const [label, viewport] of VIEWPORTS) {
       // The amount is said once, with when it can go; the bank is where withdrawals go, never where
       // the money is going now (it reaches their own account first, ADR-0016).
       await page.goto('/dashboard/withdraw');
+      // The one total on top (flow fixes #9), its line, and the share listed as Arriving.
       await expect(
-        main.getByRole('heading', { name: 'On its way to you' }),
+        main.getByRole('heading', { name: 'Your balance' }),
       ).toBeVisible();
-      await expect(main.getByTestId('withdraw-collect-figure')).toHaveText(
+      await expect(main.getByTestId('withdraw-total')).toHaveText(
         /^₦[\d,]+(\.\d\d)?$/,
       );
+      await expect(main.getByTestId('ready-line')).toHaveText(
+        COPY.nothingReady,
+      );
+      await expect(
+        main.getByTestId('money-parts').locator('[data-part="arriving"]'),
+      ).toContainText('Arriving');
       await expect(
         main.getByText('You can withdraw it once it arrives.', { exact: true }),
       ).toBeVisible();
@@ -447,15 +472,20 @@ for (const [label, viewport] of VIEWPORTS) {
         '/dashboard/settings#get-paid',
       );
       await expect(main.getByText(COPY.waitLine)).toHaveCount(0);
-      await expect(main.getByText(COPY.daily)).toBeVisible();
+      await expect(
+        main
+          .getByRole('region', { name: 'New accounts' })
+          .getByText(COPY.daily),
+      ).toBeVisible();
       await expect(main).not.toContainText(/is on its way to|To .+ ••6789/);
-      // Never ₦0 with a Withdraw key, and nothing that would only be refused.
-      await expect(main.getByTestId('withdraw-available')).toHaveCount(0);
+      // No Withdraw key, and nothing that would only be refused.
       await expect(page.getByLabel('Amount (NGN)')).toHaveCount(0);
       await expect(main.getByRole('button', { name: /^Withdraw/ })).toHaveCount(
         0,
       );
-      await expect(main.getByText(/New accounts can withdraw/)).toHaveCount(0);
+      await expect(
+        main.getByText(/Your first withdrawal can be up to/),
+      ).toHaveCount(0);
       await expect(
         main.getByRole('region', { name: 'Your withdrawals' }),
       ).toBeVisible();
@@ -502,7 +532,7 @@ for (const [label, viewport] of VIEWPORTS) {
         await page.unroute('**/v1/me/collect/bank/lookup');
         await confirmAndEnterCode(page, form, email);
         await partnerAnswers(profileId, 'destination-rejected');
-        await form.getByRole('button', { name: 'Add bank details' }).click();
+        await form.getByRole('button', { name: 'Add bank account' }).click();
 
         // The words are at the field, tied to it.
         const number = form.getByLabel('Account number');
@@ -536,7 +566,7 @@ for (const [label, viewport] of VIEWPORTS) {
         await enterDetails(page, form);
         await confirmAndEnterCode(page, form, email);
         await partnerAnswers(profileId, 'destination-pending-review');
-        await form.getByRole('button', { name: 'Add bank details' }).click();
+        await form.getByRole('button', { name: 'Add bank account' }).click();
 
         const main = page.getByRole('main');
         await expect(main.getByText(COPY.manual)).toBeVisible();
@@ -568,16 +598,34 @@ for (const [label, viewport] of VIEWPORTS) {
           },
         });
       });
+      // As production says it (S4): the payment-account read every page makes carries the pause.
+      await page.route('**/v1/me/payment-account', async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        await route.fulfill({
+          response,
+          json: { data: { ...body.data, paused: true, bank: false } },
+        });
+      });
       await page.goto('/dashboard');
       const banner = page.getByRole('main').getByText(COPY.paused);
       await expect(banner).toBeVisible();
+      // One prompt on Home: the banner, never the paused to-do as well.
+      await expect(page.getByText(COPY.paused)).toHaveCount(1);
       await expect(page.getByRole('main').getByText(COPY.noBank)).toHaveCount(
         0,
       );
-      // Withdraw says it too, above the add-bank-details form.
+      // Withdraw says it too, above the add-bank-details form, once.
       await page.goto('/dashboard/withdraw');
       await expect(page.getByRole('main').getByText(COPY.paused)).toBeVisible();
+      await expect(page.getByText(COPY.paused)).toHaveCount(1);
       await expect(bankForm(page)).toBeVisible();
+      // Every other page: the paused to-do, leading to Withdraw.
+      await page.goto('/dashboard/tips');
+      await expect(page.getByText(COPY.paused)).toHaveCount(1);
+      await expect(
+        page.getByRole('link', { name: 'Add bank account' }).first(),
+      ).toHaveAttribute('href', '/dashboard/withdraw');
 
       // The supporter: refused before paying, at the quote, with no reason and no amount.
       const context = await browser.newContext({ viewport });
@@ -640,6 +688,10 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(
         receipt.getByText(`Paid to TipMe for ${handle}`),
       ).toBeVisible();
+      // One plain line under it (flow fixes #24): TipMe passes it on, no timing or licence.
+      await expect(receipt.getByTestId('receipt-pass-on')).toHaveText(
+        `TipMe passes your tip on to ${handle}.`,
+      );
 
       // A direct page (the switch is off: a sign-up is undecided, so direct): today's receipt.
       const other = await browser.newContext();
@@ -652,6 +704,7 @@ for (const [label, viewport] of VIEWPORTS) {
       await tipFromProfile(supporter);
       await expect(receipt).toBeVisible({ timeout: 30_000 });
       await expect(receipt).not.toContainText('Paid to TipMe');
+      await expect(receipt.getByTestId('receipt-pass-on')).toHaveCount(0);
       await context.close();
       await other.close();
     });
@@ -663,6 +716,13 @@ for (const [label, viewport] of VIEWPORTS) {
       await page.goto('/dashboard/withdraw');
       const form = bankForm(page);
       await expect(form.getByLabel('First name')).toBeVisible();
+      // The bank list loads first (a hint stands in for the Bank field until it has), so wait for
+      // the field itself: a Tab pressed before it exists lands on the account number instead.
+      await expect(
+        onPhone(page)
+          ? form.getByRole('button', { name: /^Bank/ })
+          : form.getByRole('combobox', { name: 'Bank' }),
+      ).toBeVisible();
       await expectAccessible(page);
 
       await form.getByLabel('First name').focus();
@@ -734,9 +794,10 @@ test('nothing changes for a recipient who is not on You collect', async ({
   ).toBeVisible();
   for (const words of [
     COPY.noBank,
+    COPY.todo,
     COPY.kept,
     COPY.paused,
-    'On its way to you',
+    'Arriving',
   ])
     await expect(main.getByText(words)).toHaveCount(0);
 
@@ -744,18 +805,22 @@ test('nothing changes for a recipient who is not on You collect', async ({
   await expect(
     main.getByRole('heading', { name: 'Withdraw', exact: true }),
   ).toBeVisible();
-  await expect(main.getByTestId('withdraw-available')).toBeVisible();
+  await expect(main.getByTestId('withdraw-total')).toBeVisible();
   await expect(bankForm(page)).toHaveCount(0);
-  await expect(main.getByText(/New accounts can withdraw/)).toHaveCount(0);
-  // Today's bank chip, with its Change into Get paid.
+  await expect(main.getByRole('region', { name: 'New accounts' })).toHaveCount(
+    0,
+  );
+  // Today's bank chip, with its Change into the Bank account card.
   await expect(main.getByRole('link', { name: 'Change' })).toHaveAttribute(
     'href',
     '/dashboard/settings#get-paid',
   );
-  // Get paid is today's card: its own form, never the You collect one.
+  // A direct page's Bank account card is today's: its own form, never the You collect one.
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');
-  await expect(card.getByRole('heading', { name: 'Get paid' })).toBeVisible();
+  await expect(
+    card.getByText('The bank account your withdrawals go to.'),
+  ).toBeVisible();
   await expect(bankForm(page)).toHaveCount(0);
 });
 
@@ -835,11 +900,13 @@ test('a collect recipient is never told to set up payments, even with a live pay
   }
   // The first-day steps say nothing about payments either.
   await page.goto('/dashboard');
-  await expect(page.getByRole('main').getByText(COPY.noBank)).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(COPY.todo, { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('Set up payments and payouts')).toHaveCount(0);
 });
 
-test('Get paid in Settings is the You collect form: add a bank, then a verified recipient changes it', async ({
+test('Settings sends a collect recipient with no bank to Withdraw, then shows the bank and changes it', async ({
   page,
 }, testInfo) => {
   const { email } = await collectRecipient(page, testInfo);
@@ -847,8 +914,11 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   await page.goto('/dashboard');
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');
-  const form = card.getByRole('region', { name: COPY.addBank });
-  await expect(form.getByLabel('First name')).toBeVisible();
+  // One place to add a bank: Settings links to Withdraw and has no second form.
+  await expect(
+    card.getByRole('link', { name: 'Add bank account' }),
+  ).toHaveAttribute('href', '/dashboard/withdraw');
+  await expect(card.getByLabel('First name')).toHaveCount(0);
   // Never today's form, whose save the API refuses for a collect recipient.
   await expect(
     card.getByRole('button', { name: 'Email me a code' }),
@@ -856,11 +926,36 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   // Nor the payment account card: nothing to set up.
   await expect(page.locator('#payments')).toHaveCount(0);
 
+  await card.getByRole('link', { name: 'Add bank account' }).click();
+  await page.waitForURL(/\/dashboard\/withdraw$/);
+  const form = page
+    .getByRole('main')
+    .getByRole('region', { name: COPY.addBank });
   await enterDetails(page, form);
   await confirmAndEnterCode(page, form, email);
   const first = await form.getByLabel('6-digit code').inputValue();
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
+  await expect(page.getByRole('main').getByText(COPY.verified)).toBeVisible();
+  await page.goto('/dashboard/settings#get-paid');
   await expect(card.getByText('Pretend Guaranty Bank ••6789')).toBeVisible();
+
+  // With a bank saved, Home no longer asks for one. Home's 'Your balance' region is not on a new
+  // page's first-day Home, so wait for what the to-do itself depends on instead: the shell's
+  // collect answer, and the reminders (the recovery email is always among them for this account),
+  // so the absence below is checked after Home has drawn them.
+  const collectRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/v1/me/collect' &&
+      response.request().method() === 'GET',
+  );
+  await page.goto('/dashboard');
+  await collectRead;
+  await expect(
+    page.getByRole('main').getByText('Add a recovery email'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(COPY.todo, { exact: true }),
+  ).toHaveCount(0);
 
   // Withdraw's Change leads here.
   await page.goto('/dashboard/withdraw');
@@ -879,7 +974,7 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   await change
     .getByLabel('6-digit code')
     .fill(await bankCode(page, email, [first]));
-  await change.getByRole('button', { name: 'Add bank details' }).click();
+  await change.getByRole('button', { name: 'Add bank account' }).click();
   await expect(card.getByText('Pretend Guaranty Bank ••6788')).toBeVisible();
   await expect(change).toHaveCount(0);
   await page.reload();
@@ -921,7 +1016,7 @@ test('a collect status that fails to load is a load error with Try again, never 
       main.getByText('We couldn’t load your balance'),
       kind,
     ).toBeVisible({ timeout: 20_000 });
-    await expect(main.getByTestId('withdraw-available'), kind).toHaveCount(0);
+    await expect(main.getByTestId('withdraw-total'), kind).toHaveCount(0);
     await expect(main.getByLabel('Amount (NGN)'), kind).toHaveCount(0);
     await page.unroute('**/v1/me/collect');
     await main.getByRole('button', { name: 'Try again' }).click();
@@ -941,7 +1036,7 @@ test('fresh server state wins over the last answer: manual review that is then r
   // The add answers manual review, and the page's next read (right after it) already has no bank:
   // our payment partner's team refused it, and a refused bank is never kept.
   await stubCollect(page, () => ({ bank: null }));
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
   const main = page.getByRole('main');
   // The read wins: the form again, saying so at the account number.
   const number = bankForm(page).getByLabel('Account number');
@@ -992,7 +1087,7 @@ test('fresh server state wins over the last answer: checking, then Check again s
   await page.route('**/v1/me/collect/bank', (route) =>
     route.fulfill({ json: { data: { state: 'checking' } } }),
   );
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
   const main = page.getByRole('main');
   await expect(main.getByText(COPY.checking)).toBeVisible();
   await checkAgain.click();
@@ -1009,7 +1104,7 @@ async function addPartlyMatchingBank(page: Page, email: string) {
   const form = bankForm(page);
   await enterDetails(page, form, freshNumber(), TOBI, 'TOBI NWOSU');
   await confirmAndEnterCode(page, form, email, 'TOBI NWOSU');
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
 }
 
 /** This page's open bank-name review, as staff see it in their queue. */
@@ -1035,7 +1130,7 @@ test('a bank in someone else’s name is refused at the account number', async (
   const form = bankForm(page);
   await enterDetails(page, form, freshNumber(), TOBI, 'GRACE NWOSU');
   await confirmAndEnterCode(page, form, email, 'GRACE NWOSU');
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
 
   // At the account number, tied to it, and nothing else said.
   const number = form.getByLabel('Account number');
@@ -1116,8 +1211,8 @@ test('a refused review tells the person', async ({
     'We couldn’t match this bank account to your name, so we removed it. Add an account in your name to withdraw.',
   );
   await expect(
-    notice.getByRole('link', { name: 'Go to Get paid' }),
-  ).toHaveAttribute('href', '/dashboard/settings#get-paid');
+    notice.getByRole('link', { name: 'Add bank account' }),
+  ).toHaveAttribute('href', '/dashboard/withdraw');
   await expect(panel).not.toContainText(/TOBI NWOSU|bachs/i);
   await expectAccessible(page);
 
@@ -1160,7 +1255,7 @@ test('the add form: the server’s words for an account it can’t check again, 
 
   // A wrong code: the code step stays, the field says so and has focus.
   await code.fill('000000');
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
   await expect(code).toHaveAttribute('aria-invalid', 'true');
   await expect(code).toHaveAccessibleDescription(/That code isn’t right/);
   await expect(code).toBeFocused();
@@ -1176,7 +1271,7 @@ test('the add form: the server’s words for an account it can’t check again, 
   );
   const used = [await bankCode(page, email)];
   await code.fill(used[0]!);
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
   const slip = form.getByRole('alert').filter({ hasText: 'Not added' });
   await expect(slip).toHaveText(new RegExp(recheck.replace(/[.?]/g, '\\$&')));
   await page.unroute('**/v1/me/collect/bank');
@@ -1198,7 +1293,7 @@ test('the add form: the server’s words for an account it can’t check again, 
   await page.route('**/v1/me/collect/bank', (route) =>
     route.abort('internetdisconnected'),
   );
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
   await expect(
     form.getByRole('alert').filter({ hasText: 'Not added' }),
   ).toBeVisible();
@@ -1212,7 +1307,7 @@ test('the add form: the server’s words for an account it can’t check again, 
   await expect(code).toBeVisible();
   await code.fill(await bankCode(page, email, used));
   const before = count('/v1/me/collect/bank');
-  await form.getByRole('button', { name: 'Add bank details' }).dblclick();
+  await form.getByRole('button', { name: 'Add bank account' }).dblclick();
   await expect(page.getByRole('main').getByText(COPY.verified)).toBeVisible();
   expect(count('/v1/me/collect/bank') - before).toBe(1);
 });
@@ -1238,7 +1333,7 @@ test('the add form never shows the server’s engineer words when the partner’
       },
     }),
   );
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
   const waiting = form.getByRole('alert').filter({ hasText: 'Still waiting' });
   await expect(waiting).toContainText(
     'We’re still waiting to hear back. Check again in a few minutes.',
@@ -1287,7 +1382,7 @@ test('a payment being questioned: Home says how much is held while it is, and no
       own.endsWith('0000') ? `${own.slice(0, 9)}1` : own,
     );
     await confirmAndEnterCode(page, form, email);
-    await form.getByRole('button', { name: 'Add bank details' }).click();
+    await form.getByRole('button', { name: 'Add bank account' }).click();
     await expect(page.getByRole('main').getByText(COPY.verified)).toBeVisible();
     await tipAsVisitor(browser, handle);
 
@@ -1334,10 +1429,12 @@ test('a payment being questioned: Home says how much is held while it is, and no
         `A payment to you is being questioned. We’ve held ₦${amount} until it’s settled.`,
       ),
     ).toBeVisible();
-    // A real state: nothing kept or on its way, and the balance is not below zero.
+    // A real state: nothing kept or arriving, and the balance is not below zero. The held money
+    // is still theirs, so it is in the one total (fix round 1, I4), and none of it is ready.
     await expect(main.getByTestId('kept')).toHaveCount(0);
-    await expect(main.getByTestId('on-its-way')).toHaveCount(0);
-    await expect(main.getByTestId('balance')).toHaveText('₦0');
+    await expect(main).not.toContainText('Arriving');
+    await expect(main.getByTestId('balance')).toHaveText(`₦${amount}`);
+    await expect(main.getByTestId('ready-line')).toHaveText(COPY.nothingReady);
 
     await db.pool.query(
       `UPDATE disputes SET status = 'won', held_minor = 0, settled_at = now(), decided_at = now()
@@ -1485,7 +1582,7 @@ test('a status read answered while the add is on its way never says the account 
     answered = true;
     await route.fulfill({ json: { data: { state: 'checking' } } });
   });
-  await form.getByRole('button', { name: 'Add bank details' }).click();
+  await form.getByRole('button', { name: 'Add bank account' }).click();
   const main = page.getByRole('main');
   await expect(main.getByText(COPY.checking)).toBeVisible();
   const before = readsDuringAdd;
@@ -1529,6 +1626,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
   await page.goto('/dashboard');
   await expect(notice).toBeVisible();
   await expect(main.getByText(COPY.noBank)).toHaveCount(0);
+  await expect(main.getByText(COPY.todo, { exact: true })).toHaveCount(0);
 
   const db = await database();
   try {
@@ -1545,10 +1643,12 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     // checked on the same load, and a load that caught only one is read again.
     await expect(async () => {
       await page.goto('/dashboard');
-      await expect(main.getByText(COPY.noBank)).toBeVisible({ timeout: 2000 });
+      await expect(main.getByText(COPY.todo, { exact: true })).toBeVisible({
+        timeout: 2000,
+      });
       await expect(notice).toHaveCount(0, { timeout: 2000 });
     }).toPass({ timeout: 40_000, intervals: [2000] });
-    // Read-only: still undecided. The first quote (or adding bank details) fixes it.
+    // Read-only: still undecided. The first quote (or adding a bank account) fixes it.
     expect(await collectionModeOf(handle)).toBeNull();
   } finally {
     // Back to the lane's seed: off.
@@ -1573,13 +1673,16 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
     await expect(main.getByText(COPY.noBank)).toHaveCount(0, {
       timeout: 2000,
     });
+    await expect(main.getByText(COPY.todo, { exact: true })).toHaveCount(0, {
+      timeout: 2000,
+    });
   }).toPass({ timeout: 40_000, intervals: [2000] });
   expect(await collectionModeOf(handle)).toBeNull();
 });
 
 // Task 15 fix round 2: support changed a verified recipient's name. Their tips wait, and Withdraw
-// and Get paid ask for their bank details again (the name lock and the partner's check still
-// apply); a passing check under the new name releases what waited, through the usual sweep.
+// asks for their bank account again (Settings links to it; the name lock and the partner's check
+// still apply); a passing check under the new name releases what waited, through the usual sweep.
 test('after a name change the recipient adds their bank again, and their held tip then moves', async ({
   page,
   browser,
@@ -1599,7 +1702,7 @@ test('after a name change the recipient adds their bank again, and their held ti
     await enterDetails(page, form, own);
     await confirmAndEnterCode(page, form, email);
     const firstCode = await form.getByLabel('6-digit code').inputValue();
-    await form.getByRole('button', { name: 'Add bank details' }).click();
+    await form.getByRole('button', { name: 'Add bank account' }).click();
     await expect(page.getByRole('main').getByText(COPY.verified)).toBeVisible();
 
     // Support changes the verified name (the serious action's work, run here directly).
@@ -1638,21 +1741,22 @@ test('after a name change the recipient adds their bank again, and their held ti
     await sweepTransfers(db);
     expect(await share()).toBe('waiting');
 
-    // Get paid in Settings asks for the bank again, with the plain line above the form.
+    // The Bank account card in Settings says it too, and links to Withdraw: no second form.
     await page.goto('/dashboard/settings#get-paid');
     const card = page.locator('#get-paid');
     await expect(card.getByTestId('name-recheck-line')).toHaveText(
-      'Your name was updated. Add your bank details again so we can check it.',
+      'Your name was updated. Add your bank account again so we can check it.',
     );
     await expect(
-      card.getByRole('region', { name: COPY.addBank }).getByLabel('First name'),
-    ).toBeVisible();
+      card.getByRole('link', { name: 'Add bank account' }),
+    ).toHaveAttribute('href', '/dashboard/withdraw');
+    await expect(card.getByLabel('First name')).toHaveCount(0);
 
     // So does Withdraw.
     await page.goto('/dashboard/withdraw');
     const main = page.getByRole('main');
     await expect(main.getByTestId('name-recheck-line')).toHaveText(
-      'Your name was updated. Add your bank details again so we can check it.',
+      'Your name was updated. Add your bank account again so we can check it.',
     );
     await expect(main.getByText(COPY.checking)).toHaveCount(0);
     await expect(form.getByLabel('First name')).toBeVisible();
@@ -1679,7 +1783,7 @@ test('after a name change the recipient adds their bank again, and their held ti
     await form
       .getByLabel('6-digit code')
       .fill(await bankCode(page, email, [firstCode]));
-    await form.getByRole('button', { name: 'Add bank details' }).click();
+    await form.getByRole('button', { name: 'Add bank account' }).click();
     await expect(main.getByText(COPY.verified)).toBeVisible();
     await expect(main.getByTestId('name-recheck-line')).toHaveCount(0);
     await expect

@@ -1,4 +1,4 @@
-import { SetMetadata } from '@nestjs/common';
+import { applyDecorators, SetMetadata } from '@nestjs/common';
 import type { z } from 'zod';
 import type { ApiKeyKind, PublicApiScope } from '@tipme/contracts';
 import type { ApiKeyRecord } from '@tipme/database';
@@ -29,3 +29,12 @@ export const PUBLIC_RESPONSE = 'tipme:public-response';
 /** The route's success body (inside `data`), for the public OpenAPI file. */
 export const PublicResponse = (schema: z.ZodType) =>
   SetMetadata(PUBLIC_RESPONSE, schema);
+
+export const PUBLIC_LIST = 'tipme:public-list';
+
+/** A list route's item (`{ data: [item], next_cursor }`), for the public OpenAPI file. */
+export const PublicListResponse = (schema: z.ZodType) =>
+  applyDecorators(
+    SetMetadata(PUBLIC_RESPONSE, schema),
+    SetMetadata(PUBLIC_LIST, true),
+  );

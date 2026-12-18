@@ -65,12 +65,22 @@ export function GetPaidCard({
   destinationPath = '/v1/me/payout-destination',
   anchor = 'get-paid',
   intro = 'The bank account your withdrawals go to.',
+  title = 'Bank account',
   savedRow,
+  onBank,
 }: {
   destinationPath?: string;
   anchor?: string;
   intro?: string;
+  /** The card's heading; null where its section already has that title (Settings). */
+  title?: string | null;
   savedRow?: SavedBankRow;
+  /**
+   * Told the saved bank's state each time it is read or saved ('none' when there is none, 'failed'
+   * when the read failed), for the
+   * direct page's numbered steps (audit #13). Left out, nothing changes.
+   */
+  onBank?: (bank: 'none' | 'failed' | PayoutDestinationView['status']) => void;
 } = {}) {
   const id = useId();
   const [state, setState] = useState<
@@ -120,6 +130,16 @@ export function GetPaidCard({
       await load();
     })();
   }, [load]);
+
+  const bankState =
+    state.kind === 'ready'
+      ? (state.destination?.status ?? 'none')
+      : state.kind === 'failed'
+        ? 'failed'
+        : null;
+  useEffect(() => {
+    if (bankState) onBank?.(bankState);
+  }, [bankState, onBank]);
 
   // This page draws itself after the browser has looked for the anchor, so links to #get-paid
   // (the withdraw page and payout emails) would otherwise land at the top. Instant, so reduced
@@ -243,14 +263,14 @@ export function GetPaidCard({
   if (state.kind === 'loading')
     return (
       <Card id={anchor} className="settings-section" aria-busy="true">
-        <h3>Get paid</h3>
+        {title && <h3>{title}</h3>}
         <p className="tm-hint">Checking your bank account…</p>
       </Card>
     );
   if (state.kind === 'failed')
     return (
       <Card id={anchor} className="settings-section">
-        <h3>Get paid</h3>
+        {title && <h3>{title}</h3>}
         <Slip
           tone="error"
           title="Couldn’t load your bank account"
@@ -272,7 +292,7 @@ export function GetPaidCard({
 
   return (
     <Card id={anchor} className="settings-section">
-      <h3>Get paid</h3>
+      {title && <h3>{title}</h3>}
       <p className="tm-hint">{intro}</p>
       {destination &&
         (savedRow ? (

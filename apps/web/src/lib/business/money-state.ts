@@ -1,4 +1,7 @@
-import type { WithdrawalQuoteResponse } from '@tipme/contracts';
+import type {
+  BusinessPayoutAccountState,
+  WithdrawalQuoteResponse,
+} from '@tipme/contracts';
 import { belowWithdrawalMinimum } from '@tipme/domain';
 import { BUSINESS_SPLIT_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from '../demo-amount.ts';
@@ -68,7 +71,7 @@ function decide(quote: WithdrawalQuoteResponse | null): Decided {
         title: 'Add the business’s bank account',
         body: 'Add the bank account the business wants to be paid to.',
         href: BANK,
-        linkLabel: 'Add a bank account',
+        linkLabel: 'Add bank account',
       });
     case 'destination_pending':
       return no({
@@ -126,4 +129,38 @@ export function businessCanSend(
     amountMinor <= withdrawableMinor &&
     !belowWithdrawalMinimum(amountMinor, withdrawableMinor)
   );
+}
+
+export interface BusinessPayoutStep {
+  title: string;
+  body: string;
+  status: 'done' | 'current' | 'upcoming';
+}
+
+/**
+ * Audit #15: the two things a business does before it can be paid, as numbered steps in plain words.
+ * Only while one is still due; null once the bank account is added (or when none is needed). The
+ * bank hangs from the payout account, so while the account is due the bank is too.
+ */
+export function businessPayoutSteps(
+  payoutAccount: BusinessPayoutAccountState,
+  quote: WithdrawalQuoteResponse | null,
+): BusinessPayoutStep[] | null {
+  const accountDue =
+    payoutAccount === 'needed' || payoutAccount === 'setting_up';
+  const bankDue =
+    payoutAccount === 'ready' && quote?.state === 'no_destination';
+  if (!accountDue && !bankDue) return null;
+  return [
+    {
+      title: 'Set up your payout account',
+      body: 'Our payment partner checks who owns the business. It opens on their site and takes a few minutes.',
+      status: accountDue ? 'current' : 'done',
+    },
+    {
+      title: 'Add your bank account',
+      body: 'Where your business’s tips are paid.',
+      status: accountDue ? 'upcoming' : 'current',
+    },
+  ];
 }

@@ -1,10 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { CollectStatusView, PayoutBank } from '@tipme/contracts';
+import type { CollectStatusView } from '@tipme/contracts';
 import { COLLECT_NAME_RECHECK_NOTICE } from '@tipme/contracts/copy';
-import { Button, Card } from '@tipme/ui';
+import { ActionLink, Button, Card } from '@tipme/ui';
 import { CollectBankForm } from '@/app/dashboard/withdraw/collect-bank-form';
-import { apiFetch } from '@/lib/session-client';
+import { usePayoutBanks } from '@/lib/use-payout-banks';
 import type { SavedBankRow } from './get-paid-card';
 
 /**
@@ -24,17 +24,8 @@ export function CollectBankCard({
   /** As GetPaidCard's: how a caller draws the verified bank and Change. */
   savedRow?: SavedBankRow;
 }) {
-  const [banks, setBanks] = useState<PayoutBank[] | null>(null);
+  const { state: bankList, retry: retryBanks } = usePayoutBanks();
   const [changing, setChanging] = useState(false);
-  useEffect(() => {
-    let current = true;
-    void apiFetch<PayoutBank[]>('/v1/payout-banks').then((result) => {
-      if (current && result.ok) setBanks(result.data);
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
   // As GetPaidCard: this card draws after the browser looked for the anchor.
   useEffect(() => {
     if (location.hash === '#get-paid')
@@ -47,9 +38,12 @@ export function CollectBankCard({
     collect.verified && !collect.readdBank && bank?.state === 'verified'
       ? bank
       : null;
+  // Adding a bank account has one place, Withdraw (owner, 17 Dec 2026): with none saved, Settings
+  // links there. A bank being checked is still this card's form. After a name change the
+  // bank is added again, also on Withdraw.
+  const noBank = !settled && (bank === null || collect.readdBank);
   return (
     <Card id="get-paid" className="settings-section">
-      <h3>Get paid</h3>
       <p className="tm-hint">The bank account your withdrawals go to.</p>
       {settled &&
         !changing &&
@@ -78,7 +72,8 @@ export function CollectBankCard({
           <CollectBankForm
             bank={null}
             read={collect}
-            banks={banks}
+            bankList={bankList}
+            onRetryBanks={retryBanks}
             title="Change bank account"
             onCheckAgain={reload}
             onAdded={() => {
@@ -96,11 +91,17 @@ export function CollectBankCard({
           {COLLECT_NAME_RECHECK_NOTICE.formLine}
         </p>
       )}
-      {!settled && (
+      {noBank && (
+        <ActionLink variant="continue" href="/dashboard/withdraw">
+          Add bank account
+        </ActionLink>
+      )}
+      {!settled && !noBank && (
         <CollectBankForm
           bank={collect.readdBank ? null : bank}
           read={collect}
-          banks={banks}
+          bankList={bankList}
+          onRetryBanks={retryBanks}
           onCheckAgain={reload}
           onAdded={() => void reload()}
         />

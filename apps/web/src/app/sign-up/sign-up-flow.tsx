@@ -1,16 +1,19 @@
 'use client';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Skeleton } from '@tipme/ui';
+import { Skeleton, Slip } from '@tipme/ui';
 import { AuthProgress, AuthStage } from '@/components/account/auth-stage';
 import { HandleClaim } from '@/components/account/handle-claim';
 import { EmailCodeForm } from '@/components/account/email-code-form';
+import { useSiteHost } from '@/lib/site-host';
 import { BusinessSteps } from './business-steps';
 import { SignUpFork } from './fork';
+import { HandleHint } from './handle-hint';
 import { useSignUpFlow } from './use-sign-up-flow';
 
 const PROMISES = [
-  'No card or bank details to start',
+  'No card or bank account to start',
+  'You’ll add your bank account before your first withdrawal',
   'Your email stays private',
   'Skip anything and finish later',
 ] as const;
@@ -35,14 +38,27 @@ export function SignUpFlow({
     steps,
     current,
     intro,
+    businessClosed,
     choose,
     onClaimed,
     onCodeStep,
     onSignedIn,
   } = useSignUpFlow({ todayLede, businessSignup });
+  const host = useSiteHost();
 
   return (
-    <AuthStage title={intro.title} lede={intro.lede} promises={PROMISES}>
+    <AuthStage
+      title={intro.title}
+      lede={intro.lede}
+      promises={PROMISES}
+      // From the landing claim (?handle=): the link to come, while they do the email and the code,
+      // as the poster sign-up shows it (audit #23).
+      after={
+        hint && !business && step === 'email' ? (
+          <HandleHint host={host} handle={hint} />
+        ) : undefined
+      }
+    >
       {step === 'checking' ? (
         <Skeleton label="Checking whether you’re signed in" />
       ) : step === 'fork' ? (
@@ -54,6 +70,11 @@ export function SignUpFlow({
             steps={steps}
             current={current}
           />
+          {businessClosed && (
+            <Slip dense title="Business accounts aren’t open yet.">
+              You can make a personal page now.
+            </Slip>
+          )}
           {step === 'handle' ? (
             // A new page lands on the welcome: greeting first, setup second.
             <HandleClaim initial={hint} onClaimed={onClaimed} />

@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { base62, CHECKOUT_TTL_MS } from '@tipme/contracts';
 import { feePolicyForPlan, planShareBps, priceTip } from '@tipme/domain';
-import { and, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  apiKeys,
   devTestCheckouts,
   devTestEvents,
   devTestTips,
@@ -135,7 +136,21 @@ async function readTestCheckout(
   publicId: string,
   userId?: string,
 ): Promise<TestCheckoutRecord | null> {
-  const [row] = await db
+  const [record] = await selectTestCheckouts(
+    db,
+    and(
+      eq(devTestCheckouts.publicId, publicId),
+      userId === undefined ? undefined : eq(devTestCheckouts.userId, userId),
+    ),
+  );
+  return record ?? null;
+}
+
+async function selectTestCheckouts(
+  db: Database | Tx,
+  where: SQL | undefined,
+): Promise<TestCheckoutRecord[]> {
+  const rows = await db
     .select({
       uuid: devTestCheckouts.id,
       publicId: devTestCheckouts.publicId,
@@ -157,15 +172,11 @@ async function readTestCheckout(
     .from(devTestCheckouts)
     .innerJoin(profiles, eq(profiles.id, devTestCheckouts.profileId))
     .leftJoin(devTestTips, eq(devTestTips.checkoutId, devTestCheckouts.id))
-    .where(
-      and(
-        eq(devTestCheckouts.publicId, publicId),
-        userId === undefined ? undefined : eq(devTestCheckouts.userId, userId),
-      ),
-    )
-    .limit(1);
-  if (!row) return null;
-  return { ...row, status: row.status as TestCheckoutStatus };
+    .where(where);
+  return rows.map((row) => ({
+    ...row,
+    status: row.status as TestCheckoutStatus,
+  }));
 }
 
 /**
@@ -305,6 +316,19 @@ export async function decideTestCheckout(
         createdAt: now,
       })
       .onConflictDoNothing();
+    // Step 4: the checkout's own event, as a live checkout's tip records `checkout.paid` too.
+    await tx
+      .insert(devTestEvents)
+      .values({
+        id: newId(),
+        publicId: publicIdOf('evt'),
+        userId: decided.userId,
+        checkoutId: decided.id,
+        type: 'checkout.paid',
+        objectId: publicId,
+        createdAt: now,
+      })
+      .onConflictDoNothing();
   });
   return readTestCheckout(db, publicId);
 }
@@ -354,4 +378,267 @@ export async function openTestCheckoutsOf(
       ),
     );
   return row?.n ?? 0;
+}
+
+/*
+ * Step 4 (reads): a test key's tips, balance and events, from the test tables only. Lists are newest
+ * first and page by the last item's public id; a cursor that names nothing of this account's is
+ * refused (null), never read as "from the start".
+ */
+
+export interface TestTipRecord {
+  publicId: string;
+  handle: string;
+  amountMinor: bigint;
+  feeMinor: bigint;
+  netMinor: bigint;
+  supporterName: string | null;
+  /** The checkout's message; read only when asked for. */
+  message: string | null;
+  keyPublicId: string;
+  checkoutPublicId: string;
+  createdAt: Date;
+}
+
+export interface TestPage<T> {
+  items: T[];
+  /** The last item's public id when there are more. */
+  nextCursor: string | null;
+}
+
+async function selectTestTips(
+  db: Database | Tx,
+  where: SQL | undefined,
+  { withMessage, limit }: { withMessage: boolean; limit?: number },
+): Promise<TestTipRecord[]> {
+  const query = db
+    .select({
+      publicId: devTestTips.publicId,
+      handle: profiles.handle,
+      amountMinor: devTestTips.tipMinor,
+      feeMinor: devTestTips.feeMinor,
+      netMinor: devTestTips.netMinor,
+      supporterName: devTestCheckouts.supporterName,
+      message: withMessage
+        ? devTestCheckouts.message
+        : sql<string | null>`NULL::text`,
+      keyPublicId: apiKeys.publicId,
+      checkoutPublicId: devTestCheckouts.publicId,
+      createdAt: devTestTips.createdAt,
+    })
+    .from(devTestTips)
+    .innerJoin(
+      devTestCheckouts,
+      eq(devTestCheckouts.id, devTestTips.checkoutId),
+    )
+    .innerJoin(profiles, eq(profiles.id, devTestTips.profileId))
+    .innerJoin(apiKeys, eq(apiKeys.id, devTestCheckouts.keyId))
+    .where(where)
+    .orderBy(desc(devTestTips.createdAt), desc(devTestTips.id));
+  return limit === undefined ? query : query.limit(limit);
+}
+
+/** The account's test tips, newest first; null when the cursor is not one of its tips. */
+export async function listTestTips(
+  db: Database | Tx,
+  userId: string,
+  {
+    limit,
+    cursor,
+    withMessage,
+  }: { limit: number; cursor?: string; withMessage: boolean },
+): Promise<TestPage<TestTipRecord> | null> {
+  if (cursor !== undefined) {
+    const [known] = await db
+      .select({ id: devTestTips.id })
+      .from(devTestTips)
+      .where(
+        and(eq(devTestTips.publicId, cursor), eq(devTestTips.userId, userId)),
+      );
+    if (!known) return null;
+  }
+  const rows = await selectTestTips(
+    db,
+    and(
+      eq(devTestTips.userId, userId),
+      cursor === undefined
+        ? undefined
+        : sql`(${devTestTips.createdAt}, ${devTestTips.id}) < (SELECT created_at, id FROM ${devTestTips} WHERE public_id = ${cursor})`,
+    ),
+    { withMessage, limit: limit + 1 },
+  );
+  return pageOf(rows, limit);
+}
+
+/** One of the account's test tips by its public id. */
+export async function findTestTip(
+  db: Database | Tx,
+  userId: string,
+  publicId: string,
+  { withMessage }: { withMessage: boolean },
+): Promise<TestTipRecord | null> {
+  const [tip] = await selectTestTips(
+    db,
+    and(eq(devTestTips.userId, userId), eq(devTestTips.publicId, publicId)),
+    { withMessage, limit: 1 },
+  );
+  return tip ?? null;
+}
+
+/** The account's test tips with these public ids (for event bodies). */
+export async function testTipsByPublicIds(
+  db: Database | Tx,
+  userId: string,
+  publicIds: string[],
+  { withMessage }: { withMessage: boolean },
+): Promise<TestTipRecord[]> {
+  if (publicIds.length === 0) return [];
+  return selectTestTips(
+    db,
+    and(
+      eq(devTestTips.userId, userId),
+      inArray(devTestTips.publicId, publicIds),
+    ),
+    { withMessage },
+  );
+}
+
+/** The account's test checkouts with these public ids (for event bodies). Never expires one here. */
+export async function testCheckoutsByPublicIds(
+  db: Database | Tx,
+  userId: string,
+  publicIds: string[],
+): Promise<TestCheckoutRecord[]> {
+  if (publicIds.length === 0) return [];
+  return selectTestCheckouts(
+    db,
+    and(
+      eq(devTestCheckouts.userId, userId),
+      inArray(devTestCheckouts.publicId, publicIds),
+    ),
+  );
+}
+
+/** A test balance: what the account's test tips (kept 30 days) would have given it. */
+export async function testAvailableMinor(
+  db: Database | Tx,
+  userId: string,
+): Promise<bigint> {
+  const [row] = await db
+    .select({
+      net: sql<string>`COALESCE(SUM(${devTestTips.netMinor}), 0)::text`,
+    })
+    .from(devTestTips)
+    .where(eq(devTestTips.userId, userId));
+  return BigInt(row?.net ?? '0');
+}
+
+export interface TestEventRecord {
+  publicId: string;
+  type: string;
+  objectId: string;
+  createdAt: Date;
+}
+
+const testEventColumns = {
+  publicId: devTestEvents.publicId,
+  type: devTestEvents.type,
+  objectId: devTestEvents.objectId,
+  createdAt: devTestEvents.createdAt,
+};
+
+/**
+ * The account's test events of these types since `since`, newest first; null when the cursor is not
+ * one of them.
+ */
+export async function listTestEvents(
+  db: Database | Tx,
+  userId: string,
+  {
+    types,
+    since,
+    limit,
+    cursor,
+  }: { types: string[]; since: Date; limit: number; cursor?: string },
+): Promise<TestPage<TestEventRecord> | null> {
+  if (types.length === 0)
+    return cursor === undefined ? pageOf([], limit) : null;
+  const mine = and(
+    eq(devTestEvents.userId, userId),
+    inArray(devTestEvents.type, types),
+    gt(devTestEvents.createdAt, since),
+  );
+  if (cursor !== undefined) {
+    const [known] = await db
+      .select({ id: devTestEvents.id })
+      .from(devTestEvents)
+      .where(and(mine, eq(devTestEvents.publicId, cursor)));
+    if (!known) return null;
+  }
+  const rows = await db
+    .select(testEventColumns)
+    .from(devTestEvents)
+    .where(
+      and(
+        mine,
+        cursor === undefined
+          ? undefined
+          : sql`(${devTestEvents.createdAt}, ${devTestEvents.id}) < (SELECT created_at, id FROM ${devTestEvents} WHERE public_id = ${cursor})`,
+      ),
+    )
+    .orderBy(desc(devTestEvents.createdAt), desc(devTestEvents.id))
+    .limit(limit + 1);
+  return pageOf(rows, limit);
+}
+
+/** One of the account's test events of these types since `since`. */
+export async function findTestEvent(
+  db: Database | Tx,
+  userId: string,
+  publicId: string,
+  { types, since }: { types: string[]; since: Date },
+): Promise<TestEventRecord | null> {
+  if (types.length === 0) return null;
+  const [event] = await db
+    .select(testEventColumns)
+    .from(devTestEvents)
+    .where(
+      and(
+        eq(devTestEvents.userId, userId),
+        eq(devTestEvents.publicId, publicId),
+        inArray(devTestEvents.type, types),
+        gt(devTestEvents.createdAt, since),
+      ),
+    );
+  return event ?? null;
+}
+
+function pageOf<T extends { publicId: string }>(
+  rows: T[],
+  limit: number,
+): TestPage<T> {
+  const items = rows.slice(0, limit);
+  return {
+    items,
+    nextCursor:
+      rows.length > limit ? (items[items.length - 1]?.publicId ?? null) : null,
+  };
+}
+
+/** Whether the account ever paid one of its test checkouts (board D1's third step; step 6a). */
+export async function hasPaidTestCheckout(
+  db: Database,
+  userId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: devTestCheckouts.id })
+    .from(devTestCheckouts)
+    .where(
+      and(
+        eq(devTestCheckouts.userId, userId),
+        eq(devTestCheckouts.status, 'paid'),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }

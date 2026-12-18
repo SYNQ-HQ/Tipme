@@ -24,9 +24,9 @@ import {
   normaliseHandle,
   openTestCheckoutsOf,
   pageHandleExists,
+  publicTestCheckout,
   testCheckoutPage,
   withIdempotency,
-  type TestCheckoutRecord,
 } from '@tipme/database';
 import type { Response } from 'express';
 import { API_CONFIG, type ApiConfig } from '../config.js';
@@ -35,36 +35,13 @@ import { DatabaseProvider } from '../infra/database.js';
 import { PublicAccess, PublicResponse, type PublicRequest } from './access.js';
 import { PublicApiException } from './errors.js';
 import { idempotencyKeyOf, requestHash } from './idempotency.js';
-
-/** The public checkout object from a test checkout. */
-export function publicTestCheckout(
-  record: TestCheckoutRecord,
-  webOrigin: string,
-): PublicApiCheckout {
-  return {
-    object: 'checkout',
-    id: record.publicId,
-    mode: 'test',
-    status: record.status,
-    page: record.handle,
-    amount: record.amountMinor.toString(),
-    currency: 'NGN',
-    supporter_name: record.supporterName,
-    message: record.message,
-    return_url: record.returnUrl,
-    metadata: record.metadata,
-    url: `${new URL(webOrigin).origin}/test-checkout/${record.publicId}`,
-    expires_at: record.expiresAt.toISOString(),
-    created_at: record.createdAt.toISOString(),
-    tip: record.tipPublicId,
-  };
-}
+import { LiveCheckoutsService } from './live-checkouts.service.js';
 
 /**
- * Hosted pending checkouts (spec "Checkouts: hosted pending checkout"). Step 2 serves test keys only,
- * on the test tables (`developer-test` operations), so nothing here can reach a quote, an intent, the
- * ledger or the payment partner. Live checkouts are step 3: until then a live key's POST is not open
- * and its GET finds nothing (and never reads a test table).
+ * Hosted pending checkouts (spec "Checkouts: hosted pending checkout"). Test keys are served here on
+ * the test tables (`developer-test` operations), so a test key can't reach a quote, an intent, the
+ * ledger or the payment partner. Live keys (step 3) go to LiveCheckoutsService, on the live table
+ * only: neither mode ever reads the other's checkouts.
  */
 @Controller('v1')
 export class PublicCheckoutsController {
@@ -73,6 +50,7 @@ export class PublicCheckoutsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(API_CONFIG) config: ApiConfig,
+    @Inject(LiveCheckoutsService) private readonly live: LiveCheckoutsService,
   ) {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
   }
@@ -93,8 +71,9 @@ export class PublicCheckoutsController {
   ): Promise<PublicApiData<PublicApiCheckout>> {
     const key = request.apiKey;
     if (!key) throw new PublicApiException('UNAUTHENTICATED');
-    if (key.mode === 'live') throw new PublicApiException('API_CLOSED');
     const idempotencyKey = idempotencyKeyOf(request);
+    if (key.mode === 'live')
+      return this.live.create(key, body, idempotencyKey, response);
     const now = new Date();
     const answer = await withIdempotency<PublicApiData<PublicApiCheckout>>(
       this.database.db,
@@ -164,8 +143,8 @@ export class PublicCheckoutsController {
   ): Promise<PublicApiData<PublicApiCheckout>> {
     const key = request.apiKey;
     if (!key) throw new PublicApiException('UNAUTHENTICATED');
-    // Live checkouts come with step 3; a live key never reads the test tables.
-    if (key.mode === 'live') throw new PublicApiException('NOT_FOUND');
+    // A live key reads the live table only, never the test tables.
+    if (key.mode === 'live') return this.live.read(key, id);
     const record = await findTestCheckout(this.database.db, id, {
       userId: key.userId,
     });

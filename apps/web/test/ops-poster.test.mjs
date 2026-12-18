@@ -747,7 +747,7 @@ test('a reserved name reads as the reference: name, why, added by, when', () => 
   );
 });
 
-test("a BRM row keeps today's counts: signed up, page live, qualified", () => {
+test("a BRM row keeps today's counts: signed up, page live, first tip, qualified", () => {
   assert.deepEqual(
     brmRow({
       accountId: 'a1',
@@ -757,9 +757,15 @@ test("a BRM row keeps today's counts: signed up, page live, qualified", () => {
       codeActive: true,
       startsOn: '2026-11-01',
       endsOn: null,
-      counts: { signedUp: 14, pageLive: 11, qualified: 6 },
+      counts: { signedUp: 14, pageLive: 11, firstTip: 8, qualified: 6 },
     }),
-    { name: 'Blessing', signedUp: '14', pageLive: '11', qualified: '6' },
+    {
+      name: 'Blessing',
+      signedUp: '14',
+      pageLive: '11',
+      firstTip: '8',
+      qualified: '6',
+    },
   );
 });
 
@@ -843,6 +849,7 @@ const held = (over = {}) => ({
   currency: 'NGN',
   verified: false,
   oldestTipAt: '2026-12-09T10:00:00.000Z',
+  clockStartedAt: '2026-12-09T10:00:00.000Z',
   daysLeft: 20,
   remindersSent: 1,
   paused: false,

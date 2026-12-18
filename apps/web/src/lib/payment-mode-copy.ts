@@ -42,7 +42,7 @@ export type PaymentModeCopy = {
 
 const CLOSED_TITLE = 'Tipping opens soon';
 const CLOSED_BODY =
-  'Claim your own page while you wait. No bank details needed yet.';
+  'Claim your own page while you wait. No bank account needed yet.';
 const SIGN_UP =
   'An email address and a username is all it takes to start receiving tips.';
 const CLARITY = 'You pay exactly the amount you choose.';

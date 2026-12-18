@@ -317,6 +317,9 @@ export const ISSUE_KINDS = [
   // Partner event gaps (spec 2026-12-11): the partner said an app connection was disconnected.
   // TipMe uses none, so staff look into it.
   'partner_app_deauthorized',
+  // Public API step 3 (spec 2026-12-16 "Abuse and security"): a developer key was paused for 24 hours
+  // because many payments from its live checkouts failed within an hour (card testing).
+  'developer_key_paused',
   // Giving phase 2: each slice adds its kinds in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_KINDS,
   ...GIVING_SETTLEMENT_ISSUE_KINDS,
@@ -385,6 +388,8 @@ export interface OpsIssueSubject {
   refundedMinor?: string;
   /** A fee the paid refund itself carried, in minor units (decimal string): TipMe's expense. */
   refundFeeMinor?: string;
+  /** Public API step 3: the developer key (`key_…`, never the key itself) a `developer_key_paused` is about. */
+  apiKeyId?: string;
 }
 
 export interface OpsIssue {

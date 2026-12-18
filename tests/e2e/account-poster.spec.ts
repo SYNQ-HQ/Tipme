@@ -203,7 +203,8 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByRole('list', { name: 'What to expect' }).getByRole('listitem'),
     ).toHaveText([
-      'No card or bank details to start',
+      'No card or bank account to start',
+      'You’ll add your bank account before your first withdrawal',
       'Your email stays private',
       'Skip anything and finish later',
     ]);

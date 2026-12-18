@@ -1,7 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  API_KEY_ROLL_OVERLAP_MS,
+  apiKeyPrefix,
   base62,
   DEVELOPER_LIMIT_DEFAULTS,
+  DEVELOPER_LIMIT_NAMES,
   formatApiKey,
   isPublicApiScope,
   PUBLISHABLE_SCOPES,
@@ -9,11 +12,25 @@ import {
   returnUrlProblem,
   type ApiKeyKind,
   type ApiKeyMode,
+  type ApiKeyRollOld,
+  type ApiKeyView,
+  type DeveloperLimitName,
   type DeveloperLimits,
   type DeveloperPlan,
   type PublicApiScope,
 } from '@tipme/contracts';
-import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  not,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   apiKeys,
@@ -24,14 +41,22 @@ import {
   profiles,
   users,
 } from '../schema.js';
+import {
+  liveKeysHeldUntil,
+  spendLiveKeyCodeIn,
+  type LiveKeyConfirm,
+} from './developer-key-codes.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
+import { enqueueMail, type MailSealing } from './mail-queue.js';
+
+export type { LiveKeyConfirm } from './developer-key-codes.js';
 
 /*
  * Public developer API keys (spec 2026-12-16-public-api-design, "Keys"). A key is shown once, when
  * made, and kept only as the SHA-256 of the whole key: keys carry 256 random bits, so a fast hash is
  * enough, and the lookup is by that hash (an indexed equality, so no comparison of secrets in code).
- * Step 1 has no route that makes keys: the dashboard screens (step 6) will call createApiKey.
+ * The dashboard's routes (step 6a) make, list, roll and revoke them.
  */
 
 export const hashApiKey = (key: string): Buffer =>
@@ -53,13 +78,25 @@ export interface CreateApiKeyInput {
   allowedOrigins?: string[];
   /** Where checkouts made with this key may send the supporter back to (exact match). */
   returnUrls?: string[];
+  /**
+   * The dashboard's live key: the emailed code, spent in the key's own transaction, with the hold after
+   * an email change and the notice of a new key (step 6a). Left out by internal callers and tests.
+   */
+  confirm?: LiveKeyConfirm;
+  now?: Date;
 }
 
-/** Makes a key and returns it once, with its public id. */
-export async function createApiKey(
-  db: Database,
-  input: CreateApiKeyInput,
-): Promise<{ key: string; id: string }> {
+/**
+ * Throws `INVALID_INPUT` (with the field) when a key can't be made from this input. The dashboard
+ * checks it before spending a live key's emailed code, so a typo never costs a code.
+ */
+export function checkApiKeyInput(
+  input: Omit<CreateApiKeyInput, 'userId'>,
+): void {
+  normalisedKeyInput(input);
+}
+
+function normalisedKeyInput(input: Omit<CreateApiKeyInput, 'userId'>) {
   const name = input.name.trim();
   const scopes = [...new Set(input.scopes)];
   const origins = [...new Set(input.allowedOrigins ?? [])];
@@ -82,22 +119,503 @@ export async function createApiKey(
     !returnUrls.every((url) => returnUrlProblem(url, input.mode) === null)
   )
     throw new OperationError('INVALID_INPUT', 'returnUrls');
+  return { name, scopes, origins, returnUrls };
+}
+
+/**
+ * Makes a key and returns it once, with its public id. Under the account's key lock until the
+ * transaction ends, live keys are counted against the plan's limit for their kind (spec "Limits by
+ * plan"; owner, 17 Dec 2026; review of #542 for publishable keys), so new keys can't dodge a key's
+ * card-testing pause and two keys made at once can't both take the last slot. With `confirm`, a live
+ * key is refused for 72 hours after an email change (`LIVE_KEY_HELD`, until when in `detail`), then
+ * the limit is checked before the code is spent (a full account keeps its code), and the code, the key
+ * and the notice of a new key are one transaction. A wrong code is counted and committed, then
+ * `CODE_INVALID` (or `CODE_LOCKED`, `EMAIL_VERIFICATION_REQUIRED`).
+ */
+export async function createApiKey(
+  db: Database,
+  input: CreateApiKeyInput,
+): Promise<{ key: string; id: string }> {
+  const { name, scopes, origins, returnUrls } = normalisedKeyInput(input);
+  const now = input.now ?? new Date();
   const key = formatApiKey(input.mode, input.kind, base62(randomBytes(32)));
   const id = newPublicKeyId();
-  await db.insert(apiKeys).values({
-    id: newId(),
-    publicId: id,
-    userId: input.userId,
-    name,
-    mode: input.mode,
-    kind: input.kind,
-    secretHash: hashApiKey(key),
-    last4: key.slice(-4),
-    scopes,
-    allowedOrigins: origins,
-    returnUrls,
+  const confirm = input.mode === 'live' ? input.confirm : undefined;
+  const refused = await db.transaction(async (tx) => {
+    await lockAccountKeys(tx, input.userId);
+    if (confirm) await refuseWhileHeld(tx, input.userId, now);
+    if (
+      input.mode === 'live' &&
+      !(await liveKeyRoom(tx, input.userId, input.kind))
+    )
+      throw new OperationError('KEY_LIMIT_REACHED');
+    const spent = confirm
+      ? await spendLiveKeyCodeIn(tx, { userId: input.userId, now, ...confirm })
+      : null;
+    if (spent && 'refused' in spent) return spent.refused;
+    const uuid = newId();
+    const pausedUntil =
+      input.mode === 'live'
+        ? await accountPausedUntil(tx, input.userId, now)
+        : null;
+    await tx.insert(apiKeys).values({
+      id: uuid,
+      publicId: id,
+      pausedUntil,
+      userId: input.userId,
+      name,
+      mode: input.mode,
+      kind: input.kind,
+      secretHash: hashApiKey(key),
+      last4: key.slice(-4),
+      scopes,
+      allowedOrigins: origins,
+      returnUrls,
+      createdAt: now,
+    });
+    if (spent && confirm)
+      await queueLiveKeyNotice(tx, confirm.sealing, {
+        userId: input.userId,
+        email: spent.email,
+        keyUuid: uuid,
+        name,
+        last4: key.slice(-4),
+        how: 'made',
+        now,
+      });
+    return null;
   });
+  if (refused) throw codeRefusal(refused);
   return { key, id };
+}
+
+/**
+ * The account's card-testing pause still running, if any: the latest `paused_until` in the future on
+ * any of its live keys, revoked ones included (re-review 2 of #542). A live key made or rolled while it
+ * runs starts paused until then, so a new key never dodges the pause.
+ */
+async function accountPausedUntil(
+  tx: Tx,
+  userId: string,
+  now: Date,
+): Promise<Date | null> {
+  const [row] = await tx
+    .select({
+      until: sql<Date | null>`max(${apiKeys.pausedUntil})`.mapWith(
+        (value: string | Date | null) =>
+          value === null ? null : new Date(value),
+      ),
+    })
+    .from(apiKeys)
+    .where(
+      and(
+        eq(apiKeys.userId, userId),
+        eq(apiKeys.mode, 'live'),
+        gt(apiKeys.pausedUntil, now),
+      ),
+    );
+  return row?.until ?? null;
+}
+
+const laterOf = (a: Date | null, b: Date | null): Date | null =>
+  a && b ? (a > b ? a : b) : (a ?? b);
+
+/** One account's keys are made, rolled and counted in turn: held until the transaction ends. */
+async function lockAccountKeys(tx: Tx, userId: string): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_keys:${userId}`}, 0))`,
+  );
+}
+
+/** `LIVE_KEY_HELD` for 72 hours after the sign-in email moved, as for bank changes (review of #542). */
+async function refuseWhileHeld(tx: Tx, userId: string, now: Date) {
+  const until = await liveKeysHeldUntil(tx, userId, now);
+  if (until) throw new OperationError('LIVE_KEY_HELD', until.toISOString());
+}
+
+function codeRefusal(
+  refused: 'invalid' | 'expired' | 'locked' | 'no_email',
+): OperationError {
+  if (refused === 'locked') return new OperationError('CODE_LOCKED');
+  if (refused === 'no_email')
+    return new OperationError('EMAIL_VERIFICATION_REQUIRED');
+  return new OperationError('CODE_INVALID');
+}
+
+/**
+ * "A new live key was made" (review of #542, I2), on every live make and roll from the dashboard, to
+ * the address the code went to: the key's name and last four, never the key.
+ */
+async function queueLiveKeyNotice(
+  tx: Tx,
+  sealing: MailSealing,
+  input: {
+    userId: string;
+    email: string;
+    keyUuid: string;
+    name: string;
+    last4: string;
+    how: 'made' | 'rolled';
+    now: Date;
+  },
+): Promise<void> {
+  await enqueueMail(tx, sealing, {
+    type: 'developer_live_key_made',
+    to: input.email,
+    userId: input.userId,
+    data: { name: input.name, last4: input.last4, how: input.how },
+    dedupeKey: `developer_live_key_made:${input.keyUuid}`,
+    now: input.now,
+  });
+}
+
+const LIMIT_OF = {
+  secret: 'live_secret_keys',
+  publishable: 'live_publishable_keys',
+} as const satisfies Record<ApiKeyKind, DeveloperLimitName>;
+
+/**
+ * Live keys of one kind the account holds against its plan's limit: not revoked, and not rolled out (a
+ * key working out its last 24 hours doesn't count, so an account at its limit can still roll; only
+ * one such key at a time, see rollApiKey).
+ */
+export async function liveKeysHeld(
+  db: Database | Tx,
+  userId: string,
+  kind: ApiKeyKind,
+): Promise<number> {
+  const [held] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(apiKeys)
+    .where(
+      and(
+        eq(apiKeys.userId, userId),
+        eq(apiKeys.mode, 'live'),
+        eq(apiKeys.kind, kind),
+        isNull(apiKeys.revokedAt),
+        isNull(apiKeys.expiresAt),
+      ),
+    );
+  return held?.n ?? 0;
+}
+
+export const liveSecretKeysHeld = (db: Database | Tx, userId: string) =>
+  liveKeysHeld(db, userId, 'secret');
+
+/** Whether the account may make one more live key of this kind now (read the limit in the same tx). */
+export async function liveKeyRoom(
+  db: Database | Tx,
+  userId: string,
+  kind: ApiKeyKind,
+): Promise<boolean> {
+  const limits = await developerLimits(db, await developerPlanOf(db, userId));
+  return (await liveKeysHeld(db, userId, kind)) < limits[LIMIT_OF[kind]];
+}
+
+/**
+ * How long after a key stops it can still matter to its chain's open-checkout count: a checkout lives
+ * 60 minutes, and a stopped key makes none, so after this none of its checkouts can still be open.
+ */
+const CHAIN_KEEP_MS = 60 * 60_000;
+
+/**
+ * A key's roll chain (step 6a; review of #542): the first key and every key rolled from it in turn,
+ * first key first, sharing one open-checkouts count so a roll never resets it. A key is rolled at
+ * most once (only a working, unexpiring key rolls), so a chain is a line. The walk keeps only keys
+ * that worked within the last hour (re-review m3): an older key can hold no open checkout, so leaving
+ * it out changes no count, and it bounds the walk however many times an account has rolled.
+ */
+export async function rollChainOf(
+  db: Database | Tx,
+  keyUuid: string,
+  now = new Date(),
+): Promise<string[]> {
+  const since = new Date(now.getTime() - CHAIN_KEEP_MS);
+  const chain = await db.execute<{ id: string }>(sql`
+    WITH RECURSIVE up(id, rolled_from) AS (
+      SELECT id, rolled_from FROM ${apiKeys} WHERE id = ${keyUuid}
+      UNION ALL
+      SELECT k.id, k.rolled_from FROM ${apiKeys} k JOIN up ON k.id = up.rolled_from
+        WHERE (k.revoked_at IS NULL OR k.revoked_at > ${since})
+          AND (k.expires_at IS NULL OR k.expires_at > ${since})
+    ), down(id, depth) AS (
+      SELECT id, 0 FROM up
+        WHERE NOT EXISTS (SELECT 1 FROM up AS parent WHERE parent.id = up.rolled_from)
+      UNION ALL
+      SELECT k.id, down.depth + 1 FROM ${apiKeys} k JOIN down ON k.rolled_from = down.id
+        WHERE (k.revoked_at IS NULL OR k.revoked_at > ${since})
+          AND (k.expires_at IS NULL OR k.expires_at > ${since})
+    )
+    SELECT id FROM down ORDER BY depth`);
+  return chain.rows.map((row) => row.id);
+}
+
+/** A key that still works at `now`: not revoked and, if rolled out, not past its end. */
+const workingAt = (now: Date) =>
+  and(
+    isNull(apiKeys.revokedAt),
+    or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now)),
+  );
+
+const viewColumns = {
+  publicId: apiKeys.publicId,
+  name: apiKeys.name,
+  mode: apiKeys.mode,
+  kind: apiKeys.kind,
+  last4: apiKeys.last4,
+  scopes: apiKeys.scopes,
+  allowedOrigins: apiKeys.allowedOrigins,
+  returnUrls: apiKeys.returnUrls,
+  createdAt: apiKeys.createdAt,
+  lastUsedAt: apiKeys.lastUsedAt,
+  pausedUntil: apiKeys.pausedUntil,
+  expiresAt: apiKeys.expiresAt,
+  revokedAt: apiKeys.revokedAt,
+};
+type ViewRow = {
+  [
+    K in keyof typeof viewColumns
+  ]: (typeof viewColumns)[K]['_']['data'] extends infer T
+    ? (typeof viewColumns)[K]['_']['notNull'] extends true
+      ? T
+      : T | null
+    : never;
+};
+
+function keyView(row: ViewRow, now: Date): ApiKeyView {
+  const mode = row.mode as ApiKeyMode;
+  const kind = row.kind as ApiKeyKind;
+  const ended =
+    row.revokedAt ??
+    (row.expiresAt && row.expiresAt <= now ? row.expiresAt : null);
+  return {
+    id: row.publicId,
+    name: row.name,
+    mode,
+    kind,
+    prefix: apiKeyPrefix(mode, kind),
+    last4: row.last4,
+    scopes: row.scopes,
+    allowedOrigins: row.allowedOrigins,
+    returnUrls: row.returnUrls,
+    status: ended ? 'revoked' : row.expiresAt ? 'expiring' : 'active',
+    createdAt: row.createdAt.toISOString(),
+    lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+    pausedUntil:
+      row.pausedUntil && row.pausedUntil > now
+        ? row.pausedUntil.toISOString()
+        : null,
+    expiresAt: !ended && row.expiresAt ? row.expiresAt.toISOString() : null,
+    revokedAt: ended?.toISOString() ?? null,
+  };
+}
+
+/**
+ * The account's keys in one mode for the dashboard's list: its working keys (active or in their last
+ * 24 hours), newest first, up to `workingLimit` (500: live keys are capped far below it, test keys are
+ * not; re-review m2), then the newest `revokedLimit` that no longer work, so a working key never drops
+ * off the list behind ended ones (review of #542, M2).
+ */
+export async function listApiKeys(
+  db: Database,
+  userId: string,
+  mode: ApiKeyMode,
+  {
+    now = new Date(),
+    workingLimit = 500,
+    revokedLimit = 50,
+  }: { now?: Date; workingLimit?: number; revokedLimit?: number } = {},
+): Promise<ApiKeyView[]> {
+  const own = and(eq(apiKeys.userId, userId), eq(apiKeys.mode, mode));
+  const [working, ended] = await Promise.all([
+    db
+      .select(viewColumns)
+      .from(apiKeys)
+      .where(and(own, workingAt(now)))
+      .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id))
+      .limit(workingLimit),
+    db
+      .select(viewColumns)
+      .from(apiKeys)
+      .where(and(own, not(workingAt(now)!)))
+      .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id))
+      .limit(revokedLimit),
+  ]);
+  return [...working, ...ended].map((row) => keyView(row, now));
+}
+
+/** The account's own key by its public id, working or not; null when it isn't theirs. */
+export async function findOwnApiKey(
+  db: Database,
+  userId: string,
+  publicId: string,
+  now = new Date(),
+): Promise<ApiKeyView | null> {
+  const [row] = await db
+    .select(viewColumns)
+    .from(apiKeys)
+    .where(and(eq(apiKeys.userId, userId), eq(apiKeys.publicId, publicId)));
+  return row ? keyView(row, now) : null;
+}
+
+/**
+ * Rolls a working key (owner, 18 Dec 2026): a new key with the old one's name, mode, kind, scopes,
+ * websites, return URLs and card-testing pause (a roll never lifts a pause), answered once, and
+ * recording the key it was rolled from, so the chain keeps its counts. The old key then works for 24
+ * more hours, or stops now. A 24-hour roll while another key of the account's in that mode and kind is
+ * still in its 24 hours is `API_KEY_ROLL_RUNNING` (review of #542: rolls never multiply keys). One
+ * transaction under the account's key lock. A revoked, ended, already expiring or other account's key
+ * is `API_KEY_NOT_FOUND`. With `confirm` (a live key, from the dashboard): as createApiKey, the hold,
+ * the code spent with the roll and the notice of a new key.
+ */
+export async function rollApiKey(
+  db: Database,
+  input: {
+    userId: string;
+    publicId: string;
+    old: ApiKeyRollOld;
+    now?: Date;
+    confirm?: LiveKeyConfirm;
+  },
+): Promise<{ key: string; created: ApiKeyView; previous: ApiKeyView }> {
+  const now = input.now ?? new Date();
+  type Rolled = { key: string; created: ApiKeyView; previous: ApiKeyView };
+  type Refused = { refused: 'invalid' | 'expired' | 'locked' | 'no_email' };
+  const result = await db.transaction(async (tx): Promise<Rolled | Refused> => {
+    await lockAccountKeys(tx, input.userId);
+    const [old] = await tx
+      .select({ uuid: apiKeys.id, ...viewColumns })
+      .from(apiKeys)
+      .where(
+        and(
+          eq(apiKeys.userId, input.userId),
+          eq(apiKeys.publicId, input.publicId),
+          isNull(apiKeys.revokedAt),
+          isNull(apiKeys.expiresAt),
+        ),
+      )
+      .for('update');
+    if (!old) throw new OperationError('API_KEY_NOT_FOUND');
+    const mode = old.mode as ApiKeyMode;
+    const kind = old.kind as ApiKeyKind;
+    const confirm = mode === 'live' ? input.confirm : undefined;
+    if (confirm) await refuseWhileHeld(tx, input.userId, now);
+    if (input.old === 'keep_24h') {
+      const [running] = await tx
+        .select({ id: apiKeys.id })
+        .from(apiKeys)
+        .where(
+          and(
+            eq(apiKeys.userId, input.userId),
+            eq(apiKeys.mode, mode),
+            eq(apiKeys.kind, kind),
+            isNull(apiKeys.revokedAt),
+            gt(apiKeys.expiresAt, now),
+          ),
+        )
+        .limit(1);
+      if (running) throw new OperationError('API_KEY_ROLL_RUNNING');
+    }
+    const spent = confirm
+      ? await spendLiveKeyCodeIn(tx, { userId: input.userId, now, ...confirm })
+      : null;
+    if (spent && 'refused' in spent) return { refused: spent.refused };
+    const key = formatApiKey(mode, kind, base62(randomBytes(32)));
+    const [previous] = await tx
+      .update(apiKeys)
+      .set(
+        input.old === 'stop_now'
+          ? { revokedAt: now }
+          : { expiresAt: new Date(now.getTime() + API_KEY_ROLL_OVERLAP_MS) },
+      )
+      .where(eq(apiKeys.id, old.uuid))
+      .returning(viewColumns);
+    const uuid = newId();
+    const [created] = await tx
+      .insert(apiKeys)
+      .values({
+        id: uuid,
+        publicId: newPublicKeyId(),
+        userId: input.userId,
+        name: old.name,
+        mode,
+        kind,
+        secretHash: hashApiKey(key),
+        last4: key.slice(-4),
+        scopes: old.scopes,
+        allowedOrigins: old.allowedOrigins,
+        returnUrls: old.returnUrls,
+        pausedUntil: laterOf(
+          old.pausedUntil,
+          mode === 'live'
+            ? await accountPausedUntil(tx, input.userId, now)
+            : null,
+        ),
+        rolledFrom: old.uuid,
+        createdAt: now,
+      })
+      .returning(viewColumns);
+    if (spent && confirm)
+      await queueLiveKeyNotice(tx, confirm.sealing, {
+        userId: input.userId,
+        email: spent.email,
+        keyUuid: uuid,
+        name: old.name,
+        last4: key.slice(-4),
+        how: 'rolled',
+        now,
+      });
+    return {
+      key,
+      created: keyView(created!, now),
+      previous: keyView(previous!, now),
+    };
+  });
+  if ('refused' in result) throw codeRefusal(result.refused);
+  return result;
+}
+
+/**
+ * Secret key used from a browser (spec "Keys"; owner, 18 Dec 2026): one email to the key's owner per
+ * key and UTC day (the dedupe key), to their verified address only. It names the key by its name,
+ * mode and last four; never the key, nor where the call came from.
+ */
+export async function queueSecretKeyInBrowserMail(
+  db: Database,
+  sealing: MailSealing,
+  input: { keyUuid: string; now?: Date },
+): Promise<boolean> {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({
+        userId: apiKeys.userId,
+        name: apiKeys.name,
+        mode: apiKeys.mode,
+        last4: apiKeys.last4,
+        email: users.email,
+      })
+      .from(apiKeys)
+      .innerJoin(users, eq(users.id, apiKeys.userId))
+      .where(
+        and(
+          eq(apiKeys.id, input.keyUuid),
+          eq(apiKeys.kind, 'secret'),
+          isNotNull(users.emailVerifiedAt),
+          isNull(users.deletedAt),
+        ),
+      );
+    if (!row?.email) return false;
+    await enqueueMail(tx, sealing, {
+      type: 'api_key_used_in_browser',
+      to: row.email,
+      userId: row.userId,
+      data: { name: row.name, mode: row.mode, last4: row.last4 },
+      dedupeKey: `api_key_used_in_browser:${input.keyUuid}:${now.toISOString().slice(0, 10)}`,
+      now,
+    });
+    return true;
+  });
 }
 
 export interface ApiKeyRecord {
@@ -113,6 +631,10 @@ export interface ApiKeyRecord {
   returnUrls: string[];
   last4: string;
   revokedAt: Date | null;
+  /** A rolled-out key's end (step 6a): from then on it answers as revoked. */
+  expiresAt: Date | null;
+  /** Card testing (step 3): until when the key may make no live checkout. */
+  pausedUntil: Date | null;
   /** The owner's account is active and not deleted, and their page is not suspended. */
   ownerActive: boolean;
 }
@@ -134,6 +656,8 @@ export async function findApiKeyByHash(
       returnUrls: apiKeys.returnUrls,
       last4: apiKeys.last4,
       revokedAt: apiKeys.revokedAt,
+      expiresAt: apiKeys.expiresAt,
+      pausedUntil: apiKeys.pausedUntil,
       // A suspended page is TipMe's stop on the account (profiles.status, set by staff): its keys
       // stop with it.
       ownerActive: sql<boolean>`(${users.status} = 'active' AND ${users.deletedAt} IS NULL
@@ -153,20 +677,24 @@ export async function findApiKeyByHash(
   };
 }
 
-/** Revokes the owner's key at once; false when it is not theirs or already revoked. */
+/**
+ * Revokes the owner's key at once, a rolled-out key in its last 24 hours too; false when it is not
+ * theirs or no longer works.
+ */
 export async function revokeApiKey(
   db: Database,
   publicId: string,
   userId: string,
+  now = new Date(),
 ): Promise<boolean> {
   const revoked = await db
     .update(apiKeys)
-    .set({ revokedAt: new Date() })
+    .set({ revokedAt: now })
     .where(
       and(
         eq(apiKeys.publicId, publicId),
         eq(apiKeys.userId, userId),
-        isNull(apiKeys.revokedAt),
+        workingAt(now),
       ),
     )
     .returning({ id: apiKeys.id });
@@ -249,12 +777,8 @@ export async function developerLimits(
     .where(eq(developerLimitsTable.plan, plan));
   const limits = { ...DEVELOPER_LIMIT_DEFAULTS[plan] };
   for (const { name, value } of stored)
-    if (
-      name === 'requests_per_minute' ||
-      name === 'requests_per_day' ||
-      name === 'open_checkouts'
-    )
-      limits[name] = value;
+    if ((DEVELOPER_LIMIT_NAMES as readonly string[]).includes(name))
+      limits[name as DeveloperLimitName] = value;
   return limits;
 }
 

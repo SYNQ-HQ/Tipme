@@ -357,3 +357,69 @@
     transform: none;
   }
 }
+
+/* The top figure (flow fixes #9): Home's same total, smaller than the amount field it sits above. */
+.dpw .dpw-total {
+  gap: 10px;
+  padding-top: 0;
+}
+.dpw .dpw-total .dpw-big {
+  font-size: clamp(48px, 10vw, 120px);
+}
+/* On the purple page, not a dark panel: the panels' greys fall under 4.5:1 here, so white. */
+.dpw .dpw-total .dpw-cap {
+  margin-bottom: 6px;
+  color: #fff;
+}
+.dpw .dpw-ready {
+  color: #fff;
+  font-weight: 700;
+}
+.dpw .dpw-parts {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  max-width: 360px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dpw .dpw-parts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dpw .dpw-parts dt {
+  color: #fff;
+}
+.dpw .dpw-parts dd {
+  margin: 0;
+  color: #fff;
+  font-weight: 800;
+}
+
+.dpw .dpw-part-note {
+  font-weight: 500;
+}
+
+/* One "New accounts" box (flow fixes #12). */
+.dpw .dpw-new {
+  max-width: 520px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+}
+.dpw .dpw-new h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+}
+.dpw .dpw-new ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}

@@ -121,6 +121,7 @@ async function answerCollect(page: Page, handle: string) {
                 currency: 'NGN',
                 verified: false,
                 oldestTipAt: NOW,
+                clockStartedAt: NOW,
                 daysLeft: 23,
                 remindersSent: 1,
                 paused: false,
