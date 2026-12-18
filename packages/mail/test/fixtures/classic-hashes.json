@@ -404,5 +404,9 @@
   "developer_live_key_made#sample@settings": "cb1c061c27d7da93586bbd953d96242bff65f239ad8d65495c505440c8a7c607",
   "developer_live_key_made#sample@plain": "a8516d435dc3386d74aea4275c526fdb48874b4f11572b426cb58b0f924e3776",
   "developer_live_key_made#previous@settings": "cb1c061c27d7da93586bbd953d96242bff65f239ad8d65495c505440c8a7c607",
-  "developer_live_key_made#previous@plain": "a8516d435dc3386d74aea4275c526fdb48874b4f11572b426cb58b0f924e3776"
+  "developer_live_key_made#previous@plain": "a8516d435dc3386d74aea4275c526fdb48874b4f11572b426cb58b0f924e3776",
+  "collect_page_paused#sample@settings": "17f37684c6d913c1d86c1be1e25d2bb49eb1146110f43af21a4831cb8fb31c1a",
+  "collect_page_paused#sample@plain": "8c9385c9b01dfa6098222cf997a5d09f3031392861082016e7972c68585b56e5",
+  "collect_page_paused#previous@settings": "86ff6f85ff5ba4189f91a69537cf1779aa009218957a59ad10859e9e9c2a73af",
+  "collect_page_paused#previous@plain": "c7ba88d58ded400b2214ea8b088305ef814ef6145092320129dcafc5c6de0b64"
 }

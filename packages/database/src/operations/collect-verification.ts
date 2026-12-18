@@ -536,6 +536,26 @@ export async function collectBankView(
  * TipMe's own bank-name check (spec 2026-12-09) passed: the bank's name matched the legal name, or
  * staff approved it. An unchecked bank (`null`) or one under review never verifies anyone.
  */
+/**
+ * S4: whether a You collect recipient has a bank on file, as `GET /v1/me/collect` reads it (the
+ * web's collectBankSaved: verified, or a bank collectBankView would show, even one being checked),
+ * without the holder's name. False for anyone not on collect. For the payment-account read every
+ * dashboard page makes, so the add-bank to-do needs no rate-limited collect read.
+ */
+export async function collectBankOnFile(
+  db: Database,
+  input: { profileId: string; provider: string },
+): Promise<boolean> {
+  const facts = await collectBankFacts(db, input.profileId);
+  if (facts.mode !== 'collect') return false;
+  if (facts.verifiedAt !== null) return true;
+  const current = await getPayoutDestination(db, {
+    profileId: input.profileId,
+    provider: recordedProviderName(input.provider),
+  });
+  return current !== null && stateOf(current.status, false) !== null;
+}
+
 function nameChecked(nameCheck: string | null): boolean {
   return nameCheck === 'matched' || nameCheck === 'approved';
 }
@@ -612,7 +632,8 @@ async function markVerified(
         return false;
       await tx
         .update(profiles)
-        .set({ collectVerifiedAt: input.now })
+        // S4: verified, the holding cap no longer applies, and its clock goes with it.
+        .set({ collectVerifiedAt: input.now, collectWaitingSince: null })
         .where(eq(profiles.id, input.profileId));
       // Task 13 M3 (fixed in Task 15): while a shared bank account holds their transfers, "on their
       // way" isn't true yet. The notice goes when staff clear the hold (clearSameBankHold).

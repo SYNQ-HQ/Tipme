@@ -78,6 +78,7 @@ import {
 } from './types/pro-notices.js';
 import { tipReceived } from './types/tip-received.js';
 import { collectReminder } from './types/collect-reminder.js';
+import { collectPagePaused } from './types/collect-page-paused.js';
 import { collectVerified } from './types/collect-verified.js';
 import { collectReserveAlert } from './types/collect-reserve.js';
 import { collectNameRecheck } from './types/collect-name-recheck.js';
@@ -110,6 +111,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
   [
     tipReceived,
     collectReminder,
+    collectPagePaused,
     collectVerified,
     collectReserveAlert,
     collectNameRecheck,

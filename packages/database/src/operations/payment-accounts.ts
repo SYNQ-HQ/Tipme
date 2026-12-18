@@ -9,7 +9,10 @@ import { recordAudit } from './audit.js';
 import { OPAQUE_PROVIDER_ID } from './provider-ids.js';
 import { personOf } from './owner.js';
 import { isArchivedAccountReference } from './account-reset.js';
-import type { CollectionMode } from './collection-mode.js';
+import {
+  fixDirectWhileSignupsPaused,
+  type CollectionMode,
+} from './collection-mode.js';
 
 export type PaymentAccountStatus =
   (typeof paymentAccounts.$inferSelect)['status'];
@@ -123,6 +126,11 @@ export function beginPaymentAccountCreation(
     provider: string;
     environment: PaymentAccountEnvironment;
     now?: Date;
+    /**
+     * The `you_collect` switch (S4): on, an undecided recipient starting setup while sign-ups are
+     * paused is fixed on direct here. Off or left out, the mode is never touched.
+     */
+    youCollectOn?: boolean;
   },
 ): Promise<{ created: boolean; account: PaymentAccountSummary }> {
   const now = input.now ?? new Date();
@@ -137,6 +145,10 @@ export function beginPaymentAccountCreation(
         throw new OperationError('NO_PAGE');
       if (profile.status !== 'active')
         throw new OperationError('PAGE_SUSPENDED');
+      await fixDirectWhileSignupsPaused(tx, {
+        profileId: input.profileId,
+        youCollectOn: input.youCollectOn ?? false,
+      });
 
       const [existing] = await tx
         .select()

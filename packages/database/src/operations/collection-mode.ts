@@ -138,8 +138,34 @@ async function nextCollectionMode(
     status === null || status === 'CREATING' || status === 'ONBOARDING'
       ? 'collect'
       : 'direct';
-  // Refused (Task 11, sign-ups paused): left undecided, so the next quote asks again.
+  // Refused (Task 11, sign-ups paused): their first quote is a direct payment step, so direct is
+  // written now, once (S4, owner 18 Dec 2026). Left undecided, the screens would flip from the
+  // partner setup to "add bank" when the pause lifts. Moving them to collect later is staff's.
   if (decided === 'collect' && !(await mayAssignCollect(db)))
-    return { mode: 'direct', write: false };
+    return { mode: 'direct', write: true };
   return { mode: decided, write: true };
+}
+
+/**
+ * S4 (owner, 18 Dec 2026): a recipient starting their own partner setup while You collect sign-ups
+ * are paused takes a direct payment step, so an undecided one is fixed on direct, once, in the
+ * caller's transaction (the setup's claim). Only with the switch on and only while still undecided:
+ * a decided recipient keeps their mode, and outside the pause nothing is written (the next quote
+ * decides, as before).
+ */
+export async function fixDirectWhileSignupsPaused(
+  tx: Tx,
+  i: { profileId: string; youCollectOn: boolean },
+): Promise<void> {
+  if (!i.youCollectOn) return;
+  const [row] = await tx
+    .select({ mode: profiles.collectionMode })
+    .from(profiles)
+    .where(eq(profiles.id, i.profileId));
+  if (!row || row.mode !== null) return;
+  if (await mayAssignCollect(tx)) return;
+  await tx
+    .update(profiles)
+    .set({ collectionMode: 'direct' })
+    .where(and(eq(profiles.id, i.profileId), isNull(profiles.collectionMode)));
 }

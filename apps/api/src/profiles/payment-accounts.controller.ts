@@ -20,7 +20,10 @@ import {
 } from '@tipme/contracts';
 import {
   beginPaymentAccountCreation,
+  collectBankOnFile,
+  collectStatus,
   ensurePayoutSetup,
+  featureOn,
   getPaymentAccountForProfile,
   getPaymentAccountRecipient,
   markPaymentAccountCreationFailed,
@@ -118,7 +121,9 @@ export class PaymentAccountsController {
           feeCollector: null,
           requirementsDue: [],
           lastSyncedAt: null,
-          collecting: owner ? await this.collecting(owner.profileId) : false,
+          ...(owner
+            ? await this.collectFields(owner.profileId)
+            : { collecting: false, paused: false, bank: null }),
         },
       };
     }
@@ -145,9 +150,31 @@ export class PaymentAccountsController {
         feeCollector,
         requirementsDue: account?.requirementsDue ?? [],
         lastSyncedAt: account?.lastSyncedAt?.toISOString() ?? null,
-        collecting: await this.collecting(recipient.profileId),
+        ...(await this.collectFields(recipient.profileId)),
       },
     };
+  }
+
+  /**
+   * You collect's part of this read: `collecting`, and for a collecting recipient whether their
+   * page is paused and a bank is on file (S4), so every dashboard page can push the bank while the
+   * page is paused without the rate-limited `GET /v1/me/collect`. Direct: not paused, no bank.
+   */
+  private async collectFields(
+    profileId: string,
+  ): Promise<
+    Pick<BachsPaymentAccountStatus, 'collecting' | 'paused' | 'bank'>
+  > {
+    if (!(await this.collecting(profileId)))
+      return { collecting: false, paused: false, bank: null };
+    const [status, bank] = await Promise.all([
+      collectStatus(this.database.db, profileId, new Date()),
+      collectBankOnFile(this.database.db, {
+        profileId,
+        provider: this.config.PAYMENT_PROVIDER,
+      }),
+    ]);
+    return { collecting: true, paused: status.paused, bank };
   }
 
   /**
@@ -197,6 +224,8 @@ export class PaymentAccountsController {
       profileId: recipient.profileId,
       provider: 'bachs',
       environment,
+      // S4: starting setup during the sign-ups pause fixes an undecided recipient on direct.
+      youCollectOn: await featureOn(this.database.db, 'you_collect'),
     });
     if (!claim.created && !claim.account.providerAccountReference) {
       if (claim.account.status === 'UNKNOWN')

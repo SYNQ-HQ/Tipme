@@ -408,10 +408,14 @@ test('held money lists organisations, and the totals are the sum of people, busi
 test('recipients past the holding cap are listed as unclaimed, and nothing happens to them', async () => {
   const { tipId } = await paidTip(ADA);
   await paidTip(TOBI);
-  // Ada's first tip settled 31 days ago: the cap's 30 days are over.
+  // Ada's first tip settled 31 days ago: the cap's 30 days are over (S4: the clock is stored).
   await q(
     `UPDATE tips SET completed_at = now() - interval '31 days' WHERE id = $1`,
     [tipId],
+  );
+  await q(
+    `UPDATE profiles SET collect_waiting_since = now() - interval '31 days' WHERE id = $1`,
+    [ADA.id],
   );
   const cookie = await staffWith(null);
   const rows = (
