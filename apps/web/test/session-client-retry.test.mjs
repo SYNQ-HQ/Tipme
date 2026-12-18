@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { apiFetch, readWorthRetrying } from '../src/lib/session-client.ts';
+import {
+  apiFetch,
+  rateLimitWaitMs,
+  readWorthRetrying,
+} from '../src/lib/session-client.ts';
+import { readPanel } from '../src/lib/panel-read.ts';
+import { nextPanelState } from '../src/components/dashboard/panel-state.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -10,14 +16,22 @@ afterEach(() => {
 function answers(...replies) {
   const calls = [];
   globalThis.fetch = async (url, init) => {
-    calls.push({ url, method: init.method });
-    const [status, body] = replies[Math.min(calls.length, replies.length) - 1];
+    calls.push({ url, method: init.method, at: Date.now() });
+    const [status, body, headers] =
+      replies[Math.min(calls.length, replies.length) - 1];
     return new Response(body === null ? 'no json' : JSON.stringify(body), {
       status,
+      ...(headers ? { headers } : {}),
     });
   };
   return calls;
 }
+// The API's refusal, with the wait it asks for (0 s here, so the tests stay quick).
+const refused = (wait = '0') => [
+  429,
+  { error: { code: 'RATE_LIMITED' } },
+  wait === null ? undefined : { 'retry-after': wait },
+];
 const busy = [503, { error: { code: 'DEPENDENCY_UNAVAILABLE' } }];
 
 test('a read answered 503 is tried once more, quietly', async () => {
@@ -123,5 +137,88 @@ test('an answer keeps its meta; one without has none', async () => {
   assert.equal(
     'meta' in (await apiFetch('/v1/me/cover', { method: 'PUT' })),
     false,
+  );
+});
+
+// Brief F (18 Dec 2026): a read refused by a rate limit (429) waits as the API asks, then tries
+// once more, so a page loaded during a burst doesn't stay on its load error.
+test('a read refused 429 waits, then is tried once more', async () => {
+  const calls = answers(refused(), [200, { data: { n: 1 } }]);
+  const result = await apiFetch('/v1/me/collect');
+  assert.deepEqual(result, { ok: true, status: 200, data: { n: 1 } });
+  assert.equal(calls.length, 2);
+});
+
+test('the retry waits for Retry-After', async () => {
+  const calls = answers(refused('1'), [200, { data: 1 }]);
+  assert.equal((await apiFetch('/v1/me/payout-destination')).ok, true);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].at - calls[0].at >= 950, 'waited about a second');
+});
+
+test('only once: a second 429 is the answer', async () => {
+  const calls = answers(refused());
+  const result = await apiFetch('/v1/me/collect');
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 429);
+  assert.equal(result.code, 'RATE_LIMITED');
+  assert.equal(calls.length, 2);
+});
+
+test('a write refused 429 is never repeated', async () => {
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const calls = answers(refused());
+    const result = await apiFetch('/v1/me/withdrawals', { method, body: {} });
+    assert.equal(result.status, 429);
+    assert.equal(calls.length, 1, method);
+  }
+});
+
+test('the wait: Retry-After seconds, at most 5 s, 2 s when missing or unreadable', () => {
+  assert.equal(rateLimitWaitMs('1'), 1000);
+  assert.equal(rateLimitWaitMs('3'), 3000);
+  assert.equal(rateLimitWaitMs('5'), 5000);
+  assert.equal(rateLimitWaitMs('42'), 5000);
+  assert.equal(rateLimitWaitMs('0'), 0);
+  assert.equal(rateLimitWaitMs(null), 2000);
+  assert.equal(rateLimitWaitMs(''), 2000);
+  assert.equal(rateLimitWaitMs('soon'), 2000);
+  assert.equal(rateLimitWaitMs('-3'), 2000);
+  // The date form: a moment 60 s ahead still waits only 5 s.
+  assert.equal(
+    rateLimitWaitMs(new Date(Date.now() + 60_000).toUTCString()),
+    5000,
+  );
+});
+
+test('a panel showing data keeps it when its refresh is refused twice', async () => {
+  const at = new Date(1);
+  answers([200, { data: { balance: '5000' } }]);
+  const loaded = nextPanelState(
+    { data: null, error: null, updatedAt: null },
+    await readPanel('/v1/me/collect'),
+    at,
+  );
+  const calls = answers(refused());
+  const failed = nextPanelState(
+    loaded,
+    await readPanel('/v1/me/collect'),
+    new Date(2),
+  );
+  assert.equal(calls.length, 2);
+  assert.deepEqual(failed, {
+    data: { balance: '5000' },
+    error: 'refresh',
+    updatedAt: at,
+  });
+  // A page with nothing yet still shows its load error.
+  answers(refused());
+  assert.deepEqual(
+    nextPanelState(
+      { data: null, error: null, updatedAt: null },
+      await readPanel('/v1/me/collect'),
+      at,
+    ),
+    { data: null, error: 'load', updatedAt: null },
   );
 });

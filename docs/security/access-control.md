@@ -433,7 +433,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/work/shares/{agreementId}/accept` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/counter` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/decline` | yes | – | – |
-| GET | `/v1/payout-banks` | n/a (read) | `bank_read` | – |
+| GET | `/v1/payout-banks` | n/a (read) | `bank_list` | – |
 | GET | `/v1/referrals/me` | n/a (read) | `referral_me` | – |
 
 #### Signed-in staff, before an admin grant

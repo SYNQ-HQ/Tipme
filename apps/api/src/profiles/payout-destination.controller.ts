@@ -121,7 +121,7 @@ export class PayoutDestinationController {
   ) {}
 
   @Get('payout-banks')
-  @RateLimit('bank_read')
+  @RateLimit('bank_list')
   async banks(): Promise<ApiDataResponse<PayoutBank[]>> {
     return { data: await this.listBanks() };
   }

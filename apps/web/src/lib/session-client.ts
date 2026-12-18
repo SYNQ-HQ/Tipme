@@ -65,23 +65,62 @@ export function readWorthRetrying(
   );
 }
 
+/** The longest a refused read waits before its one retry, whatever Retry-After asks. */
+const RATE_LIMIT_WAIT_CAP_MS = 5_000;
+/** The wait when a 429 carries no readable Retry-After. */
+const RATE_LIMIT_WAIT_DEFAULT_MS = 2_000;
+
+/**
+ * How long a read refused by a rate limit (429) waits before its one retry: the API's Retry-After
+ * (seconds, or an HTTP date), at most 5 s, or 2 s when there is none to read. The API's windows
+ * are a minute long, so a longer wait would only hold the page on its skeleton.
+ */
+export function rateLimitWaitMs(retryAfter: string | null): number {
+  const value = retryAfter?.trim() ?? '';
+  let ms: number | null = null;
+  if (/^\d+$/.test(value)) ms = Number(value) * 1000;
+  else if (value && !/^[-+]?\d/.test(value)) {
+    const at = Date.parse(value);
+    if (Number.isFinite(at)) ms = Math.max(0, at - Date.now());
+  }
+  return ms === null
+    ? RATE_LIMIT_WAIT_DEFAULT_MS
+    : Math.min(ms, RATE_LIMIT_WAIT_CAP_MS);
+}
+
+/**
+ * Every signed-in call goes through here, so the dashboard's panels (usePanel) and the pages that
+ * read on their own (Withdraw's balance and bank) all get the same quiet second try of a read.
+ */
 export async function apiFetch<T>(
   path: string,
   init: ApiFetchInit = {},
 ): Promise<SessionResult<T>> {
-  const first = await sendOnce<T>(path, init);
-  if (!readWorthRetrying(init.method ?? 'GET', first)) return first;
+  const method = init.method ?? 'GET';
+  const { result: first, retryAfter } = await sendOnce<T>(path, init);
+  // A read refused by a rate limit (18 Dec 2026): wait as the API asks, then once more. Never a
+  // write: whether to repeat it is the caller's choice, as with the 503 retry below.
+  if (method === 'GET' && !first.ok && first.status === 429) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, rateLimitWaitMs(retryAfter)),
+    );
+    return (await sendOnce<T>(path, init)).result;
+  }
+  if (!readWorthRetrying(method, first)) return first;
   // Jittered, so a page's several reads don't all come back in the same instant.
   await new Promise((resolve) =>
     setTimeout(resolve, READ_RETRY_MS + Math.random() * READ_RETRY_MS),
   );
-  return sendOnce<T>(path, init);
+  return (await sendOnce<T>(path, init)).result;
 }
 
-async function sendOnce<T>(
-  path: string,
-  init: ApiFetchInit,
-): Promise<SessionResult<T>> {
+interface Sent<T> {
+  result: SessionResult<T>;
+  /** The answer's Retry-After header, read only for a 429. */
+  retryAfter: string | null;
+}
+
+async function sendOnce<T>(path: string, init: ApiFetchInit): Promise<Sent<T>> {
   const abort =
     init.timeoutMs || init.signal ? new AbortController() : undefined;
   const timer =
@@ -105,33 +144,55 @@ async function sendWith<T>(
   path: string,
   init: ApiFetchInit,
   abort: AbortController | undefined,
-): Promise<SessionResult<T>> {
-  const method = init.method ?? 'GET';
+): Promise<Sent<T>> {
   let response: Response;
   try {
-    response = await fetch(`${API_ORIGIN}${path}`, {
-      method,
-      ...(abort ? { signal: abort.signal } : {}),
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        ...(method === 'GET'
-          ? {}
-          : {
-              'content-type': init.file?.type || 'application/json',
-              'x-tipme-csrf': '1',
-            }),
-        ...init.headers,
-      },
-      ...(init.file
-        ? { body: init.file }
-        : init.body === undefined
-          ? {}
-          : { body: JSON.stringify(init.body) }),
-    });
+    response = await fetchOnce(path, init, abort);
   } catch {
-    return { ok: false, status: 0, code: 'NETWORK' };
+    return {
+      result: { ok: false, status: 0, code: 'NETWORK' },
+      retryAfter: null,
+    };
   }
+  return {
+    result: await readAnswer<T>(path, response),
+    retryAfter:
+      response.status === 429 ? response.headers.get('retry-after') : null,
+  };
+}
+
+function fetchOnce(
+  path: string,
+  init: ApiFetchInit,
+  abort: AbortController | undefined,
+): Promise<Response> {
+  const method = init.method ?? 'GET';
+  return fetch(`${API_ORIGIN}${path}`, {
+    method,
+    ...(abort ? { signal: abort.signal } : {}),
+    credentials: 'include',
+    cache: 'no-store',
+    headers: {
+      ...(method === 'GET'
+        ? {}
+        : {
+            'content-type': init.file?.type || 'application/json',
+            'x-tipme-csrf': '1',
+          }),
+      ...init.headers,
+    },
+    ...(init.file
+      ? { body: init.file }
+      : init.body === undefined
+        ? {}
+        : { body: JSON.stringify(init.body) }),
+  });
+}
+
+async function readAnswer<T>(
+  path: string,
+  response: Response,
+): Promise<SessionResult<T>> {
   const body =
     response.status === 204
       ? null
