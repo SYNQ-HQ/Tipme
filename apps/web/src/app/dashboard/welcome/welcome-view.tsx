@@ -14,6 +14,7 @@ import { Arrow } from '@/components/brand';
 import { Money } from '@/components/money';
 import { TemplateLinkCards } from '../studio/template-link-cards';
 import { TEMPLATE_UI } from '../studio/template-model';
+import { welcomeLiveLede } from '@/lib/welcome-bank-next';
 import { initialsFor, useWelcome } from './use-welcome';
 
 /**
@@ -94,6 +95,7 @@ export function WelcomeView() {
     firstName,
     position,
     live,
+    tipsStartSoon,
     bankNext,
     actionsReady,
   } = useWelcome();
@@ -166,7 +168,7 @@ export function WelcomeView() {
         </h1>
         <p className="welcome-lede">
           {live
-            ? 'Your page is live. Anyone with your link or QR code can tip you now.'
+            ? welcomeLiveLede(tipsStartSoon)
             : 'Your page is ready but not online yet. You can put it online from Settings whenever you like.'}
         </p>
         <Surface material="instrument" className="welcome-card welcome-share">

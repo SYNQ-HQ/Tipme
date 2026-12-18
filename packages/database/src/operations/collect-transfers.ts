@@ -103,7 +103,7 @@ export async function scheduleCollectTransfer(
     if (usedBefore + tip.grossMinor <= settings.allowanceMinor) hours = 0;
   }
   const releaseAfter = new Date(i.settledAt.getTime() + hours * 3_600_000);
-  await tx
+  const booked = await tx
     .insert(collectTransfers)
     .values({
       id: newId(),
@@ -121,7 +121,22 @@ export async function scheduleCollectTransfer(
       // Due from settlement, on the caller's clock (the sweep's capability backoff moves it on).
       nextTryAt: i.settledAt,
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: collectTransfers.id });
+  // S4: the holding cap's clock starts at the first waiting tip of a recipient not yet verified, and
+  // only then: set once, under the profile lock taken above, so two first tips settling at once set
+  // it once. Cleared only by verification (markVerified).
+  if (booked.length > 0)
+    await tx
+      .update(profiles)
+      .set({ collectWaitingSince: i.settledAt })
+      .where(
+        and(
+          eq(profiles.id, i.profileId),
+          isNull(profiles.collectVerifiedAt),
+          isNull(profiles.collectWaitingSince),
+        ),
+      );
 }
 
 const PLATFORM_CHECKOUT = /^platform:[^:]+$/;

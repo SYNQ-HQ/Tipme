@@ -65,8 +65,8 @@ import {
 } from '@tipme/payments';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
-  effectiveCollectionMode,
   fixCollectionMode,
+  ownCollectionMode,
 } from '../checkout/collection-mode.js';
 import {
   CurrentUser,
@@ -593,7 +593,8 @@ export class CollectBankController {
 
   /**
    * The signed-in recipient, only while they are on You collect (whatever the switch says now), or
-   * undecided while their next quote would put them on it (re-review 2 R2-I1). `fix`: adding bank
+   * undecided while their next quote would put them on it (re-review 2 R2-I1), or would but for the
+   * sign-ups pause (owner, 18 Dec 2026: they start from You collect). `fix`: adding bank
    * details settles an undecided mode through the quote's own decision first, so the two can never
    * disagree later; a read only previews it and writes nothing.
    */
@@ -606,11 +607,19 @@ export class CollectBankController {
       userId,
     );
     if (!recipient) throw new CodedHttpException(404, 'NOT_FOUND');
-    const mode = await (fix ? fixCollectionMode : effectiveCollectionMode)(
-      this.database.db,
-      recipient.profileId,
-      this.config.PAYMENT_PROVIDER,
-    );
+    const mode = fix
+      ? await fixCollectionMode(
+          this.database.db,
+          recipient.profileId,
+          this.config.PAYMENT_PROVIDER,
+        )
+      : (
+          await ownCollectionMode(
+            this.database.db,
+            recipient.profileId,
+            this.config.PAYMENT_PROVIDER,
+          )
+        ).mode;
     if (mode !== 'collect') throw new CodedHttpException(404, 'NOT_FOUND');
     return {
       profileId: recipient.profileId,

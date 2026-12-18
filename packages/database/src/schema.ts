@@ -795,6 +795,12 @@ export const profiles = pgTable(
     collectNameRecheckAt: timestamp('collect_name_recheck_at', {
       withTimezone: true,
     }),
+    // You collect (S4, owner 18 Dec 2026): the holding cap's days count from here, the first waiting
+    // tip of a recipient not yet verified. Set once (only while null) when a share is booked, and
+    // cleared only by verification, so a refund or a settled share never moves the day the page pauses.
+    collectWaitingSince: timestamp('collect_waiting_since', {
+      withTimezone: true,
+    }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -1101,7 +1107,7 @@ export const notifications = pgTable(
       // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a first tip
       // (owner, 18 Dec 2026), a qualified referral.
       // Partner event gaps (spec 2026-12-11): the partner rejected the person's payout bank.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')

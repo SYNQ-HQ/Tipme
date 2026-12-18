@@ -17,6 +17,8 @@ export const PREVIOUS_SAMPLES = {
   // Bank-name check (plan Task 7): new in this release, so their first samples.
   collect_bank_review: { firstName: 'Ada' },
   collect_bank_refused: { firstName: 'Ada' },
+  // You collect (S4, 18 Dec 2026): new in this release, so its first sample.
+  collect_page_paused: { firstName: 'Ada', kind: 'still_paused' },
   // You collect (plan Task 12): new in this release, so its first sample.
   collect_reminder: {
     firstName: 'Ada',

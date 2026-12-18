@@ -128,6 +128,7 @@ test('every link a notification can have says where it goes', () => {
     ...REFERRAL_NOTIFICATION_KINDS,
     'business_invitation',
     'collect_bank_refused',
+    'collect_page_paused',
     'payout_bank_rejected',
     'giving_verified',
     'giving_more_needed',

@@ -221,7 +221,12 @@ function HeldFacts({ row }: { row: OpsCollectHeldRecipient }) {
   const cells = heldRow(row);
   const facts: [string, React.ReactNode][] = [
     ['Held', <Money key="h" minor={row.heldMinor} />],
-    ['Oldest tip', row.oldestTipAt ? when(row.oldestTipAt) : '—'],
+    ['Oldest tip held', row.oldestTipAt ? when(row.oldestTipAt) : '—'],
+    // S4: the holding cap's own clock (a refund never moves it); Days left counts from it.
+    [
+      'Pause clock started',
+      row.clockStartedAt ? when(row.clockStartedAt) : '—',
+    ],
     ['Days left', row.daysLeft === null ? '—' : daysWords(row.daysLeft)],
     ['Reminders', String(row.remindersSent)],
     ['Page', row.pausedReason ? PAUSED_WORDS[row.pausedReason] : 'Taking tips'],

@@ -20,6 +20,8 @@ import {
 } from '@tipme/contracts';
 import {
   beginPaymentAccountCreation,
+  collectBankOnFile,
+  collectStatus,
   ensurePayoutSetup,
   getPaymentAccountForProfile,
   getPaymentAccountRecipient,
@@ -49,7 +51,7 @@ import {
 } from '../auth/session.guard.js';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { BACHS_PROVIDER_TOKEN } from '../checkout/payment-provider.provider.js';
-import { effectiveCollectionMode } from '../checkout/collection-mode.js';
+import { ownCollectionMode } from '../checkout/collection-mode.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { LOGGER } from '../tokens.js';
 import { ProfileRevalidator } from './revalidate.js';
@@ -79,6 +81,14 @@ export class OnboardingBodyPipe extends ZodValidationPipe<
     return super.transform(value);
   }
 }
+
+/** You collect's fields for anyone it doesn't collect for (direct, or undecided as direct). */
+const NOT_COLLECTING = {
+  collecting: false,
+  paused: false,
+  bank: null,
+  tipsStartSoon: false,
+} as const;
 
 @Controller('v1/me/payment-account')
 @UseGuards(SessionGuard, CsrfGuard)
@@ -118,7 +128,9 @@ export class PaymentAccountsController {
           feeCollector: null,
           requirementsDue: [],
           lastSyncedAt: null,
-          collecting: owner ? await this.collecting(owner.profileId) : false,
+          ...(owner
+            ? await this.collectFields(owner.profileId)
+            : NOT_COLLECTING),
         },
       };
     }
@@ -145,24 +157,45 @@ export class PaymentAccountsController {
         feeCollector,
         requirementsDue: account?.requirementsDue ?? [],
         lastSyncedAt: account?.lastSyncedAt?.toISOString() ?? null,
-        collecting: await this.collecting(recipient.profileId),
+        ...(await this.collectFields(recipient.profileId)),
       },
     };
   }
 
   /**
-   * You collect (plan Task 14): TipMe takes this recipient's tips, so there is no account of their
-   * own to set up. Their mode, or, undecided, the one their next quote would fix now (re-review 2
-   * R2-I1), read without writing.
+   * You collect's part of this read: `collecting`, and for a collecting recipient whether their
+   * page is paused and a bank is on file (S4), so every dashboard page can push the bank while the
+   * page is paused without the rate-limited `GET /v1/me/collect`; and `tipsStartSoon` while the
+   * sign-ups pause holds an undecided recipient's tips back (owner, 18 Dec 2026: they start from
+   * You collect). Direct: not paused, no bank.
    */
-  private async collecting(profileId: string): Promise<boolean> {
-    return (
-      (await effectiveCollectionMode(
-        this.database.db,
-        profileId,
-        this.config.PAYMENT_PROVIDER,
-      )) === 'collect'
+  private async collectFields(
+    profileId: string,
+  ): Promise<
+    Pick<
+      BachsPaymentAccountStatus,
+      'collecting' | 'paused' | 'bank' | 'tipsStartSoon'
+    >
+  > {
+    const own = await ownCollectionMode(
+      this.database.db,
+      profileId,
+      this.config.PAYMENT_PROVIDER,
     );
+    if (own.mode !== 'collect') return NOT_COLLECTING;
+    const [status, bank] = await Promise.all([
+      collectStatus(this.database.db, profileId, new Date()),
+      collectBankOnFile(this.database.db, {
+        profileId,
+        provider: this.config.PAYMENT_PROVIDER,
+      }),
+    ]);
+    return {
+      collecting: true,
+      paused: status.paused,
+      bank,
+      tipsStartSoon: own.startsSoon,
+    };
   }
 
   @Post('onboarding')
@@ -178,6 +211,18 @@ export class PaymentAccountsController {
     const { provider, environment } = bachs;
 
     const recipient = await this.recipient(auth.userId);
+    // Fix round 2: a page told "tips start soon" (You collect sign-ups paused) starts from You
+    // collect; the direct setup its screens never offer is refused here too.
+    if (
+      (
+        await ownCollectionMode(
+          this.database.db,
+          recipient.profileId,
+          this.config.PAYMENT_PROVIDER,
+        )
+      ).startsSoon
+    )
+      throw new CodedHttpException(409, 'PAGE_PAUSED');
     if (!recipient.verifiedEmail)
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
 

@@ -25,6 +25,14 @@ test('a refused bank leads to Withdraw, the one place a collect recipient adds a
   assert.match(COLLECT_BANK_NAME_NOTICES.refused.body, /Add an account/);
 });
 
+// S4 gap 3 (owner, 18 Dec 2026): a You collect page that has paused tips is asked to add the bank.
+test('a paused page’s notice leads to Withdraw, where the bank is added', () => {
+  assert.deepEqual(notificationLink('collect_page_paused'), {
+    href: '/dashboard/withdraw',
+    label: 'Add bank account',
+  });
+});
+
 // Partner event gaps (spec 2026-12-11): the partner refused the person's payout bank, so they add another.
 test('a bank the partner rejected leads to the bank account card in Settings', () => {
   assert.deepEqual(notificationLink('payout_bank_rejected'), {

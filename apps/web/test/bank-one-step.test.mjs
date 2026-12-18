@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { links } from '../src/lib/dashboard-nav.ts';
 import { ownerAttention } from '../src/lib/owner-attention.ts';
-import { welcomeBankNext } from '../src/lib/welcome-bank-next.ts';
+import {
+  welcomeBankNext,
+  welcomeLiveLede,
+} from '../src/lib/welcome-bank-next.ts';
 
 // PR B (owner, 17 Dec 2026): adding a bank account is one clearly named step, in one place:
 // /dashboard/withdraw. These tests read each place that points at it.
@@ -74,6 +77,33 @@ test('both welcome-done screens use it, and "Go to my dashboard" gives way to it
   }
 });
 
+// Owner, 18 Dec 2026 ("they should start from you collect"): during the sign-ups pause a new page
+// is shown You collect (its bank step above), and never told it can take tips yet.
+test('welcome done: a live page says tips start soon while sign-ups are paused, else as before', () => {
+  assert.equal(
+    welcomeLiveLede(false),
+    'Your page is live. Anyone with your link or QR code can tip you now.',
+  );
+  assert.equal(
+    welcomeLiveLede(true),
+    'Your page is live. Tips start soon. Anyone with your link or QR code will be able to tip you then.',
+  );
+  // Fix round 2 (m3): nothing until the payment status is known, never "can tip you now" first.
+  assert.equal(welcomeLiveLede(null), '');
+  for (const file of [
+    'src/app/dashboard/welcome/welcome-view.tsx',
+    'src/app/dashboard/welcome/poster-welcome.tsx',
+  ]) {
+    const source = read(file);
+    assert.match(source, /welcomeLiveLede\(tipsStartSoon\)/, file);
+    assert.doesNotMatch(source, /can tip you now/, file);
+  }
+  assert.match(
+    read('src/app/dashboard/welcome/use-welcome.ts'),
+    /tipsStartSoon:\s*attention === null\s*\?\s*null\s*:\s*attention\.some\(\s*\(item\) => item\.id === 'tips_start_soon',?\s*\)/,
+  );
+});
+
 // ---- #2 the deadline on Home -----------------------------------------------------------------
 const base = {
   profile: { emailVerified: true, pageState: 'live', suspended: false },
@@ -101,15 +131,15 @@ test('the to-do says the date the page pauses, on the Lagos calendar, once a tip
   );
 });
 
-test('with no date the to-do keeps its words, and a paused page has no to-do', () => {
+test('with no date the to-do keeps its words, and a paused page’s to-do says it has paused (S4)', () => {
   const plain =
     'Add the bank account you want your tips paid to, so you can withdraw as soon as they arrive.';
   assert.equal(body({})?.body, plain);
   assert.equal(body({ pausesOn: null })?.body, plain);
   assert.equal(body({ pausesOn: 'not a date' })?.body, plain);
   assert.equal(
-    body({ pausesOn: '2026-12-20T10:00:00.000Z', collectPaused: true }),
-    undefined,
+    body({ pausesOn: '2026-12-20T10:00:00.000Z', collectPaused: true })?.body,
+    COLLECT_COPY.pausedRecipient,
   );
 });
 

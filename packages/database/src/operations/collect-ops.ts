@@ -43,9 +43,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const iso = (value: Date | string | null | undefined) =>
   value ? new Date(value).toISOString() : null;
 
-/** Reminders sent to a recipient to add their bank details (Task 12's notices). */
+/** Reminders sent to a recipient to add their bank details (Task 12's notices, and S4's paused ones). */
 const remindersSql = sql`(SELECT count(*)::int FROM notifications n
-   WHERE n.user_id = p.user_id AND n.kind = 'collect_reminder')`;
+   WHERE n.user_id = p.user_id AND n.kind IN ('collect_reminder', 'collect_page_paused'))`;
 
 /**
  * Money TipMe holds for recipients (people, businesses and organisations), from the ledger
@@ -126,6 +126,7 @@ export function collectHeldMoney(
         currency: row.currency,
         verified: status.verified,
         oldestTipAt: iso(status.firstWaitingAt),
+        clockStartedAt: iso(status.waitingSince),
         daysLeft:
           pauseOn && !status.verified
             ? Math.max(
@@ -413,6 +414,7 @@ export function collectUnclaimed(
         heldMinor: String(status.heldMinor),
         currency: 'NGN',
         oldestTipAt: iso(status.firstWaitingAt),
+        clockStartedAt: iso(status.waitingSince),
         pausedReason: status.pausedReason,
         remindersSent: row.reminders,
       });

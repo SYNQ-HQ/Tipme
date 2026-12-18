@@ -61,6 +61,7 @@ import { WORK_CHANGED } from '@/lib/business/members-api';
 import { GIVING_ROLES_CHANGED, loadGivingRoles } from '@/lib/giving/setup-api';
 import { hasNewUpdates } from '@/lib/whats-new';
 import { useReferralConfig } from '@/lib/referral-client';
+import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import {
   accountOnlyLinks,
   isCurrent,
@@ -121,6 +122,9 @@ export function DashboardShell({
   const flags = useReleaseFlags();
   // Null while the referrals switch is off (the API answers 404): no Referrals link then.
   const referrals = useReferralConfig() !== null;
+  // Developers (public API step 6b): in More and the account menu only while the API is open.
+  // Only the poster dashboard has the link, so the old one never reads it (fix round 1, M1).
+  const developers = useDeveloperOpen(poster === true);
 
   useEffect(() => {
     let live = true;
@@ -319,11 +323,19 @@ export function DashboardShell({
           // that failed says nothing (null), and nothing is said about payments then.
           // An API from before `collecting` sends none: null too, never read as direct (R2-M3).
           collect: payments ? (payments.collecting ?? null) : null,
-          // Known only once the collect read answered; null while loading or failed.
-          bankSaved: collectRead.collect
-            ? collectBankSaved(collectRead.collect)
-            : null,
-          collectPaused: collectRead.collect?.paused ?? false,
+          // S4: carried on the payment-account read every page makes, so the paused to-do shows
+          // everywhere; an API from before it sends none, and Home's collect read answers then
+          // (null while loading or failed).
+          bankSaved:
+            payments?.bank !== undefined
+              ? payments.bank
+              : collectRead.collect
+                ? collectBankSaved(collectRead.collect)
+                : null,
+          collectPaused:
+            payments?.paused ?? collectRead.collect?.paused ?? false,
+          // Owner, 18 Dec 2026: sign-ups paused, so an undecided page shown You collect waits.
+          tipsStartSoon: payments?.tipsStartSoon ?? false,
           // From the first held tip: the date the page pauses without a bank (null before).
           pausesOn: collectRead.collect?.pauseOn ?? null,
         })
@@ -388,6 +400,8 @@ export function DashboardShell({
         giving={giving}
         personName={profile?.displayName ?? null}
         personAvatarPath={profile?.avatarPath ?? null}
+        // Its screens are drawn in the poster design only (their pages are not found without it).
+        developers={developers && poster === true}
         onSignOut={() => void signOut()}
       />
     ) : (
@@ -562,7 +576,7 @@ export function DashboardShell({
           <PosterFrame
             pathname={pathname}
             tabs={posterTabs(navLinks)}
-            more={moreLinks(navLinks)}
+            more={moreLinks(navLinks, { developers })}
             needsFix={needsFix}
             newUpdates={newUpdates}
             who={
