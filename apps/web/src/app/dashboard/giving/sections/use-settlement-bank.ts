@@ -116,7 +116,7 @@ export function useSettlementBank(
     const result = await sendOrganisationBankCode(organisation.id);
     setBusy(false);
     if (!result.ok) {
-      setError(bankRefusal(result.code));
+      setError(bankRefusal(result.code, result.retryAfterSeconds));
       return;
     }
     setResent(step === 'code');

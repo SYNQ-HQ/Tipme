@@ -86,13 +86,13 @@ async function fresh(t) {
 test('a recovery email must differ from the sign-in email', async (t) => {
   const { db, account } = await fresh(t);
   const userId = await account('me@example.com');
-  assert.equal(
+  assert.deepEqual(
     await requestRecoveryEmailCode(db, sealing, {
       userId,
       recoveryEmail: 'ME@example.com',
       secret,
     }),
-    'same_as_sign_in',
+    { status: 'same_as_sign_in' },
   );
 });
 
@@ -463,16 +463,16 @@ test('fix: wrong codes while replacing still count towards the lockout', async (
       signInCode,
       secret,
     });
-  assert.equal(
-    await confirmRecoveryEmail(db, {
-      userId,
-      recoveryEmail: 'new@example.com',
-      code,
-      signInCode,
-      secret,
-    }),
-    'invalid',
-  );
+  const answer = await confirmRecoveryEmail(db, {
+    userId,
+    recoveryEmail: 'new@example.com',
+    code,
+    signInCode,
+    secret,
+  });
+  // Signed in, about their own address: said as a lock since 18 Dec 2026, with when it ends.
+  assert.equal(answer.status, 'locked');
+  assert.ok(answer.retryAt instanceof Date);
 });
 
 test('fix: a recovery code survives a new address that is malformed or can’t take a code', async (t) => {
@@ -494,8 +494,8 @@ test('fix: a recovery code survives a new address that is malformed or can’t t
   assert.equal(await propose('not-an-email'), 'bad_new_email');
   // Too many wrong guesses at this address: it can't take a code for now.
   await rows(
-    `INSERT INTO email_code_lockouts (email, failures, locked_until)
-     VALUES ($1, 0, now() + interval '15 minutes')`,
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ($1, 'recovery_new_email', 0, now() + interval '15 minutes')`,
     ['busy@example.com'],
   );
   assert.equal(await propose('busy@example.com'), 'new_email_busy');
@@ -545,4 +545,144 @@ test('fix: deleting an account stops its recovery and leaves no address behind',
       .length,
     0,
   );
+});
+
+const MIN = 60_000;
+const wrongFor = (code) => (code === '000000' ? '000001' : '000000');
+
+test('lockout fix: a recovery email code request says when a new one can be asked for', async (t) => {
+  const { db, account, codeTo } = await fresh(t);
+  const userId = await account('me@example.com');
+  const ask = (now) =>
+    requestRecoveryEmailCode(db, sealing, {
+      userId,
+      recoveryEmail: 'safe@example.com',
+      secret,
+      now,
+    });
+  const t0 = Date.now();
+  for (const minutes of [0, 1, 2])
+    assert.equal((await ask(new Date(t0 + minutes * MIN))).status, 'sent');
+  const limited = await ask(new Date(t0 + 3 * MIN));
+  assert.equal(limited.status, 'rate_limited');
+  assert.equal(limited.retryAt.getTime(), t0 + 60 * MIN);
+  // Five wrong codes lock it; asking again says until when.
+  const code = await codeTo('safe@example.com', 'recovery_email_code');
+  const confirm = (c) =>
+    confirmRecoveryEmail(db, {
+      userId,
+      recoveryEmail: 'safe@example.com',
+      code: c,
+      secret,
+      now: new Date(t0 + 3 * MIN),
+    });
+  const answers = [];
+  for (let i = 0; i < 5; i++) answers.push(await confirm(wrongFor(code)));
+  assert.deepEqual(answers, [
+    'invalid',
+    'invalid',
+    'invalid',
+    'invalid',
+    { status: 'locked', retryAt: new Date(t0 + 18 * MIN) },
+  ]);
+  const locked = await ask(new Date(t0 + 4 * MIN));
+  assert.equal(locked.status, 'locked');
+  assert.equal(locked.retryAt.getTime(), t0 + 18 * MIN);
+  const change = await requestRecoveryChangeCode(db, sealing, {
+    userId,
+    secret,
+  });
+  assert.equal(change.status, 'sent', 'the sign-in address has its own count');
+});
+
+test('lockout fix: a right recovery code that ran out says expired, signed in and signed out', async (t) => {
+  const { db, account, addRecovery, codeTo } = await fresh(t);
+  const late = new Date(Date.now() + 11 * MIN);
+  // Signed in: confirming a recovery email, and removing it.
+  const userId = await account('me@example.com');
+  await requestRecoveryEmailCode(db, sealing, {
+    userId,
+    recoveryEmail: 'safe@example.com',
+    secret,
+  });
+  assert.equal(
+    await confirmRecoveryEmail(db, {
+      userId,
+      recoveryEmail: 'safe@example.com',
+      code: await codeTo('safe@example.com', 'recovery_email_code'),
+      secret,
+      now: late,
+    }),
+    'expired',
+  );
+  const other = await account('two@example.com');
+  assert.equal(await addRecovery(other, 'two-safe@example.com'), 'confirmed');
+  await requestRecoveryChangeCode(db, sealing, { userId: other, secret });
+  assert.equal(
+    await removeRecoveryEmail(db, {
+      userId: other,
+      signInCode: await codeTo('two@example.com', 'recovery_change_code'),
+      secret,
+      now: late,
+    }),
+    'expired',
+  );
+  // Signed out: the recovery code, then the code to the new address.
+  await startEmailRecovery(db, sealing, {
+    signInEmail: 'two@example.com',
+    secret,
+  });
+  const recoveryCode = await codeTo('two-safe@example.com', 'recovery_code');
+  assert.equal(
+    await proposeRecoveredEmail(db, sealing, {
+      signInEmail: 'two@example.com',
+      recoveryCode,
+      newEmail: 'two-new@example.com',
+      secret,
+      now: late,
+    }),
+    'expired',
+  );
+  assert.equal(
+    await proposeRecoveredEmail(db, sealing, {
+      signInEmail: 'two@example.com',
+      recoveryCode,
+      newEmail: 'two-new@example.com',
+      secret,
+    }),
+    'code_sent',
+  );
+  const confirmed = await confirmRecoveredEmail(db, sealing, {
+    signInEmail: 'two@example.com',
+    newEmail: 'two-new@example.com',
+    code: await codeTo('two-new@example.com', 'recovery_new_email_code'),
+    secret,
+    now: late,
+  });
+  assert.deepEqual(confirmed, { status: 'expired' });
+});
+
+test('lockout fix: signed out, a lock reads as a wrong code, so nothing says an account exists', async (t) => {
+  const { db, account, addRecovery } = await fresh(t);
+  const userId = await account('me@example.com');
+  await addRecovery(userId, 'safe@example.com');
+  await startEmailRecovery(db, sealing, {
+    signInEmail: 'me@example.com',
+    secret,
+  });
+  const propose = (signInEmail) =>
+    proposeRecoveredEmail(db, sealing, {
+      signInEmail,
+      recoveryCode: '000000',
+      newEmail: 'new@example.com',
+      secret,
+    });
+  const real = [];
+  const nobody = [];
+  for (let i = 0; i < 7; i++) {
+    real.push(await propose('me@example.com'));
+    nobody.push(await propose('nobody@example.com'));
+  }
+  assert.deepEqual(real, Array(7).fill('invalid'));
+  assert.deepEqual(nobody, real);
 });

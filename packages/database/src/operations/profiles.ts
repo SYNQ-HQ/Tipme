@@ -61,6 +61,7 @@ import {
   profiles,
   sessions,
   emailCodeLockouts,
+  legacyEmailCodeLockouts,
   changelogReads,
   emailCodes,
   signInCodes,
@@ -1308,6 +1309,9 @@ export function deleteAccount(
         await tx
           .delete(emailCodeLockouts)
           .where(eq(emailCodeLockouts.email, person.email));
+        await tx
+          .delete(legacyEmailCodeLockouts)
+          .where(eq(legacyEmailCodeLockouts.email, person.email));
       }
       await tx
         .update(emailTokens)

@@ -7,8 +7,9 @@ import { WEB, browserHeaders, startStack } from './helpers.mjs';
 // Sign-in codes behind one shared address (owner, 9 Dec). Nigerian mobile carriers put many people
 // behind one public address (carrier-grade NAT), so a BRM's sign-up drive asks for many codes from
 // one address in an hour. Code requests from one address get 60 an hour; each email still gets 3
-// codes an hour, a wrong code still locks the email after 5, and verifications per address stay
-// at 30 an hour. Every request here comes from 127.0.0.1: one address.
+// codes an hour (since 18 Dec 2026 a fourth is 429 TOO_MANY_CODES, not a silent 202), a wrong code
+// still locks the email after 5, and verifications per address stay at 30 an hour. Every request
+// here comes from 127.0.0.1: one address.
 
 let database;
 before(async () => {
@@ -77,12 +78,18 @@ test('60 people on one address each get a sign-in code; the 61st request that ho
   }
 });
 
-test('one email still gets at most 3 codes an hour, and the answer never says so', async () => {
+test('one email still gets at most 3 codes an hour, and the rest are told so', async () => {
   const stack = await readyStack();
   try {
     const email = newEmail();
     for (let n = 1; n <= 6; n++)
-      assert.equal((await askCode(stack.api, email)).status, 202, `ask ${n}`);
+      assert.deepEqual(
+        await askCode(stack.api, email),
+        n <= 3
+          ? { status: 202, code: null }
+          : { status: 429, code: 'TOO_MANY_CODES' },
+        `ask ${n}`,
+      );
     assert.equal(await codesFor([email]), 3);
   } finally {
     await stack.stop();
@@ -152,11 +159,12 @@ test('one Gmail inbox gets 3 sign-in codes an hour, however its address is writt
       `${name}@googlemail.com`,
       `${name.toUpperCase()}+two@gmail.com`,
     ];
-    // From four different addresses, so no address limit is in play.
+    // From four different addresses, so no address limit is in play: the inbox's own limit
+    // refuses the fourth.
     for (const [n, email] of variants.entries())
       assert.equal(
         (await askCode(stack.api, email, `198.51.100.${n + 1}`)).status,
-        202,
+        n < 3 ? 202 : 429,
         email,
       );
     const { rows } = await database.pool.query(
@@ -256,7 +264,7 @@ test('a spike of codes to addresses with no account opens one staff issue an hou
       `INSERT INTO users (id, email, email_verified_at) VALUES (gen_random_uuid(), $1, now())`,
       [owned],
     );
-    for (let n = 1; n <= 4; n++)
+    for (let n = 1; n <= 3; n++)
       assert.equal(
         (await askCode(stack.api, owned, `198.51.100.${10 + n}`)).status,
         202,

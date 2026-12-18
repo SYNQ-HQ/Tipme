@@ -4,6 +4,11 @@ import type {
   DeveloperPlan,
   WebhookDeliveryView,
 } from '@tipme/contracts';
+import {
+  CODE_EXPIRED_WORDS,
+  lockedWords,
+  tooManyCodesWords,
+} from '../email-code-words.ts';
 import { dateTimeOf, dayKey, timeOf } from '../lagos-time.ts';
 
 // The developer dashboard's words (public API step 6b), copied from the boards D1–D5 (artifact
@@ -291,6 +296,8 @@ export type Refused = {
   code: string;
   message?: string;
   availableFrom?: string;
+  /** SIGN_IN_LOCKED or TOO_MANY_CODES from asking for a code: seconds until one can be asked for. */
+  retryAfterSeconds?: number;
 };
 
 /**
@@ -312,6 +319,12 @@ export function refusal(
         : 'Live keys can be made 72 hours after your email changed.';
     case 'CODE_INVALID':
       return 'That code isn’t right. Check it, or send a new code.';
+    case 'CODE_EXPIRED':
+      return CODE_EXPIRED_WORDS;
+    case 'SIGN_IN_LOCKED':
+      return lockedWords(r.retryAfterSeconds);
+    case 'TOO_MANY_CODES':
+      return tooManyCodesWords(r.retryAfterSeconds);
     case 'NETWORK':
       return 'We couldn’t reach TipMe. Check your connection and try again.';
     case 'RATE_LIMITED':

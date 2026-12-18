@@ -438,6 +438,48 @@ test('adding a bank account without a fresh email code is refused', async (t) =>
   assert.equal(provider.named('addPayoutDestination').length, 1);
 });
 
+test('a late bank code is CODE_EXPIRED; once locked, asking for a code says how long to wait', async (t) => {
+  const database = await setUp(t);
+  const provider = fakeBachs();
+  const controller = controllerFor(database, provider);
+  const body = {
+    bankCode: '058',
+    accountNumber: NUMBER,
+    accountName: 'TOBI ADEYEMI',
+  };
+  const code = await freshCode(database, controller);
+  await database.pool.query(
+    `UPDATE email_codes SET expires_at = now() - interval '1 second'`,
+  );
+  await assert.rejects(controller.update(auth, { ...body, emailCode: code }), {
+    status: 400,
+    code: 'CODE_EXPIRED',
+  });
+  // Wrong guesses at a code that ran out don't count (review of #550, M6): guess at a live one.
+  const live = await freshCode(database, controller);
+  const wrong = live === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 4; i++)
+    await assert.rejects(
+      controller.update(auth, { ...body, emailCode: wrong }),
+      { code: 'CODE_INVALID' },
+    );
+  await assert.rejects(controller.update(auth, { ...body, emailCode: wrong }), {
+    status: 429,
+    code: 'SIGN_IN_LOCKED',
+  });
+  const refused = await controller.requestCode(auth).then(
+    () => assert.fail('a code was sent while locked'),
+    (error) => error,
+  );
+  assert.equal(refused.code, 'SIGN_IN_LOCKED');
+  assert.equal(refused.getStatus(), 429);
+  assert.ok(
+    refused.retryAfterSeconds > 14 * 60 && refused.retryAfterSeconds <= 15 * 60,
+    `${refused.retryAfterSeconds} s`,
+  );
+  assert.equal(provider.named('addPayoutDestination').length, 0);
+});
+
 test('a recipient with no confirmed email cannot ask for a code or add a bank', async (t) => {
   const database = await setUp(t);
   await database.pool.query(

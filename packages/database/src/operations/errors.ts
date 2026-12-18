@@ -83,6 +83,7 @@ export type OperationErrorCode =
   | 'NO_PAGE'
   | 'INSUFFICIENT_BALANCE'
   | 'CODE_INVALID'
+  | 'CODE_EXPIRED'
   | 'PHONE_TAKEN'
   | 'ENROLMENT_INVALID'
   | 'PAGE_SUSPENDED'

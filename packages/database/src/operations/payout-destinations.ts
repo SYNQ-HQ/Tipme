@@ -32,6 +32,7 @@ import { collectSignupsPaused } from './collect-reserve.js';
 import {
   checkEmailCode,
   issueEmailCode,
+  type IssuedEmailCode,
   type EmailCodeCheck,
 } from './email-sign-in.js';
 import { guarded, OperationError } from './errors.js';
@@ -106,25 +107,21 @@ export function requestPayoutDestinationCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; secret: string; now?: Date },
-): Promise<{
-  status: 'sent' | 'rate_limited' | 'locked' | 'no_email' | 'held';
-}> {
+): Promise<IssuedEmailCode | { status: 'no_email' | 'held' }> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
       const { email, changedAt } = await codeOwner(tx, input.userId);
       if (!email) return { status: 'no_email' as const };
       if (heldUntil(changedAt, now)) return { status: 'held' as const };
-      return {
-        status: await issueEmailCode(tx, sealing, {
-          email,
-          purpose: 'payout_destination',
-          mailType: 'payout_destination_code',
-          secret: input.secret,
-          userId: input.userId,
-          now,
-        }),
-      };
+      return issueEmailCode(tx, sealing, {
+        email,
+        purpose: 'payout_destination',
+        mailType: 'payout_destination_code',
+        secret: input.secret,
+        userId: input.userId,
+        now,
+      });
     }),
   );
 }

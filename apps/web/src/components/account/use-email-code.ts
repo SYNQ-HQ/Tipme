@@ -12,6 +12,7 @@ import { NO_REFERRAL_FIELD } from '@/components/account/referral-field';
 import { apiFetch, deviceLabel } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { signInCodeWords, signInVerifyWords } from '@/lib/email-code-words';
 import { getDeviceSignals, getReferralConfig } from '@/lib/referral-client';
 import { referralVerifyFields } from '@/lib/referral-flow';
 
@@ -100,11 +101,8 @@ export function useEmailCode({
     });
     setBusy(false);
     if (!result.ok) {
-      setError(
-        result.code === 'RATE_LIMITED'
-          ? 'Too many codes were requested. Please wait a while and try again.'
-          : 'We couldn’t send a code. Check your connection and try again.',
-      );
+      // Locked, or three codes this hour: nothing was sent, and the words say for how long.
+      setError(signInCodeWords(result));
       return;
     }
     setStep('code');
@@ -156,13 +154,10 @@ export function useEmailCode({
     setError(
       used
         ? CONNECTION_COPY.signInCodeUsed
-        : result.code === 'SIGN_IN_LOCKED'
-          ? 'Too many wrong codes. Please wait 15 minutes and try again.'
-          : result.code === 'CODE_INVALID'
-            ? 'That code isn’t right or has expired. Check it, or send a new one.'
-            : result.code === 'NETWORK'
+        : (signInVerifyWords(result) ??
+            (result.code === 'NETWORK'
               ? CONNECTION_COPY.signInDropped
-              : CONNECTION_COPY.ourSide,
+              : CONNECTION_COPY.ourSide)),
     );
   };
 

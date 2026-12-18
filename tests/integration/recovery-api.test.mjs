@@ -113,6 +113,144 @@ test('every unauthenticated recovery route answers identically for unknown addre
   assert.equal((await confirm.json()).error.code, 'CODE_INVALID');
 });
 
+/** A 429's code and wait; the body and Retry-After must agree. */
+async function waitOf(response) {
+  assert.equal(response.status, 429);
+  const { error } = await response.json();
+  assert.equal(
+    response.headers.get('retry-after'),
+    String(error.retryAfterSeconds),
+  );
+  return { code: error.code, seconds: error.retryAfterSeconds };
+}
+
+const expire = (email) =>
+  database.pool.query(
+    `UPDATE email_codes SET expires_at = now() - interval '1 second' WHERE email = $1`,
+    [email],
+  );
+
+test('lockout fix: recovery email codes say how long to wait, and a late code says expired', async () => {
+  const session = await signIn(unique());
+  const recovery = unique();
+  const ask = () =>
+    post('/v1/me/recovery-email/code', { email: recovery }, session.cookie);
+  assert.equal((await ask()).status, 202);
+  const code = await codeFor(recovery, 'recovery email');
+  await expire(recovery);
+  const late = await post(
+    '/v1/me/recovery-email',
+    { email: recovery, code },
+    session.cookie,
+  );
+  assert.equal(late.status, 400);
+  assert.equal((await late.json()).error.code, 'CODE_EXPIRED');
+  for (let i = 0; i < 2; i++) assert.equal((await ask()).status, 202);
+  const limited = await waitOf(await ask());
+  assert.equal(limited.code, 'TOO_MANY_CODES');
+  assert.ok(limited.seconds > 59 * 60, `${limited.seconds} s`);
+  // Five wrong codes lock the address for this purpose, and asking again says so.
+  const wrong = await codeFor(recovery, 'recovery email');
+  const guess = wrong === '000000' ? '000001' : '000000';
+  const statuses = [];
+  for (let i = 0; i < 5; i++)
+    statuses.push(
+      (
+        await post(
+          '/v1/me/recovery-email',
+          { email: recovery, code: guess },
+          session.cookie,
+        )
+      ).status,
+    );
+  assert.deepEqual(statuses, [400, 400, 400, 400, 429]);
+  const locked = await waitOf(await ask());
+  assert.equal(locked.code, 'SIGN_IN_LOCKED');
+  assert.ok(locked.seconds > 14 * 60 && locked.seconds <= 15 * 60);
+});
+
+test('lockout fix: a recovery email check that meets a lock says the time left; signed out stays generic', async () => {
+  const email = unique();
+  const recovery = unique();
+  const session = await withRecovery(email, recovery);
+  // The sign-in address's recovery_email check (remove) with a lock 2 minutes from its end.
+  await database.pool.query(
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ($1, 'recovery_email', 0, now() + interval '2 minutes')`,
+    [email],
+  );
+  const removed = await waitOf(
+    await post(
+      '/v1/me/recovery-email/remove',
+      { signInCode: '123456' },
+      session.cookie,
+    ),
+  );
+  assert.equal(removed.code, 'SIGN_IN_LOCKED');
+  assert.ok(
+    removed.seconds > 100 && removed.seconds <= 120,
+    `${removed.seconds} s`,
+  );
+  // The new address's check (confirm), likewise.
+  const other = unique();
+  assert.equal(
+    (await post('/v1/me/recovery-email/code', { email: other }, session.cookie))
+      .status,
+    202,
+  );
+  await database.pool.query(
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ($1, 'recovery_email', 0, now() + interval '2 minutes')`,
+    [other],
+  );
+  const confirmed = await waitOf(
+    await post(
+      '/v1/me/recovery-email',
+      { email: other, code: '123456', signInCode: '123456' },
+      session.cookie,
+    ),
+  );
+  assert.equal(confirmed.code, 'SIGN_IN_LOCKED');
+  assert.ok(confirmed.seconds > 100 && confirmed.seconds <= 120);
+});
+
+test('lockout fix: signed out, a late recovery code says expired; a lock answers like a wrong code', async () => {
+  const email = unique();
+  const recovery = unique();
+  await withRecovery(email, recovery);
+  assert.equal(
+    (await post('/v1/auth/email-recovery/start', { email })).status,
+    202,
+  );
+  const code = await codeFor(recovery, 'recovery code');
+  const wrong = code === '000000' ? '000001' : '000000';
+  const newEmail = unique();
+  // Five wrong recovery codes at a real account, and at an address with none: the same answers.
+  for (const who of [email, unique()])
+    for (let i = 0; i < 6; i++) {
+      const answer = await post('/v1/auth/email-recovery/propose', {
+        email: who,
+        code: wrong,
+        newEmail,
+      });
+      assert.equal(answer.status, 400);
+      assert.equal((await answer.json()).error.code, 'CODE_INVALID');
+    }
+  // A fresh code after the lock has passed, then too late.
+  await database.pool.query(
+    `UPDATE email_code_purpose_lockouts SET locked_until = NULL, failures = 0 WHERE email = $1`,
+    [recovery],
+  );
+  await expire(recovery);
+  const late = await post('/v1/auth/email-recovery/propose', {
+    email,
+    code,
+    newEmail,
+  });
+  assert.equal(late.status, 400);
+  assert.equal((await late.json()).error.code, 'CODE_EXPIRED');
+});
+
 test('a person recovers through their recovery email, then cancels from a session', async () => {
   const email = unique();
   const recovery = unique();

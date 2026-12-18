@@ -203,7 +203,11 @@ export function useWithdrawSheet({
   const askCode = async (): Promise<boolean> => {
     const result = await sendWithdrawalCode(organisationId);
     if (result.ok) return true;
-    const words = withdrawRefusalWords(result.code, result.message);
+    const words = withdrawRefusalWords(
+      result.code,
+      result.message,
+      result.retryAfterSeconds,
+    );
     if (refusalStep(result.code) === 'refused')
       setStep({ kind: 'refused', words });
     else setError(words);
@@ -237,7 +241,11 @@ export function useWithdrawSheet({
     setBusy(false);
     if (result.ok) setNote(W.newCode);
     else {
-      const words = withdrawRefusalWords(result.code, result.message);
+      const words = withdrawRefusalWords(
+        result.code,
+        result.message,
+        result.retryAfterSeconds,
+      );
       if (refusalStep(result.code) === 'refused')
         setStep({ kind: 'refused', words });
       else setCodeError(words);

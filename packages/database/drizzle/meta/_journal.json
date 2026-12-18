@@ -1198,6 +1198,13 @@
       "when": 1797599548797,
       "tag": "0170_referral_first_tip",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1797622793573,
+      "tag": "0171_email_code_lockout_window",
+      "breakpoints": true
     }
   ]
 }

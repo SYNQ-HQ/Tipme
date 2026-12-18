@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { signedOutRecoveryWords } from '@/lib/email-code-words';
 import { apiFetch } from '@/lib/session-client';
 
 export type RecoverStep = 'email' | 'code' | 'confirm' | 'scheduled';
@@ -24,9 +25,8 @@ export function useRecoverFlow() {
   const [fromStaff, setFromStaff] = useState(false);
   const [effectiveAt, setEffectiveAt] = useState('');
 
-  // Codes run out after 10 minutes, and 5 wrong tries pause an address for 15.
-  const wrongCode =
-    'That code isn’t right or has expired. Check it, or wait 15 minutes and send a new one.';
+  // Codes run out after 10 minutes, and 5 wrong tries pause an address for 15. Only a late code is
+  // told apart here (signedOutRecoveryWords): a lock reads as a wrong code.
   /** One request at a time: a double tap would use up codes or the code just sent. */
   const once = (work: () => Promise<void>) => async (event: FormEvent) => {
     event.preventDefault();
@@ -64,7 +64,7 @@ export function useRecoverFlow() {
       setError(
         'That address can’t get a code right now. Try another, or wait an hour.',
       );
-    else setCodeError(wrongCode);
+    else setCodeError(signedOutRecoveryWords(result.code));
   });
   const confirm = once(async () => {
     const result = await apiFetch<{ effectiveAt: string }>(
@@ -81,7 +81,7 @@ export function useRecoverFlow() {
       setError(
         'That address is already on another TipMe account. Start again with a different one.',
       );
-    else setError(wrongCode);
+    else setError(signedOutRecoveryWords(result.code));
   });
 
   /** "Already spoke to us?": someone staff are helping starts at the new-email code. */

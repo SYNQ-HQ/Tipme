@@ -225,12 +225,39 @@ export const emailCodes = pgTable(
   ],
 );
 
-/** Wrong-code counting and lockouts, per address. */
-export const emailCodeLockouts = pgTable('email_code_lockouts', {
+/**
+ * Before 0171: one wrong-code count per address, for every purpose, that never wore off. Nothing
+ * reads or writes it now; it keeps its shape only so the previous release, still running during a
+ * blue/green switch, can go on writing it. Purged with the codes; dropped in a later release.
+ */
+export const legacyEmailCodeLockouts = pgTable('email_code_lockouts', {
   email: text('email').primaryKey(),
   failures: integer('failures').notNull().default(0),
   lockedUntil: timestamp('locked_until', { withTimezone: true }),
 });
+
+/**
+ * Wrong-code counting and lockouts, per address and purpose: mistakes on the bank screen never
+ * bring sign-in closer to a lock. A wrong code counts only within an hour of the last one
+ * (`last_failure_at`); five lock that purpose for 15 minutes (email-sign-in.ts).
+ */
+export const emailCodeLockouts = pgTable(
+  'email_code_purpose_lockouts',
+  {
+    email: text('email').notNull(),
+    purpose: text('purpose').notNull(),
+    failures: integer('failures').notNull().default(0),
+    lastFailureAt: timestamp('last_failure_at', { withTimezone: true }),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.email, table.purpose] }),
+    check(
+      'email_code_purpose_lockouts_purpose',
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key')`,
+    ),
+  ],
+);
 
 /** One-time sign-in codes, stored only as an HMAC. Only the latest unused code for a number counts. */
 export const signInCodes = pgTable(

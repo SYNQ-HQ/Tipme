@@ -51,7 +51,7 @@ import {
 } from '../auth/session.guard.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { CodedHttpException } from '../http/coded.exception.js';
+import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
@@ -129,7 +129,10 @@ export class NotificationsController {
     await markRead(this.database.db, auth.userId, body.ids);
   }
 
-  /** A code to the new address. Always 202: says nothing about whether it is in use. */
+  /**
+   * A code to the new address: 202, saying nothing about whether it is in use. 429 SIGN_IN_LOCKED or
+   * TOO_MANY_CODES with the wait when none was sent (per address, in use or not).
+   */
   @Post('me/email/code')
   @HttpCode(202)
   @UseGuards(SessionGuard)
@@ -139,7 +142,7 @@ export class NotificationsController {
     @Body(new ZodValidationPipe(emailChangeCodeSchema))
     body: EmailChangeCodeRequest,
   ): Promise<ApiDataResponse<{ sent: true }>> {
-    const { status } = await requestEmailChangeCode(
+    const answer = await requestEmailChangeCode(
       this.database.db,
       this.sealing,
       {
@@ -148,8 +151,10 @@ export class NotificationsController {
         secret: this.config.AUTH_CODE_SECRET,
       },
     );
-    if (status === 'staff_account')
+    if (answer.status === 'staff_account')
       throw new CodedHttpException(409, 'STAFF_EMAIL_LOCKED');
+    const refused = codeRefused(answer);
+    if (refused) throw refused;
     return { data: { sent: true } };
   }
 
@@ -171,10 +176,13 @@ export class NotificationsController {
     });
     if (result.status === 'staff_account')
       throw new CodedHttpException(409, 'STAFF_EMAIL_LOCKED');
-    if (result.status === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    // With when the lock ends, as the 429 on a code request (review of #550, m2).
+    const locked = codeRefused(result);
+    if (locked) throw locked;
     if (result.status === 'taken')
       throw new CodedHttpException(409, 'EMAIL_TAKEN');
+    if (result.status === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (result.status !== 'ok')
       throw new CodedHttpException(400, 'CODE_INVALID');
     // The change ended every other session: their open streams close too.

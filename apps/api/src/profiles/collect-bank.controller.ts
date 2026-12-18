@@ -79,7 +79,7 @@ import {
 } from '../checkout/payment-provider.provider.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { CodedHttpException } from '../http/coded.exception.js';
+import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import {
@@ -571,12 +571,15 @@ export class CollectBankController {
       code,
       secret: this.config.AUTH_CODE_SECRET,
     });
-    if (checked === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    // With when the lock ends, as the 429 on a code request (review of #550, m2).
+    const locked = codeRefused(checked);
+    if (locked) throw locked;
     if (checked === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
     if (checked === 'held')
       throw new CodedHttpException(409, 'BANK_CHANGE_HELD');
+    if (checked === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
   }
 
