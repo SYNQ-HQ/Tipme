@@ -92,6 +92,18 @@ export function sameLegalName(
   );
 }
 
+/**
+ * On You collect's bank path: on collect, or undecided with a You collect legal name kept, which
+ * only a bank added on You collect's path records (owner, 18 Dec 2026: during the sign-ups pause an
+ * undecided recipient adds their bank as usual, and nothing assigns collect until the pause lifts).
+ */
+export function onCollectPath(
+  mode: string | null,
+  legalName: string | null,
+): boolean {
+  return mode === 'collect' || (mode === null && legalName !== null);
+}
+
 export function collectBankFacts(
   db: Database | Tx,
   profileId: string,
@@ -109,7 +121,7 @@ export function collectBankFacts(
       .where(eq(profiles.id, profileId));
     if (!row) throw new OperationError('PROFILE_NOT_FOUND');
     return {
-      mode: row.mode === 'collect' ? 'collect' : 'direct',
+      mode: onCollectPath(row.mode, row.legalName) ? 'collect' : 'direct',
       verifiedAt: row.verifiedAt,
       legalName: parseLegalName(row.legalName),
       partnerNameDigest: row.partnerNameDigest,
@@ -591,7 +603,7 @@ async function markVerified(
       const legalName = parseLegalName(row?.legalName ?? null);
       if (
         !row ||
-        row.mode !== 'collect' ||
+        !onCollectPath(row.mode, row.legalName) ||
         row.verifiedAt !== null ||
         !legalName
       )

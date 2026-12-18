@@ -1815,6 +1815,60 @@ test('with the switch on, an undecided recipient whose first quote would go to c
   assert.equal(await stored(), 'collect');
 });
 
+// Owner, 18 Dec 2026 ("they should start from you collect"): during the sign-ups pause an undecided
+// recipient is shown You collect and adds their bank as usual. Nothing assigns collect meanwhile;
+// once the pause lifts, their next quote does, even though their bank now hangs from an account of
+// their own at our payment partner.
+test('during the sign-ups pause an undecided recipient adds their bank on You collect’s path, stays undecided, and the next quote after the lift assigns collect', async () => {
+  const controller = controllerFor(partner().provider);
+  const stored = async () =>
+    (
+      await q(`SELECT collection_mode FROM profiles WHERE id = $1`, [TOBI.id])
+    )[0].collection_mode;
+  const issue = await ops.openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  assert.equal(await stored(), null);
+  const view = await controller.status({ userId: TOBI.userId });
+  assert.equal(view.data.mode, 'collect');
+  assert.equal(view.data.bank, null);
+  assert.deepEqual(await addBank(controller, TOBI), {
+    data: { state: 'verified' },
+  });
+  // Still undecided: the pause never assigns collect.
+  assert.equal(await stored(), null);
+  const after = await controller.status({ userId: TOBI.userId });
+  assert.equal(after.data.verified, true);
+  assert.equal(after.data.bank.state, 'verified');
+  // A quote during the pause still writes nothing.
+  const quote = () =>
+    ops.createQuote(database.db, {
+      handle: TOBI.handle,
+      tipMinor: GROSS,
+      currency: 'NGN',
+      youCollectOn: true,
+      provider: 'bachs',
+      environment: 'sandbox',
+      activeProvider: 'bachs-sandbox',
+    });
+  assert.equal((await quote()).collectionMode, 'direct');
+  assert.equal(await stored(), null);
+  // The bank's account at the partner turns active meanwhile: it is still You collect's.
+  await q(
+    `UPDATE payment_accounts SET status = 'ACTIVE', charges_enabled = true WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  await q(
+    `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+    [issue.id],
+  );
+  assert.equal((await quote()).collectionMode, 'collect');
+  assert.equal(await stored(), 'collect');
+});
+
 test('with the switch on, an undecided recipient whose first quote would stay direct is unchanged (Task 14 R2-I1)', async () => {
   const controller = controllerFor(partner().provider);
   await ops.beginPaymentAccountCreation(database.db, {

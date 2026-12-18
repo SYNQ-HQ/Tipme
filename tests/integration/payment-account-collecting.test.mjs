@@ -158,9 +158,10 @@ const modeOf = async (database) =>
     )
   ).rows[0].collection_mode;
 
-// S4 gap 2 (owner, 18 Dec 2026): during the sign-ups pause an undecided recipient's first direct
-// payment step fixes them on direct, once, so the screens don't flip to "add bank" when it lifts.
-test('during the sign-ups pause, an undecided recipient’s first quote fixes them on direct, and lifting the pause keeps them direct', async (t) => {
+// Owner, 18 Dec 2026 ("they should start from you collect"): during the sign-ups pause an undecided
+// recipient is shown You collect, and nothing is ever written: not by a visitor's quote, not by their
+// own steps. When the pause lifts the screens stay the same, and the next quote assigns collect.
+test('during the sign-ups pause an undecided recipient is shown You collect with tips starting soon; quotes and setup write nothing; after the lift the next quote assigns collect', async (t) => {
   const database = await openTestDatabase();
   t.after(async () => {
     await setSwitch(database.pool, 'you_collect', false);
@@ -184,42 +185,62 @@ test('during the sign-ups pause, an undecided recipient’s first quote fixes th
       collecting: data.collecting,
       paused: data.paused,
       bank: data.bank,
+      tipsStartSoon: data.tipsStartSoon,
     };
   };
+  const quote = () =>
+    createQuote(database.db, {
+      handle: 'tobi',
+      tipMinor: 1_000_000n,
+      currency: 'NGN',
+      youCollectOn: true,
+      provider: 'bachs',
+      environment: 'sandbox',
+      activeProvider: 'bachs-sandbox',
+    });
   const lift = await pauseSignups(database);
-  // Paused: the screens offer the direct setup, and nothing is written by reading them.
-  const during = await screen();
-  assert.equal(during.collecting, false);
+  // Paused: You collect's screens, tips starting soon; reading them writes nothing.
+  assert.deepEqual(await screen(), {
+    collecting: true,
+    paused: false,
+    bank: false,
+    tipsStartSoon: true,
+  });
   assert.equal(await modeOf(database), null);
-  // The first quote is the first direct payment step: direct is written, in its transaction.
-  const quote = await createQuote(database.db, {
-    handle: 'tobi',
-    tipMinor: 1_000_000n,
-    currency: 'NGN',
-    youCollectOn: true,
+  // A visitor's quote writes nothing (it is quoted direct, as before, and can't be paid).
+  assert.equal((await quote()).collectionMode, 'direct');
+  assert.equal(await modeOf(database), null);
+  // Their own setup start writes nothing either.
+  await beginPaymentAccountCreation(database.db, {
+    profileId: TOBI,
     provider: 'bachs',
     environment: 'sandbox',
-    activeProvider: 'bachs-sandbox',
   });
-  assert.equal(quote.collectionMode, 'direct');
-  assert.equal(await modeOf(database), 'direct');
-  // The pause lifts: still direct, with the same screens (no flip to "add bank").
+  assert.equal(await modeOf(database), null);
+  await database.pool.query(
+    `DELETE FROM payment_accounts WHERE profile_id = $1`,
+    [TOBI],
+  );
+  // The pause lifts: the same You collect screens (no flip), tips no longer waiting...
   await lift();
-  assert.deepEqual(await screen(), during);
-  assert.equal(await modeOf(database), 'direct');
-  const later = await createQuote(database.db, {
-    handle: 'tobi',
-    tipMinor: 1_000_000n,
-    currency: 'NGN',
-    youCollectOn: true,
-    provider: 'bachs',
-    environment: 'sandbox',
-    activeProvider: 'bachs-sandbox',
+  assert.deepEqual(await screen(), {
+    collecting: true,
+    paused: false,
+    bank: false,
+    tipsStartSoon: false,
   });
-  assert.equal(later.collectionMode, 'direct');
+  // ...and the next quote assigns collect, as before.
+  assert.equal((await quote()).collectionMode, 'collect');
+  assert.equal(await modeOf(database), 'collect');
+  assert.deepEqual(await screen(), {
+    collecting: true,
+    paused: false,
+    bank: false,
+    tipsStartSoon: false,
+  });
 });
 
-test('during the sign-ups pause, starting partner setup fixes an undecided recipient on direct; a decided one keeps theirs, and nothing is written outside the pause', async (t) => {
+test('with You collect switched off, an undecided recipient keeps today’s direct path during the pause', async (t) => {
   const database = await openTestDatabase();
   t.after(async () => {
     await setSwitch(database.pool, 'you_collect', false);
@@ -227,79 +248,23 @@ test('during the sign-ups pause, starting partner setup fixes an undecided recip
   });
   await database.reset();
   await seedDemoProfiles(database.db);
-  await setSwitch(database.pool, 'you_collect', true);
-  const setMode = (value) =>
-    database.pool.query(
-      `UPDATE profiles SET collection_mode = $1 WHERE id = $2`,
-      [value, TOBI],
-    );
-  const start = () =>
-    beginPaymentAccountCreation(database.db, {
-      profileId: TOBI,
-      provider: 'bachs',
-      environment: 'sandbox',
-      youCollectOn: true,
-    });
-  const forget = () =>
-    database.pool.query(`DELETE FROM payment_accounts WHERE profile_id = $1`, [
-      TOBI,
-    ]);
-
-  // No pause: starting setup writes nothing (the next quote decides, as today).
-  await setMode(null);
-  await start();
-  assert.equal(await modeOf(database), null);
-  await forget();
-
-  const lift = await pauseSignups(database);
-  // Switch off: nothing is decided, pause or not.
   await setSwitch(database.pool, 'you_collect', false);
-  await beginPaymentAccountCreation(database.db, {
-    profileId: TOBI,
-    provider: 'bachs',
-    environment: 'sandbox',
-    youCollectOn: false,
-  });
-  assert.equal(await modeOf(database), null);
-  await forget();
-  await setSwitch(database.pool, 'you_collect', true);
-
-  // Paused, undecided: direct, once.
-  await start();
-  assert.equal(await modeOf(database), 'direct');
-  await forget();
-  // Already on collect: never moved.
-  await setMode('collect');
-  await start();
-  assert.equal(await modeOf(database), 'collect');
-  await forget();
-
-  // The controller's own setup start passes the switch: a failed partner call still leaves direct.
-  await setMode(null);
   await database.pool.query(
-    `UPDATE users SET email = 'tobi.setup@example.com', email_verified_at = now()
-      WHERE id = $1`,
-    [TOBI_USER],
+    `UPDATE profiles SET collection_mode = NULL WHERE id = $1`,
+    [TOBI],
   );
-  const failing = controller(
+  const lift = await pauseSignups(database);
+  const { data } = await controller(
     database.db,
     { PAYMENT_PROVIDER: 'bachs-sandbox' },
-    {
-      environment: 'sandbox',
-      createRecipientAccount: async () => {
-        throw new Error('timed out');
-      },
-    },
+    { environment: 'sandbox' },
+  ).status({ userId: TOBI_USER });
+  assert.deepEqual(
+    [data.collecting, data.paused, data.bank, data.tipsStartSoon],
+    [false, false, null, false],
   );
-  await assert.rejects(
-    failing.onboard(
-      { userId: TOBI_USER },
-      { country: 'NG', entityType: 'individual' },
-    ),
-  );
-  assert.equal(await modeOf(database), 'direct');
+  assert.equal(await modeOf(database), null);
   await lift();
-  assert.equal(await modeOf(database), 'direct');
 });
 
 // S4 gap 3: the shell reads `paused` and `bank` here on every page (not the rate-limited collect read).

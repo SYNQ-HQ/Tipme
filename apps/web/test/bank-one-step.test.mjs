@@ -8,7 +8,7 @@ import { links } from '../src/lib/dashboard-nav.ts';
 import { ownerAttention } from '../src/lib/owner-attention.ts';
 import {
   welcomeBankNext,
-  welcomeSetupNext,
+  welcomeLiveLede,
 } from '../src/lib/welcome-bank-next.ts';
 
 // PR B (owner, 17 Dec 2026): adding a bank account is one clearly named step, in one place:
@@ -72,57 +72,34 @@ test('both welcome-done screens use it, and "Go to my dashboard" gives way to it
     'src/app/dashboard/welcome/poster-welcome.tsx',
   ]) {
     const source = read(file);
-    assert.match(source, /nextStep/, `${file} reads the next step`);
-    assert.match(source, /nextStep\.action\.href/, `${file} links to it`);
+    assert.match(source, /bankNext/, `${file} reads the next step`);
+    assert.match(source, /bankNext\.action\.href/, `${file} links to it`);
   }
 });
 
-// S4 gap 1 (owner, 18 Dec 2026): while You collect sign-ups are paused a new page is direct, so the
-// done screen offers the step it will actually use: the direct setup, in its existing words.
-test('welcome done: a direct page with no payment account gets "Set up payments" as the main action', () => {
-  const ready = { emailVerified: true, pageState: 'live', suspended: false };
-  const account = (status) => ({
-    enabled: true,
-    status,
-    chargesEnabled: status === 'ACTIVE',
-    requirementsDue: [],
-  });
-  const next = welcomeSetupNext(
-    ownerAttention({ profile: ready, payments: account(null), collect: false }),
-  );
-  assert.equal(next?.line, 'Next: set up payments to start receiving tips.');
-  assert.deepEqual(next?.action, {
-    href: '/dashboard/settings#payments',
-    label: 'Set up payments',
-  });
-  // On You collect, set up already, or not known yet: no setup step.
+// Owner, 18 Dec 2026 ("they should start from you collect"): during the sign-ups pause a new page
+// is shown You collect (its bank step above), and never told it can take tips yet.
+test('welcome done: a live page says tips start soon while sign-ups are paused, else as before', () => {
   assert.equal(
-    welcomeSetupNext(
-      ownerAttention({
-        profile: ready,
-        payments: account(null),
-        collect: true,
-      }),
-    ),
-    null,
+    welcomeLiveLede(false),
+    'Your page is live. Anyone with your link or QR code can tip you now.',
   );
   assert.equal(
-    welcomeSetupNext(
-      ownerAttention({
-        profile: ready,
-        payments: account('ACTIVE'),
-        collect: false,
-      }),
-    ),
-    null,
+    welcomeLiveLede(true),
+    'Your page is live. Tips start soon. Anyone with your link or QR code will be able to tip you then.',
   );
-  assert.equal(welcomeSetupNext(null), null);
-});
-
-test('the welcome offers the setup step from the shell’s attention, and waits for it before drawing actions', () => {
-  const source = read('src/app/dashboard/welcome/use-welcome.ts');
-  assert.match(source, /welcomeSetupNext\(attention\)/);
-  assert.match(source, /attention !== null \|\| gaveUp/);
+  for (const file of [
+    'src/app/dashboard/welcome/welcome-view.tsx',
+    'src/app/dashboard/welcome/poster-welcome.tsx',
+  ]) {
+    const source = read(file);
+    assert.match(source, /welcomeLiveLede\(tipsStartSoon\)/, file);
+    assert.doesNotMatch(source, /can tip you now/, file);
+  }
+  assert.match(
+    read('src/app/dashboard/welcome/use-welcome.ts'),
+    /tipsStartSoon: attention\?\.some\(\(item\) => item\.id === 'tips_start_soon'\)/,
+  );
 });
 
 // ---- #2 the deadline on Home -----------------------------------------------------------------
@@ -160,7 +137,7 @@ test('with no date the to-do keeps its words, and a paused page’s to-do says i
   assert.equal(body({ pausesOn: 'not a date' })?.body, plain);
   assert.equal(
     body({ pausesOn: '2026-12-20T10:00:00.000Z', collectPaused: true })?.body,
-    'Your page has paused tips. Add your bank account to start them again.',
+    COLLECT_COPY.pausedRecipient,
   );
 });
 

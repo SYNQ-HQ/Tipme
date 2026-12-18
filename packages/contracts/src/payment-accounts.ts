@@ -46,6 +46,12 @@ export type BachsPaymentAccountStatus = {
    * `GET /v1/me/collect` reads it. Null for everyone not collecting. Optional for an API from before it.
    */
   bank?: boolean | null;
+  /**
+   * You collect (owner, 18 Dec 2026): sign-ups are paused, so this undecided recipient, shown You
+   * collect, can't take tips yet; they start once the pause lifts. False for everyone else. Optional
+   * for an API from before it.
+   */
+  tipsStartSoon?: boolean;
 };
 
 export type BachsOnboardingResponse =

@@ -37,6 +37,7 @@ import { idFromKey } from './collect-guards.js';
 import {
   collectAccountReference,
   legalNameDigest,
+  onCollectPath,
   parseLegalName,
 } from './collect-verification.js';
 import { guarded, OperationError } from './errors.js';
@@ -837,7 +838,8 @@ function recordBackfill(
         .from(profiles)
         .where(eq(profiles.id, row.profileId))
         .for('update');
-      if (profile?.mode !== 'collect') return { result: 'stale' as const };
+      if (!profile || !onCollectPath(profile.mode, profile.legalName))
+        return { result: 'stale' as const };
       const unchecked = and(
         eq(payoutDestinations.id, row.id),
         isNull(payoutDestinations.replacedAt),

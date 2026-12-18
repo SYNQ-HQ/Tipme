@@ -12,6 +12,7 @@ import { Money } from '@/components/money';
 import { useDarkReadyPage } from '../dark-ready';
 import { TemplateLinkCards } from '../studio/template-link-cards';
 import { TEMPLATE_UI } from '../studio/template-model';
+import { welcomeLiveLede } from '@/lib/welcome-bank-next';
 import { initialsFor, useWelcome } from './use-welcome';
 
 /** Today's refusal of an empty name: on the board it sits under the name field (A7.4). */
@@ -105,7 +106,8 @@ export function PosterWelcome() {
     firstName,
     position,
     live,
-    nextStep,
+    tipsStartSoon,
+    bankNext,
     actionsReady,
   } = useWelcome();
 
@@ -227,7 +229,7 @@ export function PosterWelcome() {
               titleRef: heading,
               sticker: false,
               lede: live
-                ? 'Your page is live. Anyone with your link or QR code can tip you now.'
+                ? welcomeLiveLede(tipsStartSoon)
                 : 'Your page is ready but not online yet. You can put it online from Settings whenever you like.',
             }}
           >
@@ -258,15 +260,15 @@ export function PosterWelcome() {
             </p>
             {!actionsReady ? (
               <div className="welcome-hold" aria-hidden="true" />
-            ) : nextStep ? (
+            ) : bankNext ? (
               <>
-                <p className="acx-next">{nextStep.line}</p>
+                <p className="acx-next">{bankNext.line}</p>
                 <Link
                   ref={dashboardLink}
                   className="acx-go"
-                  href={nextStep.action.href}
+                  href={bankNext.action.href}
                 >
-                  {nextStep.action.label}
+                  {bankNext.action.label}
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path
                       d="M5 12h14M13 6l6 6-6 6"

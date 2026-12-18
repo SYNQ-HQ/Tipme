@@ -33,7 +33,7 @@ export const collectPagePaused = defineMailType({
         blocks: [
           {
             kind: 'text',
-            text: 'Your page has paused tips. Add your bank account to start them again.',
+            text: 'Your page has paused tips. Add your bank account to start taking tips again.',
           },
           {
             kind: 'button',

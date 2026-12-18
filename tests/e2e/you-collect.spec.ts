@@ -598,16 +598,34 @@ for (const [label, viewport] of VIEWPORTS) {
           },
         });
       });
+      // As production says it (S4): the payment-account read every page makes carries the pause.
+      await page.route('**/v1/me/payment-account', async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        await route.fulfill({
+          response,
+          json: { data: { ...body.data, paused: true, bank: false } },
+        });
+      });
       await page.goto('/dashboard');
       const banner = page.getByRole('main').getByText(COPY.paused);
       await expect(banner).toBeVisible();
+      // One prompt on Home: the banner, never the paused to-do as well.
+      await expect(page.getByText(COPY.paused)).toHaveCount(1);
       await expect(page.getByRole('main').getByText(COPY.noBank)).toHaveCount(
         0,
       );
-      // Withdraw says it too, above the add-bank-details form.
+      // Withdraw says it too, above the add-bank-details form, once.
       await page.goto('/dashboard/withdraw');
       await expect(page.getByRole('main').getByText(COPY.paused)).toBeVisible();
+      await expect(page.getByText(COPY.paused)).toHaveCount(1);
       await expect(bankForm(page)).toBeVisible();
+      // Every other page: the paused to-do, leading to Withdraw.
+      await page.goto('/dashboard/tips');
+      await expect(page.getByText(COPY.paused)).toHaveCount(1);
+      await expect(
+        page.getByRole('link', { name: 'Add bank account' }).first(),
+      ).toHaveAttribute('href', '/dashboard/withdraw');
 
       // The supporter: refused before paying, at the quote, with no reason and no amount.
       const context = await browser.newContext({ viewport });

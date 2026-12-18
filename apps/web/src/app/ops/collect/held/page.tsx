@@ -76,7 +76,8 @@ export default function CollectHeldPage() {
                     <tr>
                       <th scope="col">Recipient</th>
                       <th scope="col">Held</th>
-                      <th scope="col">Oldest tip</th>
+                      <th scope="col">Oldest tip held</th>
+                      <th scope="col">Pause clock started</th>
                       <th scope="col">Days left</th>
                       <th scope="col">Reminders</th>
                       <th scope="col">Page</th>
@@ -105,8 +106,11 @@ export default function CollectHeldPage() {
                         <td data-label="Held">
                           <Money minor={row.heldMinor} />
                         </td>
-                        <td data-label="Oldest tip">
+                        <td data-label="Oldest tip held">
                           {row.oldestTipAt ? when(row.oldestTipAt) : '—'}
+                        </td>
+                        <td data-label="Pause clock started">
+                          {row.clockStartedAt ? when(row.clockStartedAt) : '—'}
                         </td>
                         <td data-label="Days left">
                           {row.daysLeft === null

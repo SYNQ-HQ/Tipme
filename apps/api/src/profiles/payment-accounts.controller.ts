@@ -23,7 +23,6 @@ import {
   collectBankOnFile,
   collectStatus,
   ensurePayoutSetup,
-  featureOn,
   getPaymentAccountForProfile,
   getPaymentAccountRecipient,
   markPaymentAccountCreationFailed,
@@ -52,7 +51,7 @@ import {
 } from '../auth/session.guard.js';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { BACHS_PROVIDER_TOKEN } from '../checkout/payment-provider.provider.js';
-import { effectiveCollectionMode } from '../checkout/collection-mode.js';
+import { ownCollectionMode } from '../checkout/collection-mode.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { LOGGER } from '../tokens.js';
 import { ProfileRevalidator } from './revalidate.js';
@@ -82,6 +81,14 @@ export class OnboardingBodyPipe extends ZodValidationPipe<
     return super.transform(value);
   }
 }
+
+/** You collect's fields for anyone it doesn't collect for (direct, or undecided as direct). */
+const NOT_COLLECTING = {
+  collecting: false,
+  paused: false,
+  bank: null,
+  tipsStartSoon: false,
+} as const;
 
 @Controller('v1/me/payment-account')
 @UseGuards(SessionGuard, CsrfGuard)
@@ -123,7 +130,7 @@ export class PaymentAccountsController {
           lastSyncedAt: null,
           ...(owner
             ? await this.collectFields(owner.profileId)
-            : { collecting: false, paused: false, bank: null }),
+            : NOT_COLLECTING),
         },
       };
     }
@@ -158,15 +165,24 @@ export class PaymentAccountsController {
   /**
    * You collect's part of this read: `collecting`, and for a collecting recipient whether their
    * page is paused and a bank is on file (S4), so every dashboard page can push the bank while the
-   * page is paused without the rate-limited `GET /v1/me/collect`. Direct: not paused, no bank.
+   * page is paused without the rate-limited `GET /v1/me/collect`; and `tipsStartSoon` while the
+   * sign-ups pause holds an undecided recipient's tips back (owner, 18 Dec 2026: they start from
+   * You collect). Direct: not paused, no bank.
    */
   private async collectFields(
     profileId: string,
   ): Promise<
-    Pick<BachsPaymentAccountStatus, 'collecting' | 'paused' | 'bank'>
+    Pick<
+      BachsPaymentAccountStatus,
+      'collecting' | 'paused' | 'bank' | 'tipsStartSoon'
+    >
   > {
-    if (!(await this.collecting(profileId)))
-      return { collecting: false, paused: false, bank: null };
+    const own = await ownCollectionMode(
+      this.database.db,
+      profileId,
+      this.config.PAYMENT_PROVIDER,
+    );
+    if (own.mode !== 'collect') return NOT_COLLECTING;
     const [status, bank] = await Promise.all([
       collectStatus(this.database.db, profileId, new Date()),
       collectBankOnFile(this.database.db, {
@@ -174,22 +190,12 @@ export class PaymentAccountsController {
         provider: this.config.PAYMENT_PROVIDER,
       }),
     ]);
-    return { collecting: true, paused: status.paused, bank };
-  }
-
-  /**
-   * You collect (plan Task 14): TipMe takes this recipient's tips, so there is no account of their
-   * own to set up. Their mode, or, undecided, the one their next quote would fix now (re-review 2
-   * R2-I1), read without writing.
-   */
-  private async collecting(profileId: string): Promise<boolean> {
-    return (
-      (await effectiveCollectionMode(
-        this.database.db,
-        profileId,
-        this.config.PAYMENT_PROVIDER,
-      )) === 'collect'
-    );
+    return {
+      collecting: true,
+      paused: status.paused,
+      bank,
+      tipsStartSoon: own.startsSoon,
+    };
   }
 
   @Post('onboarding')
@@ -224,8 +230,6 @@ export class PaymentAccountsController {
       profileId: recipient.profileId,
       provider: 'bachs',
       environment,
-      // S4: starting setup during the sign-ups pause fixes an undecided recipient on direct.
-      youCollectOn: await featureOn(this.database.db, 'you_collect'),
     });
     if (!claim.created && !claim.account.providerAccountReference) {
       if (claim.account.status === 'UNKNOWN')

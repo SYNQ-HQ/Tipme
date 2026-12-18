@@ -11,7 +11,7 @@ import type { FormEvent } from 'react';
 import type { MyProfile, MyStudio, ProfilePatch } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { collectBankSaved } from '@/lib/owner-attention';
-import { welcomeBankNext, welcomeSetupNext } from '@/lib/welcome-bank-next';
+import { welcomeBankNext } from '@/lib/welcome-bank-next';
 import { takeClaimed } from '@/lib/claim-moment';
 import { apiFetch } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
@@ -88,12 +88,11 @@ export function useWelcome() {
   // The main action of the done screen (the bank account when it is next, else the dashboard).
   const dashboardLink = useRef<HTMLAnchorElement>(null);
   const [gaveUp, setGaveUp] = useState(false);
-  const answered = collectKnown && attention !== null;
   useEffect(() => {
-    if (step !== 'done' || answered) return;
+    if (step !== 'done' || collectKnown) return;
     const timer = setTimeout(() => setGaveUp(true), 2500);
     return () => clearTimeout(timer);
-  }, [step, answered]);
+  }, [step, collectKnown]);
   // The claim moment plays over the hello step once, when the claim just left its marker. The
   // ref keeps a second effect run (React's development double-run) from reading it again.
   const [moment, setMoment] = useState(false);
@@ -265,16 +264,15 @@ export function useWelcome() {
     firstName,
     position,
     live,
-    // You collect with no bank saved: the next step is the bank account (audit #4). A direct page
-    // with no payment account (S4: You collect sign-ups paused): the direct setup.
-    nextStep:
-      welcomeBankNext(
-        collectKnown && collect !== null && !collectBankSaved(collect),
-      ) ?? welcomeSetupNext(attention),
+    // You collect with no bank saved: the next step is the bank account (audit #4).
+    // You collect sign-ups paused (owner, 18 Dec 2026): a live page can't take tips yet.
+    tipsStartSoon:
+      attention?.some((item) => item.id === 'tips_start_soon') ?? false,
+    bankNext: welcomeBankNext(
+      collectKnown && collect !== null && !collectBankSaved(collect),
+    ),
     // The done screen draws its actions once the collect read answered (or it failed, or after a moment if it
-    // never answers) and the payment account was read, so the main action never swaps under a finger.
-    actionsReady:
-      (collectKnown || collectFailed || gaveUp) &&
-      (attention !== null || gaveUp),
+    // never answers), so the main action never swaps under a finger.
+    actionsReady: collectKnown || collectFailed || gaveUp,
   };
 }

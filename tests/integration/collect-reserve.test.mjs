@@ -323,8 +323,7 @@ test('below ₦500,000 warns, below ₦250,000 pages and emails owners, below he
     [page.profileId],
   );
   assert.equal(signedUp.collection_mode, null);
-  // ...and its first quote is direct, and fixes it on direct (S4, owner 18 Dec 2026): left
-  // undecided, the screens would flip from the partner setup to "add bank" when the pause lifts.
+  // ...and its first quote stays direct, leaving it undecided for a later quote.
   await q(`UPDATE profiles SET page_state = 'live' WHERE id = $1`, [
     page.profileId,
   ]);
@@ -343,7 +342,7 @@ test('below ₦500,000 warns, below ₦250,000 pages and emails owners, below he
   const [ada] = await q(`SELECT collection_mode FROM profiles WHERE id = $1`, [
     ADA.id,
   ]);
-  assert.equal(ada.collection_mode, 'direct');
+  assert.equal(ada.collection_mode, null);
   // Recipients already on collect are untouched: their tips are still collected.
   const tobiQuote = await ops.createQuote(database.db, {
     handle: 'tobi',
@@ -357,8 +356,7 @@ test('below ₦500,000 warns, below ₦250,000 pages and emails owners, below he
   );
   assert.equal(tobiQuoted.collection_mode, 'collect');
 
-  // Staff clear it once topped up: sign-ups resume, and Ada stays direct (moving her to You
-  // collect is staff's). A page still undecided is decided by its next quote, as before.
+  // Staff clear it once topped up: sign-ups resume (and Ada's next quote decides her).
   const [issue] = await openIssues('collect_invariant_broken');
   await q(
     `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
@@ -375,19 +373,7 @@ test('below ₦500,000 warns, below ₦250,000 pages and emails owners, below he
     `SELECT collection_mode FROM tip_quotes WHERE id = $1`,
     [later.quoteId],
   );
-  assert.equal(laterQuoted.collection_mode, 'direct');
-  await q(`UPDATE profiles SET collection_mode = NULL WHERE id = $1`, [ADA.id]);
-  const undecided = await ops.createQuote(database.db, {
-    handle: 'ada',
-    tipMinor: GROSS,
-    currency: 'NGN',
-    ...SWITCHED_ON,
-  });
-  const [undecidedQuoted] = await q(
-    `SELECT collection_mode FROM tip_quotes WHERE id = $1`,
-    [undecided.quoteId],
-  );
-  assert.equal(undecidedQuoted.collection_mode, 'collect');
+  assert.equal(laterQuoted.collection_mode, 'collect');
 });
 
 /** Breaks the rule in NGN at `when`: one open collect_invariant_broken issue, sign-ups paused. */

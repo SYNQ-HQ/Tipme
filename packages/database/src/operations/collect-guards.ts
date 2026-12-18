@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { COLLECT_COPY } from '@tipme/contracts';
 import { lagosDayStart, lagosDayWords } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -108,7 +109,13 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
            (SELECT (extract(epoch FROM min(t.completed_at)) * 1000)::bigint::text
               FROM collect_transfers c JOIN tips t ON t.id = c.tip_id
              WHERE c.profile_id = profiles.id AND c.kind = 'share' AND c.status IN ${HELD_SHARE}) AS first_ms,
-           (extract(epoch FROM profiles.collect_waiting_since) * 1000)::bigint::text AS waiting_ms,
+           -- Fix round 1 (I2): the stored clock, else the oldest held tip's, so a clock left unset
+           -- (a share booked by older code during the deploy) never switches the cap off.
+           (extract(epoch FROM COALESCE(profiles.collect_waiting_since,
+              (SELECT min(t.completed_at)
+                 FROM collect_transfers c JOIN tips t ON t.id = c.tip_id
+                WHERE c.profile_id = profiles.id AND c.kind = 'share' AND c.status IN ${HELD_SHARE})))
+             * 1000)::bigint::text AS waiting_ms,
            (SELECT count(*)::int FROM payouts o
              WHERE o.profile_id = profiles.id AND o.status <> 'FAILED'
                AND (profiles.collect_verified_at IS NULL
@@ -380,11 +387,15 @@ export function idFromKey(key: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-/** The words of the paused page's to-do, notice and email (S4, owner 18 Dec 2026). */
-export const COLLECT_PAUSED_WORDS =
-  'Your page has paused tips. Add your bank account to start them again.';
+/**
+ * The words of the paused page's banner, to-do, notice and email (S4; fix round 1: one line
+ * everywhere, the spec's own).
+ */
+export const COLLECT_PAUSED_WORDS = COLLECT_COPY.pausedRecipient;
 
 const WEEK_MS = 7 * DAY_MS;
+/** Fix round 1: the weekly paused reminders stop after this many weeks (the in-app to-do stays). */
+export const PAUSED_REMINDER_WEEKS = 8;
 
 /** A day's name in a key: its Lagos calendar day (UTC+1, no daylight saving). */
 const lagosDayKey = (at: Date) =>
@@ -397,6 +408,10 @@ type ReminderRecipient = {
   email_verified: boolean;
   deleted: boolean;
   verified: boolean;
+  /** Suspended by TipMe or taken offline: adding a bank would not start tips there. */
+  away: boolean;
+  /** A bank saved and not refused or replaced (being checked, or usable), any provider's. */
+  bank_on_file: boolean;
 };
 
 /** The recipient, locked, for one notice: null once verified meanwhile (no reminder then). */
@@ -408,7 +423,11 @@ async function lockedRecipient(
     SELECT p.user_id, p.display_name, u.email,
            u.email_verified_at IS NOT NULL AS email_verified,
            u.deleted_at IS NOT NULL AS deleted,
-           p.collect_verified_at IS NOT NULL AS verified
+           p.collect_verified_at IS NOT NULL AS verified,
+           (p.status <> 'active' OR p.page_state <> 'live') AS away,
+           EXISTS (SELECT 1 FROM payout_destinations d
+                    WHERE d.profile_id = p.id AND d.replaced_at IS NULL
+                      AND d.status IN ('usable', 'pending_review')) AS bank_on_file
       FROM profiles p JOIN users u ON u.id = p.user_id
      WHERE p.id = ${profileId}
      FOR UPDATE OF p`);
@@ -429,8 +448,10 @@ const firstNameOf = (row: ReminderRecipient) =>
  *
  * Once the page has paused (by amount or days), the reminders stop and the paused notice goes
  * instead (S4, owner 18 Dec 2026): one notice and one email when it is first seen paused
- * (`collect_page_paused.<profileId>.<spell>.paused`), then one a week while it stays paused (keyed by
- * that Lagos day). All of it stops the moment they are verified. Returns how many were sent.
+ * (`collect_page_paused.<profileId>.<spell>.paused`), then one a week while it stays paused
+ * (`….week<n>`, for at most PAUSED_REMINDER_WEEKS weeks). None while a bank is on file (being
+ * checked: the screens say so) or the page is suspended or offline, and all of it stops the moment
+ * they are verified. Returns how many were sent.
  */
 export function sendCollectReminders(
   db: Database,
@@ -512,8 +533,9 @@ export function sendCollectReminders(
 
 /**
  * The paused page's notice and email (S4): the first when no paused notice of this spell exists
- * yet, else one when the last is a week old. Decided under the profile lock, so two sweeps at once
- * send one; the key dedupes the rest. Whether one was sent.
+ * yet, else one in each full week after it (week 1 to PAUSED_REMINDER_WEEKS), each keyed by its
+ * week, so this profile's own notices decide it (fix round 1, M9). Decided under the profile lock,
+ * so two sweeps at once send one; the key dedupes the rest. Whether one was sent.
  */
 function sendPausedNotice(
   db: Database,
@@ -524,9 +546,10 @@ function sendPausedNotice(
   return db.transaction(async (tx) => {
     const row = await lockedRecipient(tx, profileId);
     if (!row) return false;
+    // A bank being checked: the screens say so, and there is nothing to add. Suspended or offline:
+    // a bank would not start tips. The in-app to-do stays either way.
+    if (row.bank_on_file || row.away) return false;
     const prefix = `collect_page_paused.${profileId}.${spell}.`;
-    // This spell's paused notices are the ones whose ids come from its keys: the first one's id is
-    // known, and the weekly ones are dated after it.
     const [first] = (
       await tx.execute<{ created_ms: string }>(sql`
         SELECT (extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms
@@ -535,17 +558,12 @@ function sendPausedNotice(
     let kind: 'paused' | 'still_paused' = 'paused';
     let dedupeKey = `${prefix}paused`;
     if (first) {
-      const [latest] = (
-        await tx.execute<{ last_ms: string }>(sql`
-          SELECT (extract(epoch FROM max(created_at)) * 1000)::bigint::text AS last_ms
-            FROM notifications
-           WHERE user_id = ${row.user_id} AND kind = 'collect_page_paused'
-             AND created_at >= to_timestamp(${Number(first.created_ms) / 1000})`)
-      ).rows;
-      const last = Number(latest?.last_ms ?? first.created_ms);
-      if (i.now.getTime() - last < WEEK_MS) return false;
+      const week = Math.floor(
+        (i.now.getTime() - Number(first.created_ms)) / WEEK_MS,
+      );
+      if (week < 1 || week > PAUSED_REMINDER_WEEKS) return false;
       kind = 'still_paused';
-      dedupeKey = `${prefix}${lagosDayKey(i.now)}`;
+      dedupeKey = `${prefix}week${week}`;
     }
     const inserted = await tx
       .insert(notifications)

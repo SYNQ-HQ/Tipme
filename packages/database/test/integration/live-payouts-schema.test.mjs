@@ -349,7 +349,7 @@ test('live payouts schema: applies on top of existing payouts', async (t) => {
   t.after(() => old.close());
   // The seed writes today's users columns; this one arrives with a later migration.
   // Likewise the profile columns that handle changes and covers add (0062, 0063), and the
-  // social links list (0074_social_links), the live-update switches (0075_live_popup_prefs), the thank-you line (0076_note_consent_and_thanks), the cover animation (0077_cover_animation), the starting amount (0079_tip_start), the staff Pro grant (0088_pro_periods), and You collect's collection mode and verification (0119_you_collect), the cover change time (0145_studio_draft_cover), and My QR's colours and handle line (0160_poster_qr_look).
+  // social links list (0074_social_links), the live-update switches (0075_live_popup_prefs), the thank-you line (0076_note_consent_and_thanks), the cover animation (0077_cover_animation), the starting amount (0079_tip_start), the staff Pro grant (0088_pro_periods), and You collect's collection mode and verification (0119_you_collect), the cover change time (0145_studio_draft_cover), My QR's colours and handle line (0160_poster_qr_look), and the pause clock (0169_collect_waiting_since).
   await pool.query(
     `ALTER TABLE profiles
        ADD COLUMN handle_changes_used integer NOT NULL DEFAULT 0,
@@ -376,7 +376,8 @@ test('live payouts schema: applies on top of existing payouts', async (t) => {
        ADD COLUMN cover_changed_at timestamptz,
        ADD COLUMN qr_code_colour text,
        ADD COLUMN qr_card_colour text,
-       ADD COLUMN qr_show_handle boolean NOT NULL DEFAULT true`,
+       ADD COLUMN qr_show_handle boolean NOT NULL DEFAULT true,
+       ADD COLUMN collect_waiting_since timestamptz`,
   );
   await pool.query(`ALTER TABLE users ADD COLUMN email_changed_at timestamptz`);
   await seedDemoProfiles(old.db);
@@ -407,7 +408,8 @@ test('live payouts schema: applies on top of existing payouts', async (t) => {
        DROP COLUMN cover_changed_at,
        DROP COLUMN qr_code_colour,
        DROP COLUMN qr_card_colour,
-       DROP COLUMN qr_show_handle`,
+       DROP COLUMN qr_show_handle,
+       DROP COLUMN collect_waiting_since`,
   );
   const payoutId = randomUUID();
   await pool.query(

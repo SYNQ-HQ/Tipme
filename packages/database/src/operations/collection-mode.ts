@@ -90,7 +90,9 @@ export interface CollectionModeInputs {
  * The mode a recipient is on, or (undecided) the one their next quote would fix now, by
  * decideCollectionMode's own rules, without writing anything (Task 14, re-review 2 R2-I1). An
  * undecided recipient the next quote would put on collect is shown You collect from now, so the
- * screens agree with where a supporter's tip would go. Reads only.
+ * screens agree with where a supporter's tip would go. Reads only. What checkout and a public page
+ * use: during the sign-ups pause an undecided recipient is not on collect yet (screenCollectionMode
+ * is what their own screens show).
  */
 export async function previewCollectionMode(
   db: Database | Tx,
@@ -100,20 +102,68 @@ export async function previewCollectionMode(
 }
 
 /**
+ * What a recipient's own screens show (owner, 18 Dec 2026: "they should start from you collect").
+ * As previewCollectionMode, except that an undecided recipient whose next quote would go to collect
+ * but for the sign-ups pause is shown You collect too, with `startsSoon`: they can add their bank as
+ * usual, and tips start once the pause lifts. Nothing is written, so nothing flips when it lifts:
+ * their next quote then assigns collect, as before. Reads only.
+ */
+export async function screenCollectionMode(
+  db: Database | Tx,
+  i: CollectionModeInputs,
+): Promise<{ mode: CollectionMode; startsSoon: boolean }> {
+  const rule = await nextCollectionMode(db, i);
+  return rule.heldBySignupsPause
+    ? { mode: 'collect', startsSoon: true }
+    : { mode: rule.mode, startsSoon: false };
+}
+
+/**
  * decideCollectionMode's rules, read-only: the mode, and whether a quote would write it (an
  * undecided recipient it decides). Shared, so the preview and the write can never disagree.
+ * `heldBySignupsPause`: undecided and bound for collect, held back only by the sign-ups pause.
  */
 async function nextCollectionMode(
   db: Database | Tx,
   i: CollectionModeInputs,
-): Promise<{ mode: CollectionMode; write: boolean }> {
+): Promise<{
+  mode: CollectionMode;
+  write: boolean;
+  heldBySignupsPause?: true;
+}> {
   const [row] = await db
-    .select({ mode: profiles.collectionMode })
+    .select({
+      mode: profiles.collectionMode,
+      legalName: profiles.collectLegalName,
+    })
     .from(profiles)
     .where(eq(profiles.id, i.profileId));
   if (row?.mode === 'direct' || row?.mode === 'collect')
     return { mode: row.mode, write: false };
   if (!i.switchOn || !row) return { mode: 'direct', write: false };
+  // S4 fix round 1: undecided with a You collect bank saved (during the sign-ups pause, when no
+  // collect could be written): on You collect's path already, whatever partner account its bank
+  // hangs from, so it goes to collect.
+  const decided: CollectionMode | null =
+    row.legalName !== null ? 'collect' : await byAccount(db, i);
+  // P23: never collect while an account may exist at the partner; ask again next quote.
+  if (decided === null) return { mode: 'direct', write: false };
+  // Refused (Task 11, sign-ups paused): left undecided and quoted direct, as before; the owner's
+  // screens show You collect meanwhile (screenCollectionMode), and the next quote after the pause
+  // lifts decides collect (owner, 18 Dec 2026: nothing is ever locked on direct).
+  if (decided === 'collect' && !(await mayAssignCollect(db)))
+    return { mode: 'direct', write: false, heldBySignupsPause: true };
+  return { mode: decided, write: true };
+}
+
+/**
+ * The mode an undecided recipient's payment account on this provider and environment decides
+ * (P22, P23): none, CREATING or ONBOARDING is collect; UNKNOWN is null (undecided); else direct.
+ */
+async function byAccount(
+  db: Database | Tx,
+  i: CollectionModeInputs,
+): Promise<CollectionMode | null> {
   const environment =
     i.environment === 'live' || i.environment === 'sandbox'
       ? i.environment
@@ -132,40 +182,8 @@ async function nextCollectionMode(
         )
     : [];
   const status = account?.status ?? null;
-  // P23: never collect while an account may exist at the partner; ask again next quote.
-  if (status === 'UNKNOWN') return { mode: 'direct', write: false };
-  const decided: CollectionMode =
-    status === null || status === 'CREATING' || status === 'ONBOARDING'
-      ? 'collect'
-      : 'direct';
-  // Refused (Task 11, sign-ups paused): their first quote is a direct payment step, so direct is
-  // written now, once (S4, owner 18 Dec 2026). Left undecided, the screens would flip from the
-  // partner setup to "add bank" when the pause lifts. Moving them to collect later is staff's.
-  if (decided === 'collect' && !(await mayAssignCollect(db)))
-    return { mode: 'direct', write: true };
-  return { mode: decided, write: true };
-}
-
-/**
- * S4 (owner, 18 Dec 2026): a recipient starting their own partner setup while You collect sign-ups
- * are paused takes a direct payment step, so an undecided one is fixed on direct, once, in the
- * caller's transaction (the setup's claim). Only with the switch on and only while still undecided:
- * a decided recipient keeps their mode, and outside the pause nothing is written (the next quote
- * decides, as before).
- */
-export async function fixDirectWhileSignupsPaused(
-  tx: Tx,
-  i: { profileId: string; youCollectOn: boolean },
-): Promise<void> {
-  if (!i.youCollectOn) return;
-  const [row] = await tx
-    .select({ mode: profiles.collectionMode })
-    .from(profiles)
-    .where(eq(profiles.id, i.profileId));
-  if (!row || row.mode !== null) return;
-  if (await mayAssignCollect(tx)) return;
-  await tx
-    .update(profiles)
-    .set({ collectionMode: 'direct' })
-    .where(and(eq(profiles.id, i.profileId), isNull(profiles.collectionMode)));
+  if (status === 'UNKNOWN') return null;
+  return status === null || status === 'CREATING' || status === 'ONBOARDING'
+    ? 'collect'
+    : 'direct';
 }

@@ -1,5 +1,3 @@
-import type { AttentionItem } from './owner-attention';
-
 /**
  * The welcome's last screen for someone on You collect who has no bank yet (audit #4, owner 17 Dec
  * 2026): the next step says so, and adding the bank account is the main action. Adding goes to
@@ -15,16 +13,11 @@ export function welcomeBankNext(needsBank: boolean) {
 }
 
 /**
- * The welcome's last screen for a page that will be paid directly and has no payment account yet
- * (S4, owner 18 Dec 2026): while You collect sign-ups are paused a new page is direct, so the next
- * step is the direct setup, in the dashboard to-do's own words and link. Null for everyone else.
+ * The done screen's line for a live page (owner, 18 Dec 2026): during the You collect sign-ups pause
+ * an undecided page can't take tips yet, so it says plainly that tips start soon.
  */
-export function welcomeSetupNext(attention: AttentionItem[] | null) {
-  const setup = attention?.find((item) => item.id === 'set_up_payments');
-  return setup?.action
-    ? {
-        line: 'Next: set up payments to start receiving tips.',
-        action: setup.action,
-      }
-    : null;
+export function welcomeLiveLede(tipsStartSoon: boolean) {
+  return tipsStartSoon
+    ? 'Your page is live. Tips start soon. Anyone with your link or QR code will be able to tip you then.'
+    : 'Your page is live. Anyone with your link or QR code can tip you now.';
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
   attentionHere,
   collectBankSaved,
@@ -414,8 +415,9 @@ test('a collect bank counts as saved as Home’s passive line reads it: a bank (
 });
 
 // S4 gap 3 (owner, 18 Dec 2026): while the page is paused, the bank is the most urgent item.
+// Fix round 1: one line everywhere (banner, to-do, notice, email).
 const PAUSED_BODY =
-  'Your page has paused tips. Add your bank account to start them again.';
+  'Your page has paused tips. Add your bank account to start taking tips again.';
 
 test('a paused collect page keeps the add-bank to-do, in paused words, first in the list', () => {
   const items = ownerAttention({
@@ -440,7 +442,8 @@ test('a paused collect page keeps the add-bank to-do, in paused words, first in 
     href: '/dashboard/withdraw',
     label: 'Add bank account',
   });
-  assert.equal(item.navHref, '/dashboard/settings');
+  // Fix round 1: its nav dot marks where the fix happens, Withdraw (the one place to add a bank).
+  assert.equal(item.navHref, '/dashboard/withdraw');
   // It stops tips, so it holds back "your page is ready".
   assert.equal(isPaymentAttention(item), true);
   // A bank already saved (being checked): nothing to add.
@@ -467,7 +470,7 @@ test('a paused collect page keeps the add-bank to-do, in paused words, first in 
   assert.equal(isPaymentAttention(calm[0]), false);
 });
 
-test('the paused to-do shows above every dashboard page but Home, which draws its own paused warning', () => {
+test('the paused to-do shows above every dashboard page but Home and Withdraw, which draw their own paused warning', () => {
   const items = ownerAttention({
     profile: ready,
     payments: payments('ACTIVE'),
@@ -476,15 +479,101 @@ test('the paused to-do shows above every dashboard page but Home, which draws it
     collectPaused: true,
   });
   for (const path of [
-    '/dashboard/withdraw',
     '/dashboard/settings',
     '/dashboard/tips',
     '/dashboard/qr',
   ])
     assert.deepEqual(ids(attentionHere(items, path)), ['add_bank'], path);
+  // One prompt: Home's paused warning, and Withdraw's (above the bank form), carry it there.
   assert.deepEqual(ids(attentionHere(items, '/dashboard')), []);
+  assert.deepEqual(ids(attentionHere(items, '/dashboard/withdraw')), []);
   // Home's reminders under the balance leave it to Home's paused warning: one prompt on Home.
   assert.deepEqual(ids(homeReminders(items)), []);
+});
+
+// Owner, 18 Dec 2026 ("they should start from you collect"): during the sign-ups pause an undecided
+// page is shown You collect (payment-account's `collecting`), never the direct setup, and is told
+// plainly that tips start soon.
+test('during the sign-ups pause an undecided page gets You collect’s steps and "tips start soon", never the direct setup', () => {
+  const items = ownerAttention({
+    profile: ready,
+    payments: payments(null),
+    collect: true,
+    bankSaved: false,
+    tipsStartSoon: true,
+  });
+  assert.deepEqual(ids(items), ['tips_start_soon', 'add_bank']);
+  const [soon, bank] = items;
+  assert.equal(soon.title, 'Tips start soon');
+  assert.equal(
+    soon.body,
+    'Supporters can’t tip you yet. You can add your bank account now, so you’re ready when tips start.',
+  );
+  assert.equal(soon.action, undefined);
+  assert.equal(soon.navHref, '/dashboard');
+  // It holds back "your page is ready", and Home alone shows it, under the balance.
+  assert.equal(isPaymentAttention(soon), true);
+  assert.deepEqual(ids(homeReminders(items)), ['tips_start_soon', 'add_bank']);
+  for (const path of ['/dashboard', '/dashboard/tips', '/dashboard/settings'])
+    assert.equal(
+      attentionHere(items, path).some((item) => item.id === 'tips_start_soon'),
+      false,
+      path,
+    );
+  assert.equal(bank.title, 'Add your bank account');
+  assert.deepEqual(bank.action, {
+    href: '/dashboard/withdraw',
+    label: 'Add bank account',
+  });
+  // A bank saved: only "tips start soon" is left. The pause lifted: neither (as before).
+  assert.deepEqual(
+    ids(
+      ownerAttention({
+        profile: ready,
+        payments: payments(null),
+        collect: true,
+        bankSaved: true,
+        tipsStartSoon: true,
+      }),
+    ),
+    ['tips_start_soon'],
+  );
+  assert.deepEqual(
+    ids(
+      ownerAttention({
+        profile: ready,
+        payments: payments(null),
+        collect: true,
+        bankSaved: false,
+        tipsStartSoon: false,
+      }),
+    ),
+    ['add_bank'],
+  );
+  // The switch off (collect false): today's direct setup, unchanged.
+  assert.deepEqual(
+    ids(
+      ownerAttention({
+        profile: ready,
+        payments: payments(null),
+        collect: false,
+        tipsStartSoon: false,
+      }),
+    ),
+    ['set_up_payments'],
+  );
+});
+
+test('Home never says "You can take tips now" while tips start soon', () => {
+  for (const file of [
+    'src/app/dashboard/poster-home.tsx',
+    'src/app/dashboard/home-view.tsx',
+  ])
+    assert.match(
+      readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'),
+      /item\.id === 'tips_start_soon'/,
+      file,
+    );
 });
 
 test('the collect status is read on Home and the welcome only, never on another page (the route is rate-limited)', () => {

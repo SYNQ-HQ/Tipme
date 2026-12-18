@@ -330,6 +330,8 @@ export function DashboardShell({
                 : null,
           collectPaused:
             payments?.paused ?? collectRead.collect?.paused ?? false,
+          // Owner, 18 Dec 2026: sign-ups paused, so an undecided page shown You collect waits.
+          tipsStartSoon: payments?.tipsStartSoon ?? false,
           // From the first held tip: the date the page pauses without a bank (null before).
           pausesOn: collectRead.collect?.pauseOn ?? null,
         })

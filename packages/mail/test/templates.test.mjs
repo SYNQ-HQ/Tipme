@@ -1447,7 +1447,7 @@ test('the paused-page email says the to-do’s words, links to Withdraw and name
   for (const out of [first, weekly]) {
     assert.ok(
       out.text.includes(
-        'Your page has paused tips. Add your bank account to start them again.',
+        'Your page has paused tips. Add your bank account to start taking tips again.',
       ),
       out.text,
     );
