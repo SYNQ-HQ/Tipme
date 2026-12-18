@@ -59,7 +59,7 @@ Rolling gives you a new key with the same name, scopes, websites and return URLs
 
 Only one key of each kind (for example, live secret) can be in its last 24 hours at a time. While one is, you can still roll a key of that kind and stop the old one now, or revoke the one that is running out.
 
-A rolled key keeps the old key's limits: open checkouts and the count of failed payments carry over to the new key, so rolling never resets them. Checkouts per hour count your whole account, whichever key makes them.
+A rolled key keeps the old key's open checkouts, so rolling never resets them. Checkouts per hour and failed payments count your whole account, whichever key makes them; if too many payments fail, all your live keys are paused.
 
 **Retrying after a roll:** an `Idempotency-Key` belongs to the key that sent it. If a request may have gone through with the old key, retry it with the old key while it still works; the same `Idempotency-Key` sent with the new key starts a new request.
 

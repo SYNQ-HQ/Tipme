@@ -118,3 +118,11 @@
 - **D3 Webhooks:** step 5's routes (`/v1/me/developer/webhook-endpoints…`: add with `422 WEBHOOK_URL_REFUSED` reasons, secret once, roll with 24-hour overlap, delivery log, Resend, `disabledReason: 'failing'` for the auto-off, `409 WEBHOOK_ENDPOINT_LIMIT`), plus `POST webhook-endpoints/:id/test-event` (test endpoints only). Stamps: `GET usage` (`webhookEndpoints`, `plans[plan].webhook_endpoints`, `testWebhookEndpoints`). "No live key" banner: `overview.steps.liveKey`. The board does not draw the "Send a test event" button yet.
 - **D4 Request log:** `GET requests` (filters as decision 9; the route list is `PUBLIC_API_LOGGED_ROUTES`) and `GET requests/summary` (stamps).
 - **D5 Usage and limits:** `GET usage`. "This month" is the request log's count (sampled refusals, 30 days kept).
+
+## Fix round 2 (re-review of #542)
+
+- **m1:** `failed_payments_per_hour` is counted over the whole account's live checkouts, so revoking and making a key gives no fresh count; a pause pauses every working live key of the account. Open checkouts stay per roll chain.
+- **m2:** the key list's working part is capped at 500 (newest first), then the newest 50 ended keys.
+- **m3:** the roll-chain walk keeps only keys that worked within the last hour (a checkout lives 60 minutes, so an older key can hold none open).
+- **m4:** `spendDeveloperLiveKeyCode` removed (no caller); 0168 drops `api_checkouts_key_created` (the hourly count is per account now).
+- **Note:** `POST …/deliveries/:deliveryId/resend` shares the `developer_test_events` bucket (10 a minute per person), and a resent test ping counts towards the 200 test sends a UTC day, kept in a new per-account, per-day counter table `webhook_test_sends` (0168).

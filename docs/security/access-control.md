@@ -292,7 +292,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | DELETE | `/v1/me/developer/webhook-endpoints/{id}` | yes | – | – |
 | PATCH | `/v1/me/developer/webhook-endpoints/{id}` | yes | – | – |
 | GET | `/v1/me/developer/webhook-endpoints/{id}/deliveries` | n/a (read) | – | – |
-| POST | `/v1/me/developer/webhook-endpoints/{id}/deliveries/{deliveryId}/resend` | yes | – | – |
+| POST | `/v1/me/developer/webhook-endpoints/{id}/deliveries/{deliveryId}/resend` | yes | `developer_test_events` | – |
 | POST | `/v1/me/developer/webhook-endpoints/{id}/roll-secret` | yes | – | – |
 | POST | `/v1/me/developer/webhook-endpoints/{id}/test-event` | yes | `developer_test_events` | – |
 | GET | `/v1/me/earnings` | n/a (read) | – | – |

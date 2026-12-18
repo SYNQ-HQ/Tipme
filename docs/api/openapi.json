@@ -7328,6 +7328,7 @@
         },
         "x-tipme-access": "recipient",
         "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "developer_test_events",
         "security": [
           {
             "session": []

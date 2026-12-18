@@ -4,7 +4,18 @@ import {
   CHECKOUT_TTL_MS,
   type PublicCheckoutStatus,
 } from '@tipme/contracts';
-import { and, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { v5 } from 'uuid';
 import type { Database, Tx } from '../client.js';
 import {
@@ -460,7 +471,7 @@ export async function openApiCheckoutsOf(
   keyUuid: string,
   now: Date,
 ): Promise<number> {
-  const chain = await rollChainOf(tx, keyUuid);
+  const chain = await rollChainOf(tx, keyUuid, now);
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_open:${chain[0] ?? keyUuid}`}, 0))`,
   );
@@ -527,11 +538,13 @@ export async function apiCheckoutKeyRevoked(
 }
 
 /**
- * Card testing (spec "Abuse and security"): whether the key is paused now. When the checkouts of the
- * key's roll chain (step 6a: a roll never resets the count) saw at least the plan's
- * `failed_payments_per_hour` failed tips, Pay pressed within the last hour, every key in the chain is
- * paused for 24 hours and a `developer_key_paused` issue is opened for staff, once per pause. The pause
- * ends by itself; Ops' screen to lift it early is step 10.
+ * Card testing (spec "Abuse and security"): whether the key is paused now. Failed tips are counted
+ * over the whole account's live checkouts, Pay pressed within the last hour (re-review of #542, m1: so
+ * neither a roll nor revoking and making a new key gives a fresh count). At the plan's
+ * `failed_payments_per_hour`, every working live key of the account is paused for 24 hours and a
+ * `developer_key_paused` issue is opened for staff, once per pause. A key made later starts unpaused,
+ * but its failures add to the same count. The pause ends by itself; Ops' screen to lift it early is
+ * step 10.
  */
 export async function cardTestingPause(
   db: Database,
@@ -539,23 +552,26 @@ export async function cardTestingPause(
   now: Date,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const chain = await rollChainOf(tx, keyUuid);
-    if (chain.length === 0) return false;
-    // The chain's rows in one order, so two calls on one chain wait for each other, never deadlock.
-    const keys = await tx
+    const [key] = await tx
       .select({
-        id: apiKeys.id,
         publicId: apiKeys.publicId,
         userId: apiKeys.userId,
         pausedUntil: apiKeys.pausedUntil,
       })
       .from(apiKeys)
-      .where(inArray(apiKeys.id, chain))
-      .orderBy(apiKeys.id)
-      .for('update');
-    const key = keys.find((k) => k.id === keyUuid);
+      .where(eq(apiKeys.id, keyUuid));
     if (!key) return false;
     if (key.pausedUntil && key.pausedUntil > now) return true;
+    // One account's pause decided in turn.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_card_testing:${key.userId}`}, 0))`,
+    );
+    const [current] = await tx
+      .select({ pausedUntil: apiKeys.pausedUntil })
+      .from(apiKeys)
+      .where(eq(apiKeys.id, keyUuid));
+    if (current?.pausedUntil && current.pausedUntil > now) return true;
+    const hourAgo = new Date(now.getTime() - HOUR_MS);
     const [failed] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(apiCheckouts)
@@ -566,9 +582,12 @@ export async function cardTestingPause(
       .innerJoin(tips, eq(tips.intentId, paymentIntents.id))
       .where(
         and(
-          inArray(apiCheckouts.keyId, chain),
+          eq(apiCheckouts.userId, key.userId),
+          // Pay is pressed before the checkout's 60 minutes end, so one paid for within the last hour
+          // was made within the last two: this bound lets api_checkouts_user serve the count.
+          gte(apiCheckouts.createdAt, new Date(now.getTime() - 2 * HOUR_MS)),
           eq(apiCheckouts.status, 'paying'),
-          gte(apiCheckouts.payStartedAt, new Date(now.getTime() - HOUR_MS)),
+          gte(apiCheckouts.payStartedAt, hourAgo),
           lte(apiCheckouts.payStartedAt, now),
           eq(tips.status, 'FAILED'),
         ),
@@ -582,7 +601,14 @@ export async function cardTestingPause(
     await tx
       .update(apiKeys)
       .set({ pausedUntil: until })
-      .where(inArray(apiKeys.id, chain));
+      .where(
+        and(
+          eq(apiKeys.userId, key.userId),
+          eq(apiKeys.mode, 'live'),
+          isNull(apiKeys.revokedAt),
+          or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now)),
+        ),
+      );
     const [page] = await tx
       .select({ id: profiles.id })
       .from(profiles)

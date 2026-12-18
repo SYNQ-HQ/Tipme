@@ -14,6 +14,8 @@ import {
 } from '../../packages/database/dist/index.js';
 import {
   browserHeaders,
+  Redis,
+  REDIS_URL,
   setSwitch,
   signIn,
   startStack,
@@ -335,4 +337,22 @@ test('send a test event: one ping to that test endpoint, in its log; live endpoi
     404,
     'WEBHOOK_ENDPOINT_NOT_FOUND',
   );
+});
+
+test('resend shares the developer bucket: 10 a minute with test events, then 429', async () => {
+  const redis = new Redis(REDIS_URL);
+  try {
+    const keys = await redis.keys(`rl:${stack.prefix}:developer_test_events:*`);
+    if (keys.length) await redis.del(...keys);
+  } finally {
+    redis.disconnect();
+  }
+  const { data: endpoint } = await (await create({})).json();
+  const { data: ping } = await (
+    await call('POST', `${BASE}/${endpoint.id}/test-event`)
+  ).json();
+  const resend = () =>
+    call('POST', `${BASE}/${endpoint.id}/deliveries/${ping.id}/resend`);
+  for (let i = 0; i < 9; i++) assert.equal((await resend()).status, 200);
+  await refused(await resend(), 429, 'RATE_LIMITED');
 });

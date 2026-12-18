@@ -114,24 +114,3 @@ export function requestDeveloperLiveKeyCode(
     }),
   );
 }
-
-/** Checks and spends a live key code on its own (the dashboard spends it with the key: spendLiveKeyCodeIn). */
-export function spendDeveloperLiveKeyCode(
-  db: Database,
-  input: { userId: string; code: string; secret: string; now?: Date },
-): Promise<EmailCodeCheck | 'no_email'> {
-  const now = input.now ?? new Date();
-  return guarded(() =>
-    db.transaction(async (tx: Tx) => {
-      const email = await verifiedEmail(tx, input.userId);
-      if (!email) return 'no_email' as const;
-      return checkEmailCode(tx, {
-        email,
-        purpose: 'developer_live_key',
-        code: input.code,
-        secret: input.secret,
-        now,
-      });
-    }),
-  );
-}

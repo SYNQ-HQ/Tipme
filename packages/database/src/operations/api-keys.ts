@@ -277,24 +277,38 @@ export async function liveKeyRoom(
 }
 
 /**
+ * How long after a key stops it can still matter to its chain's open-checkout count: a checkout lives
+ * 60 minutes, and a stopped key makes none, so after this none of its checkouts can still be open.
+ */
+const CHAIN_KEEP_MS = 60 * 60_000;
+
+/**
  * A key's roll chain (step 6a; review of #542): the first key and every key rolled from it in turn,
- * first key first. The chain shares one card-testing count and one open-checkouts count, so a roll
- * never resets a key's budgets. A key is rolled at most once (only a working, unexpiring key rolls),
- * so a chain is a line.
+ * first key first, sharing one open-checkouts count so a roll never resets it. A key is rolled at
+ * most once (only a working, unexpiring key rolls), so a chain is a line. The walk keeps only keys
+ * that worked within the last hour (re-review m3): an older key can hold no open checkout, so leaving
+ * it out changes no count, and it bounds the walk however many times an account has rolled.
  */
 export async function rollChainOf(
   db: Database | Tx,
   keyUuid: string,
+  now = new Date(),
 ): Promise<string[]> {
+  const since = new Date(now.getTime() - CHAIN_KEEP_MS);
   const chain = await db.execute<{ id: string }>(sql`
     WITH RECURSIVE up(id, rolled_from) AS (
       SELECT id, rolled_from FROM ${apiKeys} WHERE id = ${keyUuid}
       UNION ALL
       SELECT k.id, k.rolled_from FROM ${apiKeys} k JOIN up ON k.id = up.rolled_from
+        WHERE (k.revoked_at IS NULL OR k.revoked_at > ${since})
+          AND (k.expires_at IS NULL OR k.expires_at > ${since})
     ), down(id, depth) AS (
-      SELECT id, 0 FROM up WHERE rolled_from IS NULL
+      SELECT id, 0 FROM up
+        WHERE NOT EXISTS (SELECT 1 FROM up AS parent WHERE parent.id = up.rolled_from)
       UNION ALL
       SELECT k.id, down.depth + 1 FROM ${apiKeys} k JOIN down ON k.rolled_from = down.id
+        WHERE (k.revoked_at IS NULL OR k.revoked_at > ${since})
+          AND (k.expires_at IS NULL OR k.expires_at > ${since})
     )
     SELECT id FROM down ORDER BY depth`);
   return chain.rows.map((row) => row.id);
@@ -361,9 +375,10 @@ function keyView(row: ViewRow, now: Date): ApiKeyView {
 }
 
 /**
- * The account's keys in one mode for the dashboard's list: every working key (active or in its last
- * 24 hours), newest first, then the newest `revokedLimit` that no longer work, so a working key never
- * drops off the list (review of #542, M2).
+ * The account's keys in one mode for the dashboard's list: its working keys (active or in their last
+ * 24 hours), newest first, up to `workingLimit` (500: live keys are capped far below it, test keys are
+ * not; re-review m2), then the newest `revokedLimit` that no longer work, so a working key never drops
+ * off the list behind ended ones (review of #542, M2).
  */
 export async function listApiKeys(
   db: Database,
@@ -371,8 +386,9 @@ export async function listApiKeys(
   mode: ApiKeyMode,
   {
     now = new Date(),
+    workingLimit = 500,
     revokedLimit = 50,
-  }: { now?: Date; revokedLimit?: number } = {},
+  }: { now?: Date; workingLimit?: number; revokedLimit?: number } = {},
 ): Promise<ApiKeyView[]> {
   const own = and(eq(apiKeys.userId, userId), eq(apiKeys.mode, mode));
   const [working, ended] = await Promise.all([
@@ -380,7 +396,8 @@ export async function listApiKeys(
       .select(viewColumns)
       .from(apiKeys)
       .where(and(own, workingAt(now)))
-      .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id)),
+      .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id))
+      .limit(workingLimit),
     db
       .select(viewColumns)
       .from(apiKeys)

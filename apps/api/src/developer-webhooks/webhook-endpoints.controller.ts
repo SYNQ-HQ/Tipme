@@ -180,10 +180,15 @@ export class WebhookEndpointsController {
     };
   }
 
-  /** Resend (spec "Log and replay"): due now, its tries starting again. */
+  /**
+   * Resend (spec "Log and replay"): due now, its tries starting again. Each one makes TipMe's worker
+   * call the endpoint, so it shares the test-event bucket, 10 a minute per person (re-review of #542);
+   * a test ping resent counts towards the 200 test sends a day.
+   */
   @Post(':id/deliveries/:deliveryId/resend')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
+  @RateLimit('developer_test_events')
   async resend(
     @CurrentUser() auth: AuthContext,
     @Param('id') id: string,

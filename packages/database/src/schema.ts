@@ -6562,8 +6562,6 @@ export const apiCheckouts = pgTable(
     index('api_checkouts_key_open')
       .on(table.keyId)
       .where(sql`status = 'pending'`),
-    // A key's checkouts this hour (checkouts_per_hour).
-    index('api_checkouts_key_created').on(table.keyId, table.createdAt),
     // A key's paid-for checkouts this hour (failed_payments_per_hour) and stale claims.
     index('api_checkouts_key_paying')
       .on(table.keyId, table.payStartedAt)
@@ -6699,6 +6697,26 @@ export const webhookEndpoints = pgTable(
     index('webhook_endpoints_user')
       .on(table.userId, table.mode)
       .where(sql`deleted_at IS NULL`),
+  ],
+);
+
+/**
+ * "Send a test event" and Resend of a test ping, counted per account and UTC day (step 6a; review of
+ * #542, M6 and its re-review): at most WEBHOOK_TEST_EVENTS_PER_DAY. Kept as a counter, not counted
+ * from deliveries, so resending one ping row counts every time.
+ */
+export const webhookTestSends = pgTable(
+  'webhook_test_sends',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    sends: integer('sends').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.day] }),
+    check('webhook_test_sends_sends', sql`${table.sends} > 0`),
   ],
 );
 

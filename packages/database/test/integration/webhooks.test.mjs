@@ -951,14 +951,30 @@ test('a test ping is never retried, and an account sends at most 200 a UTC day',
     'SELECT next_attempt_at FROM webhook_deliveries',
   );
   assert.equal(row.next_attempt_at, null);
-  // 199 more today (any of the account's test endpoints), then refused until the UTC day turns.
+  // 198 more today (any of the account's test endpoints, counted per account and UTC day).
   await database.pool.query(
-    `INSERT INTO webhook_deliveries (id, public_id, endpoint_id, mode, event_id, event_type, body,
-       status, window_started_at, created_at)
-     SELECT gen_random_uuid(), 'whd_' || lpad(g::text, 24, '0'), e.id, 'test',
-            'evt_' || lpad(g::text, 24, '0'), 'ping', '{}', 'succeeded', $2, $2
-       FROM webhook_endpoints e, generate_series(1, 199) g WHERE e.public_id = $1`,
-    [chosen.endpoint.id, now],
+    `UPDATE webhook_test_sends SET sends = sends + 198 WHERE user_id = $1`,
+    [ada.user_id],
+  );
+  // Resending a ping counts too (re-review note): the 200th send, then nothing more today.
+  const [ping] = await rows(
+    database.pool,
+    `SELECT public_id FROM webhook_deliveries WHERE event_type = 'ping'`,
+  );
+  await resendWebhookDelivery(database.db, ada.user_id, ping.public_id, now);
+  const [{ sends }] = await rows(
+    database.pool,
+    'SELECT sends FROM webhook_test_sends WHERE user_id = $1',
+    [ada.user_id],
+  );
+  assert.equal(sends, 200);
+  await database.pool.query(
+    `UPDATE webhook_deliveries SET status = 'failed', next_attempt_at = NULL WHERE public_id = $1`,
+    [ping.public_id],
+  );
+  await assert.rejects(
+    resendWebhookDelivery(database.db, ada.user_id, ping.public_id, now),
+    (e) => e.code === 'WEBHOOK_TEST_LIMIT',
   );
   const other = await endpoint();
   await assert.rejects(

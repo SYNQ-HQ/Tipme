@@ -19,7 +19,7 @@ import {
   type WebhookDeliveryView,
   type WebhookEndpointView,
 } from '@tipme/contracts';
-import { and, desc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   apiEvents,
@@ -27,6 +27,7 @@ import {
   users,
   webhookDeliveries,
   webhookEndpoints,
+  webhookTestSends,
 } from '../schema.js';
 import { developerLimits, developerPlanOf } from './api-keys.js';
 import { OperationError } from './errors.js';
@@ -805,6 +806,7 @@ export async function resendWebhookDelivery(
         uuid: webhookDeliveries.id,
         status: webhookDeliveries.status,
         nextAttemptAt: webhookDeliveries.nextAttemptAt,
+        eventType: webhookDeliveries.eventType,
         enabled: webhookEndpoints.enabled,
         deletedAt: webhookEndpoints.deletedAt,
       })
@@ -843,6 +845,9 @@ export async function resendWebhookDelivery(
         .where(eq(webhookDeliveries.id, found.uuid));
       return deliveryView(row!);
     }
+    // A test ping sent again counts towards the day's test sends (re-review of #542).
+    if (found.eventType === WEBHOOK_TEST_EVENT_TYPE)
+      await countTestSend(tx, userId, now);
     const [row] = await tx
       .update(webhookDeliveries)
       .set({
@@ -863,7 +868,7 @@ export async function resendWebhookDelivery(
  * Its object is the endpoint itself, so the body keeps every event's shape. Never written to
  * `dev_test_events`, so `GET /v1/events` never lists it. A live endpoint: `WEBHOOK_TEST_ONLY`; a
  * turned-off or deleted one: `WEBHOOK_ENDPOINT_DISABLED`; anyone else's: `WEBHOOK_ENDPOINT_NOT_FOUND`;
- * past the account's 200 a UTC day (counted under a lock on the account): `WEBHOOK_TEST_LIMIT`.
+ * past the account's 200 test sends a UTC day (Resends of a ping count too): `WEBHOOK_TEST_LIMIT`.
  */
 export async function sendWebhookTestEvent(
   db: Database,
@@ -884,27 +889,7 @@ export async function sendWebhookTestEvent(
     if (endpoint.mode !== 'test') throw new OperationError('WEBHOOK_TEST_ONLY');
     if (!endpoint.enabled)
       throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`webhook_test_events:${userId}`}, 0))`,
-    );
-    const dayStart = new Date(now.getTime() - (now.getTime() % DAY_MS));
-    const [today] = await tx
-      .select({ n: sql<number>`count(*)::int` })
-      .from(webhookDeliveries)
-      .innerJoin(
-        webhookEndpoints,
-        eq(webhookEndpoints.id, webhookDeliveries.endpointId),
-      )
-      .where(
-        and(
-          eq(webhookEndpoints.userId, userId),
-          eq(webhookDeliveries.mode, 'test'),
-          eq(webhookDeliveries.eventType, WEBHOOK_TEST_EVENT_TYPE),
-          gte(webhookDeliveries.createdAt, dayStart),
-        ),
-      );
-    if ((today?.n ?? 0) >= WEBHOOK_TEST_EVENTS_PER_DAY)
-      throw new OperationError('WEBHOOK_TEST_LIMIT');
+    await countTestSend(tx, userId, now);
     const event = {
       publicId: `evt_${base62(randomBytes(18)).slice(-24)}`,
       type: WEBHOOK_TEST_EVENT_TYPE,
@@ -929,6 +914,24 @@ export async function sendWebhookTestEvent(
       .returning(deliveryColumns);
     return deliveryView(row!);
   });
+}
+
+/**
+ * Counts one test send (a new ping, or Resend of one) against the account's UTC day, refusing past
+ * WEBHOOK_TEST_EVENTS_PER_DAY with `WEBHOOK_TEST_LIMIT`. One row per account and day, raised in place,
+ * so two sends at once can't both take the last one.
+ */
+async function countTestSend(tx: Tx, userId: string, now: Date) {
+  const [counted] = await tx
+    .insert(webhookTestSends)
+    .values({ userId, day: now.toISOString().slice(0, 10), sends: 1 })
+    .onConflictDoUpdate({
+      target: [webhookTestSends.userId, webhookTestSends.day],
+      set: { sends: sql`${webhookTestSends.sends} + 1` },
+      setWhere: sql`${webhookTestSends.sends} < ${WEBHOOK_TEST_EVENTS_PER_DAY}`,
+    })
+    .returning({ sends: webhookTestSends.sends });
+  if (!counted) throw new OperationError('WEBHOOK_TEST_LIMIT');
 }
 
 /** Deletes deliveries made before `before`, in batches, for at most `maxMs`. */

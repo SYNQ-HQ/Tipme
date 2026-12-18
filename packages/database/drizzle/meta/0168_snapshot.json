@@ -1,5 +1,5 @@
 {
-  "id": "943b6ca8-fab8-4267-84d3-7e979c43d3fc",
+  "id": "5ac12909-f656-4091-b150-1ac7c3f99b79",
   "prevId": "490700a2-0dce-4512-9c99-37f06aee0e00",
   "version": "7",
   "dialect": "postgresql",
@@ -783,27 +783,6 @@
           ],
           "isUnique": false,
           "where": "status = 'pending'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "api_checkouts_key_created": {
-          "name": "api_checkouts_key_created",
-          "columns": [
-            {
-              "expression": "key_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -21957,6 +21936,57 @@
         "webhook_endpoints_secret": {
           "name": "webhook_endpoints_secret",
           "value": "(\"webhook_endpoints\".\"deleted_at\" IS NULL) = (\"webhook_endpoints\".\"secret_sealed\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.webhook_test_sends": {
+      "name": "webhook_test_sends",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sends": {
+          "name": "sends",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "webhook_test_sends_user_id_users_id_fk": {
+          "name": "webhook_test_sends_user_id_users_id_fk",
+          "tableFrom": "webhook_test_sends",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "webhook_test_sends_user_id_day_pk": {
+          "name": "webhook_test_sends_user_id_day_pk",
+          "columns": ["user_id", "day"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "webhook_test_sends_sends": {
+          "name": "webhook_test_sends_sends",
+          "value": "\"webhook_test_sends\".\"sends\" > 0"
         }
       },
       "isRLSEnabled": false

@@ -16,7 +16,6 @@ import {
   queueSecretKeyInBrowserMail,
   requestDeveloperLiveKeyCode,
   rollApiKey,
-  spendDeveloperLiveKeyCode,
   apiCheckoutKeyRevoked,
   hasLiveApiKey,
   ownPageOf,
@@ -410,6 +409,20 @@ test('the list is one mode’s keys, newest first, with no key text or hash', as
   const capped = await listApiKeys(database.db, userId, 'test', {
     revokedLimit: 2,
   });
+  // The working list has a ceiling too (500 by default; re-review m2), newest first.
+  const third = await createApiKey(
+    database.db,
+    secret(userId, { mode: 'test', name: 'Third' }),
+  );
+  assert.deepEqual(
+    (
+      await listApiKeys(database.db, userId, 'test', {
+        workingLimit: 1,
+        revokedLimit: 0,
+      })
+    ).map((k) => k.id),
+    [third.id],
+  );
   assert.deepEqual(
     capped.map((k) => [k.name, k.status]),
     [
@@ -600,13 +613,12 @@ test('a live key code goes to the verified address and works once, for this purp
   assert.equal(mail.category, 'security');
   const [code] = await rows(database.pool, 'SELECT purpose FROM email_codes');
   assert.equal(code.purpose, 'developer_live_key');
-  assert.equal(
-    await spendDeveloperLiveKeyCode(database.db, {
-      userId,
-      code: '000000',
-      secret: SECRET,
+  await assert.rejects(
+    createApiKey(database.db, {
+      ...secret(userId),
+      confirm: { code: '000000', secret: SECRET, sealing },
     }),
-    'invalid',
+    (e) => e.code === 'CODE_INVALID',
   );
 });
 
