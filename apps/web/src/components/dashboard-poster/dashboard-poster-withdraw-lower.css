@@ -366,6 +366,11 @@
 .dpw .dpw-total .dpw-big {
   font-size: clamp(48px, 10vw, 120px);
 }
+/* On the purple page, not a dark panel: the panels' greys fall under 4.5:1 here, so white. */
+.dpw .dpw-total .dpw-cap {
+  margin-bottom: 6px;
+  color: #fff;
+}
 .dpw .dpw-ready {
   color: #fff;
   font-weight: 700;
@@ -385,7 +390,7 @@
   gap: 12px;
 }
 .dpw .dpw-parts dt {
-  color: var(--sub);
+  color: #fff;
 }
 .dpw .dpw-parts dd {
   margin: 0;
@@ -411,5 +416,6 @@
 }
 .dpw .dpw-new ul {
   margin: 6px 0 0;
-  padding-left: 1.1em;
+  padding: 0;
+  list-style: none;
 }

@@ -6826,7 +6826,8 @@ body > .coming-soon-page {
 
 .withdraw__new ul {
   margin: var(--space-1) 0 0;
-  padding-left: 1.1em;
+  padding: 0;
+  list-style: none;
   color: var(--text-on-night-quiet);
 }
 

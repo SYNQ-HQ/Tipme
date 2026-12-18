@@ -165,7 +165,7 @@ test('the Home grid is the reference’s, with no coin pit row', () => {
   assert.equal(
     unquote(loud.get('grid-template-areas')),
     // 'setup' holds the raised setup steps on the first day (flow fixes #22): empty otherwise.
-    '"top stage" "setup setup" "bal bal" "copy pile"',
+    '"top stage" "setup stage" "bal bal" "copy pile"',
   );
   assert.equal(
     loud.get('grid-template-columns'),
