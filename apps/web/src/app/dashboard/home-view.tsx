@@ -34,6 +34,7 @@ import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
 import { splitBankTodo } from '@/lib/poster-home';
 import {
   collectBlocksWithdraw,
+  collectLimitNote,
   hasCollectLimits,
   moneyBreakdown,
   readyFromQuote,
@@ -175,6 +176,8 @@ export default function DashboardHome() {
       // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
       collectBlocked: collectBlocksWithdraw(collect),
       collectLimits: hasCollectLimits(collect),
+      // G1 item 5: "Daily limit" once only the daily limit applies.
+      limitNote: collectLimitNote(collect),
     }),
   });
   const balanceMinor = money.totalMinor;
@@ -450,6 +453,12 @@ export default function DashboardHome() {
                 {money.readyLine && (
                   <span className="balance-card__note" data-testid="ready-line">
                     {money.readyLine}
+                  </span>
+                )}
+                {/* G1 item 1: when the arriving money is ready, once known. No amount. */}
+                {money.readyByLine && (
+                  <span className="balance-card__note" data-testid="ready-by">
+                    {money.readyByLine}
                   </span>
                 )}
                 {/* You collect with no bank: #536's words, the bank to-do says what to do. */}

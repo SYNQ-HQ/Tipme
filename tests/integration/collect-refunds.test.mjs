@@ -1997,8 +1997,16 @@ for (const scenario of MONEY_CASES)
       assert.equal(dispute.shown, dispute.term, `dispute part after ${step}`);
       assert.equal(dispute.balance, dispute.term, `balance part after ${step}`);
       const money = await oneTotalOf(TOBI);
-      assert.equal(money.reservedShown, money.reservedTerm, `reservation after ${step}`);
-      assert.equal(money.reservedBalance, money.reservedTerm, `balance reservation after ${step}`);
+      assert.equal(
+        money.reservedShown,
+        money.reservedTerm,
+        `reservation after ${step}`,
+      );
+      assert.equal(
+        money.reservedBalance,
+        money.reservedTerm,
+        `balance reservation after ${step}`,
+      );
       assert.equal(money.total, money.owed, `one total after ${step}`);
     }
   });

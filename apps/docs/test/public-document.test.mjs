@@ -96,10 +96,7 @@ test('the balance reference says what held counts, and What’s new says it chan
   assert.match(balance.held.description ?? '', /refund/);
   assert.match(balance.waiting.description ?? '', /confirm/);
   assert.match(balance.available.description ?? '', /withdrawn now/);
-  const news = readFileSync(
-    join(docs, 'content/docs/whats-new.mdx'),
-    'utf8',
-  );
+  const news = readFileSync(join(docs, 'content/docs/whats-new.mdx'), 'utf8');
   assert.match(news, /`held`[^\n]*dispute/);
   assert.deepEqual(forbiddenIn(JSON.stringify(balance) + news), []);
 });

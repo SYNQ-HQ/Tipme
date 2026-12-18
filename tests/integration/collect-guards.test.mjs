@@ -1185,10 +1185,9 @@ test('the summary says when arriving money will all have been sent on, or nothin
     NOW,
   ]);
   assert.equal(await readyAt(), null);
-  await q(
-    `UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`,
-    [TOBI.id],
-  );
+  await q(`UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`, [
+    TOBI.id,
+  ]);
   // One sent already (on its way now) and one waiting: the waiting one's time.
   await q(
     `UPDATE collect_transfers SET status = 'ready', account_reference = 'acct_x' WHERE tip_id = $1`,
@@ -1205,7 +1204,9 @@ test('the summary says when arriving money will all have been sent on, or nothin
   );
   assert.equal(await readyAt(), null);
   // Nothing waiting: nothing to say.
-  await q(`UPDATE collect_transfers SET status = 'ready', account_reference = 'acct_x', review_reason = NULL`);
+  await q(
+    `UPDATE collect_transfers SET status = 'ready', account_reference = 'acct_x', review_reason = NULL`,
+  );
   assert.equal(await readyAt(), null);
   // A direct recipient: always null.
   assert.equal(

@@ -69,6 +69,7 @@ import {
 } from '@/lib/poster-home';
 import {
   collectBlocksWithdraw,
+  collectLimitNote,
   hasCollectLimits,
   moneyBreakdown,
   readyFromQuote,
@@ -107,6 +108,9 @@ const summaryReadable = (summary: DashboardSummary) =>
     summary.keptMinor,
     summary.onItsWayMinor,
     summary.refundHeldMinor,
+    // In the total too; absent from an API before fix round 1 (I4) or G1, read as "0".
+    summary.disputeHeldMinor ?? '0',
+    summary.refundReservedMinor ?? '0',
     summary.today,
     summary.yesterday,
     summary.thisWeek,
@@ -444,6 +448,8 @@ export default function PosterHome() {
           // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
           collectBlocked: collectBlocksWithdraw(collect),
           collectLimits: hasCollectLimits(collect),
+          // G1 item 5: "Daily limit" once only the daily limit applies.
+          limitNote: collectLimitNote(collect),
         }),
       })
     : null;
@@ -759,6 +765,12 @@ export default function PosterHome() {
                 text={money.readyLine}
                 sentence={MONEY_WORDS.readyLine}
               />
+            )}
+            {/* G1 item 1: when the arriving money is ready, once known. It names no amount. */}
+            {money?.readyByLine && (
+              <p className="dp-pend" data-testid="ready-by">
+                {money.readyByLine}
+              </p>
             )}
             {/* You collect with no bank: #536's words; the bank to-do says what to do. */}
             {summary && summary.keptMinor !== '0' && (

@@ -194,3 +194,13 @@ test('I6 Home and Withdraw tell the quote rule when the person has new-account l
       file,
     );
 });
+
+test('G1 both Homes say when arriving money is ready, and every caller passes the limits’ reason', () => {
+  for (const file of HOMES) {
+    const source = read(file);
+    assert.match(source, /money\??\.readyByLine/, file);
+    assert.match(source, /data-testid="ready-by"/, file);
+  }
+  for (const file of [...HOMES, 'app/dashboard/withdraw/use-withdraw.ts'])
+    assert.match(read(file), /limitNote: collectLimitNote\(collect\)/, file);
+});

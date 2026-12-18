@@ -26,6 +26,7 @@ import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   collectBlocksWithdraw,
+  collectLimitNote,
   hasCollectLimits,
   moneyBreakdown,
   readyFromQuote,
@@ -291,6 +292,8 @@ export function useWithdraw(): WithdrawModel {
                 // The rule Home shares (fix round 1, M3): no bank yet, or the bank to add again.
                 collectBlocked: collecting,
                 collectLimits: hasCollectLimits(collect),
+                // G1 item 5: "Daily limit" once only the daily limit applies.
+                limitNote: collectLimitNote(collect),
               })),
         })
       : null;
