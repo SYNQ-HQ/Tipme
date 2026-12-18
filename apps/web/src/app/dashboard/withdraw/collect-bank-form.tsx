@@ -495,7 +495,7 @@ export function CollectBankForm({
               }}
             />
             <Button type="submit" variant="continue">
-              Add bank details
+              Add bank account
             </Button>
             {resent && <p role="status">We’ve sent a new code.</p>}
             <div className="collect-bank__keys">

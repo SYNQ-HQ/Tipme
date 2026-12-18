@@ -1390,10 +1390,10 @@ test('the rejected-bank email says the notice’s words, links to Get paid and n
 
 test('the bank-name emails say the notices’ words and name no provider, bank, number or name (bank-name check, Task 7)', () => {
   const review = renderMail('collect_bank_review', { firstName: 'Ada' }, ctx);
-  assert.equal(review.subject, 'We’re checking your bank details');
+  assert.equal(review.subject, 'We’re checking your bank account');
   assert.ok(
     review.text.includes(
-      'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+      'We’re checking your bank account by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
     ),
     review.text,
   );

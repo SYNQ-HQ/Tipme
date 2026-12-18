@@ -185,7 +185,7 @@ test('the open view lists what clears and keeps, with the payment line for their
       'your page style and designs',
       'your tip amounts and thank-you message',
       'your campaigns, monthly recaps and the supporters who chose to be recognised',
-      'your bank details and your link to our payment partner',
+      'your bank account and your link to our payment partner',
     ],
     keepsHeading: 'This keeps',
     keeps: [
@@ -216,7 +216,7 @@ test('the open view lists what clears and keeps, with the payment line for their
   assert.ok(!keep.clears.some((line) => /bank/.test(line)));
   assert.equal(
     keep.keeps.at(-1),
-    'your bank details and payment setup, because money has already been paid through them. You can change your bank details as usual from your settings.',
+    'your bank account and payment setup, because money has already been paid through them. You can change your bank account as usual from your settings.',
   );
   // Owner, 3 Dec 2026 (P-6): no Giving line in "This keeps".
   assert.ok(!keep.keeps.some((line) => /giving|organisation/i.test(line)));
@@ -438,7 +438,7 @@ test('settings offers the free change after a reset as it offers the handover on
 test('the bank forms have words for ACCOUNT_CHANGED', () => {
   assert.equal(
     bankFormMessage('ACCOUNT_CHANGED'),
-    'Your payment setup changed while you were saving. Please add your bank details again.',
+    'Your payment setup changed while you were saving. Please add your bank account again.',
   );
   // Unchanged: the fallback.
   assert.equal(

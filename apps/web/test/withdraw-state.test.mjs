@@ -153,7 +153,7 @@ test('each flag on a ready quote adds its own notice, and none adds nothing', ()
   const [bank] = of(ready({ bankDetailsNeeded: true })).extraNotices;
   assert.equal(
     bank.body,
-    'Add your bank details again to withdraw all of your balance.',
+    'Add your bank account again to withdraw all of your balance.',
   );
   assert.equal(bank.href, '/dashboard/settings#get-paid');
   assert.ok(bank.linkLabel);
@@ -164,7 +164,7 @@ test('each flag on a ready quote adds its own notice, and none adds nothing', ()
     [partial.title, bank.title, held.title],
     [
       'Some of your balance is on hold',
-      'Bank details needed',
+      'Bank account needed',
       'Some tips can’t be paid out yet',
     ],
   );

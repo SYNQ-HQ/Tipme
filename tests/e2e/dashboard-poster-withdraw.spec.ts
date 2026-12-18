@@ -637,7 +637,7 @@ test.describe('states', () => {
       'Add your bank account',
     );
     await expect(
-      poster.getByRole('link', { name: 'Add a bank account' }),
+      poster.getByRole('link', { name: 'Add bank account' }),
     ).toHaveAttribute('href', '/dashboard/settings#get-paid');
     await expect(poster.getByTestId('withdraw-available')).toHaveText('₦1,900');
     await expect(poster.getByLabel('How much?')).toHaveCount(0);
@@ -715,11 +715,11 @@ test.describe('states', () => {
     await page.goto('/dashboard/withdraw');
     const poster = page.locator('.dpw');
     await expect(poster.locator('.dp-banner')).toContainText(
-      'Add bank details to withdraw',
+      'Add bank account',
     );
-    const pill = poster.getByRole('button', { name: 'Add a bank account' });
+    const pill = poster.getByRole('button', { name: 'Add bank account' });
     await pill.click();
-    const sheet = page.getByRole('dialog', { name: 'Add a bank account' });
+    const sheet = page.getByRole('dialog', { name: 'Add bank account' });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByLabel('First name')).toBeVisible();
     await expect(sheet.getByLabel('Last name')).toBeVisible();

@@ -50,7 +50,7 @@ test('no bank: the figure, a bank banner in the notice words, and a link to add 
   assert.equal(view.banner.title, 'Add your bank account');
   assert.deepEqual(view.action, {
     kind: 'link',
-    label: 'Add a bank account',
+    label: 'Add bank account',
     href: '/dashboard/settings#get-paid',
   });
   assert.equal(view.empty, null);
@@ -197,7 +197,7 @@ const collect = (over = {}) => ({
   ...over,
 });
 
-test('You collect without a bank: a bank banner and Add a bank account', () => {
+test('You collect without a bank: a bank banner and Add bank account', () => {
   assert.deepEqual(collectBankView(collect()), {
     figure: null,
     banner: {

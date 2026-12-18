@@ -279,7 +279,7 @@ for (const suffix of ['', ' @mobile']) {
     await page.goto(linkOf(token));
     await expectOpen(page, who);
     await expect(choiceOf(page)).toContainText(
-      'your bank details and your link to our payment partner',
+      'your bank account and your link to our payment partner',
     );
     // The token left the address bar at once.
     expect(page.url()).not.toContain(token);

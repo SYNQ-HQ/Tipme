@@ -28,7 +28,7 @@ export const collectBankRefused = defineMailType({
           },
           {
             kind: 'button',
-            label: 'Add your bank details',
+            label: 'Add your bank account',
             href: mailLink(ctx, '/dashboard', 'collect_bank_refused'),
           },
           {
@@ -37,7 +37,7 @@ export const collectBankRefused = defineMailType({
           },
         ],
         reason:
-          'You get this email when we remove the bank details on your TipMe account.',
+          'You get this email when we remove the bank account on your TipMe account.',
       },
       ctx,
     ),

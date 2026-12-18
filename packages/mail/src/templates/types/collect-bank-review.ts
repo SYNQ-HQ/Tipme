@@ -18,13 +18,13 @@ export const collectBankReview = defineMailType({
     letter(
       {
         tone: 'ink',
-        subject: 'We’re checking your bank details',
-        heading: `${data.firstName}, we’re checking your bank details`,
+        subject: 'We’re checking your bank account',
+        heading: `${data.firstName}, we’re checking your bank account`,
         preheader: 'Withdrawals wait until we’re done.',
         blocks: [
           {
             kind: 'text',
-            text: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+            text: 'We’re checking your bank account by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
           },
           {
             kind: 'button',
@@ -33,11 +33,11 @@ export const collectBankReview = defineMailType({
           },
           {
             kind: 'quiet',
-            text: 'If you didn’t add these bank details, contact support@usetipme.xyz now.',
+            text: 'If you didn’t add this bank account, contact support@usetipme.xyz now.',
           },
         ],
         reason:
-          'You get this email when we check the bank details on your TipMe account by hand.',
+          'You get this email when we check the bank account on your TipMe account by hand.',
       },
       ctx,
     ),

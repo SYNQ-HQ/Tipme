@@ -58,10 +58,10 @@ test('each new reset refusal answers its own code: 409, 403 for your own page, 4
   }
 });
 
-test('a bank save that met a reset says to add bank details again', () => {
+test('a bank save that met a reset says to add bank account again', () => {
   assert.equal(
     answerTo(new OperationError('ACCOUNT_CHANGED')).message,
-    'Your payment setup changed while you were saving. Please add your bank details again.',
+    'Your payment setup changed while you were saving. Please add your bank account again.',
   );
 });
 

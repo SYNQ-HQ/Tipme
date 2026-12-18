@@ -82,7 +82,7 @@ test('notifTapHint: one tip opens the tip', () => {
 test('notifTapHint: a settings section by its title', () => {
   assert.equal(
     notifTapHint('/dashboard/settings#get-paid'),
-    'Opens Settings › Getting paid',
+    'Opens Settings › Bank account',
   );
   assert.equal(
     notifTapHint('/dashboard/settings#plan'),

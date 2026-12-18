@@ -18,9 +18,9 @@ import { startTip } from '../shared/tip-flow';
 
 const COPY = {
   noBank:
-    'You can take tips now. Add your bank details when you want to withdraw.',
-  kept: 'Kept for you until you add your bank details.',
-  addBank: 'Add bank details to withdraw',
+    'You can take tips now. Add your bank account when you want to withdraw.',
+  kept: 'Kept for you until you add your bank account.',
+  addBank: 'Add bank account',
   verified: 'You’re all set. Your tips are on their way to you.',
 } as const;
 
@@ -147,7 +147,7 @@ async function sweepTransfers(db: TestDatabase) {
   }
 }
 
-test('a new recipient takes a tip before verifying and withdraws after adding bank details', async ({
+test('a new recipient takes a tip before verifying and withdraws after adding bank account', async ({
   page,
   browser,
 }, testInfo) => {
@@ -232,7 +232,7 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
     await expect(form.getByText('Is this you? ADA OKAFOR')).toBeVisible();
     await form.getByRole('button', { name: 'Confirm' }).click();
     await form.getByLabel('6-digit code').fill(await bankCode(page, email));
-    await form.getByRole('button', { name: 'Add bank details' }).click();
+    await form.getByRole('button', { name: 'Add bank account' }).click();
     await expect(main.getByText(COPY.verified)).toBeVisible();
     await expect(page.locator('body')).not.toContainText(accountNumber);
 

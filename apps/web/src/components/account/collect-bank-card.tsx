@@ -40,7 +40,7 @@ export function CollectBankCard({
       : null;
   return (
     <Card id="get-paid" className="settings-section">
-      <h3>Get paid</h3>
+      <h3>Bank account</h3>
       <p className="tm-hint">The bank account your withdrawals go to.</p>
       {settled &&
         !changing &&

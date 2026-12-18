@@ -148,18 +148,18 @@ test('a ready business quote adds its notices in the business’s words', () => 
     all.extraNotices.map((notice) => notice.body),
     [
       'Some of the business’s balance can’t be withdrawn right now. Try again later.',
-      'Add the business’s bank details again to withdraw all of its balance.',
+      'Add the business’s bank account again to withdraw all of its balance.',
       'Some of the business’s tips were paid in a way TipMe can’t pay out from yet. They’re safe, and stay in the business’s balance until withdrawals open.',
     ],
   );
   const bank = all.extraNotices[1];
   assert.equal(bank.href, '#business-bank');
-  assert.equal(bank.linkLabel, 'Add bank details again');
+  assert.equal(bank.linkLabel, 'Add bank account again');
   assert.deepEqual(
     all.extraNotices.map((notice) => notice.title),
     [
       'Some of the business’s balance is on hold',
-      'Bank details needed',
+      'Bank account needed',
       'Some tips can’t be paid out yet',
     ],
   );

@@ -642,7 +642,7 @@ export const SCREENS: ReviewScreen[] = [
     [
       ['My page', 'page'],
       ['Make it yours', 'yours'],
-      ['Getting paid', 'paid'],
+      ['Bank account', 'paid'],
       ['Notifications', 'notifications'],
       ['Sign-in and security', 'security'],
       ['Plan', 'plan'],

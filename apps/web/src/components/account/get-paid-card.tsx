@@ -243,14 +243,14 @@ export function GetPaidCard({
   if (state.kind === 'loading')
     return (
       <Card id={anchor} className="settings-section" aria-busy="true">
-        <h3>Get paid</h3>
+        <h3>Bank account</h3>
         <p className="tm-hint">Checking your bank account…</p>
       </Card>
     );
   if (state.kind === 'failed')
     return (
       <Card id={anchor} className="settings-section">
-        <h3>Get paid</h3>
+        <h3>Bank account</h3>
         <Slip
           tone="error"
           title="Couldn’t load your bank account"
@@ -272,7 +272,7 @@ export function GetPaidCard({
 
   return (
     <Card id={anchor} className="settings-section">
-      <h3>Get paid</h3>
+      <h3>Bank account</h3>
       <p className="tm-hint">{intro}</p>
       {destination &&
         (savedRow ? (

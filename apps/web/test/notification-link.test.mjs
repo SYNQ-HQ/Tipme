@@ -29,9 +29,9 @@ test('a refused bank leads to Get paid, in the words Withdraw already uses', () 
 test('a bank the partner rejected leads to Get paid, in the words Withdraw already uses', () => {
   assert.deepEqual(notificationLink('payout_bank_rejected'), {
     href: '/dashboard/settings#get-paid',
-    label: 'Go to Get paid',
+    label: 'Add bank account',
   });
-  assert.equal(WITHDRAW_SPLIT_COPY.bankLink, 'Go to Get paid');
+  assert.equal(WITHDRAW_SPLIT_COPY.bankLink, 'Add bank account');
   assert.deepEqual(PAYOUT_BANK_REJECTED_NOTICE, {
     title: 'Your bank account wasn’t accepted',
     body: 'Our payment partner can’t pay to this account. Please add another.',

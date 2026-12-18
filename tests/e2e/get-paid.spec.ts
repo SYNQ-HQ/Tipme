@@ -44,7 +44,7 @@ test('adding a bank: pick a bank, enter a number, see the name, enter the code, 
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');
   await expect(
-    card.getByRole('heading', { name: 'Get paid' }),
+    card.getByRole('heading', { name: 'Bank account' }),
   ).toBeInViewport();
 
   // The pretend list has 058, so GTBank's key shows, and no other popular key.

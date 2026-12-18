@@ -146,8 +146,8 @@ test('notifs: a row with a next step is a link, and following it closes the shee
   // It says where a tap goes (owner, 13 Dec), and the link's name says it too; the › is not read.
   await expect(row.locator('.dpnt-go')).toBeVisible();
   await expect(row.locator('.dpnt-go')).toContainText('Opens Settings');
-  await expect(row.locator('.dpnt-go')).toContainText('Getting paid');
-  await expect(row).toHaveAccessibleName(/Opens Settings\s*,\s*Getting paid/);
+  await expect(row.locator('.dpnt-go')).toContainText('Bank account');
+  await expect(row).toHaveAccessibleName(/Opens Settings\s*,\s*Bank account/);
   await row.click();
   await expect(page).toHaveURL(/\/dashboard\/settings#get-paid$/);
   await expect(sheet).toHaveCount(0);

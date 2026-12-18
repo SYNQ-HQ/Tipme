@@ -36,7 +36,7 @@ export interface StateView {
 }
 
 /** The reference's no-bank pill (SCREENS §5: white pill "Add a bank account"). */
-const ADD_BANK = 'Add a bank account';
+const ADD_BANK = 'Add bank account';
 const SETTINGS_GET_PAID = '/dashboard/settings#get-paid';
 
 /** What a blocked Withdraw shows, from today's state (withdrawState) and the quote. */

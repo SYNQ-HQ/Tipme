@@ -23,9 +23,9 @@ export * from './giving-settlement-copy.js';
  */
 export const COLLECT_COPY = {
   dashboardNoBank:
-    'You can take tips now. Add your bank details when you want to withdraw.',
-  balanceNote: 'Kept for you until you add your bank details.',
-  withdrawNoBank: 'Add bank details to withdraw',
+    'You can take tips now. Add your bank account when you want to withdraw.',
+  balanceNote: 'Kept for you until you add your bank account.',
+  withdrawNoBank: 'Add bank account',
   withdrawOwnName: 'Use a bank account in your own name.',
   nameHint: 'Use the name on your bank account.',
   firstNameMissing: 'Enter your first name.',
@@ -40,11 +40,11 @@ export const COLLECT_COPY = {
   verified: 'You’re all set. Your tips are on their way to you.',
   onItsWay: 'On its way to you',
   reminder: (amount: string) =>
-    `You have ${amount} in tips waiting. Add your bank details to withdraw it.`,
+    `You have ${amount} in tips waiting. Add your bank account to withdraw it.`,
   reminderLast: (date: string) =>
-    `Add your bank details by ${date}, or your page will pause new tips.`,
+    `Add your bank account by ${date}, or your page will pause new tips.`,
   pausedRecipient:
-    'Your page has paused tips. Add your bank details to start taking tips again.',
+    'Your page has paused tips. Add your bank account to start taking tips again.',
   pausedSupporter: (name: string) =>
     `${name} can’t take tips right now. Please try again later.`,
   receipt: (name: string) => `Paid to TipMe for ${name}`,
@@ -59,7 +59,7 @@ export const COLLECT_COPY = {
  * copy: never names the payment partner.
  */
 export const COLLECT_HELD_WORDS = {
-  kept: 'Kept for you until you add your bank details',
+  kept: 'Kept for you until you add your bank account',
   onItsWay: 'On its way to you',
   refundHeld: 'Held while a refund is settled',
 } as const;
@@ -111,11 +111,11 @@ export const COLLECT_SAME_BANK_WORDS = {
  * their tips wait until our payment partner checks the new name with their bank details again.
  */
 export const COLLECT_NAME_RECHECK_NOTICE = {
-  title: 'Add your bank details again',
-  body: 'Your verified name was changed. Add your bank details again so our payment partner can check the new name and send your tips.',
+  title: 'Add your bank account again',
+  body: 'Your verified name was changed. Add your bank account again so our payment partner can check the new name and send your tips.',
   /** Above the bank form on Withdraw and Get paid while they add it again (fix round 2). */
   formLine:
-    'Your name was updated. Add your bank details again so we can check it.',
+    'Your name was updated. Add your bank account again so we can check it.',
 } as const;
 
 /**
@@ -125,12 +125,12 @@ export const COLLECT_NAME_RECHECK_NOTICE = {
  */
 export const COLLECT_BANK_NAME_NOTICES = {
   review: {
-    title: 'We’re checking your bank details',
-    body: 'We’re checking your bank details by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
+    title: 'We’re checking your bank account',
+    body: 'We’re checking your bank account by hand. Withdrawals wait until we’re done. We’ll tell you when it’s done.',
   },
   approved: {
-    title: 'Your bank details are checked',
-    body: 'Your bank details are checked. You can withdraw again.',
+    title: 'Your bank account is checked',
+    body: 'Your bank account is checked. You can withdraw again.',
   },
   refused: {
     title: 'Add a bank account in your name',
@@ -157,9 +157,9 @@ export const WITHDRAW_SPLIT_COPY = {
   partialTitle: 'Some of your balance is on hold',
   partial:
     'Some of your balance can’t be withdrawn right now. Try again later.',
-  bankTitle: 'Bank details needed',
-  bank: 'Add your bank details again to withdraw all of your balance.',
-  bankLink: 'Go to Get paid',
+  bankTitle: 'Bank account needed',
+  bank: 'Add your bank account again to withdraw all of your balance.',
+  bankLink: 'Add bank account',
   heldTitle: 'Some tips can’t be paid out yet',
   held: 'Some of your tips were paid in a way TipMe can’t pay out from yet. Your tips are safe, and your balance stays here until withdrawals open.',
   mayArrive: (n: number) => `This may arrive as ${n} payments.`,
@@ -213,9 +213,9 @@ export const BUSINESS_SPLIT_COPY = {
   partialTitle: 'Some of the business’s balance is on hold',
   partial:
     'Some of the business’s balance can’t be withdrawn right now. Try again later.',
-  bankTitle: 'Bank details needed',
-  bank: 'Add the business’s bank details again to withdraw all of its balance.',
-  bankLink: 'Add bank details again',
+  bankTitle: 'Bank account needed',
+  bank: 'Add the business’s bank account again to withdraw all of its balance.',
+  bankLink: 'Add bank account again',
   heldTitle: 'Some tips can’t be paid out yet',
   held: 'Some of the business’s tips were paid in a way TipMe can’t pay out from yet. They’re safe, and stay in the business’s balance until withdrawals open.',
 } as const;
