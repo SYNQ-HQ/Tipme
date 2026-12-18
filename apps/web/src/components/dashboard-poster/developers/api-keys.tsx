@@ -624,8 +624,10 @@ function KeyRow({
             {k.scopes.length === 1 ? 'scope' : 'scopes'}
           </small>
           <small>
-            Made {madeOn(k.createdAt)} · Last used{' '}
-            {used.charAt(0).toLowerCase() + used.slice(1)}
+            Made {madeOn(k.createdAt)} ·{' '}
+            {k.lastUsedAt
+              ? `Last used ${used.charAt(0).toLowerCase() + used.slice(1)}`
+              : used}
           </small>
         </span>
         <div className="dpd-btns">
