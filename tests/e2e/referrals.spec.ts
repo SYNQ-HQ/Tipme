@@ -850,7 +850,8 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
     .getByRole('row')
     .filter({ hasText: name });
   await expect(row).toContainText(brm.code);
-  await expect(row).toContainText(/3\s*2\s*1/);
+  // Signed up, page live, first tip, qualified.
+  await expect(row).toContainText(/3\s*2\s*2\s*1/);
 
   await row.getByRole('button', { name: 'View referrals' }).click();
   const theirs = main.getByRole('table', { name: `Referrals by ${name}` });
