@@ -369,11 +369,16 @@ export function newAccountsBox(
     | 'dailyLimitMinor'
     | 'firstWithdrawalCapMinor'
   > | null,
+  /**
+   * The first-withdrawal cap: only beside money that can be withdrawn (today's screen's rule);
+   * with nothing to withdraw yet, Withdraw never names a cap for money that isn't there.
+   */
+  { cap = true }: { cap?: boolean } = {},
 ): NewAccountsBox | null {
   const lines = [...collectDelayLines(collect)];
   const daily = collectDailyLine(collect);
   if (daily) lines.push(daily);
-  if (collect?.firstWithdrawalCapMinor)
+  if (cap && collect?.firstWithdrawalCapMinor)
     lines.push(
       COLLECT_COPY.firstWithdrawalCap(
         formatNaira(collect.firstWithdrawalCapMinor),
@@ -445,7 +450,7 @@ export function collectWithdrawView(input: {
       ? { tone: 'amber', text: COLLECT_WITHDRAW_WORDS.thenWithdraw }
       : null,
     lines,
-    newAccounts: newAccountsBox(collect),
+    newAccounts: newAccountsBox(collect, { cap: false }),
     bank: collect.bank
       ? COLLECT_WITHDRAW_WORDS.bank(
           `${collect.bank.bankName} ••${collect.bank.last4}`,

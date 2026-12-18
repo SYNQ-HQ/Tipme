@@ -747,6 +747,24 @@ test('New accounts: the wait, the daily limit and the first cap in one box, ever
   assert.equal(newAccountsBox(null), null);
 });
 
+test('nothing to withdraw yet: the New accounts box leaves out the first cap, which is for money that isn’t there (base screen’s rule; CI on #539)', () => {
+  const view = collectView({ firstWithdrawalCapMinor: '5000000' });
+  assert.deepEqual(view.newAccounts, box(...WAIT_24, DAILY));
+  // Where there is money to withdraw, the box keeps it.
+  assert.deepEqual(
+    newAccountsBox(collect({ firstWithdrawalCapMinor: '5000000' })).lines.at(
+      -1,
+    ),
+    'Your first withdrawal can be up to ₦50,000.',
+  );
+  assert.deepEqual(
+    newAccountsBox(collect({ firstWithdrawalCapMinor: '5000000' }), {
+      cap: false,
+    }),
+    box(...WAIT_24, DAILY),
+  );
+});
+
 test('collect, nothing arriving: no lamp (the total’s line says nothing is ready), no wait line about money that isn’t there', () => {
   assert.deepEqual(collectView({ onItsWayMinor: '0' }), {
     lamp: null,

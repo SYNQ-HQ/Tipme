@@ -138,7 +138,10 @@ export function StatePanel({
         onCheckAgain={() => void checkAgain(model.latest.reload)}
         onShare={() => void share()}
         shared={shared}
-        figureLines={<PosterNewAccounts box={newAccountsBox(collect)} />}
+        // A blocked state has nothing to withdraw: no first cap (newAccountsBox's rule).
+        figureLines={
+          <PosterNewAccounts box={newAccountsBox(collect, { cap: false })} />
+        }
       />
       {/* A ready quote's notices (spec §6), as banners. */}
       {state.extraNotices.map((notice) => (
