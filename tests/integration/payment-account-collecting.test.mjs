@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PaymentAccountsController } from '../../apps/api/dist/profiles/payment-accounts.controller.js';
+import { tipReadiness } from '../../apps/api/dist/checkout/collection-mode.js';
 import { randomUUID } from 'node:crypto';
 import {
   beginPaymentAccountCreation,
   createQuote,
   mailSealing,
   openIssue,
+  readyForNewTips,
   seedDemoProfiles,
   updatePaymentAccountStatus,
 } from '../../packages/database/dist/index.js';
@@ -161,7 +163,7 @@ const modeOf = async (database) =>
 // Owner, 18 Dec 2026 ("they should start from you collect"): during the sign-ups pause an undecided
 // recipient is shown You collect, and nothing is ever written: not by a visitor's quote, not by their
 // own steps. When the pause lifts the screens stay the same, and the next quote assigns collect.
-test('during the sign-ups pause an undecided recipient is shown You collect with tips starting soon; quotes and setup write nothing; after the lift the next quote assigns collect', async (t) => {
+test('during the sign-ups pause an undecided recipient is shown You collect with tips starting soon, takes no tip (partner or pretend copy) and can’t start partner setup; after the lift the next quote assigns collect', async (t) => {
   const database = await openTestDatabase();
   t.after(async () => {
     await setSwitch(database.pool, 'you_collect', false);
@@ -188,16 +190,33 @@ test('during the sign-ups pause an undecided recipient is shown You collect with
       tipsStartSoon: data.tipsStartSoon,
     };
   };
-  const quote = () =>
+  const quoteOn = (provider, environment, activeProvider) =>
     createQuote(database.db, {
       handle: 'tobi',
       tipMinor: 1_000_000n,
       currency: 'NGN',
       youCollectOn: true,
-      provider: 'bachs',
-      environment: 'sandbox',
-      activeProvider: 'bachs-sandbox',
+      provider,
+      environment,
+      activeProvider,
     });
+  // A partner copy, and a pretend-provider copy (staging) as checkout routes it.
+  const quote = () => quoteOn('bachs', 'sandbox', 'bachs-sandbox');
+  const pretendQuote = () => quoteOn('mock', 'sandbox', 'mock');
+  const ready = () =>
+    Promise.all(
+      ['bachs-sandbox', 'mock'].map((name) =>
+        readyForNewTips(database.db, TOBI, tipReadiness(database.db, name)),
+      ),
+    );
+  const refusal = async (work) => {
+    try {
+      await work();
+    } catch (error) {
+      return error.getResponse?.()?.code ?? error.code;
+    }
+    return 'none';
+  };
   const lift = await pauseSignups(database);
   // Paused: You collect's screens, tips starting soon; reading them writes nothing.
   assert.deepEqual(await screen(), {
@@ -207,10 +226,38 @@ test('during the sign-ups pause an undecided recipient is shown You collect with
     tipsStartSoon: true,
   });
   assert.equal(await modeOf(database), null);
-  // A visitor's quote writes nothing (it is quoted direct, as before, and can't be paid).
-  assert.equal((await quote()).collectionMode, 'direct');
+  // Fix round 2 (I-A): told "tips start soon", so it takes none. Every quote is refused with the
+  // page's "can't take tips right now" answer, on a partner copy and a pretend one, and its public
+  // page is not ready; nothing is written.
+  assert.equal(await refusal(quote), 'PAGE_PAUSED');
+  assert.equal(await refusal(pretendQuote), 'PAGE_PAUSED');
+  assert.deepEqual(await ready(), [false, false]);
   assert.equal(await modeOf(database), null);
-  // Their own setup start writes nothing either.
+  // Partner setup is not offered on these screens, and the route refuses it too.
+  await database.pool.query(
+    `UPDATE users SET email = 'tobi.soon@example.com', email_verified_at = now()
+      WHERE id = $1`,
+    [TOBI_USER],
+  );
+  assert.equal(
+    await refusal(() =>
+      partner.onboard(
+        { userId: TOBI_USER },
+        { country: 'NG', entityType: 'individual' },
+      ),
+    ),
+    'PAGE_PAUSED',
+  );
+  assert.equal(
+    (
+      await database.pool.query(
+        `SELECT count(*)::int AS n FROM payment_accounts WHERE profile_id = $1`,
+        [TOBI],
+      )
+    ).rows[0].n,
+    0,
+  );
+  // Starting setup in the database writes no mode either.
   await beginPaymentAccountCreation(database.db, {
     profileId: TOBI,
     provider: 'bachs',
@@ -229,6 +276,7 @@ test('during the sign-ups pause an undecided recipient is shown You collect with
     bank: false,
     tipsStartSoon: false,
   });
+  assert.deepEqual(await ready(), [true, true]);
   // ...and the next quote assigns collect, as before.
   assert.equal((await quote()).collectionMode, 'collect');
   assert.equal(await modeOf(database), 'collect');
@@ -238,6 +286,15 @@ test('during the sign-ups pause an undecided recipient is shown You collect with
     bank: false,
     tipsStartSoon: false,
   });
+  assert.equal(
+    (
+      await database.pool.query(
+        `SELECT count(*)::int AS n FROM tip_quotes WHERE profile_id = $1 AND collection_mode = 'direct'`,
+        [TOBI],
+      )
+    ).rows[0].n,
+    0,
+  );
 });
 
 test('with You collect switched off, an undecided recipient keeps today’s direct path during the pause', async (t) => {

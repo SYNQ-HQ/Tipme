@@ -88,6 +88,8 @@ test('welcome done: a live page says tips start soon while sign-ups are paused, 
     welcomeLiveLede(true),
     'Your page is live. Tips start soon. Anyone with your link or QR code will be able to tip you then.',
   );
+  // Fix round 2 (m3): nothing until the payment status is known, never "can tip you now" first.
+  assert.equal(welcomeLiveLede(null), '');
   for (const file of [
     'src/app/dashboard/welcome/welcome-view.tsx',
     'src/app/dashboard/welcome/poster-welcome.tsx',
@@ -98,7 +100,7 @@ test('welcome done: a live page says tips start soon while sign-ups are paused, 
   }
   assert.match(
     read('src/app/dashboard/welcome/use-welcome.ts'),
-    /tipsStartSoon:\s*attention\?\.some\(\s*\(item\) => item\.id === 'tips_start_soon',?\s*\)/,
+    /tipsStartSoon:\s*attention === null\s*\?\s*null\s*:\s*attention\.some\(\s*\(item\) => item\.id === 'tips_start_soon',?\s*\)/,
   );
 });
 

@@ -266,8 +266,11 @@ export function useWelcome() {
     live,
     // You collect with no bank saved: the next step is the bank account (audit #4).
     // You collect sign-ups paused (owner, 18 Dec 2026): a live page can't take tips yet.
+    // Null until the payment status is read (m3): the live line waits for it.
     tipsStartSoon:
-      attention?.some((item) => item.id === 'tips_start_soon') ?? false,
+      attention === null
+        ? null
+        : attention.some((item) => item.id === 'tips_start_soon'),
     bankNext: welcomeBankNext(
       collectKnown && collect !== null && !collectBankSaved(collect),
     ),

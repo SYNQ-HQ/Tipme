@@ -92,17 +92,21 @@ export async function fixCollectionMode(
  * What a public page passes to tell whether checkout can take a new tip (re-review 3 R3-C1): on
  * Bachs, a direct tip needs the recipient's own ready account in this copy's environment, and a
  * recipient effectiveCollectionMode puts on collect needs none, as checkout itself. The pretend
- * provider needs neither (nothing is passed), as before.
+ * provider needs neither, as before. A page told "tips start soon" is never ready (fix round 2).
  */
 export function tipReadiness(
   db: Database,
   paymentProvider: PaymentProviderName,
 ): TipReadiness {
+  // Fix round 2 (I-A): a page its screens tell "tips start soon" is not ready, on every provider.
+  const startsSoon = async (profileId: string) =>
+    (await ownCollectionMode(db, profileId, paymentProvider)).startsSoon;
   const environment = bachsEnvironment(paymentProvider);
-  if (!environment) return {};
+  if (!environment) return { startsSoon };
   return {
     requiredAccount: { provider: 'bachs', environment },
     modeOf: (profileId) =>
       effectiveCollectionMode(db, profileId, paymentProvider),
+    startsSoon,
   };
 }

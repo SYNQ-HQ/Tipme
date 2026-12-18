@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { paymentAccounts, profiles } from '../schema.js';
 import { collectSignupsPaused } from './collect-reserve.js';
+import { OperationError } from './errors.js';
 
 /*
  * You collect (ADR-0016, PROPOSED; ruling R7): who collects a recipient's tips. `direct` is today's
@@ -69,6 +70,10 @@ export async function decideCollectionMode(
   i: CollectionModeInputs,
 ): Promise<CollectionMode> {
   const rule = await nextCollectionMode(tx, i);
+  // Fix round 2 (I-A): a page its screens tell "tips start soon" (screenCollectionMode, the same
+  // rule) takes no tip: not direct, as its screens never offered that, and not collect, which the
+  // pause forbids. The page's own "can't take tips right now" answer, as for a paused page.
+  if (rule.heldBySignupsPause) throw new OperationError('PAGE_PAUSED');
   if (!rule.write) return rule.mode;
   const [written] = await tx
     .update(profiles)

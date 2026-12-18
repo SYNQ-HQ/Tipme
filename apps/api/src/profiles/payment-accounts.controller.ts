@@ -211,6 +211,18 @@ export class PaymentAccountsController {
     const { provider, environment } = bachs;
 
     const recipient = await this.recipient(auth.userId);
+    // Fix round 2: a page told "tips start soon" (You collect sign-ups paused) starts from You
+    // collect; the direct setup its screens never offer is refused here too.
+    if (
+      (
+        await ownCollectionMode(
+          this.database.db,
+          recipient.profileId,
+          this.config.PAYMENT_PROVIDER,
+        )
+      ).startsSoon
+    )
+      throw new CodedHttpException(409, 'PAGE_PAUSED');
     if (!recipient.verifiedEmail)
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
 

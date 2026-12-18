@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { ApiExceptionFilter } from '../../apps/api/dist/http/api-exception.filter.js';
 import { ZodValidationPipe } from '../../apps/api/dist/http/zod-validation.pipe.js';
+import { tipReadiness } from '../../apps/api/dist/checkout/collection-mode.js';
 import { CollectBankController } from '../../apps/api/dist/profiles/collect-bank.controller.js';
 import { PayoutDestinationController } from '../../apps/api/dist/profiles/payout-destination.controller.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
@@ -1843,7 +1844,6 @@ test('during the sign-ups pause an undecided recipient adds their bank on You co
   const after = await controller.status({ userId: TOBI.userId });
   assert.equal(after.data.verified, true);
   assert.equal(after.data.bank.state, 'verified');
-  // A quote during the pause still writes nothing.
   const quote = () =>
     ops.createQuote(database.db, {
       handle: TOBI.handle,
@@ -1854,19 +1854,95 @@ test('during the sign-ups pause an undecided recipient adds their bank on You co
       environment: 'sandbox',
       activeProvider: 'bachs-sandbox',
     });
-  assert.equal((await quote()).collectionMode, 'direct');
-  assert.equal(await stored(), null);
-  // The bank's account at the partner turns active meanwhile: it is still You collect's.
+  const ready = () =>
+    ops.readyForNewTips(
+      database.db,
+      TOBI.id,
+      tipReadiness(database.db, 'bachs-sandbox'),
+    );
+  // Fix round 2 (I-A): the account its bank hangs from becomes ACTIVE and chargeable meanwhile
+  // (a reused direct-capable one). Its screens say "tips start soon", so it takes no tip: the
+  // quote is refused and its public page is not ready.
   await q(
-    `UPDATE payment_accounts SET status = 'ACTIVE', charges_enabled = true WHERE profile_id = $1`,
+    `UPDATE payment_accounts SET status = 'ACTIVE', charges_enabled = true,
+            fee_collector = 'platform' WHERE profile_id = $1`,
     [TOBI.id],
   );
+  assert.deepEqual(await refused(quote), {
+    status: undefined,
+    code: 'PAGE_PAUSED',
+  });
+  assert.equal(await ready(), false);
+  assert.equal(await stored(), null);
+  // The pause lifts: the next quote assigns collect, and no direct tip was ever quoted.
   await q(
     `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
     [issue.id],
   );
   assert.equal((await quote()).collectionMode, 'collect');
   assert.equal(await stored(), 'collect');
+  assert.equal(await ready(), true);
+  assert.equal(
+    (
+      await q(
+        `SELECT count(*)::int AS n FROM tip_quotes WHERE profile_id = $1 AND collection_mode = 'direct'`,
+        [TOBI.id],
+      )
+    )[0].n,
+    0,
+  );
+});
+
+// Fix round 2: an ACTIVE direct account and no You collect name keeps dev's behaviour during the
+// pause: decided direct, and it takes direct tips.
+test('during the sign-ups pause, an undecided recipient with an active direct account and no You collect name stays on direct tips', async () => {
+  await ops.openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  await ops.beginPaymentAccountCreation(database.db, {
+    profileId: TOBI.id,
+    provider: 'bachs',
+    environment: 'sandbox',
+  });
+  await ops.updatePaymentAccountStatus(database.db, {
+    sealing,
+    profileId: TOBI.id,
+    provider: 'bachs',
+    environment: 'sandbox',
+    providerAccountReference: 'acct_tobi_direct',
+    status: 'ACTIVE',
+    chargesEnabled: true,
+    payoutsEnabled: true,
+    feeCollector: 'platform',
+    requirementsDue: [],
+  });
+  const quote = await ops.createQuote(database.db, {
+    handle: TOBI.handle,
+    tipMinor: GROSS,
+    currency: 'NGN',
+    youCollectOn: true,
+    provider: 'bachs',
+    environment: 'sandbox',
+    activeProvider: 'bachs-sandbox',
+  });
+  assert.equal(quote.collectionMode, 'direct');
+  assert.equal(
+    await ops.readyForNewTips(
+      database.db,
+      TOBI.id,
+      tipReadiness(database.db, 'bachs-sandbox'),
+    ),
+    true,
+  );
+  assert.equal(
+    (
+      await q(`SELECT collection_mode FROM profiles WHERE id = $1`, [TOBI.id])
+    )[0].collection_mode,
+    'direct',
+  );
 });
 
 test('with the switch on, an undecided recipient whose first quote would stay direct is unchanged (Task 14 R2-I1)', async () => {
