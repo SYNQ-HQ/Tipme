@@ -714,6 +714,7 @@ export const DIRECT_CASES = [
         onItsWayMinor: 0n,
         refundHeldMinor: 0n,
         disputeHeldMinor: 0n,
+        refundReservedMinor: 0n,
       });
       // The page takes tips however long ago and however much: nothing is held.
       assert.equal(

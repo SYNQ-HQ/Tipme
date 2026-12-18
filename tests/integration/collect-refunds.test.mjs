@@ -2146,6 +2146,7 @@ async function onlyRefundHeld(profile) {
     onItsWayMinor: 0n,
     refundHeldMinor: NET,
     disputeHeldMinor: 0n,
+    refundReservedMinor: 0n,
   });
   return tip;
 }
