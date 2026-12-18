@@ -18,13 +18,7 @@ import {
 import { ReasonAction } from '@/components/ops/reason-action';
 import { opsFetch } from '@/lib/ops-staff-api';
 import { stageDay } from '@/lib/referral-dates';
-import {
-  STAGE_PICKS,
-  opsStageSay,
-  stageCounts,
-  withStage,
-  type StagePick,
-} from '@/lib/referral-stages';
+import { withStage, type StagePick } from '@/lib/referral-stages';
 import {
   BASIS_WORDS,
   FLAG_WORDS,
@@ -39,6 +33,7 @@ import {
   text,
 } from './ops-referrals-helpers';
 import { SwitchCodeOff } from './brms';
+import { StageNote, StageSelect } from './referrer-stage';
 
 export function ReferrerCard({
   manage,
@@ -62,12 +57,15 @@ export function ReferrerCard({
     error: string | null;
   } | null>(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
-  // The stage filter (owner approved 18 Dec 2026, board F2), kept with the referrer it was picked
-  // for: another referrer starts on All. A reload after an action keeps it.
-  const [stagePick, setStagePick] = useState<{
-    id: string;
-    pick: StagePick;
-  } | null>(null);
+  // The stage filter (owner approved 18 Dec 2026, board F2). Back to All whenever the referrer
+  // changes, even back to one seen before (set while rendering, so the old pick never draws for the
+  // new referrer). A reload after an action is the same referrer, so it keeps the pick.
+  const [pick, setPick] = useState<StagePick>('all');
+  const [pickedFor, setPickedFor] = useState(referrer);
+  if (pickedFor !== referrer) {
+    setPickedFor(referrer);
+    setPick('all');
+  }
   const stageSelect = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (!referrer) return;
@@ -93,13 +91,8 @@ export function ReferrerCard({
       onPick({ id: account, label: `account …${account.slice(-6)}` });
   };
   const shown = referrer && read?.id === referrer.id ? read : null;
-  const pick: StagePick =
-    referrer && stagePick?.id === referrer.id ? stagePick.pick : 'all';
-  const pickStage = (value: StagePick) =>
-    referrer && setStagePick({ id: referrer.id, pick: value });
-  // Every referral comes in one answer (no paging), so the counts and the list are worked out here.
+  // Every referral comes in one answer (no paging), so the list is filtered here.
   const allRows = shown?.rows ?? [];
-  const counts = stageCounts(allRows);
   const listed = withStage(allRows, pick);
   // The live codes their referrals came through, once each: staff can switch any of them off.
   const liveCodes = [
@@ -131,28 +124,14 @@ export function ReferrerCard({
           autoComplete="off"
         />
         {referrer && allRows.length > 0 && (
-          // Each referral once, under the furthest stage it reached; an excluded one stays under its
-          // stage with its badge. Changes the list at once; Show referrals still loads a referrer.
-          <div className="tm-field">
-            <label htmlFor={`${id}-stage`}>Stage</label>
-            <p id={`${id}-stage-hint`} className="tm-hint">
-              By the furthest stage reached. Changes the list at once.
-            </p>
-            <select
-              ref={stageSelect}
-              id={`${id}-stage`}
-              className="tm-input"
-              aria-describedby={`${id}-stage-hint`}
-              value={pick}
-              onChange={(event) => pickStage(event.target.value as StagePick)}
-            >
-              {STAGE_PICKS.map((stage) => (
-                <option key={stage.value} value={stage.value}>
-                  {`${stage.full} · ${counts[stage.value]}`}
-                </option>
-              ))}
-            </select>
-          </div>
+          // Changes the list at once; Show referrals still loads a referrer.
+          <StageSelect
+            id={id}
+            rows={allRows}
+            pick={pick}
+            onPick={setPick}
+            selectRef={stageSelect}
+          />
         )}
         <Button type="submit" variant="secondary">
           Show referrals
@@ -185,24 +164,12 @@ export function ReferrerCard({
         </EmptyWell>
       )}
       {referrer && allRows.length > 0 && (
-        <p role="status" className="tm-hint ops-referrals-say">
-          {opsStageSay(pick, listed.length, counts.all)}
-        </p>
-      )}
-      {referrer && allRows.length > 0 && listed.length === 0 && (
-        <div className="ops-referrals-none">
-          <h3>No referrals at this stage</h3>
-          <p className="tm-hint">Pick another stage, or All.</p>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              pickStage('all');
-              stageSelect.current?.focus();
-            }}
-          >
-            Show all
-          </Button>
-        </div>
+        <StageNote
+          rows={allRows}
+          pick={pick}
+          onPick={setPick}
+          selectRef={stageSelect}
+        />
       )}
       {referrer && listed.length > 0 && (
         <div className="ops-table-wrap">

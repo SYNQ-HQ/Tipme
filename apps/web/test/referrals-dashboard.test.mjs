@@ -324,15 +324,16 @@ test('chips by stage sit above the people, each counting people at their furthes
   assert.match(markup, /role="group" aria-label="Show people by stage"/);
   const chips = [
     ...markup.matchAll(
-      /<button type="button" class="referrals-chip" aria-pressed="(true|false)">([^<]+) <span class="referrals-chip__n">(\d+)<\/span><\/button>/g,
+      /<button type="button" class="referrals-chip" aria-pressed="(true|false)">([^<]+) <span class="referrals-chip__n">(\d+)<\/span><span class="sr-only"> (people|person)<\/span><\/button>/g,
     ),
-  ].map((m) => [m[2], Number(m[3]), m[1]]);
+  ].map((m) => [m[2], Number(m[3]), m[1], m[4]]);
+  // A hidden "people" (or "person") so a screen reader hears "First tip 2 people".
   assert.deepEqual(chips, [
-    ['All', 4, 'true'],
-    ['Signed up', 1, 'false'],
-    ['Page live', 0, 'false'],
-    ['First tip', 2, 'false'],
-    ['Qualified', 1, 'false'],
+    ['All', 4, 'true', 'people'],
+    ['Signed up', 1, 'false', 'person'],
+    ['Page live', 0, 'false', 'people'],
+    ['First tip', 2, 'false', 'people'],
+    ['Qualified', 1, 'false', 'person'],
   ]);
   // The chips come before the table; the line under them is read out when it changes.
   assert.ok(markup.indexOf('referrals-chip') < markup.indexOf('<table'));

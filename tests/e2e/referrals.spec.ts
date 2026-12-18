@@ -647,16 +647,19 @@ test('a BRM filters the people by stage with the chips, by mouse and keyboard, a
   const main = page.getByRole('main');
   const chips = main.getByRole('group', { name: 'Show people by stage' });
   const chip = (name: string) =>
-    chips.getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
+    chips.getByRole('button', {
+      name: new RegExp(`^${name} \\d+ (people|person)$`),
+    });
   const people = main.getByRole('table', { name: 'People you brought in' });
   const said = main.locator('.referrals__say');
   // Each person once, under the furthest stage reached: the chips add up to All.
   await expect(chips.getByRole('button')).toHaveText([
-    'All 3',
-    'Signed up 1',
-    'Page live 0',
-    'First tip 1',
-    'Qualified 1',
+    // Each count with a hidden "people" or "person" for screen readers.
+    'All 3 people',
+    'Signed up 1 person',
+    'Page live 0 people',
+    'First tip 1 person',
+    'Qualified 1 person',
   ]);
   await expect(chip('All')).toHaveAttribute('aria-pressed', 'true');
   await expect(said).toHaveAttribute('role', 'status');
@@ -1082,7 +1085,7 @@ test('staff pick a stage for a referrer’s referrals; an excluded one stays und
   page.on('request', (r) => {
     if (r.url().includes('/v1/ops/referrals/referrers/')) reads += 1;
   });
-  await stage.selectOption('first_tip');
+  await stage.selectOption({ label: 'First tip, not qualified yet · 1' });
   await expect(theirs.getByRole('row')).toHaveCount(2);
   const excluded = theirs
     .getByRole('row')
@@ -1102,8 +1105,8 @@ test('staff pick a stage for a referrer’s referrals; an excluded one stays und
   await expect(stage).toHaveValue('qualified');
   await expect(theirs.getByRole('row')).toHaveCount(2);
   await expect(theirs).toContainText(`@${brm.handles[0]}`);
-  // (A second letter straight after would join the first as one search, so pick the next by value.)
-  await stage.selectOption('page_live');
+  // (A second letter straight after would join the first as one search, so pick the next by label.)
+  await stage.selectOption({ label: 'Page live, no tip yet · 0' });
 
   // Empty: said so, with a way back to All.
   await expect(theirs).toHaveCount(0);
@@ -1117,6 +1120,25 @@ test('staff pick a stage for a referrer’s referrals; an excluded one stays und
   await expect(stage).toHaveValue('all');
   await expect(stage).toBeFocused();
   await expect(theirs.getByRole('row')).toHaveCount(4);
+
+  // Another referrer, then back to this one: back on All, not the old pick.
+  await stage.selectOption({ label: 'Qualified · 1' });
+  await expect(theirs.getByRole('row')).toHaveCount(2);
+  const nobody = randomUUID();
+  await finder.getByLabel('Account id').fill(nobody);
+  await finder.getByRole('button', { name: 'Show referrals' }).click();
+  await expect(
+    main.getByRole('heading', {
+      name: `No referrals by account …${nobody.slice(-6)}`,
+    }),
+  ).toBeVisible();
+  await expect(stage).toHaveCount(0);
+  await finder.getByLabel('Account id').fill(brm.userId);
+  await finder.getByRole('button', { name: 'Show referrals' }).click();
+  await expect(theirs.getByRole('row')).toHaveCount(4);
+  await expect(stage).toHaveValue('all');
+  await expect(said).toHaveText('All 3 referrals, newest first.');
+
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await expect.poll(() => sideways(page)).toBe(0);

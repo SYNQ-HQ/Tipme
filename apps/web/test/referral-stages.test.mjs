@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { REFERRAL_STAGES } from '@tipme/contracts';
 import {
   STAGE_PICKS,
-  furthestStage,
   opsStageSay,
   peopleNone,
   peopleSay,
@@ -11,35 +11,34 @@ import {
 } from '../src/lib/referral-stages.ts';
 
 // The referral stage filter (owner approved 18 Dec 2026, board F1 and F2): each referral counts
-// once, under the furthest stage it has reached, so the counts add up to All.
+// once, under the furthest stage it has reached, so the counts add up to All. That stage is the
+// API's (`stage` on every row, stageOf in referral-read-models): the web never works it out again.
 
-const at = '2026-12-01T09:00:00.000Z';
-const row = (live, tip, qualified) => ({
-  signedUpAt: at,
-  pageLiveAt: live ? at : null,
-  firstTipAt: tip ? at : null,
-  qualifiedAt: qualified ? at : null,
-});
+const row = (stage) => ({ stage });
 
-test('the furthest stage: qualified, else first tip, else page live, else signed up', () => {
-  assert.equal(furthestStage(row(false, false, false)), 'signed_up');
-  assert.equal(furthestStage(row(true, false, false)), 'page_live');
-  assert.equal(furthestStage(row(true, true, false)), 'first_tip');
-  assert.equal(furthestStage(row(true, true, true)), 'qualified');
-  // A later stage wins even when an earlier date is missing (a business verified without a page).
-  assert.equal(furthestStage(row(false, true, false)), 'first_tip');
-  assert.equal(furthestStage(row(false, false, true)), 'qualified');
+test('counts and the filter read the API’s stage, never the dates', () => {
+  // Dates that would say otherwise: the row's own stage wins.
+  const odd = {
+    stage: 'signed_up',
+    pageLiveAt: '2026-12-01T09:00:00.000Z',
+    firstTipAt: '2026-12-01T09:00:00.000Z',
+    qualifiedAt: '2026-12-01T09:00:00.000Z',
+  };
+  assert.equal(stageCounts([odd]).signed_up, 1);
+  assert.equal(stageCounts([odd]).qualified, 0);
+  assert.deepEqual(withStage([odd], 'signed_up'), [odd]);
+  assert.deepEqual(withStage([odd], 'qualified'), []);
 });
 
 test('counts put each referral under one stage, and they add up to All', () => {
   const rows = [
-    row(false, false, false),
-    row(false, false, false),
-    row(true, false, false),
-    row(true, true, false),
-    row(true, true, false),
-    row(true, true, false),
-    row(true, true, true),
+    row('signed_up'),
+    row('signed_up'),
+    row('page_live'),
+    row('first_tip'),
+    row('first_tip'),
+    row('first_tip'),
+    row('qualified'),
   ];
   const counts = stageCounts(rows);
   assert.deepEqual(counts, {
@@ -64,9 +63,9 @@ test('counts put each referral under one stage, and they add up to All', () => {
 
 test('a pick keeps only its stage, in the server’s order; All keeps everyone', () => {
   const rows = [
-    { ...row(true, true, false), name: 'a' },
-    { ...row(false, false, false), name: 'b' },
-    { ...row(true, true, false), name: 'c' },
+    { ...row('first_tip'), name: 'a' },
+    { ...row('signed_up'), name: 'b' },
+    { ...row('first_tip'), name: 'c' },
   ];
   assert.equal(withStage(rows, 'all'), rows);
   assert.deepEqual(
@@ -77,6 +76,11 @@ test('a pick keeps only its stage, in the server’s order; All keeps everyone',
 });
 
 test('the picks: short chip words, and the full words Ops lists', () => {
+  // All, then the stages in the contract's own order.
+  assert.deepEqual(
+    STAGE_PICKS.map((p) => p.value),
+    ['all', ...REFERRAL_STAGES],
+  );
   assert.deepEqual(
     STAGE_PICKS.map((p) => [p.value, p.chip, p.full]),
     [
@@ -93,6 +97,11 @@ test('the dashboard line says what the pick means, one or many', () => {
   assert.equal(
     peopleSay('all', 12),
     'All 12 people, newest first. Each shows once, under the furthest stage they’ve reached.',
+  );
+  // One person: singular, the board's words otherwise.
+  assert.equal(
+    peopleSay('all', 1),
+    'All 1 person, newest first. Each shows once, under the furthest stage they’ve reached.',
   );
   assert.equal(
     peopleSay('signed_up', 3),

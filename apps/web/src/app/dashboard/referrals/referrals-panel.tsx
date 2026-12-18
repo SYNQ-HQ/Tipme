@@ -190,6 +190,10 @@ export function PeopleAtStage({
           >
             {stage.chip}{' '}
             <span className="referrals-chip__n">{counts[stage.value]}</span>
+            {/* Heard as "First tip 2 people"; the board shows only the number. */}
+            <span className="sr-only">
+              {counts[stage.value] === 1 ? ' person' : ' people'}
+            </span>
           </button>
         ))}
       </div>
