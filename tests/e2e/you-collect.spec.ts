@@ -668,6 +668,13 @@ for (const [label, viewport] of VIEWPORTS) {
       await page.goto('/dashboard/withdraw');
       const form = bankForm(page);
       await expect(form.getByLabel('First name')).toBeVisible();
+      // The bank list loads first (a hint stands in for the Bank field until it has), so wait for
+      // the field itself: a Tab pressed before it exists lands on the account number instead.
+      await expect(
+        onPhone(page)
+          ? form.getByRole('button', { name: /^Bank/ })
+          : form.getByRole('combobox', { name: 'Bank' }),
+      ).toBeVisible();
       await expectAccessible(page);
 
       await form.getByLabel('First name').focus();
