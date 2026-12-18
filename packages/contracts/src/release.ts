@@ -29,6 +29,11 @@ export interface ReleaseInfo {
   /** Co-owners and handover (the `business_owners` switch, on top of `business`; Phase E, not built yet). */
   businessOwners: boolean;
   /**
+   * Share of tips and a business's own balance (the `business_shares` switch, on top of `business`).
+   * Off, the Money section has nothing to act on, so the web leaves it last and drops the bank step.
+   */
+  businessShares: boolean;
+  /**
    * Page Studio is switched on (the `page_studio` switch). The web's preview document
    * (/studio-preview) answers 404 while it is off, like every Studio route.
    */

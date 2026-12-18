@@ -56,6 +56,7 @@ test('releaseFlags: each later flag needs business on, and only an explicit true
     businessPro: false,
     businessSignup: false,
     businessOwners: false,
+    businessShares: false,
   };
   assert.deepEqual(releaseFlags(null), off);
   assert.deepEqual(
@@ -83,7 +84,16 @@ test('releaseFlags: each later flag needs business on, and only an explicit true
       businessPro: true,
       businessSignup: false,
       businessOwners: true,
+      businessShares: false,
     },
+  );
+  assert.equal(
+    releaseFlags({ business: true, businessShares: true }).businessShares,
+    true,
+  );
+  assert.equal(
+    releaseFlags({ business: false, businessShares: true }).businessShares,
+    false,
   );
 });
 

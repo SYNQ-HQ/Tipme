@@ -17,6 +17,8 @@ export interface ReleaseFlags {
   businessSignup: boolean;
   /** Co-owners and handover (Phase E). */
   businessOwners: boolean;
+  /** Share of tips and the business balance (`business_shares`): Money has something to act on. */
+  businessShares: boolean;
 }
 
 /**
@@ -32,6 +34,7 @@ export function releaseFlags(release: unknown): ReleaseFlags {
     businessPro: on('businessPro'),
     businessSignup: on('businessSignup'),
     businessOwners: on('businessOwners'),
+    businessShares: on('businessShares'),
   };
 }
 

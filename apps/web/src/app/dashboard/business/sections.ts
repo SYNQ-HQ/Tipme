@@ -43,6 +43,7 @@ export const BUSINESS_SECTIONS: readonly BusinessSection[] = [
   // B8
   { id: 'codes', title: 'Codes', Card: CodesSection },
   { id: 'shares', title: 'Share of tips', Card: SharesSection },
-  // R2-B: the business's own balance and withdrawals, owners only.
+  // R2-B: the business's own balance and withdrawals, owners only. Last here; with shares on the
+  // pages move it after Details (`orderBusinessSections`, audit #14).
   { id: 'money', title: 'Money', Card: MoneyCard, needs: 'owner' },
 ];

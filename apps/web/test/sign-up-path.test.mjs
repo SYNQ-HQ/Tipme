@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { signUpPath } from '../src/lib/sign-up-path.ts';
+import {
+  businessAskedWhileClosed,
+  signUpPath,
+} from '../src/lib/sign-up-path.ts';
 
 // Business sign-up, Task D3: which path the sign-up card opens on.
 const CODE = 'ABCDEFGHJKMNPQ23';
@@ -26,4 +29,13 @@ test('nothing in the link asks the question', () => {
 test('a handle that breaks the rule is no hint, and a business link wins over a handle', () => {
   assert.equal(signUpPath('?handle=no', ''), 'ask');
   assert.equal(signUpPath('?for=business&handle=kemi', ''), 'business');
+});
+
+// Audit #16: with business sign-up off, a business link says so before the personal flow runs.
+test('a business link while business sign-up is off is noted; nothing else is', () => {
+  assert.equal(businessAskedWhileClosed('?for=business'), true);
+  assert.equal(businessAskedWhileClosed('?for=business&handle=kemi'), true);
+  assert.equal(businessAskedWhileClosed(''), false);
+  assert.equal(businessAskedWhileClosed('?handle=kemi_cuts'), false);
+  assert.equal(businessAskedWhileClosed('?for=elsewhere'), false);
 });
