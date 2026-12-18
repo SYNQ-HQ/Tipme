@@ -370,15 +370,15 @@ export function newAccountsBox(
     | 'firstWithdrawalCapMinor'
   > | null,
   /**
-   * The first-withdrawal cap: only beside money that can be withdrawn (today's screen's rule);
-   * with nothing to withdraw yet, Withdraw never names a cap for money that isn't there.
+   * The balance: the first-withdrawal cap shows only beside one above zero (today's screen's rule),
+   * the same on both dashboards; Withdraw never names a cap for money that isn't there (M6).
    */
-  { cap = true }: { cap?: boolean } = {},
+  { availableMinor }: { availableMinor: string },
 ): NewAccountsBox | null {
   const lines = [...collectDelayLines(collect)];
   const daily = collectDailyLine(collect);
   if (daily) lines.push(daily);
-  if (cap && collect?.firstWithdrawalCapMinor)
+  if (BigInt(availableMinor) > BigInt(0) && collect?.firstWithdrawalCapMinor)
     lines.push(
       COLLECT_COPY.firstWithdrawalCap(
         formatNaira(collect.firstWithdrawalCapMinor),
@@ -450,7 +450,9 @@ export function collectWithdrawView(input: {
       ? { tone: 'amber', text: COLLECT_WITHDRAW_WORDS.thenWithdraw }
       : null,
     lines,
-    newAccounts: newAccountsBox(collect, { cap: false }),
+    newAccounts: newAccountsBox(collect, {
+      availableMinor: input.availableMinor,
+    }),
     bank: collect.bank
       ? COLLECT_WITHDRAW_WORDS.bank(
           `${collect.bank.bankName} ••${collect.bank.last4}`,

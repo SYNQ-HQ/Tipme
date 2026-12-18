@@ -34,6 +34,7 @@ import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
 import { splitBankTodo } from '@/lib/poster-home';
 import {
   collectBlocksWithdraw,
+  hasCollectLimits,
   moneyBreakdown,
   readyFromQuote,
 } from '@/lib/money-words';
@@ -173,6 +174,7 @@ export default function DashboardHome() {
       needsCheck: quote.needsCheck,
       // Withdraw's own rule (fix round 1, M3): no bank yet, or the bank to add again.
       collectBlocked: collectBlocksWithdraw(collect),
+      collectLimits: hasCollectLimits(collect),
     }),
   });
   const balanceMinor = money.totalMinor;

@@ -169,3 +169,28 @@ test('I5 the in-app “you’re verified” notification says COLLECT_COPY.verif
   assert.doesNotMatch(source, /Your tips are on their way to you/);
   assert.match(source, /COLLECT_COPY\.verified/);
 });
+
+test('M6 both dashboards decide the first cap by the same rule: a balance to withdraw', () => {
+  for (const file of [
+    'app/dashboard/withdraw/withdraw-view.tsx',
+    'components/dashboard-poster/withdraw/state-panel.tsx',
+    'components/dashboard-poster/withdraw/amount-panel.tsx',
+  ]) {
+    const source = read(file);
+    assert.match(
+      source,
+      /newAccountsBox\(collect, \{\s*availableMinor: summary\.availableMinor/,
+      file,
+    );
+    assert.doesNotMatch(source, /cap: false/, file);
+  }
+});
+
+test('I6 Home and Withdraw tell the quote rule when the person has new-account limits', () => {
+  for (const file of [...HOMES, 'app/dashboard/withdraw/use-withdraw.ts'])
+    assert.match(
+      read(file),
+      /collectLimits: hasCollectLimits\(collect\)/,
+      file,
+    );
+});

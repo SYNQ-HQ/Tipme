@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { MONEY_WORDS } from '@tipme/contracts/copy';
 import {
   collectBlocksWithdraw,
+  hasCollectLimits,
   moneyBreakdown,
   moneyTotalMinor,
   readyFromQuote,
@@ -180,6 +181,7 @@ test('money over the new-account limits is on hold with its reason, never arrivi
       ledgerMinor: '30000000',
       providerMinor: '30000000',
     }),
+    collectLimits: true,
   });
   const view = moneyBreakdown({
     summary: summary({ availableMinor: '30000000' }),
@@ -188,7 +190,7 @@ test('money over the new-account limits is on hold with its reason, never arrivi
   assert.deepEqual(view.parts, [
     { key: 'ready', label: 'Ready to withdraw', minor: '5000000' },
     {
-      key: 'on_hold',
+      key: 'limit',
       label: 'On hold',
       minor: '25000000',
       note: 'New account limit',
@@ -294,4 +296,75 @@ test('Home and Withdraw share one rule for You collect: no bank yet or the bank 
   );
   // Even when the quote would allow it, a blocked person has nothing ready on both screens.
   assert.equal(fromQuote(quote(), { collectBlocked: true }).ready, BigInt(0));
+});
+
+test('a direct page’s queued withdrawals lower what can go, but that is plain On hold, never a new-account limit (fix round 2, I6)', () => {
+  const read = fromQuote(
+    quote({
+      withdrawableMinor: '6000000',
+      ledgerMinor: '8000000',
+      providerMinor: '8000000',
+    }),
+    { availableMinor: '8000000' },
+  );
+  const view = moneyBreakdown({
+    summary: summary({ availableMinor: '8000000' }),
+    ...read,
+  });
+  assert.deepEqual(view.parts, [
+    { key: 'ready', label: 'Ready to withdraw', minor: '6000000' },
+    { key: 'on_hold', label: 'On hold', minor: '2000000' },
+  ]);
+});
+
+test('the new-account limit is its own On hold row, apart from a dispute hold (fix round 2, I6)', () => {
+  const read = fromQuote(
+    quote({
+      withdrawableMinor: '5000000',
+      ledgerMinor: '30000000',
+      providerMinor: '30000000',
+    }),
+    { availableMinor: '30000000', collectLimits: true },
+  );
+  const view = moneyBreakdown({
+    summary: summary({
+      availableMinor: '30000000',
+      disputeHeldMinor: '200000',
+    }),
+    ...read,
+  });
+  assert.deepEqual(view.parts, [
+    { key: 'ready', label: 'Ready to withdraw', minor: '5000000' },
+    { key: 'on_hold', label: 'On hold', minor: '200000' },
+    {
+      key: 'limit',
+      label: 'On hold',
+      minor: '25000000',
+      note: 'New account limit',
+    },
+  ]);
+  const sum = view.parts.reduce((a, p) => a + BigInt(p.minor), BigInt(0));
+  assert.equal(sum.toString(), view.totalMinor);
+});
+
+test('new-account limits are a You collect person’s first cap or daily limit (fix round 2, I6)', () => {
+  assert.equal(hasCollectLimits(null), false);
+  assert.equal(
+    hasCollectLimits({ firstWithdrawalCapMinor: null, dailyLimitMinor: null }),
+    false,
+  );
+  assert.equal(
+    hasCollectLimits({
+      firstWithdrawalCapMinor: '5000000',
+      dailyLimitMinor: null,
+    }),
+    true,
+  );
+  assert.equal(
+    hasCollectLimits({
+      firstWithdrawalCapMinor: null,
+      dailyLimitMinor: '20000000',
+    }),
+    true,
+  );
 });

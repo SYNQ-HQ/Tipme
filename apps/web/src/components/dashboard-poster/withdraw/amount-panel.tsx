@@ -223,7 +223,11 @@ export function AmountPanel({
       {/* What can go now, and what is arriving or on hold, are the total's line and parts above
           (flow fixes #9); a new account's rules are one box (#12). */}
       {feeLine && <p className="dpw-fine">{feeLine}</p>}
-      <PosterNewAccounts box={newAccountsBox(collect)} />
+      <PosterNewAccounts
+        box={newAccountsBox(collect, {
+          availableMinor: summary.availableMinor,
+        })}
+      />
       {state.review && (
         <p className="dpw-tag dpw-tag-warn">
           <i className="dpw-dot" aria-hidden="true" />

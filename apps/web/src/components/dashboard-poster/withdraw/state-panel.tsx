@@ -138,9 +138,13 @@ export function StatePanel({
         onCheckAgain={() => void checkAgain(model.latest.reload)}
         onShare={() => void share()}
         shared={shared}
-        // A blocked state has nothing to withdraw: no first cap (newAccountsBox's rule).
+        // The first cap only beside a balance (newAccountsBox's rule, both dashboards).
         figureLines={
-          <PosterNewAccounts box={newAccountsBox(collect, { cap: false })} />
+          <PosterNewAccounts
+            box={newAccountsBox(collect, {
+              availableMinor: summary.availableMinor,
+            })}
+          />
         }
       />
       {/* A ready quote's notices (spec §6), as banners. */}

@@ -424,7 +424,11 @@ export default function WithdrawPage({
             )}
             {/* You collect (spec §2.1 step 6, §8): what is arriving or on hold is in the total's
                 parts; a new account's wait, daily limit and first cap are one box (flow fixes #12). */}
-            <NewAccounts box={newAccountsBox(collect)} />
+            <NewAccounts
+              box={newAccountsBox(collect, {
+                availableMinor: summary.availableMinor,
+              })}
+            />
             {state.place === 'instrument' && !readyWithMoney && (
               <p className="withdraw__fine">
                 {/* The total's line already says nothing is ready (fix round 1, M1). */}

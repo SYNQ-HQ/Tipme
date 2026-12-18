@@ -20,7 +20,8 @@ export type MoneySummary = Pick<
   Partial<Pick<DashboardSummary, 'disputeHeldMinor'>>;
 
 export interface MoneyPart {
-  key: 'arriving' | 'kept' | 'ready' | 'on_hold';
+  /** `limit`: the On hold row the new-account limits hold, apart from other On hold money. */
+  key: 'arriving' | 'kept' | 'ready' | 'on_hold' | 'limit';
   label: string;
   minor: string;
   /** A short reason under the part: "New account limit" when the limits hold some of it. */
@@ -114,24 +115,47 @@ export function moneyBreakdown(
   const limit = within(input.limitMinor, rest - reaching);
   const arriving =
     BigInt(summary.confirmingMinor) + BigInt(summary.onItsWayMinor) + reaching;
+  // The limits' part is its own row, so no other hold (a refund, a dispute) takes its reason.
   const onHold =
     BigInt(summary.refundHeldMinor) +
     BigInt(summary.disputeHeldMinor ?? '0') +
     rest -
-    reaching;
+    reaching -
+    limit;
   const parts: MoneyPart[] = [];
-  const add = (key: MoneyPart['key'], label: string, minor: bigint) => {
-    if (minor > zero) parts.push({ key, label, minor: minor.toString() });
+  const add = (
+    key: MoneyPart['key'],
+    label: string,
+    minor: bigint,
+    note?: string,
+  ) => {
+    if (minor > zero)
+      parts.push({
+        key,
+        label,
+        minor: minor.toString(),
+        ...(note ? { note } : {}),
+      });
   };
   add('arriving', MONEY_WORDS.arriving, arriving);
   add('kept', COLLECT_HELD_WORDS.kept, BigInt(summary.keptMinor));
   add('ready', MONEY_WORDS.ready, ready);
   add('on_hold', MONEY_WORDS.onHold, onHold);
-  if (limit > zero) {
-    const held = parts.find((part) => part.key === 'on_hold');
-    if (held) held.note = MONEY_WORDS.newAccountLimit;
-  }
+  add('limit', MONEY_WORDS.onHold, limit, MONEY_WORDS.newAccountLimit);
   return result(parts);
+}
+
+/**
+ * Whether the person has new-account limits (a first-withdrawal cap or a daily limit: You collect).
+ * Only then can a quote's shortfall be the limits; a direct page's is plain On hold (I6).
+ */
+export function hasCollectLimits(
+  collect: {
+    firstWithdrawalCapMinor: string | null;
+    dailyLimitMinor: string | null;
+  } | null,
+): boolean {
+  return Boolean(collect?.firstWithdrawalCapMinor || collect?.dailyLimitMinor);
 }
 
 /**
@@ -158,6 +182,8 @@ export function readyFromQuote(input: {
   needsCheck?: boolean;
   /** collectBlocksWithdraw: nothing can go, whatever the quote says. */
   collectBlocked?: boolean;
+  /** hasCollectLimits: only then is a shortfall the new-account limits (I6). */
+  collectLimits?: boolean;
 }): ReadyRead {
   const { quote } = input;
   const zero = BigInt(0);
@@ -182,7 +208,11 @@ export function readyFromQuote(input: {
   const least = (...values: bigint[]) =>
     values.reduce((a, b) => (b < a ? b : a));
   const reaching = least(available, ledger) - provider;
-  const limit = least(available, ledger, provider) - allowed;
+  // A shortfall both sides hold is the limits only for someone who has them; otherwise (queued
+  // withdrawals on a direct page, say) it stays plain On hold.
+  const limit = input.collectLimits
+    ? least(available, ledger, provider) - allowed
+    : zero;
   return {
     ready,
     stillArrivingMinor: reaching > zero ? reaching : zero,

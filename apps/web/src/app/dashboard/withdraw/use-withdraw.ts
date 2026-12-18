@@ -26,6 +26,7 @@ import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   collectBlocksWithdraw,
+  hasCollectLimits,
   moneyBreakdown,
   readyFromQuote,
   type MoneyBreakdown,
@@ -289,6 +290,7 @@ export function useWithdraw(): WithdrawModel {
                 needsCheck: latest.needsCheck,
                 // The rule Home shares (fix round 1, M3): no bank yet, or the bank to add again.
                 collectBlocked: collecting,
+                collectLimits: hasCollectLimits(collect),
               })),
         })
       : null;

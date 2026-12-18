@@ -645,6 +645,7 @@ const DAILY = 'You can withdraw up to ₦200,000 a day.';
 const collectView = (over = {}, availableMinor = '0', extra = {}) =>
   collectWithdrawView({ collect: collect(over), availableMinor, ...extra });
 const box = (...lines) => ({ title: 'New accounts', lines });
+const WITH_MONEY = { availableMinor: '190000' };
 
 test('collect, money arriving: no figure of its own (the total is on top), a lamp that says when it can go, the New accounts box, the bank on the chip', () => {
   assert.deepEqual(collectView(), {
@@ -721,7 +722,7 @@ test('collect: the daily limit is said in advance for every collect account, and
 
 test('New accounts: the wait, the daily limit and the first cap in one box, every number kept (flow fixes #12)', () => {
   assert.deepEqual(
-    newAccountsBox(collect({ firstWithdrawalCapMinor: '5000000' })),
+    newAccountsBox(collect({ firstWithdrawalCapMinor: '5000000' }), WITH_MONEY),
     box(...WAIT_24, DAILY, 'Your first withdrawal can be up to ₦50,000.'),
   );
   assert.deepEqual(
@@ -731,6 +732,7 @@ test('New accounts: the wait, the daily limit and the first cap in one box, ever
         dailyLimitMinor: null,
         firstWithdrawalCapMinor: '2000000',
       }),
+      WITH_MONEY,
     ),
     box('Your first withdrawal can be up to ₦20,000.'),
   );
@@ -741,26 +743,23 @@ test('New accounts: the wait, the daily limit and the first cap in one box, ever
         dailyLimitMinor: null,
         firstWithdrawalCapMinor: null,
       }),
+      WITH_MONEY,
     ),
     null,
   );
-  assert.equal(newAccountsBox(null), null);
+  assert.equal(newAccountsBox(null, WITH_MONEY), null);
 });
 
-test('nothing to withdraw yet: the New accounts box leaves out the first cap, which is for money that isn’t there (base screen’s rule; CI on #539)', () => {
+test('the first cap shows only beside a balance, on every screen alike (fix rounds 1–2, M6)', () => {
   const view = collectView({ firstWithdrawalCapMinor: '5000000' });
   assert.deepEqual(view.newAccounts, box(...WAIT_24, DAILY));
-  // Where there is money to withdraw, the box keeps it.
+  const capped = collect({ firstWithdrawalCapMinor: '5000000' });
   assert.deepEqual(
-    newAccountsBox(collect({ firstWithdrawalCapMinor: '5000000' })).lines.at(
-      -1,
-    ),
+    newAccountsBox(capped, { availableMinor: '190000' }).lines.at(-1),
     'Your first withdrawal can be up to ₦50,000.',
   );
   assert.deepEqual(
-    newAccountsBox(collect({ firstWithdrawalCapMinor: '5000000' }), {
-      cap: false,
-    }),
+    newAccountsBox(capped, { availableMinor: '0' }),
     box(...WAIT_24, DAILY),
   );
 });
