@@ -1326,6 +1326,30 @@ export function withdrawalsAvailable(
   });
 }
 
+/**
+ * G1 item 4: a You collect recipient whose verified name support changed (`collect_name.change`)
+ * and whose bank hasn't been checked under the new name yet (`collect_name_recheck_at`). Nothing
+ * more is transferred to them until it is (Task 15), and nothing leaves for that bank either: the
+ * quote says the bank is being checked (`destination_pending`) and a request is refused
+ * `PAYOUT_DESTINATION_NEEDED`, as for any bank still being checked. A direct recipient has none.
+ */
+async function collectNameRecheckPending(
+  db: Database | Tx,
+  profileId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.id, profileId),
+        eq(profiles.collectionMode, 'collect'),
+        sql`${profiles.collectNameRecheckAt} IS NOT NULL`,
+      ),
+    );
+  return row !== undefined;
+}
+
 /** Where a withdrawal would go, from TipMe's own records; the provider is not asked here. */
 async function payoutRoute(
   db: Database,
@@ -1346,6 +1370,8 @@ async function payoutRoute(
     accountHash: string | null;
     status: string;
   } | null;
+  /** G1 item 4: a person's bank is being checked again under a changed name (You collect). */
+  nameRecheck?: boolean;
 }> {
   const stored = recordedProviderName(input.provider.name);
   const accountless = input.provider.capabilities?.connectedAccounts === false;
@@ -1390,6 +1416,9 @@ async function payoutRoute(
     manualPayouts: Boolean(account?.manualPayoutsAt),
     accountChangedAt: account?.updatedAt.toISOString() ?? null,
     destination: destination ?? null,
+    nameRecheck:
+      'profileId' in input.owner &&
+      (await collectNameRecheckPending(db, input.owner.profileId)),
   };
 }
 
@@ -1406,7 +1435,7 @@ function routeBlock(
   // Otherwise the provider could pay the balance out itself while a withdrawal also spends it.
   if (!route.accountless && !route.manualPayouts)
     return { state: 'setup_needed', requirementsDue: [] };
-  if (route.destination?.status === 'pending_review')
+  if (route.destination?.status === 'pending_review' || route.nameRecheck)
     return { state: 'destination_pending' };
   if (route.destination?.status === 'rejected')
     return { state: 'no_destination' };
@@ -2718,6 +2747,9 @@ async function requestFor(
             .from(profiles)
             .where(eq(profiles.id, ownerId(owner)))
             .for('update');
+          // G1 item 4, under the lock: a name changed since the route was read is seen.
+          if (await collectNameRecheckPending(tx, ownerId(owner)))
+            throw new OperationError('PAYOUT_DESTINATION_NEEDED');
           break;
       }
       const afterLock = await replayIn(tx);

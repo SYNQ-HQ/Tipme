@@ -1100,3 +1100,51 @@ test('no new-account delay when the setting is zero hours', async () => {
     null,
   );
 });
+
+// G1 item 4: support changed the recipient's verified name (`collect_name.change`), and the bank
+// isn't checked under the new name yet (`collect_name_recheck_at`). Nothing more moves to them, and
+// nothing leaves for a bank not checked under the name: the quote says the bank is being checked
+// and the request is refused the same way, with the same code and words.
+test('a withdrawal is refused while the bank is checked again after a name change, and the quote agrees', async () => {
+  for (let i = 0; i < 2; i += 1) await directTip(TOBI, 10_000_000n);
+  await collect(TOBI);
+  await verify(TOBI, new Date(NOW.getTime() - 5 * DAY));
+  await payoutRoute(TOBI);
+  await q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+    TOBI.id,
+    new Date(NOW.getTime() - HOUR),
+  ]);
+  const quote = await ops.withdrawalQuote(database.db, {
+    profileId: TOBI.id,
+    providers: { active: partner(), withdrawOnly: [] },
+    now: NOW,
+  });
+  assert.equal(quote.state, 'destination_pending');
+  const refused = await withdraw(TOBI, 1_000_000n).catch((error) => error);
+  assert.equal(refused.code, 'PAYOUT_DESTINATION_NEEDED');
+  assert.equal(answered(refused).status, 409);
+  assert.equal((await q(`SELECT 1 FROM payouts`)).length, 0);
+  // The check passed: the recheck clears, and the same request goes.
+  await q(`UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`, [
+    TOBI.id,
+  ]);
+  assert.equal(
+    (
+      await ops.withdrawalQuote(database.db, {
+        profileId: TOBI.id,
+        providers: { active: partner(), withdrawOnly: [] },
+        now: NOW,
+      })
+    ).state,
+    'ready',
+  );
+  assert.equal((await withdraw(TOBI, 1_000_000n)).status, 'REQUESTED');
+  // A direct recipient never has a recheck: one left over from collect days doesn't stop them.
+  for (let i = 0; i < 2; i += 1) await directTip(ADA, 10_000_000n);
+  await payoutRoute(ADA);
+  await q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+    ADA.id,
+    NOW,
+  ]);
+  assert.equal((await withdraw(ADA, 1_000_000n)).status, 'REQUESTED');
+});
