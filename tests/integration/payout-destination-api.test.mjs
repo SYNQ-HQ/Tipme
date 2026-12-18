@@ -455,7 +455,9 @@ test('a late bank code is CODE_EXPIRED; once locked, asking for a code says how 
     status: 400,
     code: 'CODE_EXPIRED',
   });
-  const wrong = code === '000000' ? '000001' : '000000';
+  // Wrong guesses at a code that ran out don't count (review of #550, M6): guess at a live one.
+  const live = await freshCode(database, controller);
+  const wrong = live === '000000' ? '000001' : '000000';
   for (let i = 0; i < 4; i++)
     await assert.rejects(
       controller.update(auth, { ...body, emailCode: wrong }),

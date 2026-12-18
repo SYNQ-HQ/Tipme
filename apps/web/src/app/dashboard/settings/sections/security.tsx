@@ -18,12 +18,14 @@ import { AccountContext } from '@/components/account/account-context';
 import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
 import { useLiveEvents } from '@/components/live/live-provider';
 
-const ACCOUNT_CHANGED = ['account.changed'] as const;
 import {
   CODE_EXPIRED_WORDS,
   codeRequestRefusal,
   lockedWords,
+  recoveryCheckWords,
+  recoveryCodeRequestWords,
 } from '@/lib/email-code-words';
+const ACCOUNT_CHANGED = ['account.changed'] as const;
 import { apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
 
@@ -128,7 +130,7 @@ function RemoveRecoveryEmail({ onRemoved }: { onRemoved: () => void }) {
     if (result.ok) {
       setAsked(true);
       setSheet(true);
-    } else setNote(codeRequestProblem(result.code));
+    } else setNote(recoveryCodeRequestWords(result));
   };
   const remove = async () => {
     // With the sheet closed, the button brings it back (the poster only).
@@ -140,7 +142,11 @@ function RemoveRecoveryEmail({ onRemoved }: { onRemoved: () => void }) {
     });
     if (result.ok) onRemoved();
     else {
-      setNote('That code isn’t right or has expired.');
+      setNote(
+        result.code === 'CODE_EXPIRED' || result.code === 'SIGN_IN_LOCKED'
+          ? recoveryCheckWords(result)
+          : 'That code isn’t right or has expired.',
+      );
       setRefused(true);
     }
   };
@@ -188,15 +194,6 @@ function RemoveRecoveryEmail({ onRemoved }: { onRemoved: () => void }) {
     </div>
   );
 }
-
-const codeRequestProblem = (code: string | undefined) =>
-  code === 'SAME_AS_SIGN_IN_EMAIL'
-    ? 'Use a different address from your sign-in email.'
-    : code === 'TOO_MANY_CODES'
-      ? 'Too many codes for that address. Try again in an hour.'
-      : code === 'EMAIL_INVALID'
-        ? 'Check the address and try again.'
-        : 'We couldn’t send a code. Try again in a while.';
 
 /** The way back in if the sign-in email is lost. */
 export function RecoveryEmailCard() {
@@ -250,7 +247,7 @@ export function RecoveryEmailCard() {
           body: { email: address.trim() },
         });
         if (!result.ok) {
-          setNote(codeRequestProblem(result.code));
+          setNote(recoveryCodeRequestWords(result));
           return;
         }
         if (replacing) {
@@ -259,7 +256,7 @@ export function RecoveryEmailCard() {
             body: {},
           });
           if (!owner.ok) {
-            setNote(codeRequestProblem(owner.code));
+            setNote(recoveryCodeRequestWords(owner));
             return;
           }
         }
@@ -300,11 +297,7 @@ export function RecoveryEmailCard() {
         setNote('Use a different address from your sign-in email.');
       } else {
         setRefused(true);
-        setNote(
-          replacing
-            ? 'One of those codes isn’t right or has expired. After 5 wrong tries, wait 15 minutes.'
-            : 'That code isn’t right or has expired. After 5 wrong tries, wait 15 minutes.',
-        );
+        setNote(recoveryCheckWords(result, { two: replacing }));
       }
     } finally {
       setBusy(false);

@@ -21,6 +21,7 @@ import {
 import {
   checkEmailCode,
   issueEmailCode,
+  type IssuedEmailCode,
   verifiedOwner,
 } from './email-sign-in.js';
 import { RECOVERY_HOLD_MS } from './email.js';
@@ -66,11 +67,9 @@ export function requestRecoveryEmailCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; recoveryEmail: string; secret: string; now?: Date },
-): Promise<
-  'sent' | 'same_as_sign_in' | 'rate_limited' | 'locked' | 'bad_address'
-> {
+): Promise<IssuedEmailCode | { status: 'same_as_sign_in' | 'bad_address' }> {
   const email = normaliseEmail(input.recoveryEmail);
-  if (!email) return Promise.resolve('bad_address');
+  if (!email) return Promise.resolve({ status: 'bad_address' });
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
@@ -78,8 +77,9 @@ export function requestRecoveryEmailCode(
         .select({ email: users.email })
         .from(users)
         .where(eq(users.id, input.userId));
-      if (me?.email?.toLowerCase() === email) return 'same_as_sign_in';
-      const { status } = await issueEmailCode(tx, sealing, {
+      if (me?.email?.toLowerCase() === email)
+        return { status: 'same_as_sign_in' as const };
+      return issueEmailCode(tx, sealing, {
         email,
         purpose: 'recovery_email',
         mailType: 'recovery_email_code',
@@ -87,7 +87,6 @@ export function requestRecoveryEmailCode(
         userId: input.userId,
         now,
       });
-      return status;
     }),
   );
 }
@@ -97,7 +96,7 @@ export function requestRecoveryChangeCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; secret: string; now?: Date },
-): Promise<'sent' | 'rate_limited' | 'locked' | 'no_email'> {
+): Promise<IssuedEmailCode | { status: 'no_email' }> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
@@ -105,8 +104,8 @@ export function requestRecoveryChangeCode(
         .select({ email: users.email })
         .from(users)
         .where(eq(users.id, input.userId));
-      if (!me?.email) return 'no_email';
-      const { status } = await issueEmailCode(tx, sealing, {
+      if (!me?.email) return { status: 'no_email' as const };
+      return issueEmailCode(tx, sealing, {
         email: me.email.toLowerCase(),
         purpose: 'recovery_email',
         mailType: 'recovery_change_code',
@@ -114,7 +113,6 @@ export function requestRecoveryChangeCode(
         userId: input.userId,
         now,
       });
-      return status;
     }),
   );
 }
@@ -134,7 +132,13 @@ export function confirmRecoveryEmail(
     now?: Date;
   },
 ): Promise<
-  'confirmed' | 'invalid' | 'needs_sign_in_code' | 'taken' | 'same_as_sign_in'
+  | 'confirmed'
+  | 'invalid'
+  | 'expired'
+  | 'locked'
+  | 'needs_sign_in_code'
+  | 'taken'
+  | 'same_as_sign_in'
 > {
   const email = normaliseEmail(input.recoveryEmail);
   if (!email) return Promise.resolve('invalid');
@@ -165,7 +169,8 @@ export function confirmRecoveryEmail(
           now,
           keep: true,
         });
-        if (result !== 'ok') return 'invalid';
+        // Signed in, about the person's own addresses: a late or locked code is said as such.
+        if (result !== 'ok') return result;
       }
       if (await addressInUse(tx, email, input.userId)) return 'taken';
       for (const check of checks)
@@ -187,7 +192,7 @@ export function confirmRecoveryEmail(
 export function removeRecoveryEmail(
   db: Database,
   input: { userId: string; signInCode: string; secret: string; now?: Date },
-): Promise<'removed' | 'invalid'> {
+): Promise<'removed' | 'invalid' | 'expired' | 'locked'> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
@@ -204,7 +209,7 @@ export function removeRecoveryEmail(
         secret: input.secret,
         now,
       });
-      if (owner !== 'ok') return 'invalid';
+      if (owner !== 'ok') return owner;
       await tx
         .update(users)
         .set({ recoveryEmail: null, recoveryEmailVerifiedAt: null })
@@ -304,7 +309,9 @@ export function proposeRecoveredEmail(
     secret: string;
     now?: Date;
   },
-): Promise<'code_sent' | 'invalid' | 'bad_new_email' | 'new_email_busy'> {
+): Promise<
+  'code_sent' | 'invalid' | 'expired' | 'bad_new_email' | 'new_email_busy'
+> {
   const email = normaliseEmail(input.signInEmail);
   const newEmail = normaliseEmail(input.newEmail);
   if (!email) return Promise.resolve('invalid');
@@ -325,6 +332,10 @@ export function proposeRecoveredEmail(
           secret: input.secret,
           now,
         });
+        // Signed out, so only `expired` gets its own answer: it needs the right code, which only
+        // the recovery inbox has. A lock stays "invalid": recovery codes exist only for accounts
+        // with a recovery email, so a lock told apart would say this address has one.
+        if (checked === 'expired') return 'expired';
         if (checked !== 'ok') return 'invalid';
         const sent = await openProposal(tx, sealing, {
           userId: owner.id,
@@ -357,7 +368,7 @@ export function confirmRecoveredEmail(
   },
 ): Promise<
   | { status: 'pending'; effectiveAt: Date }
-  | { status: 'invalid' }
+  | { status: 'invalid' | 'expired' }
   | { status: 'taken' }
 > {
   const email = normaliseEmail(input.signInEmail);
@@ -366,7 +377,7 @@ export function confirmRecoveredEmail(
   const now = input.now ?? new Date();
   type Result =
     | { status: 'pending'; effectiveAt: Date }
-    | { status: 'invalid' }
+    | { status: 'invalid' | 'expired' }
     | { status: 'taken' };
   return guarded(() =>
     db.transaction(async (tx): Promise<Result> => {
@@ -404,6 +415,8 @@ export function confirmRecoveredEmail(
         secret: input.secret,
         now,
       });
+      // As in propose: `expired` needs the right code; a lock would say a proposal exists.
+      if (checked === 'expired') return { status: 'expired' };
       if (checked !== 'ok') return invalid;
       // The code has just proven the address is theirs, so this tells them nothing new.
       if (await addressInUse(tx, newEmail, owner.id))

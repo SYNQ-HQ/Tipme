@@ -274,7 +274,8 @@ const messages: Record<ApiErrorCode, string> = {
   CODE_INVALID:
     'That code is not right or has expired. Please check it or ask for a new one.',
   CODE_EXPIRED: 'That code has expired. Send a new one.',
-  SIGN_IN_LOCKED: 'Too many wrong codes. Please wait 15 minutes and try again.',
+  // Neutral on the time: a code request carries the exact wait in retryAfterSeconds (review of #550, M2).
+  SIGN_IN_LOCKED: 'Too many wrong codes. Please wait a while and try again.',
   HANDLE_TAKEN: 'That username is not available. Please choose another.',
   HANDLE_CHANGE_PRO_REQUIRED: 'Username changes are part of TipMe Pro.',
   HANDLE_CHANGE_LIMIT:

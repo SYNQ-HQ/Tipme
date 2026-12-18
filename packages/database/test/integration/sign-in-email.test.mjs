@@ -444,3 +444,106 @@ test('the fourth code in an hour is refused with when the oldest one ages out', 
     'sent',
   );
 });
+
+test('ten wrong guesses at once: four are judged, then the lock holds the rest', async (t) => {
+  const { request, verify, latestCode } = await fresh(t);
+  await request('a@example.com');
+  const wrong = wrongFor(await latestCode());
+  const answers = await Promise.all(
+    Array.from({ length: 10 }, () => verify('a@example.com', wrong)),
+  );
+  const statuses = answers.map((a) => a.status).sort();
+  // Counted in order: four invalid, the fifth sets the lock, and the five behind it meet it.
+  assert.deepEqual(statuses, [
+    ...Array(4).fill('invalid'),
+    ...Array(6).fill('locked'),
+  ]);
+});
+
+test('a right code that was waiting while the fifth wrong one locked is refused as locked', async (t) => {
+  const { request, verify, latestCode, pool } = await fresh(t);
+  await request('a@example.com');
+  const code = await latestCode();
+  const wrong = wrongFor(code);
+  for (let i = 0; i < 4; i++)
+    assert.equal((await verify('a@example.com', wrong)).status, 'invalid');
+  // Hold the code row, so the fifth wrong code and the right one both arrive while it is busy.
+  const holder = await pool.connect();
+  try {
+    await holder.query('BEGIN');
+    await holder.query(
+      `SELECT id FROM email_codes WHERE email = $1 FOR UPDATE`,
+      ['a@example.com'],
+    );
+    const fifth = verify('a@example.com', wrong);
+    await new Promise((r) => setTimeout(r, 300));
+    const right = verify('a@example.com', code);
+    await new Promise((r) => setTimeout(r, 300));
+    await holder.query('COMMIT');
+    assert.equal((await fifth).status, 'locked');
+    assert.equal(
+      (await right).status,
+      'locked',
+      'the right code came too late',
+    );
+  } finally {
+    holder.release();
+  }
+  assert.equal((await request('a@example.com')).status, 'locked');
+});
+
+test('the hour is exact: a wrong code 60 minutes after the last starts again at 1, a millisecond less adds to it', async (t) => {
+  const { request, verify, latestCode, rows } = await fresh(t);
+  const failures = async (email) =>
+    (
+      await rows(
+        `SELECT failures FROM email_code_purpose_lockouts WHERE email = $1`,
+        [email],
+      )
+    )[0]?.failures;
+  const t0 = Date.now();
+  for (const [email, gap] of [
+    ['edge@example.com', 60 * MIN],
+    ['inside@example.com', 60 * MIN - 1],
+  ]) {
+    await request(email, new Date(t0));
+    const wrong = wrongFor(await latestCode());
+    for (let i = 0; i < 4; i++)
+      await verify(email, wrong, { now: new Date(t0) });
+    assert.equal(await failures(email), 4);
+    const later = new Date(t0 + gap);
+    await request(email, later);
+    await verify(email, wrongFor(await latestCode()), { now: later });
+  }
+  assert.equal(await failures('edge@example.com'), 1, 'at exactly 60 minutes');
+  // 59:59.999 after the last: the fifth, so the lock is set and the count goes back to 0.
+  assert.equal(await failures('inside@example.com'), 0);
+});
+
+test('wrong guesses at a code that has run out don’t count towards a lock', async (t) => {
+  const { request, verify, latestCode } = await fresh(t);
+  const t0 = Date.now();
+  await request('a@example.com', new Date(t0));
+  const code = await latestCode();
+  const late = new Date(t0 + 11 * MIN);
+  for (let i = 0; i < 8; i++)
+    assert.equal(
+      (await verify('a@example.com', wrongFor(code), { now: late })).status,
+      'invalid',
+    );
+  assert.equal(
+    (await verify('a@example.com', code, { now: late })).status,
+    'expired',
+  );
+  assert.equal((await request('a@example.com', late)).status, 'sent');
+});
+
+test('a limit of 0 codes an hour sends none', async (t) => {
+  const { db } = await fresh(t);
+  const answer = await requestEmailSignInCode(db, sealing, {
+    email: 'a@example.com',
+    secret,
+    codesPerHour: 0,
+  });
+  assert.equal(answer.status, 'rate_limited');
+});

@@ -4,6 +4,9 @@ import {
   CODE_EXPIRED_WORDS,
   codeRequestRefusal,
   minutesToWait,
+  recoveryCheckWords,
+  recoveryCodeRequestWords,
+  signedOutRecoveryWords,
   signInCodeWords,
   signInVerifyWords,
 } from '../src/lib/email-code-words.ts';
@@ -117,5 +120,61 @@ test('Giving: an expired code stays on the code step, and the waits are said', (
   assert.equal(
     withdrawRefusalWords('SIGN_IN_LOCKED', undefined, 300),
     'Too many wrong codes. You can ask for a new code in 5 minutes.',
+  );
+});
+
+test('recovery email (signed in): asking for a code says the wait', () => {
+  assert.equal(
+    recoveryCodeRequestWords({
+      code: 'SIGN_IN_LOCKED',
+      retryAfterSeconds: 360,
+    }),
+    'Too many wrong codes. You can ask for a new code in 6 minutes.',
+  );
+  assert.equal(
+    recoveryCodeRequestWords({
+      code: 'TOO_MANY_CODES',
+      retryAfterSeconds: 1200,
+    }),
+    'You’ve asked for 3 codes in the last hour. Use the newest email, or try again in 20 minutes.',
+  );
+  assert.equal(
+    recoveryCodeRequestWords({ code: 'SAME_AS_SIGN_IN_EMAIL' }),
+    'Use a different address from your sign-in email.',
+  );
+  assert.equal(
+    recoveryCodeRequestWords({ code: 'EMAIL_INVALID' }),
+    'Check the address and try again.',
+  );
+  assert.equal(
+    recoveryCodeRequestWords({ code: 'NETWORK' }),
+    'We couldn’t send a code. Try again in a while.',
+  );
+});
+
+test('recovery email (signed in): checking a code', () => {
+  assert.equal(
+    recoveryCheckWords({ code: 'CODE_EXPIRED' }),
+    CODE_EXPIRED_WORDS,
+  );
+  assert.equal(
+    recoveryCheckWords({ code: 'SIGN_IN_LOCKED' }),
+    'Too many wrong codes. You can ask for a new code in 15 minutes.',
+  );
+  assert.equal(
+    recoveryCheckWords({ code: 'CODE_INVALID' }),
+    'That code isn’t right or has expired. After 5 wrong tries, wait 15 minutes.',
+  );
+  assert.equal(
+    recoveryCheckWords({ code: 'CODE_INVALID' }, { two: true }),
+    'One of those codes isn’t right or has expired. After 5 wrong tries, wait 15 minutes.',
+  );
+});
+
+test('recovery (signed out): a late code says so; anything else is the usual wrong-code words', () => {
+  assert.equal(signedOutRecoveryWords('CODE_EXPIRED'), CODE_EXPIRED_WORDS);
+  assert.equal(
+    signedOutRecoveryWords('CODE_INVALID'),
+    'That code isn’t right or has expired. Check it, or wait 15 minutes and send a new one.',
   );
 });

@@ -37,7 +37,7 @@ import {
 import type { z } from 'zod';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { CodedHttpException } from '../http/coded.exception.js';
+import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
@@ -116,11 +116,13 @@ export class RecoveryController {
         secret: this.config.AUTH_CODE_SECRET,
       },
     );
-    if (outcome === 'same_as_sign_in')
+    if (outcome.status === 'same_as_sign_in')
       throw new CodedHttpException(409, 'SAME_AS_SIGN_IN_EMAIL');
-    if (outcome === 'bad_address')
+    if (outcome.status === 'bad_address')
       throw new CodedHttpException(400, 'EMAIL_INVALID');
-    if (outcome !== 'sent') throw new CodedHttpException(429, 'TOO_MANY_CODES');
+    // Locked or three codes this hour: 429 with the wait, as every other code request.
+    const refused = codeRefused(outcome);
+    if (refused) throw refused;
     return { data: { sent: true } };
   }
 
@@ -137,9 +139,10 @@ export class RecoveryController {
       this.sealing,
       { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
     );
-    if (outcome === 'no_email')
+    if (outcome.status === 'no_email')
       throw new CodedHttpException(409, 'NO_SIGN_IN_EMAIL');
-    if (outcome !== 'sent') throw new CodedHttpException(429, 'TOO_MANY_CODES');
+    const refused = codeRefused(outcome);
+    if (refused) throw refused;
     return { data: { sent: true } };
   }
 
@@ -164,6 +167,10 @@ export class RecoveryController {
       throw new CodedHttpException(409, 'SAME_AS_SIGN_IN_EMAIL');
     if (outcome === 'needs_sign_in_code')
       throw new CodedHttpException(409, 'SIGN_IN_CODE_REQUIRED');
+    if (outcome === 'locked')
+      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    if (outcome === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (outcome !== 'confirmed')
       throw new CodedHttpException(400, 'CODE_INVALID');
     this.accountChanged(auth);
@@ -184,6 +191,10 @@ export class RecoveryController {
       signInCode: body.signInCode,
       secret: this.config.AUTH_CODE_SECRET,
     });
+    if (outcome === 'locked')
+      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    if (outcome === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (outcome !== 'removed')
       throw new CodedHttpException(400, 'CODE_INVALID');
     this.accountChanged(auth);
@@ -226,6 +237,9 @@ export class RecoveryController {
       throw new CodedHttpException(400, 'EMAIL_INVALID');
     if (outcome === 'new_email_busy')
       throw new CodedHttpException(429, 'TOO_MANY_CODES');
+    // Only a right code that ran out is told apart; a lock answers as a wrong code (see the op).
+    if (outcome === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (outcome !== 'code_sent')
       throw new CodedHttpException(400, 'CODE_INVALID');
     return { data: { sent: true } };
@@ -246,6 +260,8 @@ export class RecoveryController {
     });
     if (result.status === 'taken')
       throw new CodedHttpException(409, 'EMAIL_TAKEN');
+    if (result.status === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (result.status !== 'pending')
       throw new CodedHttpException(400, 'CODE_INVALID');
     return { data: { effectiveAt: result.effectiveAt.toISOString() } };

@@ -120,6 +120,12 @@ export async function issueEmailCode(
   if (locked) return { status: 'locked', retryAt: locked };
   const inbox = mailboxKey(input.email);
   const limit = input.codesPerHour ?? EMAIL_CODES_PER_HOUR;
+  // No codes allowed at all: nothing to age out, so the wait is the whole hour.
+  if (limit <= 0)
+    return {
+      status: 'rate_limited',
+      retryAt: new Date(input.now.getTime() + CODE_WINDOW_MS),
+    };
   // The newest `limit` codes in the hour: with that many, the oldest of them must age out first.
   const recent = await tx
     .select({ createdAt: emailCodes.createdAt })
@@ -190,6 +196,12 @@ export async function checkEmailCode(
   },
 ): Promise<EmailCodeCheck> {
   if (!/^\d{6}$/.test(input.code)) return 'invalid';
+  // One check at a time per address and purpose, before the lock is read: checks that arrive
+  // together are judged in turn, so none that read "not locked" can be judged after the fifth
+  // wrong code set the lock (review of #550, I2). Held until the caller's transaction ends.
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`email_code:${input.purpose}:${input.email}`}, 0))`,
+  );
   if (await lockedUntil(tx, input.email, input.purpose, input.now))
     return 'locked';
   const [latest] = await tx
@@ -215,6 +227,9 @@ export async function checkEmailCode(
     eq(emailCodeLockouts.purpose, input.purpose),
   );
   if (!matches) {
+    // A code that has run out can't be guessed into anything, so a wrong guess at it isn't counted:
+    // otherwise a stranger could keep an address locked with one old code (review of #550, M6).
+    if (latest.expiresAt <= input.now) return 'invalid';
     const windowStart = new Date(input.now.getTime() - FAILURE_WINDOW_MS);
     const [row] = await tx
       .insert(emailCodeLockouts)
@@ -226,7 +241,8 @@ export async function checkEmailCode(
       })
       .onConflictDoUpdate({
         target: [emailCodeLockouts.email, emailCodeLockouts.purpose],
-        // A mistake an hour or more after the last one is the first again (owner, 18 Dec 2026).
+        // A mistake an hour or more after the last one (exactly 60 minutes included) is the first
+        // again (owner, 18 Dec 2026).
         set: {
           failures: sql`CASE WHEN ${emailCodeLockouts.lastFailureAt} > ${windowStart.toISOString()}::timestamptz
             THEN ${emailCodeLockouts.failures} + 1 ELSE 1 END`,
@@ -290,7 +306,9 @@ export function requestEmailSignInCode(
           secret: input.secret,
           userId: owner?.id ?? null,
           now,
-          ...(input.codesPerHour ? { codesPerHour: input.codesPerHour } : {}),
+          ...(input.codesPerHour === undefined
+            ? {}
+            : { codesPerHour: input.codesPerHour }),
         })),
         unowned: !owner,
       };

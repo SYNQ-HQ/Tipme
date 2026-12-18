@@ -141,6 +141,41 @@ test('the fourth code in an hour is 429 TOO_MANY_CODES, with the wait', async ()
   assert.ok(seconds > 59 * 60 && seconds <= 60 * 60, `${seconds} s`);
 });
 
+test('a 429 on auth/code is the same for an address with an account and one without', async () => {
+  const owned = unique();
+  await signIn(owned);
+  const nobody = unique();
+  const shape = async (response) => {
+    const body = await response.json();
+    return {
+      status: response.status,
+      retryAfter: response.headers.has('retry-after'),
+      keys: Object.keys(body.error).sort(),
+      code: body.error.code,
+      message: body.error.message,
+      minutes: Math.ceil(body.error.retryAfterSeconds / 60),
+    };
+  };
+  // Three codes an hour: the owned address has used one signing in.
+  const fourth = async (email, sent) => {
+    for (let i = sent; i < 3; i++)
+      assert.equal((await post('/v1/auth/code', { email })).status, 202);
+    return shape(await post('/v1/auth/code', { email }));
+  };
+  const limited = await fourth(owned, 1);
+  assert.deepEqual(await fourth(nobody, 0), limited);
+  assert.equal(limited.code, 'TOO_MANY_CODES');
+  // Locked: five wrong codes at each address's latest code.
+  const lockedShape = async (email) => {
+    for (let i = 0; i < 5; i++)
+      await post('/v1/auth/verify', { email, code: '000000' });
+    return shape(await post('/v1/auth/code', { email }));
+  };
+  const a = await lockedShape(owned);
+  assert.deepEqual(await lockedShape(nobody), a);
+  assert.equal(a.code, 'SIGN_IN_LOCKED');
+});
+
 test('the right code after it expired is 400 CODE_EXPIRED; a wrong one stays CODE_INVALID', async () => {
   const email = unique();
   await post('/v1/auth/code', { email });

@@ -71,3 +71,38 @@ export function signInVerifyWords(result: CodeRefusal): string | null {
       return null;
   }
 }
+
+/** Settings, recovery email: asking for a code (to the new address or the sign-in one). */
+export function recoveryCodeRequestWords(result: CodeRefusal): string {
+  return (
+    codeRequestRefusal(result) ??
+    (result.code === 'SAME_AS_SIGN_IN_EMAIL'
+      ? 'Use a different address from your sign-in email.'
+      : result.code === 'EMAIL_INVALID'
+        ? 'Check the address and try again.'
+        : 'We couldn’t send a code. Try again in a while.')
+  );
+}
+
+/** Settings, recovery email: a code refused when confirming or removing. `two`: both codes asked. */
+export function recoveryCheckWords(
+  result: CodeRefusal,
+  options: { two?: boolean } = {},
+): string {
+  if (result.code === 'CODE_EXPIRED') return CODE_EXPIRED_WORDS;
+  if (result.code === 'SIGN_IN_LOCKED')
+    return lockedWords(result.retryAfterSeconds);
+  return options.two
+    ? 'One of those codes isn’t right or has expired. After 5 wrong tries, wait 15 minutes.'
+    : 'That code isn’t right or has expired. After 5 wrong tries, wait 15 minutes.';
+}
+
+/**
+ * /recover, signed out: only a late code is told apart. A lock answers there as a wrong code, so
+ * nothing says whether the address has an account (review of #550, I1).
+ */
+export function signedOutRecoveryWords(code: string): string {
+  return code === 'CODE_EXPIRED'
+    ? CODE_EXPIRED_WORDS
+    : 'That code isn’t right or has expired. Check it, or wait 15 minutes and send a new one.';
+}
