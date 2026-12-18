@@ -197,7 +197,9 @@ jobs:
     # repo runs on 4-core runners again. Files are dealt to the shards by recorded time
     # (scripts/timings/integration.json, docs/runbooks/ci-shard-timings.md), not by position:
     # the slowest count-split shard ran about 561 s of tests (median, Dec 2026).
-    timeout-minutes: 15
+    # 20 since 18 Dec 2026: shards run about 11-14 minutes with setup, and #530's shard 4
+    # hit the old 15 and was cancelled (owner, 18 Dec).
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
