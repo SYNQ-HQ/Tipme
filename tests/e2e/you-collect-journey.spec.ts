@@ -21,7 +21,8 @@ const COPY = {
     'You can take tips now. Add your bank account when you want to withdraw.',
   kept: 'Kept for you until you add your bank account.',
   addBank: 'Add bank account',
-  verified: 'You’re all set. Your tips are on their way to you.',
+  verified:
+    'You’re all set. Your tips are arriving, and you can withdraw them once they’re ready.',
 } as const;
 
 const BANK = 'Pretend Guaranty Bank';
@@ -214,7 +215,9 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
     await page.goto('/dashboard');
     const balance = main.getByRole('region', { name: 'Your balance' });
     await expect(balance.getByTestId('kept')).toContainText(COPY.kept);
-    await expect(balance.getByTestId('ready')).toHaveCount(0);
+    await expect(balance.getByTestId('ready-line')).toHaveText(
+      'Nothing ready to withdraw yet',
+    );
     await page.goto('/dashboard/withdraw');
     const form = page.getByRole('region', { name: COPY.addBank });
     await expect(form).toBeVisible();
@@ -260,13 +263,16 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
         timeout: 2000,
       });
     }).toPass({ timeout: 20_000 });
+    const newAccounts = main.getByRole('region', { name: 'New accounts' });
     await expect(
-      main.getByText(
-        /^New accounts can withdraw up to ₦50,000 the first time\.$/,
-      ),
+      newAccounts.getByText('Your first withdrawal can be up to ₦50,000.', {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
-      main.getByText('You can withdraw up to ₦200,000 a day.', { exact: true }),
+      newAccounts.getByText('You can withdraw up to ₦200,000 a day.', {
+        exact: true,
+      }),
     ).toBeVisible();
     await page.getByLabel('Amount (NGN)').fill('1900');
     // The whole balance: the reload after it reads ₦0, and the slip must still say it (review I1).
@@ -278,7 +284,7 @@ test('a new recipient takes a tip before verifying and withdraws after adding ba
     await page.getByRole('button', { name: 'Withdraw ₦1,900' }).click();
     await expect(page.getByText('Withdrawal requested')).toBeVisible();
     await reloaded;
-    await expect(page.getByTestId('withdraw-available')).toHaveText('₦0');
+    await expect(page.getByTestId('withdraw-total')).toHaveText('₦0');
     await expect(page.getByText('Withdrawal requested')).toBeVisible();
     const history = page.getByRole('region', { name: 'Your withdrawals' });
     // What is sent: the ₦1,900 less the ₦50 transfer fee (owner, 25 Nov 2026).

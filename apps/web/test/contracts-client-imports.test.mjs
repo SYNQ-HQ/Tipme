@@ -133,7 +133,7 @@ test('@tipme/contracts/copy imports only the slices’ own copy files, which imp
   assert.equal(barrel.COLLECT_HELD_NOTE, copy.COLLECT_HELD_NOTE);
   assert.equal(
     copy.COLLECT_HELD_NOTE.refundHeld('₦3,000'),
-    '₦3,000 is held while a refund is settled.',
+    '₦3,000 is on hold while a refund is settled.',
   );
 });
 

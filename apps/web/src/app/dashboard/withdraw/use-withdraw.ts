@@ -25,6 +25,13 @@ import type { PayoutBanksState } from '@/lib/payout-banks';
 import { usePayoutBanks } from '@/lib/use-payout-banks';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
+  collectBlocksWithdraw,
+  hasCollectLimits,
+  moneyBreakdown,
+  readyFromQuote,
+  type MoneyBreakdown,
+} from '@/lib/money-words';
+import {
   belowMinimum,
   collectWithdrawView,
   withdrawableNow,
@@ -144,6 +151,11 @@ export interface WithdrawModel {
   onItsWay: CollectWithdrawView | null;
   /** Null until the summary, collect and quote are read (and while onItsWay shows). */
   derived: WithdrawDerived | null;
+  /**
+   * The top figure (flow fixes #9): Home's same total, its ready line and its parts. Null until the
+   * summary and collect are read.
+   */
+  money: MoneyBreakdown | null;
 }
 
 export function useWithdraw(): WithdrawModel {
@@ -190,8 +202,7 @@ export function useWithdraw(): WithdrawModel {
     reload: reloadCollect,
   } = useCollectStatus();
   // Task 15 fix round 2: after support changed their name, the bank is added again (readdBank).
-  const collecting =
-    collect !== null && (!collect.verified || collect.readdBank);
+  const collecting = collectBlocksWithdraw(collect);
   // The partner's bank list, only for the add-bank-details form, read once it is needed.
   const { state: bankList, retry: retryBanks } = usePayoutBanks(collecting);
   // Verified while this page was open: "You’re all set" stays for this visit.
@@ -262,6 +273,25 @@ export function useWithdraw(): WithdrawModel {
           amount,
           withdrawals,
           nextWithdrawals,
+        })
+      : null;
+  // Adding the bank, or verified with nothing to withdraw: nothing can go now, and no quote is
+  // waited for. Otherwise the quote's rule, as Home reads it.
+  const money =
+    summary && collectKnown && !collectFailed
+      ? moneyBreakdown({
+          summary,
+          ...(collect && onItsWay
+            ? { ready: BigInt(0) }
+            : readyFromQuote({
+                availableMinor: summary.availableMinor,
+                withdrawalsAvailable: summary.withdrawalsAvailable,
+                quote: latest.error ? null : latest.data,
+                needsCheck: latest.needsCheck,
+                // The rule Home shares (fix round 1, M3): no bank yet, or the bank to add again.
+                collectBlocked: collecting,
+                collectLimits: hasCollectLimits(collect),
+              })),
         })
       : null;
   const chosen = amount === null ? null : BigInt(amount);
@@ -384,6 +414,7 @@ export function useWithdraw(): WithdrawModel {
     send,
     onItsWay,
     derived,
+    money,
   };
 }
 

@@ -37,6 +37,7 @@ export function dashboardSummary(
       held: string;
       refund_held: string;
       dispute_review: string;
+      dispute_held: string;
       verified: boolean | null;
       confirming: string;
       date: string;
@@ -86,6 +87,7 @@ export function dashboardSummary(
       balance AS (${balanceQuery(profileId)})
       SELECT totals.today, totals.yesterday, totals.this_week, totals.last_week,
              balance.payable, balance.reserved, balance.held, balance.refund_held, balance.dispute_review,
+             balance.dispute_held,
              balance.verified,
              balance.confirming,
              days.date, days.net
@@ -113,6 +115,10 @@ export function dashboardSummary(
       keptMinor: parts.keptMinor.toString(),
       onItsWayMinor: parts.onItsWayMinor.toString(),
       refundHeldMinor: parts.refundHeldMinor.toString(),
+      // Fix round 1 (I4): what a dispute holds, counted once (RI4), and dispute-review shares.
+      disputeHeldMinor: (
+        BigInt(row?.dispute_held ?? '0') + parts.disputeReviewMinor
+      ).toString(),
       today: row?.today ?? '0',
       yesterday: row?.yesterday ?? '0',
       thisWeek: row?.this_week ?? '0',

@@ -9,13 +9,19 @@ export interface DashboardSummary {
   /**
    * You collect: money TipMe holds for the recipient, never part of `availableMinor` and never
    * withdrawable until it arrives. Before they are verified it is `keptMinor` ("Kept for you until
-   * you add your bank details"); after, `onItsWayMinor` ("On its way to you"). "0" for everyone else.
-   * What is held while a refund of one of their tips is settled is neither: `refundHeldMinor`
-   * ("Held while a refund is settled"). The words are `COLLECT_HELD_WORDS`.
+   * you add your bank account"); after, `onItsWayMinor` (shown as "Arriving"). "0" for everyone
+   * else. What is held while a refund of one of their tips is settled is neither: `refundHeldMinor`
+   * (shown under "On hold"). The words are `MONEY_WORDS` and `COLLECT_HELD_WORDS`.
    */
   keptMinor: string;
   onItsWayMinor: string;
   refundHeldMinor: string;
+  /**
+   * What a dispute on their tips holds (fix round 1, I4): the balance's dispute term, net of the
+   * tip's refunds so it is counted once (RI4), plus shares held in review for a dispute (RM11).
+   * Never part of `availableMinor`; shown under "On hold" and in the one total.
+   */
+  disputeHeldMinor: string;
   today: string;
   yesterday: string;
   thisWeek: string;

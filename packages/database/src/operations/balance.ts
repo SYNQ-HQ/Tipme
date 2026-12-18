@@ -212,6 +212,9 @@ export function balanceQuery(
         WHERE a.code = 'held_for_recipients' AND a.profile_id = ${profileId}) AS held,
       ${collect ? refundHeldSql(sql`${profileId}`) : sql`0`} AS refund_held,
       ${collect ? disputeReviewSql(sql`${profileId}`) : sql`0`} AS dispute_review,
+      -- Fix round 1 (I4): the dispute term above on its own, so the recipient sees it (On hold, in
+      -- the one total). The same sum, net of the tip's refunds (RI4); zero without collect money.
+      ${collect ? disputeHeldSql(profileId) : sql`0`} AS dispute_held,
       (SELECT ${profiles.collectionMode} = 'collect' FROM profiles WHERE profiles.id = ${profileId})
         OR EXISTS (SELECT 1 FROM disputes x JOIN tips dt ON dt.id = x.tip_id
                     WHERE dt.profile_id = ${profileId})
@@ -257,8 +260,14 @@ export interface Balance {
   confirmingMinor: bigint;
   keptMinor: bigint;
   onItsWayMinor: bigint;
-  /** RM7: held while a refund of one of their tips is settled ("Held while a refund is settled"). */
+  /** RM7: held while a refund of one of their tips is settled (shown under "On hold"). */
   refundHeldMinor: bigint;
+  /**
+   * Fix round 1 (I4): what a dispute on their tips holds: the balance's dispute term (net of the
+   * tip's refunds, RI4, so counted once) plus shares in review for a dispute (RM11). Never in
+   * `availableMinor`; shown under "On hold".
+   */
+  disputeHeldMinor: bigint;
 }
 
 /** The balance, and whether the person is on You collect (so callers need no second read). */
@@ -272,6 +281,7 @@ export async function balanceWithModeIn(
     held: string | null;
     refund_held: string | null;
     dispute_review: string | null;
+    dispute_held: string | null;
     collect_money: boolean | null;
     verified: boolean | null;
     collecting: boolean | null;
@@ -286,13 +296,14 @@ export async function balanceWithModeIn(
     result = await tx.execute<BalanceRow>(balanceQuery(profileId));
   const row = result.rows[0];
   const held = BigInt(row?.held ?? '0');
-  // RM11: a share in review for a dispute is neither kept nor on its way; the dispute notice says it.
-  const { keptMinor, onItsWayMinor, refundHeldMinor } = heldParts(
-    held,
-    BigInt(row?.refund_held ?? '0'),
-    row?.verified === true,
-    BigInt(row?.dispute_review ?? '0'),
-  );
+  // RM11: a share in review for a dispute is neither kept nor on its way: it is held for the dispute.
+  const { keptMinor, onItsWayMinor, refundHeldMinor, disputeReviewMinor } =
+    heldParts(
+      held,
+      BigInt(row?.refund_held ?? '0'),
+      row?.verified === true,
+      BigInt(row?.dispute_review ?? '0'),
+    );
   return {
     availableMinor:
       BigInt(row?.payable ?? '0') - BigInt(row?.reserved ?? '0') - held,
@@ -300,6 +311,7 @@ export async function balanceWithModeIn(
     keptMinor,
     onItsWayMinor,
     refundHeldMinor,
+    disputeHeldMinor: BigInt(row?.dispute_held ?? '0') + disputeReviewMinor,
     collecting: row?.collecting === true,
   };
 }

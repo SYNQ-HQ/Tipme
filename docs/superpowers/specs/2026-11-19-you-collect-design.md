@@ -244,30 +244,30 @@ Today's withdrawal holds, staff serious actions and the issues inbox are reused.
 
 Never name the partner. Never say "wallet", "account with TipMe", "protected", "insured" or anything implying a licence or a bank.
 
-The bank form's lines (name hint, name missing, finding the account, account not found and name mismatch) are the owner's wording of 22 Nov 2026.
+The bank form's lines (name hint, name missing, finding the account, account not found and name mismatch) are the owner's wording of 22 Nov 2026. Verified, On its way, Receipt and First withdrawal cap follow the flow fixes of 18 Dec 2026 (one money vocabulary: Arriving, Ready to withdraw, On hold).
 
-| Where                  | Text                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| Dashboard, no bank yet | "You can take tips now. Add your bank account when you want to withdraw."       |
-| Balance note           | "Kept for you until you add your bank account."                                 |
-| Withdraw, no bank      | "Add bank account" · "Use a bank account in your own name."                     |
-| Name hint              | "Use the name on your bank account."                                            |
-| Name missing           | "Enter your first name." · "Enter your last name."                              |
-| Finding the account    | "Finding your account…"                                                         |
-| Account not found      | "We couldn’t find this account. Check the bank and account number."             |
-| Name confirm           | "Is this you? {BANK NAME}"                                                      |
-| Checking               | "We’re checking your details. This usually takes a few minutes."                |
-| Manual check           | "We’re checking this by hand. We’ll tell you when it’s done."                   |
-| Name mismatch          | "This account isn’t in your name. Use one that is."                             |
-| Verified               | "You’re all set. Your tips are on their way to you."                            |
-| On its way             | "On its way to you"                                                             |
-| Reminder, day 7 / 21   | "You have {amount} in tips waiting. Add your bank account to withdraw it."      |
-| Reminder, day 28       | "Add your bank account by {date}, or your page will pause new tips."            |
-| Paused (recipient)     | "Your page has paused tips. Add your bank account to start taking tips again."  |
-| Paused (supporter)     | "{Name} can’t take tips right now. Please try again later."                     |
-| Receipt                | "Paid to TipMe for {Name}"                                                      |
-| First withdrawal cap   | "New accounts can withdraw up to {amount} the first time."                      |
-| Dispute hold           | "A payment to you is being questioned. We’ve held {amount} until it’s settled." |
+| Where                  | Text                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| Dashboard, no bank yet | "You can take tips now. Add your bank account when you want to withdraw."               |
+| Balance note           | "Kept for you until you add your bank account."                                         |
+| Withdraw, no bank      | "Add bank account" · "Use a bank account in your own name."                             |
+| Name hint              | "Use the name on your bank account."                                                    |
+| Name missing           | "Enter your first name." · "Enter your last name."                                      |
+| Finding the account    | "Finding your account…"                                                                 |
+| Account not found      | "We couldn’t find this account. Check the bank and account number."                     |
+| Name confirm           | "Is this you? {BANK NAME}"                                                              |
+| Checking               | "We’re checking your details. This usually takes a few minutes."                        |
+| Manual check           | "We’re checking this by hand. We’ll tell you when it’s done."                           |
+| Name mismatch          | "This account isn’t in your name. Use one that is."                                     |
+| Verified               | "You’re all set. Your tips are arriving, and you can withdraw them once they’re ready." |
+| On its way             | "Arriving"                                                                              |
+| Reminder, day 7 / 21   | "You have {amount} in tips waiting. Add your bank account to withdraw it."              |
+| Reminder, day 28       | "Add your bank account by {date}, or your page will pause new tips."                    |
+| Paused (recipient)     | "Your page has paused tips. Add your bank account to start taking tips again."          |
+| Paused (supporter)     | "{Name} can’t take tips right now. Please try again later."                             |
+| Receipt                | "Paid to TipMe for {Name}" · "TipMe passes your tip on to {Name}."                      |
+| First withdrawal cap   | "Your first withdrawal can be up to {amount}." (in the New accounts box)                |
+| Dispute hold           | "A payment to you is being questioned. We’ve held {amount} until it’s settled."         |
 
 The Terms and the supporter-facing fee and refund wording need updating for TipMe as the merchant of record. That wording needs legal review; this document does not write it.
 

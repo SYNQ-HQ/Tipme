@@ -7,6 +7,7 @@ import {
   type CollectBankView,
   type CollectLegalName,
 } from '@tipme/contracts';
+import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
@@ -666,7 +667,8 @@ export async function tellVerified(
       userId: row.userId,
       kind: 'collect_verified',
       title: 'You’re all set',
-      body: 'You’re all set. Your tips are on their way to you.',
+      // The dashboard's own words (flow fixes #10, fix round 1 I5): never "on their way to you".
+      body: COLLECT_COPY.verified,
       createdAt: input.now,
     })
     .onConflictDoNothing();

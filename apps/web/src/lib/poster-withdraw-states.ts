@@ -1,6 +1,6 @@
 // The poster Withdraw's screens where nothing can be sent (plan 2026-12-12-dashboard-withdraw-
 // fidelity, Task 5), as the reference's compositions (every-screen.html #/withdraw, lines
-// 1532–1540): the balance figure, a banner, the empty block and one action. Pure, so unit tested;
+// 1532–1540): a banner, the empty block and one action (the total is the page's, above). Pure, so unit tested;
 // every word is withdrawState().notice's or a copy constant's, never a provider's name. Relative
 // imports only: node --test reads this file.
 import type {
@@ -22,8 +22,11 @@ export type StateAction =
 export type StateBannerIcon = 'bank' | 'lock' | 'clock' | 'info' | 'pause';
 
 export interface StateView {
-  /** "Available" and the balance, as the reference's giant figure. */
-  figure: { caption: string; minor: string } | null;
+  /**
+   * No figure of its own: the page's top figure is the one total, above every state (flow fixes
+   * #9), so a state never says "Available".
+   */
+  figure?: never;
   banner: {
     icon: StateBannerIcon;
     title: string;
@@ -42,11 +45,9 @@ const SETTINGS_GET_PAID = '/dashboard/settings#get-paid';
 /** What a blocked Withdraw shows, from today's state (withdrawState) and the quote. */
 export function blockedView(
   state: WithdrawState,
-  availableMinor: string,
   quote: WithdrawalQuoteResponse | null,
 ): StateView {
   const { notice } = state;
-  const figure = { caption: 'Available', minor: availableMinor };
   const banner = (
     icon: StateBannerIcon,
     tag: 'Checking' | null = null,
@@ -59,7 +60,6 @@ export function blockedView(
   switch (state.kind) {
     case 'no_destination':
       return {
-        figure,
         banner: banner('bank'),
         empty: null,
         action: {
@@ -74,7 +74,6 @@ export function blockedView(
         quote?.state === 'setup_needed' ? quote.onboardingUrl : undefined;
       const href = onboarding ?? notice.href;
       return {
-        figure,
         banner: banner('lock'),
         empty: null,
         action:
@@ -85,28 +84,25 @@ export function blockedView(
     }
     case 'destination_pending':
       return {
-        figure,
         banner: banner('clock', 'Checking'),
         empty: null,
         action: null,
       };
     case 'paused':
-      return { figure, banner: banner('pause'), empty: null, action: null };
+      return { banner: banner('pause'), empty: null, action: null };
     case 'needs_check':
       return {
-        figure,
         banner: banner('info'),
         empty: null,
         action: { kind: 'check-again' },
       };
     case 'provider_unavailable':
     case 'held_elsewhere':
-      return { figure, banner: banner('info'), empty: null, action: null };
+      return { banner: banner('info'), empty: null, action: null };
     case 'ready':
       // Nothing that can go now: the empty block and the link to share. A balance that can't go
-      // (smaller than the fee, or still reaching our payment partner) is still shown.
+      // (smaller than the fee, or still reaching our payment partner) is in the total above.
       return {
-        figure: BigInt(availableMinor) > BigInt(0) ? figure : null,
         banner: null,
         empty: { title: notice.title, body: notice.body },
         action: { kind: 'share' },
@@ -118,7 +114,7 @@ export function blockedView(
 export function collectBankView(
   collect: Pick<CollectStatusView, 'bank' | 'readdBank'>,
 ): StateView {
-  const none = { figure: null, empty: null };
+  const none = { empty: null };
   if (!collect.bank || collect.readdBank)
     return {
       ...none,
