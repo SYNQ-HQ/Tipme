@@ -65,23 +65,110 @@ export function readWorthRetrying(
   );
 }
 
+/** The longest a refused read waits for its one retry; a longer Retry-After gets no retry. */
+const RATE_LIMIT_WAIT_CAP_MS = 5_000;
+/** The wait when a 429 carries no readable Retry-After. */
+const RATE_LIMIT_WAIT_DEFAULT_MS = 2_000;
+/** The shortest wait, even for Retry-After: 0, so a refused read never comes straight back. */
+const RATE_LIMIT_WAIT_FLOOR_MS = 250;
+/** Up to this much is added to a 429 wait, so a page's refused reads don't all return at once. */
+const RATE_LIMIT_JITTER_MS = 300;
+/** A retry is only worth sending with at least this long left to answer in, after its wait. */
+const RETRY_MIN_TIME_LEFT_MS = 1_000;
+
+/**
+ * How long a read refused by a rate limit (429) waits before its one retry: the API's Retry-After
+ * (seconds, or an HTTP date), at least 250 ms, or 2 s when there is none to read. Null, no retry,
+ * when it asks for more than 5 s: the API's windows are fixed to the minute, so a longer wait can't
+ * end inside the cap, and an early retry would only use up the next allowance.
+ */
+export function rateLimitWaitMs(retryAfter: string | null): number | null {
+  const value = retryAfter?.trim() ?? '';
+  let ms: number | null = null;
+  if (/^\d+$/.test(value)) ms = Number(value) * 1000;
+  else if (value && !/^[-+]?\d/.test(value)) {
+    const at = Date.parse(value);
+    if (Number.isFinite(at)) ms = Math.max(0, at - Date.now());
+  }
+  if (ms === null) return RATE_LIMIT_WAIT_DEFAULT_MS;
+  if (ms > RATE_LIMIT_WAIT_CAP_MS) return null;
+  return Math.max(ms, RATE_LIMIT_WAIT_FLOOR_MS);
+}
+
+/** Waits `ms`; false at once if `signal` cancels first (or already has). */
+function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(false);
+    const done = () => {
+      signal?.removeEventListener('abort', cancelled);
+      resolve(true);
+    };
+    const timer = setTimeout(done, ms);
+    const cancelled = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal?.addEventListener('abort', cancelled, { once: true });
+  });
+}
+
+/**
+ * Every signed-in call goes through here, so the dashboard's panels (usePanel) and the pages that
+ * read on their own (Withdraw's balance and bank) all get the same quiet second try of a read.
+ * With `timeoutMs`, it bounds the whole call, the retry and its wait included.
+ */
 export async function apiFetch<T>(
   path: string,
   init: ApiFetchInit = {},
 ): Promise<SessionResult<T>> {
-  const first = await sendOnce<T>(path, init);
-  if (!readWorthRetrying(init.method ?? 'GET', first)) return first;
-  // Jittered, so a page's several reads don't all come back in the same instant.
-  await new Promise((resolve) =>
-    setTimeout(resolve, READ_RETRY_MS + Math.random() * READ_RETRY_MS),
-  );
-  return sendOnce<T>(path, init);
+  const method = init.method ?? 'GET';
+  const deadline = init.timeoutMs ? Date.now() + init.timeoutMs : undefined;
+  const {
+    result: first,
+    retryAfter,
+    rateLimited,
+  } = await sendOnce<T>(path, init);
+  const wait = retryWaitMs(method, first, rateLimited, retryAfter);
+  if (wait === null) return first;
+  let retry = init;
+  if (deadline !== undefined) {
+    const left = deadline - Date.now();
+    if (left < wait + RETRY_MIN_TIME_LEFT_MS) return first;
+    retry = { ...init, timeoutMs: left - wait };
+  }
+  if (!(await pause(wait, init.signal)))
+    return { ok: false, status: 0, code: 'NETWORK' };
+  return (await sendOnce<T>(path, retry)).result;
 }
 
-async function sendOnce<T>(
-  path: string,
-  init: ApiFetchInit,
-): Promise<SessionResult<T>> {
+/** How long to wait before the one retry of a failed read, or null for no retry. */
+function retryWaitMs(
+  method: string,
+  first: SessionResult<unknown>,
+  rateLimited: boolean,
+  retryAfter: string | null,
+): number | null {
+  // A read refused by a rate limit (18 Dec 2026): wait as the API asks, then once more. Never a
+  // write: whether to repeat it is the caller's choice, as with the 503 retry below.
+  if (method === 'GET' && rateLimited) {
+    const wait = rateLimitWaitMs(retryAfter);
+    return wait === null ? null : wait + Math.random() * RATE_LIMIT_JITTER_MS;
+  }
+  // Jittered, so a page's several reads don't all come back in the same instant.
+  if (readWorthRetrying(method, first))
+    return READ_RETRY_MS + Math.random() * READ_RETRY_MS;
+  return null;
+}
+
+interface Sent<T> {
+  result: SessionResult<T>;
+  /** The answer's Retry-After header, read only for a 429. */
+  retryAfter: string | null;
+  /** A 429 from the rate limiter: code RATE_LIMITED, or no body to say otherwise. */
+  rateLimited: boolean;
+}
+
+async function sendOnce<T>(path: string, init: ApiFetchInit): Promise<Sent<T>> {
   const abort =
     init.timeoutMs || init.signal ? new AbortController() : undefined;
   const timer =
@@ -105,33 +192,60 @@ async function sendWith<T>(
   path: string,
   init: ApiFetchInit,
   abort: AbortController | undefined,
-): Promise<SessionResult<T>> {
-  const method = init.method ?? 'GET';
+): Promise<Sent<T>> {
   let response: Response;
   try {
-    response = await fetch(`${API_ORIGIN}${path}`, {
-      method,
-      ...(abort ? { signal: abort.signal } : {}),
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        ...(method === 'GET'
-          ? {}
-          : {
-              'content-type': init.file?.type || 'application/json',
-              'x-tipme-csrf': '1',
-            }),
-        ...init.headers,
-      },
-      ...(init.file
-        ? { body: init.file }
-        : init.body === undefined
-          ? {}
-          : { body: JSON.stringify(init.body) }),
-    });
+    response = await fetchOnce(path, init, abort);
   } catch {
-    return { ok: false, status: 0, code: 'NETWORK' };
+    return {
+      result: { ok: false, status: 0, code: 'NETWORK' },
+      retryAfter: null,
+      rateLimited: false,
+    };
   }
+  const { result, coded } = await readAnswer<T>(path, response);
+  const refused = response.status === 429;
+  return {
+    result,
+    retryAfter: refused ? response.headers.get('retry-after') : null,
+    rateLimited:
+      refused && (!coded || (!result.ok && result.code === 'RATE_LIMITED')),
+  };
+}
+
+function fetchOnce(
+  path: string,
+  init: ApiFetchInit,
+  abort: AbortController | undefined,
+): Promise<Response> {
+  const method = init.method ?? 'GET';
+  return fetch(`${API_ORIGIN}${path}`, {
+    method,
+    ...(abort ? { signal: abort.signal } : {}),
+    credentials: 'include',
+    cache: 'no-store',
+    headers: {
+      ...(method === 'GET'
+        ? {}
+        : {
+            'content-type': init.file?.type || 'application/json',
+            'x-tipme-csrf': '1',
+          }),
+      ...init.headers,
+    },
+    ...(init.file
+      ? { body: init.file }
+      : init.body === undefined
+        ? {}
+        : { body: JSON.stringify(init.body) }),
+  });
+}
+
+/** The answer as a result; `coded`: the body named an error code. */
+async function readAnswer<T>(
+  path: string,
+  response: Response,
+): Promise<{ result: SessionResult<T>; coded: boolean }> {
   const body =
     response.status === 204
       ? null
@@ -150,33 +264,45 @@ async function sendWith<T>(
   // Staging: the preview ticket ran out. The page goes to the password page; this is not a
   // sign-out, so the hint is untouched and the caller hears "couldn't reach TipMe" (status 0).
   if (previewRefused(response.status, body))
-    return { ok: false, status: 0, code: PREVIEW_REQUIRED };
+    return {
+      result: { ok: false, status: 0, code: PREVIEW_REQUIRED },
+      coded: true,
+    };
   const signedIn = hintFromAnswer(path, response.status);
   if (signedIn !== undefined) writeSignedInHint(signedIn);
   if (response.status === 204)
-    return { ok: true, status: 204, data: undefined as T };
+    return {
+      result: { ok: true, status: 204, data: undefined as T },
+      coded: false,
+    };
   if (response.ok && body && 'data' in body)
     return {
-      ok: true,
-      status: response.status,
-      data: body.data as T,
-      ...(body.meta && typeof body.meta === 'object'
-        ? { meta: body.meta as Record<string, unknown> }
-        : {}),
+      coded: false,
+      result: {
+        ok: true,
+        status: response.status,
+        data: body.data as T,
+        ...(body.meta && typeof body.meta === 'object'
+          ? { meta: body.meta as Record<string, unknown> }
+          : {}),
+      },
     };
   return {
-    ok: false,
-    status: response.status,
-    code: body?.error?.code ?? 'INTERNAL_ERROR',
-    ...(body?.error?.fields ? { fields: body.error.fields } : {}),
-    ...(body?.error?.reason ? { reason: body.error.reason } : {}),
-    ...(body?.error?.message ? { message: body.error.message } : {}),
-    ...(Array.isArray(body?.error?.issues)
-      ? { issues: body.error.issues }
-      : {}),
-    ...(typeof body?.error?.costEstimateMinor === 'string'
-      ? { costEstimateMinor: body.error.costEstimateMinor }
-      : {}),
+    coded: typeof body?.error?.code === 'string',
+    result: {
+      ok: false,
+      status: response.status,
+      code: body?.error?.code ?? 'INTERNAL_ERROR',
+      ...(body?.error?.fields ? { fields: body.error.fields } : {}),
+      ...(body?.error?.reason ? { reason: body.error.reason } : {}),
+      ...(body?.error?.message ? { message: body.error.message } : {}),
+      ...(Array.isArray(body?.error?.issues)
+        ? { issues: body.error.issues }
+        : {}),
+      ...(typeof body?.error?.costEstimateMinor === 'string'
+        ? { costEstimateMinor: body.error.costEstimateMinor }
+        : {}),
+    },
   };
 }
 

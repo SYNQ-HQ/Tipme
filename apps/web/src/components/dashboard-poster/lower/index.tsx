@@ -82,9 +82,41 @@ export function PosterHomePit({
 }
 
 /**
+ * The setup steps, raised into the poster head on the first day and after a reset (flow fixes #22):
+ * under #533's bank to-do and the greeting, above the number, the tapes and the coin pit, while
+ * setup items remain. Nothing otherwise.
+ */
+export function PosterHomeSetup({
+  summary,
+  activity,
+  collect,
+  collectKnown,
+}: {
+  summary: DashboardSummary;
+  activity: ActivityRow[];
+  collect: CollectStatusView | null;
+  collectKnown: boolean;
+}) {
+  const { profile } = useRecipient();
+  const firstDay = activity.length === 0 && summary.availableMinor === '0';
+  const setup = homeSetup({ afterReset: profile.afterReset, firstDay });
+  if (setup === 'none' || (setup === 'first-day' && !firstDay)) return null;
+  return (
+    <div className="dp-setup-raised">
+      <SetupSteps
+        setup={setup}
+        firstDay={firstDay}
+        collect={collect}
+        collectKnown={collectKnown}
+      />
+    </div>
+  );
+}
+
+/**
  * The poster Home below the tapes and banners (plan 2026-12-12-dashboard-home-fidelity, Tasks
- * 10–13), in the reference's order (SCREENS.home): the setup steps when there are any, "Your
- * numbers." and "Your tips." on every Home but the first day, then moments, all-time tips and the
+ * 10–13), in the reference's order (SCREENS.home): "Your numbers." and "Your tips." on every Home
+ * but the first day (the setup steps are raised into the head: PosterHomeSetup), then moments, all-time tips and the
  * business band. The coin pit is not here: it comes just before, after the reminders (PosterHomePit).
  */
 export function PosterHomeLower({
@@ -92,8 +124,6 @@ export function PosterHomeLower({
   activity,
   arriving,
   highlighted,
-  collect,
-  collectKnown,
   latestWeek,
   weekLabel,
   notes,
@@ -102,8 +132,6 @@ export function PosterHomeLower({
   activity: ActivityRow[];
   arriving: ReadonlySet<string>;
   highlighted: ReadonlySet<string>;
-  collect: CollectStatusView | null;
-  collectKnown: boolean;
   latestWeek: { week: string; data: WeeklyReportData } | null;
   weekLabel: string | null;
   /** The latest notes Home read (newest first), for the rows and the paper. */
@@ -138,12 +166,6 @@ export function PosterHomeLower({
     posterCopyState({ summary, activityCount: activity.length }) === 'new';
   return (
     <div className="dp dp-lower">
-      <SetupSteps
-        setup={setup}
-        firstDay={firstDay}
-        collect={collect}
-        collectKnown={collectKnown}
-      />
       {showNumbers(setup) && (
         <>
           <Numbers summary={summary} />

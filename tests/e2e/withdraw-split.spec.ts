@@ -123,13 +123,13 @@ test('a split owner sees one balance, withdraws, and sees two parts', async ({
   );
   await expect(async () => {
     await page.goto('/dashboard/withdraw');
-    await expect(page.getByTestId('withdraw-available')).toHaveText('₦3,800', {
+    await expect(page.getByTestId('withdraw-total')).toHaveText('₦3,800', {
       timeout: 1000,
     });
   }).toPass({ timeout: 15_000 });
   // One balance: the meter says the whole of it, and all of it can go.
-  await expect(page.locator('.withdraw__meter')).toContainText(
-    'Ready to withdraw ₦3,800',
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    '₦3,800 ready to withdraw',
   );
   const hint = main(page).getByTestId('withdraw-split-hint');
   await expect(hint).toHaveCount(0);
@@ -158,7 +158,7 @@ test('a split owner sees one balance, withdraws, and sees two parts', async ({
   await expect(receiptParts.nth(1)).toContainText('₦1,900');
 
   // The page re-read its balance and list after the request, with no live event to prompt it.
-  await expect(page.getByTestId('withdraw-available')).toHaveText('₦0');
+  await expect(page.getByTestId('withdraw-total')).toHaveText('₦0');
   // The list: one row for the request, what it sends and its two payments.
   const history = page.getByRole('region', { name: 'Your withdrawals' });
   const row = history.getByRole('listitem').filter({ hasText: '₦3,750' });
@@ -202,8 +202,8 @@ test('a provider that can’t be read leaves the rest withdrawable', async ({
   await expect(notice).toContainText(
     'Some of your balance can’t be withdrawn right now. Try again later.',
   );
-  await expect(page.locator('.withdraw__meter')).toContainText(
-    'Ready to withdraw ₦1,900',
+  await expect(page.getByTestId('ready-line')).toHaveText(
+    '₦1,900 ready to withdraw',
   );
   await page.getByRole('button', { name: 'Everything' }).click();
   await expect(page.getByLabel('Amount (NGN)')).toHaveValue('₦1,900');
@@ -232,10 +232,9 @@ for (const width of [390, 1440])
     await splitOwner(page, browser, testInfo);
     await expect(async () => {
       await page.goto('/dashboard/withdraw');
-      await expect(page.getByTestId('withdraw-available')).toHaveText(
-        '₦3,800',
-        { timeout: 1000 },
-      );
+      await expect(page.getByTestId('withdraw-total')).toHaveText('₦3,800', {
+        timeout: 1000,
+      });
     }).toPass({ timeout: 15_000 });
     await page.getByLabel('Amount (NGN)').fill('3800');
     await page.getByRole('button', { name: 'Withdraw ₦3,800' }).click();
@@ -248,7 +247,7 @@ for (const width of [390, 1440])
     // One ₦50 for the request, off the first of the two equal parts.
     await expect(parts.nth(0)).toHaveText('₦1,850 on its way');
     await expect(parts.nth(1)).toHaveText('₦1,900 on its way');
-    await expect(page.getByTestId('withdraw-available')).toHaveText('₦0');
+    await expect(page.getByTestId('withdraw-total')).toHaveText('₦0');
     const row = page
       .getByRole('region', { name: 'Your withdrawals' })
       .getByRole('listitem')

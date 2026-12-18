@@ -37,8 +37,9 @@ export const COLLECT_COPY = {
   checking: 'We’re checking your details. This usually takes a few minutes.',
   manualCheck: 'We’re checking this by hand. We’ll tell you when it’s done.',
   nameMismatch: 'This account isn’t in your name. Use one that is.',
-  verified: 'You’re all set. Your tips are on their way to you.',
-  onItsWay: 'On its way to you',
+  verified:
+    'You’re all set. Your tips are arriving, and you can withdraw them once they’re ready.',
+  onItsWay: 'Arriving',
   reminder: (amount: string) =>
     `You have ${amount} in tips waiting. Add your bank account to withdraw it.`,
   reminderLast: (date: string) =>
@@ -48,8 +49,11 @@ export const COLLECT_COPY = {
   pausedSupporter: (name: string) =>
     `${name} can’t take tips right now. Please try again later.`,
   receipt: (name: string) => `Paid to TipMe for ${name}`,
+  /** Under the receipt line (flow fixes #24): only that TipMe passes it on, no timing or licence. */
+  receiptPassOn: (name: string) => `TipMe passes your tip on to ${name}.`,
+  /** A bullet in Withdraw's "New accounts" box (flow fixes #12), so the box's title says "new". */
   firstWithdrawalCap: (amount: string) =>
-    `New accounts can withdraw up to ${amount} the first time.`,
+    `Your first withdrawal can be up to ${amount}.`,
   disputeHold: (amount: string) =>
     `A payment to you is being questioned. We’ve held ${amount} until it’s settled.`,
 } as const;
@@ -60,8 +64,26 @@ export const COLLECT_COPY = {
  */
 export const COLLECT_HELD_WORDS = {
   kept: 'Kept for you until you add your bank account',
-  onItsWay: 'On its way to you',
-  refundHeld: 'Held while a refund is settled',
+  onItsWay: 'Arriving',
+  refundHeld: 'On hold',
+} as const;
+
+/**
+ * One money vocabulary (flow fixes #9, #11; owner, 18 Dec 2026): every place a tip's money is
+ * shown uses these three words. Arriving is money being checked, kept back during a new account's
+ * wait or still clearing; Ready to withdraw is what can go now; On hold is held for a refund or a
+ * check. A You collect person with no bank keeps #536's words (COLLECT_HELD_WORDS.kept). Home's big
+ * number and Withdraw's top figure are the same total, with `readyLine` under it.
+ */
+export const MONEY_WORDS = {
+  total: 'Your balance',
+  arriving: 'Arriving',
+  ready: 'Ready to withdraw',
+  onHold: 'On hold',
+  readyLine: (amount: string) => `${amount} ready to withdraw`,
+  nothingReady: 'Nothing ready to withdraw yet',
+  /** Why part is on hold: over the first-withdrawal cap or today's limit (fix round 1, I1). */
+  newAccountLimit: 'New account limit',
 } as const;
 
 /**
@@ -71,7 +93,7 @@ export const COLLECT_HELD_WORDS = {
  */
 export const COLLECT_HELD_NOTE = {
   refundHeld: (amount: string) =>
-    `${amount} is held while a refund is settled.`,
+    `${amount} is on hold while a refund is settled.`,
 } as const;
 
 /**
@@ -84,14 +106,19 @@ export const COLLECT_WITHDRAW_WORDS = {
   thenWithdraw: 'You can withdraw it once it arrives.',
   bank: (bank: string) => `Withdrawals go to ${bank}`,
   /**
-   * Said only while a tip would wait (spec §4.6, proposed words): the allowance is the setting in
-   * force and the hours what a tip arriving now would get, both already formatted.
+   * Said only while a tip would wait (spec §4.6; shortened into bullets by flow fixes #12): the
+   * allowance is the setting in force and the hours what a tip arriving now would get, both
+   * already formatted.
    */
-  waitLine: (allowance: string, hours: string) =>
-    `Your first ${allowance} in tips arrives straight away. After that, tips arrive ${hours} after they’re received while your account is new.`,
-  /** The wait line when the allowance in force is 0: no first sentence (ruling R6). */
+  waitFirst: (allowance: string) =>
+    `Your first ${allowance} in tips arrives straight away.`,
+  waitAfter: (hours: string) =>
+    `After that, tips arrive ${hours} after they’re received.`,
+  /** The wait when the allowance in force is 0: no first line (ruling R6). */
   waitLineNoAllowance: (hours: string) =>
-    `Tips arrive ${hours} after they’re received while your account is new.`,
+    `Tips arrive ${hours} after they’re received.`,
+  /** The box that groups the wait, the daily limit and the first cap (flow fixes #12). */
+  newAccountsTitle: 'New accounts',
   /** The daily limit, in advance, for every collect account (spec §4.6). */
   dailyLimit: (amount: string) => `You can withdraw up to ${amount} a day.`,
 } as const;

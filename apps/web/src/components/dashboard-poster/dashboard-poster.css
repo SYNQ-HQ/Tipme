@@ -63,7 +63,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
   /* The hanging notes beside the sentence; the coin pit is its own full-width section after the
      tapes and reminders (owner, 15 Dec 2026). */
-  grid-template-areas: 'top stage' 'bal bal' 'copy pile';
+  grid-template-areas: 'top stage' 'setup stage' 'bal bal' 'copy pile';
   align-items: start;
   gap: 0 28px;
   padding: clamp(6px, 1.4vw, 20px) 0 clamp(48px, 6vw, 90px);
@@ -304,6 +304,11 @@
 .dp .dp-hidden .dp-amt {
   filter: blur(14px);
   user-select: none;
+}
+/* A line's amount under the balance (fix round 1, M4): the same hiding, at its own size. */
+.dp .dp-pend.dp-hidden .dp-amt {
+  display: inline-block;
+  filter: blur(6px);
 }
 
 /* Hold the balance: a bar fills under the number while it is held (--h from 0 to 1). */
@@ -670,6 +675,17 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* The setup steps, raised above the number on the first day (flow fixes #22): under the greeting
+   and the add-bank to-do, so the to-do stays on a phone's first screen. */
+.dp .dp-setup-raised {
+  grid-area: setup;
+  position: relative;
+  z-index: 3;
+  padding: 14px 0 10px;
+}
+.dp .dp-setup-raised .dp-setup {
+  margin-top: 0;
+}
 /* The add-bank to-do on a phone: under the greeting, above the balance, so all of it is on the
    first screen (390x844, the floating nav included; poster-home.tsx). */
 .dp .dp-banners--top {
@@ -783,7 +799,7 @@
 @media (max-width: 860px) {
   .dp .dp-loud {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'stage' 'top' 'todo' 'bal' 'copy' 'pile';
+    grid-template-areas: 'stage' 'top' 'todo' 'setup' 'bal' 'copy' 'pile';
     gap: 0;
   }
   .dp .dp-top {
