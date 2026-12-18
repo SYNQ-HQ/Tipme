@@ -33,11 +33,11 @@ Choosing "every event" also gets you events added later, with no change on your 
 
 ### Send a test event
 
-On a **test** endpoint, "Send a test event" in your dashboard sends it one `ping` event straight away, whatever events it chose. It has no object: its `data.object` is `null`. It is signed and logged like any other delivery, but tried only once, never retried, and it is not an event on your account, so `GET /v1/events` never lists it. Live endpoints can't be sent test events. You can send up to 200 test events a day, resending one counts too (the day starts at midnight UTC, 1:00 am in Lagos). Test events and Resends together are limited to 10 a minute.
+On a **test** endpoint, "Send a test event" in your dashboard sends it one `ping` event straight away, whatever events it chose. It has no object: its `data.object` is `null`, so it is not a normal event object and does not match the event shape the API publishes. Check `type` first and skip `ping` before you read the object. It is signed and logged like any other delivery, but tried only once, never retried, and it is not an event on your account, so `GET /v1/events` never lists it. Live endpoints can't be sent test events. You can send up to 200 test events a day, resending one counts too (the day starts at midnight UTC, 1:00 am in Lagos). Test events and Resends together are limited to 10 a minute.
 
 ## What we send
 
-Each delivery is a `POST` with a JSON body. The body is the event exactly as `GET /v1/events/{id}` shows it, with the whole object in `data.object`:
+Each delivery is a `POST` with a JSON body. The body is the event exactly as `GET /v1/events/{id}` shows it to a key without `tips.messages:read`, with the whole object in `data.object`:
 
 ```json
 {
@@ -55,7 +55,7 @@ Each delivery is a `POST` with a JSON body. The body is the event exactly as `GE
       "page": "ada",
       "amount": "500000",
       "currency": "NGN",
-      "supporter_name": null,
+      "supporter_name": "Bola",
       "message": null,
       "return_url": "https://shop.example.com/thanks",
       "metadata": { "order_id": "1042" },
@@ -80,6 +80,8 @@ What the object never carries:
 
 - **No messages.** A tip's `message` is left out, and a checkout's `message` is `null`. If your key has `tips.messages:read`, read the tip with `GET /v1/tips/{id}` to get its message.
 - **No supporter email address or phone number**, ever.
+
+`supporter_name` is the name the supporter chose to show with their tip, as `GET /v1/tips` returns it, and may be `null` when they left it blank. Treat it as personal data on your side.
 
 The body is made once, when the event is sent out to your endpoints, and every try and every Resend sends exactly the same bytes. So a retry hours later still shows the status from when the event was sent.
 

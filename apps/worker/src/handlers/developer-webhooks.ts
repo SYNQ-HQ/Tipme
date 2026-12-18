@@ -162,6 +162,9 @@ export async function handleDeveloperWebhooks(deps: {
             at,
           ),
           'TipMe-Event-Id': delivery.eventId,
+          // Set at send time while the body is frozen at fan-out (review m1, PR #547). Fine while
+          // there is one version. Before any version bump, store the version with each delivery
+          // (set at fan-out) and send that, so retries and Resends of an old body keep its label.
           [WEBHOOK_VERSION_HEADER]: WEBHOOK_VERSION,
         },
       });

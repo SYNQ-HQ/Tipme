@@ -16,6 +16,10 @@ export const WEBHOOK_SIGNATURE_HEADER = 'TipMe-Signature';
  * `GET /v1/events/{id}` shows it, its object as it was when the event was sent.
  */
 export const WEBHOOK_VERSION_HEADER = 'TipMe-Webhook-Version';
+/**
+ * Bumping this needs a delivery-stored version first: the worker sets the header at send time, but a
+ * body is frozen at fan-out, so a retry or Resend of an old body would carry the new label.
+ */
 export const WEBHOOK_VERSION = '2026-12-16';
 /** How far from now a receiver should accept `t` (the mock provider's five minutes). */
 export const WEBHOOK_TOLERANCE_SECONDS = 300;

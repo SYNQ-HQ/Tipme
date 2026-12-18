@@ -9,6 +9,8 @@ import {
   publicPayout,
   publicTestCheckout,
   publicTestTip,
+  renderLiveEvents,
+  renderTestEvents,
   webhookPingEvent,
 } from '../dist/index.js';
 
@@ -270,4 +272,95 @@ test('a ping carries no object: data.object is null, in the same envelope', () =
       data: { object: null },
     }),
   );
+});
+
+// Review m3 (PR #547): the fan-out passes one transaction client, and pg warns (and pg@9 will throw)
+// when a second query starts on a client before the first ends. So the reads run one after another.
+// A stand-in database answers every query builder with no rows after a short wait and counts how
+// many are in flight at once.
+function oneClient() {
+  let inFlight = 0;
+  let most = 0;
+  let queries = 0;
+  const chain = new Proxy(function () {}, {
+    get(_target, prop) {
+      if (prop === 'then')
+        return (resolve, reject) => {
+          queries += 1;
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          setTimeout(() => {
+            inFlight -= 1;
+            resolve([]);
+          }, 5);
+          void reject;
+        };
+      return () => chain;
+    },
+    apply: () => chain,
+  });
+  return { db: chain, stats: () => ({ most, queries }) };
+}
+
+test('live event bodies read tips, payouts and checkouts one query at a time', async () => {
+  const { db, stats } = oneClient();
+  const at = AT;
+  const events = [
+    {
+      publicId: id('evt', 1),
+      type: 'tip.paid',
+      tipId: 't',
+      payoutId: null,
+      checkoutId: null,
+      createdAt: at,
+    },
+    {
+      publicId: id('evt', 2),
+      type: 'payout.paid',
+      tipId: null,
+      payoutId: 'p',
+      checkoutId: null,
+      createdAt: at,
+    },
+    {
+      publicId: id('evt', 3),
+      type: 'checkout.paid',
+      tipId: null,
+      payoutId: null,
+      checkoutId: 'c',
+      createdAt: at,
+    },
+  ];
+  const bodies = await renderLiveEvents(db, 'user', events, {
+    withMessages: false,
+    webOrigin: WEB,
+  });
+  assert.deepEqual(bodies, [null, null, null]);
+  assert.ok(stats().queries >= 3, String(stats().queries));
+  assert.equal(stats().most, 1);
+});
+
+test('test event bodies read tips and checkouts one query at a time', async () => {
+  const { db, stats } = oneClient();
+  const events = [
+    {
+      publicId: id('evt', 4),
+      type: 'tip.paid',
+      objectId: id('tip', 2),
+      createdAt: AT,
+    },
+    {
+      publicId: id('evt', 5),
+      type: 'checkout.paid',
+      objectId: id('chk', 6),
+      createdAt: AT,
+    },
+  ];
+  const bodies = await renderTestEvents(db, 'user', events, {
+    withMessages: false,
+    webOrigin: WEB,
+  });
+  assert.deepEqual(bodies, [null, null]);
+  assert.ok(stats().queries >= 2, String(stats().queries));
+  assert.equal(stats().most, 1);
 });

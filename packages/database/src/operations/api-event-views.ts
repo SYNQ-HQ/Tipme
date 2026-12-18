@@ -214,24 +214,24 @@ export async function renderLiveEvents(
       const id = pick(event);
       return id ? [id] : [];
     });
-  const [tips, payouts, checkouts] = await Promise.all([
-    apiTipsByIds(
-      db,
-      userId,
-      ids((e) => e.tipId),
-      { withMessage: withMessages },
-    ),
-    apiPayoutsByIds(
-      db,
-      userId,
-      ids((e) => e.payoutId),
-    ),
-    apiCheckoutsByIds(
-      db,
-      userId,
-      ids((e) => e.checkoutId),
-    ),
-  ]);
+  // One after another, never Promise.all: the fan-out passes a single transaction client, and pg
+  // refuses (from pg@9; a deprecation warning before) a query started while another is running.
+  const tips = await apiTipsByIds(
+    db,
+    userId,
+    ids((e) => e.tipId),
+    { withMessage: withMessages },
+  );
+  const payouts = await apiPayoutsByIds(
+    db,
+    userId,
+    ids((e) => e.payoutId),
+  );
+  const checkouts = await apiCheckoutsByIds(
+    db,
+    userId,
+    ids((e) => e.checkoutId),
+  );
   const tipOf = new Map(tips.map((tip) => [tip.uuid, tip]));
   const payoutOf = new Map(payouts.map((payout) => [payout.uuid, payout]));
   const checkoutOf = new Map(checkouts.map((c) => [c.uuid, c]));
@@ -266,12 +266,15 @@ export async function renderTestEvents(
 ): Promise<(PublicApiEvent | null)[]> {
   const objectIds = (prefix: string) =>
     events.filter((e) => e.type.startsWith(prefix)).map((e) => e.objectId);
-  const [tips, checkouts] = await Promise.all([
-    testTipsByPublicIds(db, userId, objectIds('tip.'), {
-      withMessage: withMessages,
-    }),
-    testCheckoutsByPublicIds(db, userId, objectIds('checkout.')),
-  ]);
+  // One after another on a single transaction client (see renderLiveEvents).
+  const tips = await testTipsByPublicIds(db, userId, objectIds('tip.'), {
+    withMessage: withMessages,
+  });
+  const checkouts = await testCheckoutsByPublicIds(
+    db,
+    userId,
+    objectIds('checkout.'),
+  );
   const tipOf = new Map(tips.map((tip) => [tip.publicId, tip]));
   const checkoutOf = new Map(checkouts.map((c) => [c.publicId, c]));
   return events.map((event) => {

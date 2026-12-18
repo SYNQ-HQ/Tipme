@@ -179,6 +179,25 @@ export const workerConfigSchema = z
       });
     // A production copy carries none of the rehearsal settings (messages name, never show, them).
     if (isProductionCopy(config)) {
+      // Webhook checkout `url`s (and email links) are built from WEB_ORIGIN, so it must be the real
+      // public https address, as the API's config requires (apps/api/src/config.ts). The default
+      // is localhost, so an unset one is refused here too.
+      const web = new URL(config.WEB_ORIGIN);
+      if (web.protocol !== 'https:')
+        context.addIssue({
+          code: 'custom',
+          path: ['WEB_ORIGIN'],
+          message: 'production requires HTTPS',
+        });
+      if (
+        ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(web.hostname) ||
+        web.hostname.endsWith('.localhost')
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['WEB_ORIGIN'],
+          message: 'production needs the public web address, not localhost',
+        });
       // Reward cash posts to real recipients' balances, so it stays 0 until D-05 decides it.
       if ((config.REWARD_CASH_BUDGET_MINOR_PER_MONTH ?? 0n) !== 0n)
         context.addIssue({

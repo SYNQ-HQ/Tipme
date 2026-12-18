@@ -105,3 +105,11 @@ is provisional until D-07 and a legal check.
   a staff review is open, the bank's name sealed in `collect_bank_name_reviews` under a different key, wiped at the
   decision. The holder name above is separate and never feeds the check.
 - **Logs, error reports and analytics** carry no holder name: log lines name events, error types and counts only.
+
+## Developer webhooks
+
+- **Supporter names leave TipMe through webhooks (owner, 18 Dec 2026: "keep names in webhooks").** Each webhook body
+  carries a tip's or checkout's `supporter_name`, the optional name the supporter typed (null if blank), as
+  `GET /v1/tips` returns it, so it reaches the account owner's own systems at the https endpoints they register; never
+  an email, phone or message. Provisional until D-07 and a legal check: this is not a review of that sharing, and
+  nothing here says it is lawful or approved.
