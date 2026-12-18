@@ -331,6 +331,23 @@ export const NEW_TAPE = [
   'A little tip goes a long way',
 ] as const;
 
+/**
+ * An offline page (audit #17, owner 17 Dec 2026): nothing on Home asks to share a link nobody can
+ * tip on. Said instead of "Share your link." on a new page, on both Homes.
+ */
+export const OFFLINE_PROMPT = 'Put your page online to start getting tips.';
+
+/**
+ * The offline pill. No read says whether a page was ever online (a welcome skip leaves it never
+ * online), so it never says "back online".
+ */
+export const PUT_ONLINE = 'Put my page online';
+
+/** The new page's tape: offline, its share lines give way to going online. */
+export function newTape(offline: boolean): readonly string[] {
+  return offline ? ['Put your page online', NEW_TAPE[2]] : NEW_TAPE;
+}
+
 export type BankTodoPlace = 'top' | 'reminders';
 
 /**

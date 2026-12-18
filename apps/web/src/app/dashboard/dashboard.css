@@ -2056,6 +2056,94 @@
   gap: var(--space-4);
 }
 
+/* A direct page's Getting paid (audit #13): three numbered steps, each its head (number, title,
+   state) over its card. Tokens only, so the poster Settings' own values carry through. */
+.direct-steps {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  scroll-margin-top: 20px;
+}
+
+.direct-step {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.direct-step__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.direct-step__n {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 2px solid var(--text-primary);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.direct-step__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.direct-step__state {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-align: end;
+}
+
+.direct-step--todo .direct-step__n {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  color: #fff;
+}
+
+.direct-step--todo .direct-step__state {
+  color: var(--brand-ink);
+}
+
+.direct-step--done .direct-step__n {
+  border-color: var(--state-success);
+  background: var(--state-success-soft);
+  color: var(--state-success);
+}
+
+.direct-step--done .direct-step__state {
+  color: var(--state-success);
+}
+
+.direct-step--later .direct-step__n,
+.direct-step--later .direct-step__title {
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+
+.direct-step--later .direct-step__n {
+  border-color: var(--text-secondary);
+}
+
+.direct-step__body[hidden] {
+  display: none;
+}
+
+/* Plain (no steps yet): a step with nothing in it takes no gap. */
+.direct-steps > li[role='none']:not(:has(.direct-step__body > *)) {
+  display: none;
+}
+
 /* The Bank field (BankPicker): board BankPicker.dc.html, section A. The field is the recessed
    .tm-input well; the popup is a floating card. */
 .bank-picker {
