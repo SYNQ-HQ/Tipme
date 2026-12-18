@@ -1411,10 +1411,12 @@ test('a payment being questioned: Home says how much is held while it is, and no
         `A payment to you is being questioned. We’ve held ₦${amount} until it’s settled.`,
       ),
     ).toBeVisible();
-    // A real state: nothing kept or arriving, and the balance is not below zero.
+    // A real state: nothing kept or arriving, and the balance is not below zero. The held money
+    // is still theirs, so it is in the one total (fix round 1, I4), and none of it is ready.
     await expect(main.getByTestId('kept')).toHaveCount(0);
     await expect(main).not.toContainText('Arriving');
-    await expect(main.getByTestId('balance')).toHaveText('₦0');
+    await expect(main.getByTestId('balance')).toHaveText(`₦${amount}`);
+    await expect(main.getByTestId('ready-line')).toHaveText(COPY.nothingReady);
 
     await db.pool.query(
       `UPDATE disputes SET status = 'won', held_minor = 0, settled_at = now(), decided_at = now()
