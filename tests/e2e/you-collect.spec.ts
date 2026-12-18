@@ -768,7 +768,9 @@ test('nothing changes for a recipient who is not on You collect', async ({
   // Get paid is today's card: its own form, never the You collect one.
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');
-  await expect(card.getByRole('heading', { name: 'Bank account' })).toBeVisible();
+  await expect(
+    card.getByRole('heading', { name: 'Bank account' }),
+  ).toBeVisible();
   await expect(bankForm(page)).toHaveCount(0);
 });
 

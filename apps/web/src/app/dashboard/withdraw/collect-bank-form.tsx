@@ -367,8 +367,8 @@ export function CollectBankForm({
       aria-labelledby={`${id}-title`}
     >
       <h2 id={`${id}-title`} hidden={hideTitle}>
-          {title}
-        </h2>
+        {title}
+      </h2>
       <p className="tm-hint">{COLLECT_COPY.withdrawOwnName}</p>
       <Surface material="paper" className="collect-bank__panel">
         {(step.kind === 'details' || step.kind === 'looking') && (

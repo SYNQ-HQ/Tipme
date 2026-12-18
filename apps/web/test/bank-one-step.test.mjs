@@ -17,9 +17,8 @@ register('./tsx-alias-loader.mjs', import.meta.url);
 const require = createRequire(import.meta.url);
 const { createElement } = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
-const { CollectBankCard } = await import(
-  '../src/components/account/collect-bank-card.tsx'
-);
+const { CollectBankCard } =
+  await import('../src/components/account/collect-bank-card.tsx');
 
 // ---- #7 the old menu -------------------------------------------------------------------------
 test('the old menu has Withdraw, after Tips, going to /dashboard/withdraw', () => {
@@ -135,7 +134,10 @@ test('Settings with no bank links to Withdraw instead of showing a second form',
     }),
   );
   assert.match(html, /<h3>Bank account<\/h3>/);
-  assert.match(html, /<a [^>]*href="\/dashboard\/withdraw"[^>]*>Add bank account<\/a>/);
+  assert.match(
+    html,
+    /<a [^>]*href="\/dashboard\/withdraw"[^>]*>Add bank account<\/a>/,
+  );
   assert.doesNotMatch(html, /First name|Account number|<form/);
   assert.match(html, /id="get-paid"/);
 });
@@ -155,9 +157,8 @@ test('Settings with a bank being checked still shows the form’s state', () => 
 });
 
 // ---- #18 the sheet's heading and the bank list follow-ups ------------------------------------
-const { CollectBankForm } = await import(
-  '../src/app/dashboard/withdraw/collect-bank-form.tsx'
-);
+const { CollectBankForm } =
+  await import('../src/app/dashboard/withdraw/collect-bank-form.tsx');
 const form = (props) =>
   renderToStaticMarkup(
     createElement(CollectBankForm, {
@@ -194,8 +195,12 @@ test('a bank list that failed keeps the "Bank" label above our words', () => {
 });
 
 test('a retry that fails again is announced again: the alert is a new element after the retry', () => {
-  const idle = form({ bankList: { banks: null, failed: true, retrying: false } });
-  const busy = form({ bankList: { banks: null, failed: true, retrying: true } });
+  const idle = form({
+    bankList: { banks: null, failed: true, retrying: false },
+  });
+  const busy = form({
+    bankList: { banks: null, failed: true, retrying: true },
+  });
   assert.match(idle, /<p role="alert"/);
   // While the new read is awaited the words stay, as plain text: nothing is announced twice.
   assert.doesNotMatch(busy, /role="alert"/);

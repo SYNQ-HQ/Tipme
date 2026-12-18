@@ -250,7 +250,7 @@ The bank form's lines (name hint, name missing, finding the account, account not
 | ---------------------- | ------------------------------------------------------------------------------- |
 | Dashboard, no bank yet | "You can take tips now. Add your bank account when you want to withdraw."       |
 | Balance note           | "Kept for you until you add your bank account."                                 |
-| Withdraw, no bank      | "Add bank account" · "Use a bank account in your own name."         |
+| Withdraw, no bank      | "Add bank account" · "Use a bank account in your own name."                     |
 | Name hint              | "Use the name on your bank account."                                            |
 | Name missing           | "Enter your first name." · "Enter your last name."                              |
 | Finding the account    | "Finding your account…"                                                         |

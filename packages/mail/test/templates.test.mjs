@@ -1516,7 +1516,10 @@ test('the tip email for a collect page with no bank says to add the bank account
     { ...MAIL_TYPES.tip_received.sample, hasNote: false, addBank: true },
     ctx,
   );
-  assert.ok(out.text.includes('Add your bank account to withdraw it.'), out.text);
+  assert.ok(
+    out.text.includes('Add your bank account to withdraw it.'),
+    out.text,
+  );
   assert.ok(out.text.includes('Add bank account'), out.text);
   assert.doesNotMatch(out.text, /See your tips/);
   const link = [...out.html.matchAll(/href="([^"]+)"/g)]
