@@ -32,12 +32,14 @@
 ### Task 1: Nav, the gate and the shared parts
 
 **Files:**
+
 - Create: `apps/web/src/lib/developers/developer-paths.ts`, `apps/web/src/lib/developers/developer-api.ts`, `apps/web/src/lib/developers/use-developer-open.ts`
 - Create: `apps/web/src/components/dashboard-poster/developers/developers.css`, `parts.tsx`, `developers-frame.tsx`
 - Modify: `apps/web/src/lib/dashboard-nav.ts` (`moreLinks` takes `developers`, `isDarkReady`), `components/dashboard-poster/nav-icons.tsx` (`code` icon, `iconFor`), `app/dashboard/dashboard-shell.tsx`, `components/dashboard/hat-switcher.tsx` (a Developers item), `app/dashboard/layout.tsx` (link the sheet), `lib/session-client.ts` (`availableFrom` on a refusal)
 - Test: `apps/web/test/developers-nav.test.mjs`
 
 **Interfaces:**
+
 - Produces: `DEVELOPERS = '/dashboard/developers'`, `developerHref.{home,keys,webhooks,endpoint(id),log,usage}`; `apiFetch`-backed `developerApi.*` (one per route: `overview`, `keys(mode)`, `keyCode()`, `makeKey(body)`, `rollKey(id, body)`, `revokeKey(id)`, `endpoints(mode)`, `addEndpoint`, `updateEndpoint`, `deleteEndpoint`, `rollSecret`, `deliveries`, `resend`, `testEvent`, `requests(path)`, `summary(mode)`, `usage(mode)`); `useDeveloperOpen(): boolean`; `<DevelopersFrame tab="d1"…>{(ctx: { overview, mode, setMode }) => …}</DevelopersFrame>`; parts `Head`, `Card`, `Slip`, `Stamp`, `Tag`, `Field`, `Choice`, `Reveal`, `LoadingCard`, `LoadFailedSlip`, `LiveClosed`, `Icon`.
 
 - [ ] Failing tests: `moreLinks(links(...), { developers: true })` holds `/dashboard/developers` labelled "Developers" before Settings, and not with `developers: false`; `posterTabs` never holds it; `iconFor('/dashboard/developers') === 'code'`; `themeFor('/dashboard/developers/keys','dark') === 'dark'`; `sceneFor` of every Developers path is `null` (base).
