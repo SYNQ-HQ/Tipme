@@ -18,6 +18,7 @@ import { GIVING_COPY } from '@tipme/contracts/copy';
 import { HatMark } from '@/components/dashboard/hat-mark';
 import { API_ORIGIN, businessLogoSource, hasAvatar } from '@/lib/avatar-source';
 import { givingImageSource } from '@/lib/giving/image-source';
+import { DEVELOPERS } from '@/lib/developers/developer-paths';
 import { currentHat, hatHref, hatLabel, hatsOf, type Hat } from '@/lib/hats';
 
 // Business sign-up, Task D6: the account menu. The top-right button says which hat is worn and its
@@ -61,6 +62,7 @@ export function HatSwitcher({
   giving = null,
   personName,
   personAvatarPath,
+  developers = false,
   onSignOut,
 }: {
   account: MyAccount;
@@ -71,6 +73,8 @@ export function HatSwitcher({
   personName: string | null;
   /** The page's photo (the same read as the page card); the initial shows when there is none. */
   personAvatarPath?: string | null;
+  /** Developers (public API step 6b, owner's call 5): only while the developer API is open. */
+  developers?: boolean;
   onSignOut: () => void;
 }) {
   const id = useId();
@@ -305,6 +309,17 @@ export function HatSwitcher({
                 onClick={() => setOpen(false)}
               >
                 {GIVING_COPY.setup.hatAdd} <span aria-hidden="true">+</span>
+              </Link>
+            )}
+            {developers && (
+              <Link
+                href={DEVELOPERS}
+                role="menuitem"
+                tabIndex={-1}
+                className="hat-menu__plain"
+                onClick={() => setOpen(false)}
+              >
+                Developers
               </Link>
             )}
             <Link

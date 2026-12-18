@@ -61,6 +61,7 @@ import { WORK_CHANGED } from '@/lib/business/members-api';
 import { GIVING_ROLES_CHANGED, loadGivingRoles } from '@/lib/giving/setup-api';
 import { hasNewUpdates } from '@/lib/whats-new';
 import { useReferralConfig } from '@/lib/referral-client';
+import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import {
   accountOnlyLinks,
   isCurrent,
@@ -121,6 +122,9 @@ export function DashboardShell({
   const flags = useReleaseFlags();
   // Null while the referrals switch is off (the API answers 404): no Referrals link then.
   const referrals = useReferralConfig() !== null;
+  // Developers (public API step 6b): in More and the account menu only while the API is open.
+  // Only the poster dashboard has the link, so the old one never reads it (fix round 1, M1).
+  const developers = useDeveloperOpen(poster === true);
 
   useEffect(() => {
     let live = true;
@@ -396,6 +400,8 @@ export function DashboardShell({
         giving={giving}
         personName={profile?.displayName ?? null}
         personAvatarPath={profile?.avatarPath ?? null}
+        // Its screens are drawn in the poster design only (their pages are not found without it).
+        developers={developers && poster === true}
         onSignOut={() => void signOut()}
       />
     ) : (
@@ -570,7 +576,7 @@ export function DashboardShell({
           <PosterFrame
             pathname={pathname}
             tabs={posterTabs(navLinks)}
-            more={moreLinks(navLinks)}
+            more={moreLinks(navLinks, { developers })}
             needsFix={needsFix}
             newUpdates={newUpdates}
             who={
