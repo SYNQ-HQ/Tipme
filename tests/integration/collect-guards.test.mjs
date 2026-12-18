@@ -772,18 +772,18 @@ test('reminders go once each at 7, 21 and 28 days, and stop once verified', asyn
   assert.deepEqual(await notices(), [
     {
       kind: 'collect_reminder',
-      title: 'Add your bank details',
-      body: `You have ${held} in tips waiting. Add your bank details to withdraw it.`,
+      title: 'Add your bank account',
+      body: `You have ${held} in tips waiting. Add your bank account to withdraw it.`,
     },
     {
       kind: 'collect_reminder',
-      title: 'Add your bank details',
-      body: `You have ${held} in tips waiting. Add your bank details to withdraw it.`,
+      title: 'Add your bank account',
+      body: `You have ${held} in tips waiting. Add your bank account to withdraw it.`,
     },
     {
       kind: 'collect_reminder',
-      title: 'Add your bank details',
-      body: `Add your bank details by ${by}, or your page will pause new tips.`,
+      title: 'Add your bank account',
+      body: `Add your bank account by ${by}, or your page will pause new tips.`,
     },
   ]);
   assert.deepEqual(
@@ -861,7 +861,7 @@ test('the last reminder never says the page will pause when it already has, by a
   );
   assert.equal(
     notice.body,
-    'You have ₦19,000 in tips waiting. Add your bank details to withdraw it.',
+    'You have ₦19,000 in tips waiting. Add your bank account to withdraw it.',
   );
 });
 

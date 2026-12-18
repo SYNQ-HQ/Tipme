@@ -79,6 +79,7 @@ export function CollectBankForm({
   onAdded,
   onCheckAgain,
   title = COLLECT_COPY.withdrawNoBank,
+  hideTitle = false,
 }: {
   bank: CollectBankView | null;
   /** The status read `bank` came from: a new object for each read, even when `bank` is unchanged. */
@@ -90,6 +91,8 @@ export function CollectBankForm({
   onAdded: (state: CollectBankState | null) => void;
   onCheckAgain: () => Promise<void>;
   title?: string;
+  /** Hide the heading when a sheet already shows the same title; it still names the form. */
+  hideTitle?: boolean;
 }) {
   const id = useId();
   const slot = bankListSlot(bankList);
@@ -350,7 +353,9 @@ export function CollectBankForm({
   if (step.kind === 'adding')
     return (
       <section className="collect-bank" aria-labelledby={`${id}-title`}>
-        <h2 id={`${id}-title`}>{title}</h2>
+        <h2 id={`${id}-title`} hidden={hideTitle}>
+          {title}
+        </h2>
         <Checking />
       </section>
     );
@@ -361,7 +366,9 @@ export function CollectBankForm({
       className="collect-bank"
       aria-labelledby={`${id}-title`}
     >
-      <h2 id={`${id}-title`}>{title}</h2>
+      <h2 id={`${id}-title`} hidden={hideTitle}>
+          {title}
+        </h2>
       <p className="tm-hint">{COLLECT_COPY.withdrawOwnName}</p>
       <Surface material="paper" className="collect-bank__panel">
         {(step.kind === 'details' || step.kind === 'looking') && (

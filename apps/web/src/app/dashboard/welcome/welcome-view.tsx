@@ -94,6 +94,7 @@ export function WelcomeView() {
     firstName,
     position,
     live,
+    bankNext,
   } = useWelcome();
 
   if (step === 'hello')
@@ -184,13 +185,25 @@ export function WelcomeView() {
           <p role="status" className="tm-hint">
             {copied}
           </p>
+          {bankNext && (
+            <>
+              <p className="welcome-next">{bankNext.line}</p>
+              <ActionLink
+                variant="continue"
+                className="welcome-continue"
+                href={bankNext.action.href}
+              >
+                {bankNext.action.label} <Arrow />
+              </ActionLink>
+            </>
+          )}
           <ActionLink
             ref={dashboardLink}
-            variant="continue"
+            variant={bankNext ? 'secondary' : 'continue'}
             className="welcome-continue"
             href="/dashboard"
           >
-            Go to my dashboard <Arrow />
+            Go to my dashboard {!bankNext && <Arrow />}
           </ActionLink>
         </Surface>
         {/* Below the share card, so its arrival never moves what is already on screen. */}

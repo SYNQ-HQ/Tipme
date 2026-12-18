@@ -27,6 +27,7 @@ export function AddBankSheet({
       className="dpw-sheet"
     >
       <CollectBankForm
+        hideTitle
         bank={collect.readdBank ? null : collect.bank}
         read={collect}
         bankList={model.bankList}

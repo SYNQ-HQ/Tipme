@@ -10,6 +10,8 @@ import {
 import type { FormEvent } from 'react';
 import type { MyProfile, MyStudio, ProfilePatch } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
+import { collectBankSaved } from '@/lib/owner-attention';
+import { welcomeBankNext } from '@/lib/welcome-bank-next';
 import { takeClaimed } from '@/lib/claim-moment';
 import { apiFetch } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
@@ -61,7 +63,7 @@ function useTemplateOffer(): { plan: 'free' | 'pro' } | null {
 export function useWelcome() {
   const id = useId();
   const host = useSiteHost();
-  const { profile, setProfile } = useRecipient();
+  const { profile, setProfile, collect } = useRecipient();
   const [step, setStep] = useState<WelcomeStep>('hello');
   const [name, setName] = useState(
     profile.displayName === profile.handle ? '' : profile.displayName,
@@ -247,5 +249,7 @@ export function useWelcome() {
     firstName,
     position,
     live,
+    // You collect with no bank saved: the next step is the bank account (audit #4).
+    bankNext: welcomeBankNext(collect !== null && !collectBankSaved(collect)),
   };
 }

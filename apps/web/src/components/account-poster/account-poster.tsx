@@ -202,7 +202,8 @@ export function HandleLink({ host, handle }: { host: string; handle: string }) {
 
 /** Sign-up's three promises. */
 export const SIGN_UP_PROMISES = [
-  'No card or bank details to start',
+  'No card or bank account to start',
+  'You’ll add your bank account before your first withdrawal.',
   'Your email stays private',
   'Skip anything and finish later',
 ] as const;

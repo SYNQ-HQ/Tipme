@@ -1411,6 +1411,22 @@ main.acx {
   height: 46px;
 }
 
+/* The welcome's next step (the bank account) leads; "Go to my dashboard" then sits under it as the
+   outlined pill, the width of the button above. */
+.acx .acx-next {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.acx .acx-go + .acx-pill {
+  width: 100%;
+  height: 56px;
+  font-size: 15px;
+}
+
 .acx .acx-done {
   display: flex;
   align-items: center;

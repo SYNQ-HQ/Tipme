@@ -105,6 +105,7 @@ export function PosterWelcome() {
     firstName,
     position,
     live,
+    bankNext,
   } = useWelcome();
 
   const actions = (
@@ -254,9 +255,12 @@ export function PosterWelcome() {
             <p role="status" className="acx-ok acx-ok--copy">
               {copied}
             </p>
-            <Link ref={dashboardLink} className="acx-go" href="/dashboard">
-              Go to my dashboard
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            {bankNext && (
+              <>
+                <p className="acx-next">{bankNext.line}</p>
+                <Link className="acx-go" href={bankNext.action.href}>
+                  {bankNext.action.label}
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path
                   d="M5 12h14M13 6l6 6-6 6"
                   fill="none"
@@ -266,6 +270,25 @@ export function PosterWelcome() {
                   strokeLinejoin="round"
                 />
               </svg>
+                </Link>
+              </>
+            )}
+            <Link
+              ref={dashboardLink}
+              className={bankNext ? 'acx-pill acx-pill--line' : 'acx-go'}
+              href="/dashboard"
+            >
+              Go to my dashboard
+              {!bankNext && <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  d="M5 12h14M13 6l6 6-6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>}
             </Link>
           </AccountStage>
           {/* Below the share card, so its arrival never moves what is already on screen. */}

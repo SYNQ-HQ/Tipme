@@ -21,6 +21,11 @@ export const tipReceived = defineMailType({
       hasNote: z.boolean().optional(),
       /** The policy's withdrawal minimum, passed by the trigger, never typed here. */
       minWithdrawalMinor: minor.optional(),
+      /**
+       * A You collect recipient with no bank saved: the email asks for the bank account, with a
+       * button to Withdraw, where it is added. Sent only when true.
+       */
+      addBank: z.boolean().optional(),
     })
     .strict(),
   sample: {
@@ -33,6 +38,8 @@ export const tipReceived = defineMailType({
   },
   render: (data, ctx) => {
     const tips = mailLink(ctx, '/dashboard/tips', 'see_tips');
+    // Same link key as the reminder's, so both count as the one add-bank step.
+    const addBank = mailLink(ctx, '/dashboard/withdraw', 'add_bank_details');
     const blocks: Block[] = [
       ...(data.hasNote
         ? [
@@ -42,11 +49,25 @@ export const tipReceived = defineMailType({
             },
           ]
         : []),
-      {
-        kind: 'button',
-        label: data.hasNote ? 'Read it on TipMe' : 'See your tips',
-        href: tips,
-      },
+      ...(data.addBank
+        ? [
+            {
+              kind: 'text' as const,
+              text: 'Add your bank account to withdraw it.',
+            },
+            {
+              kind: 'button' as const,
+              label: 'Add bank account',
+              href: addBank,
+            },
+          ]
+        : [
+            {
+              kind: 'button' as const,
+              label: data.hasNote ? 'Read it on TipMe' : 'See your tips',
+              href: tips,
+            },
+          ]),
       {
         kind: 'quiet',
         text: `It is in your balance now.${data.minWithdrawalMinor ? ` You can withdraw from ${naira(data.minWithdrawalMinor)}.` : ''}`,

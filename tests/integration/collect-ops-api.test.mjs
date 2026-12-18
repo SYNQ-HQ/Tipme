@@ -1410,7 +1410,7 @@ test('I3: after a name change the recipient is told to add their bank details ag
     [ADA.id],
   );
   assert.equal(notices.length, 1);
-  assert.match(notices[0].body, /Add your bank details again/);
+  assert.match(notices[0].body, /Add your bank account again/);
   assert.match(notices[0].body, /our payment partner/);
   assert.doesNotMatch(notices[0].body, /bachs/i);
   const mail = (await queuedMail(database.db, sealing, { limit: 50 })).filter(

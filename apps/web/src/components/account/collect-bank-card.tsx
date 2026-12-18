@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { CollectStatusView } from '@tipme/contracts';
 import { COLLECT_NAME_RECHECK_NOTICE } from '@tipme/contracts/copy';
-import { Button, Card } from '@tipme/ui';
+import { ActionLink, Button, Card } from '@tipme/ui';
 import { CollectBankForm } from '@/app/dashboard/withdraw/collect-bank-form';
 import { usePayoutBanks } from '@/lib/use-payout-banks';
 import type { SavedBankRow } from './get-paid-card';
@@ -38,6 +38,10 @@ export function CollectBankCard({
     collect.verified && !collect.readdBank && bank?.state === 'verified'
       ? bank
       : null;
+  // Adding a bank account has one place, Withdraw (owner, 17 Dec 2026): with none saved, Settings
+  // links there. A bank being checked, or one to add again after a name change, is still this
+  // card's form.
+  const noBank = !settled && !collect.readdBank && bank === null;
   return (
     <Card id="get-paid" className="settings-section">
       <h3>Bank account</h3>
@@ -88,7 +92,12 @@ export function CollectBankCard({
           {COLLECT_NAME_RECHECK_NOTICE.formLine}
         </p>
       )}
-      {!settled && (
+      {noBank && (
+        <ActionLink variant="continue" href="/dashboard/withdraw">
+          Add bank account
+        </ActionLink>
+      )}
+      {!settled && !noBank && (
         <CollectBankForm
           bank={collect.readdBank ? null : bank}
           read={collect}

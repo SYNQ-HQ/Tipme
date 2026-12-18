@@ -471,7 +471,7 @@ test('sign up → tip → held → reminder day 7 → add bank details → trans
     [
       {
         kind: 'collect_reminder',
-        body: 'You have ₦9,500 in tips waiting. Add your bank details to withdraw it.',
+        body: 'You have ₦9,500 in tips waiting. Add your bank account to withdraw it.',
       },
     ],
   );

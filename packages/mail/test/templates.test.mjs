@@ -1507,3 +1507,34 @@ test('the acted-alone email for a switch closed by one person says who, when and
   );
   assert.match(plain.text, /because nobody else was available to approve it/);
 });
+
+// PR B (owner, 17 Dec 2026): a tip email to a You collect recipient with no bank asks for the bank
+// account, with one button to the one place to add it.
+test('the tip email for a collect page with no bank says to add the bank account and links to Withdraw', () => {
+  const out = renderMail(
+    'tip_received',
+    { ...MAIL_TYPES.tip_received.sample, hasNote: false, addBank: true },
+    ctx,
+  );
+  assert.ok(out.text.includes('Add your bank account to withdraw it.'), out.text);
+  assert.ok(out.text.includes('Add bank account'), out.text);
+  assert.doesNotMatch(out.text, /See your tips/);
+  const link = [...out.html.matchAll(/href="([^"]+)"/g)]
+    .map((m) => m[1].replaceAll('&amp;', '&'))
+    .find((href) => href.includes('/dashboard/withdraw'));
+  assert.ok(link, 'a link to Withdraw');
+  assert.equal(new URL(link).searchParams.get('ml'), 'add_bank_details');
+  assert.doesNotMatch(out.html, /\/dashboard\/tips/);
+});
+
+test('the tip email for everyone else is unchanged', () => {
+  for (const data of [
+    MAIL_TYPES.tip_received.sample,
+    { ...MAIL_TYPES.tip_received.sample, addBank: false },
+  ]) {
+    const out = renderMail('tip_received', data, ctx);
+    assert.ok(!out.text.includes('Add your bank account'), out.text);
+    assert.ok(out.text.includes('Read it on TipMe'), out.text);
+    assert.match(out.html, /\/dashboard\/tips/);
+  }
+});

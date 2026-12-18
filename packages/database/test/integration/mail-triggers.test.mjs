@@ -443,6 +443,34 @@ test('a tip with a note queues hasNote true and no note text', async (t) => {
   );
 });
 
+test('a tip email asks a collect page with no bank to add one, and only that page', async (t) => {
+  const { db, sent, rows } = await fresh(t);
+  const tipEmail = async () => {
+    const { tipId } = await paidTip(db, 'ada');
+    await notifyTipSucceeded(db, { sealing, tipId, profileId: ADA });
+    return (await sent('tip_received'))[0]; // newest first
+  };
+  // A direct page: nothing added, the key is not there at all.
+  assert.ok(!('addBank' in (await tipEmail()).data));
+  // A You collect page with no bank (not verified, nothing saved): asked to add it.
+  await rows(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
+    ADA,
+  ]);
+  assert.equal((await tipEmail()).data.addBank, true);
+  // With a bank saved (being checked counts, as on Home), or verified: not asked.
+  await rows(
+    `INSERT INTO payout_destinations (id, profile_id, provider, destination_reference, bank_code,
+       bank_name, account_last4, status) VALUES ($1, $2, 'bachs', 'dest_ada', '044', 'Access Bank', '1234', 'pending_review')`,
+    [randomUUID(), ADA],
+  );
+  assert.ok(!('addBank' in (await tipEmail()).data));
+  await rows(`DELETE FROM payout_destinations WHERE profile_id = $1`, [ADA]);
+  await rows(`UPDATE profiles SET collect_verified_at = now() WHERE id = $1`, [
+    ADA,
+  ]);
+  assert.ok(!('addBank' in (await tipEmail()).data));
+});
+
 test('a hidden or reported note is not announced', async (t) => {
   const { db, sent } = await fresh(t);
   const { tipId } = await paidTip(db, 'ada', { message: 'Some words here' });

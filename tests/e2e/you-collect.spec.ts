@@ -845,7 +845,7 @@ test('a collect recipient is never told to set up payments, even with a live pay
   await expect(page.getByText('Set up payments and payouts')).toHaveCount(0);
 });
 
-test('Get paid in Settings is the You collect form: add a bank, then a verified recipient changes it', async ({
+test('Settings sends a collect recipient with no bank to Withdraw, then shows the bank and changes it', async ({
   page,
 }, testInfo) => {
   const { email } = await collectRecipient(page, testInfo);
@@ -853,8 +853,11 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   await page.goto('/dashboard');
   await page.goto('/dashboard/settings#get-paid');
   const card = page.locator('#get-paid');
-  const form = card.getByRole('region', { name: COPY.addBank });
-  await expect(form.getByLabel('First name')).toBeVisible();
+  // One place to add a bank: Settings links to Withdraw and has no second form.
+  await expect(
+    card.getByRole('link', { name: 'Add bank account' }),
+  ).toHaveAttribute('href', '/dashboard/withdraw');
+  await expect(card.getByLabel('First name')).toHaveCount(0);
   // Never today's form, whose save the API refuses for a collect recipient.
   await expect(
     card.getByRole('button', { name: 'Email me a code' }),
@@ -862,10 +865,17 @@ test('Get paid in Settings is the You collect form: add a bank, then a verified 
   // Nor the payment account card: nothing to set up.
   await expect(page.locator('#payments')).toHaveCount(0);
 
+  await card.getByRole('link', { name: 'Add bank account' }).click();
+  await page.waitForURL(/\/dashboard\/withdraw$/);
+  const form = page
+    .getByRole('main')
+    .getByRole('region', { name: COPY.addBank });
   await enterDetails(page, form);
   await confirmAndEnterCode(page, form, email);
   const first = await form.getByLabel('6-digit code').inputValue();
   await form.getByRole('button', { name: 'Add bank account' }).click();
+  await expect(page.getByRole('main').getByText(COPY.verified)).toBeVisible();
+  await page.goto('/dashboard/settings#get-paid');
   await expect(card.getByText('Pretend Guaranty Bank ••6789')).toBeVisible();
 
   // With a bank saved, Home no longer asks for one. Home's 'Your balance' region is not on a new

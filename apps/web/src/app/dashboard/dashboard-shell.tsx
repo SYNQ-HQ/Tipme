@@ -324,6 +324,8 @@ export function DashboardShell({
             ? collectBankSaved(collectRead.collect)
             : null,
           collectPaused: collectRead.collect?.paused ?? false,
+          // From the first held tip: the date the page pauses without a bank (null before).
+          pausesOn: collectRead.collect?.pauseOn ?? null,
         })
       : null;
   // The nav dots keep the full list; the reminders shown are this page's own.

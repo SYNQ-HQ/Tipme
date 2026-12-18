@@ -2037,7 +2037,7 @@ test('RM7: money held for a refund shows as held for a refund, never “On its w
   );
   // The recipient's words for each part; none names the payment partner.
   assert.deepEqual(contracts.COLLECT_HELD_WORDS, {
-    kept: 'Kept for you until you add your bank details',
+    kept: 'Kept for you until you add your bank account',
     onItsWay: 'On its way to you',
     refundHeld: 'Held while a refund is settled',
   });
