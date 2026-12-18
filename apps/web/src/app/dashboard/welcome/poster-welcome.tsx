@@ -105,7 +105,7 @@ export function PosterWelcome() {
     firstName,
     position,
     live,
-    bankNext,
+    nextStep,
     actionsReady,
   } = useWelcome();
 
@@ -258,15 +258,15 @@ export function PosterWelcome() {
             </p>
             {!actionsReady ? (
               <div className="welcome-hold" aria-hidden="true" />
-            ) : bankNext ? (
+            ) : nextStep ? (
               <>
-                <p className="acx-next">{bankNext.line}</p>
+                <p className="acx-next">{nextStep.line}</p>
                 <Link
                   ref={dashboardLink}
                   className="acx-go"
-                  href={bankNext.action.href}
+                  href={nextStep.action.href}
                 >
-                  {bankNext.action.label}
+                  {nextStep.action.label}
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path
                       d="M5 12h14M13 6l6 6-6 6"

@@ -21,9 +21,15 @@ export type AttentionItem = {
   action?: { href: string; label: string };
   /** The dashboard tab that leads to the fix, marked so it is noticed from any page. */
   navHref: string;
+  /**
+   * The add-bank to-do while the You collect page has paused tips (S4): it stops tips, so it leads
+   * the list and shows above every page but Home, whose paused warning carries it.
+   */
+  paused?: true;
 };
 
 const SETTINGS = '/dashboard/settings';
+const HOME = '/dashboard';
 
 // The provider's name for a bank account still due. Recipients add it on the Get paid card, where
 // it takes an email code, so it is never sent to the hosted page and never shown as this word.
@@ -62,6 +68,10 @@ export const requirementWords = (requirementsDue: readonly string[]) => [
 
 const ADD_BANK_BODY =
   'Add the bank account you want your tips paid to, so you can withdraw as soon as they arrive.';
+
+/** The paused page's to-do (S4, owner 18 Dec 2026): the same words as its notice and email. */
+const PAUSED_BANK_BODY =
+  'Your page has paused tips. Add your bank account to start them again.';
 
 /**
  * The to-do's words: with the date the page pauses once a tip is held (the same date, in the same
@@ -107,7 +117,9 @@ export function ownerAttention({
    * is loading or failed, and for everyone else: the to-do shows only on a known false.
    */
   bankSaved?: boolean | null;
-  /** The collect page is paused: its own warning already carries the add-bank action. */
+  /**
+   * The collect page has paused tips (S4): the add-bank to-do then says so and leads the list.
+   */
   collectPaused?: boolean;
   /**
    * When the page will pause new tips if no bank is added (`pauseOn` of `GET /v1/me/collect`, an
@@ -116,6 +128,17 @@ export function ownerAttention({
   pausesOn?: string | null;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
+  // S4: a paused page takes no tips until the bank is added, so that is the most urgent thing.
+  const needsBank = collect === true && bankSaved === false;
+  if (needsBank && collectPaused)
+    items.push({
+      id: 'add_bank',
+      title: 'Add your bank account',
+      body: PAUSED_BANK_BODY,
+      action: { href: '/dashboard/withdraw', label: 'Add bank account' },
+      navHref: SETTINGS,
+      paused: true,
+    });
   // A real number makes it concrete: people came, and couldn't tip. Otherwise the usual words
   // (no visits, or analytics off: never a misleading zero). Wording from PR #31.
   const cantTip = (usual: string, detail: string) =>
@@ -197,7 +220,7 @@ export function ownerAttention({
       navHref: SETTINGS,
     });
   // A missing bank doesn't stop tips (an offline page does), so it comes after the page.
-  if (collect === true && bankSaved === false && !collectPaused)
+  if (needsBank && !collectPaused)
     items.push({
       id: 'add_bank',
       title: 'Add your bank account',
@@ -220,8 +243,9 @@ export function ownerAttention({
 /** Whether this notice is about taking payments, not the page or the account. */
 export const isPaymentAttention = (item: AttentionItem) =>
   item.id !== 'page_offline' &&
-  // A missing bank doesn't stop tips, so it never holds back "your page is ready".
-  item.id !== 'add_bank' &&
+  // A missing bank doesn't stop tips, so it never holds back "your page is ready", unless the page
+  // has paused tips for it (S4).
+  (item.id !== 'add_bank' || item.paused === true) &&
   item.id !== 'add_recovery_email';
 
 /**
@@ -247,17 +271,26 @@ export function attentionHere(
   if (items === null) return null;
   const settings = pathname === SETTINGS || pathname.startsWith(`${SETTINGS}/`);
   // The bank to-do is Home's alone: Settings has the Get paid card itself, and nothing else stops
-  // for it.
-  const rest = items.filter((item) => item.id !== 'add_bank');
+  // for it. Paused (S4), it stops tips, so it shows above every page but Home, where the paused
+  // warning carries the same action.
+  const rest = items.filter(
+    (item) =>
+      item.id !== 'add_bank' || (item.paused === true && pathname !== HOME),
+  );
   return settings
     ? rest
     : rest.filter((item) => item.id !== 'add_recovery_email');
 }
 
-/** What Home shows under the balance: the reminders that stop nothing (UI-08). */
+/**
+ * What Home shows under the balance: the reminders that stop nothing (UI-08). The paused add-bank
+ * to-do stops tips, and Home's paused warning carries it already, so it is left out (S4).
+ */
 export const homeReminders = (items: AttentionItem[] | null): AttentionItem[] =>
   (items ?? []).filter(
-    (item) => item.id === 'add_bank' || item.id === 'add_recovery_email',
+    (item) =>
+      (item.id === 'add_bank' && item.paused !== true) ||
+      item.id === 'add_recovery_email',
   );
 
 /** Fired after the recovery email changes, so the reminders update without navigating. */

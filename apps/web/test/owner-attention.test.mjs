@@ -413,29 +413,78 @@ test('a collect bank counts as saved as Home’s passive line reads it: a bank (
   assert.equal(collectBankSaved({ bank: null, verified: false }), false);
 });
 
-test('a paused collect page gets no add-bank to-do: the paused warning already carries the action', () => {
+// S4 gap 3 (owner, 18 Dec 2026): while the page is paused, the bank is the most urgent item.
+const PAUSED_BODY =
+  'Your page has paused tips. Add your bank account to start them again.';
+
+test('a paused collect page keeps the add-bank to-do, in paused words, first in the list', () => {
+  const items = ownerAttention({
+    profile: { ...ready, pageState: 'not_live' },
+    payments: payments('ACTIVE'),
+    collect: true,
+    bankSaved: false,
+    collectPaused: true,
+    needsRecoveryEmail: true,
+    pausesOn: '2026-12-20T10:00:00.000Z',
+  });
+  assert.deepEqual(ids(items), [
+    'add_bank',
+    'page_offline',
+    'add_recovery_email',
+  ]);
+  const [item] = items;
+  assert.equal(item.title, 'Add your bank account');
+  assert.equal(item.body, PAUSED_BODY);
+  assert.equal(item.paused, true);
+  assert.deepEqual(item.action, {
+    href: '/dashboard/withdraw',
+    label: 'Add bank account',
+  });
+  assert.equal(item.navHref, '/dashboard/settings');
+  // It stops tips, so it holds back "your page is ready".
+  assert.equal(isPaymentAttention(item), true);
+  // A bank already saved (being checked): nothing to add.
   assert.deepEqual(
     ownerAttention({
       profile: ready,
       payments: payments('ACTIVE'),
       collect: true,
-      bankSaved: false,
+      bankSaved: true,
       collectPaused: true,
     }),
     [],
   );
-  assert.deepEqual(
-    ids(
-      ownerAttention({
-        profile: ready,
-        payments: payments('ACTIVE'),
-        collect: true,
-        bankSaved: false,
-        collectPaused: false,
-      }),
-    ),
-    ['add_bank'],
-  );
+  // Not paused: as before, after an offline page, with no paused flag.
+  const calm = ownerAttention({
+    profile: ready,
+    payments: payments('ACTIVE'),
+    collect: true,
+    bankSaved: false,
+    collectPaused: false,
+  });
+  assert.deepEqual(ids(calm), ['add_bank']);
+  assert.equal(calm[0].paused, undefined);
+  assert.equal(isPaymentAttention(calm[0]), false);
+});
+
+test('the paused to-do shows above every dashboard page but Home, which draws its own paused warning', () => {
+  const items = ownerAttention({
+    profile: ready,
+    payments: payments('ACTIVE'),
+    collect: true,
+    bankSaved: false,
+    collectPaused: true,
+  });
+  for (const path of [
+    '/dashboard/withdraw',
+    '/dashboard/settings',
+    '/dashboard/tips',
+    '/dashboard/qr',
+  ])
+    assert.deepEqual(ids(attentionHere(items, path)), ['add_bank'], path);
+  assert.deepEqual(ids(attentionHere(items, '/dashboard')), []);
+  // Home's reminders under the balance leave it to Home's paused warning: one prompt on Home.
+  assert.deepEqual(ids(homeReminders(items)), []);
 });
 
 test('the collect status is read on Home and the welcome only, never on another page (the route is rate-limited)', () => {

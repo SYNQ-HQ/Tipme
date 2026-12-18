@@ -319,11 +319,17 @@ export function DashboardShell({
           // that failed says nothing (null), and nothing is said about payments then.
           // An API from before `collecting` sends none: null too, never read as direct (R2-M3).
           collect: payments ? (payments.collecting ?? null) : null,
-          // Known only once the collect read answered; null while loading or failed.
-          bankSaved: collectRead.collect
-            ? collectBankSaved(collectRead.collect)
-            : null,
-          collectPaused: collectRead.collect?.paused ?? false,
+          // S4: carried on the payment-account read every page makes, so the paused to-do shows
+          // everywhere; an API from before it sends none, and Home's collect read answers then
+          // (null while loading or failed).
+          bankSaved:
+            payments?.bank !== undefined
+              ? payments.bank
+              : collectRead.collect
+                ? collectBankSaved(collectRead.collect)
+                : null,
+          collectPaused:
+            payments?.paused ?? collectRead.collect?.paused ?? false,
           // From the first held tip: the date the page pauses without a bank (null before).
           pausesOn: collectRead.collect?.pauseOn ?? null,
         })

@@ -94,7 +94,7 @@ export function WelcomeView() {
     firstName,
     position,
     live,
-    bankNext,
+    nextStep,
     actionsReady,
   } = useWelcome();
 
@@ -188,16 +188,16 @@ export function WelcomeView() {
           </p>
           {!actionsReady ? (
             <div className="welcome-hold" aria-hidden="true" />
-          ) : bankNext ? (
+          ) : nextStep ? (
             <>
-              <p className="welcome-next">{bankNext.line}</p>
+              <p className="welcome-next">{nextStep.line}</p>
               <ActionLink
                 ref={dashboardLink}
                 variant="continue"
                 className="welcome-continue"
-                href={bankNext.action.href}
+                href={nextStep.action.href}
               >
-                {bankNext.action.label} <Arrow />
+                {nextStep.action.label} <Arrow />
               </ActionLink>
               <ActionLink
                 variant="secondary"

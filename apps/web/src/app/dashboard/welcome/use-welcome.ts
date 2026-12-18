@@ -11,7 +11,7 @@ import type { FormEvent } from 'react';
 import type { MyProfile, MyStudio, ProfilePatch } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { collectBankSaved } from '@/lib/owner-attention';
-import { welcomeBankNext } from '@/lib/welcome-bank-next';
+import { welcomeBankNext, welcomeSetupNext } from '@/lib/welcome-bank-next';
 import { takeClaimed } from '@/lib/claim-moment';
 import { apiFetch } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
@@ -64,8 +64,14 @@ export function useWelcome() {
   const id = useId();
   const host = useSiteHost();
   // The shell reads the collect status on Home and here (shouldReadCollect): one read, shared.
-  const { profile, setProfile, collect, collectKnown, collectFailed } =
-    useRecipient();
+  const {
+    profile,
+    setProfile,
+    attention,
+    collect,
+    collectKnown,
+    collectFailed,
+  } = useRecipient();
   const [step, setStep] = useState<WelcomeStep>('hello');
   const [name, setName] = useState(
     profile.displayName === profile.handle ? '' : profile.displayName,
@@ -82,11 +88,12 @@ export function useWelcome() {
   // The main action of the done screen (the bank account when it is next, else the dashboard).
   const dashboardLink = useRef<HTMLAnchorElement>(null);
   const [gaveUp, setGaveUp] = useState(false);
+  const answered = collectKnown && attention !== null;
   useEffect(() => {
-    if (step !== 'done' || collectKnown) return;
+    if (step !== 'done' || answered) return;
     const timer = setTimeout(() => setGaveUp(true), 2500);
     return () => clearTimeout(timer);
-  }, [step, collectKnown]);
+  }, [step, answered]);
   // The claim moment plays over the hello step once, when the claim just left its marker. The
   // ref keeps a second effect run (React's development double-run) from reading it again.
   const [moment, setMoment] = useState(false);
@@ -258,12 +265,16 @@ export function useWelcome() {
     firstName,
     position,
     live,
-    // You collect with no bank saved: the next step is the bank account (audit #4).
-    bankNext: welcomeBankNext(
-      collectKnown && collect !== null && !collectBankSaved(collect),
-    ),
+    // You collect with no bank saved: the next step is the bank account (audit #4). A direct page
+    // with no payment account (S4: You collect sign-ups paused): the direct setup.
+    nextStep:
+      welcomeBankNext(
+        collectKnown && collect !== null && !collectBankSaved(collect),
+      ) ?? welcomeSetupNext(attention),
     // The done screen draws its actions once the collect read answered (or it failed, or after a moment if it
-    // never answers), so the main action never swaps under a finger.
-    actionsReady: collectKnown || collectFailed || gaveUp,
+    // never answers) and the payment account was read, so the main action never swaps under a finger.
+    actionsReady:
+      (collectKnown || collectFailed || gaveUp) &&
+      (attention !== null || gaveUp),
   };
 }
