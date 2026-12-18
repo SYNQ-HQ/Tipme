@@ -11,6 +11,8 @@ import { useDatabase } from './helpers.mjs';
 const sealing = mailSealing(Buffer.alloc(32, 7));
 const secret = 'test-auth-code-secret-at-least-32-chars!';
 const DEVICE = 'device-hash-1';
+const MIN = 60_000;
+const wrongFor = (code) => (code === '000000' ? '000001' : '000000');
 
 async function fresh(t) {
   const database = await useDatabase(t);
@@ -112,7 +114,11 @@ test('five wrong codes lock for fifteen minutes', async (t) => {
     assert.equal((await verify('a@example.com', wrong)).status, 'invalid');
   assert.equal((await verify('a@example.com', wrong)).status, 'locked');
   assert.equal((await verify('a@example.com', code)).status, 'locked');
-  assert.equal((await request('a@example.com')).status, 'locked');
+  const asked = await request('a@example.com');
+  assert.equal(asked.status, 'locked');
+  // When a new code can be asked for: the lock's end, about 15 minutes away.
+  const left = asked.retryAt.getTime() - Date.now();
+  assert.ok(left > 14 * 60_000 && left <= 15 * 60_000, `${left} ms left`);
   const later = new Date(Date.now() + 16 * 60_000);
   assert.equal(
     (await verify('a@example.com', code, { now: later })).status,
@@ -220,13 +226,15 @@ test('the code mail expires with the code, and the code is the only thing sealed
 });
 
 test('deleting an account erases its email codes and lockouts', async (t) => {
-  const { signIn, request, count, db } = await fresh(t);
+  const { signIn, request, verify, latestCode, count, db } = await fresh(t);
   const { deleteAccount } = await import('../../dist/index.js');
   const { userId } = await signIn('gone@example.com');
   await request('gone@example.com');
+  // A wrong guess leaves a count behind for deletion to erase.
+  await verify('gone@example.com', wrongFor(await latestCode()));
   await deleteAccount(db, { userId, sealing });
   assert.equal(await count('email_codes'), 0);
-  assert.equal(await count('email_code_lockouts'), 0);
+  assert.equal(await count('email_code_purpose_lockouts'), 0);
 });
 
 test('staff can be granted by email, and sign in to that same account', async (t) => {
@@ -266,15 +274,23 @@ test('old codes and quiet lockout rows are purged; a live lock stays', async (t)
   const { purgeEmailCodes } = await import('../../dist/index.js');
   await request('a@example.com');
   await pool.query(
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ('old@example.com', 'sign_in', 2, NULL),
+            ('locked@example.com', 'sign_in', 0, now() + interval '10 minutes')`,
+  );
+  // Rows the previous release may still write while both run (dropped in a later release).
+  await pool.query(
     `INSERT INTO email_code_lockouts (email, failures, locked_until)
-     VALUES ('old@example.com', 2, NULL),
-            ('locked@example.com', 0, now() + interval '10 minutes')`,
+     VALUES ('legacy@example.com', 2, NULL)`,
   );
   assert.equal(await purgeEmailCodes(db, new Date()), 1, 'the stale counter');
+  assert.equal(await count('email_code_lockouts'), 0, 'old counts go');
   assert.equal(await count('email_codes'), 1, 'a fresh code stays');
   await purgeEmailCodes(db, new Date(Date.now() + 2 * 86_400_000));
   assert.equal(await count('email_codes'), 0);
-  const { rows } = await pool.query(`SELECT email FROM email_code_lockouts`);
+  const { rows } = await pool.query(
+    `SELECT email FROM email_code_purpose_lockouts`,
+  );
   assert.deepEqual(rows, []);
 });
 
@@ -316,4 +332,115 @@ test('changing email ends any pending confirmation link, so it can’t move the 
     userId,
   ]);
   assert.equal(rows[0].email, 'safe@example.com');
+});
+
+test('a wrong code is forgotten once an hour passes without another', async (t) => {
+  const { request, verify, latestCode } = await fresh(t);
+  const t0 = new Date();
+  await request('a@example.com', t0);
+  const wrong = wrongFor(await latestCode());
+  for (let i = 0; i < 4; i++)
+    assert.equal(
+      (await verify('a@example.com', wrong, { now: t0 })).status,
+      'invalid',
+    );
+  // 61 minutes on, the four old mistakes no longer count: the count starts again at 1.
+  const later = new Date(t0.getTime() + 61 * MIN);
+  await request('a@example.com', later);
+  const code = await latestCode();
+  for (let i = 0; i < 4; i++)
+    assert.equal(
+      (await verify('a@example.com', wrongFor(code), { now: later })).status,
+      'invalid',
+      `wrong code ${i + 1} after the hour`,
+    );
+  assert.equal(
+    (await verify('a@example.com', code, { now: later })).status,
+    'ok',
+  );
+});
+
+test('five wrong codes still lock when each comes within an hour of the last', async (t) => {
+  const { request, verify, latestCode } = await fresh(t);
+  const t0 = Date.now();
+  const at = (minutes) => new Date(t0 + minutes * MIN);
+  // 50 minutes apart: never an hour between two mistakes, so all five count.
+  for (let i = 0; i < 5; i++) {
+    await request('a@example.com', at(i * 50));
+    const answer = await verify('a@example.com', wrongFor(await latestCode()), {
+      now: at(i * 50),
+    });
+    assert.equal(
+      answer.status,
+      i < 4 ? 'invalid' : 'locked',
+      `mistake ${i + 1}`,
+    );
+  }
+  assert.equal((await request('a@example.com', at(210))).status, 'locked');
+  assert.equal((await request('a@example.com', at(216))).status, 'sent');
+});
+
+test('wrong bank codes don’t lock sign-in, and a lock answers when to ask again', async (t) => {
+  const { db, signIn, request, verify, latestCode } = await fresh(t);
+  const { requestPayoutDestinationCode, spendPayoutDestinationCode } =
+    await import('../../dist/index.js');
+  const { userId } = await signIn('owner@example.com');
+  assert.equal(
+    (await requestPayoutDestinationCode(db, sealing, { userId, secret }))
+      .status,
+    'sent',
+  );
+  const answers = [];
+  for (let i = 0; i < 5; i++)
+    answers.push(
+      await spendPayoutDestinationCode(db, {
+        userId,
+        code: `99999${i}`,
+        secret,
+      }),
+    );
+  assert.deepEqual(answers, [
+    'invalid',
+    'invalid',
+    'invalid',
+    'invalid',
+    'locked',
+  ]);
+  const bank = await requestPayoutDestinationCode(db, sealing, {
+    userId,
+    secret,
+  });
+  assert.equal(bank.status, 'locked');
+  assert.ok(bank.retryAt instanceof Date);
+  // Sign-in has its own count: one wrong code there is the first, and the right one works.
+  assert.equal((await request('owner@example.com')).status, 'sent');
+  const code = await latestCode();
+  assert.equal(
+    (await verify('owner@example.com', wrongFor(code))).status,
+    'invalid',
+  );
+  assert.equal((await verify('owner@example.com', code)).status, 'ok');
+  // A right sign-in code clears only sign-in's count: the bank stays locked.
+  assert.equal(
+    (await requestPayoutDestinationCode(db, sealing, { userId, secret }))
+      .status,
+    'locked',
+  );
+});
+
+test('the fourth code in an hour is refused with when the oldest one ages out', async (t) => {
+  const { request } = await fresh(t);
+  const t0 = Date.now();
+  for (const minutes of [0, 10, 20])
+    assert.equal(
+      (await request('a@example.com', new Date(t0 + minutes * MIN))).status,
+      'sent',
+    );
+  const refused = await request('a@example.com', new Date(t0 + 30 * MIN));
+  assert.equal(refused.status, 'rate_limited');
+  assert.equal(refused.retryAt.getTime(), t0 + 60 * MIN);
+  assert.equal(
+    (await request('a@example.com', new Date(t0 + 60 * MIN + 1))).status,
+    'sent',
+  );
 });

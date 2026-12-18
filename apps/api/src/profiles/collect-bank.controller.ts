@@ -577,6 +577,8 @@ export class CollectBankController {
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
     if (checked === 'held')
       throw new CodedHttpException(409, 'BANK_CHANGE_HELD');
+    if (checked === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
   }
 

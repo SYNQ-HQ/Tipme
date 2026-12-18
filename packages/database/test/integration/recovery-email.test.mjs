@@ -494,8 +494,8 @@ test('fix: a recovery code survives a new address that is malformed or can’t t
   assert.equal(await propose('not-an-email'), 'bad_new_email');
   // Too many wrong guesses at this address: it can't take a code for now.
   await rows(
-    `INSERT INTO email_code_lockouts (email, failures, locked_until)
-     VALUES ($1, 0, now() + interval '15 minutes')`,
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ($1, 'recovery_new_email', 0, now() + interval '15 minutes')`,
     ['busy@example.com'],
   );
   assert.equal(await propose('busy@example.com'), 'new_email_busy');

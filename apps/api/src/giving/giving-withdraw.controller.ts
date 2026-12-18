@@ -58,7 +58,7 @@ import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { withdrawalRequestResult } from '../dashboard/withdrawal-request-result.js';
-import { CodedHttpException } from '../http/coded.exception.js';
+import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
@@ -142,17 +142,15 @@ export class GivingWithdrawController {
     @Param('organisationId') organisationId: string,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     await this.mayWithdraw(auth, organisationId);
-    const { status } = await requestGivingWithdrawalCode(
+    const answer = await requestGivingWithdrawalCode(
       this.database.db,
       this.sealing,
       { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
     );
-    if (status === 'no_email')
+    if (answer.status === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
-    if (status === 'rate_limited')
-      throw new CodedHttpException(429, 'TOO_MANY_CODES');
-    if (status === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    const refused = codeRefused(answer);
+    if (refused) throw refused;
     return { data: { sent: true } };
   }
 
@@ -189,6 +187,8 @@ export class GivingWithdrawController {
         throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
       if (checked === 'no_email')
         throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
+      if (checked === 'expired')
+        throw new CodedHttpException(400, 'CODE_EXPIRED');
       if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
     }
     const result = await requestOrganisationWithdrawal(db, {

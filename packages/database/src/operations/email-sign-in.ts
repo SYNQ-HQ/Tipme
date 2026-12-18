@@ -1,7 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   and,
-  count,
   desc,
   eq,
   gte,
@@ -17,6 +16,7 @@ import {
   emailCodeLockouts,
   emailCodes,
   emailTokens,
+  legacyEmailCodeLockouts,
   profiles,
   sessions,
   staff,
@@ -47,8 +47,11 @@ import {
 
 export const EMAIL_CODE_TTL_MS = 10 * 60_000;
 export const EMAIL_CODES_PER_HOUR = 3;
+const CODE_WINDOW_MS = 60 * 60_000;
 const MAX_FAILURES = 5;
 const LOCKOUT_MS = 15 * 60_000;
+/** A wrong code counts towards the lock only if the one before it was less than this long ago. */
+export const FAILURE_WINDOW_MS = 60 * 60_000;
 
 export type EmailCodePurpose =
   | 'sign_in'
@@ -68,13 +71,32 @@ const hmacOf = (secret: string, email: string, purpose: string, code: string) =>
 const sameHex = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-async function isLocked(tx: Database | Tx, email: string, now: Date) {
+/** When the lock on this address and purpose ends, or null when there is none. */
+async function lockedUntil(
+  tx: Database | Tx,
+  email: string,
+  purpose: EmailCodePurpose,
+  now: Date,
+): Promise<Date | null> {
   const [row] = await tx
     .select({ until: emailCodeLockouts.lockedUntil })
     .from(emailCodeLockouts)
-    .where(eq(emailCodeLockouts.email, email));
-  return Boolean(row?.until && row.until > now);
+    .where(
+      and(
+        eq(emailCodeLockouts.email, email),
+        eq(emailCodeLockouts.purpose, purpose),
+      ),
+    );
+  return row?.until && row.until > now ? row.until : null;
 }
+
+/**
+ * A code request's answer. A refusal says when a new code can be asked for: the lock's end, or
+ * when the oldest code counted in the last hour leaves it. Both are per address (or inbox), never
+ * per account, so saying so reveals nothing about who has an account.
+ */
+export type IssuedEmailCode =
+  { status: 'sent' } | { status: 'rate_limited' | 'locked'; retryAt: Date };
 
 /**
  * Issues a code and queues its email in one transaction, within the limits: codes per hour count
@@ -93,11 +115,14 @@ export async function issueEmailCode(
     now: Date;
     codesPerHour?: number;
   },
-): Promise<'sent' | 'rate_limited' | 'locked'> {
-  if (await isLocked(tx, input.email, input.now)) return 'locked';
+): Promise<IssuedEmailCode> {
+  const locked = await lockedUntil(tx, input.email, input.purpose, input.now);
+  if (locked) return { status: 'locked', retryAt: locked };
   const inbox = mailboxKey(input.email);
-  const [recent] = await tx
-    .select({ n: count() })
+  const limit = input.codesPerHour ?? EMAIL_CODES_PER_HOUR;
+  // The newest `limit` codes in the hour: with that many, the oldest of them must age out first.
+  const recent = await tx
+    .select({ createdAt: emailCodes.createdAt })
     .from(emailCodes)
     .where(
       and(
@@ -105,11 +130,20 @@ export async function issueEmailCode(
         or(eq(emailCodes.inbox, inbox), eq(emailCodes.email, input.email)),
         // Per purpose: someone's email change can't use up the owner's sign-in codes.
         eq(emailCodes.purpose, input.purpose),
-        gte(emailCodes.createdAt, new Date(input.now.getTime() - 3_600_000)),
+        gte(
+          emailCodes.createdAt,
+          new Date(input.now.getTime() - CODE_WINDOW_MS),
+        ),
       ),
-    );
-  if ((recent?.n ?? 0) >= (input.codesPerHour ?? EMAIL_CODES_PER_HOUR))
-    return 'rate_limited';
+    )
+    .orderBy(desc(emailCodes.createdAt))
+    .limit(limit);
+  const oldest = recent.at(-1);
+  if (oldest && recent.length >= limit)
+    return {
+      status: 'rate_limited',
+      retryAt: new Date(oldest.createdAt.getTime() + CODE_WINDOW_MS),
+    };
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const id = newId();
   const expiresAt = new Date(input.now.getTime() + EMAIL_CODE_TTL_MS);
@@ -132,14 +166,16 @@ export async function issueEmailCode(
     expiresAt,
     now: input.now,
   });
-  return 'sent';
+  return { status: 'sent' };
 }
 
 export type EmailCodeCheck = 'ok' | 'invalid' | 'expired' | 'locked';
 
 /**
- * Checks a code against the latest one for the address and purpose. Wrong codes count towards a
- * 15-minute lockout after five. Must run in the caller's transaction, with whatever it unlocks.
+ * Checks a code against the latest one for the address and purpose. Five wrong codes lock that
+ * address and purpose for 15 minutes; a wrong code more than an hour after the last one starts the
+ * count again. A right code clears its own purpose's count. Must run in the caller's transaction,
+ * with whatever it unlocks.
  */
 export async function checkEmailCode(
   tx: Tx,
@@ -154,7 +190,8 @@ export async function checkEmailCode(
   },
 ): Promise<EmailCodeCheck> {
   if (!/^\d{6}$/.test(input.code)) return 'invalid';
-  if (await isLocked(tx, input.email, input.now)) return 'locked';
+  if (await lockedUntil(tx, input.email, input.purpose, input.now))
+    return 'locked';
   const [latest] = await tx
     .select()
     .from(emailCodes)
@@ -173,13 +210,28 @@ export async function checkEmailCode(
     latest.codeHmac,
     hmacOf(input.secret, input.email, input.purpose, input.code),
   );
+  const thisLock = and(
+    eq(emailCodeLockouts.email, input.email),
+    eq(emailCodeLockouts.purpose, input.purpose),
+  );
   if (!matches) {
+    const windowStart = new Date(input.now.getTime() - FAILURE_WINDOW_MS);
     const [row] = await tx
       .insert(emailCodeLockouts)
-      .values({ email: input.email, failures: 1 })
+      .values({
+        email: input.email,
+        purpose: input.purpose,
+        failures: 1,
+        lastFailureAt: input.now,
+      })
       .onConflictDoUpdate({
-        target: emailCodeLockouts.email,
-        set: { failures: sql`${emailCodeLockouts.failures} + 1` },
+        target: [emailCodeLockouts.email, emailCodeLockouts.purpose],
+        // A mistake an hour or more after the last one is the first again (owner, 18 Dec 2026).
+        set: {
+          failures: sql`CASE WHEN ${emailCodeLockouts.lastFailureAt} > ${windowStart.toISOString()}::timestamptz
+            THEN ${emailCodeLockouts.failures} + 1 ELSE 1 END`,
+          lastFailureAt: input.now,
+        },
       })
       .returning({ failures: emailCodeLockouts.failures });
     if ((row?.failures ?? 0) < MAX_FAILURES) return 'invalid';
@@ -189,7 +241,7 @@ export async function checkEmailCode(
         failures: 0,
         lockedUntil: new Date(input.now.getTime() + LOCKOUT_MS),
       })
-      .where(eq(emailCodeLockouts.email, input.email));
+      .where(thisLock);
     return 'locked';
   }
   if (latest.expiresAt <= input.now) return 'expired';
@@ -198,13 +250,7 @@ export async function checkEmailCode(
       .update(emailCodes)
       .set({ consumedAt: input.now })
       .where(eq(emailCodes.id, latest.id));
-  await tx
-    .insert(emailCodeLockouts)
-    .values({ email: input.email, failures: 0 })
-    .onConflictDoUpdate({
-      target: emailCodeLockouts.email,
-      set: { failures: 0, lockedUntil: null },
-    });
+  await tx.delete(emailCodeLockouts).where(thisLock);
   return 'ok';
 }
 
@@ -221,11 +267,12 @@ export function requestEmailSignInCode(
     now?: Date;
     codesPerHour?: number;
   },
-): Promise<{
-  status: 'sent' | 'rate_limited' | 'locked';
-  /** No proven account holds this address (for the API's spike alert; never shown). */
-  unowned: boolean;
-}> {
+): Promise<
+  IssuedEmailCode & {
+    /** No proven account holds this address (for the API's spike alert; never shown). */
+    unowned: boolean;
+  }
+> {
   const email = normaliseEmail(input.email);
   if (!email) return Promise.resolve({ status: 'sent', unowned: false });
   const now = input.now ?? new Date();
@@ -236,7 +283,7 @@ export function requestEmailSignInCode(
         .from(users)
         .where(verifiedOwner(email));
       return {
-        status: await issueEmailCode(tx, sealing, {
+        ...(await issueEmailCode(tx, sealing, {
           email,
           purpose: 'sign_in',
           mailType: 'sign_in_code',
@@ -244,7 +291,7 @@ export function requestEmailSignInCode(
           userId: owner?.id ?? null,
           now,
           ...(input.codesPerHour ? { codesPerHour: input.codesPerHour } : {}),
-        }),
+        })),
         unowned: !owner,
       };
     }),
@@ -366,15 +413,15 @@ export function requestEmailChangeCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; email: string; secret: string; now?: Date },
-): Promise<{ status: 'sent' | 'rate_limited' | 'locked' | 'staff_account' }> {
+): Promise<IssuedEmailCode | { status: 'staff_account' }> {
   const email = normaliseEmail(input.email);
   if (!email) return Promise.resolve({ status: 'sent' });
   const now = input.now ?? new Date();
   return guarded(() =>
-    db.transaction(async (tx) => ({
-      status: (await isActiveStaff(tx, input.userId))
-        ? ('staff_account' as const)
-        : await issueEmailCode(tx, sealing, {
+    db.transaction(async (tx) =>
+      (await isActiveStaff(tx, input.userId))
+        ? { status: 'staff_account' as const }
+        : issueEmailCode(tx, sealing, {
             email,
             purpose: 'email_change',
             mailType: 'email_change_code',
@@ -382,7 +429,7 @@ export function requestEmailChangeCode(
             userId: input.userId,
             now,
           }),
-    })),
+    ),
   );
 }
 
@@ -624,7 +671,9 @@ export function setAccountEmail(
 
 /**
  * These hold addresses anyone can type, so they don't stay: codes go a day after expiring, and a
- * failure count goes once no code remains and no lock is running. Returns lockout rows removed.
+ * failure count goes once no code for its purpose remains and no lock is running. Returns lockout
+ * rows removed. The old per-address rows (before 0171, written only by the previous release during
+ * a switch) go once their lock has passed.
  */
 export async function purgeEmailCodes(
   db: Database,
@@ -641,9 +690,18 @@ export async function purgeEmailCodes(
           isNull(emailCodeLockouts.lockedUntil),
           lt(emailCodeLockouts.lockedUntil, now),
         ),
-        sql`NOT EXISTS (SELECT 1 FROM ${emailCodes} c WHERE c.email = ${emailCodeLockouts.email})`,
+        sql`NOT EXISTS (SELECT 1 FROM ${emailCodes} c
+              WHERE c.email = ${emailCodeLockouts.email} AND c.purpose = ${emailCodeLockouts.purpose})`,
       ),
     )
     .returning({ email: emailCodeLockouts.email });
+  await db
+    .delete(legacyEmailCodeLockouts)
+    .where(
+      or(
+        isNull(legacyEmailCodeLockouts.lockedUntil),
+        lt(legacyEmailCodeLockouts.lockedUntil, now),
+      ),
+    );
   return removed.length;
 }

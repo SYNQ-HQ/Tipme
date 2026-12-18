@@ -28,6 +28,7 @@ import {
   CodedHttpException,
   FeeWaiverConfirmException,
   GiftTotalChangedException,
+  CodeWaitException,
   LiveKeyHeldException,
   StudioCheckFailedException,
 } from './coded.exception.js';
@@ -272,6 +273,7 @@ const messages: Record<ApiErrorCode, string> = {
   FORBIDDEN_ORIGIN: 'This request must come from the TipMe website.',
   CODE_INVALID:
     'That code is not right or has expired. Please check it or ask for a new one.',
+  CODE_EXPIRED: 'That code has expired. Send a new one.',
   SIGN_IN_LOCKED: 'Too many wrong codes. Please wait 15 minutes and try again.',
   HANDLE_TAKEN: 'That username is not available. Please choose another.',
   HANDLE_CHANGE_PRO_REQUIRED: 'Username changes are part of TipMe Pro.',
@@ -527,6 +529,7 @@ const operationErrors: Partial<
   },
   PHONE_TAKEN: { status: 409, code: 'PHONE_TAKEN' },
   CODE_INVALID: { status: 400, code: 'CODE_INVALID' },
+  CODE_EXPIRED: { status: 400, code: 'CODE_EXPIRED' },
   ENROLMENT_INVALID: { status: 400, code: 'ENROLMENT_INVALID' },
   PAGE_SUSPENDED: { status: 409, code: 'PAGE_SUSPENDED' },
   ISSUE_RESOLVED: { status: 409, code: 'ISSUE_RESOLVED' },
@@ -1042,6 +1045,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body.error.costEstimateMinor = exception.costEstimateMinor;
     if (exception instanceof LiveKeyHeldException)
       body.error.availableFrom = exception.availableFrom;
+    if (exception instanceof CodeWaitException)
+      body.error.retryAfterSeconds = exception.retryAfterSeconds;
     if (exception instanceof GiftTotalChangedException) {
       body.error.giverTotalMinor = exception.giverTotalMinor;
       body.error.fields = ['totalMinor'];

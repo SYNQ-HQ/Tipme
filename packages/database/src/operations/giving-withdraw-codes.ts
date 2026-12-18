@@ -4,6 +4,7 @@ import { users } from '../schema.js';
 import {
   checkEmailCode,
   issueEmailCode,
+  type IssuedEmailCode,
   type EmailCodeCheck,
 } from './email-sign-in.js';
 import { guarded } from './errors.js';
@@ -36,22 +37,20 @@ export function requestGivingWithdrawalCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; secret: string; now?: Date },
-): Promise<{ status: 'sent' | 'rate_limited' | 'locked' | 'no_email' }> {
+): Promise<IssuedEmailCode | { status: 'no_email' }> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx: Tx) => {
       const email = await verifiedEmail(tx, input.userId);
       if (!email) return { status: 'no_email' as const };
-      return {
-        status: await issueEmailCode(tx, sealing, {
-          email,
-          purpose: 'giving_withdrawal',
-          mailType: 'giving_withdrawal_code',
-          secret: input.secret,
-          userId: input.userId,
-          now,
-        }),
-      };
+      return issueEmailCode(tx, sealing, {
+        email,
+        purpose: 'giving_withdrawal',
+        mailType: 'giving_withdrawal_code',
+        secret: input.secret,
+        userId: input.userId,
+        now,
+      });
     }),
   );
 }

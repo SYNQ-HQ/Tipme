@@ -130,7 +130,7 @@ function normalisedKeyInput(input: Omit<CreateApiKeyInput, 'userId'>) {
  * key is refused for 72 hours after an email change (`LIVE_KEY_HELD`, until when in `detail`), then
  * the limit is checked before the code is spent (a full account keeps its code), and the code, the key
  * and the notice of a new key are one transaction. A wrong code is counted and committed, then
- * `CODE_INVALID` (or `CODE_LOCKED`, `EMAIL_VERIFICATION_REQUIRED`).
+ * `CODE_INVALID` (or `CODE_EXPIRED`, `CODE_LOCKED`, `EMAIL_VERIFICATION_REQUIRED`).
  */
 export async function createApiKey(
   db: Database,
@@ -239,6 +239,7 @@ function codeRefusal(
   if (refused === 'locked') return new OperationError('CODE_LOCKED');
   if (refused === 'no_email')
     return new OperationError('EMAIL_VERIFICATION_REQUIRED');
+  if (refused === 'expired') return new OperationError('CODE_EXPIRED');
   return new OperationError('CODE_INVALID');
 }
 

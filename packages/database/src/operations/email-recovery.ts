@@ -79,7 +79,7 @@ export function requestRecoveryEmailCode(
         .from(users)
         .where(eq(users.id, input.userId));
       if (me?.email?.toLowerCase() === email) return 'same_as_sign_in';
-      return issueEmailCode(tx, sealing, {
+      const { status } = await issueEmailCode(tx, sealing, {
         email,
         purpose: 'recovery_email',
         mailType: 'recovery_email_code',
@@ -87,6 +87,7 @@ export function requestRecoveryEmailCode(
         userId: input.userId,
         now,
       });
+      return status;
     }),
   );
 }
@@ -105,7 +106,7 @@ export function requestRecoveryChangeCode(
         .from(users)
         .where(eq(users.id, input.userId));
       if (!me?.email) return 'no_email';
-      return issueEmailCode(tx, sealing, {
+      const { status } = await issueEmailCode(tx, sealing, {
         email: me.email.toLowerCase(),
         purpose: 'recovery_email',
         mailType: 'recovery_change_code',
@@ -113,6 +114,7 @@ export function requestRecoveryChangeCode(
         userId: input.userId,
         now,
       });
+      return status;
     }),
   );
 }
@@ -278,7 +280,7 @@ async function openProposal(
     staffUserId: input.staffUserId ?? null,
     createdAt: input.now,
   });
-  return issueEmailCode(tx, sealing, {
+  const { status } = await issueEmailCode(tx, sealing, {
     email: input.newEmail,
     purpose: 'recovery_new_email',
     mailType: 'recovery_new_email_code',
@@ -286,6 +288,7 @@ async function openProposal(
     userId: input.userId,
     now: input.now,
   });
+  return status;
 }
 
 const NEW_EMAIL_BUSY = new Error('new address cannot take a code');

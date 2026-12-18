@@ -55,3 +55,40 @@ export class LiveKeyHeldException extends CodedHttpException {
     super(409, 'LIVE_KEY_HELD');
   }
 }
+
+/**
+ * 429 SIGN_IN_LOCKED or TOO_MANY_CODES from a route that sends an email code: no code was sent, and
+ * `retryAfterSeconds` (in the body and as Retry-After) says when one can be asked for. Both limits
+ * are per address, never per account, so the wait reveals nothing about who has one.
+ */
+export class CodeWaitException extends CodedHttpException {
+  declare readonly retryAfterSeconds: number;
+  constructor(
+    code: 'SIGN_IN_LOCKED' | 'TOO_MANY_CODES',
+    retryAt: Date,
+    now = new Date(),
+  ) {
+    super(
+      429,
+      code,
+      undefined,
+      Math.max(1, Math.ceil((retryAt.getTime() - now.getTime()) / 1000)),
+    );
+  }
+}
+
+/**
+ * The 429 for a code request that sent nothing (`locked` or `rate_limited`, with when to ask again);
+ * null for any other answer, which the caller handles itself.
+ */
+export function codeRefused(answer: {
+  status: string;
+  retryAt?: Date;
+}): CodeWaitException | null {
+  if (!answer.retryAt) return null;
+  if (answer.status === 'locked')
+    return new CodeWaitException('SIGN_IN_LOCKED', answer.retryAt);
+  if (answer.status === 'rate_limited')
+    return new CodeWaitException('TOO_MANY_CODES', answer.retryAt);
+  return null;
+}

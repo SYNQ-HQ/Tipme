@@ -45,6 +45,7 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import {
   CodedHttpException,
+  codeRefused,
   LiveKeyHeldException,
 } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -108,10 +109,8 @@ export class ApiKeysController {
       throw new LiveKeyHeldException(answer.until.toISOString());
     if (answer.status === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
-    if (answer.status === 'rate_limited')
-      throw new CodedHttpException(429, 'TOO_MANY_CODES');
-    if (answer.status === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    const refused = codeRefused(answer);
+    if (refused) throw refused;
     return { data: { sent: true } };
   }
 

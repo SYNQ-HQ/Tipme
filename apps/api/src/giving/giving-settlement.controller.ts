@@ -58,7 +58,7 @@ import {
 } from '../checkout/payment-provider.provider.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
-import { CodedHttpException } from '../http/coded.exception.js';
+import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
@@ -205,19 +205,17 @@ export class GivingSettlementController {
     @Param('organisationId') organisationId: string,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     await this.owner(auth, organisationId);
-    const { status } = await requestPayoutDestinationCode(
+    const answer = await requestPayoutDestinationCode(
       this.database.db,
       this.sealing,
       { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
     );
-    if (status === 'no_email')
+    if (answer.status === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
-    if (status === 'held')
+    if (answer.status === 'held')
       throw new CodedHttpException(409, 'BANK_CHANGE_HELD');
-    if (status === 'rate_limited')
-      throw new CodedHttpException(429, 'TOO_MANY_CODES');
-    if (status === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    const refused = codeRefused(answer);
+    if (refused) throw refused;
     return { data: { sent: true } };
   }
 
@@ -269,6 +267,8 @@ export class GivingSettlementController {
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
     if (checked === 'held')
       throw new CodedHttpException(409, 'BANK_CHANGE_HELD');
+    if (checked === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
 
     // The bank's own name for the account, read by TipMe and never taken from the browser.
