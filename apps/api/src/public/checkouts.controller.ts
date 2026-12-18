@@ -24,9 +24,9 @@ import {
   normaliseHandle,
   openTestCheckoutsOf,
   pageHandleExists,
+  publicTestCheckout,
   testCheckoutPage,
   withIdempotency,
-  type TestCheckoutRecord,
 } from '@tipme/database';
 import type { Response } from 'express';
 import { API_CONFIG, type ApiConfig } from '../config.js';
@@ -36,30 +36,6 @@ import { PublicAccess, PublicResponse, type PublicRequest } from './access.js';
 import { PublicApiException } from './errors.js';
 import { idempotencyKeyOf, requestHash } from './idempotency.js';
 import { LiveCheckoutsService } from './live-checkouts.service.js';
-
-/** The public checkout object from a test checkout. */
-export function publicTestCheckout(
-  record: TestCheckoutRecord,
-  webOrigin: string,
-): PublicApiCheckout {
-  return {
-    object: 'checkout',
-    id: record.publicId,
-    mode: 'test',
-    status: record.status,
-    page: record.handle,
-    amount: record.amountMinor.toString(),
-    currency: 'NGN',
-    supporter_name: record.supporterName,
-    message: record.message,
-    return_url: record.returnUrl,
-    metadata: record.metadata,
-    url: `${new URL(webOrigin).origin}/test-checkout/${record.publicId}`,
-    expires_at: record.expiresAt.toISOString(),
-    created_at: record.createdAt.toISOString(),
-    tip: record.tipPublicId,
-  };
-}
 
 /**
  * Hosted pending checkouts (spec "Checkouts: hosted pending checkout"). Test keys are served here on

@@ -172,9 +172,10 @@ const TEST_MODE_FILES = {
     'normaliseHandle',
     'openTestCheckoutsOf',
     'pageHandleExists',
+    // The shared public view of a test checkout (api-event-views.ts): no query, no table.
+    'publicTestCheckout',
     'testCheckoutPage',
     'withIdempotency',
-    'TestCheckoutRecord',
   ],
   'apps/api/src/developer-test/test-checkout.controller.ts': [
     'decideTestCheckout',

@@ -15,8 +15,8 @@ import {
   normaliseHandle,
   openApiCheckoutsOf,
   pageHandleExists,
+  publicLiveCheckout,
   withIdempotency,
-  type ApiCheckoutRecord,
   type ApiKeyRecord,
 } from '@tipme/database';
 import type { Response } from 'express';
@@ -26,30 +26,6 @@ import { PublicApiException } from './errors.js';
 import { requestHash } from './idempotency.js';
 
 const HOUR_MS = 3_600_000;
-
-/** The public checkout object from a live checkout. */
-export function publicLiveCheckout(
-  record: ApiCheckoutRecord,
-  webOrigin: string,
-): PublicApiCheckout {
-  return {
-    object: 'checkout',
-    id: record.publicId,
-    mode: 'live',
-    status: record.status,
-    page: record.handle,
-    amount: record.amountMinor.toString(),
-    currency: 'NGN',
-    supporter_name: record.supporterName,
-    message: record.message,
-    return_url: record.returnUrl,
-    metadata: record.metadata,
-    url: `${new URL(webOrigin).origin}/checkout/${record.publicId}`,
-    expires_at: record.expiresAt.toISOString(),
-    created_at: record.createdAt.toISOString(),
-    tip: record.tipPublicId,
-  };
-}
 
 /**
  * Live checkouts for the public app (spec "Checkouts: hosted pending checkout"; step 3): the same

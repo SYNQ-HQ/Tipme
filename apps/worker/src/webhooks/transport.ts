@@ -26,7 +26,7 @@ export interface WebhookRequest {
   /** The endpoint's registered `https` URL. */
   url: string;
   body: string;
-  /** `TipMe-Signature`, `TipMe-Event-Id`. */
+  /** `TipMe-Signature`, `TipMe-Event-Id`, `TipMe-Webhook-Version`. */
   headers: Record<string, string>;
 }
 

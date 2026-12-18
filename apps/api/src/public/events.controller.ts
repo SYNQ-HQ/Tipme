@@ -13,20 +13,16 @@ import {
   publicApiListQuerySchema,
   type PublicApiData,
   type PublicApiEvent,
-  type PublicApiEventType,
   type PublicApiList,
   type PublicApiListQuery,
 } from '@tipme/contracts';
 import {
-  apiCheckoutsByIds,
-  apiPayoutsByIds,
-  apiTipsByIds,
   findApiEvent,
   findTestEvent,
   listApiEvents,
   listTestEvents,
-  testCheckoutsByPublicIds,
-  testTipsByPublicIds,
+  renderLiveEvents,
+  renderTestEvents,
   type ApiEventRecord,
   type ApiKeyRecord,
   type TestEventRecord,
@@ -40,17 +36,10 @@ import {
   PublicResponse,
   type PublicRequest,
 } from './access.js';
-import { publicTestCheckout } from './checkouts.controller.js';
 import { PublicApiException } from './errors.js';
-import { publicLiveCheckout } from './live-checkouts.service.js';
 import {
   badCursor,
   EVENT_WINDOW_MS,
-  eventCheckout,
-  publicEvent,
-  publicLiveTip,
-  publicPayout,
-  publicTestTip,
   readableEventTypes,
   withMessages,
 } from './reads.js';
@@ -124,101 +113,32 @@ export class PublicEventsController {
     return { data: body };
   }
 
-  /** Each event with its object as it stands now; an event whose object is gone is left out. */
-  private bodies(
+  /**
+   * Each event with its object as it stands now; an event whose object is gone is left out. The same
+   * view renders every webhook body (for a key without `tips.messages:read`).
+   */
+  private async bodies(
     key: ApiKeyRecord,
     events: (ApiEventRecord | TestEventRecord)[],
   ): Promise<PublicApiEvent[]> {
-    return key.mode === 'test'
-      ? this.testBodies(key, events as TestEventRecord[])
-      : this.liveBodies(key, events as ApiEventRecord[]);
-  }
-
-  private async liveBodies(
-    key: ApiKeyRecord,
-    events: ApiEventRecord[],
-  ): Promise<PublicApiEvent[]> {
-    const db = this.database.db;
-    const messages = withMessages(key.scopes);
-    const ids = (pick: (e: ApiEventRecord) => string | null) =>
-      events.flatMap((event) => {
-        const id = pick(event);
-        return id ? [id] : [];
-      });
-    const [tips, payouts, checkouts] = await Promise.all([
-      apiTipsByIds(
-        db,
-        key.userId,
-        ids((e) => e.tipId),
-        {
-          withMessage: messages,
-        },
-      ),
-      apiPayoutsByIds(
-        db,
-        key.userId,
-        ids((e) => e.payoutId),
-      ),
-      apiCheckoutsByIds(
-        db,
-        key.userId,
-        ids((e) => e.checkoutId),
-      ),
-    ]);
-    const tipOf = new Map(tips.map((tip) => [tip.uuid, tip]));
-    const payoutOf = new Map(payouts.map((payout) => [payout.uuid, payout]));
-    const checkoutOf = new Map(checkouts.map((c) => [c.uuid, c]));
-    return events.flatMap((event) => {
-      const tip = event.tipId ? tipOf.get(event.tipId) : undefined;
-      const payout = event.payoutId ? payoutOf.get(event.payoutId) : undefined;
-      const checkout = event.checkoutId
-        ? checkoutOf.get(event.checkoutId)
-        : undefined;
-      const object = tip
-        ? publicLiveTip(tip, messages)
-        : payout
-          ? publicPayout(payout)
-          : checkout
-            ? eventCheckout(
-                publicLiveCheckout(checkout, this.webOrigin),
-                messages,
-              )
-            : null;
-      return object ? [publicEvent(event, 'live', object)] : [];
-    });
-  }
-
-  private async testBodies(
-    key: ApiKeyRecord,
-    events: TestEventRecord[],
-  ): Promise<PublicApiEvent[]> {
-    const db = this.database.db;
-    const messages = withMessages(key.scopes);
-    const objectIds = (prefix: string) =>
-      events.filter((e) => e.type.startsWith(prefix)).map((e) => e.objectId);
-    const [tips, checkouts] = await Promise.all([
-      testTipsByPublicIds(db, key.userId, objectIds('tip.'), {
-        withMessage: messages,
-      }),
-      testCheckoutsByPublicIds(db, key.userId, objectIds('checkout.')),
-    ]);
-    const tipOf = new Map(tips.map((tip) => [tip.publicId, tip]));
-    const checkoutOf = new Map(checkouts.map((c) => [c.publicId, c]));
-    return events.flatMap((event) => {
-      const type = event.type as PublicApiEventType;
-      const tip = type.startsWith('tip.') ? tipOf.get(event.objectId) : null;
-      const checkout = type.startsWith('checkout.')
-        ? checkoutOf.get(event.objectId)
-        : null;
-      const object = tip
-        ? publicTestTip(tip, messages)
-        : checkout
-          ? eventCheckout(
-              publicTestCheckout(checkout, this.webOrigin),
-              messages,
-            )
-          : null;
-      return object ? [publicEvent({ ...event, type }, 'test', object)] : [];
-    });
+    const options = {
+      withMessages: withMessages(key.scopes),
+      webOrigin: this.webOrigin,
+    };
+    const views =
+      key.mode === 'test'
+        ? await renderTestEvents(
+            this.database.db,
+            key.userId,
+            events as TestEventRecord[],
+            options,
+          )
+        : await renderLiveEvents(
+            this.database.db,
+            key.userId,
+            events as ApiEventRecord[],
+            options,
+          );
+    return views.flatMap((view) => (view ? [view] : []));
   }
 }

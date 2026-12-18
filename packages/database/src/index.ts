@@ -205,5 +205,6 @@ export * from './operations/developer-test.js';
 export * from './operations/api-checkouts.js';
 export * from './operations/api-reads.js';
 export * from './operations/api-events.js';
+export * from './operations/api-event-views.js';
 export * from './operations/webhook-address.js';
 export * from './operations/webhooks.js';

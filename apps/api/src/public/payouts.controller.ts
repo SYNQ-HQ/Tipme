@@ -7,7 +7,7 @@ import {
   type PublicApiListQuery,
   type PublicApiPayout,
 } from '@tipme/contracts';
-import { listApiPayouts } from '@tipme/database';
+import { listApiPayouts, publicPayout } from '@tipme/database';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import {
@@ -16,7 +16,7 @@ import {
   type PublicRequest,
 } from './access.js';
 import { PublicApiException } from './errors.js';
-import { badCursor, publicPayout } from './reads.js';
+import { badCursor } from './reads.js';
 
 /**
  * The key owner's withdrawals, read only, for bookkeeping (spec "First public routes"; step 4). No

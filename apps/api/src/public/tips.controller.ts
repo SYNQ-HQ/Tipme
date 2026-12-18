@@ -21,6 +21,8 @@ import {
   findTestTip,
   listApiTips,
   listTestTips,
+  publicLiveTip,
+  publicTestTip,
 } from '@tipme/database';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -31,12 +33,7 @@ import {
   type PublicRequest,
 } from './access.js';
 import { PublicApiException } from './errors.js';
-import {
-  badCursor,
-  publicLiveTip,
-  publicTestTip,
-  withMessages,
-} from './reads.js';
+import { badCursor, withMessages } from './reads.js';
 
 /**
  * The key owner's own paid tips (spec "First public routes"; step 4). A live key reads live tips

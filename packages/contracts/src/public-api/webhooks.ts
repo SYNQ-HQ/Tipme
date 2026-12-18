@@ -10,6 +10,13 @@ import { API_KEY_MODES, type ApiKeyMode } from './keys.js';
 
 /** The header every delivery carries: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`. */
 export const WEBHOOK_SIGNATURE_HEADER = 'TipMe-Signature';
+/**
+ * The body's version, on every delivery (resends and pings too), so a later change to the body's
+ * shape can be told apart (owner, 18 Dec 2026). The body is the event exactly as
+ * `GET /v1/events/{id}` shows it, its object as it was when the event was sent.
+ */
+export const WEBHOOK_VERSION_HEADER = 'TipMe-Webhook-Version';
+export const WEBHOOK_VERSION = '2026-12-16';
 /** How far from now a receiver should accept `t` (the mock provider's five minutes). */
 export const WEBHOOK_TOLERANCE_SECONDS = 300;
 /** Signing secrets: this prefix and 32 random bytes in base62 (43 characters). */
@@ -50,7 +57,7 @@ export const WEBHOOK_URL_MAX_LENGTH = 2_048;
 export const WEBHOOK_EVENTS_PER_ENDPOINT = 20;
 /**
  * "Send a test event" (owner, 18 Dec 2026; step 6a): a delivery to one test endpoint, whatever events
- * it chose. Its `data.object_id` is the endpoint's own id. Never written to the events tables, so
+ * it chose. It carries no object (`data.object` is null). Never written to the events tables, so
  * `GET /v1/events` never lists it.
  */
 export const WEBHOOK_TEST_EVENT_TYPE = 'ping';
