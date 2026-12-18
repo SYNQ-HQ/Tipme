@@ -346,7 +346,9 @@ test('refuseWhileMoneyIsTheirs refuses each kind of money', async (t) => {
     },
     {
       name: 'a held dispute',
-      kind: null,
+      // Fix round 1 (I4): the balance now shows what a dispute holds, as its own part.
+      kind: 'disputeHeldMinor',
+      only: true,
       seed: async ({ db, pool }) => {
         const { tipId } = await aTip(db);
         await raw(pool, (q) =>
@@ -365,11 +367,13 @@ test('refuseWhileMoneyIsTheirs refuses each kind of money', async (t) => {
       const database = await fresh(t);
       await each.seed(database);
       const money = await balance(database);
-      if (each.kind)
-        assert.ok(money[each.kind] > 0n, `the seed is ${each.name} money`);
-      else
+      assert.ok(money[each.kind] > 0n, `the seed is ${each.name} money`);
+      // The dispute's money is the only money: every other part is nothing.
+      if (each.only)
         assert.ok(
-          Object.values(money).every((minor) => minor <= 0n),
+          Object.entries(money).every(
+            ([kind, minor]) => kind === each.kind || minor <= 0n,
+          ),
           'nothing but the dispute holds money',
         );
       assert.equal(await refusal(database.db), 'HAS_BALANCE');
