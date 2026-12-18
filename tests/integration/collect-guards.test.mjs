@@ -1148,3 +1148,68 @@ test('a withdrawal is refused while the bank is checked again after a name chang
   ]);
   assert.equal((await withdraw(ADA, 1_000_000n)).status, 'REQUESTED');
 });
+
+// G1 item 1: "Ready to withdraw by {time}". The summary says when the money arriving to a verified
+// recipient will all have been sent on: the latest release time of their waiting shares, only while
+// every one is still ahead and they can receive it now. Otherwise nothing is promised (null).
+test('the summary says when arriving money will all have been sent on, or nothing when it can’t know', async () => {
+  const first = await collectTip(TOBI, new Date(NOW.getTime() - 2 * HOUR));
+  const second = await collectTip(TOBI, new Date(NOW.getTime() - HOUR));
+  const readyAt = async () =>
+    (await ops.dashboardSummary(database.db, TOBI.id, NOW)).arrivingReadyAt;
+  const releaseAt = (tipId, at) =>
+    q(
+      `UPDATE collect_transfers SET release_after = $2 WHERE tip_id = $1 AND kind = 'share'`,
+      [tipId, at],
+    );
+  await releaseAt(first, new Date(NOW.getTime() + 2 * HOUR));
+  await releaseAt(second, new Date(NOW.getTime() + 5 * HOUR));
+  // Not verified yet: the money is kept for them, not arriving.
+  assert.equal(await readyAt(), null);
+  await verify(TOBI, new Date(NOW.getTime() - 3 * DAY));
+  await payoutRoute(TOBI);
+  const summary = await ops.dashboardSummary(database.db, TOBI.id, NOW);
+  assert.equal(summary.onItsWayMinor, String(2n * NET));
+  // All of it by the later one's time, never the earlier one's.
+  assert.equal(
+    summary.arrivingReadyAt,
+    new Date(NOW.getTime() + 5 * HOUR).toISOString(),
+  );
+  // A share past its time and still waiting: something holds it, so no time is promised.
+  await releaseAt(first, new Date(NOW.getTime() - MIN));
+  assert.equal(await readyAt(), null);
+  await releaseAt(first, new Date(NOW.getTime() + 2 * HOUR));
+  // Something that stops the transfers (the bank checked again after a name change): no time.
+  await q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+    TOBI.id,
+    NOW,
+  ]);
+  assert.equal(await readyAt(), null);
+  await q(
+    `UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`,
+    [TOBI.id],
+  );
+  // One sent already (on its way now) and one waiting: the waiting one's time.
+  await q(
+    `UPDATE collect_transfers SET status = 'ready', account_reference = 'acct_x' WHERE tip_id = $1`,
+    [second],
+  );
+  assert.equal(
+    await readyAt(),
+    new Date(NOW.getTime() + 2 * HOUR).toISOString(),
+  );
+  // One held for review (not a refund or a dispute): it is in the arriving money, with no time.
+  await q(
+    `UPDATE collect_transfers SET status = 'review', review_reason = 'same_bank' WHERE tip_id = $1`,
+    [second],
+  );
+  assert.equal(await readyAt(), null);
+  // Nothing waiting: nothing to say.
+  await q(`UPDATE collect_transfers SET status = 'ready', account_reference = 'acct_x', review_reason = NULL`);
+  assert.equal(await readyAt(), null);
+  // A direct recipient: always null.
+  assert.equal(
+    (await ops.dashboardSummary(database.db, ADA.id, NOW)).arrivingReadyAt,
+    null,
+  );
+});

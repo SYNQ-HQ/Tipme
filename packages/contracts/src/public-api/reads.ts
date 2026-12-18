@@ -82,12 +82,17 @@ export const publicApiBalanceSchema = z.object({
   object: z.literal('balance'),
   mode: z.enum(API_KEY_MODES),
   currency: z.literal('NGN'),
-  /** What can be withdrawn now. Below zero after a refund or chargeback of money already paid out. */
-  available: signedMinor,
-  /** Being confirmed by the payment partner, or on its way to your account. */
-  waiting: minor,
-  /** Kept until your bank details are added, or held while a refund is settled. */
-  held: minor,
+  available: signedMinor.describe(
+    'What can be withdrawn now. Below zero after a refund or chargeback of money already paid out.',
+  ),
+  waiting: minor.describe(
+    'Being confirmed by the payment partner, or on its way to your account.',
+  ),
+  // G1 item 3 (18 Dec 2026): the dashboard's On hold, each part counted once. A meaning change:
+  // before, a dispute's hold and a refund's reservation were in none of the three.
+  held: minor.describe(
+    'Kept until your bank details are added, or on hold: held while a refund is settled (including what a refund is about to take back) or while a dispute is open.',
+  ),
 });
 export type PublicApiBalance = z.infer<typeof publicApiBalanceSchema>;
 

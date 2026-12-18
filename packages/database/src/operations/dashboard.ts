@@ -13,6 +13,7 @@ import type {
 import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { balanceQuery, heldParts } from './balance.js';
+import { arrivingReadyAtSql } from './collect-transfers.js';
 import { guarded } from './errors.js';
 import { tipProof } from './proof.js';
 
@@ -38,6 +39,8 @@ export function dashboardSummary(
       refund_held: string;
       dispute_review: string;
       dispute_held: string;
+      refund_reserved: string;
+      arriving_ready_at: Date | string | null;
       verified: boolean | null;
       confirming: string;
       date: string;
@@ -87,7 +90,10 @@ export function dashboardSummary(
       balance AS (${balanceQuery(profileId)})
       SELECT totals.today, totals.yesterday, totals.this_week, totals.last_week,
              balance.payable, balance.reserved, balance.held, balance.refund_held, balance.dispute_review,
-             balance.dispute_held,
+             balance.dispute_held, balance.refund_reserved,
+             -- G1 item 1: when the arriving money will all have been sent on (verified only).
+             CASE WHEN balance.verified THEN ${arrivingReadyAtSql(profileId, now)} END
+               AS arriving_ready_at,
              balance.verified,
              balance.confirming,
              days.date, days.net
@@ -119,6 +125,11 @@ export function dashboardSummary(
       disputeHeldMinor: (
         BigInt(row?.dispute_held ?? '0') + parts.disputeReviewMinor
       ).toString(),
+      // G1 item 2: a collect refund's reservation, the balance's own term (counted once).
+      refundReservedMinor: BigInt(row?.refund_reserved ?? '0').toString(),
+      arrivingReadyAt: row?.arriving_ready_at
+        ? new Date(row.arriving_ready_at).toISOString()
+        : null,
       today: row?.today ?? '0',
       yesterday: row?.yesterday ?? '0',
       thisWeek: row?.this_week ?? '0',

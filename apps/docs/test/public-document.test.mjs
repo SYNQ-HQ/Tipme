@@ -83,3 +83,23 @@ test('reference pages are named by method and path, lower case, without /v1', as
     'get-tips-id-events',
   );
 });
+
+// G1 item 3 (18 Dec 2026): the balance's `held` now counts what a dispute holds and what a refund
+// is about to take back, as the dashboard's On hold does. The reference says what each field is,
+// and What's new says what changed.
+test('the balance reference says what held counts, and What’s new says it changed', () => {
+  const balance =
+    source().paths['/v1/balance'].get.responses['200'].content[
+      'application/json'
+    ].schema.properties.data.properties;
+  assert.match(balance.held.description ?? '', /dispute/);
+  assert.match(balance.held.description ?? '', /refund/);
+  assert.match(balance.waiting.description ?? '', /confirm/);
+  assert.match(balance.available.description ?? '', /withdrawn now/);
+  const news = readFileSync(
+    join(docs, 'content/docs/whats-new.mdx'),
+    'utf8',
+  );
+  assert.match(news, /`held`[^\n]*dispute/);
+  assert.deepEqual(forbiddenIn(JSON.stringify(balance) + news), []);
+});

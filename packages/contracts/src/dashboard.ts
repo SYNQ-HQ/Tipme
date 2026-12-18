@@ -22,6 +22,21 @@ export interface DashboardSummary {
    * Never part of `availableMinor`; shown under "On hold" and in the one total.
    */
   disputeHeldMinor: string;
+  /**
+   * What a collect refund of one of their tips is about to take back (G1 item 2): the refund's
+   * reservation before its transfer back is paid. The balance's own reserve term, so counted once
+   * (the dispute part leaves it out, RI4). Never part of `availableMinor`; shown under "On hold" and
+   * in the one total. "0" once the transfer back is paid (then it is `refundHeldMinor`).
+   */
+  refundReservedMinor: string;
+  /**
+   * G1 item 1: when the money arriving to a verified You collect recipient (`onItsWayMinor`) will
+   * all have been sent on to their account (an ISO instant): the latest release time of their
+   * waiting shares, only while every one is still ahead and nothing stops it. Null when that can't
+   * be known (a share past its time, held in review, the bank being checked), with nothing waiting,
+   * and for everyone else. Shown as "Ready to withdraw by {time}" in place of "Arriving".
+   */
+  arrivingReadyAt: string | null;
   today: string;
   yesterday: string;
   thisWeek: string;
