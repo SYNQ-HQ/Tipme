@@ -115,7 +115,7 @@ test('request log query: defaults, filters and refusals', () => {
     route: '/v1/pages/:handle',
     window: 'today',
     requestId: `req_${'B'.repeat(24)}`,
-    cursor: '1234',
+    cursor: '1797580000000000_1234',
     limit: '100',
   });
   assert.equal(full.limit, 100);
@@ -124,6 +124,7 @@ test('request log query: defaults, filters and refusals', () => {
     { route: '/v1/me/developer/keys' },
     { window: '90d' },
     { cursor: 'abc' },
+    { cursor: '1234' },
     { limit: '101' },
     { key: 'key_short' },
   ])

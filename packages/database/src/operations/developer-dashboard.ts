@@ -15,7 +15,7 @@ import {
   apiRequestLog,
   webhookEndpoints,
 } from '../schema.js';
-import { liveSecretKeysHeld } from './api-keys.js';
+import { liveKeysHeld } from './api-keys.js';
 import { hasLiveApiKey } from './api-reads.js';
 import { hasPaidTestCheckout } from './developer-test.js';
 
@@ -25,8 +25,6 @@ import { hasPaidTestCheckout } from './developer-test.js';
  */
 
 const DAY_MS = 86_400_000;
-/** Lagos keeps UTC+1 all year (no daylight saving). */
-const LAGOS_OFFSET_MS = 3_600_000;
 /** The request log keeps 30 days (request-log.service.ts). */
 const LOG_DAYS = 30;
 
@@ -74,15 +72,17 @@ export async function developerOverview(
   };
 }
 
-/** Where a window starts: Lagos midnight today, or 7 or 30 days back. */
+/**
+ * Where a window starts: `today` at the start of the UTC day (1:00 am Lagos), the day the daily limit
+ * and board D5 count (review of #542, M1); or 7 or 30 days back.
+ */
 export function requestLogWindowStart(
   window: RequestLogWindow,
   now = new Date(),
 ): Date {
   if (window === '7d') return new Date(now.getTime() - 7 * DAY_MS);
   if (window === '30d') return new Date(now.getTime() - LOG_DAYS * DAY_MS);
-  const lagos = now.getTime() + LAGOS_OFFSET_MS;
-  return new Date(lagos - (lagos % DAY_MS) - LAGOS_OFFSET_MS);
+  return new Date(now.getTime() - (now.getTime() % DAY_MS));
 }
 
 const STATUS_RANGES: Record<RequestLogStatusClass, [number, number]> = {
@@ -103,10 +103,14 @@ export interface ApiRequestFilters {
   cursor?: string;
 }
 
+/** A page's last row as the next page's cursor: its time in microseconds since 1970, and its id. */
+const CURSOR = /^(\d{1,17})_(\d{1,18})$/;
+
 /**
- * Board D4: the account's calls in one mode, newest first, by pages of `limit`. Ordered by the log's
- * id, which grows as rows are written (each when its answer is sent), so a cursor never skips or
- * repeats a row.
+ * Board D4: the account's calls in one mode, newest first, by pages of `limit`, ordered by (at, id)
+ * as the log's index is (review of #542, I3), so a page reads only its own rows. The cursor carries
+ * the last row's time to the microsecond and its id, so rows at the same moment are neither skipped
+ * nor repeated.
  */
 export async function listApiRequests(
   db: Database,
@@ -130,11 +134,16 @@ export async function listApiRequests(
   if (filters.route) conditions.push(eq(apiRequestLog.route, filters.route));
   if (filters.requestId)
     conditions.push(eq(apiRequestLog.requestId, filters.requestId));
-  if (filters.cursor)
-    conditions.push(lt(apiRequestLog.id, Number(filters.cursor)));
+  const cursor = filters.cursor ? CURSOR.exec(filters.cursor) : null;
+  if (cursor)
+    conditions.push(
+      sql`(${apiRequestLog.at}, ${apiRequestLog.id}) <
+        (timestamptz 'epoch' + ${cursor[1]}::bigint * interval '1 microsecond', ${cursor[2]}::bigint)`,
+    );
   const rows = await db
     .select({
       id: apiRequestLog.id,
+      atMicros: sql<string>`(extract(epoch from ${apiRequestLog.at}) * 1000000)::bigint::text`,
       at: apiRequestLog.at,
       method: apiRequestLog.method,
       route: apiRequestLog.route,
@@ -149,9 +158,10 @@ export async function listApiRequests(
     .from(apiRequestLog)
     .innerJoin(apiKeys, eq(apiKeys.id, apiRequestLog.keyId))
     .where(and(...conditions))
-    .orderBy(desc(apiRequestLog.id))
+    .orderBy(desc(apiRequestLog.at), desc(apiRequestLog.id))
     .limit(filters.limit + 1);
   const page = rows.slice(0, filters.limit);
+  const last = page[page.length - 1];
   return {
     requests: page.map((row) => ({
       at: row.at.toISOString(),
@@ -168,7 +178,9 @@ export async function listApiRequests(
       },
     })),
     nextCursor:
-      rows.length > filters.limit ? String(page[page.length - 1]!.id) : null,
+      rows.length > filters.limit && last
+        ? `${last.atMicros}_${last.id}`
+        : null,
   };
 }
 
@@ -202,8 +214,9 @@ export async function apiRequestSummary(
 
 export interface DeveloperUsageCounts {
   liveSecretKeys: number;
+  livePublishableKeys: number;
   webhookEndpoints: number;
-  busiestKeyCheckoutsThisHour: number;
+  checkoutsThisHour: number;
   monthCalls: number;
 }
 
@@ -217,47 +230,51 @@ export async function developerUsageCounts(
   const monthStart = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
   );
-  const [liveSecretKeys, endpoints, busiest, month] = await Promise.all([
-    liveSecretKeysHeld(db, userId),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(webhookEndpoints)
-      .where(
-        and(
-          eq(webhookEndpoints.userId, userId),
-          eq(webhookEndpoints.mode, mode),
-          isNull(webhookEndpoints.deletedAt),
+  const [liveSecretKeys, livePublishableKeys, endpoints, hour, month] =
+    await Promise.all([
+      liveKeysHeld(db, userId, 'secret'),
+      liveKeysHeld(db, userId, 'publishable'),
+      db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(webhookEndpoints)
+        .where(
+          and(
+            eq(webhookEndpoints.userId, userId),
+            eq(webhookEndpoints.mode, mode),
+            isNull(webhookEndpoints.deletedAt),
+          ),
         ),
-      ),
-    mode === 'live'
-      ? db
-          .select({ n: sql<number>`count(*)::int` })
-          .from(apiCheckouts)
-          .where(
-            and(
-              eq(apiCheckouts.userId, userId),
-              gte(apiCheckouts.createdAt, new Date(now.getTime() - 3_600_000)),
-            ),
-          )
-          .groupBy(apiCheckouts.keyId)
-          .orderBy(sql`count(*) DESC`)
-          .limit(1)
-      : Promise.resolve([]),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(apiRequestLog)
-      .where(
-        and(
-          eq(apiRequestLog.userId, userId),
-          eq(apiRequestLog.mode, mode),
-          gte(apiRequestLog.at, monthStart),
+      // The account's live checkouts this hour, as the checkouts_per_hour limit counts them.
+      mode === 'live'
+        ? db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(apiCheckouts)
+            .where(
+              and(
+                eq(apiCheckouts.userId, userId),
+                gte(
+                  apiCheckouts.createdAt,
+                  new Date(now.getTime() - 3_600_000),
+                ),
+              ),
+            )
+        : Promise.resolve([]),
+      db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(apiRequestLog)
+        .where(
+          and(
+            eq(apiRequestLog.userId, userId),
+            eq(apiRequestLog.mode, mode),
+            gte(apiRequestLog.at, monthStart),
+          ),
         ),
-      ),
-  ]);
+    ]);
   return {
     liveSecretKeys,
+    livePublishableKeys,
     webhookEndpoints: endpoints[0]?.n ?? 0,
-    busiestKeyCheckoutsThisHour: busiest[0]?.n ?? 0,
+    checkoutsThisHour: hour[0]?.n ?? 0,
     monthCalls: month[0]?.n ?? 0,
   };
 }

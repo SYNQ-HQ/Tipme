@@ -11,6 +11,7 @@ import {
   WEBHOOK_SECRET_OVERLAP_MS,
   WEBHOOK_SECRET_PREFIX,
   WEBHOOK_TEST_EVENT_TYPE,
+  WEBHOOK_TEST_EVENTS_PER_DAY,
   webhookUrlShapeProblem,
   type ApiKeyMode,
   type WebhookDeliveryError,
@@ -18,7 +19,7 @@ import {
   type WebhookDeliveryView,
   type WebhookEndpointView,
 } from '@tipme/contracts';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   apiEvents,
@@ -601,6 +602,7 @@ export async function recordWebhookAttempt(
       .select({
         status: webhookDeliveries.status,
         attempts: webhookDeliveries.attempts,
+        eventType: webhookDeliveries.eventType,
         windowStartedAt: webhookDeliveries.windowStartedAt,
         endpointId: webhookDeliveries.endpointId,
         lastAttemptAt: webhookDeliveries.lastAttemptAt,
@@ -636,7 +638,11 @@ export async function recordWebhookAttempt(
     }
     const tooOld =
       now.getTime() - delivery.windowStartedAt.getTime() >= DELIVERY_MAX_AGE_MS;
-    const final = attempts >= WEBHOOK_MAX_ATTEMPTS || tooOld;
+    // A test ping is tried once, never retried (review of #542, M6).
+    const final =
+      attempts >= WEBHOOK_MAX_ATTEMPTS ||
+      tooOld ||
+      delivery.eventType === WEBHOOK_TEST_EVENT_TYPE;
     await tx
       .update(webhookDeliveries)
       .set({
@@ -853,10 +859,11 @@ export async function resendWebhookDelivery(
 
 /**
  * "Send a test event" (owner, 18 Dec 2026; step 6a): one `ping` delivery to this test endpoint alone,
- * due now, whatever events it chose, signed, retried and logged like any other. Its object is the
- * endpoint itself, so the body keeps every event's shape. Never written to `dev_test_events`, so
- * `GET /v1/events` never lists it. A live endpoint: `WEBHOOK_TEST_ONLY`; a turned-off or deleted one:
- * `WEBHOOK_ENDPOINT_DISABLED`; anyone else's: `WEBHOOK_ENDPOINT_NOT_FOUND`.
+ * due now, whatever events it chose, signed and logged like any other but tried once, never retried.
+ * Its object is the endpoint itself, so the body keeps every event's shape. Never written to
+ * `dev_test_events`, so `GET /v1/events` never lists it. A live endpoint: `WEBHOOK_TEST_ONLY`; a
+ * turned-off or deleted one: `WEBHOOK_ENDPOINT_DISABLED`; anyone else's: `WEBHOOK_ENDPOINT_NOT_FOUND`;
+ * past the account's 200 a UTC day (counted under a lock on the account): `WEBHOOK_TEST_LIMIT`.
  */
 export async function sendWebhookTestEvent(
   db: Database,
@@ -864,40 +871,64 @@ export async function sendWebhookTestEvent(
   endpointPublicId: string,
   now = new Date(),
 ): Promise<WebhookDeliveryView> {
-  const [endpoint] = await db
-    .select({
-      uuid: webhookEndpoints.id,
-      mode: webhookEndpoints.mode,
-      enabled: webhookEndpoints.enabled,
-    })
-    .from(webhookEndpoints)
-    .where(ownEndpoint(userId, endpointPublicId));
-  if (!endpoint) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
-  if (endpoint.mode !== 'test') throw new OperationError('WEBHOOK_TEST_ONLY');
-  if (!endpoint.enabled) throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
-  const event = {
-    publicId: `evt_${base62(randomBytes(18)).slice(-24)}`,
-    type: WEBHOOK_TEST_EVENT_TYPE,
-    objectId: endpointPublicId,
-    createdAt: now,
-  };
-  const [row] = await db
-    .insert(webhookDeliveries)
-    .values({
-      id: newId(),
-      publicId: publicIdOf('whd'),
-      endpointId: endpoint.uuid,
-      mode: 'test',
-      eventId: event.publicId,
-      eventType: event.type,
-      body: eventBody('test', event),
-      status: 'pending',
-      windowStartedAt: now,
-      nextAttemptAt: now,
+  return db.transaction(async (tx) => {
+    const [endpoint] = await tx
+      .select({
+        uuid: webhookEndpoints.id,
+        mode: webhookEndpoints.mode,
+        enabled: webhookEndpoints.enabled,
+      })
+      .from(webhookEndpoints)
+      .where(ownEndpoint(userId, endpointPublicId));
+    if (!endpoint) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+    if (endpoint.mode !== 'test') throw new OperationError('WEBHOOK_TEST_ONLY');
+    if (!endpoint.enabled)
+      throw new OperationError('WEBHOOK_ENDPOINT_DISABLED');
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`webhook_test_events:${userId}`}, 0))`,
+    );
+    const dayStart = new Date(now.getTime() - (now.getTime() % DAY_MS));
+    const [today] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(webhookDeliveries)
+      .innerJoin(
+        webhookEndpoints,
+        eq(webhookEndpoints.id, webhookDeliveries.endpointId),
+      )
+      .where(
+        and(
+          eq(webhookEndpoints.userId, userId),
+          eq(webhookDeliveries.mode, 'test'),
+          eq(webhookDeliveries.eventType, WEBHOOK_TEST_EVENT_TYPE),
+          gte(webhookDeliveries.createdAt, dayStart),
+        ),
+      );
+    if ((today?.n ?? 0) >= WEBHOOK_TEST_EVENTS_PER_DAY)
+      throw new OperationError('WEBHOOK_TEST_LIMIT');
+    const event = {
+      publicId: `evt_${base62(randomBytes(18)).slice(-24)}`,
+      type: WEBHOOK_TEST_EVENT_TYPE,
+      objectId: endpointPublicId,
       createdAt: now,
-    })
-    .returning(deliveryColumns);
-  return deliveryView(row!);
+    };
+    const [row] = await tx
+      .insert(webhookDeliveries)
+      .values({
+        id: newId(),
+        publicId: publicIdOf('whd'),
+        endpointId: endpoint.uuid,
+        mode: 'test',
+        eventId: event.publicId,
+        eventType: event.type,
+        body: eventBody('test', event),
+        status: 'pending',
+        windowStartedAt: now,
+        nextAttemptAt: now,
+        createdAt: now,
+      })
+      .returning(deliveryColumns);
+    return deliveryView(row!);
+  });
 }
 
 /** Deletes deliveries made before `before`, in batches, for at most `maxMs`. */

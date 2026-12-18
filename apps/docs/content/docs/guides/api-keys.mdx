@@ -24,6 +24,9 @@ You will make keys in your TipMe dashboard, under Developers.
 - **Publishable keys** can only read a public tip page and start a checkout. They can never read tips, balances or payouts.
 - A full key is shown **once**, when you make it. TipMe keeps only a fingerprint of it.
 - **Live keys need a code.** Before a live key is made (or rolled), we email a six-digit code to your account's address. Test keys need no code.
+- **We email you about every new live key.** Each time a live key is made or rolled, we email your account's address with the key's name and its last four characters, never the key itself. If it wasn't you, revoke the key.
+- **After an email change, live keys wait 72 hours.** For 72 hours after your account's email address changes, live keys can't be made or rolled, as with changing where your money goes. You can still revoke keys, and test keys work as usual.
+- **Live keys are limited by plan.** Free accounts can have 2 live secret keys and 2 live publishable keys, Pro 10 of each and Business Pro 20 of each. Revoked keys don't count.
 - **Keys can't be changed.** To change a key's scopes, websites or return URLs, make a new key and revoke the old one.
 
 Send a key in the `Authorization` header. Keep it in an environment variable (here `TIPME_SECRET_KEY`), never in your code:
@@ -54,8 +57,14 @@ Rolling gives you a new key with the same name, scopes, websites and return URLs
 - **Keep it working for 24 hours**, so you have time to put the new key on your server. It stops on its own after that.
 - **Stop it now**, if the key may have leaked.
 
+Only one key of each kind (for example, live secret) can be in its last 24 hours at a time. While one is, you can still roll a key of that kind and stop the old one now, or revoke the one that is running out.
+
+A rolled key keeps the old key's limits: open checkouts and the count of failed payments carry over to the new key, so rolling never resets them. Checkouts per hour count your whole account, whichever key makes them.
+
+**Retrying after a roll:** an `Idempotency-Key` belongs to the key that sent it. If a request may have gone through with the old key, retry it with the old key while it still works; the same `Idempotency-Key` sent with the new key starts a new request.
+
 ## If a key leaks
 
-Revoke or roll it in your dashboard straight away. Key prefixes are fixed so that leaked keys are easy to spot.
+Revoke or roll it in your dashboard straight away. Revoking needs no code and is never held. Key prefixes are fixed so that leaked keys are easy to spot.
 
 If a secret key is sent from a web browser, we refuse the call and email you, at most once a day for each key: a secret key in a web page or an app can be copied by anyone.

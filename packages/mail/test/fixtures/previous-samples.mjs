@@ -153,4 +153,5 @@ export const PREVIOUS_SAMPLES = {
   // Developer dashboard (public API step 6a): new types.
   developer_live_key_code: MAIL_TYPES.developer_live_key_code.sample,
   api_key_used_in_browser: MAIL_TYPES.api_key_used_in_browser.sample,
+  developer_live_key_made: MAIL_TYPES.developer_live_key_made.sample,
 };

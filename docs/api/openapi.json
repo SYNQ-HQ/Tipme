@@ -6609,9 +6609,9 @@
     },
     "/v1/me/developer/keys/{id}": {
       "delete": {
-        "operationId": "ApiKeys.revoke",
+        "operationId": "ApiKeyRevoke.revoke",
         "tags": [
-          "ApiKeys"
+          "ApiKeyRevoke"
         ],
         "parameters": [
           {
@@ -6846,7 +6846,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^\\d{1,18}$"
+              "pattern": "^\\d{1,17}_\\d{1,18}$"
             }
           },
           {
@@ -32478,7 +32478,10 @@
                   "WEBHOOK_ENDPOINT_DISABLED",
                   "API_KEY_NOT_FOUND",
                   "API_KEY_LIMIT",
-                  "WEBHOOK_TEST_ONLY"
+                  "WEBHOOK_TEST_ONLY",
+                  "API_KEY_ROLL_RUNNING",
+                  "LIVE_KEY_HELD",
+                  "WEBHOOK_TEST_LIMIT"
                 ]
               },
               "message": {

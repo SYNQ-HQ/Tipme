@@ -28,6 +28,7 @@ import {
   CodedHttpException,
   FeeWaiverConfirmException,
   GiftTotalChangedException,
+  LiveKeyHeldException,
   StudioCheckFailedException,
 } from './coded.exception.js';
 import { isRetryablePersistenceError } from '../webhooks/retryable.js';
@@ -422,8 +423,14 @@ const messages: Record<ApiErrorCode, string> = {
   // Developer dashboard (public API step 6a).
   API_KEY_NOT_FOUND: 'We couldn’t find that key, or it no longer works.',
   API_KEY_LIMIT:
-    'You have as many live secret keys as your plan allows. Revoke one you no longer use first.',
+    'You have as many live keys of this kind as your plan allows. Revoke one you no longer use first.',
   WEBHOOK_TEST_ONLY: 'Test events can only be sent to test endpoints.',
+  API_KEY_ROLL_RUNNING:
+    'Another key like this one is still in its last 24 hours. Wait for it to stop, revoke it, or roll this key and stop it now.',
+  LIVE_KEY_HELD:
+    'Your sign-in email changed recently. For your safety, live keys can’t be made or rolled for 72 hours after a change.',
+  WEBHOOK_TEST_LIMIT:
+    'You’ve sent as many test events as you can today. Try again tomorrow.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -861,6 +868,10 @@ const operationErrors: Partial<
   KEY_LIMIT_REACHED: { status: 409, code: 'API_KEY_LIMIT' },
   API_KEY_NOT_FOUND: { status: 404, code: 'API_KEY_NOT_FOUND' },
   WEBHOOK_TEST_ONLY: { status: 409, code: 'WEBHOOK_TEST_ONLY' },
+  API_KEY_ROLL_RUNNING: { status: 409, code: 'API_KEY_ROLL_RUNNING' },
+  LIVE_KEY_HELD: { status: 409, code: 'LIVE_KEY_HELD' },
+  CODE_LOCKED: { status: 429, code: 'SIGN_IN_LOCKED' },
+  WEBHOOK_TEST_LIMIT: { status: 429, code: 'WEBHOOK_TEST_LIMIT' },
 };
 
 function classify(exception: unknown): {
@@ -1029,6 +1040,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body.error.issues = exception.issues;
     if (exception instanceof FeeWaiverConfirmException)
       body.error.costEstimateMinor = exception.costEstimateMinor;
+    if (exception instanceof LiveKeyHeldException)
+      body.error.availableFrom = exception.availableFrom;
     if (exception instanceof GiftTotalChangedException) {
       body.error.giverTotalMinor = exception.giverTotalMinor;
       body.error.fields = ['totalMinor'];

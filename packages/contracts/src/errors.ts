@@ -292,6 +292,12 @@ export const apiErrorCodes = [
   'API_KEY_NOT_FOUND',
   'API_KEY_LIMIT',
   'WEBHOOK_TEST_ONLY',
+  // A 24-hour roll while another key of that mode and kind is still in its 24 hours (409); no live key
+  // made or rolled for 72 hours after an email change (409, with `availableFrom`); the account's 200
+  // test events a UTC day are used (429).
+  'API_KEY_ROLL_RUNNING',
+  'LIVE_KEY_HELD',
+  'WEBHOOK_TEST_LIMIT',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 
@@ -317,6 +323,8 @@ export interface ApiErrorResponse {
      * digits), for the summary to show before the giver gives again (Task 19).
      */
     giverTotalMinor?: string;
+    /** LIVE_KEY_HELD: when live keys can be made or rolled again (ISO 8601). */
+    availableFrom?: string;
   };
 }
 

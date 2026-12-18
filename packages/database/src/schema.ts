@@ -6261,6 +6261,9 @@ export const apiKeys = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     // A rolled-out key (step 6a): it keeps working until this time, then answers as revoked.
     expiresAt: timestamp('expires_at', { withTimezone: true }),
+    // The key this one was rolled from (step 6a): a roll chain shares its card-testing failures and
+    // open checkouts, so rolling never resets a key's limits.
+    rolledFrom: uuid('rolled_from').references((): AnyPgColumn => apiKeys.id),
   },
   (table) => [
     check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
@@ -6275,6 +6278,10 @@ export const apiKeys = pgTable(
     index('api_keys_user')
       .on(table.userId)
       .where(sql`revoked_at IS NULL`),
+    // Walking a roll chain down from its first key.
+    index('api_keys_rolled_from')
+      .on(table.rolledFrom)
+      .where(sql`rolled_from IS NOT NULL`),
   ],
 );
 
@@ -6302,12 +6309,13 @@ export const apiRequestLog = pgTable(
     durationMs: integer('duration_ms').notNull(),
   },
   (table) => [
-    // The dashboard's log and counts read one account's mode by time, and count by status, from the
-    // index alone (step 6a).
+    // The dashboard's log pages one account's mode by (at, id), newest first, and its counts read
+    // status from the index alone (step 6a).
     index('api_request_log_user_mode_at').on(
       table.userId,
       table.mode,
       table.at.desc(),
+      table.id.desc(),
       table.status,
     ),
     index('api_request_log_at').on(table.at),
@@ -6338,7 +6346,7 @@ export const developerLimits = pgTable(
     ),
     check(
       'developer_limits_name',
-      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'webhook_endpoints')`,
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'live_publishable_keys', 'webhook_endpoints')`,
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),

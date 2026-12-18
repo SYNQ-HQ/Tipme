@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { mailSealingProvider } from '../mail/mail-providers.provider.js';
-import { ApiKeysController } from './api-keys.controller.js';
+import {
+  ApiKeyRevokeController,
+  ApiKeysController,
+} from './api-keys.controller.js';
 import { DeveloperReadsController } from './developer-reads.controller.js';
 
 /**
@@ -9,7 +12,11 @@ import { DeveloperReadsController } from './developer-reads.controller.js';
  * log and usage. "Send a test event" sits with the webhook routes (DeveloperWebhooksModule).
  */
 @Module({
-  controllers: [ApiKeysController, DeveloperReadsController],
+  controllers: [
+    ApiKeysController,
+    ApiKeyRevokeController,
+    DeveloperReadsController,
+  ],
   providers: [DeveloperOpenGuard, mailSealingProvider],
 })
 export class DeveloperDashboardModule {}

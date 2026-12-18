@@ -31,24 +31,22 @@ export class KeyLeakAlerts {
   ) {}
 
   async secretKeyInBrowser(key: ApiKeyRecord): Promise<void> {
+    const mark = `rl:${this.config.QUEUE_PREFIX}:public:leakmail:${key.uuid}`;
     try {
-      let first = true;
       try {
-        first =
-          (await this.redis.set(
-            `rl:${this.config.QUEUE_PREFIX}:public:leakmail:${key.uuid}`,
-            '1',
-            'EX',
-            DAY_SECONDS,
-            'NX',
-          )) === 'OK';
+        if ((await this.redis.exists(mark)) === 1) return;
       } catch {
-        first = true;
+        // Redis can't answer: the mail queue's dedupe key still sends one a day.
       }
-      if (!first) return;
       await queueSecretKeyInBrowserMail(this.database.db, this.sealing, {
         keyUuid: key.uuid,
       });
+      // Only once the mail is queued (review of #542, M5): a failed queue tries again next call.
+      try {
+        await this.redis.set(mark, '1', 'EX', DAY_SECONDS);
+      } catch {
+        // As above.
+      }
     } catch (error) {
       this.logger.warn({
         event: 'public_api.key_leak_mail_failed',

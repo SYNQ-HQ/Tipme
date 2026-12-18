@@ -266,21 +266,34 @@ test('each key may hold only its plan’s open checkouts', async () => {
   assert.equal((await post('/v1/checkouts', key, checkoutBody())).status, 201);
 });
 
-test('each key may make only its plan’s checkouts an hour', async () => {
+test('an account may make only its plan’s checkouts an hour, whichever of its keys makes them', async () => {
+  // The spec's "Checkouts created per hour (live)" row is per account (step 6a, review of #542):
+  // earlier tests' checkouts this hour count too, so the limit is set two above them.
+  const [{ n }] = (
+    await database.pool.query(
+      `SELECT count(*)::int AS n FROM api_checkouts
+        WHERE user_id = $1 AND created_at >= now() - interval '1 hour'`,
+      [ADA.userId],
+    )
+  ).rows;
   await database.pool.query(
-    `INSERT INTO developer_limits (plan, name, value, reason) VALUES ('free', 'checkouts_per_hour', 2, 'Test'),
-       ('pro', 'checkouts_per_hour', 2, 'Test')`,
+    `INSERT INTO developer_limits (plan, name, value, reason) VALUES ('free', 'checkouts_per_hour', $1, 'Test'),
+       ('pro', 'checkouts_per_hour', $1, 'Test')`,
+    [n + 2],
   );
   const { key } = await keyFor(ADA);
-  for (let i = 0; i < 2; i++)
-    assert.equal(
-      (await post('/v1/checkouts', key, checkoutBody())).status,
-      201,
-    );
-  const response = await post('/v1/checkouts', key, checkoutBody());
-  await refused(response, 429, 'RATE_LIMITED');
-  const wait = Number(response.headers.get('retry-after'));
-  assert.ok(wait > 3_500 && wait <= 3_600, String(wait));
+  const { key: other } = await keyFor(ADA);
+  assert.equal((await post('/v1/checkouts', key, checkoutBody())).status, 201);
+  assert.equal(
+    (await post('/v1/checkouts', other, checkoutBody())).status,
+    201,
+  );
+  for (const each of [key, other]) {
+    const response = await post('/v1/checkouts', each, checkoutBody());
+    await refused(response, 429, 'RATE_LIMITED');
+    const wait = Number(response.headers.get('retry-after'));
+    assert.ok(wait > 0 && wait <= 3_600, String(wait));
+  }
 });
 
 test('a key paused for card testing makes no checkouts but still reads', async () => {

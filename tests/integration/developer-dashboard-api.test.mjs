@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
+  apiCheckoutPage,
+  createApiCheckout,
   DEMO_PROFILES,
   findApiKeyByHash,
   hashApiKey,
@@ -9,6 +11,8 @@ import {
 } from '../../packages/database/dist/index.js';
 import {
   browserHeaders,
+  Redis,
+  REDIS_URL,
   revokeAllApiKeys,
   setSwitch,
   signIn,
@@ -65,6 +69,15 @@ beforeEach(async () => {
   await revokeAllApiKeys(database.pool);
   await database.pool.query('DELETE FROM email_codes');
   await database.pool.query('DELETE FROM developer_limits');
+  await database.pool.query('UPDATE users SET email_changed_at = NULL');
+  // Each test makes several keys: the 30 an hour per person would otherwise run out mid-file.
+  const redis = new Redis(REDIS_URL);
+  try {
+    const keys = await redis.keys(`rl:${stack.prefix}:developer_keys:*`);
+    if (keys.length) await redis.del(...keys);
+  } finally {
+    redis.disconnect();
+  }
 });
 
 const call = (method, path, { cookie = ada.cookie, body, headers } = {}) =>
@@ -385,10 +398,176 @@ test('usage reads the plan, every plan’s limits and the public app’s counts'
   assert.equal(data.today.publishable, 0);
   assert.ok(data.thisMinute.secret >= 1);
   assert.equal(data.liveSecretKeys, 1);
+  assert.equal(data.livePublishableKeys, 0);
+  assert.equal(data.checkoutsThisHour, 0);
+  assert.equal(data.plans.free.live_publishable_keys, 2);
   assert.match(data.todayResetsAt, /T00:00:00\.000Z$/);
   const test = (await (await call('GET', `${BASE}/usage?mode=test`)).json())
     .data;
   assert.equal(test.today, null);
   assert.equal(test.testRequestsPerMinute, 60);
   assert.equal(test.testWebhookEndpoints, 5);
+});
+
+const works = (key) =>
+  fetch(`${open.api}/v1/me`, {
+    headers: { authorization: `Bearer ${key}` },
+  }).then((r) => r.status);
+
+test('a rolled-out key answers 401 on the public host once its 24 hours end, and its checkouts take no Pay', async () => {
+  const { data: old } = await (
+    await make({ mode: 'live', emailCode: await liveCode() })
+  ).json();
+  const { data: rolled } = await (
+    await call('POST', `${BASE}/keys/${old.id}/roll`, {
+      body: { emailCode: await liveCode() },
+    })
+  ).json();
+  const oldKey = await findApiKeyByHash(database.db, hashApiKey(old.key));
+  const page = await apiCheckoutPage(database.db, ADA.userId, 'ada');
+  const checkout = await createApiCheckout(database.db, {
+    userId: ADA.userId,
+    keyUuid: oldKey.uuid,
+    profileId: page.profileId,
+    amountMinor: 500_000n,
+    supporterName: null,
+    message: null,
+    returnUrl: null,
+    metadata: {},
+    now: new Date(),
+  });
+  assert.equal(await works(old.key), 200, 'within its 24 hours');
+  // Its 24 hours pass.
+  await database.pool.query(
+    `UPDATE api_keys SET expires_at = now() - interval '1 second' WHERE id = $1`,
+    [oldKey.uuid],
+  );
+  assert.equal(await works(old.key), 401);
+  assert.equal(await works(rolled.key), 200);
+  const pay = await fetch(
+    `${stack.api}/v1/hosted-checkouts/${checkout.publicId}/pay`,
+    { method: 'POST', headers: { origin: WEB } },
+  );
+  await refused(pay, 409, 'TIPPING_NOT_OPEN');
+  // Someone else can't roll the new key.
+  await refused(
+    await call('POST', `${BASE}/keys/${rolled.id}/roll`, {
+      cookie: tobi.cookie,
+      body: { old: 'stop_now' },
+    }),
+    404,
+    'API_KEY_NOT_FOUND',
+  );
+});
+
+test('one key of a mode and kind in its 24 hours at a time: a second 24-hour roll is 409', async () => {
+  const { data: a } = await (await make({})).json();
+  const { data: b } = await (await make({ name: 'Other' })).json();
+  assert.equal(
+    (await call('POST', `${BASE}/keys/${a.id}/roll`, { body: {} })).status,
+    200,
+  );
+  await refused(
+    await call('POST', `${BASE}/keys/${b.id}/roll`, { body: {} }),
+    409,
+    'API_KEY_ROLL_RUNNING',
+  );
+  assert.equal(
+    (
+      await call('POST', `${BASE}/keys/${b.id}/roll`, {
+        body: { old: 'stop_now' },
+      })
+    ).status,
+    200,
+  );
+});
+
+test('72 hours after an email change no live key code, make or roll; revoke still works', async () => {
+  const { data: live } = await (
+    await make({ mode: 'live', emailCode: await liveCode() })
+  ).json();
+  await database.pool.query(
+    `UPDATE users SET email_changed_at = now() - interval '1 hour' WHERE id = $1`,
+    [ADA.userId],
+  );
+  const error = await refused(
+    await call('POST', `${BASE}/keys/code`),
+    409,
+    'LIVE_KEY_HELD',
+  );
+  const from = new Date(error.availableFrom).getTime();
+  assert.ok(Math.abs(from - (Date.now() + 71 * 3_600_000)) < 60_000);
+  assert.equal(
+    (
+      await refused(
+        await make({ mode: 'live', emailCode: '123456' }),
+        409,
+        'LIVE_KEY_HELD',
+      )
+    ).availableFrom,
+    error.availableFrom,
+  );
+  await refused(
+    await call('POST', `${BASE}/keys/${live.id}/roll`, {
+      body: { emailCode: '123456' },
+    }),
+    409,
+    'LIVE_KEY_HELD',
+  );
+  assert.equal((await make({})).status, 201, 'test keys carry on');
+  assert.equal((await call('DELETE', `${BASE}/keys/${live.id}`)).status, 204);
+});
+
+test('every live make and roll emails a notice naming the key, never the key', async () => {
+  const notices = async () =>
+    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
+      (mail) => mail.subject === 'A new live API key was made on your account',
+    );
+  const { data: made } = await (
+    await make({ mode: 'live', emailCode: await liveCode() })
+  ).json();
+  const { data: rolled } = await (
+    await call('POST', `${BASE}/keys/${made.id}/roll`, {
+      body: { old: 'stop_now', emailCode: await liveCode() },
+    })
+  ).json();
+  const about = (mails, key) =>
+    mails.filter((mail) =>
+      new RegExp(`(ending|ends) ${key.last4}\\b`).test(mail.body),
+    );
+  let mails = [];
+  for (let i = 0; i < 100; i++) {
+    mails = await notices();
+    if (about(mails, made).length && about(mails, rolled).length) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(about(mails, made).length, 1, 'the make');
+  assert.match(about(mails, made)[0].body, /Shop server/);
+  assert.equal(about(mails, rolled).length, 1, 'the roll');
+  assert.match(about(mails, rolled)[0].body, /was rolled/);
+  const text = JSON.stringify(mails);
+  for (const key of [made.key, rolled.key])
+    assert.ok(!text.includes(key.slice(11, 40)));
+});
+
+test('revoke works with both developer switches off, live and test keys alike', async () => {
+  const { data: live } = await (
+    await make({ mode: 'live', emailCode: await liveCode() })
+  ).json();
+  const { data: testKey } = await (await make({})).json();
+  await setSwitch(database.pool, 'developer_api', false);
+  await setSwitch(database.pool, 'developer_test_mode', false);
+  for (const id of [live.id, testKey.id]) {
+    await refused(
+      await call('DELETE', `${BASE}/keys/${id}`, { cookie: tobi.cookie }),
+      404,
+      'API_KEY_NOT_FOUND',
+    );
+    assert.equal((await call('DELETE', `${BASE}/keys/${id}`)).status, 204);
+  }
+  await refused(
+    await call('DELETE', `${BASE}/keys/${live.id}`),
+    404,
+    'API_KEY_NOT_FOUND',
+  );
 });

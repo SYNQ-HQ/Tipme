@@ -108,20 +108,20 @@ test('the getting-started steps tick themselves from real data', async (t) => {
   assert.equal((await developerOverview(db, tobi, OPEN)).steps.testKey, false);
 });
 
-test('today starts at midnight Lagos time (UTC+1)', () => {
+test('today is the UTC day (from 1:00 am Lagos), as the daily limit counts it', () => {
   assert.equal(
     requestLogWindowStart(
       'today',
       new Date('2026-12-18T10:00:00Z'),
     ).toISOString(),
-    '2026-12-17T23:00:00.000Z',
+    '2026-12-18T00:00:00.000Z',
   );
   assert.equal(
     requestLogWindowStart(
       'today',
       new Date('2026-12-18T23:30:00Z'),
     ).toISOString(),
-    '2026-12-18T23:00:00.000Z',
+    '2026-12-18T00:00:00.000Z',
   );
   const now = new Date('2026-12-18T10:00:00Z');
   assert.equal(
@@ -204,7 +204,45 @@ test('the request log is the account’s own mode, newest first, paged and filte
   );
 });
 
-test('usage counts: live secret keys, endpoints, the busiest key’s hour, this month', async (t) => {
+test('the log pages by time, then id: rows at the same moment are neither skipped nor repeated', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { db, pool } = database;
+  const userId = await userOf(pool, ADA);
+  const key = await keyFor(db, userId);
+  const now = new Date();
+  const same = new Date(now.getTime() - 5000);
+  // Written out of time order: the newest call's row is written first.
+  await recordApiRequest(
+    db,
+    call(key, new Date(now.getTime() - 1000), { status: 201 }),
+  );
+  for (let i = 0; i < 5; i++)
+    await recordApiRequest(
+      db,
+      call(key, same, { requestId: `req_${String(i).padStart(24, '0')}` }),
+    );
+  const seen = [];
+  let cursor;
+  do {
+    const page = await listApiRequests(
+      db,
+      userId,
+      { mode: 'test', window: '7d', limit: 2, ...(cursor ? { cursor } : {}) },
+      now,
+    );
+    seen.push(...page.requests);
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.equal(seen.length, 6);
+  assert.equal(seen[0].status, 201, 'newest by time first');
+  assert.deepEqual(
+    seen.slice(1).map((r) => r.requestId),
+    [4, 3, 2, 1, 0].map((i) => `req_${String(i).padStart(24, '0')}`),
+  );
+});
+
+test('usage counts: live keys of each kind, endpoints, the account’s hour, this month', async (t) => {
   const database = await useDatabase(t);
   await database.fresh();
   const { db, pool } = database;
@@ -236,11 +274,12 @@ test('usage counts: live secret keys, endpoints, the busiest key’s hour, this 
   const counts = await developerUsageCounts(db, userId, 'live', now);
   assert.deepEqual(counts, {
     liveSecretKeys: 2,
+    livePublishableKeys: 0,
     webhookEndpoints: 0,
-    busiestKeyCheckoutsThisHour: 3,
+    checkoutsThisHour: 4,
     monthCalls: 2,
   });
   const test = await developerUsageCounts(db, userId, 'test', now);
-  assert.equal(test.busiestKeyCheckoutsThisHour, 0);
+  assert.equal(test.checkoutsThisHour, 0);
   assert.equal(test.monthCalls, 0);
 });

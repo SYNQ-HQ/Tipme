@@ -928,3 +928,47 @@ test('a test event is one ping to that test endpoint alone, never in the events 
     (e) => e.code === 'WEBHOOK_ENDPOINT_NOT_FOUND',
   );
 });
+
+test('a test ping is never retried, and an account sends at most 200 a UTC day', async (t) => {
+  const { database, ada, endpoint, claim } = await setup(t);
+  const chosen = await endpoint();
+  const now = new Date('2026-12-18T10:00:00Z');
+  await sendWebhookTestEvent(database.db, ada.user_id, chosen.endpoint.id, now);
+  const [delivery] = await claim(now);
+  const result = await recordWebhookAttempt(database.db, sealing, {
+    deliveryUuid: delivery.uuid,
+    outcome: {
+      ok: false,
+      statusCode: 500,
+      error: 'http_status',
+      response: 'oops',
+    },
+    now,
+  });
+  assert.equal(result.status, 'failed', 'one try only');
+  const [row] = await rows(
+    database.pool,
+    'SELECT next_attempt_at FROM webhook_deliveries',
+  );
+  assert.equal(row.next_attempt_at, null);
+  // 199 more today (any of the account's test endpoints), then refused until the UTC day turns.
+  await database.pool.query(
+    `INSERT INTO webhook_deliveries (id, public_id, endpoint_id, mode, event_id, event_type, body,
+       status, window_started_at, created_at)
+     SELECT gen_random_uuid(), 'whd_' || lpad(g::text, 24, '0'), e.id, 'test',
+            'evt_' || lpad(g::text, 24, '0'), 'ping', '{}', 'succeeded', $2, $2
+       FROM webhook_endpoints e, generate_series(1, 199) g WHERE e.public_id = $1`,
+    [chosen.endpoint.id, now],
+  );
+  const other = await endpoint();
+  await assert.rejects(
+    sendWebhookTestEvent(database.db, ada.user_id, other.endpoint.id, now),
+    (e) => e.code === 'WEBHOOK_TEST_LIMIT',
+  );
+  await sendWebhookTestEvent(
+    database.db,
+    ada.user_id,
+    other.endpoint.id,
+    new Date('2026-12-19T00:00:01Z'),
+  );
+});

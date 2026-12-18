@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
   createApiKey,
@@ -9,6 +9,7 @@ import {
   findOwnApiKey,
   hashApiKey,
   listApiKeys,
+  liveKeysHeld,
   liveSecretKeysHeld,
   mailSealing,
   OperationError,
@@ -153,6 +154,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     checkouts_per_hour: 60,
     failed_payments_per_hour: 10,
     live_secret_keys: 2,
+    live_publishable_keys: 2,
     webhook_endpoints: 1,
   });
   await database.pool.query(
@@ -166,6 +168,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     checkouts_per_hour: 600,
     failed_payments_per_hour: 25,
     live_secret_keys: 10,
+    live_publishable_keys: 10,
     webhook_endpoints: 5,
   });
 });
@@ -394,6 +397,25 @@ test('the list is one mode’s keys, newest first, with no key text or hash', as
     [
       [second.id, 'active'],
       [first.id, 'revoked'],
+    ],
+  );
+  // Every working key is listed first, however many revoked keys are newer (review of #542, M2).
+  for (let i = 0; i < 4; i++) {
+    const made = await createApiKey(
+      database.db,
+      secret(userId, { mode: 'test', name: `Gone ${i}` }),
+    );
+    await revokeApiKey(database.db, made.id, userId);
+  }
+  const capped = await listApiKeys(database.db, userId, 'test', {
+    revokedLimit: 2,
+  });
+  assert.deepEqual(
+    capped.map((k) => [k.name, k.status]),
+    [
+      ['Second', 'active'],
+      ['Gone 3', 'revoked'],
+      ['Gone 2', 'revoked'],
     ],
   );
   assert.equal(listed[0].prefix, 'tm_test_sk_');
@@ -625,4 +647,235 @@ test('a secret key used from a browser queues one email a day to its owner, nami
   );
   assert.equal(mails.length, 2, 'one a day');
   assert.ok(!JSON.stringify(mails).includes(made.key.slice(11, 40)));
+});
+
+test('one expiring key per mode and kind: a second 24-hour roll is refused, so rolls never multiply keys', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const a = await createApiKey(database.db, secret(userId));
+  const b = await createApiKey(database.db, secret(userId));
+  const now = new Date();
+  const first = await rollApiKey(database.db, {
+    userId,
+    publicId: b.id,
+    old: 'keep_24h',
+    now,
+  });
+  const [chained] = await rows(
+    database.pool,
+    `SELECT n.rolled_from = o.id AS ok FROM api_keys n, api_keys o
+      WHERE n.public_id = $1 AND o.public_id = $2`,
+    [first.created.id, b.id],
+  );
+  assert.equal(chained.ok, true, 'the new key records the key it replaced');
+  for (const publicId of [first.created.id, a.id])
+    await assert.rejects(
+      rollApiKey(database.db, { userId, publicId, old: 'keep_24h', now }),
+      (e) => e instanceof OperationError && e.code === 'API_KEY_ROLL_RUNNING',
+    );
+  // Another kind or mode has its own one.
+  const pub = await createApiKey(
+    database.db,
+    secret(userId, {
+      kind: 'publishable',
+      allowedOrigins: ['https://shop.example.com'],
+    }),
+  );
+  await rollApiKey(database.db, {
+    userId,
+    publicId: pub.id,
+    old: 'keep_24h',
+    now,
+  });
+  // The abuse in the review (about 73 working live secret keys on Free in a day): every 24-hour roll
+  // after the first is refused, and a stop-now roll adds no key.
+  let latest = first.created.id;
+  for (let i = 0; i < 72; i++) {
+    const at = new Date(now.getTime() + i * 20 * 60_000);
+    let rolled;
+    try {
+      rolled = await rollApiKey(database.db, {
+        userId,
+        publicId: latest,
+        old: 'keep_24h',
+        now: at,
+      });
+    } catch (e) {
+      assert.equal(e.code, 'API_KEY_ROLL_RUNNING');
+      rolled = await rollApiKey(database.db, {
+        userId,
+        publicId: latest,
+        old: 'stop_now',
+        now: at,
+      });
+    }
+    latest = rolled.created.id;
+    const [{ n }] = await rows(
+      database.pool,
+      `SELECT count(*)::int AS n FROM api_keys
+        WHERE user_id = $1 AND mode = 'live' AND kind = 'secret'
+          AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > $2)`,
+      [userId, at],
+    );
+    assert.ok(n <= 3, `at most the Free cap plus one rolling key (${n})`);
+  }
+  // Once the running one has ended, a 24-hour roll works again.
+  await rollApiKey(database.db, {
+    userId,
+    publicId: latest,
+    old: 'keep_24h',
+    now: new Date(now.getTime() + 25 * HOUR),
+  });
+});
+
+test('live publishable keys are capped by plan like secret keys, and counted apart from them', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const userId = await userOf(database.pool, ADA);
+  const pub = (extra = {}) =>
+    secret(userId, {
+      name: 'Button',
+      kind: 'publishable',
+      scopes: ['pages:read', 'checkouts:write'],
+      allowedOrigins: ['https://shop.example.com'],
+      ...extra,
+    });
+  await createApiKey(database.db, pub());
+  await createApiKey(database.db, pub());
+  await assert.rejects(
+    createApiKey(database.db, pub()),
+    (e) => e.code === 'KEY_LIMIT_REACHED',
+  );
+  // Secret keys and test keys still fit.
+  await createApiKey(database.db, secret(userId));
+  await createApiKey(database.db, secret(userId));
+  await createApiKey(database.db, pub({ mode: 'test' }));
+  assert.equal(await liveKeysHeld(database.db, userId, 'publishable'), 2);
+  assert.equal(await liveKeysHeld(database.db, userId, 'secret'), 2);
+  const limits = await developerLimits(database.db, 'business_pro');
+  assert.equal(limits.live_publishable_keys, 20);
+  assert.equal(
+    (await developerLimits(database.db, 'pro')).live_publishable_keys,
+    10,
+  );
+  await database.pool.query(
+    `INSERT INTO developer_limits (plan, name, value, reason) VALUES ('free', 'live_publishable_keys', 3, 'Test')`,
+  );
+  await createApiKey(database.db, pub());
+});
+
+/** Replaces the newest live key code's hash so the test knows the code. */
+async function knownLiveKeyCode(pool, email, code = '123456') {
+  await pool.query(
+    `UPDATE email_codes SET code_hmac = $1
+      WHERE id = (SELECT id FROM email_codes WHERE purpose = 'developer_live_key'
+                  ORDER BY created_at DESC LIMIT 1)`,
+    [
+      createHmac('sha256', SECRET)
+        .update(`email:${email}:developer_live_key:${code}`)
+        .digest('hex'),
+    ],
+  );
+  return code;
+}
+
+test('a live make or roll spends its code with the key, and emails a notice of the new key', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { db, pool } = database;
+  const userId = await userOf(pool, ADA);
+  await pool.query(
+    `UPDATE users SET email = 'ada@example.com', email_verified_at = now() WHERE id = $1`,
+    [userId],
+  );
+  const confirmWith = (code) => ({ code, secret: SECRET, sealing });
+  await requestDeveloperLiveKeyCode(db, sealing, { userId, secret: SECRET });
+  const code = await knownLiveKeyCode(pool, 'ada@example.com');
+  await assert.rejects(
+    createApiKey(db, { ...secret(userId), confirm: confirmWith('000000') }),
+    (e) => e.code === 'CODE_INVALID',
+  );
+  // At the cap the code is kept: the limit is checked before it is spent.
+  const a = await createApiKey(db, secret(userId));
+  const b = await createApiKey(db, secret(userId));
+  await assert.rejects(
+    createApiKey(db, { ...secret(userId), confirm: confirmWith(code) }),
+    (e) => e.code === 'KEY_LIMIT_REACHED',
+  );
+  await revokeApiKey(db, a.id, userId);
+  const made = await createApiKey(db, {
+    ...secret(userId, { name: 'Shop server' }),
+    confirm: confirmWith(code),
+  });
+  await revokeApiKey(db, b.id, userId);
+  await assert.rejects(
+    createApiKey(db, { ...secret(userId), confirm: confirmWith(code) }),
+    (e) => e.code === 'CODE_INVALID',
+    'one code, one key',
+  );
+  await requestDeveloperLiveKeyCode(db, sealing, { userId, secret: SECRET });
+  const rollCode = await knownLiveKeyCode(pool, 'ada@example.com', '654321');
+  const rolled = await rollApiKey(db, {
+    userId,
+    publicId: made.id,
+    old: 'stop_now',
+    confirm: confirmWith(rollCode),
+  });
+  const notices = await rows(
+    pool,
+    `SELECT category, user_id, dedupe_key FROM mail_messages
+      WHERE type = 'developer_live_key_made' ORDER BY created_at`,
+  );
+  assert.equal(notices.length, 2, 'one for the make, one for the roll');
+  assert.ok(
+    notices.every((n) => n.category === 'security' && n.user_id === userId),
+  );
+  const text = JSON.stringify(
+    await rows(
+      pool,
+      `SELECT * FROM mail_messages WHERE type = 'developer_live_key_made'`,
+    ),
+  );
+  for (const key of [made.key, rolled.key])
+    assert.ok(!text.includes(key.slice(11, 40)), 'never the key');
+});
+
+test('72 hours after an email change no live key is made or rolled; revoke and test keys carry on', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const { db, pool } = database;
+  const userId = await userOf(pool, ADA);
+  const live = await createApiKey(db, secret(userId));
+  const changed = new Date(Date.now() - 71 * HOUR);
+  await pool.query(
+    `UPDATE users SET email = 'ada@example.com', email_verified_at = now(), email_changed_at = $2
+      WHERE id = $1`,
+    [userId, changed],
+  );
+  const until = new Date(changed.getTime() + 72 * HOUR);
+  assert.deepEqual(
+    await requestDeveloperLiveKeyCode(db, sealing, { userId, secret: SECRET }),
+    { status: 'held', until },
+  );
+  const confirm = { code: '123456', secret: SECRET, sealing };
+  const held = (e) =>
+    e.code === 'LIVE_KEY_HELD' && e.detail === until.toISOString();
+  await assert.rejects(createApiKey(db, { ...secret(userId), confirm }), held);
+  await assert.rejects(
+    rollApiKey(db, { userId, publicId: live.id, old: 'stop_now', confirm }),
+    held,
+  );
+  const testKey = await createApiKey(db, secret(userId, { mode: 'test' }));
+  await rollApiKey(db, { userId, publicId: testKey.id, old: 'stop_now' });
+  assert.equal(await revokeApiKey(db, live.id, userId), true);
+  // From the end of the hold, codes go out again.
+  assert.deepEqual(
+    await requestDeveloperLiveKeyCode(db, sealing, {
+      userId,
+      secret: SECRET,
+      now: new Date(until.getTime() + 1000),
+    }),
+    { status: 'sent' },
+  );
 });

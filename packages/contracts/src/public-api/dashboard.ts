@@ -15,7 +15,10 @@ import { PUBLIC_API_SCOPES, PUBLISHABLE_SCOPES } from './scopes.js';
  * internal": keys are managed only in the dashboard in v1). Pure code: no Node or browser runtime.
  */
 
-/** After a roll, the old key keeps working this long unless it is stopped now (owner, 18 Dec 2026). */
+/**
+ * After a roll, the old key keeps working this long unless it is stopped now (owner, 18 Dec 2026). One
+ * such key at a time per account, mode and kind (review of #542, I1).
+ */
 export const API_KEY_ROLL_OVERLAP_MS = 24 * 3_600_000;
 
 const emailCode = z.string().regex(/^\d{6}$/);
@@ -135,7 +138,10 @@ export const PUBLIC_API_LOGGED_ROUTES = [
 export const REQUEST_LOG_STATUS_CLASSES = ['2xx', '4xx', '5xx'] as const;
 export type RequestLogStatusClass = (typeof REQUEST_LOG_STATUS_CLASSES)[number];
 
-/** `today` starts at midnight Lagos time; the others are the last 7 or 30 days. */
+/**
+ * `today` is the UTC day (from 1:00 am Lagos), the day the daily limit counts (review of #542, M1);
+ * the others are the last 7 or 30 days.
+ */
 export const REQUEST_LOG_WINDOWS = ['today', '7d', '30d'] as const;
 export type RequestLogWindow = (typeof REQUEST_LOG_WINDOWS)[number];
 
@@ -154,10 +160,10 @@ export const requestLogQuerySchema = z
       .string()
       .regex(/^req_[0-9A-Za-z]{24}$/)
       .optional(),
-    /** The last row's cursor from the page before. */
+    /** The page before's `nextCursor`: its last row's time (microseconds since 1970) and id. */
     cursor: z
       .string()
-      .regex(/^\d{1,18}$/)
+      .regex(/^\d{1,17}_\d{1,18}$/)
       .optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
@@ -217,9 +223,11 @@ export interface DeveloperUsage {
   today: KindCounts;
   /** Live only: when today's count starts again. */
   todayResetsAt: string | null;
-  /** Live only: the most live checkouts one key made in the last hour. */
-  busiestKeyCheckoutsThisHour: number;
+  /** Live only: the account's live checkouts in the last hour (the `checkouts_per_hour` limit). */
+  checkoutsThisHour: number;
+  /** Working live keys counted against the plan (a key in its last 24 hours after a roll isn't). */
   liveSecretKeys: number;
+  livePublishableKeys: number;
   /** In this mode, not deleted. */
   webhookEndpoints: number;
   /** This UTC month's rows in the request log for this mode (refusals sampled; 30 days kept). */

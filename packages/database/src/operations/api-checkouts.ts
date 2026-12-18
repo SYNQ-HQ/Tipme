@@ -15,7 +15,7 @@ import {
   profiles,
   tips,
 } from '../schema.js';
-import { developerLimits, developerPlanOf } from './api-keys.js';
+import { developerLimits, developerPlanOf, rollChainOf } from './api-keys.js';
 import { newId } from './ids.js';
 import { openIssue } from './issues.js';
 import { tipAmountsOf } from './profiles.js';
@@ -450,24 +450,26 @@ export function apiCheckoutIntentKey(record: {
 }
 
 /**
- * How many unpaid, unexpired checkouts a key holds, under a lock on that key until the transaction
- * ends, so two checkouts made at once can't both pass the cap (spec "Limits by plan"). Paying ones
- * don't count: they are tips under today's limits.
+ * How many unpaid, unexpired checkouts a key holds, with every key in its roll chain (step 6a: a roll
+ * never resets the count), under a lock on the chain until the transaction ends, so two checkouts made
+ * at once can't both pass the cap (spec "Limits by plan": per key or app). Paying ones don't count:
+ * they are tips under today's limits.
  */
 export async function openApiCheckoutsOf(
   tx: Tx,
   keyUuid: string,
   now: Date,
 ): Promise<number> {
+  const chain = await rollChainOf(tx, keyUuid);
   await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_open:${keyUuid}`}, 0))`,
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_open:${chain[0] ?? keyUuid}`}, 0))`,
   );
   const [row] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(apiCheckouts)
     .where(
       and(
-        eq(apiCheckouts.keyId, keyUuid),
+        inArray(apiCheckouts.keyId, chain.length ? chain : [keyUuid]),
         eq(apiCheckouts.status, 'pending'),
         sql`${apiCheckouts.expiresAt} > ${now}`,
       ),
@@ -475,12 +477,20 @@ export async function openApiCheckoutsOf(
   return row?.n ?? 0;
 }
 
-/** The key's checkouts made at or after `since`, and when the oldest of them was (for Retry-After). */
+/**
+ * The account's live checkouts made at or after `since`, and when the oldest of them was (for
+ * Retry-After). Per account, as the spec's "Checkouts created per hour (live)" row (step 6a; review of
+ * #542): under a lock on the account until the transaction ends, so checkouts from two keys at once
+ * can't both pass the limit.
+ */
 export async function apiCheckoutsMadeSince(
-  tx: Database | Tx,
-  keyUuid: string,
+  tx: Tx,
+  userId: string,
   since: Date,
 ): Promise<{ count: number; oldest: Date | null }> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_hour:${userId}`}, 0))`,
+  );
   const [row] = await tx
     .select({
       n: sql<number>`count(*)::int`,
@@ -491,7 +501,7 @@ export async function apiCheckoutsMadeSince(
     })
     .from(apiCheckouts)
     .where(
-      and(eq(apiCheckouts.keyId, keyUuid), gte(apiCheckouts.createdAt, since)),
+      and(eq(apiCheckouts.userId, userId), gte(apiCheckouts.createdAt, since)),
     );
   return { count: row?.n ?? 0, oldest: row?.oldest ?? null };
 }
@@ -517,10 +527,11 @@ export async function apiCheckoutKeyRevoked(
 }
 
 /**
- * Card testing (spec "Abuse and security"): whether the key is paused now. A key whose checkouts saw
- * at least its plan's `failed_payments_per_hour` failed tips, Pay pressed within the last hour, is
- * paused for 24 hours and a `developer_key_paused` issue is opened for staff, once per pause. The
- * pause ends by itself; Ops' screen to lift it early is step 10.
+ * Card testing (spec "Abuse and security"): whether the key is paused now. When the checkouts of the
+ * key's roll chain (step 6a: a roll never resets the count) saw at least the plan's
+ * `failed_payments_per_hour` failed tips, Pay pressed within the last hour, every key in the chain is
+ * paused for 24 hours and a `developer_key_paused` issue is opened for staff, once per pause. The pause
+ * ends by itself; Ops' screen to lift it early is step 10.
  */
 export async function cardTestingPause(
   db: Database,
@@ -528,15 +539,21 @@ export async function cardTestingPause(
   now: Date,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const [key] = await tx
+    const chain = await rollChainOf(tx, keyUuid);
+    if (chain.length === 0) return false;
+    // The chain's rows in one order, so two calls on one chain wait for each other, never deadlock.
+    const keys = await tx
       .select({
+        id: apiKeys.id,
         publicId: apiKeys.publicId,
         userId: apiKeys.userId,
         pausedUntil: apiKeys.pausedUntil,
       })
       .from(apiKeys)
-      .where(eq(apiKeys.id, keyUuid))
+      .where(inArray(apiKeys.id, chain))
+      .orderBy(apiKeys.id)
       .for('update');
+    const key = keys.find((k) => k.id === keyUuid);
     if (!key) return false;
     if (key.pausedUntil && key.pausedUntil > now) return true;
     const [failed] = await tx
@@ -549,7 +566,7 @@ export async function cardTestingPause(
       .innerJoin(tips, eq(tips.intentId, paymentIntents.id))
       .where(
         and(
-          eq(apiCheckouts.keyId, keyUuid),
+          inArray(apiCheckouts.keyId, chain),
           eq(apiCheckouts.status, 'paying'),
           gte(apiCheckouts.payStartedAt, new Date(now.getTime() - HOUR_MS)),
           lte(apiCheckouts.payStartedAt, now),
@@ -565,7 +582,7 @@ export async function cardTestingPause(
     await tx
       .update(apiKeys)
       .set({ pausedUntil: until })
-      .where(eq(apiKeys.id, keyUuid));
+      .where(inArray(apiKeys.id, chain));
     const [page] = await tx
       .select({ id: profiles.id })
       .from(profiles)

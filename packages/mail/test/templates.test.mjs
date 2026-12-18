@@ -1617,3 +1617,34 @@ test('the live API key code and the browser-use mail name no partner, imply no a
     ),
   );
 });
+
+test('the live key code covers making and rolling; the new-key notice names the key, never the key', () => {
+  const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
+  assert.match(code.text, /make or roll a live API key/);
+  assert.match(code.text, /make or roll a live API key on your TipMe account/);
+  for (const how of ['made', 'rolled']) {
+    const notice = renderMail(
+      'developer_live_key_made',
+      { name: 'Shop server', last4: 'h3Kd', how },
+      ctx,
+    );
+    assert.equal(notice.subject, 'A new live API key was made on your account');
+    assert.match(notice.text, /Shop server/);
+    assert.match(notice.text, /h3Kd/);
+    assert.match(notice.text, how === 'made' ? /was made/ : /was rolled/);
+    assert.match(notice.text, /revoke it/);
+    assert.doesNotMatch(notice.text, /tm_(live|test)_(sk|pk)_/);
+    assert.doesNotMatch(
+      `${notice.subject} ${notice.text} ${notice.html}`,
+      /bachs|licen[cs]ed|regulated|approved|insured|protected/i,
+    );
+    assert.equal(notice.snapshot, null, 'a security mail keeps no snapshot');
+  }
+  assert.throws(() =>
+    renderMail(
+      'developer_live_key_made',
+      { name: 'x', last4: 'h3Kd', how: 'made', key: 'tm_live_sk_x' },
+      ctx,
+    ),
+  );
+});
