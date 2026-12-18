@@ -169,6 +169,51 @@ test('lockout fix: recovery email codes say how long to wait, and a late code sa
   assert.ok(locked.seconds > 14 * 60 && locked.seconds <= 15 * 60);
 });
 
+test('lockout fix: a recovery email check that meets a lock says the time left; signed out stays generic', async () => {
+  const email = unique();
+  const recovery = unique();
+  const session = await withRecovery(email, recovery);
+  // The sign-in address's recovery_email check (remove) with a lock 2 minutes from its end.
+  await database.pool.query(
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ($1, 'recovery_email', 0, now() + interval '2 minutes')`,
+    [email],
+  );
+  const removed = await waitOf(
+    await post(
+      '/v1/me/recovery-email/remove',
+      { signInCode: '123456' },
+      session.cookie,
+    ),
+  );
+  assert.equal(removed.code, 'SIGN_IN_LOCKED');
+  assert.ok(
+    removed.seconds > 100 && removed.seconds <= 120,
+    `${removed.seconds} s`,
+  );
+  // The new address's check (confirm), likewise.
+  const other = unique();
+  assert.equal(
+    (await post('/v1/me/recovery-email/code', { email: other }, session.cookie))
+      .status,
+    202,
+  );
+  await database.pool.query(
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ($1, 'recovery_email', 0, now() + interval '2 minutes')`,
+    [other],
+  );
+  const confirmed = await waitOf(
+    await post(
+      '/v1/me/recovery-email',
+      { email: other, code: '123456', signInCode: '123456' },
+      session.cookie,
+    ),
+  );
+  assert.equal(confirmed.code, 'SIGN_IN_LOCKED');
+  assert.ok(confirmed.seconds > 100 && confirmed.seconds <= 120);
+});
+
 test('lockout fix: signed out, a late recovery code says expired; a lock answers like a wrong code', async () => {
   const email = unique();
   const recovery = unique();

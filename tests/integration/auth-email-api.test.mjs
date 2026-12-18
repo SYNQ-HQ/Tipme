@@ -130,6 +130,29 @@ test('asking for a code while locked is 429 SIGN_IN_LOCKED, with the wait', asyn
   assert.ok(seconds > 14 * 60 && seconds <= 15 * 60, `${seconds} s`);
 });
 
+test('a code check that meets a lock is 429 with the time left: 15 minutes, then 2', async () => {
+  const email = unique();
+  await post('/v1/auth/code', { email });
+  const code = await codeFor(email);
+  const wrong = code === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 4; i++)
+    await post('/v1/auth/verify', { email, code: wrong });
+  const fifth = await refusal(
+    await post('/v1/auth/verify', { email, code: wrong }),
+  );
+  assert.equal(fifth.code, 'SIGN_IN_LOCKED');
+  assert.ok(fifth.seconds > 14 * 60 && fifth.seconds <= 15 * 60);
+  // A lock with 2 minutes left answers about 120 seconds, not the screen's 15-minute fallback.
+  await database.pool.query(
+    `UPDATE email_code_purpose_lockouts SET locked_until = now() + interval '2 minutes'
+     WHERE email = $1 AND purpose = 'sign_in'`,
+    [email],
+  );
+  const met = await refusal(await post('/v1/auth/verify', { email, code }));
+  assert.equal(met.code, 'SIGN_IN_LOCKED');
+  assert.ok(met.seconds > 100 && met.seconds <= 120, `${met.seconds} s`);
+});
+
 test('the fourth code in an hour is 429 TOO_MANY_CODES, with the wait', async () => {
   const email = unique();
   for (let i = 0; i < 3; i++)

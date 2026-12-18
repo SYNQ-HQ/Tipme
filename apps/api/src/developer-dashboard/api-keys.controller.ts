@@ -46,6 +46,7 @@ import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.j
 import {
   CodedHttpException,
   codeRefused,
+  CodeWaitException,
   LiveKeyHeldException,
 } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -209,7 +210,10 @@ export class ApiKeysController {
   }
 }
 
-/** LIVE_KEY_HELD with when live keys can be made again; other refusals as the filter maps them. */
+/**
+ * LIVE_KEY_HELD with when live keys can be made again, SIGN_IN_LOCKED with when the lock ends; other
+ * refusals as the filter maps them.
+ */
 async function held<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
@@ -220,6 +224,13 @@ async function held<T>(work: () => Promise<T>): Promise<T> {
       error.detail
     )
       throw new LiveKeyHeldException(error.detail);
+    // Too many wrong live key codes: the 429 says when the lock ends (review of #550, m2).
+    if (
+      error instanceof OperationError &&
+      error.code === 'CODE_LOCKED' &&
+      error.detail
+    )
+      throw new CodeWaitException('SIGN_IN_LOCKED', new Date(error.detail));
     throw error;
   }
 }

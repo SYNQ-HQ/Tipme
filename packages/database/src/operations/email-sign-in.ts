@@ -175,7 +175,10 @@ export async function issueEmailCode(
   return { status: 'sent' };
 }
 
-export type EmailCodeCheck = 'ok' | 'invalid' | 'expired' | 'locked';
+/** A check refused by a lock, with when the lock ends: the 429's wait (review of #550, m2). */
+export type EmailCodeLocked = { status: 'locked'; retryAt: Date };
+
+export type EmailCodeCheck = 'ok' | 'invalid' | 'expired' | EmailCodeLocked;
 
 /**
  * Checks a code against the latest one for the address and purpose. Five wrong codes lock that
@@ -202,8 +205,8 @@ export async function checkEmailCode(
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`email_code:${input.purpose}:${input.email}`}, 0))`,
   );
-  if (await lockedUntil(tx, input.email, input.purpose, input.now))
-    return 'locked';
+  const running = await lockedUntil(tx, input.email, input.purpose, input.now);
+  if (running) return { status: 'locked', retryAt: running };
   const [latest] = await tx
     .select()
     .from(emailCodes)
@@ -251,14 +254,12 @@ export async function checkEmailCode(
       })
       .returning({ failures: emailCodeLockouts.failures });
     if ((row?.failures ?? 0) < MAX_FAILURES) return 'invalid';
+    const retryAt = new Date(input.now.getTime() + LOCKOUT_MS);
     await tx
       .update(emailCodeLockouts)
-      .set({
-        failures: 0,
-        lockedUntil: new Date(input.now.getTime() + LOCKOUT_MS),
-      })
+      .set({ failures: 0, lockedUntil: retryAt })
       .where(thisLock);
-    return 'locked';
+    return { status: 'locked', retryAt };
   }
   if (latest.expiresAt <= input.now) return 'expired';
   if (!input.keep)
@@ -325,7 +326,8 @@ export const verifiedOwner = (email: string) =>
 
 export type EmailVerifyResult =
   | { status: 'ok'; userId: string; created: boolean }
-  | { status: 'invalid' | 'expired' | 'locked' };
+  | { status: 'invalid' | 'expired' }
+  | EmailCodeLocked;
 
 /**
  * A correct code signs in to the account where this address is proven, creating it the first
@@ -359,7 +361,8 @@ export function verifyEmailSignInCode(
         secret: input.secret,
         now,
       });
-      if (checked !== 'ok') return { status: checked };
+      if (checked !== 'ok')
+        return typeof checked === 'string' ? { status: checked } : checked;
       await tx
         .update(users)
         .set({ email: null })
@@ -453,7 +456,8 @@ export function requestEmailChangeCode(
 
 export type EmailChangeResult =
   | { status: 'ok'; email: string; handle: string | null }
-  | { status: 'invalid' | 'expired' | 'locked' | 'taken' | 'staff_account' };
+  | { status: 'invalid' | 'expired' | 'taken' | 'staff_account' }
+  | EmailCodeLocked;
 
 /**
  * Moves the account to a proven new address: the old address is told and every other session ends.
@@ -485,7 +489,8 @@ export function changeEmail(
         secret: input.secret,
         now,
       });
-      if (checked !== 'ok') return { status: checked };
+      if (checked !== 'ok')
+        return typeof checked === 'string' ? { status: checked } : checked;
       const [owner] = await tx
         .select({ id: users.id })
         .from(users)

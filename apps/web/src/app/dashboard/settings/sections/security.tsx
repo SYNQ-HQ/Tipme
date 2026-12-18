@@ -17,7 +17,6 @@ import { RecipientContext } from '@/components/account/recipient-context';
 import { AccountContext } from '@/components/account/account-context';
 import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
 import { useLiveEvents } from '@/components/live/live-provider';
-
 import {
   CODE_EXPIRED_WORDS,
   codeRequestRefusal,
@@ -25,9 +24,10 @@ import {
   recoveryCheckWords,
   recoveryCodeRequestWords,
 } from '@/lib/email-code-words';
-const ACCOUNT_CHANGED = ['account.changed'] as const;
 import { apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
+
+const ACCOUNT_CHANGED = ['account.changed'] as const;
 
 // Sign-in and security (ScreenSettings): the sign-in email, the recovery email and devices.
 

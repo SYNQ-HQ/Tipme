@@ -167,8 +167,9 @@ export class RecoveryController {
       throw new CodedHttpException(409, 'SAME_AS_SIGN_IN_EMAIL');
     if (outcome === 'needs_sign_in_code')
       throw new CodedHttpException(409, 'SIGN_IN_CODE_REQUIRED');
-    if (outcome === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    // With when the lock ends, as the 429 on a code request (review of #550, m2).
+    const locked = codeRefused(outcome);
+    if (locked) throw locked;
     if (outcome === 'expired')
       throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (outcome !== 'confirmed')
@@ -191,8 +192,9 @@ export class RecoveryController {
       signInCode: body.signInCode,
       secret: this.config.AUTH_CODE_SECRET,
     });
-    if (outcome === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    // With when the lock ends, as the 429 on a code request (review of #550, m2).
+    const locked = codeRefused(outcome);
+    if (locked) throw locked;
     if (outcome === 'expired')
       throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (outcome !== 'removed')

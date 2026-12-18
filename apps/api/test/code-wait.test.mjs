@@ -33,6 +33,10 @@ test('only a lock or the hourly limit is refused here; anything else is the call
   assert.equal(codeRefused({ status: 'sent' }), null);
   assert.equal(codeRefused({ status: 'no_email' }), null);
   assert.equal(codeRefused({ status: 'held' }), null);
+  // A code check's bare answers, and a phone lock with no end: the caller's own refusals.
+  assert.equal(codeRefused('invalid'), null);
+  assert.equal(codeRefused('expired'), null);
+  assert.equal(codeRefused({ status: 'locked' }), null);
   const retryAt = new Date(Date.now() + 120_000);
   assert.equal(
     codeRefused({ status: 'locked', retryAt }).code,

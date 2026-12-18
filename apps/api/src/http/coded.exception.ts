@@ -78,14 +78,14 @@ export class CodeWaitException extends CodedHttpException {
 }
 
 /**
- * The 429 for a code request that sent nothing (`locked` or `rate_limited`, with when to ask again);
- * null for any other answer, which the caller handles itself.
+ * The 429 for a code request that sent nothing (`locked` or `rate_limited`, with when to ask again),
+ * or for a code check that met a lock (with when it ends); null for any other answer, including a
+ * bare string, which the caller handles itself.
  */
-export function codeRefused(answer: {
-  status: string;
-  retryAt?: Date;
-}): CodeWaitException | null {
-  if (!answer.retryAt) return null;
+export function codeRefused(
+  answer: string | { status: string; retryAt?: Date },
+): CodeWaitException | null {
+  if (typeof answer === 'string' || !answer.retryAt) return null;
   if (answer.status === 'locked')
     return new CodeWaitException('SIGN_IN_LOCKED', answer.retryAt);
   if (answer.status === 'rate_limited')

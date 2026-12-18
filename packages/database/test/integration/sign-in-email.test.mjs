@@ -399,13 +399,8 @@ test('wrong bank codes don’t lock sign-in, and a lock answers when to ask agai
         secret,
       }),
     );
-  assert.deepEqual(answers, [
-    'invalid',
-    'invalid',
-    'invalid',
-    'invalid',
-    'locked',
-  ]);
+  assert.deepEqual(answers.slice(0, 4), Array(4).fill('invalid'));
+  assert.equal(answers[4].status, 'locked');
   const bank = await requestPayoutDestinationCode(db, sealing, {
     userId,
     secret,
@@ -546,4 +541,46 @@ test('a limit of 0 codes an hour sends none', async (t) => {
     codesPerHour: 0,
   });
   assert.equal(answer.status, 'rate_limited');
+});
+
+test('a check that meets a lock says when it ends: the fifth wrong code, and one with 2 minutes left', async (t) => {
+  const { db, request, verify, latestCode, rows, signIn } = await fresh(t);
+  const { requestPayoutDestinationCode, spendPayoutDestinationCode } =
+    await import('../../dist/index.js');
+  const t0 = Date.now();
+  await request('a@example.com', new Date(t0));
+  const wrong = wrongFor(await latestCode());
+  for (let i = 0; i < 4; i++)
+    await verify('a@example.com', wrong, { now: new Date(t0 + MIN) });
+  const fifth = await verify('a@example.com', wrong, {
+    now: new Date(t0 + MIN),
+  });
+  assert.equal(fifth.status, 'locked');
+  assert.equal(fifth.retryAt?.getTime(), t0 + 16 * MIN);
+  // A lock already running, with 2 minutes left: the answer carries its real end, not a guess.
+  const ends = new Date(t0 + 30 * MIN);
+  await rows(
+    `UPDATE email_code_purpose_lockouts SET locked_until = $2 WHERE email = $1`,
+    ['a@example.com', ends],
+  );
+  const met = await verify('a@example.com', wrong, {
+    now: new Date(t0 + 28 * MIN),
+  });
+  assert.equal(met.status, 'locked');
+  assert.equal(met.retryAt?.getTime(), ends.getTime());
+  // The same from a spend that returns a bare answer, such as a bank code.
+  const { userId } = await signIn('owner@example.com');
+  await requestPayoutDestinationCode(db, sealing, { userId, secret });
+  await rows(
+    `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
+     VALUES ('owner@example.com', 'payout_destination', 0, $1)`,
+    [new Date(Date.now() + 2 * MIN)],
+  );
+  const bank = await spendPayoutDestinationCode(db, {
+    userId,
+    code: '123456',
+    secret,
+  });
+  assert.equal(bank.status, 'locked');
+  assert.ok(bank.retryAt instanceof Date);
 });

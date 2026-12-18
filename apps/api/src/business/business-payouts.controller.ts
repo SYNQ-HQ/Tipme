@@ -410,8 +410,9 @@ export class BusinessPayoutsController {
       code: body.emailCode,
       secret: this.config.AUTH_CODE_SECRET,
     });
-    if (checked === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    // With when the lock ends, as the 429 on a code request (review of #550, m2).
+    const locked = codeRefused(checked);
+    if (locked) throw locked;
     if (checked === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
     if (checked === 'held')

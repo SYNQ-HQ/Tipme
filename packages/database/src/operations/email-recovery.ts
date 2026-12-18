@@ -21,6 +21,7 @@ import {
 import {
   checkEmailCode,
   issueEmailCode,
+  type EmailCodeLocked,
   type IssuedEmailCode,
   verifiedOwner,
 } from './email-sign-in.js';
@@ -135,7 +136,7 @@ export function confirmRecoveryEmail(
   | 'confirmed'
   | 'invalid'
   | 'expired'
-  | 'locked'
+  | EmailCodeLocked
   | 'needs_sign_in_code'
   | 'taken'
   | 'same_as_sign_in'
@@ -192,7 +193,7 @@ export function confirmRecoveryEmail(
 export function removeRecoveryEmail(
   db: Database,
   input: { userId: string; signInCode: string; secret: string; now?: Date },
-): Promise<'removed' | 'invalid' | 'expired' | 'locked'> {
+): Promise<'removed' | 'invalid' | 'expired' | EmailCodeLocked> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {

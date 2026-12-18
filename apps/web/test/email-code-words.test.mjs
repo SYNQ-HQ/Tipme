@@ -172,7 +172,11 @@ test('recovery email (signed in): checking a code', () => {
 });
 
 test('recovery (signed out): a late code says so; anything else is the usual wrong-code words', () => {
-  assert.equal(signedOutRecoveryWords('CODE_EXPIRED'), CODE_EXPIRED_WORDS);
+  // /recover has no resend on either step, so a late code sends the person back to the start.
+  assert.equal(
+    signedOutRecoveryWords('CODE_EXPIRED'),
+    'That code has expired. Start again to get a new one.',
+  );
   assert.equal(
     signedOutRecoveryWords('CODE_INVALID'),
     'That code isn’t right or has expired. Check it, or wait 15 minutes and send a new one.',

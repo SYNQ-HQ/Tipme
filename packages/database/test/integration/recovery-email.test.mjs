@@ -463,17 +463,16 @@ test('fix: wrong codes while replacing still count towards the lockout', async (
       signInCode,
       secret,
     });
-  assert.equal(
-    await confirmRecoveryEmail(db, {
-      userId,
-      recoveryEmail: 'new@example.com',
-      code,
-      signInCode,
-      secret,
-    }),
-    // Signed in, about their own address: said as a lock since 18 Dec 2026.
-    'locked',
-  );
+  const answer = await confirmRecoveryEmail(db, {
+    userId,
+    recoveryEmail: 'new@example.com',
+    code,
+    signInCode,
+    secret,
+  });
+  // Signed in, about their own address: said as a lock since 18 Dec 2026, with when it ends.
+  assert.equal(answer.status, 'locked');
+  assert.ok(answer.retryAt instanceof Date);
 });
 
 test('fix: a recovery code survives a new address that is malformed or can’t take a code', async (t) => {
@@ -584,7 +583,7 @@ test('lockout fix: a recovery email code request says when a new one can be aske
     'invalid',
     'invalid',
     'invalid',
-    'locked',
+    { status: 'locked', retryAt: new Date(t0 + 18 * MIN) },
   ]);
   const locked = await ask(new Date(t0 + 4 * MIN));
   assert.equal(locked.status, 'locked');

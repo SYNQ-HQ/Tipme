@@ -176,8 +176,9 @@ export class NotificationsController {
     });
     if (result.status === 'staff_account')
       throw new CodedHttpException(409, 'STAFF_EMAIL_LOCKED');
-    if (result.status === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    // With when the lock ends, as the 429 on a code request (review of #550, m2).
+    const locked = codeRefused(result);
+    if (locked) throw locked;
     if (result.status === 'taken')
       throw new CodedHttpException(409, 'EMAIL_TAKEN');
     if (result.status === 'expired')

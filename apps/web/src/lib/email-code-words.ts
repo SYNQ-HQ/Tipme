@@ -97,12 +97,16 @@ export function recoveryCheckWords(
     : 'That code isn’t right or has expired. After 5 wrong tries, wait 15 minutes.';
 }
 
+/** /recover has no resend on either step, so a late code sends the person back to the start (review of #550, m1). */
+export const RECOVER_CODE_EXPIRED_WORDS =
+  'That code has expired. Start again to get a new one.';
+
 /**
  * /recover, signed out: only a late code is told apart. A lock answers there as a wrong code, so
  * nothing says whether the address has an account (review of #550, I1).
  */
 export function signedOutRecoveryWords(code: string): string {
   return code === 'CODE_EXPIRED'
-    ? CODE_EXPIRED_WORDS
+    ? RECOVER_CODE_EXPIRED_WORDS
     : 'That code isn’t right or has expired. Check it, or wait 15 minutes and send a new one.';
 }

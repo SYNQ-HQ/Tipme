@@ -191,6 +191,9 @@ export class AuthController {
             code: body.code,
             secret: this.config.AUTH_CODE_SECRET,
           });
+    // An email lock carries when it ends (review of #550, m2); a phone lock still answers without.
+    const locked = codeRefused(result);
+    if (locked) throw locked;
     if (result.status === 'locked')
       throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
     if (result.status === 'pending_recovery')
