@@ -10,6 +10,7 @@ import {
 import type { FormEvent } from 'react';
 import type { MyProfile, MyStudio, ProfilePatch } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
+import { useCollectStatus } from '@/components/dashboard/collect-status';
 import { collectBankSaved } from '@/lib/owner-attention';
 import { welcomeBankNext } from '@/lib/welcome-bank-next';
 import { takeClaimed } from '@/lib/claim-moment';
@@ -63,7 +64,9 @@ function useTemplateOffer(): { plan: 'free' | 'pro' } | null {
 export function useWelcome() {
   const id = useId();
   const host = useSiteHost();
-  const { profile, setProfile, collect } = useRecipient();
+  const { profile, setProfile } = useRecipient();
+  // The welcome's own read of the collect status: the shell's copy is fresh on Home only.
+  const { collect } = useCollectStatus();
   const [step, setStep] = useState<WelcomeStep>('hello');
   const [name, setName] = useState(
     profile.displayName === profile.handle ? '' : profile.displayName,
