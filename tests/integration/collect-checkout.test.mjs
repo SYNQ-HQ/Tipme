@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import {
   createPaymentIntent,
+  openIssue,
   tipStatusView,
 } from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
@@ -15,6 +16,7 @@ import {
   signUpRoute,
   WEB_ORIGIN,
 } from './collect-checkout-support.mjs';
+import { ADA } from '../../packages/database/test/integration/helpers.mjs';
 import { setSwitch } from './helpers.mjs';
 import { casesOf } from './collect-direct-cases.mjs';
 
@@ -361,4 +363,102 @@ test('switch on: an account whose creation outcome was unknown is decided once i
   const decided = await checkout.bachs.quote(QUOTE('tobi'));
   assert.equal(await modeOf('tobi'), 'collect');
   assert.equal(await quoteModeOf(decided.quoteId), 'collect');
+});
+
+// Fix round 3 (re-review 2, m1): a direct quote made while the switch was off is not paid once staff
+// turn it on during the sign-ups pause and the page's screens say "Tips start soon". The checkout
+// refuses it with the page's "can't take tips right now" answer, on the partner and the pretend
+// provider, and no provider is asked.
+test('a direct quote made with the switch off is refused at checkout once the page reads "Tips start soon"', async () => {
+  // Ada: an ACTIVE partner account, undecided, with a You collect legal name kept.
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = NULL, collect_legal_name = $2 WHERE id = $1`,
+    [ADA, JSON.stringify({ first: 'Ada', last: 'Okafor' })],
+  );
+  const providers = recordingProviders();
+  const checkout = services(database.db, providers);
+  const partnerQuote = await checkout.bachs.quote(QUOTE('ada'));
+  const pretendQuote = await checkout.mock.quote(QUOTE('ada'));
+  assert.equal(await quoteModeOf(partnerQuote.quoteId), 'direct');
+  assert.equal(await quoteModeOf(pretendQuote.quoteId), 'direct');
+
+  const { id: issueId } = await openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  await setSwitch(database.pool, 'you_collect', true);
+  const refusal = async (work) => {
+    try {
+      await work();
+    } catch (error) {
+      return error.getResponse?.()?.code ?? error.code;
+    }
+    return 'none';
+  };
+  assert.equal(
+    await refusal(() =>
+      checkout.bachs.createIntent(
+        { quoteId: partnerQuote.quoteId },
+        randomUUID(),
+      ),
+    ),
+    'PAGE_PAUSED',
+  );
+  assert.equal(
+    await refusal(() =>
+      checkout.mock.createIntent(
+        { quoteId: pretendQuote.quoteId },
+        randomUUID(),
+      ),
+    ),
+    'PAGE_PAUSED',
+  );
+  assert.deepEqual(providers.calls, []);
+  assert.equal(await modeOf('ada'), null);
+  await database.pool.query(
+    `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+    [issueId],
+  );
+});
+
+// Dev's behaviour kept: with no You collect name, the same page is decided direct by its active
+// partner account, is never "Tips start soon" on the partner copy, and its direct quote is paid there
+// as before.
+test('during the sign-ups pause a direct quote for a page with an active partner account and no You collect name is paid as before on the partner copy', async () => {
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = NULL, collect_legal_name = NULL WHERE id = $1`,
+    [ADA],
+  );
+  const providers = recordingProviders();
+  const checkout = services(database.db, providers);
+  const partnerQuote = await checkout.bachs.quote(QUOTE('ada'));
+  const pretendQuote = await checkout.mock.quote(QUOTE('ada'));
+  const { id: issueId } = await openIssue(database.db, {
+    dedupeKey: `collect_invariant_broken.NGN.${randomUUID()}`,
+    kind: 'collect_invariant_broken',
+    subject: {},
+    now: new Date(),
+  });
+  await setSwitch(database.pool, 'you_collect', true);
+  await checkout.bachs.createIntent(
+    { quoteId: partnerQuote.quoteId },
+    randomUUID(),
+  );
+  assert.deepEqual(namesOf(providers.calls), ['bachs.initializePayment']);
+  // The pretend copy has no account of Ada's, so there her page reads "Tips start soon" (as its own
+  // quote would now be refused), and the earlier direct quote is refused too.
+  await assert.rejects(
+    checkout.mock.createIntent({ quoteId: pretendQuote.quoteId }, randomUUID()),
+    { code: 'PAGE_PAUSED' },
+  );
+  await assert.rejects(checkout.mock.quote(QUOTE('ada')), {
+    code: 'PAGE_PAUSED',
+  });
+  assert.deepEqual(namesOf(providers.calls), ['bachs.initializePayment']);
+  await database.pool.query(
+    `UPDATE issues SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+    [issueId],
+  );
 });
