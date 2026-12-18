@@ -5,7 +5,8 @@
  */
 export function HandleHint({ host, handle }: { host: string; handle: string }) {
   return (
-    <p className="auth-lede">
+    // A gap from the lede above, inline: the home page's stylesheet budget is full.
+    <p className="auth-lede" style={{ marginTop: 'var(--space-3)' }}>
       {host}/@<b>{handle}</b>
     </p>
   );
