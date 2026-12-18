@@ -632,6 +632,110 @@ test('a BRM sees their link, four counts and who they brought in, at 390 and 144
   }
 });
 
+// The stage filter (owner approved 18 Dec 2026, board F1): brmWithPeople gives one person at each
+// of Signed up, First tip and Qualified, and nobody whose furthest stage is Page live.
+test('a BRM filters the people by stage with the chips, by mouse and keyboard, and an empty stage offers everyone', async ({
+  page,
+}, testInfo) => {
+  const brm = await brmWithPeople(page, testInfo);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await page.goto('/dashboard/referrals');
+  await answered;
+  const main = page.getByRole('main');
+  const chips = main.getByRole('group', { name: 'Show people by stage' });
+  const chip = (name: string) =>
+    chips.getByRole('button', {
+      name: new RegExp(`^${name} \\d+ (people|person)$`),
+    });
+  const people = main.getByRole('table', { name: 'People you brought in' });
+  const said = main.locator('.referrals__say');
+  // Each person once, under the furthest stage reached: the chips add up to All.
+  await expect(chips.getByRole('button')).toHaveText([
+    // Each count with a hidden "people" or "person" for screen readers.
+    'All 3 people',
+    'Signed up 1 person',
+    'Page live 0 people',
+    'First tip 1 person',
+    'Qualified 1 person',
+  ]);
+  await expect(chip('All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(said).toHaveAttribute('role', 'status');
+  await expect(said).toHaveText(
+    'All 3 people, newest first. Each shows once, under the furthest stage they’ve reached.',
+  );
+  await expect(people.getByRole('row')).toHaveCount(4);
+  // The tiles still count everyone who reached each stage.
+  const counts = main.getByRole('region', { name: 'Your referrals' });
+  await expect(counts).toContainText(/First tip\s*2/);
+
+  // A pick shows only those people.
+  await chip('First tip').click();
+  await expect(chip('First tip')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip('All')).toHaveAttribute('aria-pressed', 'false');
+  await expect(said).toHaveText(
+    '1 person got their first tip. Not qualified yet.',
+  );
+  await expect(people.getByRole('row')).toHaveCount(2);
+  await expect(people).toContainText(`@${brm.handles[1]}`);
+  await expect(people).not.toContainText(`@${brm.handles[0]}`);
+  await expect(people).not.toContainText('No page yet');
+  await expect(counts).toContainText(/First tip\s*2/);
+
+  // The keyboard: Tab to a chip, Enter or Space picks it.
+  await chip('All').focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(chip('Qualified')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(chip('Qualified')).toHaveAttribute('aria-pressed', 'true');
+  await expect(people.getByRole('row')).toHaveCount(2);
+  await expect(people).toContainText(`@${brm.handles[0]}`);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(chip('Page live')).toBeFocused();
+  await page.keyboard.press(' ');
+
+  // Nobody at Page live: said so, with a way back to everyone.
+  await expect(chip('Page live')).toHaveAttribute('aria-pressed', 'true');
+  await expect(said).toHaveText('0 people have a live page. No tip yet.');
+  await expect(people).toHaveCount(0);
+  await expect(
+    main.getByRole('heading', { name: 'No one here yet', level: 3 }),
+  ).toBeVisible();
+  await expect(main).toContainText(
+    'People whose page is live but who haven’t had a tip yet show here.',
+  );
+  await expectAccessible(page);
+  const everyone = main.getByRole('button', { name: 'Show everyone' });
+  await everyone.focus();
+  await page.keyboard.press('Enter');
+  await expect(chip('All')).toHaveAttribute('aria-pressed', 'true');
+  // The button leaves as it is pressed, so focus goes to All, not the page's top.
+  await expect(chip('All')).toBeFocused();
+  await expect(people.getByRole('row')).toHaveCount(4);
+
+  // Still never an amount, and the chips wrap on a phone with nothing running sideways.
+  await expect(main.locator('.referrals')).not.toContainText(/₦|flag/i);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => sideways(page)).toBe(0);
+  await expectAccessible(page);
+
+  // Not remembered: a new visit starts on All.
+  await chip('Qualified').click();
+  const again = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/referrals/me') && r.ok(),
+  );
+  await page.reload();
+  await again;
+  await expect(chip('All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(people.getByRole('row')).toHaveCount(4);
+});
+
 test('a login with only a business reaches Referrals from the phone’s tab bar at 390', async ({
   page,
 }, testInfo) => {
@@ -925,6 +1029,120 @@ test('staff with referrals.manage make a BRM, open their referrals, clear a flag
   await expect(brmMain.getByRole('button', { name: /Copy/ })).toHaveCount(0);
   await expect(brmMain.getByRole('button', { name: /Share/ })).toHaveCount(0);
   await context.close();
+});
+
+// The stage filter on a referrer's referrals (owner approved 18 Dec 2026, board F2).
+test('staff pick a stage for a referrer’s referrals; an excluded one stays under its stage; an empty stage offers all', async ({
+  browser,
+  page,
+}, testInfo) => {
+  const context = await browser.newContext();
+  const brm = await brmWithPeople(await context.newPage(), {
+    ...testInfo,
+    workerIndex: testInfo.workerIndex + 2,
+  });
+  await context.close();
+  // Excluded, but its furthest stage is still First tip.
+  await sql(
+    `UPDATE referral_attributions SET excluded_at = now(), excluded_reason = 'e2e'
+      WHERE user_id = (SELECT user_id FROM profiles WHERE handle = $1)`,
+    [brm.handles[1]],
+  );
+
+  await staffWith(page, testInfo, ['referrals.view']);
+  const frame = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/ops/me') && r.ok(),
+  );
+  await page.reload();
+  await frame;
+  await openOpsLink(page, 'Referrals');
+  await page.waitForURL(/\/ops\/referrals$/);
+  const main = page.getByRole('main');
+  const finder = main.getByRole('form', { name: 'Find a referrer' });
+  // No Stage until a referrer's referrals have loaded.
+  await expect(finder.getByLabel('Stage')).toHaveCount(0);
+  await finder.getByLabel('Account id').fill(brm.userId);
+  await finder.getByRole('button', { name: 'Show referrals' }).click();
+  const theirs = main.getByRole('table', {
+    name: `Referrals by account …${brm.userId.slice(-6)}`,
+  });
+  await expect(theirs.getByRole('row')).toHaveCount(4);
+  const stage = finder.getByLabel('Stage');
+  await expect(stage).toHaveValue('all');
+  await expect(stage.locator('option')).toHaveText([
+    'All · 3',
+    'Signed up, page not live yet · 1',
+    'Page live, no tip yet · 0',
+    'First tip, not qualified yet · 1',
+    'Qualified · 1',
+  ]);
+  const said = main.locator('.ops-referrals-say');
+  await expect(said).toHaveAttribute('role', 'status');
+  await expect(said).toHaveText('All 3 referrals, newest first.');
+
+  // The list changes as soon as a stage is picked; no reload.
+  let reads = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/v1/ops/referrals/referrers/')) reads += 1;
+  });
+  await stage.selectOption({ label: 'First tip, not qualified yet · 1' });
+  await expect(theirs.getByRole('row')).toHaveCount(2);
+  const excluded = theirs
+    .getByRole('row')
+    .filter({ hasText: `@${brm.handles[1]}` });
+  await expect(excluded).toContainText('Excluded');
+  await expect(said).toHaveText(
+    'Showing 1 of 3 · First tip, not qualified yet.',
+  );
+  expect(reads).toBe(0);
+
+  // The keyboard: Tab from Account id reaches Stage, and typing a stage's first letter picks it (a
+  // closed select's type-ahead, the same on every platform, unlike the arrows).
+  await finder.getByLabel('Account id').focus();
+  await page.keyboard.press('Tab');
+  await expect(stage).toBeFocused();
+  await page.keyboard.type('Q');
+  await expect(stage).toHaveValue('qualified');
+  await expect(theirs.getByRole('row')).toHaveCount(2);
+  await expect(theirs).toContainText(`@${brm.handles[0]}`);
+  // (A second letter straight after would join the first as one search, so pick the next by label.)
+  await stage.selectOption({ label: 'Page live, no tip yet · 0' });
+
+  // Empty: said so, with a way back to All.
+  await expect(theirs).toHaveCount(0);
+  await expect(said).toHaveText('Showing 0 of 3 · Page live, no tip yet.');
+  await expect(
+    main.getByRole('heading', { name: 'No referrals at this stage' }),
+  ).toBeVisible();
+  await expect(main).toContainText('Pick another stage, or All.');
+  await expectAccessible(page);
+  await main.getByRole('button', { name: 'Show all' }).click();
+  await expect(stage).toHaveValue('all');
+  await expect(stage).toBeFocused();
+  await expect(theirs.getByRole('row')).toHaveCount(4);
+
+  // Another referrer, then back to this one: back on All, not the old pick.
+  await stage.selectOption({ label: 'Qualified · 1' });
+  await expect(theirs.getByRole('row')).toHaveCount(2);
+  const nobody = randomUUID();
+  await finder.getByLabel('Account id').fill(nobody);
+  await finder.getByRole('button', { name: 'Show referrals' }).click();
+  await expect(
+    main.getByRole('heading', {
+      name: `No referrals by account …${nobody.slice(-6)}`,
+    }),
+  ).toBeVisible();
+  await expect(stage).toHaveCount(0);
+  await finder.getByLabel('Account id').fill(brm.userId);
+  await finder.getByRole('button', { name: 'Show referrals' }).click();
+  await expect(theirs.getByRole('row')).toHaveCount(4);
+  await expect(stage).toHaveValue('all');
+  await expect(said).toHaveText('All 3 referrals, newest first.');
+
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect.poll(() => sideways(page)).toBe(0);
+  }
 });
 
 test('with the feature off the dashboard has no Referrals link, and the page says it is not on', async ({

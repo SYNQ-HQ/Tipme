@@ -33,6 +33,16 @@ writeFileSync(
     ),
   ),
 );
+// The stage filter's rule and words (owner, 18 Dec 2026): transpiled beside it too.
+writeFileSync(
+  new URL('referral-stages.mjs', out),
+  transpile(
+    readFileSync(
+      new URL('../src/lib/referral-stages.ts', import.meta.url),
+      'utf8',
+    ),
+  ),
+);
 writeFileSync(
   new URL('panel.mjs', out),
   transpile(
@@ -42,10 +52,14 @@ writeFileSync(
         import.meta.url,
       ),
       'utf8',
-    ).replace("'@/lib/referral-dates'", "'./referral-dates.mjs'"),
+    )
+      .replace("'@/lib/referral-dates'", "'./referral-dates.mjs'")
+      .replace("'@/lib/referral-stages'", "'./referral-stages.mjs'"),
   ),
 );
-const { ReferralsPanel } = await import(new URL('panel.mjs', out));
+const { ReferralsPanel, PeopleAtStage } = await import(
+  new URL('panel.mjs', out)
+);
 const { renderToStaticMarkup } = require('react-dom/server');
 const { createElement } = require('react');
 
@@ -270,6 +284,110 @@ test('the Qualified hint names no amount and no count, only the milestone', () =
   const words = text(html(BASE));
   assert.match(words, /Qualified 1 Reached the tipping milestone/);
   assert.doesNotMatch(words, /first tips|₦|\d+ tips/);
+});
+
+// ---- The stage filter (owner approved 18 Dec 2026, board F1) ---------------------------------
+
+const person = (name, live, tip, qualified) => ({
+  name,
+  kind: 'person',
+  stage: qualified
+    ? 'qualified'
+    : tip
+      ? 'first_tip'
+      : live
+        ? 'page_live'
+        : 'signed_up',
+  signedUpAt: '2026-11-02T09:00:00.000Z',
+  pageLiveAt: live ? '2026-11-03T09:00:00.000Z' : null,
+  firstTipAt: tip ? '2026-11-10T09:00:00.000Z' : null,
+  qualifiedAt: qualified ? '2026-11-20T09:00:00.000Z' : null,
+});
+const FOUR = [
+  person('new_one', false, false, false),
+  person('tipped_one', true, true, false),
+  person('tipped_two', true, true, false),
+  person('done_one', true, true, true),
+];
+const atStage = (pick) =>
+  renderToStaticMarkup(
+    createElement(PeopleAtStage, {
+      people: FOUR,
+      pick,
+      onPick: () => {},
+      allChip: { current: null },
+    }),
+  );
+
+test('chips by stage sit above the people, each counting people at their furthest stage', () => {
+  const markup = html({ ...BASE, people: FOUR });
+  assert.match(markup, /role="group" aria-label="Show people by stage"/);
+  const chips = [
+    ...markup.matchAll(
+      /<button type="button" class="referrals-chip" aria-pressed="(true|false)">([^<]+) <span class="referrals-chip__n">(\d+)<\/span><span class="sr-only"> (people|person)<\/span><\/button>/g,
+    ),
+  ].map((m) => [m[2], Number(m[3]), m[1], m[4]]);
+  // A hidden "people" (or "person") so a screen reader hears "First tip 2 people".
+  assert.deepEqual(chips, [
+    ['All', 4, 'true', 'people'],
+    ['Signed up', 1, 'false', 'person'],
+    ['Page live', 0, 'false', 'people'],
+    ['First tip', 2, 'false', 'people'],
+    ['Qualified', 1, 'false', 'person'],
+  ]);
+  // The chips come before the table; the line under them is read out when it changes.
+  assert.ok(markup.indexOf('referrals-chip') < markup.indexOf('<table'));
+  assert.match(
+    markup,
+    /<p role="status" class="tm-hint referrals__say">All 4 people, newest first\. Each shows once, under the furthest stage they’ve reached\.<\/p>/,
+  );
+  // The tiles still count everyone who reached each stage.
+  assert.match(text(markup), /Signed up 3 Made a TipMe account/);
+});
+
+test('a pick shows only the people at that stage, and the line says what it means', () => {
+  const markup = atStage('first_tip');
+  const words = text(markup);
+  assert.match(markup, /aria-pressed="true">First tip /);
+  assert.match(words, /2 people got their first tip\. Not qualified yet\./);
+  assert.match(words, /@tipped_one/);
+  assert.match(words, /@tipped_two/);
+  assert.doesNotMatch(words, /@new_one|@done_one/);
+  assert.equal(markup.match(/<tr>/g)?.length, 3);
+});
+
+test('a stage nobody is at says so and offers Show everyone, with the chips still there', () => {
+  const markup = atStage('page_live');
+  const words = text(markup);
+  assert.doesNotMatch(markup, /<table/);
+  assert.match(words, /0 people have a live page\. No tip yet\./);
+  assert.match(words, /No one here yet/);
+  assert.match(
+    words,
+    /People whose page is live but who haven’t had a tip yet show here\./,
+  );
+  assert.match(markup, /<button[^>]*>Show everyone<\/button>/);
+  assert.match(markup, /aria-label="Show people by stage"/);
+});
+
+test('a BRM with no one yet gets no chips, only the empty well', () => {
+  const markup = html({ ...BASE, people: [] });
+  assert.doesNotMatch(markup, /Show people by stage|referrals-chip/);
+  assert.match(text(markup), /No one yet/);
+});
+
+test('the chips draw their edge in the field border colour (3:1), filled when picked', () => {
+  const css = readFileSync(
+    new URL('../src/app/dashboard/dashboard.css', import.meta.url),
+    'utf8',
+  );
+  const chip = /\.referrals-chip\s*{([^}]*)}/.exec(css)?.[1] ?? '';
+  assert.match(chip, /inset 0 0 0 1\.5px var\(--border-field\)/);
+  assert.match(chip, /min-height:\s*44px/);
+  const picked =
+    /\.referrals-chip\[aria-pressed='true'\]\s*{([^}]*)}/.exec(css)?.[1] ?? '';
+  assert.match(picked, /background:\s*var\(--text-primary\)/);
+  assert.match(picked, /color:\s*var\(--surface-base\)/);
 });
 
 // ---- Share falls back to Copy ------------------------------------------------------------------

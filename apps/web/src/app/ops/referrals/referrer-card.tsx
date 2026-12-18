@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { OpsReferralRow } from '@tipme/contracts';
 import {
   Badge,
@@ -18,6 +18,7 @@ import {
 import { ReasonAction } from '@/components/ops/reason-action';
 import { opsFetch } from '@/lib/ops-staff-api';
 import { stageDay } from '@/lib/referral-dates';
+import { withStage, type StagePick } from '@/lib/referral-stages';
 import {
   BASIS_WORDS,
   FLAG_WORDS,
@@ -32,6 +33,7 @@ import {
   text,
 } from './ops-referrals-helpers';
 import { SwitchCodeOff } from './brms';
+import { StageNote, StageSelect } from './referrer-stage';
 
 export function ReferrerCard({
   manage,
@@ -55,6 +57,16 @@ export function ReferrerCard({
     error: string | null;
   } | null>(null);
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
+  // The stage filter (owner approved 18 Dec 2026, board F2). Back to All whenever the referrer
+  // changes, even back to one seen before (set while rendering, so the old pick never draws for the
+  // new referrer). A reload after an action is the same referrer, so it keeps the pick.
+  const [pick, setPick] = useState<StagePick>('all');
+  const [pickedFor, setPickedFor] = useState(referrer);
+  if (pickedFor !== referrer) {
+    setPickedFor(referrer);
+    setPick('all');
+  }
+  const stageSelect = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (!referrer) return;
     let live = true;
@@ -79,6 +91,9 @@ export function ReferrerCard({
       onPick({ id: account, label: `account …${account.slice(-6)}` });
   };
   const shown = referrer && read?.id === referrer.id ? read : null;
+  // Every referral comes in one answer (no paging), so the list is filtered here.
+  const allRows = shown?.rows ?? [];
+  const listed = withStage(allRows, pick);
   // The live codes their referrals came through, once each: staff can switch any of them off.
   const liveCodes = [
     ...new Map(
@@ -108,6 +123,16 @@ export function ReferrerCard({
           hint="Copy it from People, or open a BRM or a flag."
           autoComplete="off"
         />
+        {referrer && allRows.length > 0 && (
+          // Changes the list at once; Show referrals still loads a referrer.
+          <StageSelect
+            id={id}
+            rows={allRows}
+            pick={pick}
+            onPick={setPick}
+            selectRef={stageSelect}
+          />
+        )}
         <Button type="submit" variant="secondary">
           Show referrals
         </Button>
@@ -138,7 +163,15 @@ export function ReferrerCard({
           <p>Everyone who signs up through their link appears here.</p>
         </EmptyWell>
       )}
-      {referrer && shown?.rows && shown.rows.length > 0 && (
+      {referrer && allRows.length > 0 && (
+        <StageNote
+          rows={allRows}
+          pick={pick}
+          onPick={setPick}
+          selectRef={stageSelect}
+        />
+      )}
+      {referrer && listed.length > 0 && (
         <div className="ops-table-wrap">
           <table
             className="ops-table ops-table--stack"
@@ -157,7 +190,7 @@ export function ReferrerCard({
               </tr>
             </thead>
             <tbody>
-              {shown.rows.map((row) => (
+              {listed.map((row) => (
                 <tr key={row.id}>
                   <td data-label="Person">
                     <strong>{personName(row)}</strong>{' '}
