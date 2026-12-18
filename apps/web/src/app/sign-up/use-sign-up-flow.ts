@@ -5,7 +5,7 @@ import type { SignInVerified } from '@tipme/contracts';
 import { takeJoinCode } from '@/lib/business/join-link';
 import { handleFromSearch } from '@/lib/handle-hint';
 import { apiFetch } from '@/lib/session-client';
-import { signUpPath } from '@/lib/sign-up-path';
+import { businessAskedWhileClosed, signUpPath } from '@/lib/sign-up-path';
 import type { ForkChoice } from './fork';
 
 const tippedSteps = ['Your email', 'The code', 'Your username'] as const;
@@ -41,6 +41,8 @@ export function useSignUpFlow({
   const [signup, setSignup] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  // Business sign-up is off but the link asked for a business: the views say so above the card.
+  const [businessClosed, setBusinessClosed] = useState(false);
   // Home's claim field sends the handle in the link. It is read once and kept in state, so it is
   // still here when the email and code steps are done and the handle step opens.
   const [hint] = useState(() =>
@@ -54,7 +56,8 @@ export function useSignUpFlow({
     void apiFetch('/v1/me/profile').then((profile) => {
       if (!live) return;
       if (!businessSignup) {
-        // Today's flow, exactly.
+        // Today's flow, exactly, with a note when the link asked for a business (audit #16).
+        setBusinessClosed(businessAskedWhileClosed(window.location.search));
         if (profile.ok) router.replace('/dashboard');
         else setStep(profile.status === 404 ? 'handle' : 'email');
         return;
@@ -130,6 +133,7 @@ export function useSignUpFlow({
     steps,
     current,
     intro,
+    businessClosed,
     choose,
     onClaimed,
     onCodeStep,

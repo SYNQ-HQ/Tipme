@@ -205,6 +205,7 @@ test('health, release info and signed webhooks need no cookie', async () => {
     businessPro: false,
     businessSignup: false,
     businessOwners: false,
+    businessShares: false,
     // The page_studio admin switch (off here): the web's /studio-preview 404s while it is off.
     pageStudio: false,
     // The dashboard_poster switch (off here): signed-in people see today's Home.
