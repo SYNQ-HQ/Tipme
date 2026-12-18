@@ -182,15 +182,15 @@ test.describe('developer dashboard', () => {
       sheet.getByRole('heading', { name: 'Check it’s you' }),
     ).toBeVisible();
     expect(api.seen).toContain('POST /keys/code');
-    await expect(sheet.getByLabel('Code')).toBeFocused();
-    await sheet.getByLabel('Code').fill('111111');
+    await expect(sheet.getByLabel('Code', { exact: true })).toBeFocused();
+    await sheet.getByLabel('Code', { exact: true }).fill('111111');
     await sheet.getByRole('button', { name: 'Make live key' }).click();
     await expect(sheet).toContainText(
       'That code isn’t right. Check it, or send a new code.',
     );
-    await expect(sheet.getByLabel('Code')).toBeVisible();
+    await expect(sheet.getByLabel('Code', { exact: true })).toBeVisible();
     await expectDevelopersAccessible(page);
-    await sheet.getByLabel('Code').fill('123456');
+    await sheet.getByLabel('Code', { exact: true }).fill('123456');
     await sheet.getByRole('button', { name: 'Make live key' }).click();
     await expect(sheet.getByTestId('dpd-revealed')).toHaveText(
       'tm_live_sk_bbbbbbbbbbbbbbbbbbbbLv01',
@@ -253,7 +253,11 @@ test.describe('developer dashboard', () => {
     await sheet.getByLabel('Name').fill('Tip button');
     await sheet.getByLabel('Allowed websites').fill('https://shop.example.com');
     await sheet.getByRole('button', { name: 'Make key' }).click();
-    await sheet.getByLabel('Code').fill('123456');
+    // Wait for the code step: until it shows, the make form is still there.
+    await expect(
+      sheet.getByRole('heading', { name: 'Check it’s you' }),
+    ).toBeVisible();
+    await sheet.getByLabel('Code', { exact: true }).fill('123456');
     await sheet.getByRole('button', { name: 'Make live key' }).click();
     await expect(sheet).toContainText(
       /Live keys can be made from .+, 72 hours after your email changed\./,
@@ -457,9 +461,9 @@ test.describe('developer dashboard', () => {
       sheet.getByRole('heading', { name: 'Check it’s you' }),
     ).toBeVisible();
     expect(api.seen).toContain('POST /keys/code');
-    await expect(sheet.getByLabel('Code')).toBeFocused();
+    await expect(sheet.getByLabel('Code', { exact: true })).toBeFocused();
     // A wrong code comes back to the code step with the refusal.
-    await sheet.getByLabel('Code').fill('111111');
+    await sheet.getByLabel('Code', { exact: true }).fill('111111');
     await sheet.getByRole('button', { name: 'Continue' }).click();
     await expect(
       sheet.getByLabel('Keep it working for 24 hours'),
@@ -468,9 +472,9 @@ test.describe('developer dashboard', () => {
     await expect(sheet).toContainText(
       'That code isn’t right. Check it, or send a new code.',
     );
-    await expect(sheet.getByLabel('Code')).toBeVisible();
+    await expect(sheet.getByLabel('Code', { exact: true })).toBeVisible();
     // The right code rolls, and the new key is shown once.
-    await sheet.getByLabel('Code').fill('123456');
+    await sheet.getByLabel('Code', { exact: true }).fill('123456');
     await sheet.getByRole('button', { name: 'Continue' }).click();
     await sheet.getByRole('button', { name: 'Roll key' }).click();
     await expect(sheet.getByTestId('dpd-revealed')).toHaveText(
