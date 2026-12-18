@@ -44,6 +44,7 @@ export class ReleaseInfoController {
       businessPro,
       businessSignup,
       businessOwners,
+      businessShares,
       pageStudio,
       dashboardPoster,
       display,
@@ -53,6 +54,7 @@ export class ReleaseInfoController {
       featureOn(this.database.db, 'business_pro'),
       featureOn(this.database.db, 'business_signup'),
       featureOn(this.database.db, 'business_owners'),
+      featureOn(this.database.db, 'business_shares'),
       featureOn(this.database.db, 'page_studio'),
       featureOn(this.database.db, 'dashboard_poster'),
       // The pilot notice and the launch time for the web (owner, 14 Nov 2026, #216). Never throws.
@@ -73,6 +75,7 @@ export class ReleaseInfoController {
         businessPro: business && businessPro,
         businessSignup: business && businessSignup,
         businessOwners: business && businessOwners,
+        businessShares: business && businessShares,
         pageStudio,
         dashboardPoster,
       },

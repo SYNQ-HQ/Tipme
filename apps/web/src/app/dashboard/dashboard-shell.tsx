@@ -282,11 +282,21 @@ export function DashboardShell({
   // Read when the page is known and on each page change that needs it (shouldReadCollect: every
   // Home visit, and any page while no read has answered), and again when a bank is added.
   const hasProfile = Boolean(profile);
-  const collectKnown = collectRead.known;
+  // Read through a ref: the answer arriving must not run this effect again, or every Home load
+  // would read twice. /v1/me/collect is rate-limited per person (bank_read, 30 a minute, shared
+  // with the payout-bank reads), and Withdraw's own read of it would be the one refused (CI,
+  // 18 Dec 2026: "We couldn't load your balance" on Withdraw).
+  const collectKnown = useRef(false);
   useEffect(() => {
-    if (hasProfile && shouldReadCollect({ pathname, known: collectKnown }))
+    collectKnown.current = collectRead.known;
+  }, [collectRead.known]);
+  useEffect(() => {
+    if (
+      hasProfile &&
+      shouldReadCollect({ pathname, known: collectKnown.current })
+    )
       void readCollect();
-  }, [hasProfile, pathname, collectKnown, readCollect]);
+  }, [hasProfile, pathname, readCollect]);
   useEffect(() => {
     const refresh = () => void readCollect();
     window.addEventListener(COLLECT_BANK_CHANGED, refresh);
@@ -691,7 +701,8 @@ function LiveShellSync({
 }) {
   useLiveEvents(PROFILE_CHANGED, onProfile);
   useLiveEvents(PAYMENTS_CHANGED, onPayments, { resync: false });
-  useLiveEvents(COLLECT_CHANGED, onCollect);
+  // Not on a resync or poll: Home's visit reads it again anyway, and this runs on every page.
+  useLiveEvents(COLLECT_CHANGED, onCollect, { resync: false });
   useLiveEvents(ACCOUNT_CHANGED, async () => onAccount(), { resync: false });
   return null;
 }

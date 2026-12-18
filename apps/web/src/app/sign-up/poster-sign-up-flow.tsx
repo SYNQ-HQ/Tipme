@@ -6,6 +6,7 @@ import {
   AccountProgress,
   AccountStage,
   CardSkeleton,
+  CardSlip,
   CheckIcon,
   GoButton,
   HandleLink,
@@ -43,6 +44,7 @@ export function PosterSignUpFlow({
     steps,
     current,
     intro,
+    businessClosed,
     choose,
     onClaimed,
     onCodeStep,
@@ -89,6 +91,11 @@ export function PosterSignUpFlow({
       ) : (
         <>
           {progress}
+          {businessClosed && (
+            <CardSlip tone="info" title="Business accounts aren’t open yet.">
+              You can make a personal page now.
+            </CardSlip>
+          )}
           {step === 'business' || step === 'location' ? (
             <PosterBusinessSteps onStepChange={setStep} />
           ) : (

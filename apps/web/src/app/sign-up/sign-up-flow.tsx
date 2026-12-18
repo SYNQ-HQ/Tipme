@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Skeleton } from '@tipme/ui';
+import { Skeleton, Slip } from '@tipme/ui';
 import { AuthProgress, AuthStage } from '@/components/account/auth-stage';
 import { HandleClaim } from '@/components/account/handle-claim';
 import { EmailCodeForm } from '@/components/account/email-code-form';
@@ -36,6 +36,7 @@ export function SignUpFlow({
     steps,
     current,
     intro,
+    businessClosed,
     choose,
     onClaimed,
     onCodeStep,
@@ -55,6 +56,11 @@ export function SignUpFlow({
             steps={steps}
             current={current}
           />
+          {businessClosed && (
+            <Slip dense title="Business accounts aren’t open yet.">
+              You can make a personal page now.
+            </Slip>
+          )}
           {step === 'handle' ? (
             // A new page lands on the welcome: greeting first, setup second.
             <HandleClaim initial={hint} onClaimed={onClaimed} />

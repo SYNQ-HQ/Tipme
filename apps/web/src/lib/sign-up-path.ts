@@ -14,3 +14,11 @@ export function signUpPath(search: string, hash: string): SignUpPath {
   if (handleFromSearch(search)) return 'tipped';
   return 'ask';
 }
+
+/**
+ * With business sign-up off the flow is the personal one; a link that asked for a business gets a
+ * short note first, so it never quietly runs the wrong sign-up (audit #16).
+ */
+export function businessAskedWhileClosed(search: string): boolean {
+  return signUpPath(search, '') === 'business';
+}

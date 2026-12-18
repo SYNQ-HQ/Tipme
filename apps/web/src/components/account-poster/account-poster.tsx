@@ -23,6 +23,7 @@ import { HeartSticker } from './heart-sticker';
 export const ICON = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   arrow: 'M5 12h14M13 6l6 6-6 6',
+  info: 'M12 8h.01M11 12h1v5h1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   warn: 'M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
 } as const;
 
@@ -364,7 +365,7 @@ export function CardSlip({
   title,
   children,
 }: {
-  tone: 'error' | 'done';
+  tone: 'error' | 'done' | 'info';
   title: string;
   children: ReactNode;
 }) {
@@ -375,7 +376,15 @@ export function CardSlip({
       role={tone === 'error' ? 'alert' : 'status'}
     >
       <span className="acx-slip__ic">
-        <Icon d={tone === 'error' ? ICON.warn : ICON.check} />
+        <Icon
+          d={
+            tone === 'error'
+              ? ICON.warn
+              : tone === 'info'
+                ? ICON.info
+                : ICON.check
+          }
+        />
       </span>
       <div className="acx-slip__txt">
         <b>{title}</b>

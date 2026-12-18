@@ -7,6 +7,7 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { OwnPageCard } from '@/components/business/own-page-card';
 import { VerifiedMoment } from '@/components/business/verified-moment';
 import { WaitingSteps } from '@/components/business/waiting-steps';
+import { orderBusinessSections } from './section-order';
 import { BUSINESS_SECTIONS } from './sections';
 import { useBusinessPage } from './use-business-page';
 
@@ -32,6 +33,7 @@ export function BusinessView() {
     account,
     accountOnly,
     signup,
+    sharesOn,
     onChange,
   } = useBusinessPage();
 
@@ -107,25 +109,31 @@ export function BusinessView() {
             <VerifiedMoment business={detail} />
           )}
           {signup && detail.status === 'pending' && (
-            <WaitingSteps business={detail} email={account?.email ?? null} />
+            <WaitingSteps
+              business={detail}
+              email={account?.email ?? null}
+              sharesOn={sharesOn}
+            />
           )}
           {signup && accountOnly && detail.you.role === 'owner' && (
             <OwnPageCard businessName={detail.name} />
           )}
-          {BUSINESS_SECTIONS.filter(
-            (section) =>
-              section.needs !== 'owner' || detail.you.role === 'owner',
-          ).map(({ id, title, Card }) => (
-            <section
-              key={id}
-              id={id}
-              aria-labelledby={`${id}-title`}
-              className="business-section"
-            >
-              <h2 id={`${id}-title`}>{title}</h2>
-              <Card business={detail} onChange={onChange} />
-            </section>
-          ))}
+          {orderBusinessSections(BUSINESS_SECTIONS, sharesOn)
+            .filter(
+              (section) =>
+                section.needs !== 'owner' || detail.you.role === 'owner',
+            )
+            .map(({ id, title, Card }) => (
+              <section
+                key={id}
+                id={id}
+                aria-labelledby={`${id}-title`}
+                className="business-section"
+              >
+                <h2 id={`${id}-title`}>{title}</h2>
+                <Card business={detail} onChange={onChange} />
+              </section>
+            ))}
         </>
       ) : (
         <EmptySlip title="Nothing to set up here yet.">
