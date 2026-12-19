@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatNaira } from '@/lib/demo-amount';
 import type { DayBar } from '@/lib/poster-home-lower';
+import { AmountText, maskAmounts, useAmountsHidden } from '../hidden-amount';
 
 const withSub = (bar: DayBar) =>
   bar.text ??
@@ -53,6 +54,9 @@ export function Bars({
     });
   };
   const shown = on ? bars[on.index] : undefined;
+  // Hide balance: the tip's amount is the stand-in, and the names say it is hidden.
+  const hidden = useAmountsHidden();
+  const say = (text: string) => (hidden ? maskAmounts(text) : text);
   return (
     <div
       ref={chart}
@@ -66,14 +70,14 @@ export function Bars({
         style={on ? { left: on.left } : undefined}
         aria-hidden="true"
       >
-        {shown ? withSub(shown) : null}
+        {shown ? <AmountText text={withSub(shown)} /> : null}
       </div>
       {bars.map((bar, index) => (
         <button
           type="button"
           key={`${bar.label}-${index}`}
           className={`dp-col${bar.best ? ' dp-hi' : ''}${on?.index === index ? ' dp-on' : ''}`}
-          aria-label={`${bar.name ?? bar.label}: ${withSub(bar)}`}
+          aria-label={say(`${bar.name ?? bar.label}: ${withSub(bar)}`)}
           onMouseEnter={(event) => show(index, event.currentTarget)}
           onFocus={(event) => show(index, event.currentTarget)}
           onClick={(event) => show(index, event.currentTarget)}

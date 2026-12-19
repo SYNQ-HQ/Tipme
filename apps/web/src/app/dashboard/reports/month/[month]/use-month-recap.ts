@@ -15,6 +15,7 @@ import {
   recapTotalShown,
 } from '@/lib/poster-share-card';
 import { shareCardImage } from '@/lib/share-card-image';
+import { totalOnCard } from '@/components/dashboard-poster/hidden-amount';
 
 // A per-viewer convenience: whether this browser shows the total on the card. Nothing is sent.
 const TOTAL_STORAGE_NAME = 'tipme.recapTotal.v1';
@@ -35,12 +36,16 @@ const readTotal = (poster: boolean) => {
  *
  * Today's recap (no `poster`) is unchanged: the square card, the total off unless switched on
  * (ProAdditions §5). With `poster` (owner, 13 Dec): the 4:5 poster card, the total on unless this
- * browser switched it off.
+ * browser switched it off. With `hidden` (Hide balance on, G2 round 2) the total starts off until
+ * it is switched on this visit.
  */
 export function useMonthRecap(
   month: string,
   preview: RefObject<HTMLCanvasElement | null>,
-  { poster = false }: { poster?: boolean } = {},
+  {
+    poster = false,
+    hidden = false,
+  }: { poster?: boolean; hidden?: boolean } = {},
 ) {
   const { profile } = useRecipient();
   const copy = paymentModeCopy(usePaymentMode());
@@ -52,9 +57,11 @@ export function useMonthRecap(
     reload,
   } = usePanel<MonthlyRecapData>(`/v1/me/recaps/${encodeURIComponent(month)}`);
   // The dashboard renders only in the browser (dashboard-shell), so this reads no server value.
-  const [showTotal, setShowTotalState] = useState(() => readTotal(poster));
+  const [stored] = useState(() => readTotal(poster));
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const showTotal = totalOnCard(picked, hidden, stored);
   const setShowTotal = (on: boolean) => {
-    setShowTotalState(on);
+    setPicked(on);
     try {
       localStorage.setItem(TOTAL_STORAGE_NAME, on ? '1' : '0');
     } catch {

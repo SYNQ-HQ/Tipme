@@ -178,7 +178,8 @@ test('the poster’s list says “Back in your balance” only for a failed row,
   assert.ok(lines[0].index > from && lines[0].index < to);
   assert.match(
     lower.slice(from, to),
-    /Back in your balance: <Money minor=\{row\.amountMinor\} \/>/,
+    // Amount: Money that hides with Hide balance (G2 fix round 1).
+    /Back in your balance: <Amount minor=\{row\.amountMinor\} \/>/,
   );
   for (const match of lower.matchAll(/\bsafe=/g))
     assert.ok(match.index > from && match.index < to, 'safe= only there');

@@ -30,6 +30,7 @@ import { notificationLink } from '@/lib/notification-link';
 import { announce, type AnnouncerState } from '@/lib/tip-announcement';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { NotifRow } from '@/components/dashboard-poster/notifs/notif-row';
+import { AmountText } from '@/components/dashboard-poster/hidden-amount';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { createTipSound, type TipSound } from '@/lib/tip-sound';
 import type { RecoveryEmailStatus } from '@tipme/contracts';
@@ -321,7 +322,12 @@ export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
           </PosterSheet>
         )}
         <div role="status" className="toast-region">
-          {toast && <div className="toast">{toast}</div>}
+          {/* The tip announcement's amount follows Hide balance, as the rows do. */}
+          {toast && (
+            <div className="toast">
+              <AmountText text={toast} />
+            </div>
+          )}
         </div>
       </div>
     );

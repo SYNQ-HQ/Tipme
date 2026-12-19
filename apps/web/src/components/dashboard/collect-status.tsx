@@ -73,6 +73,7 @@ export function CollectHeldNotes({
   summary,
   className,
   refundHeld = true,
+  amount = (minor) => <Money minor={minor} />,
 }: {
   summary: Pick<
     DashboardSummary,
@@ -81,23 +82,24 @@ export function CollectHeldNotes({
   className: string;
   /** False where the refund-held part is said on its own (Home, under the balance: R5-M2). */
   refundHeld?: boolean;
+  /** How an amount is drawn: the poster passes its hideable Amount (Hide balance). */
+  amount?: (minor: string) => ReactNode;
 }) {
   return (
     <>
       {summary.keptMinor !== '0' && (
         <span className={className} data-testid="kept">
-          <Money minor={summary.keptMinor} /> {COLLECT_COPY.balanceNote}
+          {amount(summary.keptMinor)} {COLLECT_COPY.balanceNote}
         </span>
       )}
       {summary.onItsWayMinor !== '0' && (
         <span className={className} data-testid="on-its-way">
-          {COLLECT_COPY.onItsWay} <Money minor={summary.onItsWayMinor} />
+          {COLLECT_COPY.onItsWay} {amount(summary.onItsWayMinor)}
         </span>
       )}
       {refundHeld && summary.refundHeldMinor !== '0' && (
         <span className={className} data-testid="refund-held">
-          {COLLECT_HELD_WORDS.refundHeld}{' '}
-          <Money minor={summary.refundHeldMinor} />
+          {COLLECT_HELD_WORDS.refundHeld} {amount(summary.refundHeldMinor)}
         </span>
       )}
     </>

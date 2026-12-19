@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { formatNaira } from '@/lib/demo-amount';
 import { giantMoneyEm } from '@/lib/giant-money-fit';
+import { HIDDEN_DIGITS } from './hidden-amount';
 
 /** MOTION.md §1: giant numbers count up in 900 ms, cubic ease-out. */
 const COUNT_MS = 900;
@@ -21,7 +22,8 @@ function nairaParts(minor: bigint): { minus: string; digits: string } {
  * changed, and never with reduced motion (the final value shows at once). The rendered text is
  * always the final value, so a server render, no JavaScript or a cancelled count shows the truth.
  * A long amount shrinks to fit its row (--dp-fit, its width in em), so no digit is ever cut off.
- * `hidden` blurs the amount and tells screen readers it is hidden. While `minor` is null (still
+ * `hidden` shows a blurred stand-in (HIDDEN_DIGITS) instead of the digits, so the real amount is
+ * never in the page, and tells screen readers it is hidden (G2 #5). While `minor` is null (still
  * loading) only the ₦ sign shows; the digits count up from 0 once the value arrives.
  */
 export function GiantMoney({
@@ -49,6 +51,7 @@ export function GiantMoney({
     if (target === null) return;
     const from = shownRef.current ?? BigInt(0);
     shownRef.current = target;
+    // Hidden, the digits' span isn't there: nothing counts, and nothing writes the amount.
     const node = digitsRef.current?.firstChild;
     if (!node) return;
     const final = nairaParts(target).digits;
@@ -83,25 +86,43 @@ export function GiantMoney({
     };
     step(t0);
     return () => cancelAnimationFrame(frame);
-  }, [target, countUp]);
+  }, [target, countUp, hidden]);
 
   return (
     <div
       className={`dp-giant dp-num${hidden ? ' dp-hidden' : ''}`}
       style={
         {
-          '--dp-fit': giantMoneyEm(target === null ? '₦' : formatNaira(target)),
+          '--dp-fit': giantMoneyEm(
+            target === null
+              ? '₦'
+              : hidden
+                ? `₦${HIDDEN_DIGITS}`
+                : formatNaira(target),
+          ),
         } as CSSProperties
       }
       aria-busy={loading || undefined}
     >
       {loading ? <span className="dp-sr">Loading your balance</span> : null}
       {hidden ? <span className="dp-sr">Amount hidden</span> : null}
-      <span className="dp-amt" aria-hidden={hidden || loading || undefined}>
-        {minus}
-        <span className="dp-cur">₦</span>
-        <span ref={digitsRef}>{digits}</span>
-      </span>
+      {hidden && !loading ? (
+        // A different span from the shown one, so a count never writes into it.
+        <span key="hidden" className="dp-amt" aria-hidden="true">
+          <span className="dp-cur">₦</span>
+          {HIDDEN_DIGITS}
+        </span>
+      ) : (
+        <span
+          key="shown"
+          className="dp-amt"
+          aria-hidden={hidden || loading || undefined}
+        >
+          {minus}
+          <span className="dp-cur">₦</span>
+          <span ref={digitsRef}>{digits}</span>
+        </span>
+      )}
     </div>
   );
 }

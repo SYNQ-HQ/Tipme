@@ -2,11 +2,11 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { ActivityRow } from '@tipme/contracts';
-import { formatNaira } from '@/lib/demo-amount';
 import { OFFLINE_PROMPT, PUT_ONLINE } from '@/lib/poster-home';
 import { rowTag, rowWhen } from '@/lib/poster-home-lower';
 import { bankLine } from '@/lib/withdrawal-bank';
 import { HEART_PATH, LowerIcon } from './icons';
+import { Amount } from '../hidden-amount';
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -134,7 +134,7 @@ export function TipList({
                 <span className="dp-r">
                   <b className="dp-num">
                     {tip ? '' : '−'}
-                    {formatNaira(row.amountMinor)}
+                    <Amount minor={row.amountMinor} />
                   </b>
                   <Tag row={row} />
                 </span>

@@ -4,8 +4,10 @@ import { letter } from '../layout.js';
 
 /**
  * You collect (plan Task 13, ruling P12, spec §10 "Verified"): our payment partner matched the
- * recipient's name with their bank's, and the account can receive, so their tips are on their way.
- * Sent once, when the bank details are verified. It names no bank, number or name.
+ * recipient's name with their bank's, and the account can receive. Sent once, when the bank details
+ * are verified. It names no bank, number or name. Its words are COLLECT_COPY.verified (@tipme/contracts;
+ * this package doesn't depend on it, apps/web/test/money-words-screens.test.mjs keeps them equal):
+ * not the old wording, which read as money already going to the bank (flow fixes #10).
  */
 export const collectVerified = defineMailType({
   id: 'collect_verified',
@@ -20,11 +22,12 @@ export const collectVerified = defineMailType({
         tone: 'purple',
         subject: 'Your bank account is verified',
         heading: `${data.firstName}, you're all set`,
-        preheader: 'Your tips are on their way to you.',
+        preheader:
+          'Your tips are arriving, and you can withdraw them once they’re ready.',
         blocks: [
           {
             kind: 'text',
-            text: 'You’re all set. Your tips are on their way to you.',
+            text: 'You’re all set. Your tips are arriving, and you can withdraw them once they’re ready.',
           },
           {
             kind: 'button',

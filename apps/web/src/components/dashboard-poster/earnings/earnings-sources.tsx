@@ -8,6 +8,7 @@ import {
   sourceShares,
   type TrendUnit,
 } from '@/lib/poster-earnings';
+import { AmountText } from '../hidden-amount';
 
 /**
  * "Where tips came from" (reference sources()): a bar for each source TipMe can tell apart, as a
@@ -61,9 +62,13 @@ export function ProKeptCard({
     >
       {kept.basis === 'pro' ? <span className="dpe-protag">Pro</span> : null}
       <h2 id="dpe-prokept" className="dpe-h2">
-        {kept.basis === 'pro'
-          ? `Pro kept ${formatNaira(kept.amountMinor)} more for you`
-          : `On Pro you’d have kept ${formatNaira(kept.amountMinor)} more`}
+        <AmountText
+          text={
+            kept.basis === 'pro'
+              ? `Pro kept ${formatNaira(kept.amountMinor)} more for you`
+              : `On Pro you’d have kept ${formatNaira(kept.amountMinor)} more`
+          }
+        />
       </h2>
       {kept.basis === 'pro' ? (
         <p>{proKeptWords(kept, unit === 'all' ? 'year' : unit, priceMinor)}</p>

@@ -4,7 +4,7 @@ import { useParams, usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useWeekReport } from '@/app/dashboard/reports/[week]/use-week-report';
 import { usePaidTipsIn } from '@/components/dashboard/range-tips';
-import { Money } from '@/components/money';
+import { Amount, totalOnCard, useAmountsHidden } from '../hidden-amount';
 import { isoWeekRange } from '@/lib/iso-week';
 import { posterCardLabel, weekPosterCard } from '@/lib/poster-share-card';
 import {
@@ -40,12 +40,15 @@ export function PosterWeek() {
 }
 
 function WeekPoster({ week }: { week: string }) {
+  const hidden = useAmountsHidden();
   // The reads and the share are today's weekly report's (use-week-report.ts).
   const { profile, report, error, notes, drawPoster, share } =
     useWeekReport(week);
   const [sheet, setSheet] = useState(false);
-  // The reference's default: the total is on the card until it is switched off.
-  const [showTotal, setShowTotal] = useState(true);
+  // The reference's default: the total is on the card until it is switched off. With Hide balance
+  // on it starts off (re-review I-B); switching it on is the person's own choice.
+  const [picked, setShowTotal] = useState<boolean | null>(null);
+  const showTotal = totalOnCard(picked, hidden, true);
   const canvas = useRef<HTMLCanvasElement>(null);
   // The week and the one before, from the paged paid-tip list: the Day by day bars and "N the week
   // before" (weekFromList keeps the stored report the truth for every amount).
@@ -125,7 +128,7 @@ function WeekPoster({ week }: { week: string }) {
           {weekHeadline(report.tipCount)}
         </h1>
         <div className="dp-rl" data-testid="week-total">
-          <GiantMoney minor={report.totalNetMinor} countUp />
+          <GiantMoney minor={report.totalNetMinor} hidden={hidden} countUp />
         </div>
         {say && (
           <p className="dp-say dp-rl" data-testid="week-say">
@@ -158,7 +161,7 @@ function WeekPoster({ week }: { week: string }) {
           <Stamp
             label="Best day"
             value={
-              report.bestDay ? <Money minor={report.bestDay.netMinor} /> : '—'
+              report.bestDay ? <Amount minor={report.bestDay.netMinor} /> : '—'
             }
             change={{
               text: report.bestDay ? bestDayName(report.bestDay.date) : '—',
