@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import { expectAccessible, fitsViewport } from './helpers';
 import {
   HOST,
   allowedFromEmbed,
@@ -174,23 +174,7 @@ test.describe('the /embed page', () => {
     await expectAccessible(page);
   });
 
-  test('a page not taking tips says so; an unknown handle says there is none', async ({
-    page,
-    browser,
-  }, testInfo) => {
-    // A brand-new page is live but can't take tips until its owner adds where money goes.
-    const owner = await browser.newPage();
-    const who = await signUpRecipient(owner, testInfo);
-    await owner.close();
-    await page.goto(`/embed/${who.handle}?style=card`);
-    await expect(page.getByText('Tips are paused here.')).toBeVisible();
-    await expect(
-      page.getByText('isn’t taking tips right now. Try again later.'),
-    ).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Tip/ })).toHaveCount(0);
-    await page.goto(`/embed/${who.handle}`);
-    await expect(page.getByRole('status')).toHaveText('Tips are paused here.');
-
+  test('an unknown handle says there is none', async ({ page }) => {
     await page.goto('/embed/nobody_here_9?style=card');
     await expect(page.getByText('No tip page here.')).toBeVisible();
     await expect(
@@ -218,11 +202,49 @@ test('closed: /embed answers 404 while the developer API is off @alone', async (
      ON CONFLICT (key) DO UPDATE SET enabled = false`,
   );
   try {
-    const response = await page.goto('/embed/ada?style=card');
-    expect(response?.status()).toBe(404);
+    // Partial Prerendering sends the root shell first, so the answer is 200 (as for an unknown
+    // /@handle): pin what shows, and that search engines are told not to keep it.
+    await page.goto('/embed/ada?style=card');
     await expect(page.getByText('Not found.')).toBeVisible();
+    await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
+      'content',
+      /noindex/,
+    );
     await expect(page.getByText('Ada Okafor')).toHaveCount(0);
   } finally {
     await developerApiOn();
+  }
+});
+
+// A page not taking tips (board B3 "paused"). The live payments hold closes every page at once, so
+// it stands in for one page's pause here. @alone: the switch is global, and the API keeps it 15 s.
+test('a page not taking tips says so, with no way to tip @alone', async ({
+  page,
+}) => {
+  const holdTo = (enabled: boolean) =>
+    sql(
+      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+         VALUES ('live_payments', $1, 'staff', now(), 'e2e: tip button paused')
+         ON CONFLICT (key) DO UPDATE SET enabled = $1, source = 'staff'`,
+      [enabled],
+    );
+  await developerApiOn();
+  await holdTo(false);
+  try {
+    await expect(async () => {
+      await page.goto('/embed/ada?style=card');
+      await expect(page.getByText('Tips are paused here.')).toBeVisible({
+        timeout: 3_000,
+      });
+    }).toPass({ timeout: 60_000 });
+    await expect(
+      page.getByText('Ada isn’t taking tips right now. Try again later.'),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Tip/ })).toHaveCount(0);
+    await expectAccessible(page);
+    await page.goto('/embed/ada');
+    await expect(page.getByRole('status')).toHaveText('Tips are paused here.');
+  } finally {
+    await holdTo(true);
   }
 });

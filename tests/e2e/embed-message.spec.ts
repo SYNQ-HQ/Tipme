@@ -18,8 +18,13 @@ const got = (page: Page) =>
 const paidHeading = (page: Page) =>
   page.getByRole('heading', { name: /^.+ got your tip\.$/ });
 
-/** In the TipMe window: Tip → pretend provider → outcome → receipt. */
+/**
+ * In the TipMe window: wait for the starting amount the link asked for (the page is ready), then
+ * Tip → pretend provider → outcome → receipt.
+ */
 async function payIn(popup: Page, outcome: RegExp) {
+  // ₦5,000 is not the page's default, so it is pressed only once the page runs (hydrated).
+  await expect(popup.getByRole('radio', { name: '5,000 NGN' })).toBeChecked();
   await popup.getByRole('button', { name: /^Tip ₦/ }).click();
   await popup.waitForURL(/\/mock-checkout\/mock_pay_/);
   await popup.getByRole('button', { name: outcome }).click();
@@ -41,7 +46,7 @@ test.describe('tipme:paid', () => {
     await hostPage(
       context,
       LISTEN +
-        `<a href="${WEB_ORIGIN}/@ada" data-tipme="ada" data-amount="5000" data-src="blog">Tip Ada</a>` +
+        `<a href="${WEB_ORIGIN}/@ada" data-tipme="ada" data-label="Tip Ada" data-amount="5000" data-src="blog">Tip Ada</a>` +
         scriptTag(EMBED_V1_SRI),
     );
     await page.goto(HOST);
@@ -107,7 +112,7 @@ test.describe('tipme:paid', () => {
     await hostPage(
       context,
       LISTEN +
-        `<a href="${WEB_ORIGIN}/@ada" data-tipme="ada">Tip Ada</a>` +
+        `<a href="${WEB_ORIGIN}/@ada" data-tipme="ada" data-label="Tip Ada" data-amount="5000">Tip Ada</a>` +
         scriptTag(EMBED_V1_SRI),
     );
     await page.goto(HOST);

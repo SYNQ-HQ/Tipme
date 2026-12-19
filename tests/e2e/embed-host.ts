@@ -5,8 +5,12 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 // The tip button on someone else's website (public API step 7): a pretend host site on another
 // origin, the developer_api switch, and a spy on cookies and storage.
 
-/** A website that is not TipMe. Answered by the test; never a real address. */
-export const HOST = 'http://host.test';
+/**
+ * A website that is not TipMe: another origin and another site than the stack's 127.0.0.1.
+ * Answered by the test, so nothing listens there. On localhost because the browser lets only a
+ * secure context (localhost is one) ask to reach a local address like the stack's.
+ */
+export const HOST = 'http://localhost:3999';
 
 /** Serves `html` as the host site's page at HOST/<path>. */
 export async function hostPage(
@@ -14,6 +18,9 @@ export async function hostPage(
   html: string,
   path = '/',
 ) {
+  // The browser asks before a public site reaches a local address. Here the stack is on
+  // 127.0.0.1; a real site loads usetipme.xyz, which is public, so nothing is asked there.
+  await context.grantPermissions(['local-network-access']);
   await context.route(`${HOST}${path}`, (route) =>
     route.fulfill({
       status: 200,

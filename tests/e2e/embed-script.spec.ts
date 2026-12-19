@@ -111,19 +111,23 @@ test.describe('the tip button script', () => {
     await popup.waitForURL(/\/@ada\?amount=5000&src=blog$/);
   });
 
-  test('on a phone a tap opens a new tab that keeps its opener @mobile', async ({
-    context,
-    page,
-  }) => {
-    await hostPage(context, SNIPPET + scriptTag(EMBED_V1_SRI));
-    await page.goto(HOST);
-    const [tab] = await Promise.all([
-      page.waitForEvent('popup'),
-      page.getByRole('link', { name: 'Tip Ada', exact: true }).tap(),
-    ]);
-    await tab.waitForURL(/\/@ada\?amount=5000&src=blog$/);
-    expect(await tab.evaluate(() => window.opener !== null)).toBe(true);
-    expect(await tab.evaluate(() => window.name)).not.toBe('tipme-tip');
+  test.describe('on a phone', () => {
+    // A touch screen: a coarse pointer, so the script leaves the tap to the link's new tab.
+    test.use({ hasTouch: true });
+    test('on a phone a tap opens a new tab that keeps its opener @mobile', async ({
+      context,
+      page,
+    }) => {
+      await hostPage(context, SNIPPET + scriptTag(EMBED_V1_SRI));
+      await page.goto(HOST);
+      const [tab] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.getByRole('link', { name: 'Tip Ada', exact: true }).tap(),
+      ]);
+      await tab.waitForURL(/\/@ada\?amount=5000&src=blog$/);
+      expect(await tab.evaluate(() => window.opener !== null)).toBe(true);
+      expect(await tab.evaluate(() => window.name)).not.toBe('tipme-tip');
+    });
   });
 
   test('without scripts, or with a changed file, the snippet stays a working link', async ({
