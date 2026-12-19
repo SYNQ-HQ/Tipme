@@ -240,30 +240,48 @@ export async function listWebhookEndpoints(
     .orderBy(webhookEndpoints.createdAt, webhookEndpoints.id);
   const views: WebhookEndpointView[] = [];
   for (const { secretSealed, ...row } of rows) {
-    if (sealing && row.secretLast4 === null && secretSealed) {
-      let last4: string;
-      try {
-        last4 = openSecret(secretKey(sealing), secretSealed).slice(-4);
-      } catch {
-        // A secret this key can't open: the list still answers, with no last 4.
-        views.push(endpointView(row));
-        continue;
-      }
-      await db
-        .update(webhookEndpoints)
-        .set({ secretLast4: last4 })
-        .where(
-          and(
-            eq(webhookEndpoints.id, row.uuid),
-            eq(webhookEndpoints.secretSealed, secretSealed),
-            isNull(webhookEndpoints.secretLast4),
-          ),
-        );
-      row.secretLast4 = last4;
-    }
+    if (sealing && row.secretLast4 === null && secretSealed)
+      row.secretLast4 = await fillWebhookSecretLast4(
+        db,
+        sealing,
+        row.uuid,
+        secretSealed,
+      );
     views.push(endpointView(row));
   }
   return views;
+}
+
+/**
+ * Opens `sealed` (the secret a list read) and stores its last 4, only while the row still holds
+ * that secret and no last 4: a roll in between (the release before 0172 leaves it null) is never
+ * given the old secret's. Returns what was stored, or null (changed meanwhile, or a secret this key
+ * can't open: the list still answers, with no last 4).
+ */
+export async function fillWebhookSecretLast4(
+  db: Database,
+  sealing: MailSealing,
+  endpointUuid: string,
+  sealed: string,
+): Promise<string | null> {
+  let last4: string;
+  try {
+    last4 = openSecret(secretKey(sealing), sealed).slice(-4);
+  } catch {
+    return null;
+  }
+  const written = await db
+    .update(webhookEndpoints)
+    .set({ secretLast4: last4 })
+    .where(
+      and(
+        eq(webhookEndpoints.id, endpointUuid),
+        eq(webhookEndpoints.secretSealed, sealed),
+        isNull(webhookEndpoints.secretLast4),
+      ),
+    )
+    .returning({ id: webhookEndpoints.id });
+  return written.length ? last4 : null;
 }
 
 /** One of the account's endpoints, or null. */

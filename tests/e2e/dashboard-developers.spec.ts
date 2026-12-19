@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  copyThenSave,
   endpoint,
   expectDevelopersAccessible,
   expectHeldOpen,
@@ -130,7 +131,7 @@ test.describe('developer dashboard', () => {
     await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
     await expectDevelopersAccessible(page);
     await expectHeldOpen(page, sheet, 'tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx9Q');
-    await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await copyThenSave(page, sheet);
     await expect(sheet).toBeHidden();
     // Back to the button that opened it.
     await expect(
@@ -335,8 +336,18 @@ test.describe('developer dashboard', () => {
       await sheet.getByRole('button', { name: 'Make key' }).click();
       await expect(sheet.getByTestId('dpd-revealed')).toBeVisible();
     };
-    // Close anyway, after asking.
+    // The phone's pull-down on a held sheet asks too, and leaves it open (review of #554, M3).
     await make();
+    const top = sheet.locator('.dps-sheet__top');
+    const pull = { pointerType: 'touch', pointerId: 7, isPrimary: true };
+    await top.dispatchEvent('pointerdown', { ...pull, clientY: 100 });
+    await top.dispatchEvent('pointermove', { ...pull, clientY: 300 });
+    await top.dispatchEvent('pointerup', { ...pull, clientY: 300 });
+    await expect(
+      sheet.getByRole('button', { name: 'Keep it open' }),
+    ).toBeFocused();
+    await expect(sheet).toBeVisible();
+    // Close anyway, after asking.
     await page.keyboard.press('Escape');
     await sheet.getByRole('button', { name: 'Close anyway' }).click();
     await expect(sheet).toBeHidden();
@@ -354,6 +365,12 @@ test.describe('developer dashboard', () => {
     await sheet.getByRole('button', { name: 'Copy' }).click();
     await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
     await page.mouse.click(4, 4);
+    await expect(sheet).toBeHidden();
+    // Copied by hand (select it, then the keyboard): counted as copied too (review of #554, M4).
+    await make();
+    await sheet.getByTestId('dpd-revealed').selectText();
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     // A new key asks again: copying one key doesn't free the next.
     await make();
@@ -476,7 +493,7 @@ test.describe('developer dashboard', () => {
       'tm_whsec_cccccccccccccccccccc',
       'secret',
     );
-    await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await copyThenSave(page, sheet);
     await expect(
       page.getByRole('button', { name: 'Add an endpoint' }).first(),
     ).toBeFocused();
@@ -512,7 +529,7 @@ test.describe('developer dashboard', () => {
       'tm_whsec_eeeeeeeeeeeeeeeeeeee',
       'secret',
     );
-    await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await copyThenSave(page, sheet);
     await expect(sheet).toBeHidden();
     await expect(
       page.getByRole('button', { name: 'Roll secret' }),
@@ -592,7 +609,7 @@ test.describe('developer dashboard', () => {
     );
     await expect(sheet).toContainText('Your old key keeps working until');
     await expectHeldOpen(page, sheet, 'tm_live_sk_ddddddddddddddddddddRl06');
-    await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await copyThenSave(page, sheet);
     await expect(sheet).toBeHidden();
     // The Roll that opened it went with the old key's row: focus lands on the page heading.
     await expect(page.locator('#dpd-hi')).toBeFocused();
@@ -772,6 +789,76 @@ test.describe('developer dashboard', () => {
     );
   });
 
+  test('the Test mode pill reads 4.5:1 on every scene, light and dark (review of #554, I2)', async ({
+    context,
+    page,
+  }, testInfo) => {
+    await stub(page, {});
+    await signedIn(page, testInfo);
+    // Base (Developers), purple (Home), lilac (Tips), ink (Earnings).
+    const pages = {
+      base: '/dashboard/developers',
+      purple: '/dashboard',
+      lilac: '/dashboard/tips',
+      ink: '/dashboard/earnings',
+    };
+    const seen: string[] = [];
+    for (const theme of ['light', 'dark'] as const) {
+      await context.addInitScript(
+        (t) => localStorage.setItem('tm-theme', t),
+        theme,
+      );
+      for (const [scene, path] of Object.entries(pages)) {
+        await page.goto(path);
+        const pill = page.locator('.dps .test-pill summary').first();
+        await expect(pill).toBeVisible();
+        // A page not yet ready for dark keeps light (themeFor): the label says what was shown.
+        const shown = await page.locator('.dps').getAttribute('data-theme');
+        // The words against what is behind them: the pill's tint laid over the first painted
+        // ground under it, as the eye sees it.
+        const ratio = await pill.evaluate((el) => {
+          type Rgba = { r: number; g: number; b: number; a: number };
+          const parse = (c: string): Rgba => {
+            const [r = 0, g = 0, b = 0, a = 1] = (c.match(/[\d.]+/g) ?? []).map(
+              Number,
+            );
+            return { r, g, b, a };
+          };
+          const over = (top: Rgba, under: Rgba): Rgba => ({
+            r: top.r * top.a + under.r * (1 - top.a),
+            g: top.g * top.a + under.g * (1 - top.a),
+            b: top.b * top.a + under.b * (1 - top.a),
+            a: 1,
+          });
+          const layers: Rgba[] = [];
+          for (let n: Element | null = el; n; n = n.parentElement) {
+            const bg = parse(getComputedStyle(n).backgroundColor);
+            if (bg.a > 0) layers.push(bg);
+            if (bg.a === 1) break;
+          }
+          let ground: Rgba = { r: 255, g: 255, b: 255, a: 1 };
+          for (const layer of layers.reverse()) ground = over(layer, ground);
+          const ink = over(parse(getComputedStyle(el).color), ground);
+          const weights = [0.2126, 0.7152, 0.0722];
+          const lum = (c: Rgba) =>
+            [c.r, c.g, c.b]
+              .map((v) => v / 255)
+              .map((v) =>
+                v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+              )
+              .reduce((sum, v, i) => sum + v * (weights[i] ?? 0), 0);
+          const a = lum(ink);
+          const b = lum(ground);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+        seen.push(`${scene} ${theme} (shown ${shown}): ${ratio.toFixed(2)}`);
+        expect(ratio, `${scene} ${theme}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    testInfo.annotations.push({ type: 'ratios', description: seen.join('; ') });
+    console.log(`Test mode pill: ${seen.join('; ')}`);
+  });
+
   test('live closed: every screen says so and offers Test', async ({
     page,
   }, testInfo) => {
@@ -888,7 +975,7 @@ test.describe('developer dashboard, real API', () => {
       /^tm_test_sk_\w{4,}$/,
     );
     const shown = (await sheet.getByTestId('dpd-revealed').textContent())!;
-    await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
+    await copyThenSave(page, sheet);
     await expect(page.getByTestId('developers-keys')).toContainText(
       `tm_test_sk_••••${shown.slice(-4)}`,
     );

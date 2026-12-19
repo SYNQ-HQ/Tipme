@@ -502,7 +502,9 @@ export function useRevealHold(secret: string | null) {
       onHeldDismiss: () => setAsking(secret),
     },
     reveal: {
+      held,
       asking: held && asking === secret,
+      onAsk: () => setAsking(secret),
       onCopied: () => setCopied(secret),
       onKeepOpen: () => setAsking(null),
     },
@@ -516,7 +518,9 @@ export function Reveal({
   what,
   after,
   onDone,
+  held = false,
   asking = false,
+  onAsk,
   onCopied,
   onKeepOpen,
 }: {
@@ -525,12 +529,26 @@ export function Reveal({
   what: 'key' | 'secret';
   after?: ReactNode;
   onDone: () => void;
+  /** Not copied yet: "I’ve saved it" asks first, as Escape and the backdrop do (useRevealHold). */
+  held?: boolean;
   /** Escape or the backdrop before a copy: ask whether to close (useRevealHold). */
   asking?: boolean;
+  onAsk?: () => void;
   onCopied?: () => void;
   onKeepOpen?: () => void;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
+  // Copied by hand (selected, then the keyboard or the menu) counts as copied too, when the whole
+  // secret was selected (review of #554, M4). On the document: the copy event goes to the focused
+  // element, which needn't be the code.
+  useEffect(() => {
+    if (!onCopied) return;
+    const copied = () => {
+      if (window.getSelection()?.toString().includes(value)) onCopied();
+    };
+    document.addEventListener('copy', copied);
+    return () => document.removeEventListener('copy', copied);
+  }, [onCopied, value]);
   return (
     <div ref={box}>
       <p className="dpd-once" role="note">
@@ -565,7 +583,9 @@ export function Reveal({
         />
       ) : (
         <div className="dpd-btns">
-          <Pill tone="k" onClick={onDone}>
+          {/* Before a copy it asks, as Escape does: the owner's "open until copied" (review of
+              #554, I1). Close anyway is the way out without one. */}
+          <Pill tone="k" onClick={held && onAsk ? onAsk : onDone}>
             I’ve saved it
           </Pill>
         </div>

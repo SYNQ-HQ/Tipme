@@ -30,6 +30,10 @@
   --okbg: #e3f5ea;
   --warn: #b45309;
   --warnbg: #fdf0dc;
+  /* Test mode's pair, by the ground it sits on (review of #554): the light tint takes the poster's
+     darker warn ink (the Giving set-up's), 5.83:1; the reference's #b45309 read 4.46:1. */
+  --test-pill-bg: #fdf0dc;
+  --test-pill-fg: #9a4405;
   --bad: #c0262d;
   --badbg: #fbe3e4;
   --paper: #fffdf9;
@@ -78,6 +82,9 @@
   --badbg: rgba(248, 113, 113, 0.12);
   --paper: #1f1d1a;
   --bar: #3d2b63;
+  /* The reference's amber on its dark tint over #0b0b0b. */
+  --test-pill-bg: rgba(251, 191, 36, 0.12);
+  --test-pill-fg: #fbbf24;
 }
 
 /* The purple scene (Home), and the dark set inside its cards and blocks. */
@@ -96,6 +103,9 @@
   --pl: rgba(255, 255, 255, 0.16);
   --paper: #fffdf9;
   --ex: #0b0b0b;
+  /* The light pair in both themes: the dark one's amber tint over purple read 3.19:1. */
+  --test-pill-bg: #fdf0dc;
+  --test-pill-fg: #9a4405;
 }
 
 .dps[data-scene='purple'] :is(.dp-card, .dp-block) {
@@ -157,6 +167,8 @@
   --bad: #c0262d;
   --badbg: #fbe3e4;
   --paper: #fffdf9;
+  --test-pill-bg: #fdf0dc;
+  --test-pill-fg: #9a4405;
 }
 
 .dps[data-scene='lilac'] .dp-chip {
@@ -189,6 +201,8 @@
   --bad: #f87171;
   --badbg: rgba(248, 113, 113, 0.12);
   --paper: #1f1d1a;
+  --test-pill-bg: rgba(251, 191, 36, 0.12);
+  --test-pill-fg: #fbbf24;
 }
 
 /* The frame owns the page: the site header and footer step aside while it is shown. */
@@ -374,20 +388,14 @@ html:has(
   padding: 0 14px 0 12px;
   border: 0;
   border-radius: 999px;
-  background: var(--warnbg);
-  color: var(--warn);
+  background: var(--test-pill-bg);
+  color: var(--test-pill-fg);
   font-weight: 800;
   font-size: 12.5px;
   white-space: nowrap;
 }
 .dps .test-pill__detail {
   display: none;
-}
-/* Wherever its tint is the light #fdf0dc, the words take the poster's darker warn ink (the Giving
-   set-up's --warn): the reference's #b45309 reads 4.46:1 there, under WCAG's 4.5:1 (review of
-   #545); #9a4405 reads 5.83:1. Dark and the ink scene keep their amber on a dark tint. */
-.dps:not([data-theme='dark']):not([data-scene='ink']) .test-pill summary {
-  color: #9a4405;
 }
 
 /* Icons (the reference's svg.i). */

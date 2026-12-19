@@ -258,6 +258,8 @@ export async function expectHeldOpen(
     () => page.keyboard.press('Escape'),
     // The backdrop: a click outside the sheet lands on the dialog itself.
     () => page.mouse.click(4, 4),
+    // "I’ve saved it" before a copy asks too (review of #554, I1).
+    () => sheet.getByRole('button', { name: 'I’ve saved it' }).click(),
   ]) {
     await dismiss();
     await expect(sheet).toBeVisible();
@@ -274,4 +276,12 @@ export async function expectHeldOpen(
     await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
   }
   await expect(sheet.getByTestId('dpd-revealed')).toHaveText(secret);
+}
+
+/** Copy, then "I’ve saved it": the way out once the secret is copied (owner, 19 Dec 2026). */
+export async function copyThenSave(page: Page, sheet: Locator) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await sheet.getByRole('button', { name: 'Copy' }).click();
+  await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
 }
