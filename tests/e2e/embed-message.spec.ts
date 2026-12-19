@@ -57,7 +57,7 @@ test.describe('tipme:paid', () => {
     await payIn(popup, /^Pay/);
     await expect(paidHeading(popup)).toBeVisible({ timeout: 15_000 });
     await expect.poll(async () => (await got(page)).length).toBe(1);
-    const [{ origin, data }] = await got(page);
+    const { origin, data } = (await got(page))[0]!;
     expect(origin).toBe(WEB_ORIGIN);
     expect(Object.keys(data as object).sort()).toEqual([
       'amount',
@@ -99,7 +99,7 @@ test.describe('tipme:paid', () => {
     await expect(paidHeading(popup)).toBeVisible({ timeout: 15_000 });
     await expect(frame.getByRole('status')).toContainText('Thank you.');
     await expect.poll(async () => (await got(page)).length).toBe(1);
-    const [{ origin, data }] = await got(page);
+    const { origin, data } = (await got(page))[0]!;
     expect(origin).toBe(WEB_ORIGIN);
     expect(data).toMatchObject({ type: 'tipme:paid', amount: '500000' });
     expect(JSON.stringify(data)).not.toMatch(/ada|Ada/);
