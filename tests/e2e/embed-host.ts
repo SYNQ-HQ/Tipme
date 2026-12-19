@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
@@ -41,6 +41,18 @@ export async function developerApiOn() {
      VALUES ('developer_api', true, 'staff', now(), 'e2e: tip button')
      ON CONFLICT (key) DO UPDATE SET enabled = true`,
   );
+  // The API keeps a switch for 15 s: wait until it answers on, as the web reads it.
+  await expect
+    .poll(
+      async () => {
+        const response = await fetch(`${API_ORIGIN}/health/release`);
+        return (
+          (await response.json()) as { data?: { developerApi?: boolean } }
+        ).data?.developerApi;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
 
 /**

@@ -221,6 +221,8 @@ test('closed: /embed answers 404 while the developer API is off @alone', async (
 test('a page not taking tips says so, with no way to tip @alone', async ({
   page,
 }) => {
+  // The API keeps the switch up to 15 s, on each side of the wait.
+  test.setTimeout(90_000);
   const holdTo = (enabled: boolean) =>
     sql(
       `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
