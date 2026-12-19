@@ -107,6 +107,17 @@ export function securityHeaders(options: {
   ];
 }
 
+/**
+ * The /embed page's cache (decision 10): browsers keep it a minute, shared caches five. Safe to
+ * share: the page reads no cookie or session and sets none; it shows only the public page, the
+ * switch and the page's payment mode, the same for every visitor. A paused or closed page can
+ * show as open for up to five minutes, and the other way round. v1.js keeps its own year (its
+ * entry comes later and wins).
+ */
+export const EMBED_PAGE_HEADERS = [
+  { key: 'Cache-Control', value: 'public, max-age=60, s-maxage=300' },
+];
+
 /** The embed script's extra headers (decision 10): a year's cache, and CORS for SRI. */
 export const EMBED_SCRIPT_HEADERS = [
   { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
@@ -139,6 +150,7 @@ export function routeHeaders({
         framedByAnyone: true,
       }),
     },
+    { source: EMBED_SOURCE, headers: EMBED_PAGE_HEADERS },
     { source: EMBED_SCRIPT_SOURCE, headers: EMBED_SCRIPT_HEADERS },
     // The public page may also frame a Page Studio video.
     {

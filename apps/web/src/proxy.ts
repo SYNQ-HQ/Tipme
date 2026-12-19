@@ -109,7 +109,11 @@ export async function proxy(request: NextRequest) {
   }
   const login = new URL('/preview-login', request.url);
   login.searchParams.set('next', `${pathname}${search}`);
-  return NextResponse.redirect(login, 303);
+  const toLogin = NextResponse.redirect(login, 303);
+  // It depends on the visitor's ticket: never kept by a shared cache, even where the path's own
+  // answer may be (the /embed page, decision 10).
+  toLogin.headers.set('Cache-Control', 'private, no-store, max-age=0');
+  return toLogin;
 }
 
 export const config = {

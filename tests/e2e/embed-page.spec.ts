@@ -44,6 +44,10 @@ test.describe('the /embed page', () => {
     expect(headers['content-security-policy']).toContain('frame-ancestors *');
     expect(headers['x-frame-options']).toBeUndefined();
     expect(headers['set-cookie']).toBeUndefined();
+    // Decision 10: the same answer for everyone, so caches may keep it a little while. The router's
+    // own data requests get their own copy (Vary).
+    expect(headers['cache-control']).toBe('public, max-age=60, s-maxage=300');
+    expect(headers['vary']?.toLowerCase()).toContain('rsc');
 
     const frame = page.frameLocator('iframe[title="Tip Ada on TipMe"]');
     await expect(frame.getByText('Ada Okafor')).toBeVisible();
@@ -73,7 +77,14 @@ test.describe('the /embed page', () => {
     page,
     request,
   }) => {
-    for (const path of ['/@ada', '/dashboard', '/embed', '/embed/ada/x', '/']) {
+    for (const path of [
+      '/@ada',
+      '/dashboard',
+      '/embed',
+      '/embed/ada/x',
+      '/Embed/ada',
+      '/',
+    ]) {
       const response = await request.get(path, { maxRedirects: 0 });
       const csp = response.headers()['content-security-policy'] ?? '';
       expect(csp, path).toContain("frame-ancestors 'none'");
@@ -203,8 +214,12 @@ test('closed: /embed answers 404 while the developer API is off @alone', async (
   try {
     // Partial Prerendering sends the root shell first, so the answer is 200 (as for an unknown
     // /@handle): pin what shows, and that search engines are told not to keep it.
-    await page.goto('/embed/ada?style=card');
+    const response = await page.goto('/embed/ada?style=card');
     await expect(page.getByText('Not found.')).toBeVisible();
+    expect(response?.headers()['cache-control']).toBe(
+      'public, max-age=60, s-maxage=300',
+    );
+    expect(response?.headers()['set-cookie']).toBeUndefined();
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
       'content',
       /noindex/,
@@ -232,8 +247,11 @@ test('a page not taking tips says so, with no way to tip @alone', async ({
   await developerApiOn();
   await holdTo(false);
   try {
+    // The browser may keep each answer a minute (decision 10): a new address each try.
+    let attempt = 0;
     await expect(async () => {
-      await page.goto('/embed/ada?style=card');
+      attempt += 1;
+      await page.goto(`/embed/ada?style=card&try=${attempt}`);
       await expect(page.getByText('Tips are paused here.')).toBeVisible({
         timeout: 3_000,
       });
