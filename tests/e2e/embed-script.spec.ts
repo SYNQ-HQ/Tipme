@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type FrameLocator } from '@playwright/test';
 import { EMBED_V1_SRI } from '../../apps/web/src/lib/embed/embed-version';
 import {
   HOST,
@@ -132,12 +132,12 @@ test.describe('the tip button script', () => {
     });
   });
 
-  test('a Pro page’s 4 amounts sit in two rows and fit the frame at 360 px @mobile', async ({
+  test('a Pro page’s 4 amounts sit two by two, 3 sit in a row, and each fits at 360 px @mobile', async ({
     context,
     page,
   }, testInfo) => {
     const { handle } = await signUpRecipient(page, testInfo);
-    // The most a page can have: 4 presets, the longest ones wide enough to squeeze a single row.
+    // The most a page can have: 4 presets, the longest a 10-character amount.
     await sql(
       `UPDATE profiles SET plan = 'pro', min_tip_minor = 200000,
          tip_presets_minor = ARRAY[200000, 1000000, 10000000, 100000000]::bigint[]
@@ -145,45 +145,71 @@ test.describe('the tip button script', () => {
       [handle],
     );
     await page.setViewportSize({ width: 360, height: 740 });
-    // No amounts named: the page's own presets show, so the frame leaves room for two rows.
+    // First no amounts named: the page's own 4 show, so the frame leaves room for two rows.
+    // Then 3 named: one row.
     await hostPage(
       context,
       `<a href="${WEB_ORIGIN}/@${handle}" data-tipme="${handle}" data-style="card">Tip on TipMe</a>` +
+        `<a href="${WEB_ORIGIN}/@${handle}" data-tipme="${handle}" data-style="card" data-amounts="2000,100000,1000000">Tip on TipMe</a>` +
         scriptTag(EMBED_V1_SRI),
     );
     await page.goto(HOST);
-    const card = page.locator(`iframe[src*="/embed/${handle}"]`);
-    await expect(card).toHaveAttribute('style', /height: 390px/);
-    const frame = card.contentFrame();
-    const chips = frame
-      .getByRole('group', { name: 'Amount' })
-      .getByRole('button');
-    await expect(chips).toHaveText([
+    const cards = page.locator(`iframe[src*="/embed/${handle}"]`);
+    await expect(cards.first()).toHaveAttribute('style', /height: 390px/);
+    await expect(cards.last()).toHaveAttribute('style', /height: 330px/);
+    // Where each amount sits, and whether its words fit inside its pill.
+    const layout = async (frame: FrameLocator, amounts: string[]) => {
+      const chips = frame
+        .getByRole('group', { name: 'Amount' })
+        .getByRole('button');
+      await expect(chips).toHaveText(amounts);
+      return chips.evaluateAll((all) =>
+        all.map((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          const box = el.getBoundingClientRect();
+          const text = words.getBoundingClientRect();
+          return {
+            top: box.top,
+            fits: text.left >= box.left && text.right <= box.right,
+          };
+        }),
+      );
+    };
+    const four = await layout(cards.first().contentFrame(), [
       '₦2,000',
       '₦10,000',
       '₦100,000',
       '₦1,000,000',
     ]);
-    const boxes = await chips.evaluateAll((all) =>
-      all.map((el) => ({
-        top: el.getBoundingClientRect().top,
-        fits: el.scrollWidth <= el.clientWidth,
-      })),
-    );
-    // 3 to a row: the fourth starts a second row, and no amount is cut off.
-    expect(boxes[1]!.top).toBe(boxes[0]!.top);
-    expect(boxes[2]!.top).toBe(boxes[0]!.top);
-    expect(boxes[3]!.top).toBeGreaterThan(boxes[0]!.top);
-    expect(boxes.every((b) => b.fits)).toBe(true);
-    // The whole card shows: nothing scrolls inside the frame.
-    await expect(frame.getByRole('link', { name: /^Tip ₦/ })).toBeInViewport({
-      ratio: 1,
-    });
-    expect(
-      await frame
-        .locator('html')
-        .evaluate((html) => html.scrollHeight <= window.innerHeight),
-    ).toBe(true);
+    // Two by two, and no amount spills out of its pill.
+    expect(four[1]!.top).toBe(four[0]!.top);
+    expect(four[2]!.top).toBeGreaterThan(four[0]!.top);
+    expect(four[3]!.top).toBe(four[2]!.top);
+    expect(four.map((b) => b.fits)).toEqual([true, true, true, true]);
+    const three = await layout(cards.last().contentFrame(), [
+      '₦2,000',
+      '₦100,000',
+      '₦1,000,000',
+    ]);
+    expect(three.map((b) => b.top)).toEqual([
+      three[0]!.top,
+      three[0]!.top,
+      three[0]!.top,
+    ]);
+    expect(three.map((b) => b.fits)).toEqual([true, true, true]);
+    // Each whole card shows: nothing scrolls inside either frame.
+    for (const card of [cards.first(), cards.last()]) {
+      const frame = card.contentFrame();
+      await expect(frame.getByRole('link', { name: /^Tip ₦/ })).toBeInViewport({
+        ratio: 1,
+      });
+      expect(
+        await frame
+          .locator('html')
+          .evaluate((html) => html.scrollHeight <= window.innerHeight),
+      ).toBe(true);
+    }
   });
 
   test('without scripts, or with a changed file, the snippet stays a working link', async ({

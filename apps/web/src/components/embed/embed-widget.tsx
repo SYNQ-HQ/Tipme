@@ -110,20 +110,22 @@ export function EmbedWidget({
         />
       </EmbedCard>
     );
+  const cols =
+    amountsMinor.length <= 3
+      ? amountsMinor.length
+      : Math.ceil(amountsMinor.length / 2);
+  // ₦1,000,000 and up: smaller words, so each amount fits its pill at 360 px.
+  const long = amountsMinor.some((minor) => nairaLabel(minor).length > 9);
   return (
     <EmbedCard dark={dark}>
       {who}
       <p className="tw-line">Liked this? Say thanks with a tip.</p>
       <div
-        className="tw-chips"
+        className={`tw-chips${long ? ' long' : ''}`}
         role="group"
         aria-label="Amount"
-        // 3 to a row: a Pro page's 4 presets take two rows, never a squeeze.
-        style={
-          {
-            '--tw-cols': Math.min(amountsMinor.length, 3),
-          } as CSSProperties
-        }
+        // Up to 3 in one row; 4 sit two by two (a Pro page has at most 4), never a squeeze.
+        style={{ '--tw-cols': cols } as CSSProperties}
       >
         {amountsMinor.map((minor) => (
           <button

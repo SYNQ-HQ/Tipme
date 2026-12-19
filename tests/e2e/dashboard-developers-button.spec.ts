@@ -93,9 +93,9 @@ test.describe('button & links', () => {
     );
     expect(snippet).toContain(`<script src="${WEB_ORIGIN}/embed/v1.js"`);
     // Copied goes after 3 seconds; the button is Copy again, still focused.
-    await expect(copyCard(page).getByRole('status')).toHaveText('', {
-      timeout: 5_000,
-    });
+    await expect(
+      page.getByText('Copied. Paste it into your site’s HTML.'),
+    ).toHaveCount(0, { timeout: 5_000 });
     await expect(copyButton).toBeFocused();
     await expectDevelopersAccessible(page);
   });
