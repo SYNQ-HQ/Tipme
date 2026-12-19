@@ -46,14 +46,29 @@ for (const slug of PAGES.filter((s) => s !== 'guides/tip-links-and-qr')) {
   });
 }
 
-test('tip links describe only what exists today, and mark the rest Coming soon', () => {
+// Step 7: ?amount= and ?src= are described, behind a "Not open yet" callout until they open in
+// production; what comes later is still marked Coming soon.
+test('tip links describe the link, the QR code, ?amount= and ?src=, not open yet', () => {
   const text = page('guides/tip-links-and-qr');
   assert.match(text, /https:\/\/usetipme\.xyz\/@yourhandle/);
   assert.match(text, /My QR/);
-  const [today, later = ''] = text.split('## Coming soon');
-  assert.doesNotMatch(today, /preset amount|source tag/i);
-  assert.match(later, /preset amount/i);
-  assert.match(later, /source tag/i);
+  const [today, rest = ''] = text.split(
+    '## A starting amount and a source tag',
+  );
+  assert.doesNotMatch(today, /\?amount=|\?src=/);
+  assert.match(rest, /<Callout title="Not open yet">/);
+  assert.match(rest, /\?amount=5000&src=menu/);
+  assert.match(rest, /src=qr/);
+});
+
+test('the button guide is not open yet, checks the origin and is not proof of payment', () => {
+  const text = page('guides/button-and-widget');
+  assert.match(text, /<Callout title="Not open yet">/);
+  assert.doesNotMatch(text, /embed\.js|data-handle/);
+  assert.match(text, /\/embed\/v1\.js/);
+  assert.match(text, /event\.origin !== 'https:\/\/usetipme\.xyz'/);
+  assert.match(text, /not proof of payment/i);
+  assert.match(text, /GET \/v1\/tips\/\{id\}/);
 });
 
 test('the quick start uses a test key, never a live one', () => {
