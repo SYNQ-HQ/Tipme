@@ -11,7 +11,6 @@ import { Skeleton } from '@tipme/ui';
 import { SiteNotFound as NotFound } from '@/components/site-not-found';
 import { useGivingTransactions } from '@/app/dashboard/giving/transactions/use-giving-transactions';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { Money } from '@/components/money';
 import { givingHref, useGivingOrganisation } from '@/lib/giving/dashboard-api';
 import { dateTimeOf } from '@/lib/lagos-time';
 import {
@@ -21,6 +20,7 @@ import {
 } from '@/lib/poster-giving';
 import { Chip } from '../chip';
 import { NavIcon } from '../nav-icons';
+import { Amount } from '../hidden-amount';
 
 // The poster Transactions behind the dashboard_poster switch: the Giving board's G3 (15 Dec 2026),
 // L0 dense with a small poster head, on the calm base scene in light and dark. Presentation only:
@@ -334,7 +334,7 @@ function Transactions({
                         className="dpgt-r dpgt-amt"
                         data-label={T.columns.amount}
                       >
-                        <Money minor={gift.amountMinor} />
+                        <Amount minor={gift.amountMinor} />
                       </td>
                       <td data-label={T.columns.status}>
                         <StatusTag status={gift.status} />

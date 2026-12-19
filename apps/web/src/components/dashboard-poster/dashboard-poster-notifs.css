@@ -145,3 +145,14 @@
   font-weight: 700;
   font-size: 12.5px;
 }
+
+/* Hide balance (G2 round 2): the bell's rows and toast sit in the frame, outside the screens' .dp,
+   so the stand-in for an amount the server wrote into a notification is blurred here, as there. */
+.dpnt .dp-hide {
+  display: inline-block;
+}
+.dpnt .dp-hide .dp-amt {
+  display: inline-block;
+  filter: blur(0.3em);
+  user-select: none;
+}

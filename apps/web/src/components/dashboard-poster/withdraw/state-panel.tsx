@@ -19,6 +19,7 @@ import { AddBankSheet } from './add-bank-sheet';
 import { BankCard } from './bank-card';
 import { PosterNewAccounts } from './money-total';
 import { StateBanner, StateIcon } from './state-banner';
+import { AmountText, Hideable } from '../hidden-amount';
 
 const GET_PAID = '/dashboard/settings#get-paid';
 /** The reference's add-bank pill, with its plus (every-screen.html 1533). */
@@ -101,12 +102,12 @@ export function StatePanel({
         {onItsWay.lamp && (
           <p className="dpw-tag dpw-tag-warn">
             <i className="dpw-dot" aria-hidden="true" />
-            {onItsWay.lamp.text}
+            <AmountText text={onItsWay.lamp.text} />
           </p>
         )}
         {onItsWay.lines.map((line) => (
           <p key={line} className="dpw-fine">
-            {line}
+            <AmountText text={line} />
           </p>
         ))}
         <PosterNewAccounts box={onItsWay.newAccounts} />
@@ -215,8 +216,12 @@ function Composition({
       <Banner view={view} />
       {empty && (
         <div className="dpw-empty">
-          <b>{empty.title}</b>
-          <span className="dpw-mute">{empty.body}</span>
+          <b>
+            <Hideable>{empty.title}</Hideable>
+          </b>
+          <span className="dpw-mute">
+            <Hideable>{empty.body}</Hideable>
+          </span>
           <button type="button" className="dp-lpill" onClick={onShare}>
             <LowerIcon name="share" />
             Share my link

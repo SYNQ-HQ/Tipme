@@ -1,6 +1,6 @@
 'use client';
 import { MONEY_WORDS } from '@tipme/contracts/copy';
-import { Money } from '@/components/money';
+import { Amount, AmountText } from '../hidden-amount';
 import type { MoneyBreakdown } from '@/lib/money-words';
 import type { NewAccountsBox } from '@/lib/withdraw-state';
 
@@ -22,12 +22,12 @@ export function PosterMoneyTotal({
           {MONEY_WORDS.total}
         </h2>
         <p className="dpw-big" data-testid="withdraw-total">
-          <Money minor={money.totalMinor} />
+          <Amount minor={money.totalMinor} />
         </p>
       </div>
       {money.readyLine && (
         <p className="dpw-fine dpw-ready" data-testid="ready-line">
-          {money.readyLine}
+          <AmountText text={money.readyLine} />
         </p>
       )}
       {money.parts.length > 0 && (
@@ -42,7 +42,7 @@ export function PosterMoneyTotal({
                 )}
               </dt>
               <dd>
-                <Money minor={part.minor} />
+                <Amount minor={part.minor} />
               </dd>
             </div>
           ))}
@@ -64,7 +64,9 @@ export function PosterNewAccounts({ box }: { box: NewAccountsBox | null }) {
       <h3>{box.title}</h3>
       <ul>
         {box.lines.map((line) => (
-          <li key={line}>{line}</li>
+          <li key={line}>
+            <AmountText text={line} />
+          </li>
         ))}
       </ul>
     </section>

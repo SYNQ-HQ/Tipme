@@ -145,6 +145,8 @@ export const WITHDRAW_HOLD_MS = 1100;
 export type ConfirmRow = {
   label: string;
   value: { minor: bigint } | { text: string };
+  /** The balance (what is left): hidden with Hide balance on, as it tells the balance (G2 round 2). */
+  balance?: true;
 };
 
 /**
@@ -181,7 +183,11 @@ export function confirmRows(input: {
           : { minor: input.feeMinor },
     },
     { label: 'You’ll receive', value: { minor: input.receiveMinor } },
-    { label: 'Left in your balance', value: { minor: input.leftMinor } },
+    {
+      label: 'Left in your balance',
+      value: { minor: input.leftMinor },
+      balance: true,
+    },
   ];
 }
 

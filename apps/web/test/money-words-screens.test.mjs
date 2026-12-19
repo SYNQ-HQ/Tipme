@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { COLLECT_COPY } from '@tipme/contracts/copy';
 
 // Flow fixes PR C (owner, 18 Dec 2026): the screens use one money vocabulary and one total, on
 // both dashboards. These read the sources, as the other screen tests here do.
@@ -168,6 +169,21 @@ test('I5 the in-app “you’re verified” notification says COLLECT_COPY.verif
   );
   assert.doesNotMatch(source, /Your tips are on their way to you/);
   assert.match(source, /COLLECT_COPY\.verified/);
+});
+
+test('G2 #1 the “you’re verified” email says COLLECT_COPY.verified, word for word', () => {
+  const mail = readFileSync(
+    new URL(
+      '../../../packages/mail/src/templates/types/collect-verified.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.doesNotMatch(mail, /on (its|their) way/i);
+  // Prettier may break the line after `text:`.
+  assert.ok(
+    mail.replace(/\s+/g, ' ').includes(`text: '${COLLECT_COPY.verified}'`),
+  );
 });
 
 test('M6 both dashboards decide the first cap by the same rule: a balance to withdraw', () => {

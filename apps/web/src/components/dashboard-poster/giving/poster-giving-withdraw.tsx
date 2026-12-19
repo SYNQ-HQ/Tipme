@@ -8,6 +8,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { partDot } from '@/lib/poster-giving-settlement';
 import { amountWidthEm } from '@/lib/poster-withdraw';
 import { NavIcon } from '../nav-icons';
+import { Amount, Hideable } from '../hidden-amount';
 
 // The withdraw sheet's body on the poster Settlement (the Giving board's G6, w-* states): L1 on the
 // theme's colours, inside the shared PosterSheet (board Q8). Every step, check, refusal and request
@@ -65,6 +66,28 @@ function Slip({
         {children && <span>{children}</span>}
       </p>
     </div>
+  );
+}
+
+/**
+ * What can be withdrawn now, or why not: the organisation's own money, so its amount hides with
+ * Hide balance on (G2 round 2, re-review I-C).
+ */
+export function WithdrawableNotice({
+  canWithdraw,
+  title,
+  body,
+}: {
+  canWithdraw: boolean;
+  title: string;
+  body: string;
+}) {
+  return (
+    <Slip tone={canWithdraw ? '' : 'waiting'} title={title}>
+      <span className="money">
+        <Hideable>{body}</Hideable>
+      </span>
+    </Slip>
   );
 }
 
@@ -181,7 +204,7 @@ export function PosterGivingWithdraw({
                     className={`dpgs-dot-${partDot(part.tone)}`}
                     aria-hidden="true"
                   />
-                  <Money minor={part.amountMinor} /> {part.words}
+                  <Amount minor={part.amountMinor} /> {part.words}
                 </li>
               ))}
             </ul>
@@ -268,12 +291,11 @@ export function PosterGivingWithdraw({
   const shown = raw.replace(/^₦\s*/, '');
   return (
     <>
-      <Slip
-        tone={state.canWithdraw ? '' : 'waiting'}
+      <WithdrawableNotice
+        canWithdraw={state.canWithdraw}
         title={state.notice.title}
-      >
-        <span className="money">{state.notice.body}</span>
-      </Slip>
+        body={state.notice.body}
+      />
       {quote?.inReview && <Slip tone="waiting">{W.inReview}</Slip>}
       <form className="dpgs-form" onSubmit={toCode} noValidate>
         <div className="dpgs-field">

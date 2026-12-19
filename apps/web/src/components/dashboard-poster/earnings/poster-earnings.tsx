@@ -28,6 +28,7 @@ import { EarningsPeriod } from './earnings-period';
 import { EarningsSources, ProKeptCard } from './earnings-sources';
 import { EarningsStamps, type StampFact } from './earnings-stamps';
 import { EarningsTape } from './earnings-tape';
+import { Amount } from '../hidden-amount';
 
 type Model = ReturnType<typeof useEarnings>;
 
@@ -42,7 +43,11 @@ function Held({ held }: { held: Model['held'] }) {
     return null;
   return (
     <p className="dpe-held">
-      <CollectHeldNotes summary={held} className="dpe-held__note" />
+      <CollectHeldNotes
+        summary={held}
+        className="dpe-held__note"
+        amount={(minor) => <Amount minor={minor} />}
+      />
     </p>
   );
 }
