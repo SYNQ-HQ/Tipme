@@ -121,6 +121,11 @@ export async function proxy(request: NextRequest) {
   if (decision !== 'login') {
     const response = (await businessRedirect(request)) ?? NextResponse.next();
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    // Let through by the visitor's ticket: a shared cache must never hand it to someone without
+    // one, so it never goes out public (the /embed page's s-maxage, review round 4). Open files
+    // (exempt) keep their own cache.
+    if (decision === 'pass')
+      response.headers.set('Cache-Control', 'private, no-store, max-age=0');
     return response;
   }
   const login = new URL('/preview-login', request.url);
