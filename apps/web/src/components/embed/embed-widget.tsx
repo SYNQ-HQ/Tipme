@@ -114,7 +114,7 @@ export function EmbedWidget({
     amountsMinor.length <= 3
       ? amountsMinor.length
       : Math.ceil(amountsMinor.length / 2);
-  // ₦1,000,000 and up: smaller words, so each amount fits its pill at 360 px.
+  // ₦1,000,000 and up: slightly smaller words (13.5 px), so each amount fits its pill at 360 px.
   const long = amountsMinor.some((minor) => nairaLabel(minor).length > 9);
   return (
     <EmbedCard dark={dark}>

@@ -68,7 +68,8 @@ test('nothing while the tip is not paid, without an opener, or with one closed',
 
 test('never the internal id: no public id, no message', () => {
   const { posts, win } = fakeWindow();
-  const { publicId: _gone, ...older } = paid;
+  const older = { ...paid };
+  delete older.publicId;
   assert.equal(postTipmePaid(older, win, new Set()), false);
   assert.equal(
     postTipmePaid(

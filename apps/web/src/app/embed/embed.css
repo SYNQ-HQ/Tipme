@@ -144,7 +144,7 @@
   cursor: pointer;
 }
 .tmc .tw-chips.long button {
-  font-size: 13px;
+  font-size: 13.5px;
 }
 .tmc .tw-chips button[aria-pressed='true'] {
   background: #0b0b0b;
