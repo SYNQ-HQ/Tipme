@@ -56,6 +56,7 @@ import {
   Slip,
   Stamp,
   Tag,
+  useRevealHold,
   useStepFocus,
 } from './parts';
 
@@ -180,6 +181,7 @@ function Keys({ ctx }: { ctx: DevContext }) {
     router.replace(pathname);
   }, [asked, mode, openMake, overview.modes, pathname, router, setMode]);
 
+  const hold = useRevealHold(sheet?.step === 'reveal' ? sheet.made.key : null);
   const close = () => {
     setSheet(null);
     setCode('');
@@ -566,7 +568,7 @@ function Keys({ ctx }: { ctx: DevContext }) {
         onClose={close}
         title={sheetTitle}
         busy={busy}
-        held={sheet?.step === 'reveal'}
+        {...hold.sheet}
         className="dpd-sheet"
         testId="dpd-key-sheet"
       >
@@ -626,6 +628,7 @@ function Keys({ ctx }: { ctx: DevContext }) {
             made={sheet.made}
             previous={sheet.previous}
             onDone={close}
+            hold={hold.reveal}
           />
         )}
       </PosterSheet>

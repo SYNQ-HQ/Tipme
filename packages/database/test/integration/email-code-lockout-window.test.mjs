@@ -43,8 +43,13 @@ async function migratedTo(t, database, lastTag) {
   return {
     pool,
     q: async (text, values = []) => (await pool.query(text, values)).rows,
-    async upgrade() {
-      await writeFile(journalPath, full);
+    // Upgrades to exactly 0171, so later migrations never change what this test is about.
+    async upgrade(toTag = '0171_email_code_lockout_window') {
+      const upgraded = JSON.parse(full);
+      const to = upgraded.entries.findIndex((e) => e.tag === toTag);
+      assert.ok(to > upTo, `journal lists ${toTag} after ${lastTag}`);
+      upgraded.entries = upgraded.entries.slice(0, to + 1);
+      await writeFile(journalPath, JSON.stringify(upgraded));
       await migrate(drizzle(pool), { migrationsFolder: folder });
     },
   };
@@ -57,15 +62,6 @@ test('0171 clears the old counts and keeps the old release working', async (t) =
     database,
     '0170_referral_first_tip',
   );
-  const journal = JSON.parse(
-    await readFile(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8'),
-  );
-  assert.equal(
-    journal.entries.at(-1).tag,
-    '0171_email_code_lockout_window',
-    'this test is about the newest migration',
-  );
-
   await q(
     `INSERT INTO email_code_lockouts (email, failures, locked_until)
      VALUES ('counting@example.com', 3, NULL),

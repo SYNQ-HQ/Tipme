@@ -23,6 +23,8 @@ import {
   hostPath,
   lastAnswer,
   madeOn,
+  maskSecret,
+  offSince,
   refusal,
   triesOf,
   whenAt,
@@ -46,6 +48,7 @@ import {
   Mono,
   Pill,
   Reveal,
+  useRevealHold,
   Slip,
   SubNav,
   Tag,
@@ -219,6 +222,7 @@ function Endpoint({
 }) {
   const router = useRouter();
   const failing = e.disabledReason === 'failing';
+  const off = offSince(e);
   const [confirm, setConfirm] = useState<null | 'roll' | 'delete'>(null);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<{ tone: 'ok' | 'bad'; text: string }>({
@@ -240,6 +244,9 @@ function Endpoint({
       if (back?.isConnected) back.focus();
     });
   };
+  const hold = useRevealHold(
+    sheet && sheet !== 'edit' ? sheet.secret.secret : null,
+  );
   const closeSheet = () => {
     setSheet(null);
     backToTrigger();
@@ -389,10 +396,17 @@ function Endpoint({
             <dt>Added</dt>
             <dd>{madeOn(e.createdAt)}</dd>
           </div>
+          {/* When it went off (review of #545): only while it's off, and known. */}
+          {off && (
+            <div>
+              <dt>Turned off</dt>
+              <dd>{off}</dd>
+            </div>
+          )}
           <div>
             <dt>Signing secret</dt>
             <dd>
-              <Mono>tm_whsec_••••</Mono>
+              <Mono>{maskSecret(e.secretLast4)}</Mono>
               {e.previousSecretUntil && (
                 <small>
                   Old secret still signs until {whenAt(e.previousSecretUntil)}
@@ -546,7 +560,7 @@ function Endpoint({
         open={sheet !== null}
         onClose={closeSheet}
         busy={busy}
-        held={sheet !== null && sheet !== 'edit'}
+        {...hold.sheet}
         title={
           sheet === 'edit' ? 'Edit endpoint' : sheet ? 'New signing secret' : ''
         }
@@ -577,6 +591,7 @@ function Endpoint({
             value={sheet.secret.secret}
             what="secret"
             onDone={closeSheet}
+            {...hold.reveal}
             after={
               sheet.secret.previousSecretUntil ? (
                 <p className="dpd-hint">

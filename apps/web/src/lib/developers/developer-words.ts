@@ -22,6 +22,21 @@ const ZONE = 'Africa/Lagos';
 export const maskKey = (prefix: string, last4: string) =>
   `${prefix}••••${last4}`;
 
+/**
+ * A webhook signing secret as the endpoint page shows it: `tm_whsec_••••Ab9z`, or the dots alone
+ * while its last 4 isn't known (review of #545). The board's prefix; never the secret.
+ */
+export const maskSecret = (last4: string | null) =>
+  `tm_whsec_••••${last4 ?? ''}`;
+
+/** When a turned-off endpoint went off (review of #545), or null: on, or turned off before 19 Dec. */
+export function offSince(
+  e: { enabled: boolean; disabledAt: string | null },
+  now: Date = new Date(),
+): string | null {
+  return !e.enabled && e.disabledAt ? whenAt(e.disabledAt, now) : null;
+}
+
 /** 12 Dec 2026 (board D2 "Made …"). */
 export const madeOn = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', {

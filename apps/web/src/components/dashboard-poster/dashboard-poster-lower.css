@@ -966,6 +966,11 @@
   font-weight: 600;
   font-size: 13px;
 }
+/* On the base scene's light ground the line takes the board's darker quiet ink, as the developer
+   screens do (#67635b, 5.35:1 on #f4f2ee): the shell's #77736c reads 4.21:1 (review of #545). */
+.dps:not([data-scene]):not([data-theme='dark']) .dps-foot-line {
+  color: #67635b;
+}
 .dps .dps-foot-line a {
   display: inline-flex;
   align-items: center;
