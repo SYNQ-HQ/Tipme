@@ -36,8 +36,11 @@ export function subscribeHidden(listener: () => void) {
   hideListeners.add(listener);
   return () => {
     hideListeners.delete(listener);
-    if (hideListeners.size === 0)
+    if (hideListeners.size === 0) {
       window.removeEventListener('storage', onStorage);
+      // Nothing hears other tabs now, so the next amount reads the stored choice again.
+      hiddenNow = null;
+    }
   };
 }
 /** The stored choice; exported for tests. */

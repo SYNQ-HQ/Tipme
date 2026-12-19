@@ -448,6 +448,31 @@ test('round 2: the hidden choice is read once and shared by every amount', async
   }
 });
 
+test('a change made in another tab while no amount is on screen is read fresh next time', () => {
+  const store = new Map();
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, v),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    H.writeAmountsHidden(false);
+    const off = H.subscribeHidden(() => {});
+    assert.equal(H.readHidden(), false);
+    off(); // the last amount leaves the screen: no storage listener any more
+    store.set('tm-hide-balance', '1'); // another tab hides amounts meanwhile (HIDE_BALANCE_KEY)
+    assert.equal(
+      H.readHidden(),
+      true,
+      'the next amount screen must not use the stale choice',
+    );
+  } finally {
+    delete globalThis.window;
+    delete globalThis.localStorage;
+  }
+});
+
 // Re-review: DOM renders in place of source-text checks, so a screen that imports the helper but
 // still prints a real figure somewhere fails here.
 test('round 2 DOM: Tips’ cards and Campaigns’ table', async () => {
