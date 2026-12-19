@@ -18,7 +18,9 @@ export function LogoPreload() {
 }
 
 function Preload() {
-  if (usePathname() !== '/')
+  const path = usePathname();
+  // Not on Home, and not in the tip button's frame (public API step 7), which has no header.
+  if (path !== '/' && !path.startsWith('/embed/'))
     for (const part of ['ink', 'accent'])
       preload(`/brand/tipme-wordmark-${part}.png`, {
         as: 'image',

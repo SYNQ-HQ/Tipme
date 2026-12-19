@@ -37,6 +37,7 @@ const tip = {
   at: '2026-12-11T08:49:00.000Z',
   netMinor: '485000',
   campaignName: null,
+  linkTag: null,
   purpose: null,
   proof: { referenceTail: null },
 };
@@ -61,6 +62,16 @@ test('sheetRows: You keep, the fee, When and Came from, in that order', () => {
 test('sheetRows: a campaign tip names the campaign', () => {
   const rows = sheetRows({ ...tip, campaignName: 'New shoes' }, fee, now);
   assert.equal(rows.find((r) => r.label === 'Came from').value, 'New shoes');
+});
+
+test('sheetRows: a tip link’s tag adds From link after Came from (public API step 7)', () => {
+  assert.equal(
+    sheetRows(tip, fee, now).some((r) => r.label === 'From link'),
+    false,
+  );
+  const rows = sheetRows({ ...tip, linkTag: 'menu' }, fee, now);
+  const from = rows.findIndex((r) => r.label === 'Came from');
+  assert.deepEqual(rows[from + 1], { label: 'From link', value: 'menu' });
 });
 
 test('sheetRows: a purpose adds For; none adds nothing', () => {

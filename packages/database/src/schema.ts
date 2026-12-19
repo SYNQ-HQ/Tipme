@@ -4430,6 +4430,28 @@ export const tipCampaigns = pgTable(
 );
 
 /**
+ * A tip link's source tag (`?src=` on the link, the tip button or the QR code; public API step 7),
+ * kept beside the tip as tip_campaigns is. Shown to the page owner only (Tips, the CSV export, the
+ * public API's tip and webhook bodies), never to supporters. Written with the tip, never changed.
+ */
+export const tipLinkTags = pgTable(
+  'tip_link_tags',
+  {
+    tipId: uuid('tip_id')
+      .primaryKey()
+      .references(() => tips.id),
+    tag: text('tag').notNull(),
+  },
+  (table) => [
+    index('tip_link_tags_tag').on(table.tag),
+    check(
+      'tip_link_tags_tag_format',
+      sql`${table.tag} ~ '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'`,
+    ),
+  ],
+);
+
+/**
  * When a page's plan changed (plan 2026-11-14 Task 2). Written only by `recomputePlan`, the one place
  * `profiles.plan` changes, so statements know which days were Pro and a goal pauses while Pro has
  * lapsed. Pages that were Pro at the release got one backfilled `pro` row (ruling G6).

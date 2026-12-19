@@ -43,6 +43,11 @@ export interface ReleaseInfo {
    * people see it only while on; today's Home stays for everyone otherwise.
    */
   dashboardPoster: boolean;
+  /**
+   * The live developer API is open (the `developer_api` switch). The web's /embed/<handle> frame
+   * (public API step 7) answers 404 while it is off. Older APIs send nothing: read as off.
+   */
+  developerApi?: boolean;
 }
 
 /** GET /health/backups (PR-011): how old the newest backups are, and the WAL archiver's state. */

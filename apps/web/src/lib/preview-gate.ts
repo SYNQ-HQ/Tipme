@@ -20,6 +20,9 @@ const OPEN = [
   // Pictures from public/ (the repository's own files): self-hosted, Next's image optimiser
   // fetches them from this server with no headers, so with no ticket (26 Nov 2026).
   /^\/(brand|covers|illustrations|portraits|pro)\/([\w-]+\/)*[\w.-]+\.(png|webp|jpe?g|avif|svg)$/,
+  // The tip button's frozen script (public API step 7): a repository file that websites load
+  // with no ticket. Exact name only; the /embed/<handle> pages stay behind the gate.
+  /^\/embed\/v1\.js$/,
 ];
 
 export function gateDecision(input: {

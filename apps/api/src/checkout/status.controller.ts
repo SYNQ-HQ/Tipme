@@ -12,6 +12,7 @@ import {
 import type { ApiDataResponse, TipStatusView } from '@tipme/contracts';
 import {
   apiCheckoutReturnOf,
+  featureOn,
   stopRecognition,
   tipStatusView,
 } from '@tipme/database';
@@ -42,7 +43,11 @@ export class StatusController {
     response.setHeader('Cache-Control', 'private, no-store');
     requireStatusToken(this.config.STATUS_TOKEN_SECRET, tipId, authorization);
     await this.receipt.check(tipId);
-    const view = await tipStatusView(this.database.db, tipId, new Date());
+    // Public API step 7: the tip's public id (for the tip button's tipme:paid) only while the
+    // developer API is open; with it off the receipt sends nothing to the page that opened it.
+    const view = await tipStatusView(this.database.db, tipId, new Date(), {
+      publicId: await featureOn(this.database.db, 'developer_api'),
+    });
     if (!view) throw new NotFoundException();
     // Live updates on: the receipt may follow this tip on /v1/tips/:tipId/events. Off: no new
     // request at all, so the field says false rather than being left out.

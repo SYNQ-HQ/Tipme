@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { previewServerKey } from '@tipme/domain';
 import { createSinglePlaceRedirect } from '@/lib/business/single-place';
 import { shortLinkTarget } from '@/lib/handle-redirect';
+import { embedCaseTarget } from '@/lib/embed/embed-path';
 import { indexNowResponse } from '@/lib/indexnow';
 import { gateDecision, PREVIEW_COOKIE } from '@/lib/preview-gate';
 import { launchTargetFrom } from '@/lib/display-settings';
@@ -51,6 +52,21 @@ async function businessRedirect(
 }
 
 export async function proxy(request: NextRequest) {
+  // /Embed/ada and other casings of the tip button's path: the lower-case page first (review
+  // round 3). The redirect has no content and refuses frames; it stays on this site.
+  const embedTarget = embedCaseTarget(
+    request.nextUrl.pathname,
+    request.nextUrl.search,
+  );
+  if (embedTarget) {
+    const toEmbed = NextResponse.redirect(
+      new URL(embedTarget, request.nextUrl.origin),
+      308,
+    );
+    toEmbed.headers.set('X-Frame-Options', 'DENY');
+    toEmbed.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+    return toEmbed;
+  }
   const launch = launchDecision({
     path: request.nextUrl.pathname,
     // Set in admin (owner, 14 Nov 2026, #216); the old setting until then; unreadable, no gate.
@@ -105,11 +121,20 @@ export async function proxy(request: NextRequest) {
   if (decision !== 'login') {
     const response = (await businessRedirect(request)) ?? NextResponse.next();
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    // Let through by the visitor's ticket: a shared cache must never hand it to someone without
+    // one, so it never goes out public (the /embed page's s-maxage, review round 4). Open files
+    // (exempt) keep their own cache.
+    if (decision === 'pass')
+      response.headers.set('Cache-Control', 'private, no-store, max-age=0');
     return response;
   }
   const login = new URL('/preview-login', request.url);
   login.searchParams.set('next', `${pathname}${search}`);
-  return NextResponse.redirect(login, 303);
+  const toLogin = NextResponse.redirect(login, 303);
+  // It depends on the visitor's ticket: never kept by a shared cache, even where the path's own
+  // answer may be (the /embed page, decision 10).
+  toLogin.headers.set('Cache-Control', 'private, no-store, max-age=0');
+  return toLogin;
 }
 
 export const config = {

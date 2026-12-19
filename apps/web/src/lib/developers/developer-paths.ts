@@ -12,9 +12,11 @@ export const developerHref = {
     `${DEVELOPERS}/webhooks?id=${encodeURIComponent(id)}`,
   log: `${DEVELOPERS}/log`,
   usage: `${DEVELOPERS}/usage`,
+  /** Button & links (public API step 7, board B1). */
+  button: `${DEVELOPERS}/button`,
 } as const;
 
-/** One of the five Developers screens (or the endpoint page under Webhooks). */
+/** One of the Developers screens (or the endpoint page under Webhooks). */
 export const isDevelopersPath = (pathname: string) =>
   pathname === DEVELOPERS ||
   pathname === `${DEVELOPERS}/` ||

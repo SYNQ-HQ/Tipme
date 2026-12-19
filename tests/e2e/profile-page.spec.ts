@@ -7,7 +7,7 @@ import {
   signUpRecipient,
   withAxe,
 } from './helpers';
-import { makePagePro } from './ops-helpers';
+import { makePagePro, sql } from './ops-helpers';
 import {
   LONG_NAME,
   UNBROKEN_NAME,
@@ -1372,4 +1372,81 @@ test('forced colours: the panel, keys and wells keep an edge', async ({
   );
   for (const edge of edges) expect(edge).toMatch(/^solid [1-9]/);
   await expectAccessible(page, 'forced colours');
+});
+
+// Public API step 7 (plan Task 5): a tip link may start on an amount (?amount=, whole naira) and
+// carry a source tag (?src=) kept beside the tip for the page owner. Only a starting point: the
+// quote runs as always, and the supporter can change it.
+test.describe('tip links', () => {
+  const tagOf = async (tipId: string) =>
+    (
+      await sql<{ tag: string }>(
+        'SELECT tag FROM tip_link_tags WHERE tip_id = $1',
+        [tipId],
+      )
+    )[0]?.tag ?? null;
+  const tipIdFrom = (url: string) => new URL(url).pathname.split('/').pop()!;
+
+  test('?amount= starts on the matching key, else the typed field; too small does nothing', async ({
+    page,
+  }) => {
+    await page.goto('/@ada?amount=5000');
+    await expect(page.getByRole('radio', { name: '5,000 NGN' })).toBeChecked();
+    await page.goto('/@ada?amount=7500');
+    await expect(page.getByLabel(/^Other amount/)).toHaveValue('7,500');
+    for (const bad of ['500', '5e3', 'abc', '1234567890']) {
+      await page.goto(`/@ada?amount=${bad}`);
+      await expect(
+        page.getByRole('radio', { name: '2,000 NGN' }),
+      ).toBeChecked();
+      await expect(page.getByLabel(/^Other amount/)).toHaveValue('');
+    }
+  });
+
+  test('a typed starting amount is still quoted, and the tag rides the tip', async ({
+    page,
+  }) => {
+    const quoted: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/v1/tip-quotes')) quoted.push(r.postData() ?? '');
+    });
+    await page.goto('/@ada?amount=7500&src=blog-77');
+    await expect(page.getByLabel(/^Other amount/)).toHaveValue('7,500');
+    await page.evaluate(() =>
+      (document.activeElement as HTMLElement | null)?.blur(),
+    );
+    await tipButton(page).click();
+    await page.waitForURL(/\/mock-checkout\//);
+    expect(quoted.some((body) => body.includes('"amountMinor":"750000"'))).toBe(
+      true,
+    );
+    await page.getByRole('button', { name: /^Pay/ }).click();
+    await page.waitForURL(/\/tip\//);
+    expect(await tagOf(tipIdFrom(page.url()))).toBe('blog-77');
+    // The tag is the owner's only: never on the supporter's receipt.
+    await expect(page.locator('body')).not.toContainText('blog-77');
+  });
+
+  test('?src=qr still counts as a scan, leaves the address, and tags the tip qr', async ({
+    page,
+  }) => {
+    await page.goto('/@ada?src=qr');
+    await expect(page).toHaveURL(/\/@ada$/);
+    await tipButton(page).click();
+    await page.waitForURL(/\/mock-checkout\//);
+    await page.getByRole('button', { name: /^Pay/ }).click();
+    await page.waitForURL(/\/tip\//);
+    await expect.poll(() => tagOf(tipIdFrom(page.url()))).toBe('qr');
+  });
+
+  test('a malformed tag is dropped and the tip goes through', async ({
+    page,
+  }) => {
+    await page.goto('/@ada?src=Menu%20page!');
+    await tipButton(page).click();
+    await page.waitForURL(/\/mock-checkout\//);
+    await page.getByRole('button', { name: /^Pay/ }).click();
+    await page.waitForURL(/\/tip\//);
+    expect(await tagOf(tipIdFrom(page.url()))).toBe(null);
+  });
 });
