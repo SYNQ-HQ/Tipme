@@ -71,13 +71,16 @@ export const publicApiTipSchema = z.object({
   source: z.enum(PUBLIC_TIP_SOURCES),
   /**
    * The tip link's source tag (`?src=` on the link, the button or the QR code), so you can tell which
-   * link a tip came from; null when there was none. Only the page owner sees it.
+   * link a tip came from; null when there was none. Only the page owner sees it. Reads always carry
+   * it; a webhook body is frozen when the event happens, so one from before tags existed (a retry
+   * or a resend) has no `tag` (review m11).
    */
   tag: z
     .string()
     .nullable()
+    .optional()
     .describe(
-      'The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.',
+      'The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.',
     ),
   /** The key whose checkout made the tip. */
   key: idOf('key').nullable(),

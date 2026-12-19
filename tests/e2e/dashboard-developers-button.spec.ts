@@ -78,18 +78,25 @@ test.describe('button & links', () => {
     await expect(code).toContainText(`data-tipme="${handle}"`);
     await expect(code).toContainText(`integrity="${EMBED_V1_SRI}"`);
     const snippet = await code.textContent();
-    await copyCard(page).getByRole('button', { name: 'Copy' }).click();
+    const copyButton = copyCard(page).getByRole('button', { name: 'Copy' });
+    await copyButton.focus();
+    await page.keyboard.press('Enter');
+    // Said aloud, and the button stays where the keyboard left it.
+    await expect(copyCard(page).getByRole('status')).toHaveText(
+      'Copied. Paste it into your site’s HTML.',
+    );
     await expect(
-      page.getByText('Copied. Paste it into your site’s HTML.'),
-    ).toBeVisible();
+      copyCard(page).getByRole('button', { name: /^Copied/ }),
+    ).toBeFocused();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       snippet,
     );
     expect(snippet).toContain(`<script src="${WEB_ORIGIN}/embed/v1.js"`);
-    // Copied goes after 3 seconds.
-    await expect(
-      page.getByText('Copied. Paste it into your site’s HTML.'),
-    ).toHaveCount(0, { timeout: 5_000 });
+    // Copied goes after 3 seconds; the button is Copy again, still focused.
+    await expect(copyCard(page).getByRole('status')).toHaveText('', {
+      timeout: 5_000,
+    });
+    await expect(copyButton).toBeFocused();
     await expectDevelopersAccessible(page);
   });
 
@@ -136,6 +143,12 @@ test.describe('button & links', () => {
     await expect(
       copyCard(page).getByRole('button', { name: 'Copy' }),
     ).toBeDisabled();
+    // The tip link never carries the card's amounts: it can still be copied.
+    await copyCard(page).getByRole('tab', { name: 'Tip link' }).click();
+    await expect(
+      copyCard(page).getByRole('button', { name: 'Copy' }),
+    ).toBeEnabled();
+    await copyCard(page).getByRole('tab', { name: 'Iframe' }).click();
     await page.getByRole('checkbox', { name: '₦5,000' }).check();
     await expect(code).toContainText('amounts=5000"');
     await expectDevelopersAccessible(page);
@@ -159,6 +172,15 @@ test.describe('button & links', () => {
       page.getByText('Use letters, numbers and dashes only, like menu-page.'),
     ).toBeVisible();
     await expect(marked(page)).toHaveText('Check the 2 fields marked below.');
+    // The script never carries the amount or the tag: it can still be copied.
+    await copyCard(page).getByRole('tab', { name: 'Script' }).click();
+    await expect(
+      copyCard(page).getByRole('button', { name: 'Copy' }),
+    ).toBeEnabled();
+    await copyCard(page).getByRole('tab', { name: 'Tip link' }).click();
+    await expect(
+      copyCard(page).getByRole('button', { name: 'Copy' }),
+    ).toBeDisabled();
     await page
       .getByLabel('Start on an amount in naira (optional)')
       .fill('5,000');
@@ -183,7 +205,16 @@ test.describe('button & links', () => {
       copyCard(page).getByRole('tab', { name: 'QR code' }),
     ).toHaveAttribute('aria-selected', 'true');
     await expect(
-      page.getByRole('img', { name: `QR code for ${WEB_ORIGIN}/@${handle}` }),
+      page.getByRole('img', {
+        name: `QR code for ${WEB_ORIGIN}/@${handle}?src=qr`,
+      }),
+    ).toBeVisible();
+    // Without a tag of its own the code counts as a QR scan, as My QR's does; a tag replaces it.
+    await page.getByLabel('Source tag (optional)').fill('table-4');
+    await expect(
+      page.getByRole('img', {
+        name: `QR code for ${WEB_ORIGIN}/@${handle}?src=table-4`,
+      }),
     ).toBeVisible();
     await expect(
       page.getByRole('link', { name: 'Open in My QR' }),

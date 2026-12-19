@@ -1605,6 +1605,9 @@
   margin: 0 0 12px;
 }
 .dpd .blcopied {
+  border: 0;
+  font-family: inherit;
+  cursor: default;
   display: inline-flex;
   align-items: center;
   gap: 8px;

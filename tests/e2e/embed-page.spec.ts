@@ -73,7 +73,7 @@ test.describe('the /embed page', () => {
     page,
     request,
   }) => {
-    for (const path of ['/@ada', '/dashboard', '/embed', '/']) {
+    for (const path of ['/@ada', '/dashboard', '/embed', '/embed/ada/x', '/']) {
       const response = await request.get(path, { maxRedirects: 0 });
       const csp = response.headers()['content-security-policy'] ?? '';
       expect(csp, path).toContain("frame-ancestors 'none'");

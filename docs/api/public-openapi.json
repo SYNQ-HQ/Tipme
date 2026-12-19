@@ -724,7 +724,7 @@
                                         ]
                                       },
                                       "tag": {
-                                        "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                                        "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
                                         "type": [
                                           "string",
                                           "null"
@@ -776,7 +776,6 @@
                                       "currency",
                                       "supporter_name",
                                       "source",
-                                      "tag",
                                       "key",
                                       "checkout",
                                       "created_at",
@@ -1155,7 +1154,7 @@
                                       ]
                                     },
                                     "tag": {
-                                      "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                                      "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
                                       "type": [
                                         "string",
                                         "null"
@@ -1207,7 +1206,6 @@
                                     "currency",
                                     "supporter_name",
                                     "source",
-                                    "tag",
                                     "key",
                                     "checkout",
                                     "created_at",
@@ -1984,7 +1982,7 @@
                             ]
                           },
                           "tag": {
-                            "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                            "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
                             "type": [
                               "string",
                               "null"
@@ -2036,7 +2034,6 @@
                           "currency",
                           "supporter_name",
                           "source",
-                          "tag",
                           "key",
                           "checkout",
                           "created_at",
@@ -2178,7 +2175,7 @@
                           ]
                         },
                         "tag": {
-                          "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                          "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
                           "type": [
                             "string",
                             "null"
@@ -2230,7 +2227,6 @@
                         "currency",
                         "supporter_name",
                         "source",
-                        "tag",
                         "key",
                         "checkout",
                         "created_at",

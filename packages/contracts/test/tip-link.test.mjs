@@ -211,4 +211,7 @@ test('the public tip carries its link tag, or null', () => {
   };
   assert.equal(publicApiTipSchema.parse(tip).tag, null);
   assert.equal(publicApiTipSchema.parse({ ...tip, tag: 'menu' }).tag, 'menu');
+  // A webhook delivery frozen before tags existed (a retry or a resend) has none (review m11).
+  const { tag: _none, ...older } = tip;
+  assert.equal(publicApiTipSchema.parse(older).tag, undefined);
 });

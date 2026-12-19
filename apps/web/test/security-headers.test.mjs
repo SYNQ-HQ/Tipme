@@ -210,7 +210,7 @@ test('the embed policy is the site policy framed by anyone, with no X-Frame-Opti
   );
 });
 
-test('the site-wide entry skips /embed/… only; bare /embed keeps refusing frames', () => {
+test('the site-wide entry skips /embed/<one segment> only; bare /embed and deeper paths keep refusing frames', () => {
   // Next.js's own matcher for custom routes.
   const require = createRequire(import.meta.url);
   const {
@@ -226,9 +226,12 @@ test('the site-wide entry skips /embed/… only; bare /embed keeps refusing fram
     '/embedded',
     '/embed',
     '/tip/x',
+    // Deeper than /embed/<handle>: Next's own 404 with the full site header, never framed.
+    '/embed/ada/x',
+    '/embed/ada/x/y',
   ])
     assert.ok(site(path) && !embed(path), path);
-  for (const path of ['/embed/ada', '/embed/v1.js', '/embed/ada/x'])
+  for (const path of ['/embed/ada', '/embed/v1.js', '/embed/Ada_9'])
     assert.ok(!site(path) && embed(path), path);
   assert.ok(getPathMatch(EMBED_SCRIPT_SOURCE, opts)('/embed/v1.js'));
 });

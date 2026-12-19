@@ -258,6 +258,19 @@ function Make({ closed, startTab }: { closed: boolean; startTab: Tab }) {
     amountNaira,
     tag,
   });
+  // The QR code counts as a QR scan (src=qr), as My QR's does, unless a tag of its own replaces it.
+  const qrLink = tipLink({
+    origin,
+    handle: profile.handle,
+    amountNaira,
+    tag: tag ?? 'qr',
+  });
+  // Copy waits only on the fields this tab's text carries: the snippets never carry the link's
+  // amount or tag, and the link never carries the button's words or the card's amounts.
+  const blocked =
+    tab === 'link' || tab === 'qr'
+      ? Boolean(errors.amount || errors.tag)
+      : Boolean(errors.label || errors.amounts);
   const text =
     tab === 'script'
       ? scriptSnippet(choices)
@@ -509,14 +522,17 @@ function Make({ closed, startTab }: { closed: boolean; startTab: Tab }) {
             setTab={setTab}
             text={text}
             link={link}
+            qrLink={qrLink}
             amountNaira={amountNaira}
-            blocked={marked > 0}
+            blocked={blocked}
           />
         </div>
       </div>
     </>
   );
 }
+
+const COPIED = 'Copied. Paste it into your site’s HTML.';
 
 const NOTES: Record<Tab, string[]> = {
   script: [
@@ -535,6 +551,7 @@ function CopyIt({
   setTab,
   text,
   link,
+  qrLink,
   amountNaira,
   blocked,
 }: {
@@ -542,6 +559,7 @@ function CopyIt({
   setTab: (tab: Tab) => void;
   text: string;
   link: string;
+  qrLink: string;
   amountNaira: number | null;
   blocked: boolean;
 }) {
@@ -561,11 +579,11 @@ function CopyIt({
     () =>
       tab === 'qr'
         ? paperCodeSvg(
-            link,
+            qrLink,
             paperCode(profile.qrStyle, profile.qrCodeColour ?? null),
           )
         : '',
-    [tab, link, profile.qrStyle, profile.qrCodeColour],
+    [tab, qrLink, profile.qrStyle, profile.qrCodeColour],
   );
 
   const copy = async () => {
@@ -603,24 +621,19 @@ function CopyIt({
     tabs.current[to]?.focus();
   };
 
+  // One button throughout, so focus stays on it: it takes the board's Copied look for 3 seconds,
+  // and the status line below says the same words aloud.
   const copyButton = (
     <div className="dpd-btns">
-      {said === 'copied' ? (
-        <span className="blcopied">
-          <Icon name="check" />
-          Copied. Paste it into your site’s HTML.
-        </span>
-      ) : (
-        <Pill
-          tone="p"
-          sm
-          icon="copy"
-          disabled={blocked}
-          onClick={() => void copy()}
-        >
-          Copy
-        </Pill>
-      )}
+      <button
+        type="button"
+        className={said === 'copied' ? 'blcopied' : 'dpd-pill p sm'}
+        disabled={blocked && said !== 'copied'}
+        onClick={() => void copy()}
+      >
+        <Icon name={said === 'copied' ? 'check' : 'copy'} />
+        {said === 'copied' ? COPIED : 'Copy'}
+      </button>
     </div>
   );
   let body: ReactNode;
@@ -630,11 +643,11 @@ function CopyIt({
         <div
           className="bl-q"
           role="img"
-          aria-label={`QR code for ${link}`}
+          aria-label={`QR code for ${qrLink}`}
           dangerouslySetInnerHTML={{ __html: svg }}
         />
         <div className="bl-t">
-          <span className="blurl">{link}</span>
+          <span className="blurl">{qrLink}</span>
           <p className="dpd-p">
             This code opens your tip page
             {amountNaira !== null ? ` on ${nairaLabel(amountNaira * 100)}` : ''}
@@ -702,7 +715,13 @@ function CopyIt({
       >
         {body}
         <p className="dpd-status" role="status">
-          {said === 'by-hand' ? 'Press Ctrl+C (⌘C on a Mac) to copy.' : ''}
+          {said === 'by-hand' ? (
+            'Press Ctrl+C (⌘C on a Mac) to copy.'
+          ) : said === 'copied' ? (
+            <span className="sr-only">{COPIED}</span>
+          ) : (
+            ''
+          )}
         </p>
         {NOTES[tab].length > 0 && (
           <ul className="blnote">

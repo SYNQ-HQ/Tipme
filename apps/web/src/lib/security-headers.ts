@@ -16,15 +16,17 @@ export const STUDIO_PREVIEW_SOURCE = '/studio-preview';
 
 /**
  * The tip button's frame and script (public API step 7): the only paths any site may frame
- * (`frame-ancestors *`, no X-Frame-Options). One or more segments, so bare `/embed` stays refused.
+ * (`frame-ancestors *`, no X-Frame-Options). Exactly one segment, `/embed/<handle>` and
+ * `/embed/v1.js`: bare `/embed` and anything deeper (Next's 404, with the site header) stay refused.
  */
-export const EMBED_SOURCE = '/embed/:path+';
+export const EMBED_SOURCE = '/embed/:handle';
 
 /**
  * Every other path. Next.js cannot take a header away per path, so the site-wide entry skips
- * `/embed/…` instead of being overridden there; together with EMBED_SOURCE it covers every path once.
+ * `/embed/<one segment>` instead of being overridden there; together with EMBED_SOURCE it covers
+ * every path once.
  */
-export const SITE_SOURCE = '/((?!embed/).*)';
+export const SITE_SOURCE = '/((?!embed/[^/]+$).*)';
 
 /** The frozen embed script: cached for a year and loadable by any site with SRI (CORS). */
 export const EMBED_SCRIPT_SOURCE = '/embed/v1.js';
