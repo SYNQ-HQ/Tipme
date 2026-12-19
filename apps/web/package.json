@@ -8,7 +8,8 @@
     "start": "next start --hostname 127.0.0.1",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "embed:hash": "node scripts/embed-hash.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "11.7.0",
