@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DashboardSummary } from '@tipme/contracts';
 import { Card } from '@tipme/ui';
 import { DeletePage } from '@/app/dashboard/settings/sections/data';
-import { Money } from '@/components/money';
+import { Amount } from '../hidden-amount';
 import {
   CLOSE_ACCOUNT_WORDS,
   closeAccountStage,
@@ -103,7 +103,7 @@ export function CloseAccount() {
               </span>
               <span className="dpst-hold-txt">
                 <b>
-                  Withdraw <Money minor={stage.minor} /> first
+                  Withdraw <Amount minor={stage.minor} /> first
                 </b>
                 <small>You can’t close an account with money in it.</small>
               </span>

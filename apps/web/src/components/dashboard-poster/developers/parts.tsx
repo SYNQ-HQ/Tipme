@@ -3,10 +3,12 @@ import Link from 'next/link';
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import type { ApiKeyMode } from '@tipme/contracts';
 import { developerHref } from '@/lib/developers/developer-paths';
@@ -307,6 +309,7 @@ export function Slip({
   alert = false,
   label,
   stepFocus = false,
+  ref,
 }: {
   tone: SlipTone;
   title?: ReactNode;
@@ -317,9 +320,11 @@ export function Slip({
   label?: string;
   /** Takes focus when its sheet steps back to it (useStepFocus). */
   stepFocus?: boolean;
+  ref?: Ref<HTMLDivElement>;
 }) {
   return (
     <div
+      ref={ref}
       className={`dpd-slip ${tone} dp-rv`}
       role={alert ? 'alert' : label ? 'group' : undefined}
       aria-label={label}
@@ -437,11 +442,14 @@ export function CopyPill({
   tone = 'p',
   label = 'Copy',
   autoFocus = false,
+  onCopied,
 }: {
   value: string;
   tone?: PillTone;
   label?: string;
   autoFocus?: boolean;
+  /** After the clipboard took it (not when copying failed). */
+  onCopied?: () => void;
 }) {
   const [said, setSaid] = useState<'' | 'done' | 'failed'>('');
   const copy = async () => {
@@ -449,6 +457,7 @@ export function CopyPill({
       if (!navigator.clipboard) throw new Error('no clipboard');
       await navigator.clipboard.writeText(value);
       setSaid('done');
+      onCopied?.();
       setTimeout(() => setSaid(''), 2000);
     } catch {
       setSaid('failed');
@@ -479,6 +488,30 @@ export function CopyPill({
   );
 }
 
+/**
+ * A secret shown once holds its sheet until it is copied (owner, 19 Dec 2026): Escape, the backdrop
+ * or the swipe ask first, in the sheet. Keyed by the secret, so each new one is held again.
+ * `sheet` goes on the PosterSheet, `reveal` on the Reveal.
+ */
+export function useRevealHold(secret: string | null) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const held = secret !== null && copied !== secret;
+  return {
+    sheet: {
+      held,
+      onHeldDismiss: () => setAsking(secret),
+    },
+    reveal: {
+      held,
+      asking: held && asking === secret,
+      onAsk: () => setAsking(secret),
+      onCopied: () => setCopied(secret),
+      onKeepOpen: () => setAsking(null),
+    },
+  };
+}
+
 /** Shown once (board reveal): the warning, the value, Copy, then "I’ve saved it". */
 export function Reveal({
   label,
@@ -486,15 +519,39 @@ export function Reveal({
   what,
   after,
   onDone,
+  held = false,
+  asking = false,
+  onAsk,
+  onCopied,
+  onKeepOpen,
 }: {
   label: string;
   value: string;
   what: 'key' | 'secret';
   after?: ReactNode;
   onDone: () => void;
+  /** Not copied yet: "I’ve saved it" asks first, as Escape and the backdrop do (useRevealHold). */
+  held?: boolean;
+  /** Escape or the backdrop before a copy: ask whether to close (useRevealHold). */
+  asking?: boolean;
+  onAsk?: () => void;
+  onCopied?: () => void;
+  onKeepOpen?: () => void;
 }) {
+  const box = useRef<HTMLDivElement | null>(null);
+  // Copied by hand (selected, then the keyboard or the menu) counts as copied too, when the whole
+  // secret was selected (review of #554, M4). On the document: the copy event goes to the focused
+  // element, which needn't be the code.
+  useEffect(() => {
+    if (!onCopied) return;
+    const copied = () => {
+      if (window.getSelection()?.toString().includes(value)) onCopied();
+    };
+    document.addEventListener('copy', copied);
+    return () => document.removeEventListener('copy', copied);
+  }, [onCopied, value]);
   return (
-    <>
+    <div ref={box}>
       <p className="dpd-once" role="note">
         <Icon name="lock" />
         <span>
@@ -507,16 +564,72 @@ export function Reveal({
         <code data-testid="dpd-revealed">{value}</code>
         <div className="dpd-btns">
           {/* The sheet's new step: focus goes to Copy (fix round 1, I2). */}
-          <CopyPill value={value} autoFocus />
+          <CopyPill value={value} autoFocus onCopied={onCopied} />
         </div>
       </div>
       {after}
-      <div className="dpd-btns">
-        <Pill tone="k" onClick={onDone}>
-          I’ve saved it
-        </Pill>
-      </div>
-    </>
+      {asking ? (
+        <CloseAsk
+          what={what}
+          onKeep={() => {
+            onKeepOpen?.();
+            // Back to Copy, the thing still to do.
+            requestAnimationFrame(() =>
+              box.current
+                ?.querySelector<HTMLElement>('.dpd-secret button')
+                ?.focus(),
+            );
+          }}
+          onClose={onDone}
+        />
+      ) : (
+        <div className="dpd-btns">
+          {/* Before a copy it asks, as Escape does: the owner's "open until copied" (review of
+              #554, I1). Close anyway is the way out without one. */}
+          <Pill tone="k" onClick={held && onAsk ? onAsk : onDone}>
+            I’ve saved it
+          </Pill>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Close without copying?" in the sheet (owner, 19 Dec 2026): two equal choices, read out as an
+ * alert, focus on Keep it open (the safe one). Escape again keeps it open (the sheet stays held).
+ */
+function CloseAsk({
+  what,
+  onKeep,
+  onClose,
+}: {
+  what: 'key' | 'secret';
+  onKeep: () => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    box.current?.querySelector('button')?.focus();
+  }, []);
+  return (
+    <div ref={box}>
+      <Slip
+        tone="waiting"
+        alert
+        title={`Close without copying? You won’t see this ${what} again.`}
+        actions={
+          <>
+            <Pill tone="ghost" sm onClick={onKeep}>
+              Keep it open
+            </Pill>
+            <Pill tone="ghost" sm onClick={onClose}>
+              Close anyway
+            </Pill>
+          </>
+        }
+      />
+    </div>
   );
 }
 

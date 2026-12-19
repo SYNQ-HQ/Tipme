@@ -26,7 +26,18 @@ export async function resolve(specifier, context, next) {
     base = new URL(specifier, context.parentURL);
   const found = base && probe(base);
   if (found) return { url: found, shortCircuit: true, format: 'module' };
-  if (specifier === 'next/link' || specifier === 'next/navigation')
+  // A stylesheet a component imports for the page: nothing to load in a test.
+  if (specifier.endsWith('.css'))
+    return {
+      url: new URL('./next-stub.mjs?css', import.meta.url).href,
+      shortCircuit: true,
+      format: 'module',
+    };
+  if (
+    specifier === 'next/link' ||
+    specifier === 'next/navigation' ||
+    specifier === 'next/image'
+  )
     return {
       url: new URL(`./next-stub.mjs?${specifier}`, import.meta.url).href,
       shortCircuit: true,
@@ -42,7 +53,11 @@ export async function load(url, context, next) {
       shortCircuit: true,
       source: url.endsWith('link')
         ? "import { createElement } from 'react'; export default function Link({ href, ...r }) { return createElement('a', { href, ...r }); }"
-        : 'export const useRouter = () => ({ push() {}, replace() {}, back() {} }); export const usePathname = () => "/";',
+        : url.endsWith('image')
+          ? "import { createElement } from 'react'; export default function Image({ src, alt, unoptimized, priority, ...r }) { return createElement('img', { src, alt, ...r }); }"
+          : url.endsWith('css')
+            ? 'export default {};'
+            : 'export const useRouter = () => ({ push() {}, replace() {}, back() {} }); export const usePathname = () => "/"; export const useParams = () => ({}); export const useSearchParams = () => new URLSearchParams();',
     };
   if (
     /\.tsx?$/.test(url) &&

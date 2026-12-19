@@ -2,12 +2,12 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { DashboardSummary } from '@tipme/contracts';
-import { formatNaira } from '@/lib/demo-amount';
 import { change } from '@/lib/money';
 import { dayBars } from '@/lib/poster-home-lower';
 import { Bars } from './bars';
 import { LowerIcon } from './icons';
 import { SectionHead } from './section-head';
+import { Amount } from '../hidden-amount';
 
 /** A change against the period before, in today's Home's words ("▲ 12% vs yesterday"). */
 function Delta({
@@ -40,7 +40,9 @@ export function Numbers({ summary }: { summary: DashboardSummary }) {
         <div className="dp-c3 dp-rv">
           <div className="dp-card dp-stat">
             <span className="dp-mute">Today</span>
-            <span className="dp-v dp-num">{formatNaira(summary.today)}</span>
+            <span className="dp-v dp-num">
+              <Amount minor={summary.today} />
+            </span>
             <Delta
               current={summary.today}
               previous={summary.yesterday}
@@ -51,7 +53,9 @@ export function Numbers({ summary }: { summary: DashboardSummary }) {
         <div className="dp-c3 dp-rv">
           <div className="dp-card dp-stat">
             <span className="dp-mute">This week</span>
-            <span className="dp-v dp-num">{formatNaira(summary.thisWeek)}</span>
+            <span className="dp-v dp-num">
+              <Amount minor={summary.thisWeek} />
+            </span>
             <Delta
               current={summary.thisWeek}
               previous={summary.lastWeek}

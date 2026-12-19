@@ -362,7 +362,9 @@ export function PosterWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
           }}
         />
       )}
-      {toast && <PosterToast text={toast} onDone={() => setToast(null)} />}
+      {toast && (
+        <PosterToast hideAmounts text={toast} onDone={() => setToast(null)} />
+      )}
       <canvas ref={canvas} className="dpw-burst" aria-hidden="true" />
     </div>
   );

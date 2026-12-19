@@ -28,6 +28,11 @@ export interface DirectStep {
   state: DirectStepState;
   /** For a later step: the step it waits for ("After step N"). */
   after?: number;
+  /**
+   * A later step whose card stays out anyway: step 3 waiting only for the bank keeps its
+   * (secondary) Continue setup, where Home's reminder sends (G2 #3, review I2).
+   */
+  keepOpen?: true;
 }
 
 /**
@@ -80,6 +85,10 @@ export function directGetPaidSteps(input: {
         ? 'todo'
         : // Nothing more to give here: our payment partner is finishing its check.
           'waiting';
+  // G2 #3 (owner, 18 Dec 2026): with nothing left to give but the bank (still to add, or being
+  // checked), step 3 says "After step 2", not "Waiting"; its card stays out.
+  const afterBank =
+    three === 'waiting' && (two === 'todo' || two === 'waiting');
 
   return [
     { n: 1, title: DIRECT_STEP_TITLES[0], state: one },
@@ -89,6 +98,14 @@ export function directGetPaidSteps(input: {
       : { n: 2, title: DIRECT_STEP_TITLES[1], state: two },
     three === 'later'
       ? { n: 3, title: DIRECT_STEP_TITLES[2], state: 'later', after: 1 }
-      : { n: 3, title: DIRECT_STEP_TITLES[2], state: three },
+      : afterBank
+        ? {
+            n: 3,
+            title: DIRECT_STEP_TITLES[2],
+            state: 'later',
+            after: 2,
+            keepOpen: true,
+          }
+        : { n: 3, title: DIRECT_STEP_TITLES[2], state: three },
   ];
 }

@@ -56,6 +56,8 @@ export function endpoint(
     description: null,
     enabled: true,
     disabledReason: null,
+    disabledAt: null,
+    secretLast4: `s${String(n).padStart(3, '0')}`,
     previousSecretUntil: null,
     createdAt: NOW,
     ...over,
@@ -217,8 +219,9 @@ export const keySheet = (page: Page) => page.getByTestId('dpd-key-sheet');
 
 /**
  * No axe violations in the developer screens (their sheets render inside them), when
- * TIPME_UI_CHECKS=enforce. The shell around them (footer, Test mode pill) has its own findings on
- * every base-scene poster page, reported apart (fix round 1, I3).
+ * TIPME_UI_CHECKS=enforce. The shell around them is checked apart: its footer line and Test mode
+ * pill, reported in fix round 1 (I3), now read 4.5:1 (dashboard-poster-shell-css and
+ * dashboard-poster-lower-css tests, review of #545).
  */
 export async function expectDevelopersAccessible(page: Page) {
   if (UI_CHECKS !== 'enforce') return;
@@ -235,19 +238,50 @@ export async function expectDevelopersAccessible(page: Page) {
 }
 
 /**
- * A sheet showing a secret once stays open until Done (owner, M6): Escape and a backdrop click
- * leave it, and the secret, where they are, and it has no close button.
+ * A sheet showing a secret once stays open until it is copied (owner, 19 Dec 2026; was M6): it has
+ * no close button, and Escape or a backdrop tap asks first, in the sheet: "Close without copying?"
+ * with Keep it open and Close anyway, read out as an alert, focus on Keep it open. Keep it open
+ * leaves the secret where it was and focus back on Copy.
  */
 export async function expectHeldOpen(
   page: Page,
   sheet: Locator,
   secret: string,
+  what: 'key' | 'secret' = 'key',
 ) {
   await expect(sheet.getByRole('button', { name: 'Close' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  // The backdrop: a click outside the sheet lands on the dialog itself.
-  await page.mouse.click(4, 4);
-  await expect(sheet).toBeVisible();
+  const prompt = sheet.getByRole('alert').filter({
+    hasText: `Close without copying? You won’t see this ${what} again.`,
+  });
+  const keep = sheet.getByRole('button', { name: 'Keep it open' });
+  for (const dismiss of [
+    () => page.keyboard.press('Escape'),
+    // The backdrop: a click outside the sheet lands on the dialog itself.
+    () => page.mouse.click(4, 4),
+    // "I’ve saved it" before a copy asks too (review of #554, I1).
+    () => sheet.getByRole('button', { name: 'I’ve saved it' }).click(),
+  ]) {
+    await dismiss();
+    await expect(sheet).toBeVisible();
+    await expect(prompt).toBeVisible();
+    await expect(keep).toBeFocused();
+    await expect(
+      sheet.getByRole('button', { name: 'Close anyway' }),
+    ).toBeVisible();
+    // A second Escape while it asks still leaves the sheet open.
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeVisible();
+    await keep.click();
+    await expect(prompt).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
+  }
   await expect(sheet.getByTestId('dpd-revealed')).toHaveText(secret);
+}
+
+/** Copy, then "I’ve saved it": the way out once the secret is copied (owner, 19 Dec 2026). */
+export async function copyThenSave(page: Page, sheet: Locator) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await sheet.getByRole('button', { name: 'Copy' }).click();
+  await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
 }

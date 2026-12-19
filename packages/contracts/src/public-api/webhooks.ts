@@ -184,6 +184,13 @@ export interface WebhookEndpointView {
   enabled: boolean;
   /** `failing` when TipMe turned it off; `null` while on. */
   disabledReason: 'failing' | null;
+  /**
+   * When it was turned off, by its owner or by TipMe; `null` while on, and for an endpoint turned
+   * off before this was recorded (19 Dec 2026).
+   */
+  disabledAt: string | null;
+  /** The signing secret's last 4 characters, or `null` when not known. Never the secret. */
+  secretLast4: string | null;
   /** The end of the old secret's overlap after a roll, or null. */
   previousSecretUntil: string | null;
   createdAt: string;

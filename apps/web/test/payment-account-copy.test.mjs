@@ -16,6 +16,9 @@ test('the sandbox card keeps its test wording', () => {
     heading: 'Test payments',
     intro:
       'Sandbox only: no real money moves. Set up a test payment account so supporters can tip you during testing.',
+    testLine: 'Sandbox only: no real money moves.',
+    confirmIntro:
+      'You’ll finish setting it up on our payment partner’s secure page.',
     ready: 'Ready to receive test tips',
     setUp: 'Set up test payments',
     verifyEmailFirst:

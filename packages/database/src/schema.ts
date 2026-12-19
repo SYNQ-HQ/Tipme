@@ -6722,9 +6722,15 @@ export const webhookEndpoints = pgTable(
     previousSecretUntil: timestamp('previous_secret_until', {
       withTimezone: true,
     }),
+    // The current secret's last 4 characters, for the dashboard (review of #545). Null on rows made
+    // before migration 0172 (or by the release before it) until the list opens the sealed secret.
+    secretLast4: text('secret_last4'),
     enabled: boolean('enabled').notNull().default(true),
     // 'failing': turned off by TipMe after three days of failures (the owner was emailed).
     disabledReason: text('disabled_reason'),
+    // When it was last turned off, by its owner or by TipMe; read only while it is off. Null on
+    // endpoints turned off before migration 0172 (nothing is shown for them).
+    disabledAt: timestamp('disabled_at', { withTimezone: true }),
     // The first failure since the last success; null while healthy.
     failingSince: timestamp('failing_since', { withTimezone: true }),
     createdAt: createdAt(),
@@ -6750,6 +6756,10 @@ export const webhookEndpoints = pgTable(
     check(
       'webhook_endpoints_secret',
       sql`(${table.deletedAt} IS NULL) = (${table.secretSealed} IS NOT NULL)`,
+    ),
+    check(
+      'webhook_endpoints_secret_last4',
+      sql`${table.secretLast4} IS NULL OR char_length(${table.secretLast4}) = 4`,
     ),
     // An account's endpoints in a mode (the list and the limit).
     index('webhook_endpoints_user')

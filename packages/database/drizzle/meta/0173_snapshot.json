@@ -1,6 +1,6 @@
 {
   "id": "71a35944-d825-4fe7-a61b-6f587ed1c16b",
-  "prevId": "11c3deec-4227-4533-bda6-a4a09ff41322",
+  "prevId": "49dabe08-96c1-4674-8017-e0889400cb1b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -21954,6 +21954,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "secret_last4": {
+          "name": "secret_last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "enabled": {
           "name": "enabled",
           "type": "boolean",
@@ -21964,6 +21970,12 @@
         "disabled_reason": {
           "name": "disabled_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disabled_at": {
+          "name": "disabled_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -22058,6 +22070,10 @@
         "webhook_endpoints_secret": {
           "name": "webhook_endpoints_secret",
           "value": "(\"webhook_endpoints\".\"deleted_at\" IS NULL) = (\"webhook_endpoints\".\"secret_sealed\" IS NOT NULL)"
+        },
+        "webhook_endpoints_secret_last4": {
+          "name": "webhook_endpoints_secret_last4",
+          "value": "\"webhook_endpoints\".\"secret_last4\" IS NULL OR char_length(\"webhook_endpoints\".\"secret_last4\") = 4"
         }
       },
       "isRLSEnabled": false

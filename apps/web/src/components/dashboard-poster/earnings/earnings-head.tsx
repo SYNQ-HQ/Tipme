@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Chip } from '../chip';
 import { GiantMoney } from '../giant-money';
 import { Pill } from '../pill';
+import { useAmountsHidden } from '../hidden-amount';
 
 const downIcon = {
   viewBox: '0 0 24 24',
@@ -45,6 +46,7 @@ export function EarningsHead({
   /** The total could not be read: a dash and a sentence, not a bare ₦. */
   failed?: boolean;
 }) {
+  const hidden = useAmountsHidden();
   return (
     <section className="dpe-hd" aria-labelledby="dpe-hi">
       <div className="dp-rl">
@@ -57,7 +59,7 @@ export function EarningsHead({
         {failed ? (
           <span aria-label="Not available">—</span>
         ) : (
-          <GiantMoney minor={minor} countUp />
+          <GiantMoney minor={minor} hidden={hidden} countUp />
         )}
       </div>
       {failed && (

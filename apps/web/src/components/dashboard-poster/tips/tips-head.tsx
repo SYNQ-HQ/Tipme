@@ -1,7 +1,7 @@
 'use client';
 import type { TipsModel } from '@/app/dashboard/tips/use-tips';
 import { useRecipient } from '@/components/account/recipient-context';
-import { Money } from '@/components/money';
+import { Amount } from '../hidden-amount';
 import { tipCountWord, stampLine, tipsSentence } from '@/lib/poster-tips';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { Chip } from '../chip';
@@ -83,7 +83,7 @@ export function TipsHead({ model }: { model: TipsModel }) {
             change={{
               text: (
                 <>
-                  <Money minor={totals.today.keptMinor} /> kept
+                  <Amount minor={totals.today.keptMinor} /> kept
                 </>
               ),
               tone: '',
@@ -95,7 +95,7 @@ export function TipsHead({ model }: { model: TipsModel }) {
             change={{
               text: (
                 <>
-                  <Money minor={totals.thisWeek.keptMinor} /> kept
+                  <Amount minor={totals.thisWeek.keptMinor} /> kept
                 </>
               ),
               tone: '',

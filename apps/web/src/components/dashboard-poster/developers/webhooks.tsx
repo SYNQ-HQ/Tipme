@@ -39,6 +39,7 @@ import {
   Mono,
   Pill,
   Reveal,
+  useRevealHold,
   Slip,
   Stamp,
   Tag,
@@ -146,6 +147,9 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
   const plan = usage ? planName(usage.plan) : '';
   const proCap = usage?.plans.pro.webhook_endpoints ?? 5;
 
+  const hold = useRevealHold(
+    sheet !== null && sheet !== 'add' ? sheet.made.secret : null,
+  );
   const closeSheet = () => {
     setSheet(null);
     const back = opener.current;
@@ -294,7 +298,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
         open={sheet !== null}
         onClose={closeSheet}
         busy={busy}
-        held={sheet !== null && sheet !== 'add'}
+        {...hold.sheet}
         title={
           sheet === 'add'
             ? `Add a ${mode} endpoint`
@@ -349,6 +353,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
               value={sheet.made.secret}
               what="secret"
               onDone={closeSheet}
+              {...hold.reveal}
               after={
                 <p className="dpd-hint">
                   Check each delivery’s TipMe-Signature with it.{' '}
