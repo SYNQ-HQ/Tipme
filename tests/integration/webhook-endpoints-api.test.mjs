@@ -124,6 +124,31 @@ test('create answers a we_ id and the tm_whsec_ secret once; the list never show
   );
 });
 
+test('the dashboard reads the secret’s last 4 and when it was turned off (review of #545)', async () => {
+  const { data: made } = await (await create({})).json();
+  assert.equal(made.secretLast4, made.secret.slice(-4));
+  assert.equal(made.disabledAt, null);
+  const path = `${BASE}/${made.id}`;
+  const { data: off } = await (
+    await call('PATCH', path, { body: { enabled: false } })
+  ).json();
+  assert.ok(off.disabledAt);
+  assert.ok(Math.abs(Date.parse(off.disabledAt) - Date.now()) < 60_000);
+  // An endpoint from before migration 0172: the list opens its sealed secret for its last 4.
+  await database.pool.query(
+    'UPDATE webhook_endpoints SET secret_last4 = NULL, disabled_at = NULL',
+  );
+  const listed = await (await call('GET', `${BASE}?mode=test`)).text();
+  assert.doesNotMatch(listed, /tm_whsec_|"secret"/);
+  const [view] = JSON.parse(listed).data;
+  assert.equal(view.secretLast4, made.secret.slice(-4));
+  assert.equal(view.disabledAt, null);
+  const { data: rolled } = await (
+    await call('POST', `${path}/roll-secret`)
+  ).json();
+  assert.equal(rolled.secretLast4, rolled.secret.slice(-4));
+});
+
 test('a URL that is not https is a validation error; a local, private or metadata host is refused', async () => {
   // Not https, or https on a port other than 443: refused by shape.
   for (const url of [

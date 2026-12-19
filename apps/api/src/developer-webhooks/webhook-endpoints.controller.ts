@@ -87,10 +87,12 @@ export class WebhookEndpointsController {
   ): Promise<ApiDataResponse<WebhookEndpointView[]>> {
     await this.modeOpen(query.mode);
     return {
+      // With the sealing key: an endpoint from before migration 0172 gets its secret's last 4.
       data: await listWebhookEndpoints(
         this.database.db,
         auth.userId,
         query.mode,
+        this.sealing,
       ),
     };
   }
