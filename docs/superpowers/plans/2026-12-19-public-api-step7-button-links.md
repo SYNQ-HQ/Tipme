@@ -4,6 +4,8 @@
 
 **Goal:** Anyone with a live TipMe page can put a tip button on their own website with no keys: a builder in Dashboard → Developers → Button & links (also reached from My QR) hands out a script snippet with an integrity hash, an iframe snippet, a tip link with an optional starting amount and source tag, and that link's QR code. The script (`/embed/v1.js`) and the framed page (`/embed/<handle>`) only ever open the normal TipMe tip page in a new window; payment never happens inside the host site.
 
+**Approval:** the owner approved board `#/button-links` (artifact WuaZC9HXBo6ezBisVDKGG3, version 1797681395-9c09) and all 10 board defaults on 19 Dec 2026: "approved with defaults".
+
 **Architecture:** Mostly web. One static, frozen script `apps/web/public/embed/v1.js` upgrades a plain `<a data-tipme>` link into the classic button or the small badge (drawn in a shadow root, no request to TipMe until a tap) and replaces it with an iframe of `/embed/<handle>` for the inline card. `/embed/<handle>` is a server-rendered page with no site chrome, the only path the site lets anyone frame (`frame-ancestors *`); every other page keeps `frame-ancestors 'none'` and `X-Frame-Options: DENY`. The tip page learns to start on `?amount=` and to carry `?src=<tag>` onto the tip; the tag is kept beside the tip in a new side table (`tip_link_tags`, as `tip_campaigns` is) and shown to the page owner. When the receipt page has the paid status from TipMe's API and the window was opened by a script (`window.opener`), it posts one `tipme:paid` message (public tip id, amount, currency; no names). The builder is a sixth Developers tab inside the step 6b `DevelopersFrame`, drawn exactly as the board.
 
 **Tech Stack:** Next.js 16 App Router, React 19, `@tipme/contracts` (zod 4), Drizzle/Postgres (one migration), NestJS 12 (tip intent, public tip read), plain ES2017 for `embed/v1.js` (no build step, no dependencies), node:test, Playwright (lane 7).
@@ -28,7 +30,7 @@
 - Only `/embed/:path*` is framable. Every other path keeps today's headers byte for byte (tests compare).
 - `embed/v1.js` is frozen once merged: its SHA-384 is committed and a test fails if the file changes. A change ships as `v2.js`; `v1.js` stays served forever.
 - Money rules are unchanged: `?amount=` only chooses where the form starts; the quote, minimum, fees, live payments hold and You collect rules run as today.
-- Migration `0172_tip_link_tags`, journal `when` later than every existing entry (a migration with an older `when` is silently skipped). If another branch takes 0172 first, renumber and re-timestamp at merge. Never edit 0001–0171.
+- Migration `0173_tip_link_tags`, journal `when` later than every existing entry (a migration with an older `when` is silently skipped). fix/dev-screens-followups takes 0172 (endpoint disabled-at + secret last 4); if another branch takes 0173 first, renumber and re-timestamp at merge. Never edit 0001–0172.
 - Never edit `docs/00-DECISIONS.md`, `docs/agent/*`, `docs/design/DECISION-LOG.md`.
 - Checks once each: touched unit tests, web and API typecheck, lint, the new e2e specs on lane 7, `pnpm api:openapi --check` and the public OpenAPI check before pushing.
 
@@ -107,7 +109,7 @@ Behaviour: on load (and once more on `DOMContentLoaded`), for each `a[data-tipme
 
 **Files:**
 
-- Create: migration `packages/database/drizzle/0172_tip_link_tags.sql` + journal entry (fresh `when`); `tipLinkTags` in `packages/database/src/schema.ts` (`tip_id` pk → `tips.id`, `tag text not null`, check on the tag rule, index on `(tag)`); `recordTipLinkTag` beside `tipCampaigns` writes in `packages/database/src/operations/campaigns.ts` (or a new `tip-link-tags.ts`)
+- Create: migration `packages/database/drizzle/0173_tip_link_tags.sql` + journal entry (fresh `when`); `tipLinkTags` in `packages/database/src/schema.ts` (`tip_id` pk → `tips.id`, `tag text not null`, check on the tag rule, index on `(tag)`); `recordTipLinkTag` beside `tipCampaigns` writes in `packages/database/src/operations/campaigns.ts` (or a new `tip-link-tags.ts`)
 - Modify: `apps/web/src/components/appreciation-form.tsx` (start amount from `parseTipLink`, send `tag`), `apps/web/src/lib/analytics.ts` (`src=qr` stays the channel; strip `src` from the address only for `qr`, as today), `apps/api/src/checkout/checkout.service.ts` and `createPaymentIntent` (store the tag in the same transaction as the intent, like `campaign`), `apps/api/src/public/…` tip read and `packages/database/src/operations/api-event-views.ts` (`tag` on the tip view, so `GET /v1/tips` and webhook bodies carry it), the dashboard tip detail and CSV export (one `tag` column), `docs/api/public-openapi.json` (regenerated)
 - Test: `apps/web/test/tip-link.test.mjs`, API integration test for the intent, `tests/e2e/profile-page.spec.ts` (extend)
 
