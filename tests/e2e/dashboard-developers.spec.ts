@@ -306,6 +306,63 @@ test.describe('developer dashboard', () => {
     await expectDevelopersAccessible(page);
   });
 
+  test('D2: Close anyway closes before a copy; once copied, Escape and the backdrop close it', async ({
+    context,
+    page,
+  }, testInfo) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    let n = 10;
+    const api: Api = { keys: [] };
+    api.on = {
+      'POST /keys': (route) => {
+        n += 1;
+        const made = key(n, { last4: `Zx${n}` });
+        api.keys = [...api.keys!, made];
+        return ok(
+          route,
+          { ...made, key: `tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx${n}` },
+          201,
+        );
+      },
+    };
+    await stub(page, api);
+    await signedIn(page, testInfo);
+    await page.goto('/dashboard/developers/keys');
+    const sheet = keySheet(page);
+    const make = async () => {
+      await page.getByRole('button', { name: 'Make a key' }).first().click();
+      await sheet.getByLabel('Name').fill('Shop server');
+      await sheet.getByRole('button', { name: 'Make key' }).click();
+      await expect(sheet.getByTestId('dpd-revealed')).toBeVisible();
+    };
+    // Close anyway, after asking.
+    await make();
+    await page.keyboard.press('Escape');
+    await sheet.getByRole('button', { name: 'Close anyway' }).click();
+    await expect(sheet).toBeHidden();
+    // Copied: Escape closes it as any sheet, with no question.
+    await make();
+    await sheet.getByRole('button', { name: 'Copy' }).click();
+    await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      'tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx12',
+    );
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    // Copied, then the backdrop.
+    await make();
+    await sheet.getByRole('button', { name: 'Copy' }).click();
+    await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(sheet).toBeHidden();
+    // A new key asks again: copying one key doesn't free the next.
+    await make();
+    await page.keyboard.press('Escape');
+    await expect(
+      sheet.getByRole('button', { name: 'Keep it open' }),
+    ).toBeFocused();
+  });
+
   test('D2: Back from a held reveal leaves no sheet over the page', async ({
     page,
   }, testInfo) => {
@@ -413,7 +470,12 @@ test.describe('developer dashboard', () => {
       'tm_whsec_cccccccccccccccccccc',
     );
     await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
-    await expectHeldOpen(page, sheet, 'tm_whsec_cccccccccccccccccccc');
+    await expectHeldOpen(
+      page,
+      sheet,
+      'tm_whsec_cccccccccccccccccccc',
+      'secret',
+    );
     await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
     await expect(
       page.getByRole('button', { name: 'Add an endpoint' }).first(),
@@ -444,7 +506,12 @@ test.describe('developer dashboard', () => {
     await expect(sheet.getByTestId('dpd-revealed')).toHaveText(
       'tm_whsec_eeeeeeeeeeeeeeeeeeee',
     );
-    await expectHeldOpen(page, sheet, 'tm_whsec_eeeeeeeeeeeeeeeeeeee');
+    await expectHeldOpen(
+      page,
+      sheet,
+      'tm_whsec_eeeeeeeeeeeeeeeeeeee',
+      'secret',
+    );
     await sheet.getByRole('button', { name: 'I’ve saved it' }).click();
     await expect(sheet).toBeHidden();
     await expect(

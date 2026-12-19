@@ -48,6 +48,7 @@ import {
   Mono,
   Pill,
   Reveal,
+  useRevealHold,
   Slip,
   SubNav,
   Tag,
@@ -243,6 +244,9 @@ function Endpoint({
       if (back?.isConnected) back.focus();
     });
   };
+  const hold = useRevealHold(
+    sheet && sheet !== 'edit' ? sheet.secret.secret : null,
+  );
   const closeSheet = () => {
     setSheet(null);
     backToTrigger();
@@ -556,7 +560,7 @@ function Endpoint({
         open={sheet !== null}
         onClose={closeSheet}
         busy={busy}
-        held={sheet !== null && sheet !== 'edit'}
+        {...hold.sheet}
         title={
           sheet === 'edit' ? 'Edit endpoint' : sheet ? 'New signing secret' : ''
         }
@@ -587,6 +591,7 @@ function Endpoint({
             value={sheet.secret.secret}
             what="secret"
             onDone={closeSheet}
+            {...hold.reveal}
             after={
               sheet.secret.previousSecretUntil ? (
                 <p className="dpd-hint">

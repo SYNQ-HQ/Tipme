@@ -238,19 +238,40 @@ export async function expectDevelopersAccessible(page: Page) {
 }
 
 /**
- * A sheet showing a secret once stays open until Done (owner, M6): Escape and a backdrop click
- * leave it, and the secret, where they are, and it has no close button.
+ * A sheet showing a secret once stays open until it is copied (owner, 19 Dec 2026; was M6): it has
+ * no close button, and Escape or a backdrop tap asks first, in the sheet: "Close without copying?"
+ * with Keep it open and Close anyway, read out as an alert, focus on Keep it open. Keep it open
+ * leaves the secret where it was and focus back on Copy.
  */
 export async function expectHeldOpen(
   page: Page,
   sheet: Locator,
   secret: string,
+  what: 'key' | 'secret' = 'key',
 ) {
   await expect(sheet.getByRole('button', { name: 'Close' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  // The backdrop: a click outside the sheet lands on the dialog itself.
-  await page.mouse.click(4, 4);
-  await expect(sheet).toBeVisible();
+  const prompt = sheet.getByRole('alert').filter({
+    hasText: `Close without copying? You won’t see this ${what} again.`,
+  });
+  const keep = sheet.getByRole('button', { name: 'Keep it open' });
+  for (const dismiss of [
+    () => page.keyboard.press('Escape'),
+    // The backdrop: a click outside the sheet lands on the dialog itself.
+    () => page.mouse.click(4, 4),
+  ]) {
+    await dismiss();
+    await expect(sheet).toBeVisible();
+    await expect(prompt).toBeVisible();
+    await expect(keep).toBeFocused();
+    await expect(
+      sheet.getByRole('button', { name: 'Close anyway' }),
+    ).toBeVisible();
+    // A second Escape while it asks still leaves the sheet open.
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeVisible();
+    await keep.click();
+    await expect(prompt).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
+  }
   await expect(sheet.getByTestId('dpd-revealed')).toHaveText(secret);
 }

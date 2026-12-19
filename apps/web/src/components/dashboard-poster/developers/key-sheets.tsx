@@ -15,7 +15,15 @@ import {
   whenAt,
 } from '@/lib/developers/developer-words';
 import { withKind, type KeyForm } from '@/lib/developers/key-form';
-import { Choice, Field, Icon, Pill, Reveal, Slip } from './parts';
+import {
+  Choice,
+  Field,
+  Icon,
+  Pill,
+  Reveal,
+  Slip,
+  type useRevealHold,
+} from './parts';
 
 // Board D2's sheets: Make a key (D2.4–D2.6), the emailed code (D2.7), the new key shown once (D2.8),
 // Roll (D2.10) and the live secret key limit (D2.12). Bodies only: the screen holds the state and
@@ -375,10 +383,13 @@ export function KeyReveal({
   made,
   previous,
   onDone,
+  hold,
 }: {
   made: ApiKeyWithSecret;
   previous?: ApiKeyView;
   onDone: () => void;
+  /** useRevealHold's `reveal`: held until copied, asking on Escape or the backdrop. */
+  hold?: ReturnType<typeof useRevealHold>['reveal'];
 }) {
   const kind = made.kind === 'secret' ? 'Secret' : 'Publishable';
   return (
@@ -391,6 +402,7 @@ export function KeyReveal({
         value={made.key}
         what="key"
         onDone={onDone}
+        {...hold}
         after={
           <>
             {made.kind === 'secret' && (
