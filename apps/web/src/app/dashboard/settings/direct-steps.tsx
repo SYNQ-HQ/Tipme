@@ -13,7 +13,8 @@ const STATE_WORDS: Record<DirectStep['state'], string> = {
 /**
  * The direct page's three Getting paid steps (audit #13), numbered, each with its state. A later
  * step says which one it waits for and shows nothing else (unless it keeps its card open, as step 3
- * waiting for the bank does), so only the current step's action is primary. Keeps the #payments id the setup links use; the bank card inside keeps #get-paid.
+ * waiting for the bank does), so only the current step's action is primary. Keeps the #payments
+ * id the setup links use; the bank card inside keeps #get-paid.
  *
  * `plain` draws the same tree with no heads, no list semantics and no id: the cards as they were
  * before the steps (the account loading, failed, or none to set up). The tree never changes shape
