@@ -301,14 +301,18 @@
   letter-spacing: 0;
   margin-right: 0.08em;
 }
+/* Hide balance (G2 #5): the amount is a fixed stand-in (hidden-amount.tsx), blurred by a share of
+   its own font size, so it is as unreadable at 64px on a phone as at 310px on a desktop. */
 .dp .dp-hidden .dp-amt {
-  filter: blur(14px);
+  filter: blur(0.12em);
   user-select: none;
 }
-/* A line's amount under the balance (fix round 1, M4): the same hiding, at its own size. */
-.dp .dp-pend.dp-hidden .dp-amt {
+/* A line's amount under the balance (fix round 1, M4) and a note card's (G2 #2): the same hiding.
+   Small text needs a larger share to blur the same. */
+.dp .dp-pend.dp-hidden .dp-amt,
+.dp .dp-note-a.dp-hidden .dp-amt {
   display: inline-block;
-  filter: blur(6px);
+  filter: blur(0.3em);
 }
 
 /* Hold the balance: a bar fills under the number while it is held (--h from 0 to 1). */

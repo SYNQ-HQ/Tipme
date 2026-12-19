@@ -8,7 +8,6 @@ import type {
   WeeklyReportData,
 } from '@tipme/contracts';
 import { COLLECT_COPY, MONEY_WORDS } from '@tipme/contracts/copy';
-import { Money } from '@/components/money';
 import { useRecipient } from '@/components/account/recipient-context';
 import { withAmount } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
@@ -26,6 +25,7 @@ import {
   Stamp,
   Tape,
 } from '@/components/dashboard-poster';
+import { HideableAmountLine } from '@/components/dashboard-poster/hidden-amount';
 import type { TapeItem } from '@/components/dashboard-poster/tape';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
@@ -179,50 +179,6 @@ const stickerSpot = (
   at: { left?: string; right?: string; bottom?: string },
   tilt: number,
 ) => ({ top, ...at, '--sr': `${tilt}deg` }) as React.CSSProperties;
-
-/**
- * A line under the balance that names an amount (the ready line, the kept line): with Hide balance
- * on, its amount blurs and screen readers hear it is hidden, as the total's does (fix round 1, M4).
- * With no amount (`minor` null) it is `text` as it is.
- */
-function HideableAmountLine({
-  testId,
-  hidden,
-  minor,
-  text,
-  sentence,
-}: {
-  testId: string;
-  hidden: boolean;
-  minor: string | null;
-  text: string | null;
-  sentence: (amount: string) => string;
-}) {
-  if (minor === null)
-    return (
-      <p className="dp-pend" data-testid={testId}>
-        {text}
-      </p>
-    );
-  if (!hidden)
-    return (
-      <p className="dp-pend" data-testid={testId}>
-        {withAmount(sentence, minor)}
-      </p>
-    );
-  const mark = '\u0000';
-  const [before = '', after = ''] = sentence(mark).split(mark);
-  return (
-    <p className="dp-pend dp-hidden" data-testid={testId}>
-      {before}
-      <span className="dp-sr">Amount hidden</span>
-      <span className="dp-amt" aria-hidden="true">
-        <Money minor={minor} />
-      </span>
-      {after}
-    </p>
-  );
-}
 
 /** The reference's eye: struck through ("eyeoff") while the amount shows, open while it is hidden. */
 function EyeIcon({ hidden }: { hidden: boolean }) {
@@ -857,6 +813,7 @@ export default function PosterHome() {
                     text={note.note}
                     name={note.who}
                     when={noteWhen(note.at, openedAt)}
+                    hidden={hidden}
                     href={`/dashboard/tips/${encodeURIComponent(note.tipId)}`}
                     spot={NOTE_SPOTS[i] ?? NOTE_SPOTS[0]}
                   />

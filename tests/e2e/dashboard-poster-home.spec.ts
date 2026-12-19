@@ -331,6 +331,28 @@ test.describe('with the switch on', () => {
     await expect(first).toContainText('₦');
     await expect(first).toContainText('Third note');
     await expect(first).toContainText(/Just now|min ago/);
+
+    // G2 #2 and #5: Hide balance takes every real amount out of the balance block and the notes:
+    // a fixed stand-in, blurred, with "Amount hidden" for screen readers.
+    const noteAmount = (
+      (await first.locator('.dp-note-a').textContent()) ?? ''
+    ).trim();
+    const balanceBlock = page.locator('.dp .dp-bal');
+    const total = (
+      (await balanceBlock.getByTestId('balance').textContent()) ?? ''
+    ).trim();
+    expect(noteAmount).toMatch(/^₦\d/);
+    await page.getByRole('button', { name: 'Hide balance' }).click();
+    await expect(first.getByText('Amount hidden')).toBeAttached();
+    await expect(first.locator('.dp-note-a .dp-amt')).toHaveText('₦00,000');
+    for (const block of [balanceBlock, page.locator('.dp-pile')]) {
+      const html = await block.innerHTML();
+      expect(html).not.toContain(noteAmount.slice(1));
+      expect(html).not.toContain(total.replace(/^₦/, ''));
+    }
+    await page.getByRole('button', { name: 'Hide balance' }).click();
+    await expect(first.locator('.dp-note-a')).toHaveText(noteAmount);
+
     await first.click();
     await expect(page).toHaveURL(/\/dashboard\/tips\//);
   });
@@ -549,6 +571,8 @@ test.describe('with the switch on', () => {
     await eye.click();
     await expect(eye).toHaveAttribute('aria-pressed', 'true');
     await expect(balance.getByText('Amount hidden')).toBeAttached();
+    // The real amount is not in the page: a fixed stand-in is blurred instead (G2 #5).
+    await expect(balance.locator('.dp-amt')).toHaveText('₦00,000');
 
     await page.reload();
     await posterReady(page);
@@ -562,6 +586,7 @@ test.describe('with the switch on', () => {
     await posterReady(page);
     await expect(eye).toHaveAttribute('aria-pressed', 'false');
     await expect(balance.getByText('Amount hidden')).toHaveCount(0);
+    await expect(balance.locator('.dp-amt')).toHaveText('₦0');
   });
 
   test('the balance shows before the withdrawal quote answers; the pills wait for it', async ({

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useRef, type CSSProperties } from 'react';
 import { HOLD_SLOP_PX } from '@/app/dashboard/use-hold';
+import { HiddenAmount } from './hidden-amount';
 import { hintDone } from './hints';
 
 type Spot = { x: string; y: string; r: number };
@@ -16,6 +17,7 @@ let top = 5;
  * A supporter's note on paper with a binder clip (the reference's .lnote): the amount, the note,
  * and "— Name · when". It opens the tip; a press that moves past the hold slop drags it around the
  * pile instead (and then does not open it). Without `href` it is the new account's placeholder.
+ * With Hide balance on (`hidden`), its amount is the blurred stand-in, as the balance's is (G2 #2).
  */
 export function NotePaper({
   amount,
@@ -24,6 +26,7 @@ export function NotePaper({
   when,
   href,
   spot,
+  hidden = false,
 }: {
   amount?: string;
   text: string;
@@ -31,6 +34,7 @@ export function NotePaper({
   when?: string;
   href?: string;
   spot: Spot;
+  hidden?: boolean;
 }) {
   const press = useRef<{
     x: number;
@@ -102,7 +106,14 @@ export function NotePaper({
         }
       }}
     >
-      {amount && <span className="dp-note-a">{amount}</span>}
+      {amount &&
+        (hidden ? (
+          <span className="dp-note-a dp-hidden">
+            <HiddenAmount />
+          </span>
+        ) : (
+          <span className="dp-note-a">{amount}</span>
+        ))}
       <q>{text}</q>
       <small>
         — {name}
