@@ -67,6 +67,7 @@ const IFRAME_SIZE: Record<EmbedStyle, [number, number]> = {
   badge: [200, 80],
   card: [380, 330],
 };
+const CARD_TWO_ROWS = 390;
 
 /**
  * B1 iframe, for sites that block scripts. allow-same-origin keeps the frame on TipMe's own
@@ -80,7 +81,10 @@ export function iframeSnippet(c: SnippetChoices): string {
   if (c.style === 'button' && labelOf(c) !== embedDefaultLabel(c.displayName))
     query.set('label', labelOf(c));
   const src = `${c.origin}/embed/${c.handle}?${query.toString().replaceAll('%2C', ',')}`;
-  const [width, height] = IFRAME_SIZE[c.style];
+  const [width, oneRow] = IFRAME_SIZE[c.style];
+  // The card's amounts sit 3 to a row; past 3 it takes a second row (as v1.js sizes its frame).
+  const height =
+    c.style === 'card' && c.amountsMinor.length > 3 ? CARD_TWO_ROWS : oneRow;
   return (
     `<iframe src="${escapeHtml(src)}"\n` +
     `  title="Tip ${escapeHtml(firstName(c.displayName))} on TipMe" width="${width}" height="${height}"\n` +

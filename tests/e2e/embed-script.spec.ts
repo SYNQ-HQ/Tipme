@@ -8,6 +8,8 @@ import {
   spyOnStorage,
   writes,
 } from './embed-host';
+import { signUpRecipient } from './helpers';
+import { sql } from './ops-helpers';
 import { WEB_ORIGIN } from './stack';
 
 // /embed/v1.js on someone else's website (public API step 7, board B2, plan Task 3): the snippet
@@ -128,6 +130,60 @@ test.describe('the tip button script', () => {
       expect(await tab.evaluate(() => window.opener !== null)).toBe(true);
       expect(await tab.evaluate(() => window.name)).not.toBe('tipme-tip');
     });
+  });
+
+  test('a Pro page’s 4 amounts sit in two rows and fit the frame at 360 px @mobile', async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(page, testInfo);
+    // The most a page can have: 4 presets, the longest ones wide enough to squeeze a single row.
+    await sql(
+      `UPDATE profiles SET plan = 'pro', min_tip_minor = 200000,
+         tip_presets_minor = ARRAY[200000, 1000000, 10000000, 100000000]::bigint[]
+       WHERE handle_lower = $1`,
+      [handle],
+    );
+    await page.setViewportSize({ width: 360, height: 740 });
+    // No amounts named: the page's own presets show, so the frame leaves room for two rows.
+    await hostPage(
+      context,
+      `<a href="${WEB_ORIGIN}/@${handle}" data-tipme="${handle}" data-style="card">Tip on TipMe</a>` +
+        scriptTag(EMBED_V1_SRI),
+    );
+    await page.goto(HOST);
+    const card = page.locator(`iframe[src*="/embed/${handle}"]`);
+    await expect(card).toHaveAttribute('style', /height: 390px/);
+    const frame = card.contentFrame();
+    const chips = frame
+      .getByRole('group', { name: 'Amount' })
+      .getByRole('button');
+    await expect(chips).toHaveText([
+      '₦2,000',
+      '₦10,000',
+      '₦100,000',
+      '₦1,000,000',
+    ]);
+    const boxes = await chips.evaluateAll((all) =>
+      all.map((el) => ({
+        top: el.getBoundingClientRect().top,
+        fits: el.scrollWidth <= el.clientWidth,
+      })),
+    );
+    // 3 to a row: the fourth starts a second row, and no amount is cut off.
+    expect(boxes[1]!.top).toBe(boxes[0]!.top);
+    expect(boxes[2]!.top).toBe(boxes[0]!.top);
+    expect(boxes[3]!.top).toBeGreaterThan(boxes[0]!.top);
+    expect(boxes.every((b) => b.fits)).toBe(true);
+    // The whole card shows: nothing scrolls inside the frame.
+    await expect(frame.getByRole('link', { name: /^Tip ₦/ })).toBeInViewport({
+      ratio: 1,
+    });
+    expect(
+      await frame
+        .locator('html')
+        .evaluate((html) => html.scrollHeight <= window.innerHeight),
+    ).toBe(true);
   });
 
   test('without scripts, or with a changed file, the snippet stays a working link', async ({

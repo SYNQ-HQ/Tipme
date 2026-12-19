@@ -46,9 +46,8 @@ test('a bad amount is ignored, never an error', () => {
   assert.equal(parseTipLink('amount=999999999', MIN).startMinor, 99999999900);
 });
 
-test('a tag is 1 to 32 lower-case letters, digits and inner dashes', () => {
+test('a tag is 1 to 32 letters, digits and inner dashes, kept in lower case', () => {
   for (const bad of [
-    'Menu',
     '-a',
     'a-',
     'a'.repeat(33),
@@ -65,6 +64,9 @@ test('a tag is 1 to 32 lower-case letters, digits and inner dashes', () => {
   for (const good of ['a', 'menu', 'table-4', 'a'.repeat(32), '2026'])
     assert.equal(parseTipLink(`src=${good}`, MIN).tag, good, good);
   assert.equal(parseTipLink('src=a&src=b', MIN).tag, null);
+  // A hand-typed capital is kept, in lower case (review m9).
+  assert.equal(parseTipLink('src=Menu', MIN).tag, 'menu');
+  assert.equal(parseTipLink('src=TABLE-4', MIN).tag, 'table-4');
   // A QR scan keeps its meaning and is also kept as a tag.
   assert.equal(parseTipLink('src=qr', MIN).tag, 'qr');
   assert.equal(TIP_LINK_TAG.test('qr'), true);
@@ -176,7 +178,11 @@ test('the tip intent keeps a good tag and drops a malformed one', () => {
     tipIntentRequestSchema.parse({ quoteId, tag: 'menu' }).tag,
     'menu',
   );
-  for (const bad of ['Menu', 'a b', 5, '-x', 'a'.repeat(33)])
+  assert.equal(
+    tipIntentRequestSchema.parse({ quoteId, tag: 'Menu' }).tag,
+    'menu',
+  );
+  for (const bad of ['a b', 5, '-x', 'a'.repeat(33)])
     assert.equal(
       tipIntentRequestSchema.parse({ quoteId, tag: bad }).tag,
       undefined,

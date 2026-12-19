@@ -34,14 +34,17 @@ export async function hostPage(
 export const scriptTag = (integrity: string) =>
   `<script src="${WEB_ORIGIN}/embed/v1.js" integrity="${integrity}" crossorigin="anonymous" async></script>`;
 
-/** /embed/<handle> answers only while the live developer API is open. */
-export async function developerApiOn() {
+/**
+ * Turns the live developer API on or off, and waits until the API answers so: it keeps a switch
+ * for 15 s, and the web reads it from there. /embed/<handle> answers only while it is on.
+ */
+export async function developerApiTo(enabled: boolean) {
   await sql(
     `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-     VALUES ('developer_api', true, 'staff', now(), 'e2e: tip button')
-     ON CONFLICT (key) DO UPDATE SET enabled = true`,
+     VALUES ('developer_api', $1, 'staff', now(), 'e2e: tip button')
+     ON CONFLICT (key) DO UPDATE SET enabled = $1`,
+    [enabled],
   );
-  // The API keeps a switch for 15 s: wait until it answers on, as the web reads it.
   await expect
     .poll(
       async () => {
@@ -52,8 +55,15 @@ export async function developerApiOn() {
       },
       { timeout: 30_000 },
     )
-    .toBe(true);
+    .toBe(enabled);
 }
+
+/**
+ * /embed/<handle> answers only while the live developer API is open. The embed specs leave it on:
+ * turning it off after them would race other specs on the lane that need it on, and every spec
+ * that needs it sets it itself.
+ */
+export const developerApiOn = () => developerApiTo(true);
 
 /**
  * Records every cookie or storage write any frame makes. Read with `writes(page)`: the frames'

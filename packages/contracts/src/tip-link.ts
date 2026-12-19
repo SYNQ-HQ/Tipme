@@ -6,8 +6,9 @@
  */
 
 /**
- * A link's source tag (`?src=`): 1 to 32 lower-case letters, digits and inner dashes. `qr` is the
- * QR code's own tag: it keeps counting as a QR scan and is kept on the tip like any other.
+ * A link's source tag (`?src=`): 1 to 32 letters, digits and inner dashes, stored in lower case
+ * (a hand-typed `?src=Menu` is kept as `menu`). `qr` is the QR code's own tag: it keeps counting
+ * as a QR scan and is kept on the tip like any other.
  */
 export const TIP_LINK_TAG = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 
@@ -27,9 +28,11 @@ function single(
   return typeof value === 'string' ? value : null;
 }
 
-/** A tag when it follows the rule, else null (never an error). */
+/** A tag in lower case when it follows the rule, else null (never an error). */
 export function tipLinkTag(value: unknown): string | null {
-  return typeof value === 'string' && TIP_LINK_TAG.test(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const tag = value.toLowerCase();
+  return TIP_LINK_TAG.test(tag) ? tag : null;
 }
 
 /**

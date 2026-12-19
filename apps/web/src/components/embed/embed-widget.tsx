@@ -1,5 +1,10 @@
 'use client';
-import { useEffect, useState, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react';
 import type { EmbedColour, EmbedStyle } from '@tipme/contracts';
 import { tipmePaidMessage } from '@tipme/contracts/tip-link';
 import {
@@ -109,7 +114,17 @@ export function EmbedWidget({
     <EmbedCard dark={dark}>
       {who}
       <p className="tw-line">Liked this? Say thanks with a tip.</p>
-      <div className="tw-chips" role="group" aria-label="Amount">
+      <div
+        className="tw-chips"
+        role="group"
+        aria-label="Amount"
+        // 3 to a row: a Pro page's 4 presets take two rows, never a squeeze.
+        style={
+          {
+            '--tw-cols': Math.min(amountsMinor.length, 3),
+          } as CSSProperties
+        }
+      >
         {amountsMinor.map((minor) => (
           <button
             key={minor}

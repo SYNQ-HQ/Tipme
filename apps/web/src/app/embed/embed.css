@@ -122,12 +122,11 @@
   line-height: 1.4;
 }
 .tmc .tw-chips {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(var(--tw-cols, 3), minmax(0, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
 }
 .tmc .tw-chips button {
-  flex: 1 1 0;
   min-width: 0;
   height: 44px;
   border-radius: 999px;

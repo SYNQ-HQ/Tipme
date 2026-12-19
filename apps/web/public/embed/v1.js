@@ -44,11 +44,17 @@
     return (a.getAttribute(name) || '').trim();
   }
 
+  // A tag as the tip page keeps it: lower case ("Menu" is "menu"), or '' when it breaks the rule.
+  function tagOf(a) {
+    var tag = attr(a, 'data-src').toLowerCase();
+    return TAG.test(tag) ? tag : '';
+  }
+
   // The tip page, with the snippet's starting amount and source tag and nothing else.
   function tipUrl(handle, amount, tag) {
     var q = [];
     if (NAIRA.test(amount)) q.push('amount=' + amount);
-    if (TAG.test(tag)) q.push('src=' + tag);
+    if (tag) q.push('src=' + tag);
     return base + '/@' + handle + (q.length ? '?' + q.join('&') : '');
   }
 
@@ -80,7 +86,7 @@
       })
       .slice(0, 6);
     if (amounts.length) q.push('amounts=' + amounts.join(','));
-    if (TAG.test(attr(a, 'data-src'))) q.push('src=' + attr(a, 'data-src'));
+    if (tagOf(a)) q.push('src=' + tagOf(a));
     if (attr(a, 'data-theme') === 'dark') q.push('theme=dark');
     var f = document.createElement('iframe');
     f.src = base + '/embed/' + handle + '?' + q.join('&');
@@ -93,7 +99,12 @@
       'sandbox',
       'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin',
     );
-    f.style.cssText = 'border:0;width:100%;max-width:380px;height:330px';
+    // Amounts sit 3 to a row: one row up to 3, two past it. With none named the page's own
+    // presets show: up to 4 on a Pro page.
+    f.style.cssText =
+      'border:0;width:100%;max-width:380px;height:' +
+      (amounts.length && amounts.length <= 3 ? 330 : 390) +
+      'px';
     a.parentNode.replaceChild(f, a);
   }
 
@@ -112,9 +123,17 @@
     if (!host.attachShadow) return;
     var badge = style === 'badge';
     var label = attr(a, 'data-label');
-    if (!label || label.length > 30 || /[<>{}\\`]/.test(label))
+    // Plain words only, as the builder allows: 1 to 30 characters, no markup, no controls.
+    if (
+      !label ||
+      Array.from(label).length > 30 ||
+      /[<>{}\\`\u0000-\u001f\u007f]/.test(label)
+    )
       label = 'Tip on TipMe';
-    var colour = COLOURS[attr(a, 'data-colour')] || '';
+    var colour = attr(a, 'data-colour');
+    colour = Object.prototype.hasOwnProperty.call(COLOURS, colour)
+      ? COLOURS[colour]
+      : '';
     var root = host.attachShadow({ mode: 'open' });
     root.innerHTML =
       '<style>' +
@@ -130,7 +149,7 @@
       '</span>';
     if (badge) a.setAttribute('aria-label', 'Tip ' + handle + ' on TipMe');
     else root.lastChild.lastChild.textContent = label;
-    a.href = tipUrl(handle, attr(a, 'data-amount'), attr(a, 'data-src'));
+    a.href = tipUrl(handle, attr(a, 'data-amount'), tagOf(a));
     a.target = '_blank';
     a.rel = 'opener';
     a.style.display = 'inline-flex';

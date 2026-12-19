@@ -4,6 +4,7 @@ import {
   HOST,
   allowedFromEmbed,
   developerApiOn,
+  developerApiTo,
   hostPage,
   spyOnStorage,
   writes,
@@ -196,11 +197,9 @@ test.describe('the /embed page', () => {
 test('closed: /embed answers 404 while the developer API is off @alone', async ({
   page,
 }) => {
-  await sql(
-    `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
-     VALUES ('developer_api', false, 'staff', now(), 'e2e: tip button closed')
-     ON CONFLICT (key) DO UPDATE SET enabled = false`,
-  );
+  // The API keeps the switch up to 15 s, on each side.
+  test.setTimeout(90_000);
+  await developerApiTo(false);
   try {
     // Partial Prerendering sends the root shell first, so the answer is 200 (as for an unknown
     // /@handle): pin what shows, and that search engines are told not to keep it.

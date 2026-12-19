@@ -64,6 +64,15 @@ test('B1.2 the iframe snippet: sizes per style, sandboxed, its own origin', () =
     iframeSnippet({ ...ada, style: 'card' }),
     /\?style=card&amp;amounts=2000,5000,10000"\n.* width="380" height="330"/,
   );
+  // Amounts sit 3 to a row: past 3 the card takes a second row.
+  assert.match(
+    iframeSnippet({
+      ...ada,
+      style: 'card',
+      amountsMinor: [200000, 500000, 1000000, 2000000],
+    }),
+    / width="380" height="390"/,
+  );
   assert.match(
     iframeSnippet({ ...ada, label: 'Buy me a suya' }),
     /\?style=button&amp;label=Buy\+me\+a\+suya"/,
