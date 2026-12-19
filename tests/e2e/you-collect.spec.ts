@@ -878,7 +878,7 @@ test('a collect recipient is never told to set up payments, even with a live pay
   await page.goto('/dashboard');
   const attention = page.getByRole('region', { name: 'Needs your attention' });
   await expect(
-    attention.getByText('Set up payments to start receiving tips'),
+    attention.getByText('Set up your payment account'),
   ).toBeVisible();
 
   await putOnCollect(handle);
@@ -894,7 +894,17 @@ test('a collect recipient is never told to set up payments, even with a live pay
         page.getByRole('main').getByRole('heading').first(),
       ).toBeVisible();
       await expect(page.getByText(/^Set up payments/)).toHaveCount(0);
-      await expect(page.getByText('Finish setting up payments')).toHaveCount(0);
+      // The payment reminders' titles (G2 #4: the Getting paid steps' names).
+      const reminders = page.getByRole('region', {
+        name: 'Needs your attention',
+      });
+      for (const title of [
+        'Set up your payment account',
+        'Confirm who you are',
+      ])
+        await expect(reminders.getByText(title, { exact: true })).toHaveCount(
+          0,
+        );
       await expect(page.getByText(/Supporters can’t tip you/)).toHaveCount(0);
     }
   }
@@ -1498,7 +1508,7 @@ test('an undecided recipient who goes on You collect stops seeing set-up notices
   await page.goto('/dashboard');
   const notice = page
     .getByRole('region', { name: 'Needs your attention' })
-    .getByText('Set up payments to start receiving tips');
+    .getByText('Set up your payment account');
   await expect(notice).toBeVisible();
   // Their first quote with the switch on decides `collect` (decideCollectionMode); here, the lane's
   // database stands in for it. Then a click in the app, never a reload.
@@ -1622,7 +1632,7 @@ test('with the switch on, an undecided recipient whose first tip would go to Tip
   const main = page.getByRole('main');
   const notice = page
     .getByRole('region', { name: 'Needs your attention' })
-    .getByText('Set up payments to start receiving tips');
+    .getByText('Set up your payment account');
   await page.goto('/dashboard');
   await expect(notice).toBeVisible();
   await expect(main.getByText(COPY.noBank)).toHaveCount(0);

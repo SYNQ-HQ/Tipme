@@ -281,7 +281,7 @@ export function PaymentAccountSetup({
 /**
  * Step 3, Confirm who you are: what is still needed, and the old card's Continue setup (the same
  * request, which for an account that exists only opens the partner's page again). It is always
- * there for an account that exists (review I2): Home's "Finish setting up payments" sends here.
+ * there for an account that exists (review I2): Home's "Confirm who you are" reminder sends here.
  * Done, the old "Ready to receive tips". Words: the card's existing intro, no new ones (M3b).
  */
 export function PaymentAccountConfirm({

@@ -249,7 +249,7 @@ const confirm = (status, requirementsDue, props = {}) =>
     }),
   );
 
-// Review I2: Home's "Finish setting up payments" sends to #payments; it must find the button.
+// Review I2: Home’s "Confirm who you are" reminder sends to #payments; it must find the button.
 test('every reminder that sends to #payments reaches a visible Continue setup', () => {
   for (const requirementsDue of [
     [],

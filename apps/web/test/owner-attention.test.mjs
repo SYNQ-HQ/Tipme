@@ -70,6 +70,29 @@ test('a started setup asks the owner to finish it and says how much is left', ()
     ]);
 });
 
+// G2 #4 (owner, 18 Dec 2026): a payment reminder is named after the Getting paid step it opens.
+test('the payment reminders carry the Getting paid steps’ names', () => {
+  const title = (state) =>
+    ownerAttention({ profile: ready, payments: state })[0].title;
+  assert.equal(title(payments(null)), 'Set up your payment account');
+  assert.equal(title(payments('FAILED')), 'Set up your payment account');
+  for (const state of [
+    payments('ONBOARDING', { requirementsDue: ['individual.id_number'] }),
+    payments('RESTRICTED'),
+    payments('ACTIVE', { chargesEnabled: false }),
+  ])
+    assert.equal(title(state), 'Confirm who you are');
+  // Only the bank is left: the reminder opens step 2, so it carries step 2's name.
+  assert.equal(
+    title(
+      payments('ONBOARDING', {
+        requirementsDue: ['payout_destination'],
+      }),
+    ),
+    'Add your bank account',
+  );
+});
+
 test('while TipMe checks an uncertain setup, the owner is told to wait, not to start again', () => {
   for (const status of ['CREATING', 'UNKNOWN']) {
     const [item] = ownerAttention({
