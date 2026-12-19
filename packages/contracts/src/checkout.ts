@@ -190,6 +190,12 @@ export interface TipStatusView {
    */
   businessNote?: TipBusinessNote;
   /**
+   * Public API step 7: the tip's public id (`tip_…`, the id `GET /v1/tips` uses), only once it is
+   * paid. The receipt sends it to the tip button's page in `tipme:paid`; never the internal id.
+   * Older APIs send nothing.
+   */
+  publicId?: string;
+  /**
    * Public API step 3: a tip paid through a developer's hosted checkout, once final, links back to the
    * developer's registered return URL with `checkout_id=chk_…`. Absent for every other tip.
    */

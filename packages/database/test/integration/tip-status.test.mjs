@@ -47,6 +47,7 @@ test('tip status view', async (t) => {
       const now = new Date();
       const view = await tipStatusView(database.db, tipId, now);
       assert.equal(view.state, 'waiting');
+      assert.equal('publicId' in view, false);
       assert.deepEqual(view.recipient, {
         handle: 'ada',
         displayName: view.recipient.displayName,
@@ -83,6 +84,12 @@ test('tip status view', async (t) => {
       const paidView = await tipStatusView(database.db, paid.tipId, new Date());
       assert.equal(paidView.state, 'paid');
       assert.match(paidView.completedAt, /^\d{4}-\d\d-\d\dT/);
+      // Step 7: the paid receipt carries the public API's tip id (for tipme:paid), never the uuid.
+      assert.match(paidView.publicId, /^tip_[0-9A-Za-z]{24}$/);
+      assert.equal(
+        (await tipStatusView(database.db, paid.tipId, new Date())).publicId,
+        paidView.publicId,
+      );
       const failed = await newTip();
       await place('tips', failed.tipId, 'FAILED');
       assert.equal(

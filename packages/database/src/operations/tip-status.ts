@@ -16,6 +16,7 @@ import {
   tipQuotes,
   tips,
 } from '../schema.js';
+import { tipPublicIds } from './api-reads.js';
 import { noteWindowStart } from './business-notes.js';
 import { guarded } from './errors.js';
 import { tipIsRecognised } from './supporters.js';
@@ -164,6 +165,11 @@ export function tipStatusView(
       tip.showPhoto !== false
         ? tip.avatarPath
         : null;
+    // Step 7: the public API's id for a paid tip, made now if it has none, for tipme:paid.
+    const publicId =
+      state === 'paid'
+        ? (await tipPublicIds(db, [tipId])).get(tipId)
+        : undefined;
     // A refund TipMe made (owner, 14 Nov 2026), once the partner confirmed it.
     const refund = state === 'paid' ? await paidTipRefund(db, tipId) : null;
     return {
@@ -177,6 +183,7 @@ export function tipStatusView(
       currency: tip.currency,
       completedAt: tip.completedAt?.toISOString() ?? null,
       reference,
+      ...(publicId ? { publicId } : {}),
       ...(noteMayShow ? { noteMayShow: true as const } : {}),
       ...(thanks ? { thanks } : {}),
       ...(recognised ? { recognised: true as const } : {}),
