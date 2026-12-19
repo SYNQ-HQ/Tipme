@@ -431,16 +431,18 @@ function Make({ closed, startTab }: { closed: boolean; startTab: Tab }) {
                       </label>
                     ))}
                   </div>
-                  {errors.amounts ? (
-                    <span id={`${id}-amts-err`} className="dpd-err">
-                      <Icon name="warn" />
-                      {errors.amounts}
-                    </span>
-                  ) : (
-                    <span id={`${id}-amts-hint`} className="dpd-fhint">
-                      Your page’s own amounts. Change them in Page Studio.
-                    </span>
-                  )}
+                  <div className="dpd-field">
+                    {errors.amounts ? (
+                      <span id={`${id}-amts-err`} className="dpd-err">
+                        <Icon name="warn" />
+                        {errors.amounts}
+                      </span>
+                    ) : (
+                      <span id={`${id}-amts-hint`} className="dpd-fhint">
+                        Your page’s own amounts. Change them in Page Studio.
+                      </span>
+                    )}
+                  </div>
                 </fieldset>
               ) : (
                 <fieldset className="dpd-fs">
