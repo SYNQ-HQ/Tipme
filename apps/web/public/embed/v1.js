@@ -115,7 +115,7 @@
     if (!label || label.length > 30 || /[<>{}\\`]/.test(label))
       label = 'Tip on TipMe';
     var colour = COLOURS[attr(a, 'data-colour')] || '';
-    var root = host.attachShadow({ mode: 'closed' });
+    var root = host.attachShadow({ mode: 'open' });
     root.innerHTML =
       '<style>' +
       CSS +

@@ -17,6 +17,12 @@ test('pages need a valid ticket; the login page, revalidation and static assets 
   assert.equal(decide('/favicon.ico', undefined), 'exempt');
 });
 
+test('the tip button script is open; the /embed pages are not (public API step 7)', () => {
+  assert.equal(decide('/embed/v1.js', undefined), 'exempt');
+  for (const path of ['/embed/ada', '/embed/v1.jsx', '/embed/v2.js', '/embed'])
+    assert.equal(decide(path, undefined), 'login', path);
+});
+
 test('forged, expired or foreign tickets and path tricks still need the password (Review Focus 1)', () => {
   for (const ticket of [
     'nonsense',

@@ -5,4 +5,4 @@
  * `pnpm --filter @tipme/web embed:hash`.
  */
 export const EMBED_V1_SRI =
-  'sha384-JpWJ5SWRdfYEpn/IXqluByvNQPbU7HyuK+6nKoyrcOmL9fm+PW20iYsl8U4Dn4XQ';
+  'sha384-LPpdcyZ9W42MK9sBMeUHqZMJ/5JDBVsku1v61NjLj6UtKMHv2KQDAjS+MBwrodyO';

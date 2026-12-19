@@ -1,0 +1,310 @@
+/*
+ * The tip button, badge and card (public API step 7, board #/button-links B2–B3): what a website
+ * shows. Shared by the /embed/<handle> page and the builder's preview, so the preview is the real
+ * thing. /embed/v1.js draws the same button and badge in its own shadow root. Purple and black
+ * carry a 2 px white ring and white a 2 px black one, so each reads on any background.
+ */
+.tmb,
+.tmg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  cursor: pointer;
+  font-family: var(--font-manrope), system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  background: #7a32f9;
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+.tmb {
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.tmb svg,
+.tmg svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: none;
+}
+.tmb.k,
+.tmg.k {
+  background: #0b0b0b;
+  color: #fff;
+}
+.tmb.w,
+.tmg.w {
+  background: #fff;
+  color: #0b0b0b;
+  box-shadow: inset 0 0 0 2px #0b0b0b;
+}
+.tmg {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.tmg .tw-wm {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.tmg .tw-wm span {
+  opacity: 0.82;
+}
+/* A button that can't be pressed: its page isn't taking tips, or there is no page. */
+.tmb.off {
+  background: #f4f2ee;
+  color: #45423d;
+  box-shadow: inset 0 0 0 1.5px #8a857d;
+  cursor: default;
+}
+.tmc {
+  width: min(100%, 360px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 24px;
+  background: #fff;
+  color: #0b0b0b;
+  box-shadow: inset 0 0 0 1.5px rgba(11, 11, 11, 0.16);
+  font-family: var(--font-manrope), system-ui, sans-serif;
+  text-align: left;
+}
+.tmc .tw-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tmc .tw-av {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #efe6ff;
+  color: #5a22cc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 22px;
+}
+.tmc .tw-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tmc .tw-who b {
+  display: block;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.tmc .tw-who small {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  color: #45423d;
+}
+.tmc .tw-line {
+  margin: 0;
+  font-weight: 600;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.tmc .tw-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tmc .tw-chips button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  border-radius: 999px;
+  border: 0;
+  background: #f4f2ee;
+  color: #0b0b0b;
+  box-shadow: inset 0 0 0 1.5px #8a857d;
+  font:
+    700 15px var(--font-manrope),
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.tmc .tw-chips button[aria-pressed='true'] {
+  background: #0b0b0b;
+  color: #fff;
+  box-shadow: none;
+}
+.tmc .tmb {
+  width: 100%;
+}
+.tmc .tw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-weight: 600;
+  font-size: 13px;
+  color: #67635b;
+}
+.tmc .tw-foot .tw-wm {
+  font-weight: 800;
+  font-size: 15px;
+  color: #0b0b0b;
+  letter-spacing: -0.03em;
+}
+.tmc .tw-foot .tw-wm span {
+  color: #7a32f9;
+}
+.tmc .tw-say {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+.tmc .tw-say b {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.tmc .tw-say span {
+  font-weight: 600;
+  font-size: 15px;
+  color: #45423d;
+}
+.tmc.dk {
+  background: #171717;
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22);
+}
+.tmc.dk .tw-av {
+  background: #2a1a48;
+  color: #d8c4ff;
+}
+.tmc.dk .tw-who small,
+.tmc.dk .tw-say span {
+  color: #c9c6c0;
+}
+.tmc.dk .tw-chips button {
+  background: #262626;
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px #77736c;
+}
+.tmc.dk .tw-chips button[aria-pressed='true'] {
+  background: #fff;
+  color: #0b0b0b;
+}
+.tmc.dk .tw-foot {
+  color: #9a968f;
+}
+.tmc.dk .tw-foot .tw-wm {
+  color: #fff;
+}
+.tmc.dk .tw-foot .tw-wm span {
+  color: #b58cff;
+}
+.tmc.dk .tmb {
+  box-shadow: inset 0 0 0 1.5px #b58cff;
+}
+.tmb:focus-visible,
+.tmg:focus-visible,
+.tmc button:focus-visible {
+  outline: 3px solid #0b0b0b;
+  outline-offset: 3px;
+}
+.tmc.dk button:focus-visible,
+.tmc.dk .tmb:focus-visible,
+.bemb.dk .tmb:focus-visible,
+.bemb.dk .tmg:focus-visible,
+.blhost.dk .tmb:focus-visible,
+.blhost.dk .tmg:focus-visible {
+  outline-color: #fff;
+}
+
+/* B3: the /embed/<handle> page. Paper (light) or ink (?theme=dark); inside a frame the page is
+   transparent and the footer is left out, so the host site shows around the button or card. */
+.bemb {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: #f4f2ee;
+}
+.bemb.dk {
+  background: #0b0b0b;
+}
+.bemb .be-mid {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.bemb .be-ft {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  min-height: 52px;
+  padding: 10px 16px;
+  font:
+    600 13.5px var(--font-manrope),
+    system-ui,
+    sans-serif;
+  color: #45423d;
+}
+.bemb.dk .be-ft {
+  color: #c9c6c0;
+}
+.bemb .be-ft a {
+  color: inherit;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.bemb .be-ft .tw-wm {
+  font-weight: 800;
+  font-size: 16px;
+  color: #0b0b0b;
+  letter-spacing: -0.03em;
+}
+.bemb.dk .be-ft .tw-wm {
+  color: #fff;
+}
+.bemb .be-ft .tw-wm span {
+  color: #7a32f9;
+}
+.bemb.dk .be-ft .tw-wm span {
+  color: #b58cff;
+}
+html.tm-framed,
+html.tm-framed body,
+html.tm-framed .bemb {
+  background: transparent;
+}
+html.tm-framed .bemb .be-mid {
+  padding: 8px;
+}
+html.tm-framed .be-ft {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tmb,
+  .tmg,
+  .tmc * {
+    transition: none !important;
+  }
+}
