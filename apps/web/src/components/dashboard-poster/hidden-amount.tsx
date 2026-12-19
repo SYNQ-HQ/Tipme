@@ -23,22 +23,35 @@ export const HIDDEN_DIGITS = '00,000';
  * shows the person's own money reads it, so one tap hides them all.
  */
 const hideListeners = new Set<() => void>();
-function subscribeHidden(listener: () => void) {
+/** The stored choice, read once and shared by every amount on the page (null: not read yet). */
+let hiddenNow: boolean | null = null;
+/** Another tab changed it: read it again and tell every amount. One window listener for all. */
+function onStorage() {
+  hiddenNow = null;
+  hideListeners.forEach((listener) => listener());
+}
+/** Subscribes an amount to the choice (useSyncExternalStore); exported for tests. */
+export function subscribeHidden(listener: () => void) {
+  if (hideListeners.size === 0) window.addEventListener('storage', onStorage);
   hideListeners.add(listener);
-  window.addEventListener('storage', listener);
   return () => {
     hideListeners.delete(listener);
-    window.removeEventListener('storage', listener);
+    if (hideListeners.size === 0)
+      window.removeEventListener('storage', onStorage);
   };
 }
-function readHidden(): boolean {
+/** The stored choice; exported for tests. */
+export function readHidden(): boolean {
+  if (hiddenNow !== null) return hiddenNow;
   try {
-    return localStorage.getItem(HIDE_BALANCE_KEY) === '1';
+    hiddenNow = localStorage.getItem(HIDE_BALANCE_KEY) === '1';
   } catch {
-    return false;
+    hiddenNow = false;
   }
+  return hiddenNow;
 }
 export function writeAmountsHidden(hidden: boolean) {
+  hiddenNow = hidden;
   try {
     if (hidden) localStorage.setItem(HIDE_BALANCE_KEY, '1');
     else localStorage.removeItem(HIDE_BALANCE_KEY);
@@ -46,6 +59,18 @@ export function writeAmountsHidden(hidden: boolean) {
     // Storage refused (private mode): the choice lasts until the page is left.
   }
   hideListeners.forEach((listener) => listener());
+}
+
+/**
+ * Whether a share card starts with the total on it (re-review I-B): what the person switched on
+ * this visit (`picked`), else off while amounts are hidden, else the card's own default.
+ */
+export function totalOnCard(
+  picked: boolean | null,
+  hidden: boolean,
+  otherwise: boolean,
+): boolean {
+  return picked ?? (hidden ? false : otherwise);
 }
 
 /** Overrides the stored choice below it (tests and previews); null reads the store. */

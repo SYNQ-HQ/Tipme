@@ -43,11 +43,11 @@ import { Stamp } from '../stamp';
 import { Tape } from '../tape';
 import { PosterGivingWithdraw } from './poster-giving-withdraw';
 import {
+  Amount,
   HIDDEN_DIGITS,
   HiddenDigits,
   useAmountsHidden,
 } from '../hidden-amount';
-import { Amount } from '../hidden-amount';
 
 // The poster Settlement behind the dashboard_poster switch: the Giving board's G6 (15 Dec 2026), L3
 // on the purple scene with a coin sticker (board Q12); Withdraw opens as a sheet (board Q8) on the
@@ -528,3 +528,9 @@ function Totals({ rows }: { rows: SettlementRow[] }) {
     </dl>
   );
 }
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Given as SettlementGiven };
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Totals as SettlementTotals };

@@ -8,6 +8,7 @@ import {
   notifWhen,
   type NotifIcon,
 } from '@/lib/poster-notifs';
+import { AmountText } from '../hidden-amount';
 import { NavIcon, type NavIconName } from '../nav-icons';
 
 // The heart is the nav's Tips icon; the others carry their own names.
@@ -41,8 +42,13 @@ export function NotifRow({
         <NavIcon name={ICON[notifIcon(n.kind)]} />
       </span>
       <span className="dpnt-txt">
-        <b>{n.title}</b>
-        <small>{n.body}</small>
+        {/* The server writes amounts into both (a tip, a week's total, a hold): hidden with the rest. */}
+        <b>
+          <AmountText text={n.title} />
+        </b>
+        <small>
+          <AmountText text={n.body} />
+        </small>
         <small className="dpnt-when">{notifWhen(n.createdAt, now)}</small>
         {go}
       </span>

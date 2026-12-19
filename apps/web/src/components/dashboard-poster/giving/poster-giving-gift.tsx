@@ -400,3 +400,6 @@ function Timeline({
     </section>
   );
 }
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Slip as GiftSlip };

@@ -361,8 +361,23 @@ test.describe('with the switch on', () => {
     });
     expect(everywhere).not.toMatch(/₦\s*[1-9]/);
     expect(everywhere).not.toContain(total.replace(/^₦/, ''));
+    // Round 2 (re-review I-A): the bell's sheet too. The server writes each tip's amount into its
+    // notification ("₦2,000 from Ada M."), so its rows show the stand-in while hidden.
+    const bell = page.getByRole('button', { name: /^Notifications/ });
+    const sheet = page.locator('dialog.dpnt-sheet');
+    await bell.click();
+    await expect(sheet.locator('.dpnt-list li')).not.toHaveCount(0);
+    await expect(sheet.getByText('Amount hidden').first()).toBeAttached();
+    expect(await sheet.innerHTML()).not.toMatch(/₦\s*[1-9]/);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
     await page.getByRole('button', { name: 'Hide balance' }).click();
     await expect(first.locator('.dp-note-a')).toHaveText(noteAmount);
+    // Shown again: the bell's amounts are back.
+    await bell.click();
+    await expect(sheet.locator('.dpnt-list')).toContainText(/₦\s*[1-9]/);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
 
     await first.click();
     await expect(page).toHaveURL(/\/dashboard\/tips\//);

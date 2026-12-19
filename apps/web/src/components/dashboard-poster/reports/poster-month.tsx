@@ -55,7 +55,7 @@ function MonthPoster({ month }: { month: string }) {
     showTotal,
     setShowTotal,
     share,
-  } = useMonthRecap(month, canvas, { poster: true });
+  } = useMonthRecap(month, canvas, { poster: true, hidden });
   const [sheet, setSheet] = useState(false);
   const name = monthOnly(month);
   // The month's paid tips (Week by week, the Best week amount) and its notes (the tape and the

@@ -8,7 +8,12 @@ import { NavIcon } from '../nav-icons';
 import { playSound } from '../sound-toggle';
 import { burst } from './burst';
 import { hintMomentClosed } from '../hints';
-import { HiddenAmount, useAmountsHidden } from '../hidden-amount';
+import {
+  AmountText,
+  HiddenAmount,
+  HIDDEN_DIGITS,
+  useAmountsHidden,
+} from '../hidden-amount';
 
 const COINS = 12;
 /** The held act's flights (reference holdAct): 10 coins, 1.4s counts. */
@@ -162,8 +167,10 @@ export function MoneyAct({
 }) {
   const titleId = useId();
   // Hide balance: the balance before is the stand-in and never counted (G2 fix round 1). The
-  // withdrawal's own amount is the one the person chose, so it stays.
+  // withdrawal's own amount is the one the person chose, so it stays, except in the held act, which
+  // plays by itself for an earlier withdrawal: there every amount hides (G2 round 2).
   const hidden = useAmountsHidden();
+  const hideAll = hidden && held;
   // Closed (gone from the page): H12 may follow (hints board).
   useEffect(() => hintMomentClosed, []);
   const words = actWords(beat, {
@@ -349,12 +356,22 @@ export function MoneyAct({
       </button>
       <div className="dpw-act-in" ref={inner}>
         <h2 id={titleId} className="dp-hi" aria-live="polite">
-          {words.title}
+          {hideAll ? <AmountText text={words.title} /> : words.title}
         </h2>
-        <div className="dpw-lbig">
-          <span className="dpw-cur">₦</span>
-          {formatNaira(amountMinor).replace(/^₦/, '')}
-        </div>
+        {hideAll ? (
+          <div className="dpw-lbig dp-hidden">
+            <span className="dp-sr sr-only">Amount hidden</span>
+            <span className="dp-amt" aria-hidden="true">
+              <span className="dpw-cur">₦</span>
+              {HIDDEN_DIGITS}
+            </span>
+          </div>
+        ) : (
+          <div className="dpw-lbig">
+            <span className="dpw-cur">₦</span>
+            {formatNaira(amountMinor).replace(/^₦/, '')}
+          </div>
+        )}
         <div className="dpw-wire">
           <div className="dpw-node" ref={src}>
             <small>Your TipMe balance</small>
@@ -370,7 +387,13 @@ export function MoneyAct({
           <i className="dpw-runner" aria-hidden="true" />
           <div className="dpw-node dpw-slip dp-paper" ref={dst}>
             <small>{bank}</small>
-            <b ref={dstFigure}>{formatNaira(0)}</b>
+            {hideAll ? (
+              <b>
+                <HiddenAmount />
+              </b>
+            ) : (
+              <b ref={dstFigure}>{formatNaira(0)}</b>
+            )}
             {beat === 'landed' && (
               <span className="dpw-tag dpw-tag-ok">Landed</span>
             )}
@@ -382,12 +405,16 @@ export function MoneyAct({
           </div>
         )}
         <p className="dpw-lsay" aria-live="polite">
-          {emphasise(words.say, [
-            formatNaira(receiveMinor),
-            bank,
-            // The held act's "Released" line (reference: "It's <em>on its way</em>").
-            ...(held ? ['on its way'] : []),
-          ])}
+          {hideAll ? (
+            <AmountText text={words.say} />
+          ) : (
+            emphasise(words.say, [
+              formatNaira(receiveMinor),
+              bank,
+              // The held act's "Released" line (reference: "It's <em>on its way</em>").
+              ...(held ? ['on its way'] : []),
+            ])
+          )}
         </p>
         <div className="dpw-acts">
           {final && (

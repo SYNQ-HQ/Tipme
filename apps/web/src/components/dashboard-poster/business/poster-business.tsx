@@ -16,7 +16,6 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { OwnPageCard } from '@/components/business/own-page-card';
 import { VerifiedMoment } from '@/components/business/verified-moment';
 import { WaitingSteps } from '@/components/business/waiting-steps';
-import { Money } from '@/components/money';
 import { useWebOrigin } from '@/lib/business/codes-api';
 import {
   currentWeek,
@@ -730,3 +729,6 @@ function Staff({
     </>
   );
 }
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Home as BusinessWeekHome };

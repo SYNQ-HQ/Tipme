@@ -1,5 +1,6 @@
 'use client';
 import { useId, type RefObject } from 'react';
+import { maskAmounts, useAmountsHidden } from '../hidden-amount';
 import { NavIcon } from '../nav-icons';
 import { PosterSheet } from '../poster-sheet';
 
@@ -7,7 +8,8 @@ import { PosterSheet } from '../poster-sheet';
  * "Your card" (reference shareCardSheet): the card on clipped paper, the "Show my total on the card"
  * switch, then Share and Download image. The card is the poster's drawn 4:5 image
  * (poster-share-card.ts, heart sticker included) on `canvas`, so what is shown is exactly what is
- * shared; `label` says what is on it. The month's card is black, the week's purple.
+ * shared; `label` says what is on it. The month's card is black, the week's purple. With Hide
+ * balance on, the label's amounts are said as hidden (G2 round 2, re-review I-B).
  */
 export function ShareCardSheet({
   open,
@@ -31,6 +33,7 @@ export function ShareCardSheet({
   onDownload: () => void;
 }) {
   const id = useId();
+  const hidden = useAmountsHidden();
   return (
     <PosterSheet
       open={open}
@@ -42,7 +45,11 @@ export function ShareCardSheet({
         className={`dp-paper dpr-card${kind === 'month' ? ' dpr-k' : ''}`}
         data-testid="share-card"
       >
-        <canvas ref={canvas} role="img" aria-label={label} />
+        <canvas
+          ref={canvas}
+          role="img"
+          aria-label={hidden ? maskAmounts(label) : label}
+        />
       </div>
       <div className="dpr-row">
         <div className="dpr-txt">

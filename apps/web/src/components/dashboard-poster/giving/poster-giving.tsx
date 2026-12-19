@@ -66,11 +66,12 @@ import {
   type JoinHandle,
 } from './poster-giving-states';
 import {
+  Amount,
+  AmountText,
   HIDDEN_DIGITS,
   HiddenDigits,
   useAmountsHidden,
 } from '../hidden-amount';
-import { Amount, AmountText } from '../hidden-amount';
 
 // The poster Giving home behind the dashboard_poster switch: the Giving board's G1 (15 Dec 2026) on
 // the ink scene. Presentation only: every read, role check, number and action is today's
@@ -657,6 +658,7 @@ function Overview({
                   totalMinor: row.totalMinor,
                   count: row.count,
                 }))}
+                amount={(minor) => <Amount minor={minor} />}
               />
             </div>
             <div className="dpg-c5 dpg-card dp-rv">
@@ -783,7 +785,7 @@ function GivingBars({ trend }: { trend: GivingOverview['trend'] }) {
               : undefined
           }
         >
-          {tip?.say}
+          {tip && <AmountText text={tip.say} />}
         </div>
         {bars.map((bar, index) => (
           <span
@@ -808,7 +810,9 @@ function GivingBars({ trend }: { trend: GivingOverview['trend'] }) {
         {COPY.trendCaption}
         <ul>
           {bars.map((bar) => (
-            <li key={bar.key}>{bar.say}</li>
+            <li key={bar.key}>
+              <AmountText text={bar.say} />
+            </li>
           ))}
         </ul>
       </figcaption>
@@ -963,3 +967,6 @@ function Setup({
     </div>
   );
 }
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Overview as GivingOverviewView };

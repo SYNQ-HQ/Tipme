@@ -21,7 +21,7 @@ import { PosterNewAccounts } from './money-total';
 import { HoldCircle } from './hold-circle';
 import { hintDone, HintTip, playOnce, useHint } from '../hints';
 import { HINT_WORDS } from '@/lib/dashboard-hints';
-import { AmountText, Hideable } from '../hidden-amount';
+import { Amount, AmountText, Hideable } from '../hidden-amount';
 
 /** The amount field's ref, and the page's own (focus back after a blocked send). */
 function bothRefs(
@@ -296,7 +296,9 @@ export function WithdrawOutcome({
           <div className="dp-banner-txt">
             <b>Withdrawal requested</b>
             <small>
-              <span className="money">{done.amount}</span>
+              <span className="money">
+                <AmountText text={done.amount} />
+              </span>
               {copy.withdrawDoneSuffix}{' '}
               <Link href="/dashboard">Back to your dashboard</Link>
               {done.parts && (
@@ -304,7 +306,10 @@ export function WithdrawOutcome({
                   <span className="dpw-split" data-testid="withdraw-split-done">
                     {WITHDRAW_SPLIT_COPY.mayArrive(done.parts.length)}
                   </span>
-                  <PartList parts={done.parts} />
+                  <PartList
+                    parts={done.parts}
+                    amount={(minor) => <Amount minor={minor} />}
+                  />
                 </>
               )}
             </small>
