@@ -29,7 +29,7 @@ https://usetipme.xyz/@yourhandle?amount=5000&src=menu
 ```
 
 - **`?amount=`** is a starting amount in whole naira. The tip page starts on it when it is at least your page's minimum (₦2,000 on most pages), and the supporter can still change it. Anything else, like `500`, `5e3` or `5000.50`, is ignored and the page starts as usual.
-- **`?src=`** is a source tag, so you can tell which link or poster a tip came from: lowercase letters, numbers and dashes, up to 32, starting and ending with a letter or number (`menu`, `table-4`). You see it on the tip in **Tips**, in the CSV export and as `tag` on the tip in the API. Supporters never see it. A tag that doesn't fit the rule is dropped and the tip goes through.
+- **`?src=`** is a source tag, so you can tell which link or poster a tip came from: letters, numbers and dashes, up to 32, starting and ending with a letter or number (`menu`, `table-4`). Capitals are kept in lower case, so `?src=Menu` is `menu`. You see it on the tip in **Tips**, in the CSV export and as `tag` on the tip in the API. Supporters never see it. A tag that doesn't fit the rule is dropped and the tip goes through.
 - **`src=qr`** still counts the visit as a QR scan, as your My QR code does.
 
 **Developers → Button & links** in your dashboard makes these links and their QR codes for you.
