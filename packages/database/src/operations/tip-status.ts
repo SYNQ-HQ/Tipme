@@ -34,6 +34,14 @@ export function tipStatusView(
   db: Database,
   tipId: string,
   now: Date,
+  options: {
+    /**
+     * Public API step 7: carry the paid tip's public `tip_…` id (made now if it has none), for the
+     * receipt's tipme:paid message. Only while developer_api is on: with it off the receipt sends no
+     * message and no id is made for a receipt view.
+     */
+    publicId?: boolean;
+  } = {},
 ): Promise<TipStatusView | null> {
   return guarded(async () => {
     const [tip] = await db
@@ -167,7 +175,7 @@ export function tipStatusView(
         : null;
     // Step 7: the public API's id for a paid tip, made now if it has none, for tipme:paid.
     const publicId =
-      state === 'paid'
+      state === 'paid' && options.publicId
         ? (await tipPublicIds(db, [tipId])).get(tipId)
         : undefined;
     // A refund TipMe made (owner, 14 Nov 2026), once the partner confirmed it.

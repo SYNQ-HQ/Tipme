@@ -355,6 +355,33 @@ test('a pretend payment that succeeds returns to a paid receipt', async () => {
   assert.equal(await stateOf(stack.api, tip.tipId, tip.statusToken), 'paid');
 });
 
+test('the paid receipt carries the public tip id only while developer_api is on (public API step 7)', async () => {
+  const minted = async (tipId) =>
+    (
+      await database.pool.query(
+        'SELECT count(*)::int AS n FROM api_tip_ids WHERE tip_id = $1',
+        [tipId],
+      )
+    ).rows[0].n;
+  const view = async (tip) =>
+    (await (await statusOf(stack.api, tip.tipId, tip.statusToken)).json()).data;
+  const tip = await tipFor(stack.api);
+  await pretend(stack.api, tip.reference, 'succeed');
+  try {
+    await setSwitch(database.pool, 'developer_api', false);
+    const off = await view(tip);
+    assert.equal(off.state, 'paid');
+    assert.equal('publicId' in off, false);
+    assert.equal(await minted(tip.tipId), 0);
+    await setSwitch(database.pool, 'developer_api', true);
+    const on = await view(tip);
+    assert.match(on.publicId, /^tip_[0-9A-Za-z]{24}$/);
+    assert.equal(await minted(tip.tipId), 1);
+  } finally {
+    await setSwitch(database.pool, 'developer_api', false);
+  }
+});
+
 test('a declined pretend payment shows declined', async () => {
   const tip = await tipFor(stack.api);
   assert.equal(

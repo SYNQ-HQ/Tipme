@@ -84,11 +84,29 @@ test('tip status view', async (t) => {
       const paidView = await tipStatusView(database.db, paid.tipId, new Date());
       assert.equal(paidView.state, 'paid');
       assert.match(paidView.completedAt, /^\d{4}-\d\d-\d\dT/);
-      // Step 7: the paid receipt carries the public API's tip id (for tipme:paid), never the uuid.
-      assert.match(paidView.publicId, /^tip_[0-9A-Za-z]{24}$/);
+      // Step 7: no public id unless asked (developer_api on), and none is made for a receipt.
+      assert.equal('publicId' in paidView, false);
+      const minted = async () =>
+        (
+          await database.pool.query(
+            'SELECT count(*)::int AS n FROM api_tip_ids WHERE tip_id = $1',
+            [paid.tipId],
+          )
+        ).rows[0].n;
+      assert.equal(await minted(), 0);
+      // Asked: the paid receipt carries the public API's tip id (for tipme:paid), never the uuid.
+      const asked = await tipStatusView(database.db, paid.tipId, new Date(), {
+        publicId: true,
+      });
+      assert.match(asked.publicId, /^tip_[0-9A-Za-z]{24}$/);
+      assert.equal(await minted(), 1);
       assert.equal(
-        (await tipStatusView(database.db, paid.tipId, new Date())).publicId,
-        paidView.publicId,
+        (
+          await tipStatusView(database.db, paid.tipId, new Date(), {
+            publicId: true,
+          })
+        ).publicId,
+        asked.publicId,
       );
       const failed = await newTip();
       await place('tips', failed.tipId, 'FAILED');
