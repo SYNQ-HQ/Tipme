@@ -304,7 +304,7 @@
 /* Hide balance (G2 #5): the amount is a fixed stand-in (hidden-amount.tsx), blurred by a share of
    its own font size, so it is as unreadable at 64px on a phone as at 310px on a desktop. */
 .dp .dp-hidden .dp-amt {
-  filter: blur(0.12em);
+  filter: blur(0.22em);
   user-select: none;
 }
 /* A line's amount under the balance (fix round 1, M4) and a note card's (G2 #2): the same hiding.
