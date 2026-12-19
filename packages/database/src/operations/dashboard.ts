@@ -362,6 +362,7 @@ export function myTipDetail(
       purpose: TipPurpose | null;
       message: string | null;
       campaign_name: string | null;
+      link_tag: string | null;
       currency: string;
       gross: string;
       platform: string;
@@ -378,6 +379,7 @@ export function myTipDetail(
              t.payer_display_label AS label, t.purpose, m.body AS message, t.currency,
              (SELECT c.name FROM tip_campaigns tc JOIN campaigns c ON c.id = tc.campaign_id
                WHERE tc.tip_id = t.id) AS campaign_name,
+             (SELECT lt.tag FROM tip_link_tags lt WHERE lt.tip_id = t.id) AS link_tag,
              f.hidden_at IS NOT NULL AS hidden, f.reported_at IS NOT NULL AS reported,
              t.gross_minor::text AS gross, q.platform_fee_minor::text AS platform,
              q.provider_fee_minor::text AS provider_fee, q.recipient_net_minor::text AS net,
@@ -403,6 +405,7 @@ export function myTipDetail(
       purpose: row.state === 'paid' ? row.purpose : null,
       message: row.state === 'paid' && !row.hidden ? row.message : null,
       campaignName: row.campaign_name,
+      linkTag: row.link_tag,
       messageHidden: Boolean(row.hidden),
       messageReported: Boolean(row.reported),
       currency: row.currency,

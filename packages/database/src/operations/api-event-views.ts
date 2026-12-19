@@ -48,7 +48,7 @@ export function publicLiveTip(
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),
     source: tip.checkoutPublicId ? 'api_key' : 'tipme',
-    tag: null,
+    tag: tip.tag,
     key: tip.keyPublicId,
     checkout: tip.checkoutPublicId,
     created_at: tip.createdAt.toISOString(),
@@ -74,6 +74,7 @@ export function publicTestTip(
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),
     source: 'api_key',
+    // A test checkout's tip never came through a tip link.
     tag: null,
     key: tip.keyPublicId,
     checkout: tip.checkoutPublicId,

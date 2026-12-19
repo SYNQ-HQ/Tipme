@@ -130,6 +130,27 @@ test('a double tap creates one tip with the same token and checkout URL', async 
   );
 });
 
+test('a tip link’s tag is kept beside the tip; a malformed one is dropped (public API step 7)', async () => {
+  const tagged = await intent(stack.api, {
+    quoteId: (await quote(stack.api)).body.data.quoteId,
+    tag: 'menu',
+  });
+  assert.equal(tagged.status, 201);
+  // Lenient like `campaign`: a tag that breaks the rule never refuses the tip.
+  const bad = await intent(stack.api, {
+    quoteId: (await quote(stack.api)).body.data.quoteId,
+    tag: 'Menu page!',
+  });
+  assert.equal(bad.status, 201);
+  const { rows } = await database.pool.query(
+    `SELECT tip_id, tag FROM tip_link_tags WHERE tip_id = ANY($1::uuid[])`,
+    [[tagged.body.data.tipId, bad.body.data.tipId]],
+  );
+  assert.deepEqual(rows, [{ tip_id: tagged.body.data.tipId, tag: 'menu' }]);
+  // Never in the supporter's answer.
+  assert.doesNotMatch(JSON.stringify(tagged.body), /menu/);
+});
+
 test('the same key with a different body is a conflict', async () => {
   const { body: q } = await quote(stack.api);
   const key = randomUUID();

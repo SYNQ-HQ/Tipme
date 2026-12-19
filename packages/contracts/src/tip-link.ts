@@ -1,10 +1,8 @@
-import { firstNameOf } from './thanks.js';
-
 /*
  * Tip links, the tip button and its frame (public API step 7, spec 2026-12-16-public-api-design,
  * "Button, widget, links and QR"; board #/button-links, owner approved 19 Dec 2026). The rules the
- * tip page, the /embed page, the builder and the API share. No zod here: the client pages that read
- * a link import only this.
+ * tip page, the /embed page, the builder and the API share. No zod and no import here: client pages
+ * load it alone through `@tipme/contracts/tip-link`.
  */
 
 /**
@@ -80,7 +78,8 @@ export function embedLabelOk(label: string): boolean {
 
 /** "Tip {first name}": the button's words when the snippet names none. */
 export function embedDefaultLabel(displayName: string): string {
-  return `Tip ${firstNameOf(displayName)}`;
+  // The first word of the name, as firstNameOf (thanks.ts, which needs zod) and the tip page.
+  return `Tip ${displayName.trim().split(/\s+/)[0] ?? displayName}`;
 }
 
 export interface EmbedOptions {

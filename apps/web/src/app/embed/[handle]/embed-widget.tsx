@@ -1,10 +1,7 @@
 'use client';
 import { useEffect, useState, type MouseEvent } from 'react';
-import {
-  tipmePaidMessage,
-  type EmbedColour,
-  type EmbedStyle,
-} from '@tipme/contracts';
+import type { EmbedColour, EmbedStyle } from '@tipme/contracts';
+import { tipmePaidMessage } from '@tipme/contracts/tip-link';
 import {
   EmbedBadge,
   EmbedButton,
@@ -15,19 +12,7 @@ import {
   nairaLabel,
 } from '@/components/embed/embed-pieces';
 import { openTip } from '@/lib/embed/open-tip';
-
-/** The tip page a tap opens: the page, plus the chosen starting amount and the link's tag. */
-export function tipPath(
-  handle: string,
-  amountMinor: number | null,
-  tag: string | null,
-): string {
-  const query = new URLSearchParams();
-  if (amountMinor !== null) query.set('amount', String(amountMinor / 100));
-  if (tag) query.set('src', tag);
-  const search = query.toString();
-  return `/@${handle}${search ? `?${search}` : ''}`;
-}
+import { tipPath } from '@/lib/embed/tip-path';
 
 /**
  * The live button, badge or card inside /embed/<handle> (public API step 7, board B3). A tap opens

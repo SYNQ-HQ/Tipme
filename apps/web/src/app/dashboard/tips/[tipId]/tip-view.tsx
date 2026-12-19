@@ -98,6 +98,12 @@ export default function TipDetailPage() {
               <dd>{purposeLabels[tip.purpose]}</dd>
             </div>
           )}
+          {tip.linkTag && (
+            <div className="rrow">
+              <dt>From link</dt>
+              <dd>{tip.linkTag}</dd>
+            </div>
+          )}
           <div className="rrow">
             <dt>Status</dt>
             <dd>{statusText[tip.state]}</dd>

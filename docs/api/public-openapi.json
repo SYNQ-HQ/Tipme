@@ -723,6 +723,13 @@
                                           "api_key"
                                         ]
                                       },
+                                      "tag": {
+                                        "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
                                       "key": {
                                         "anyOf": [
                                           {
@@ -769,6 +776,7 @@
                                       "currency",
                                       "supporter_name",
                                       "source",
+                                      "tag",
                                       "key",
                                       "checkout",
                                       "created_at",
@@ -1146,6 +1154,13 @@
                                         "api_key"
                                       ]
                                     },
+                                    "tag": {
+                                      "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
                                     "key": {
                                       "anyOf": [
                                         {
@@ -1192,6 +1207,7 @@
                                     "currency",
                                     "supporter_name",
                                     "source",
+                                    "tag",
                                     "key",
                                     "checkout",
                                     "created_at",
@@ -1967,6 +1983,13 @@
                               "api_key"
                             ]
                           },
+                          "tag": {
+                            "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "key": {
                             "anyOf": [
                               {
@@ -2013,6 +2036,7 @@
                           "currency",
                           "supporter_name",
                           "source",
+                          "tag",
                           "key",
                           "checkout",
                           "created_at",
@@ -2153,6 +2177,13 @@
                             "api_key"
                           ]
                         },
+                        "tag": {
+                          "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "key": {
                           "anyOf": [
                             {
@@ -2199,6 +2230,7 @@
                         "currency",
                         "supporter_name",
                         "source",
+                        "tag",
                         "key",
                         "checkout",
                         "created_at",

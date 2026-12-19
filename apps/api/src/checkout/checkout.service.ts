@@ -269,6 +269,8 @@ export class CheckoutService {
       ...(addressKey ? { addressKey } : {}),
       // Campaign Studio: which campaign link the page was opened from; ignored when not one.
       ...(request.campaign ? { campaign: request.campaign } : {}),
+      // The tip link's source tag (public API step 7): kept for the page owner; never refuses.
+      ...(request.tag ? { tag: request.tag } : {}),
       // With the business feature off, the label never reaches the database (plan, the flag).
       ...(businessOn && request.businessMemberId
         ? { businessMemberId: request.businessMemberId }

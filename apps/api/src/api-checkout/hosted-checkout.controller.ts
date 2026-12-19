@@ -207,9 +207,11 @@ export class HostedCheckoutController {
         const intent = await this.checkout.createIntent(
           {
             quoteId,
-            // A developer's checkout is made for the page itself: no business member, no campaign.
+            // A developer's checkout is made for the page itself: no business member, no campaign,
+            // no tip link tag.
             businessMemberId: undefined,
             campaign: undefined,
+            tag: undefined,
             ...(record.message ? { message: record.message } : {}),
             ...(record.supporterName
               ? { payerDisplayLabel: record.supporterName }

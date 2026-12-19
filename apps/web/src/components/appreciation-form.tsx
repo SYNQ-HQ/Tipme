@@ -9,6 +9,7 @@ import type {
   TipQuote,
 } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
+import { parseTipLink } from '@tipme/contracts/tip-link';
 import {
   AmountChoice,
   Badge,
@@ -172,6 +173,31 @@ export function AppreciationForm({
   );
   const choseAmount = useRef(false);
   const [custom, setCustom] = useState('');
+  // A tip link's source tag (?src=, public API step 7), read once while the page hydrates: before
+  // any effect, so ?src=qr is still in the address when analytics takes it away. Profile pages only.
+  const [linkTag] = useState(() =>
+    surface === 'profile' && typeof window !== 'undefined'
+      ? parseTipLink(window.location.search, options.minMinor).tag
+      : null,
+  );
+  // A tip link's starting amount (?amount=, whole naira at or above this page's minimum): the
+  // matching key, or the typed field. After hydration, so the server's first paint stays as it was.
+  // Only a starting point: the supporter can change it and the quote runs as always.
+  useEffect(() => {
+    if (surface !== 'profile') return;
+    const { startMinor } = parseTipLink(
+      window.location.search,
+      options.minMinor,
+    );
+    if (startMinor === null) return;
+    const preset = presets.some((p) => p.minor === startMinor);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the link's amount is read once after hydration, so the server's first paint matches
+    setSelection(preset ? String(startMinor) : 'other');
+    if (!preset)
+      setCustom(new Intl.NumberFormat('en').format(startMinor / 100));
+    // Once, on arrival: the link's words never come back after the supporter's own choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [message, setMessage] = useState('');
   // Whether the recipient may show this note on their page. Off by default, offered only while there
   // is a note, and dropped when the note is emptied, so a new note always asks again.
@@ -399,6 +425,8 @@ export function AppreciationForm({
       ...(business ? { businessMemberId: business.memberId } : {}),
       // Campaign Studio: the link ending this page was opened from (never shown to the supporter).
       ...(campaign ? { campaign } : {}),
+      // The tip link's source tag, for the page owner (never shown to the supporter).
+      ...(linkTag ? { tag: linkTag } : {}),
     };
     const { result } = await sendWithOneRetry('tip-intent', () =>
       createTip(key, body),

@@ -1,17 +1,6 @@
 import { connection } from 'next/server';
 import { API_ORIGIN } from '../profiles-api';
-
-/**
- * Whether the live developer API is open (the `developer_api` switch), from the API's public
- * /health/release. Anything unreadable is off, so /embed/<handle> answers 404 rather than open.
- */
-export function developerApiOn(release: unknown): boolean {
-  return (
-    typeof release === 'object' &&
-    release !== null &&
-    (release as { developerApi?: unknown }).developerApi === true
-  );
-}
+import { developerApiOn } from './developer-api-on';
 
 /**
  * Asks the API at request time (never at build, where there is no API). Not cached here: the
