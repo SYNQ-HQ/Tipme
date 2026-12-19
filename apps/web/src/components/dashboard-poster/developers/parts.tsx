@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import type { ApiKeyMode } from '@tipme/contracts';
 import { developerHref } from '@/lib/developers/developer-paths';
@@ -306,6 +307,7 @@ export function Slip({
   alert = false,
   label,
   stepFocus = false,
+  ref,
 }: {
   tone: SlipTone;
   title?: ReactNode;
@@ -316,9 +318,11 @@ export function Slip({
   label?: string;
   /** Takes focus when its sheet steps back to it (useStepFocus). */
   stepFocus?: boolean;
+  ref?: Ref<HTMLDivElement>;
 }) {
   return (
     <div
+      ref={ref}
       className={`dpd-slip ${tone} dp-rv`}
       role={alert ? 'alert' : label ? 'group' : undefined}
       aria-label={label}

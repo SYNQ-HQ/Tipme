@@ -243,6 +243,33 @@ test('Test mode is the reference’s .proto chip on one line; its detail stays o
   assert.equal(rule('.dps .test-pill__detail').get('display'), 'none');
 });
 
+/** WCAG 2.x contrast of two #rrggbb colours. */
+function contrast(a, b) {
+  const lum = (hex) =>
+    [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test('Test mode’s words read 4.5:1 on its light tint (review of #545: #b45309 was 4.46:1)', () => {
+  const ground = rule('.dps').get('--warnbg');
+  assert.equal(ground, '#fdf0dc');
+  // The reference's --warn stays for the dark theme and the ink scene (amber on a dark tint);
+  // wherever the tint is the light #fdf0dc, the words take the poster's darker warn ink.
+  const light = rule(
+    ".dps:not([data-theme='dark']):not([data-scene='ink']) .test-pill summary",
+  ).get('color');
+  assert.equal(light, '#9a4405');
+  assert.ok(contrast(rule('.dps').get('--warn'), ground) < 4.5);
+  assert.ok(
+    contrast(light, ground) >= 4.5,
+    `${light} on ${ground}: ${contrast(light, ground).toFixed(2)}`,
+  );
+});
+
 test('the shell’s reminders are the reference’s banners: icon, words and a black pill', () => {
   const banner = rule('.dps .dps-banners .dp-banner');
   assert.equal(banner.get('border-radius'), '22px');

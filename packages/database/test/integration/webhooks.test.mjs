@@ -180,6 +180,129 @@ test('an endpoint is made with a we_ id and a tm_whsec_ secret shown once and st
   );
 });
 
+test('an endpoint shows its secret’s last 4 and when it was turned off (review of #545)', async (t) => {
+  const { database, ada, endpoint } = await setup(t);
+  const { endpoint: made, secret } = await endpoint();
+  assert.equal(made.secretLast4, secret.slice(-4));
+  assert.equal(made.disabledAt, null);
+  const list = (withSealing = true) =>
+    listWebhookEndpoints(
+      database.db,
+      ada.user_id,
+      'test',
+      ...(withSealing ? [sealing] : []),
+    );
+  assert.equal((await list())[0].secretLast4, secret.slice(-4));
+
+  // Turned off by its owner: the moment is kept; turning it off again, or editing it, keeps it.
+  const off = new Date(Date.now() - HOUR);
+  const turnedOff = await updateWebhookEndpoint(
+    database.db,
+    ada.user_id,
+    made.id,
+    { enabled: false },
+    off,
+  );
+  assert.equal(turnedOff.disabledAt, off.toISOString());
+  await updateWebhookEndpoint(
+    database.db,
+    ada.user_id,
+    made.id,
+    { enabled: false },
+    new Date(off.getTime() + MIN),
+  );
+  await updateWebhookEndpoint(
+    database.db,
+    ada.user_id,
+    made.id,
+    { description: 'Orders' },
+    new Date(off.getTime() + 2 * MIN),
+  );
+  assert.equal((await list())[0].disabledAt, off.toISOString());
+  // On again: nothing to say.
+  const on = await updateWebhookEndpoint(database.db, ada.user_id, made.id, {
+    enabled: true,
+  });
+  assert.equal(on.disabledAt, null);
+  assert.equal((await list())[0].disabledAt, null);
+
+  // A roll shows the new secret's last 4.
+  const rolled = await rollWebhookSecret(
+    database.db,
+    sealing,
+    ada.user_id,
+    made.id,
+  );
+  assert.equal(rolled.endpoint.secretLast4, rolled.secret.slice(-4));
+  assert.equal((await list())[0].secretLast4, rolled.secret.slice(-4));
+});
+
+test('endpoints from before migration 0172: last 4 filled from the sealed secret, no turned-off time', async (t) => {
+  const { database, ada, endpoint } = await setup(t);
+  const { endpoint: made, secret } = await endpoint();
+  // As the previous release leaves a row (blue/green): no last 4, and turned off with no moment.
+  await database.pool.query(
+    `UPDATE webhook_endpoints SET secret_last4 = NULL, enabled = false, disabled_at = NULL`,
+  );
+  const [plain] = await listWebhookEndpoints(database.db, ada.user_id, 'test');
+  assert.equal(plain.secretLast4, null, 'no sealing: nothing is opened');
+  assert.equal(plain.disabledAt, null);
+  const [filled] = await listWebhookEndpoints(
+    database.db,
+    ada.user_id,
+    'test',
+    sealing,
+  );
+  assert.equal(filled.secretLast4, secret.slice(-4));
+  assert.equal(filled.enabled, false);
+  assert.equal(filled.disabledAt, null);
+  const [stored] = await rows(
+    database.pool,
+    'SELECT secret_last4 FROM webhook_endpoints',
+  );
+  assert.equal(stored.secret_last4, secret.slice(-4), 'stored once opened');
+  // The previous release turns a row back on without clearing disabled_at: on, so nothing shows.
+  await database.pool.query(
+    `UPDATE webhook_endpoints SET enabled = true, disabled_at = now()`,
+  );
+  const [back] = await listWebhookEndpoints(database.db, ada.user_id, 'test');
+  assert.equal(back.disabledAt, null);
+  assert.equal(made.id, back.id);
+  // The previous release rolls the secret without knowing its last 4: the stale one is dropped
+  // (migration 0172's trigger) and the next list shows the new secret's.
+  const [{ secret_sealed: sealedBefore }] = await rows(
+    database.pool,
+    'SELECT secret_sealed FROM webhook_endpoints',
+  );
+  const other = await endpoint();
+  const [{ secret_sealed: otherSealed }] = await rows(
+    database.pool,
+    'SELECT secret_sealed FROM webhook_endpoints WHERE public_id = $1',
+    [other.endpoint.id],
+  );
+  await database.pool.query(
+    `UPDATE webhook_endpoints SET previous_secret_sealed = secret_sealed, secret_sealed = $2 WHERE public_id = $1`,
+    [made.id, otherSealed],
+  );
+  const [{ secret_last4: dropped }] = await rows(
+    database.pool,
+    'SELECT secret_last4 FROM webhook_endpoints WHERE public_id = $1',
+    [made.id],
+  );
+  assert.equal(dropped, null);
+  const relisted = await listWebhookEndpoints(
+    database.db,
+    ada.user_id,
+    'test',
+    sealing,
+  );
+  assert.equal(
+    relisted.find((e) => e.id === made.id).secretLast4,
+    other.secret.slice(-4),
+  );
+  assert.notEqual(sealedBefore, otherSealed);
+});
+
 test('endpoint limits: live by plan (Free 1, a stored limit wins), test 5 for everyone', async (t) => {
   const { database, endpoint } = await setup(t);
   await endpoint({ mode: 'live' });
@@ -581,6 +704,8 @@ test('an endpoint failing every delivery for three days is turned off once, its 
   const [view] = await listWebhookEndpoints(database.db, ada.user_id, 'test');
   assert.equal(view.enabled, false);
   assert.equal(view.disabledReason, 'failing');
+  // When TipMe turned it off (review of #545): the endpoint page says so.
+  assert.equal(view.disabledAt, later.toISOString());
   const statuses = (
     await listWebhookDeliveries(database.db, ada.user_id, ep.id)
   ).map((d) => d.status);

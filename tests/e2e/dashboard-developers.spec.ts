@@ -268,6 +268,44 @@ test.describe('developer dashboard', () => {
     ).toBeFocused();
   });
 
+  test('D2: the limit slip takes focus when it replaces a refusal after the list reloads', async ({
+    page,
+  }, testInfo) => {
+    // One live secret key of Free's two; another tab makes the second while this sheet is open.
+    const api: Api = {
+      keys: [key(1, { mode: 'live' })],
+      usage: usage({ liveSecretKeys: 1 }),
+    };
+    api.on = {
+      'POST /keys': (route) => {
+        api.keys = [...api.keys!, key(2, { mode: 'live' })];
+        return refuse(route, 409, {
+          code: 'API_KEY_LIMIT',
+          message: 'Limit.',
+        });
+      },
+    };
+    await stub(page, api);
+    await signedIn(page, testInfo);
+    await page.goto('/dashboard/developers/keys');
+    await useMode(page, 'Live');
+    await page.getByRole('button', { name: 'Make a key' }).first().click();
+    const sheet = keySheet(page);
+    await sheet.getByLabel('Name').fill('Second server');
+    await sheet.getByRole('button', { name: 'Make key' }).click();
+    await sheet.getByLabel('Code', { exact: true }).fill('123456');
+    await sheet.getByRole('button', { name: 'Make live key' }).click();
+    // The lists are read again and the limit slip replaces the API's words: focus moves to it
+    // (tabIndex -1, an alert), not lost to the page (review of #545).
+    const slip = sheet
+      .getByRole('alert')
+      .filter({ hasText: 'You have 2 live secret keys, the most on Free.' });
+    await expect(slip).toBeVisible();
+    await expect(slip).toBeFocused();
+    await expect(slip).toHaveAttribute('tabindex', '-1');
+    await expectDevelopersAccessible(page);
+  });
+
   test('D2: Back from a held reveal leaves no sheet over the page', async ({
     page,
   }, testInfo) => {
@@ -346,7 +384,7 @@ test.describe('developer dashboard', () => {
       },
       [`POST /webhook-endpoints/${ID('we', 1)}/roll-secret`]: (route) =>
         ok(route, {
-          ...endpoint(1, { previousSecretUntil: NOW }),
+          ...endpoint(1, { previousSecretUntil: NOW, secretLast4: 'eeee' }),
           secret: 'tm_whsec_eeeeeeeeeeeeeeeeeeee',
         }),
       [`POST /webhook-endpoints/${ID('we', 1)}/test-event`]: (route) =>
@@ -382,6 +420,10 @@ test.describe('developer dashboard', () => {
     ).toBeFocused();
     // A test endpoint: the test event is offered and sent.
     await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 1)}`);
+    // The signing secret's last 4 (review of #545); on, so no "Turned off".
+    const card = page.getByRole('region', { name: 'Endpoint' });
+    await expect(card).toContainText('tm_whsec_••••s001');
+    await expect(card.getByText('Turned off', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Send a test event' }).click();
     await expect(
       page.getByText('Test event sent. It shows in the deliveries below.'),
@@ -408,6 +450,7 @@ test.describe('developer dashboard', () => {
     await expect(
       page.getByRole('button', { name: 'Roll secret' }),
     ).toBeFocused();
+    await expect(card).toContainText('tm_whsec_••••eeee');
     // A live endpoint: no test event.
     await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 2)}`);
     await expect(
@@ -523,6 +566,39 @@ test.describe('developer dashboard', () => {
     expect(
       api.seen!.filter((r) => r.startsWith('GET /usage') && r.includes('live')),
     ).toHaveLength(1);
+  });
+
+  test('D3: a turned-off endpoint says when it went off (review of #545)', async ({
+    page,
+  }, testInfo) => {
+    const at = new Date(Date.now() - 5 * 60_000).toISOString();
+    const api: Api = {
+      endpoints: [
+        endpoint(1, {
+          enabled: false,
+          disabledReason: 'failing',
+          disabledAt: at,
+        }),
+        endpoint(2, { enabled: false, disabledAt: null }),
+      ],
+    };
+    await stub(page, api);
+    await signedIn(page, testInfo);
+    await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 1)}`);
+    const card = page.getByRole('region', { name: 'Endpoint' });
+    await expect(card.getByText('Turned off', { exact: true })).toBeVisible();
+    // Lagos time, as every developer screen says it.
+    const time = new Date(at).toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Africa/Lagos',
+    });
+    await expect(card).toContainText(time);
+    await expectDevelopersAccessible(page);
+    // Turned off before the moment was recorded: nothing is said.
+    await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 2)}`);
+    await expect(card).toContainText('tm_whsec_••••s002');
+    await expect(card.getByText('Turned off', { exact: true })).toHaveCount(0);
   });
 
   test('D3: an edit can clear the description', async ({ page }, testInfo) => {

@@ -85,6 +85,8 @@ const endpointColumns = {
   description: webhookEndpoints.description,
   enabled: webhookEndpoints.enabled,
   disabledReason: webhookEndpoints.disabledReason,
+  disabledAt: webhookEndpoints.disabledAt,
+  secretLast4: webhookEndpoints.secretLast4,
   previousSecretUntil: webhookEndpoints.previousSecretUntil,
   createdAt: webhookEndpoints.createdAt,
 };
@@ -97,6 +99,8 @@ interface EndpointRow {
   description: string | null;
   enabled: boolean;
   disabledReason: string | null;
+  disabledAt: Date | null;
+  secretLast4: string | null;
   previousSecretUntil: Date | null;
   createdAt: Date;
 }
@@ -110,6 +114,10 @@ function endpointView(row: EndpointRow, now = new Date()): WebhookEndpointView {
     description: row.description,
     enabled: row.enabled,
     disabledReason: row.disabledReason === 'failing' ? 'failing' : null,
+    // Only while off: the release before migration 0172 turns an endpoint on without clearing it.
+    disabledAt:
+      !row.enabled && row.disabledAt ? row.disabledAt.toISOString() : null,
+    secretLast4: row.secretLast4,
     previousSecretUntil:
       row.previousSecretUntil && row.previousSecretUntil > now
         ? row.previousSecretUntil.toISOString()
@@ -197,6 +205,7 @@ export async function createWebhookEndpoint(
         events: [...input.events],
         description: input.description ?? null,
         secretSealed: sealSecret(secretKey(sealing), secret),
+        secretLast4: secret.slice(-4),
         createdAt: now,
         updatedAt: now,
       })
@@ -206,14 +215,20 @@ export async function createWebhookEndpoint(
   return { endpoint: endpointView(row), secret };
 }
 
-/** The account's endpoints in a mode, oldest first. Never a secret. */
+/**
+ * The account's endpoints in a mode, oldest first. Never a secret. With the sealing key, an endpoint
+ * whose secret's last 4 isn't stored (made before migration 0172, or rolled by the release before
+ * it) has its sealed secret opened once and its last 4 stored; only if the secret is still the one
+ * opened, so a roll in between isn't overwritten.
+ */
 export async function listWebhookEndpoints(
   db: Database,
   userId: string,
   mode: ApiKeyMode,
+  sealing?: MailSealing,
 ): Promise<WebhookEndpointView[]> {
   const rows = await db
-    .select(endpointColumns)
+    .select({ ...endpointColumns, secretSealed: webhookEndpoints.secretSealed })
     .from(webhookEndpoints)
     .where(
       and(
@@ -223,7 +238,32 @@ export async function listWebhookEndpoints(
       ),
     )
     .orderBy(webhookEndpoints.createdAt, webhookEndpoints.id);
-  return rows.map((row) => endpointView(row));
+  const views: WebhookEndpointView[] = [];
+  for (const { secretSealed, ...row } of rows) {
+    if (sealing && row.secretLast4 === null && secretSealed) {
+      let last4: string;
+      try {
+        last4 = openSecret(secretKey(sealing), secretSealed).slice(-4);
+      } catch {
+        // A secret this key can't open: the list still answers, with no last 4.
+        views.push(endpointView(row));
+        continue;
+      }
+      await db
+        .update(webhookEndpoints)
+        .set({ secretLast4: last4 })
+        .where(
+          and(
+            eq(webhookEndpoints.id, row.uuid),
+            eq(webhookEndpoints.secretSealed, secretSealed),
+            isNull(webhookEndpoints.secretLast4),
+          ),
+        );
+      row.secretLast4 = last4;
+    }
+    views.push(endpointView(row));
+  }
+  return views;
 }
 
 /** One of the account's endpoints, or null. */
@@ -286,9 +326,19 @@ export async function updateWebhookEndpoint(
           ? { description: patch.description || null }
           : {}),
         ...(patch.enabled === true
-          ? { enabled: true, disabledReason: null, failingSince: null }
+          ? {
+              enabled: true,
+              disabledReason: null,
+              failingSince: null,
+              disabledAt: null,
+            }
           : patch.enabled === false
-            ? { enabled: false, disabledReason: null }
+            ? {
+                enabled: false,
+                disabledReason: null,
+                // Turning off what is already off keeps the moment it went off.
+                disabledAt: sql`CASE WHEN ${webhookEndpoints.enabled} OR ${webhookEndpoints.disabledAt} IS NULL THEN ${now}::timestamptz ELSE ${webhookEndpoints.disabledAt} END`,
+              }
             : {}),
         updatedAt: now,
       })
@@ -344,6 +394,7 @@ export async function rollWebhookSecret(
       previousSecretSealed: sql`${webhookEndpoints.secretSealed}`,
       previousSecretUntil: new Date(now.getTime() + WEBHOOK_SECRET_OVERLAP_MS),
       secretSealed: sealSecret(secretKey(sealing), secret),
+      secretLast4: secret.slice(-4),
       updatedAt: now,
     })
     .where(ownEndpoint(userId, publicId))
@@ -775,7 +826,12 @@ export async function recordWebhookAttempt(
       return { status, disabled: false };
     await tx
       .update(webhookEndpoints)
-      .set({ enabled: false, disabledReason: 'failing', updatedAt: now })
+      .set({
+        enabled: false,
+        disabledReason: 'failing',
+        disabledAt: now,
+        updatedAt: now,
+      })
       .where(eq(webhookEndpoints.id, endpoint.uuid));
     await failPending(tx, endpoint.uuid);
     const [owner] = await tx

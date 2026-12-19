@@ -383,6 +383,12 @@ html:has(
 .dps .test-pill__detail {
   display: none;
 }
+/* Wherever its tint is the light #fdf0dc, the words take the poster's darker warn ink (the Giving
+   set-up's --warn): the reference's #b45309 reads 4.46:1 there, under WCAG's 4.5:1 (review of
+   #545); #9a4405 reads 5.83:1. Dark and the ink scene keep their amber on a dark tint. */
+.dps:not([data-theme='dark']):not([data-scene='ink']) .test-pill summary {
+  color: #9a4405;
+}
 
 /* Icons (the reference's svg.i). */
 .dps .dps-i {

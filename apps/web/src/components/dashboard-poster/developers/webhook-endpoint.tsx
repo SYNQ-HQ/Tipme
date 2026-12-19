@@ -23,6 +23,8 @@ import {
   hostPath,
   lastAnswer,
   madeOn,
+  maskSecret,
+  offSince,
   refusal,
   triesOf,
   whenAt,
@@ -219,6 +221,7 @@ function Endpoint({
 }) {
   const router = useRouter();
   const failing = e.disabledReason === 'failing';
+  const off = offSince(e);
   const [confirm, setConfirm] = useState<null | 'roll' | 'delete'>(null);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<{ tone: 'ok' | 'bad'; text: string }>({
@@ -389,10 +392,17 @@ function Endpoint({
             <dt>Added</dt>
             <dd>{madeOn(e.createdAt)}</dd>
           </div>
+          {/* When it went off (review of #545): only while it's off, and known. */}
+          {off && (
+            <div>
+              <dt>Turned off</dt>
+              <dd>{off}</dd>
+            </div>
+          )}
           <div>
             <dt>Signing secret</dt>
             <dd>
-              <Mono>tm_whsec_••••</Mono>
+              <Mono>{maskSecret(e.secretLast4)}</Mono>
               {e.previousSecretUntil && (
                 <small>
                   Old secret still signs until {whenAt(e.previousSecretUntil)}

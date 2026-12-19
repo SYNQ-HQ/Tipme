@@ -17,6 +17,8 @@ const view = {
   description: 'Shop server',
   enabled: true,
   disabledReason: null,
+  disabledAt: null,
+  secretLast4: 'Ab9z',
   previousSecretUntil: null,
   createdAt: '2026-12-18T10:00:00.000Z',
 };

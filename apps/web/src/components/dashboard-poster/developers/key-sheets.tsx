@@ -1,5 +1,5 @@
 'use client';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, type FormEvent } from 'react';
 import {
   PUBLIC_API_SCOPES,
   PUBLISHABLE_SCOPES,
@@ -46,20 +46,35 @@ export function LimitSlip({
   kind,
   limit,
   onOtherKind,
-  stepFocus = false,
 }: {
   kind: 'secret' | 'publishable';
   limit: LimitInfo;
   onOtherKind: () => void;
-  stepFocus?: boolean;
 }) {
   const plural = `live ${kind} key${limit.held === 1 ? '' : 's'}`;
   const other = kind === 'secret' ? 'publishable' : 'secret';
+  const own = useRef<HTMLDivElement | null>(null);
+  // It can appear in place of the refusal that held focus, once the lists are read again (another
+  // tab made a key): focus would fall to the page, so the slip takes it, and as an alert it is
+  // read out (review of #545). Never from a control the person is on, such as the Kind choice.
+  useEffect(() => {
+    const slip = own.current;
+    const active = document.activeElement;
+    if (
+      slip &&
+      (!active ||
+        active === document.body ||
+        !slip.closest('dialog')?.contains(active))
+    )
+      slip.focus();
+  }, []);
   return (
     <Slip
+      ref={own}
       tone="error"
       alert
-      stepFocus={stepFocus}
+      // Focusable (tabIndex -1), and the sheet's step focus when it steps back to the form.
+      stepFocus
       title={`You have ${limit.held} ${plural}, the most on ${planName(limit.plan)}.`}
       actions={
         <>
@@ -120,7 +135,6 @@ export function MakeKeyForm({
           N2); with nothing to say, the name does. */}
       {full && limit && (
         <LimitSlip
-          stepFocus
           kind={form.kind}
           limit={limit}
           onOtherKind={() =>

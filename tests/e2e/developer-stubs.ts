@@ -56,6 +56,8 @@ export function endpoint(
     description: null,
     enabled: true,
     disabledReason: null,
+    disabledAt: null,
+    secretLast4: `s${String(n).padStart(3, '0')}`,
     previousSecretUntil: null,
     createdAt: NOW,
     ...over,
@@ -217,8 +219,9 @@ export const keySheet = (page: Page) => page.getByTestId('dpd-key-sheet');
 
 /**
  * No axe violations in the developer screens (their sheets render inside them), when
- * TIPME_UI_CHECKS=enforce. The shell around them (footer, Test mode pill) has its own findings on
- * every base-scene poster page, reported apart (fix round 1, I3).
+ * TIPME_UI_CHECKS=enforce. The shell around them is checked apart: its footer line and Test mode
+ * pill, reported in fix round 1 (I3), now read 4.5:1 (dashboard-poster-shell-css and
+ * dashboard-poster-lower-css tests, review of #545).
  */
 export async function expectDevelopersAccessible(page: Page) {
   if (UI_CHECKS !== 'enforce') return;
