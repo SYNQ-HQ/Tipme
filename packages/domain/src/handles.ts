@@ -35,6 +35,8 @@ export const RESERVED_HANDLES = [
   'dev',
   'download',
   'email',
+  // The tip button's frame and script (/embed/<handle>, /embed/v1.js; public API step 7).
+  'embed',
   'explore',
   'faq',
   'favicon',

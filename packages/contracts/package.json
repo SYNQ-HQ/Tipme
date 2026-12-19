@@ -23,6 +23,11 @@
       "types": "./dist/tip-pill.d.ts",
       "import": "./dist/tip-pill.js",
       "default": "./dist/tip-pill.js"
+    },
+    "./tip-link": {
+      "types": "./dist/tip-link.d.ts",
+      "import": "./dist/tip-link.js",
+      "default": "./dist/tip-link.js"
     }
   },
   "scripts": {

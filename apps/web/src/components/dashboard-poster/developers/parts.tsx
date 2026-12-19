@@ -287,6 +287,7 @@ export const docs = {
   webhooks: `${DOCS}/guides/webhooks`,
   errors: `${DOCS}/errors`,
   reference: `${DOCS}/reference`,
+  button: `${DOCS}/guides/button-and-widget`,
 } as const;
 
 export type SlipTone = 'waiting' | 'unsure' | 'error' | 'done';
@@ -588,16 +589,20 @@ export function LiveClosed({
   );
 }
 
-export type DevTab = 'd1' | 'd2' | 'd3' | 'd4' | 'd5';
+export type DevTab = 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'b1';
 const TABS: [DevTab, string, string][] = [
   ['d1', 'Overview', developerHref.home],
   ['d2', 'API keys', developerHref.keys],
   ['d3', 'Webhooks', developerHref.webhooks],
   ['d4', 'Request log', developerHref.log],
   ['d5', 'Usage', developerHref.usage],
+  ['b1', 'Button & links', developerHref.button],
 ];
 
-/** The Developers sub-nav and the Test/Live switch (board sub()). */
+/**
+ * The Developers sub-nav and the Test/Live switch (board sub()). Button & links (step 7, B1) has no
+ * switch: the button needs no key and opens the real tip page, so its line says so instead.
+ */
 export function SubNav({
   tab,
   mode,
@@ -621,27 +626,33 @@ export function SubNav({
             </Link>
           ))}
         </nav>
-        <div className="dpd-mode">
-          <b aria-hidden="true">Mode</b>
-          <div className="dpd-seg" role="group" aria-label="Mode">
-            {(['test', 'live'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => setMode(m)}
-              >
-                {m === 'live' ? 'Live' : 'Test'}
-              </button>
-            ))}
+        {tab !== 'b1' && (
+          <div className="dpd-mode">
+            <b aria-hidden="true">Mode</b>
+            <div className="dpd-seg" role="group" aria-label="Mode">
+              {(['test', 'live'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  onClick={() => setMode(m)}
+                >
+                  {m === 'live' ? 'Live' : 'Test'}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
-      <p className={`dpd-line dp-rv${mode === 'live' ? ' live' : ''}`}>
+      <p
+        className={`dpd-line dp-rv${mode === 'live' || tab === 'b1' ? ' live' : ''}`}
+      >
         <i aria-hidden="true" />
-        {mode === 'live'
-          ? 'Live mode: keys here take real tips.'
-          : 'Test mode: nothing here touches real money.'}
+        {tab === 'b1'
+          ? 'No keys and no test mode: the button opens your real tip page, so tips through it are real.'
+          : mode === 'live'
+            ? 'Live mode: keys here take real tips.'
+            : 'Test mode: nothing here touches real money.'}
       </p>
     </>
   );

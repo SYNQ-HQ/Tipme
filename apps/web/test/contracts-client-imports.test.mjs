@@ -62,11 +62,15 @@ function subpathValues(source) {
 
 // Spec §13, "no new public-page client script" (ruling T4-c): the server resolves a template's
 // Tip wording, so the form ships the pill arithmetic and never the template word table.
-test('the public tip form imports values only from @tipme/contracts/copy and /tip-pill', () => {
+// Public API step 7: also /tip-link (dependency-free), the ?amount= and ?src= rules of a tip link.
+test('the public tip form imports values only from @tipme/contracts/copy, /tip-pill and /tip-link', () => {
   for (const file of PUBLIC_TIP_FORM) {
     const source = readFileSync(join(webRoot, file), 'utf8');
     for (const subpath of subpathValues(source))
-      assert.ok(['copy', 'tip-pill'].includes(subpath), `${file}: ${subpath}`);
+      assert.ok(
+        ['copy', 'tip-pill', 'tip-link'].includes(subpath),
+        `${file}: ${subpath}`,
+      );
   }
   assert.deepEqual(
     subpathValues(

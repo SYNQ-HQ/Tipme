@@ -723,6 +723,13 @@
                                           "api_key"
                                         ]
                                       },
+                                      "tag": {
+                                        "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
                                       "key": {
                                         "anyOf": [
                                           {
@@ -1144,6 +1151,13 @@
                                       "enum": [
                                         "tipme",
                                         "api_key"
+                                      ]
+                                    },
+                                    "tag": {
+                                      "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
+                                      "type": [
+                                        "string",
+                                        "null"
                                       ]
                                     },
                                     "key": {
@@ -1967,6 +1981,13 @@
                               "api_key"
                             ]
                           },
+                          "tag": {
+                            "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "key": {
                             "anyOf": [
                               {
@@ -2151,6 +2172,13 @@
                           "enum": [
                             "tipme",
                             "api_key"
+                          ]
+                        },
+                        "tag": {
+                          "description": "The source tag of the tip link the tip came through (?src= on a link, the tip button or a QR code); null when there was none. Always present on reads; absent from a webhook body made before tags existed.",
+                          "type": [
+                            "string",
+                            "null"
                           ]
                         },
                         "key": {

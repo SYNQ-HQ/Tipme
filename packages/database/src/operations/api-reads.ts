@@ -25,6 +25,7 @@ import {
   payouts,
   profiles,
   tipBusinessShares,
+  tipLinkTags,
   tipQuotes,
   tips,
 } from '../schema.js';
@@ -144,6 +145,8 @@ export interface ApiTipRecord {
   message: string | null;
   keyPublicId: string | null;
   checkoutPublicId: string | null;
+  /** The tip link's source tag (`?src=`, public API step 7), or null. */
+  tag: string | null;
   createdAt: Date;
   paidAt: Date;
 }
@@ -184,6 +187,7 @@ async function selectApiTips(
       message: withMessage ? tipMessageSql : sql<string | null>`NULL::text`,
       keyPublicId: apiKeys.publicId,
       checkoutPublicId: apiCheckouts.publicId,
+      tag: tipLinkTags.tag,
       createdAt: tips.createdAt,
       paidAt: tips.completedAt,
     })
@@ -194,6 +198,7 @@ async function selectApiTips(
     .leftJoin(tipBusinessShares, eq(tipBusinessShares.tipId, tips.id))
     .leftJoin(apiCheckouts, eq(apiCheckouts.quoteId, paymentIntents.quoteId))
     .leftJoin(apiKeys, eq(apiKeys.id, apiCheckouts.keyId))
+    .leftJoin(tipLinkTags, eq(tipLinkTags.tipId, tips.id))
     .where(and(eq(tips.status, 'SUCCEEDED'), where))
     .orderBy(desc(tips.createdAt), desc(tips.id));
   const rows = await (limit === undefined ? query : query.limit(limit));

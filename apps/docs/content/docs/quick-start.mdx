@@ -19,19 +19,27 @@ Sign up at [usetipme.xyz](https://usetipme.xyz) and pick your handle. Your page 
 </Step>
 <Step>
 
-### Add a tip button (Coming soon)
+### Add a tip button (Not open yet)
 
-Copy one line onto your site. It draws a button that opens your TipMe page, so card details are always entered on TipMe's checkout, never on your site.
+In your dashboard, open **Developers → Button & links**, pick a style and copy the snippet onto your site. It draws a button that opens your TipMe page, so card details are always entered on TipMe's checkout, never on your site. You need no key for it.
 
 ```html
+<a
+  href="https://usetipme.xyz/@yourhandle"
+  data-tipme="yourhandle"
+  data-style="button"
+>
+  Tip on TipMe</a
+>
 <script
-  src="https://usetipme.xyz/embed.js"
-  data-handle="yourhandle"
+  src="https://usetipme.xyz/embed/v1.js"
+  integrity="sha384-…"
+  crossorigin="anonymous"
   async
 ></script>
 ```
 
-The exact snippet, with its integrity hash, will come from your dashboard. See [Tip button and widget](/guides/button-and-widget).
+Copy the exact snippet, with its integrity hash, from your dashboard. See [Tip button and widget](/guides/button-and-widget).
 
 </Step>
 <Step>

@@ -47,6 +47,7 @@ export class ReleaseInfoController {
       businessShares,
       pageStudio,
       dashboardPoster,
+      developerApi,
       display,
     ] = await Promise.all([
       featureOn(this.database.db, 'analytics'),
@@ -57,6 +58,7 @@ export class ReleaseInfoController {
       featureOn(this.database.db, 'business_shares'),
       featureOn(this.database.db, 'page_studio'),
       featureOn(this.database.db, 'dashboard_poster'),
+      featureOn(this.database.db, 'developer_api'),
       // The pilot notice and the launch time for the web (owner, 14 Nov 2026, #216). Never throws.
       displaySettingsNow(this.database.db),
     ]);
@@ -78,6 +80,8 @@ export class ReleaseInfoController {
         businessShares: business && businessShares,
         pageStudio,
         dashboardPoster,
+        // The tip button's /embed/<handle> frame answers only while it is on (public API step 7).
+        developerApi,
       },
     };
   }

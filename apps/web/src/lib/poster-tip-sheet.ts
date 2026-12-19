@@ -57,6 +57,8 @@ export interface SheetRow {
  */
 export function sheetRows(
   tip: Pick<MyTipDetail, 'at' | 'netMinor' | 'campaignName' | 'purpose'> & {
+    /** Older APIs send none. */
+    linkTag?: string | null;
     proof: Pick<MyTipDetail['proof'], 'referenceTail'>;
   },
   fee: FeeLine,
@@ -78,6 +80,8 @@ export function sheetRows(
     { label: 'When', value: noteWhen(tip.at, now) },
     { label: 'Came from', value: tip.campaignName ?? 'Your page' },
   ];
+  // The tip link's source tag (public API step 7): the owner's own, never a supporter's.
+  if (tip.linkTag) rows.push({ label: 'From link', value: tip.linkTag });
   if (tip.purpose)
     rows.push({ label: 'For', value: purposeLabels[tip.purpose] });
   if (tip.proof.referenceTail)

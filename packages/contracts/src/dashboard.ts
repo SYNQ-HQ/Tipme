@@ -90,6 +90,11 @@ export interface MyTipDetail {
   message: string | null;
   /** The campaign the tip was made through; null when it came through the page. */
   campaignName: string | null;
+  /**
+   * The tip link's source tag (`?src=` on a link, the tip button or a QR code; public API step 7);
+   * null when there was none. The page owner's only: never shown to supporters.
+   */
+  linkTag: string | null;
   /** The recipient hid this message (PR-011); its text is no longer returned. */
   messageHidden: boolean;
   /** The recipient reported it to TipMe. */

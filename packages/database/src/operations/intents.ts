@@ -17,6 +17,7 @@ import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
 import { recordSupporter, supporterKeyHash } from './supporters.js';
 import { attributeTip } from './campaigns.js';
+import { recordTipLinkTag } from './tip-link-tags.js';
 import { recordTransition } from './transitions.js';
 import { refuseOverHoldingCap } from './collect-guards.js';
 
@@ -85,6 +86,11 @@ export interface CreatePaymentIntentInput {
    * so a retried request replays the tip and it is counted once.
    */
   campaign?: string;
+  /**
+   * The tip link's source tag (`?src=`, public API step 7): kept beside the new tip for the page
+   * owner. Like `campaign`, not in the fingerprint; a malformed one records nothing.
+   */
+  tag?: string;
   traceId?: string | null;
   now?: Date;
   /** Test-only: throw after the named step to prove the transaction rolls back. Ignored unless NODE_ENV=test. */
@@ -325,6 +331,7 @@ export async function createPaymentIntent(
         });
       if (input.campaign)
         await attributeTip(tx, { profileId, tipId, slug: input.campaign });
+      if (input.tag) await recordTipLinkTag(tx, { tipId, tag: input.tag });
       // Pro only, read in this transaction: a page that left Pro records no new supporter.
       if (
         keyHash &&

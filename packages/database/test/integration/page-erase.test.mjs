@@ -46,10 +46,10 @@ async function fresh(t) {
   return { ...database, rows };
 }
 
-/** A tip on Ada's page, waiting for payment (no money moved). */
-async function aTip(db) {
+/** A tip on Ada's page (or another), waiting for payment (no money moved). */
+async function aTip(db, handle = 'ada') {
   const quote = await createQuote(db, {
-    handle: 'ada',
+    handle,
     tipMinor: 200000n,
     currency: 'NGN',
   });
@@ -147,6 +147,13 @@ test('erasePageContent clears page content and nothing else', async (t) => {
   await rows(
     `INSERT INTO tip_campaigns (tip_id, campaign_id) VALUES ($1, $2)`,
     [tip.tipId, campaignId],
+  );
+  // A link's source tag is the owner's own label too (public API step 7, review m10); another
+  // page's tag stays.
+  const tobiTip = await aTip(db, 'tobi');
+  await rows(
+    `INSERT INTO tip_link_tags (tip_id, tag) VALUES ($1, 'menu'), ($2, 'blog')`,
+    [tip.tipId, tobiTip.tipId],
   );
   await rows(
     `INSERT INTO monthly_recaps (id, profile_id, month, data) VALUES (gen_random_uuid(), $1, '2026-10', '{}')`,
@@ -256,6 +263,7 @@ test('erasePageContent clears page content and nothing else', async (t) => {
     ['supporters', 'profile_id', ADA],
     ['tip_supporters', 'supporter_id', supporterId],
     ['tip_campaigns', 'campaign_id', campaignId],
+    ['tip_link_tags', 'tip_id', tip.tipId],
     ['campaigns', 'profile_id', ADA],
     ['monthly_recaps', 'profile_id', ADA],
     ['profile_avatars', 'profile_id', ADA],
@@ -274,6 +282,13 @@ test('erasePageContent clears page content and nothing else', async (t) => {
     await kept(),
     before,
     'the handle, name, page state, contact switches, tips and support requests stay',
+  );
+  assert.deepEqual(
+    await rows('SELECT tag FROM tip_link_tags WHERE tip_id = $1', [
+      tobiTip.tipId,
+    ]),
+    [{ tag: 'blog' }],
+    'another page’s tag stays',
   );
   // The objects are only named, never removed here: the caller removes them after its commit.
   assert.equal(store.objects.size, 3);
