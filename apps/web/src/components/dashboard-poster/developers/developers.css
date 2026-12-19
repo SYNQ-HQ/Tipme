@@ -1345,3 +1345,313 @@
   min-height: 0;
   font-size: inherit;
 }
+
+/* ---------- Button & links (public API step 7, board B1 .blf) ---------- */
+/* The board's .gf.blf rules under .dpd; its container query as a media query. The preview draws the
+   real embed (app/embed/embed.css). */
+.dpd .bl-marked {
+  margin: 4px 0 10px;
+}
+.dpd .blgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'pv' 'ct' 'cp';
+  gap: 10px;
+  margin-top: 10px;
+}
+@media (min-width: 1024px) {
+  .dpd .blgrid {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-areas: 'ct pv' 'ct cp';
+    align-items: start;
+  }
+}
+.dpd .blpv {
+  grid-area: pv;
+  min-width: 0;
+}
+.dpd .blct {
+  grid-area: ct;
+  min-width: 0;
+}
+.dpd .blcp {
+  grid-area: cp;
+  min-width: 0;
+}
+.dpd .bl-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.dpd .blsty {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.dpd .blsty button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 112px;
+  padding: 14px 8px 12px;
+  border-radius: 18px;
+  border: 0;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 2px var(--fld);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.dpd .blsty button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--fg);
+  background: var(--card);
+}
+.dpd .blsty .bl-mini {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+}
+.dpd .blsty .blmb {
+  display: block;
+  width: 74%;
+  height: 22px;
+  border-radius: 999px;
+  background: #7a32f9;
+}
+.dpd .blsty .blmg {
+  display: block;
+  width: 44%;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--fg);
+}
+.dpd .blsty .blmc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 70%;
+  padding: 6px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--fld);
+}
+.dpd .blsty .blmc i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--fld);
+}
+.dpd .blsty .blmc i:last-child {
+  height: 9px;
+  background: #7a32f9;
+}
+.dpd .blsw {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dpd .blsw button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 2px var(--fld);
+}
+.dpd .blsw button[aria-pressed='true'] {
+  outline: 3px solid var(--fg);
+  outline-offset: 3px;
+}
+.dpd .blamts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpd .blamts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 2px var(--fld);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.dpd .blamts label:has(input:checked) {
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: none;
+}
+.dpd .blamts input {
+  width: 18px;
+  height: 18px;
+  accent-color: #7a32f9;
+  margin: 0;
+}
+.dpd .blamts label:has(input:focus-visible) {
+  outline: 3px solid var(--hl);
+  outline-offset: 2px;
+}
+.dpd details.bl-more {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dpd details.bl-more summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dpd details.bl-more[open] > .dpd-field + .dpd-field {
+  margin-top: 14px;
+}
+.dpd .blhost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 28px 18px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px rgba(11, 11, 11, 0.16);
+}
+.dpd .blhost.dk {
+  background: #15171a;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2);
+}
+.dpd .blhostbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.dpd .blhostbar b {
+  font-size: 14px;
+  color: var(--sub);
+}
+.dpd .bltabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.dpd .bltabs button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.dpd .bltabs button[aria-selected='true'] {
+  background: var(--fg);
+  color: var(--bg);
+}
+.dpd .blcp .dpd-code + .dpd-btns {
+  margin-top: 12px;
+}
+.dpd .blqr {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dpd .blqr .bl-q {
+  flex: 0 0 148px;
+  width: 148px;
+  height: 148px;
+  padding: 10px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(11, 11, 11, 0.16);
+}
+.dpd .blqr .bl-q svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dpd .blqr .bl-t {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dpd .blurl {
+  font:
+    700 15px/1.45 ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+.dpd .bl-linkp {
+  margin: 0 0 12px;
+}
+.dpd .blcopied {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--okbg);
+  color: var(--ok);
+  font-weight: 800;
+  font-size: 14.5px;
+}
+.dpd .blcopied svg {
+  width: 18px;
+  height: 18px;
+}
+.dpd .blnote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dpd .blnote li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--sub);
+}
+.dpd .blnote li svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--hl);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpd .blgrid * {
+    transition: none !important;
+  }
+}
+/* B1.10 "Not live.": a short page, centred (owner, 17 Dec 2026: footer at bottom). */
+.dpd .bl-short {
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}

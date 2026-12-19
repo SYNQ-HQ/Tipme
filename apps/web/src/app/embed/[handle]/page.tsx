@@ -18,7 +18,7 @@ import { profileTippingClosed } from '@/lib/payment-mode';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { loadPublicProfile } from '@/lib/profiles-api';
 import { amountOptions } from '@/lib/tip-amounts';
-import { EmbedWidget } from './embed-widget';
+import { EmbedWidget } from '@/components/embed/embed-widget';
 import '../embed.css';
 
 // It asks the API whether the developer API is open and reads the page, per request.

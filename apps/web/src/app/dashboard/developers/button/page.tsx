@@ -1,0 +1,25 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
+import { ButtonLinksScreen } from '@/components/dashboard-poster/developers/button-links';
+import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+
+export const metadata: Metadata = { title: 'Button & links · Developers' };
+
+// The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
+// so this segment has nothing to prerender for instant navigation.
+export const instant = false;
+
+/**
+ * Button & links (public API step 7, board B1). Drawn only in the poster dashboard, as every
+ * Developers screen: with dashboard_poster off for this request it is not found. Whether
+ * Developers is open at all is the overview's answer, read by the screen (D1.5 "Soon." when not).
+ */
+export default async function Page() {
+  if (!(await getDashboardPosterOn())) notFound();
+  return (
+    <Suspense>
+      <ButtonLinksScreen />
+    </Suspense>
+  );
+}
