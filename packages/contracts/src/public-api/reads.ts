@@ -69,6 +69,11 @@ export const publicApiTipSchema = z.object({
    */
   message: z.string().nullable().optional(),
   source: z.enum(PUBLIC_TIP_SOURCES),
+  /**
+   * The tip link's source tag (`?src=` on the link, the button or the QR code), so you can tell which
+   * link a tip came from; null when there was none. Only the page owner sees it.
+   */
+  tag: z.string().nullable(),
   /** The key whose checkout made the tip. */
   key: idOf('key').nullable(),
   checkout: idOf('chk').nullable(),
