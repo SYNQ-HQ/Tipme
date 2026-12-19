@@ -1,5 +1,5 @@
-import { formatNaira } from '@/lib/demo-amount';
 import { Tape, type TapeItem } from '../tape';
+import { Amount } from '../hidden-amount';
 
 /**
  * The purple tape under the chart. The reference runs it with where tips came from (the figures
@@ -20,7 +20,10 @@ export function EarningsTape({
       id: fact.id,
       content: (
         <>
-          <b>{formatNaira(fact.minor)}</b> {fact.words}
+          <b>
+            <Amount minor={fact.minor} />
+          </b>{' '}
+          {fact.words}
         </>
       ),
     }));

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { StateBannerIcon } from '@/lib/poster-withdraw-states';
 import { NavIcon } from '../nav-icons';
+import { Hideable } from '../hidden-amount';
 
 /** The reference's icons the shared icon map lacks (every-screen.html, `P.bank`, `P.plus`). */
 const EXTRA = {
@@ -54,8 +55,15 @@ export function StateBanner({
         <StateIcon name={icon} />
       </div>
       <div className="dp-banner-txt">
-        <b>{title}</b>
-        {body ? <small>{body}</small> : null}
+        {/* Its amounts hide with Hide balance (G2 fix round 1). */}
+        <b>
+          <Hideable>{title}</Hideable>
+        </b>
+        {body ? (
+          <small>
+            <Hideable>{body}</Hideable>
+          </small>
+        ) : null}
       </div>
       {tag && (
         <span className="dpw-tag dpw-tag-warn">

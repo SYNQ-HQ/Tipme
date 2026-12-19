@@ -3,12 +3,11 @@ import { useSyncExternalStore } from 'react';
 import type { WithdrawalRow } from '@tipme/contracts';
 import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import { PartList } from '@/components/dashboard/withdraw-parts';
-import { Money } from '@/components/money';
-import { formatNaira } from '@/lib/demo-amount';
 import { rowLine, rowTag, tapeItems } from '@/lib/poster-withdraw-lower';
 import { firstWithdrawalRowNote, partsView } from '@/lib/withdraw-state';
 import { Tape } from '../tape';
 import { StateIcon } from './state-banner';
+import { Amount, AmountText } from '../hidden-amount';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
 const subscribeReduced = (change: () => void) => {
@@ -46,7 +45,9 @@ export function WithdrawLower({ model }: { model: WithdrawModel }) {
     content: (
       <>
         {item.amountMinor !== null ? (
-          <b>{formatNaira(item.amountMinor)}</b>
+          <b>
+            <Amount minor={item.amountMinor} />
+          </b>
         ) : (
           item.lead && <b>{item.lead}</b>
         )}{' '}
@@ -204,17 +205,26 @@ function WithdrawalItem({
         <StateIcon name="bank" />
       </span>
       <div className="dpw-wtxt">
-        <b className="dpw-wamt">{formatNaira(row.amountMinor)}</b>
+        <b className="dpw-wamt">
+          <Amount minor={row.amountMinor} />
+        </b>
         <small>{rowLine(row)}</small>
         {first && (
-          <small data-testid="first-withdrawal-row-note">{first}</small>
+          <small data-testid="first-withdrawal-row-note">
+            <AmountText text={first} />
+          </small>
         )}
-        {split && <PartList parts={split.parts} />}
+        {split && (
+          <PartList
+            parts={split.parts}
+            amount={(minor) => <Amount minor={minor} />}
+          />
+        )}
         {/* Proven: a failed payout is released and its amount no longer reserved (withdraw-and-
             audit plan, money-safety proofs). Only on a row the API reports failed. */}
         {row.state === 'failed' && (
           <p className="dpw-back">
-            Back in your balance: <Money minor={row.amountMinor} />
+            Back in your balance: <Amount minor={row.amountMinor} />
           </p>
         )}
       </div>

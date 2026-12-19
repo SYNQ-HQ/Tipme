@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatNaira } from '@/lib/demo-amount';
 import type { chartBars } from '@/lib/poster-reports';
+import { Amount, useAmountsHidden } from '../hidden-amount';
 
 type Bar = ReturnType<typeof chartBars>[number];
 
@@ -23,6 +24,7 @@ export function ReportBars({
   tall?: boolean;
 }) {
   const chart = useRef<HTMLDivElement>(null);
+  const hidden = useAmountsHidden();
   const [grown, setGrown] = useState(false);
   const [on, setOn] = useState<{ index: number; left: number } | null>(null);
   useEffect(() => {
@@ -78,14 +80,14 @@ export function ReportBars({
         style={on ? { left: on.left } : undefined}
         aria-hidden="true"
       >
-        {shown ? formatNaira(shown.minor) : null}
+        {shown ? <Amount minor={shown.minor} /> : null}
       </div>
       {bars.map((b, index) => (
         <button
           type="button"
           key={`${b.label}-${index}`}
           className={`dp-col${b.best ? ' dp-hi' : ''}${on?.index === index ? ' dp-on' : ''}`}
-          aria-label={`${b.label}: ${formatNaira(b.minor)}`}
+          aria-label={`${b.label}: ${hidden ? 'amount hidden' : formatNaira(b.minor)}`}
           onMouseEnter={(event) => show(index, event.currentTarget)}
           onFocus={(event) => show(index, event.currentTarget)}
           onClick={(event) => show(index, event.currentTarget)}

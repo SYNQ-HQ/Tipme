@@ -6,6 +6,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { periodTitle, previousWords, weekdayBars } from '@/lib/poster-earnings';
 import { Bars } from '../lower/bars';
 import { Pill } from '../pill';
+import { Amount, AmountText } from '../hidden-amount';
 
 const DAY_NAMES = [
   'Monday',
@@ -115,8 +116,14 @@ export function EarningsPeriod() {
           <dl className="dpe-tiles">
             <div>
               <dt>Received</dt>
-              <dd>{formatNaira(view.netMinor)}</dd>
-              {change && <dd className="dpe-sub">{change}</dd>}
+              <dd>
+                <Amount minor={view.netMinor} />
+              </dd>
+              {change && (
+                <dd className="dpe-sub">
+                  <AmountText text={change} />
+                </dd>
+              )}
             </div>
             <div>
               <dt>Tips</dt>
@@ -128,14 +135,16 @@ export function EarningsPeriod() {
             <div>
               <dt>Average tip</dt>
               <dd>
-                {view.averageMinor && view.averageMinor !== '0'
-                  ? formatNaira(view.averageMinor)
-                  : '—'}
+                {view.averageMinor && view.averageMinor !== '0' ? (
+                  <Amount minor={view.averageMinor} />
+                ) : (
+                  '—'
+                )}
               </dd>
               {view.previous.averageMinor &&
                 view.previous.averageMinor !== '0' && (
                   <dd className="dpe-sub">
-                    {formatNaira(view.previous.averageMinor)} on{' '}
+                    <Amount minor={view.previous.averageMinor} /> on{' '}
                     {previousWords(view)}
                   </dd>
                 )}

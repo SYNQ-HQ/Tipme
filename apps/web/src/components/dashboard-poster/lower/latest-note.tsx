@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { formatNaira } from '@/lib/demo-amount';
+import { Amount } from '../hidden-amount';
 
 /**
  * The latest note on paper (reference `.pnote`): tilted, clipped, in DM Serif, with who left it
@@ -18,7 +18,7 @@ export function LatestNotePaper({
       <small>Latest note</small>
       <q>{note.note}</q>
       <small>
-        — {note.who} · {formatNaira(note.grossMinor)}
+        — {note.who} · <Amount minor={note.grossMinor} />
       </small>
     </Link>
   );

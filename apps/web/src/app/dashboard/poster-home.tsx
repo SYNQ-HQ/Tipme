@@ -9,7 +9,6 @@ import type {
 } from '@tipme/contracts';
 import { COLLECT_COPY, MONEY_WORDS } from '@tipme/contracts/copy';
 import { useRecipient } from '@/components/account/recipient-context';
-import { withAmount } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
@@ -25,7 +24,14 @@ import {
   Stamp,
   Tape,
 } from '@/components/dashboard-poster';
-import { HideableAmountLine } from '@/components/dashboard-poster/hidden-amount';
+import {
+  Amount,
+  AmountText,
+  HideableAmountLine,
+  withHideableAmount,
+  useAmountsHidden,
+  writeAmountsHidden,
+} from '@/components/dashboard-poster/hidden-amount';
 import type { TapeItem } from '@/components/dashboard-poster/tape';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
@@ -51,7 +57,6 @@ import {
   chipLine,
   emptyHint,
   greeting,
-  HIDE_BALANCE_KEY,
   keepLine,
   moneyActions,
   notesPile,
@@ -120,33 +125,6 @@ const summaryReadable = (summary: DashboardSummary) =>
     summary.lastWeek,
   ].every(isMinor);
 
-/** The eye's choice, kept in this browser under HIDE_BALANCE_KEY ('1' when hidden). */
-const hideListeners = new Set<() => void>();
-function subscribeHidden(listener: () => void) {
-  hideListeners.add(listener);
-  window.addEventListener('storage', listener);
-  return () => {
-    hideListeners.delete(listener);
-    window.removeEventListener('storage', listener);
-  };
-}
-function readHidden(): boolean {
-  try {
-    return localStorage.getItem(HIDE_BALANCE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-function writeHidden(hidden: boolean) {
-  try {
-    if (hidden) localStorage.setItem(HIDE_BALANCE_KEY, '1');
-    else localStorage.removeItem(HIDE_BALANCE_KEY);
-  } catch {
-    // Storage refused (private mode): the choice lasts until the page is left.
-  }
-  hideListeners.forEach((listener) => listener());
-}
-
 /**
  * The visitor's context as the landing page reads it (lib/landing/context.ts): today's special
  * date (festive season, Valentine's Day, Independence Day) and their local currency's symbol for
@@ -213,13 +191,21 @@ function Sentence({
   text: string;
   highlight: string | null;
 }) {
+  // "₦X came in today": its amounts hide with the balance (G2 fix round 1).
   const at = highlight ? text.indexOf(highlight) : -1;
-  if (!highlight || at === -1) return <p className="dp-say dp-rl">{text}</p>;
+  if (!highlight || at === -1)
+    return (
+      <p className="dp-say dp-rl">
+        <AmountText text={text} />
+      </p>
+    );
   return (
     <p className="dp-say dp-rl">
-      {text.slice(0, at)}
-      <em>{highlight}</em>
-      {text.slice(at + highlight.length)}
+      <AmountText text={text.slice(0, at)} />
+      <em>
+        <AmountText text={highlight} />
+      </em>
+      <AmountText text={text.slice(at + highlight.length)} />
     </p>
   );
 }
@@ -262,7 +248,7 @@ export default function PosterHome() {
   );
   const fees = usePlanFees();
   const notes = useLatestNotes(NOTE_SPOTS.length);
-  const hidden = useSyncExternalStore(subscribeHidden, readHidden, () => false);
+  const hidden = useAmountsHidden();
   const [openedAt] = useState(() => new Date());
   const { share, shared } = useShareLink();
   const { special, sym: currencySymbol } = usePosterContext(openedAt);
@@ -450,7 +436,10 @@ export default function PosterHome() {
           id: tip.id,
           content: (
             <>
-              <b>{tip.amount}</b> from {tip.who}
+              <b>
+                <AmountText text={tip.amount} />
+              </b>{' '}
+              from {tip.who}
             </>
           ),
         }))
@@ -516,7 +505,7 @@ export default function PosterHome() {
   const stampChange = (current: string, previous: string, versus: string) => {
     const delta = change(current, previous);
     return {
-      text: `${delta.text} ${versus}`,
+      text: <AmountText text={`${delta.text} ${versus}`} />,
       tone: delta.tone === 'flat' ? '' : delta.tone,
     };
   };
@@ -568,7 +557,11 @@ export default function PosterHome() {
   const disputeNotice = collect && collect.disputeHeldMinor !== '0' && (
     <Banner
       icon="clock"
-      title={withAmount(COLLECT_COPY.disputeHold, collect.disputeHeldMinor)}
+      title={withHideableAmount(
+        COLLECT_COPY.disputeHold,
+        collect.disputeHeldMinor,
+        hidden,
+      )}
     />
   );
   const feeWaiverNotice = tipsCovered && (
@@ -663,7 +656,7 @@ export default function PosterHome() {
                 onClick={() => {
                   setEyeTapped(true);
                   hintDone('H2');
-                  writeHidden(!hidden);
+                  writeAmountsHidden(!hidden);
                 }}
               >
                 <EyeIcon hidden={hidden} />
@@ -775,7 +768,7 @@ export default function PosterHome() {
                 <div className="dp-stamps dp-rv">
                   <Stamp
                     label="Today"
-                    value={formatNaira(summary.today)}
+                    value={<Amount minor={summary.today} />}
                     change={stampChange(
                       summary.today,
                       summary.yesterday,
@@ -784,7 +777,7 @@ export default function PosterHome() {
                   />
                   <Stamp
                     label="This week"
-                    value={formatNaira(summary.thisWeek)}
+                    value={<Amount minor={summary.thisWeek} />}
                     change={stampChange(
                       summary.thisWeek,
                       summary.lastWeek,
@@ -848,6 +841,7 @@ export default function PosterHome() {
             key={tipMoment.tip.tipId}
             tip={tipMoment.tip}
             toMinor={shownNow ?? tipMoment.tip.fromMinor}
+            hidden={hidden}
             lite={lite}
             onClose={tipMoment.close}
           />

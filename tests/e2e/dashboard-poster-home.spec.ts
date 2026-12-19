@@ -350,6 +350,17 @@ test.describe('with the switch on', () => {
       expect(html).not.toContain(noteAmount.slice(1));
       expect(html).not.toContain(total.replace(/^₦/, ''));
     }
+    // Fix round 1 (owner, 19 Dec: "hide every amount"): nowhere on Home either, the stamps,
+    // sentence, tapes and lower sections included. Prices (the Business band) are not their money.
+    await expect(page.locator('.dp-lower').first()).toBeVisible();
+    const everywhere = await page.evaluate(() => {
+      const copy = document.querySelector('main')?.cloneNode(true) as
+        HTMLElement | undefined;
+      copy?.querySelectorAll('.dp-biz').forEach((band) => band.remove());
+      return copy?.innerHTML ?? '';
+    });
+    expect(everywhere).not.toMatch(/₦\s*[1-9]/);
+    expect(everywhere).not.toContain(total.replace(/^₦/, ''));
     await page.getByRole('button', { name: 'Hide balance' }).click();
     await expect(first.locator('.dp-note-a')).toHaveText(noteAmount);
 

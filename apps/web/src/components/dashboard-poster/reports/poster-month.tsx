@@ -5,7 +5,7 @@ import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMonthRecap } from '@/app/dashboard/reports/month/[month]/use-month-recap';
 import { usePaidTipsIn } from '@/components/dashboard/range-tips';
 import { useNotesIn } from '@/components/dashboard/week-notes';
-import { Money } from '@/components/money';
+import { Amount, useAmountsHidden } from '../hidden-amount';
 import { recapShareable } from '@/lib/month-share';
 import { monthPosterCard, posterCardLabel } from '@/lib/poster-share-card';
 import {
@@ -41,6 +41,7 @@ export function PosterMonth() {
 }
 
 function MonthPoster({ month }: { month: string }) {
+  const hidden = useAmountsHidden();
   const canvas = useRef<HTMLCanvasElement>(null);
   // The read, the total switch and the share are today's monthly recap's (use-month-recap.ts), with
   // the poster's 4:5 card and the total on unless switched off (owner, 13 Dec).
@@ -146,7 +147,7 @@ function MonthPoster({ month }: { month: string }) {
   // otherwise.
   const best = fromList.best
     ? {
-        value: <Money minor={fromList.best.minor} />,
+        value: <Amount minor={fromList.best.minor} />,
         small: fromList.best.small,
       }
     : bestWeekStamp(recap.bestWeek);
@@ -161,14 +162,14 @@ function MonthPoster({ month }: { month: string }) {
             {name}, all of it.
           </h1>
           <div className="dp-rl" data-testid="month-total">
-            <GiantMoney minor={recap.totalNetMinor} countUp />
+            <GiantMoney minor={recap.totalNetMinor} hidden={hidden} countUp />
           </div>
           <p className="dp-say dp-rl" data-testid="month-say">
             {say.lead}
             <em>{say.em}</em>.{' '}
             {say.previousMinor ? (
               <>
-                <Money minor={say.previousMinor} /> the month before.
+                <Amount minor={say.previousMinor} /> the month before.
               </>
             ) : (
               'Nothing the month before.'
@@ -194,7 +195,7 @@ function MonthPoster({ month }: { month: string }) {
             <Stamp
               label="Average tip"
               value={
-                recap.averageMinor ? <Money minor={recap.averageMinor} /> : '—'
+                recap.averageMinor ? <Amount minor={recap.averageMinor} /> : '—'
               }
               change={{ text: tipsWord(recap.tipCount), tone: '' }}
             />

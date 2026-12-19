@@ -8,6 +8,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { partDot } from '@/lib/poster-giving-settlement';
 import { amountWidthEm } from '@/lib/poster-withdraw';
 import { NavIcon } from '../nav-icons';
+import { Amount } from '../hidden-amount';
 
 // The withdraw sheet's body on the poster Settlement (the Giving board's G6, w-* states): L1 on the
 // theme's colours, inside the shared PosterSheet (board Q8). Every step, check, refusal and request
@@ -181,7 +182,7 @@ export function PosterGivingWithdraw({
                     className={`dpgs-dot-${partDot(part.tone)}`}
                     aria-hidden="true"
                   />
-                  <Money minor={part.amountMinor} /> {part.words}
+                  <Amount minor={part.amountMinor} /> {part.words}
                 </li>
               ))}
             </ul>

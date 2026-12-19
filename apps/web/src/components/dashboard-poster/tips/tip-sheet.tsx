@@ -5,7 +5,7 @@ import { FEE_WAIVER_RECIPIENT_COPY } from '@tipme/contracts/copy';
 import { PROCESSING_INCLUDED_FEE_VERSIONS } from '@tipme/domain';
 import { MessageControls } from '@/components/dashboard/message-controls';
 import { usePanel } from '@/components/dashboard/use-panel';
-import { Money } from '@/components/money';
+import { Amount } from '../hidden-amount';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { feeLine, followsCurrentRule } from '@/lib/fee-line';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
@@ -134,7 +134,7 @@ function Body({
       <div className="dpt-tamt">
         <span className="dpt-smute">{who} tipped you</span>
         <span className="dpt-samt">
-          <Money minor={tip.grossMinor} />
+          <Amount minor={tip.grossMinor} />
         </span>
         <span className={`dp-tag ${tag.tone}`}>
           {tag.dot && <i className="dp-d" />}
@@ -165,7 +165,7 @@ function Body({
                 // One unit: the minus never wraps away from its amount on a phone.
                 <span className="dpt-kv-money">
                   {row.minus && '−'}
-                  <Money minor={row.minor} />
+                  <Amount minor={row.minor} />
                 </span>
               ) : (
                 row.value

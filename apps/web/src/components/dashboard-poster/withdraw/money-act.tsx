@@ -8,6 +8,7 @@ import { NavIcon } from '../nav-icons';
 import { playSound } from '../sound-toggle';
 import { burst } from './burst';
 import { hintMomentClosed } from '../hints';
+import { HiddenAmount, useAmountsHidden } from '../hidden-amount';
 
 const COINS = 12;
 /** The held act's flights (reference holdAct): 10 coins, 1.4s counts. */
@@ -160,6 +161,9 @@ export function MoneyAct({
   returnFocus: () => void;
 }) {
   const titleId = useId();
+  // Hide balance: the balance before is the stand-in and never counted (G2 fix round 1). The
+  // withdrawal's own amount is the one the person chose, so it stays.
+  const hidden = useAmountsHidden();
   // Closed (gone from the page): H12 may follow (hints board).
   useEffect(() => hintMomentClosed, []);
   const words = actWords(beat, {
@@ -354,7 +358,13 @@ export function MoneyAct({
         <div className="dpw-wire">
           <div className="dpw-node" ref={src}>
             <small>Your TipMe balance</small>
-            <b ref={srcFigure}>{formatNaira(beforeMinor)}</b>
+            {hidden ? (
+              <b>
+                <HiddenAmount />
+              </b>
+            ) : (
+              <b ref={srcFigure}>{formatNaira(beforeMinor)}</b>
+            )}
           </div>
           <i className="dpw-mid" ref={mid} aria-hidden="true" />
           <i className="dpw-runner" aria-hidden="true" />

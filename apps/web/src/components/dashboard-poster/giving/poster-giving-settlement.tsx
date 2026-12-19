@@ -16,7 +16,6 @@ import {
   useGivingWithdrawals,
 } from '@/app/dashboard/giving/settlement/use-giving-settlement';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { Money } from '@/components/money';
 import { formatNaira } from '@/lib/demo-amount';
 import { givingHref, useGivingOrganisation } from '@/lib/giving/dashboard-api';
 import {
@@ -43,6 +42,12 @@ import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
 import { Tape } from '../tape';
 import { PosterGivingWithdraw } from './poster-giving-withdraw';
+import {
+  HIDDEN_DIGITS,
+  HiddenDigits,
+  useAmountsHidden,
+} from '../hidden-amount';
+import { Amount } from '../hidden-amount';
 
 // The poster Settlement behind the dashboard_poster switch: the Giving board's G6 (15 Dec 2026), L3
 // on the purple scene with a coin sticker (board Q12); Withdraw opens as a sheet (board Q8) on the
@@ -152,7 +157,13 @@ function Given({ minor }: { minor?: string }) {
     minor === undefined ? null : Number(BigInt(minor) / BigInt(100)),
   );
   // Sized for the final figure, so the count-up never changes the type size on its way.
-  const digits = minor === undefined ? 1 : formatNaira(minor).length - 1;
+  const hidden = useAmountsHidden();
+  const digits =
+    minor === undefined
+      ? 1
+      : hidden
+        ? HIDDEN_DIGITS.length
+        : formatNaira(minor).length - 1;
   return (
     <>
       <p className="dpgs-lbl dp-rl">{S.rows.given}</p>
@@ -163,7 +174,8 @@ function Given({ minor }: { minor?: string }) {
         style={{ '--n': digits + 0.6 } as CSSProperties}
       >
         <span className="dpg-cur">₦</span>
-        {minor !== undefined && (
+        {minor !== undefined && hidden && <HiddenDigits />}
+        {minor !== undefined && !hidden && (
           <>
             {/* Read once, whole: the count-up is for the eye. */}
             <span aria-hidden="true">{nairaBig(minor, counted)}</span>
@@ -312,12 +324,12 @@ function Settlement({
         <div className="dp-stamps dpgs-stamps dp-rv">
           <Stamp
             label={S.rows.paidOut}
-            value={<Money minor={totals.paidOutMinor} />}
+            value={<Amount minor={totals.paidOutMinor} />}
             change={{ text: S.rows.paidOutHint, tone: '' }}
           />
           <Stamp
             label={S.rows.inAccount}
-            value={<Money minor={totals.pending.inAccountMinor} />}
+            value={<Amount minor={totals.pending.inAccountMinor} />}
           />
         </div>
         {data.differences.length > 0 && (
@@ -382,7 +394,10 @@ function Below({
             id: fact.id,
             content: (
               <>
-                {fact.label} <b>{formatNaira(fact.minor)}</b>
+                {fact.label}{' '}
+                <b>
+                  <Amount minor={fact.minor} />
+                </b>
               </>
             ),
           }))}
@@ -427,10 +442,10 @@ function Below({
                       {row.reference} · {dateOf(row.createdAt)}
                     </small>
                     <b className="dpgs-a">
-                      <Money minor={row.amountMinor} />
+                      <Amount minor={row.amountMinor} />
                     </b>
                     <small>
-                      {W.columns.fee} <Money minor={row.feeMinor} />
+                      {W.columns.fee} <Amount minor={row.feeMinor} />
                     </small>
                     <span className={`dpgs-tag dpgs-tag-${tag.tone}`}>
                       {tag.dot && <i aria-hidden="true" />}
@@ -441,7 +456,7 @@ function Below({
                         {row.parts.map((part, at) => (
                           <li key={at}>
                             {W.part(String(at + 1))}{' '}
-                            <Money minor={part.amountMinor} /> ·{' '}
+                            <Amount minor={part.amountMinor} /> ·{' '}
                             {withdrawalPartWords(part.status)}
                           </li>
                         ))}
@@ -492,7 +507,7 @@ function Totals({ rows }: { rows: SettlementRow[] }) {
               {row.label}
               {row.hint && <small>{row.hint}</small>}
             </dt>
-            <dd>{row.minor !== undefined && <Money minor={row.minor} />}</dd>
+            <dd>{row.minor !== undefined && <Amount minor={row.minor} />}</dd>
           </div>
         );
         return [
@@ -504,7 +519,7 @@ function Totals({ rows }: { rows: SettlementRow[] }) {
                 {line.hint && <small>{line.hint}</small>}
               </dt>
               <dd>
-                <Money minor={line.minor} />
+                <Amount minor={line.minor} />
               </dd>
             </div>
           )),

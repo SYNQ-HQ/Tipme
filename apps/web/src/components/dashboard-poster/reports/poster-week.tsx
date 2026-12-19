@@ -4,7 +4,7 @@ import { useParams, usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useWeekReport } from '@/app/dashboard/reports/[week]/use-week-report';
 import { usePaidTipsIn } from '@/components/dashboard/range-tips';
-import { Money } from '@/components/money';
+import { Amount, useAmountsHidden } from '../hidden-amount';
 import { isoWeekRange } from '@/lib/iso-week';
 import { posterCardLabel, weekPosterCard } from '@/lib/poster-share-card';
 import {
@@ -40,6 +40,7 @@ export function PosterWeek() {
 }
 
 function WeekPoster({ week }: { week: string }) {
+  const hidden = useAmountsHidden();
   // The reads and the share are today's weekly report's (use-week-report.ts).
   const { profile, report, error, notes, drawPoster, share } =
     useWeekReport(week);
@@ -125,7 +126,7 @@ function WeekPoster({ week }: { week: string }) {
           {weekHeadline(report.tipCount)}
         </h1>
         <div className="dp-rl" data-testid="week-total">
-          <GiantMoney minor={report.totalNetMinor} countUp />
+          <GiantMoney minor={report.totalNetMinor} hidden={hidden} countUp />
         </div>
         {say && (
           <p className="dp-say dp-rl" data-testid="week-say">
@@ -158,7 +159,7 @@ function WeekPoster({ week }: { week: string }) {
           <Stamp
             label="Best day"
             value={
-              report.bestDay ? <Money minor={report.bestDay.netMinor} /> : '—'
+              report.bestDay ? <Amount minor={report.bestDay.netMinor} /> : '—'
             }
             change={{
               text: report.bestDay ? bestDayName(report.bestDay.date) : '—',
