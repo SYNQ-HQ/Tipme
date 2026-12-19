@@ -201,16 +201,15 @@ test('the whole story works together, and leaves nothing visible behind', async 
       await expect(staff.getByRole('heading', { level: 1 })).toHaveText(
         'Amount mismatch',
       );
-      await staff.getByRole('button', { name: 'Resolve…' }).click();
-      await staff
-        .getByLabel('How was it resolved?')
-        .fill(`Release check ${runId}`);
-      await staff.getByRole('button', { name: 'Resolve issue' }).click();
+      // A misreported amount is a money issue: closing one can lift a hold, so it takes
+      // payouts.resolve, which the release check role never holds. Staff see it raised and open,
+      // and the money guard keeps them from closing it; finishing the run closes it below.
       await expect(
-        staff
-          .locator('.ops-issue__status')
-          .getByText('Resolved', { exact: true }),
+        staff.locator('.ops-issue__status').getByText('Open', { exact: true }),
       ).toBeVisible();
+      await expect(staff.getByRole('button', { name: 'Resolve…' })).toHaveCount(
+        0,
+      );
 
       // Withdraw everything, so the account can be deleted.
       const summary = (

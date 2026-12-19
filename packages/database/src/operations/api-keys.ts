@@ -46,6 +46,7 @@ import {
   spendLiveKeyCodeIn,
   type LiveKeyConfirm,
 } from './developer-key-codes.js';
+import type { EmailCodeCheck } from './email-sign-in.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
@@ -130,7 +131,7 @@ function normalisedKeyInput(input: Omit<CreateApiKeyInput, 'userId'>) {
  * key is refused for 72 hours after an email change (`LIVE_KEY_HELD`, until when in `detail`), then
  * the limit is checked before the code is spent (a full account keeps its code), and the code, the key
  * and the notice of a new key are one transaction. A wrong code is counted and committed, then
- * `CODE_INVALID` (or `CODE_LOCKED`, `EMAIL_VERIFICATION_REQUIRED`).
+ * `CODE_INVALID` (or `CODE_EXPIRED`, `CODE_LOCKED`, `EMAIL_VERIFICATION_REQUIRED`).
  */
 export async function createApiKey(
   db: Database,
@@ -233,12 +234,15 @@ async function refuseWhileHeld(tx: Tx, userId: string, now: Date) {
   if (until) throw new OperationError('LIVE_KEY_HELD', until.toISOString());
 }
 
+/** `CODE_LOCKED` carries when the lock ends (ISO 8601), for the 429's wait (review of #550, m2). */
 function codeRefusal(
-  refused: 'invalid' | 'expired' | 'locked' | 'no_email',
+  refused: Exclude<EmailCodeCheck, 'ok'> | 'no_email',
 ): OperationError {
-  if (refused === 'locked') return new OperationError('CODE_LOCKED');
+  if (typeof refused === 'object')
+    return new OperationError('CODE_LOCKED', refused.retryAt.toISOString());
   if (refused === 'no_email')
     return new OperationError('EMAIL_VERIFICATION_REQUIRED');
+  if (refused === 'expired') return new OperationError('CODE_EXPIRED');
   return new OperationError('CODE_INVALID');
 }
 
@@ -480,7 +484,7 @@ export async function rollApiKey(
 ): Promise<{ key: string; created: ApiKeyView; previous: ApiKeyView }> {
   const now = input.now ?? new Date();
   type Rolled = { key: string; created: ApiKeyView; previous: ApiKeyView };
-  type Refused = { refused: 'invalid' | 'expired' | 'locked' | 'no_email' };
+  type Refused = { refused: Exclude<EmailCodeCheck, 'ok'> | 'no_email' };
   const result = await db.transaction(async (tx): Promise<Rolled | Refused> => {
     await lockAccountKeys(tx, input.userId);
     const [old] = await tx

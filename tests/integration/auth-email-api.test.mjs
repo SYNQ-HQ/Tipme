@@ -104,6 +104,143 @@ test('a wrong code is refused, and five lock the address', async () => {
   );
 });
 
+/** A 429's code and wait, from the body and the Retry-After header, which must agree. */
+async function refusal(response) {
+  assert.equal(response.status, 429);
+  const { error } = await response.json();
+  assert.equal(
+    response.headers.get('retry-after'),
+    String(error.retryAfterSeconds),
+  );
+  return { code: error.code, seconds: error.retryAfterSeconds };
+}
+
+test('asking for a code while locked is 429 SIGN_IN_LOCKED, with the wait', async () => {
+  const email = unique();
+  await post('/v1/auth/code', { email });
+  const code = await codeFor(email);
+  const wrong = code === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 5; i++)
+    await post('/v1/auth/verify', { email, code: wrong });
+  // No longer a silent 202: nothing is sent, and the answer says for how long.
+  const { code: refused, seconds } = await refusal(
+    await post('/v1/auth/code', { email }),
+  );
+  assert.equal(refused, 'SIGN_IN_LOCKED');
+  assert.ok(seconds > 14 * 60 && seconds <= 15 * 60, `${seconds} s`);
+});
+
+test('a code check that meets a lock is 429 with the time left: 15 minutes, then 2', async () => {
+  const email = unique();
+  await post('/v1/auth/code', { email });
+  const code = await codeFor(email);
+  const wrong = code === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 4; i++)
+    await post('/v1/auth/verify', { email, code: wrong });
+  const fifth = await refusal(
+    await post('/v1/auth/verify', { email, code: wrong }),
+  );
+  assert.equal(fifth.code, 'SIGN_IN_LOCKED');
+  assert.ok(fifth.seconds > 14 * 60 && fifth.seconds <= 15 * 60);
+  // A lock with 2 minutes left answers about 120 seconds, not the screen's 15-minute fallback.
+  await database.pool.query(
+    `UPDATE email_code_purpose_lockouts SET locked_until = now() + interval '2 minutes'
+     WHERE email = $1 AND purpose = 'sign_in'`,
+    [email],
+  );
+  const met = await refusal(await post('/v1/auth/verify', { email, code }));
+  assert.equal(met.code, 'SIGN_IN_LOCKED');
+  assert.ok(met.seconds > 100 && met.seconds <= 120, `${met.seconds} s`);
+});
+
+test('the fourth code in an hour is 429 TOO_MANY_CODES, with the wait', async () => {
+  const email = unique();
+  for (let i = 0; i < 3; i++)
+    assert.equal((await post('/v1/auth/code', { email })).status, 202);
+  const { code, seconds } = await refusal(
+    await post('/v1/auth/code', { email }),
+  );
+  assert.equal(code, 'TOO_MANY_CODES');
+  assert.ok(seconds > 59 * 60 && seconds <= 60 * 60, `${seconds} s`);
+});
+
+test('a 429 on auth/code is the same for an address with an account and one without', async () => {
+  const owned = unique();
+  await signIn(owned);
+  const nobody = unique();
+  const shape = async (response) => {
+    const body = await response.json();
+    return {
+      status: response.status,
+      retryAfter: response.headers.has('retry-after'),
+      keys: Object.keys(body.error).sort(),
+      code: body.error.code,
+      message: body.error.message,
+      minutes: Math.ceil(body.error.retryAfterSeconds / 60),
+    };
+  };
+  // Three codes an hour: the owned address has used one signing in.
+  const fourth = async (email, sent) => {
+    for (let i = sent; i < 3; i++)
+      assert.equal((await post('/v1/auth/code', { email })).status, 202);
+    return shape(await post('/v1/auth/code', { email }));
+  };
+  const limited = await fourth(owned, 1);
+  assert.deepEqual(await fourth(nobody, 0), limited);
+  assert.equal(limited.code, 'TOO_MANY_CODES');
+  // Locked: five wrong codes at each address's latest code.
+  const lockedShape = async (email) => {
+    for (let i = 0; i < 5; i++)
+      await post('/v1/auth/verify', { email, code: '000000' });
+    return shape(await post('/v1/auth/code', { email }));
+  };
+  const a = await lockedShape(owned);
+  assert.deepEqual(await lockedShape(nobody), a);
+  assert.equal(a.code, 'SIGN_IN_LOCKED');
+});
+
+test('the right code after it expired is 400 CODE_EXPIRED; a wrong one stays CODE_INVALID', async () => {
+  const email = unique();
+  await post('/v1/auth/code', { email });
+  const code = await codeFor(email);
+  await database.pool.query(
+    `UPDATE email_codes SET expires_at = now() - interval '1 second' WHERE email = $1`,
+    [email],
+  );
+  const wrong = code === '000000' ? '000001' : '000000';
+  const wrongAnswer = await post('/v1/auth/verify', { email, code: wrong });
+  assert.equal(wrongAnswer.status, 400);
+  assert.equal((await wrongAnswer.json()).error.code, 'CODE_INVALID');
+  const late = await post('/v1/auth/verify', { email, code });
+  assert.equal(late.status, 400);
+  const { error } = await late.json();
+  assert.equal(error.code, 'CODE_EXPIRED');
+  assert.equal(error.message, 'That code has expired. Send a new one.');
+});
+
+test('an email change code: CODE_EXPIRED once late, then 429 with the wait after three', async () => {
+  const here = await signIn(unique());
+  const newEmail = unique();
+  const ask = () => post('/v1/me/email/code', { email: newEmail }, here.cookie);
+  assert.equal((await ask()).status, 202);
+  const code = await codeFor(newEmail, 'new tipme email');
+  await database.pool.query(
+    `UPDATE email_codes SET expires_at = now() - interval '1 second' WHERE email = $1`,
+    [newEmail],
+  );
+  const late = await post(
+    '/v1/me/email/confirm',
+    { email: newEmail, code },
+    here.cookie,
+  );
+  assert.equal(late.status, 400);
+  assert.equal((await late.json()).error.code, 'CODE_EXPIRED');
+  for (let i = 0; i < 2; i++) assert.equal((await ask()).status, 202);
+  const refused = await refusal(await ask());
+  assert.equal(refused.code, 'TOO_MANY_CODES');
+  assert.ok(refused.seconds > 59 * 60, `${refused.seconds} s`);
+});
+
 test('an email change confirms by a code to the new address, tells the old one, and ends other sessions', async () => {
   const oldEmail = unique();
   const newEmail = unique();

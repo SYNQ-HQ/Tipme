@@ -242,7 +242,10 @@ function Keys({ ctx }: { ctx: DevContext }) {
       setSheet({ step: 'make' });
       return;
     }
-    if (sheet?.step === 'code' && r.code === 'SIGN_IN_LOCKED') {
+    if (
+      sheet?.step === 'code' &&
+      (r.code === 'SIGN_IN_LOCKED' || r.code === 'CODE_EXPIRED')
+    ) {
       setCodeError(refusal(r));
       return;
     }
@@ -313,7 +316,10 @@ function Keys({ ctx }: { ctx: DevContext }) {
       setSheet({ step: 'code', purpose: 'roll', key });
       return;
     }
-    if (r.code === 'SIGN_IN_LOCKED' && key.mode === 'live') {
+    if (
+      (r.code === 'SIGN_IN_LOCKED' || r.code === 'CODE_EXPIRED') &&
+      key.mode === 'live'
+    ) {
       setCodeError(refusal(r));
       setSheet({ step: 'code', purpose: 'roll', key });
       return;

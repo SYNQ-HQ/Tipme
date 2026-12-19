@@ -44,7 +44,7 @@ import type { Request, Response } from 'express';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { codesPerHourFor } from './code-limit.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
-import { CodedHttpException } from '../http/coded.exception.js';
+import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
@@ -97,7 +97,11 @@ export class AuthController {
     if (active !== 'mock') throw new CodedHttpException(404, 'NOT_FOUND');
   }
 
-  /** Always 202: the answer never reveals whether the address has an account. */
+  /**
+   * 202 when the code is on its way. 429 SIGN_IN_LOCKED (after five wrong codes) or TOO_MANY_CODES
+   * (three in the last hour) when none was sent, with how long to wait: both limits are per address,
+   * account or not, so no answer reveals whether the address has an account.
+   */
   @Post('auth/code')
   @HttpCode(202)
   @RateLimit('auth_sign_in_code')
@@ -106,7 +110,7 @@ export class AuthController {
     body: SignInCodeRequest,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     if ('email' in body) {
-      const { status, unowned } = await requestEmailSignInCode(
+      const answer = await requestEmailSignInCode(
         this.database.db,
         this.sealing,
         {
@@ -122,7 +126,10 @@ export class AuthController {
       // Codes to addresses with no account, counted for staff's spike alert; never blocks. Not
       // awaited, so the answer takes no longer for an address with no account (it catches its own
       // errors).
-      if (status === 'sent' && unowned) void this.spikes.sentToNoAccount();
+      if (answer.status === 'sent' && answer.unowned)
+        void this.spikes.sentToNoAccount();
+      const refused = codeRefused(answer);
+      if (refused) throw refused;
       return { data: { sent: true } };
     }
     await this.assertPhoneAllowed();
@@ -184,10 +191,15 @@ export class AuthController {
             code: body.code,
             secret: this.config.AUTH_CODE_SECRET,
           });
+    // An email lock carries when it ends (review of #550, m2); a phone lock still answers without.
+    const locked = codeRefused(result);
+    if (locked) throw locked;
     if (result.status === 'locked')
       throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
     if (result.status === 'pending_recovery')
       throw new CodedHttpException(409, 'RECOVERY_PENDING');
+    if (result.status === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (result.status !== 'ok')
       throw new CodedHttpException(400, 'CODE_INVALID');
     // A new sign-in always gets a new token; any session this browser held is ended.

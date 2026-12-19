@@ -1,5 +1,6 @@
 import type { OrganisationBankView } from '@tipme/contracts';
 import { GIVING_SETTLEMENT_COPY } from '@tipme/contracts/copy';
+import { codeRequestRefusal } from '../email-code-words.ts';
 
 // TipMe Giving, slice 3a: what the owner's bank card shows, decided from the server's answer alone
 // (pure, so it is tested without React). The server owns the name check and the 24 hours.
@@ -39,8 +40,15 @@ const REFUSALS: Readonly<Record<string, string>> =
   GIVING_SETTLEMENT_COPY.bank.refusals;
 
 /** A refusal in words: never the code, never the partner's name. */
-export function bankRefusal(code: string): string {
-  return REFUSALS[code] ?? GIVING_SETTLEMENT_COPY.bank.refusals.fallback;
+export function bankRefusal(code: string, retryAfterSeconds?: number): string {
+  return (
+    codeRequestRefusal({
+      code,
+      ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+    }) ??
+    REFUSALS[code] ??
+    GIVING_SETTLEMENT_COPY.bank.refusals.fallback
+  );
 }
 
 /**
@@ -55,7 +63,9 @@ export const isNameRefusal = (code: string): boolean =>
  * locked out: another try needs a new one.
  */
 export const spentCode = (code: string): boolean =>
-  code !== 'CODE_INVALID' && code !== 'SIGN_IN_LOCKED';
+  code !== 'CODE_INVALID' &&
+  code !== 'CODE_EXPIRED' &&
+  code !== 'SIGN_IN_LOCKED';
 
 /** Spec §8: the owner, HQ admins, Finance and Viewers see the bank; branch admins do not. */
 export const mayReadBank = (role: string): boolean =>

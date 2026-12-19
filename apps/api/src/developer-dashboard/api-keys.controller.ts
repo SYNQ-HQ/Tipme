@@ -45,6 +45,8 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import {
   CodedHttpException,
+  codeRefused,
+  CodeWaitException,
   LiveKeyHeldException,
 } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -108,10 +110,8 @@ export class ApiKeysController {
       throw new LiveKeyHeldException(answer.until.toISOString());
     if (answer.status === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
-    if (answer.status === 'rate_limited')
-      throw new CodedHttpException(429, 'TOO_MANY_CODES');
-    if (answer.status === 'locked')
-      throw new CodedHttpException(429, 'SIGN_IN_LOCKED');
+    const refused = codeRefused(answer);
+    if (refused) throw refused;
     return { data: { sent: true } };
   }
 
@@ -210,7 +210,10 @@ export class ApiKeysController {
   }
 }
 
-/** LIVE_KEY_HELD with when live keys can be made again; other refusals as the filter maps them. */
+/**
+ * LIVE_KEY_HELD with when live keys can be made again, SIGN_IN_LOCKED with when the lock ends; other
+ * refusals as the filter maps them.
+ */
 async function held<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
@@ -221,6 +224,13 @@ async function held<T>(work: () => Promise<T>): Promise<T> {
       error.detail
     )
       throw new LiveKeyHeldException(error.detail);
+    // Too many wrong live key codes: the 429 says when the lock ends (review of #550, m2).
+    if (
+      error instanceof OperationError &&
+      error.code === 'CODE_LOCKED' &&
+      error.detail
+    )
+      throw new CodeWaitException('SIGN_IN_LOCKED', new Date(error.detail));
     throw error;
   }
 }

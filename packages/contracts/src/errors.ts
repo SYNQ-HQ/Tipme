@@ -13,6 +13,8 @@ export const apiErrorCodes = [
   'UNAUTHENTICATED',
   'FORBIDDEN_ORIGIN',
   'CODE_INVALID',
+  // The latest code, right but past its 10 minutes: a new one is the way on (18 Dec 2026).
+  'CODE_EXPIRED',
   'SIGN_IN_LOCKED',
   'HANDLE_TAKEN',
   'HANDLE_CHANGE_PRO_REQUIRED',
@@ -325,6 +327,12 @@ export interface ApiErrorResponse {
     giverTotalMinor?: string;
     /** LIVE_KEY_HELD: when live keys can be made or rolled again (ISO 8601). */
     availableFrom?: string;
+    /**
+     * SIGN_IN_LOCKED and TOO_MANY_CODES from a route that sends an email code: whole seconds until a
+     * new code can be asked for (the lock's end, or when the oldest code of the hour ages out). The
+     * same figure is sent as `Retry-After`.
+     */
+    retryAfterSeconds?: number;
   };
 }
 

@@ -13,7 +13,7 @@ import { Button, InputField, Slip, Surface } from '@tipme/ui';
 import { BankListFailed } from '@/components/account/bank-list-failed';
 import { BankPicker } from '@/components/account/bank-picker';
 import { CodeField } from '@/components/account/code-field';
-import { messageFor } from '@/components/account/get-paid-card';
+import { CODE_REFUSALS, messageFor } from '@/components/account/get-paid-card';
 import { addFailureWords } from '@/lib/collect-bank-add-words';
 import { COLLECT_BANK_CHANGED } from '@/lib/owner-attention';
 import { bankListSlot, type PayoutBanksState } from '@/lib/payout-banks';
@@ -262,7 +262,7 @@ export function CollectBankForm({
     });
     if (!result.ok) {
       setStep({ kind: 'confirm', bankName });
-      setError(messageFor(result.code));
+      setError(messageFor(result.code, result.retryAfterSeconds));
       return;
     }
     setResent(step.kind === 'code');
@@ -312,8 +312,8 @@ export function CollectBankForm({
     }
     setCode('');
     setResent(false);
-    // A wrong code spends nothing: try it again here.
-    if (result.code === 'CODE_INVALID' || result.code === 'SIGN_IN_LOCKED') {
+    // A wrong or late code spends nothing: try again here.
+    if (CODE_REFUSALS.has(result.code)) {
       setStep({ kind: 'code', bankName });
       setFieldErrors({ code: messageFor(result.code) });
       setRefused((n) => n + 1);

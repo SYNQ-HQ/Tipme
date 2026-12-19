@@ -32,6 +32,19 @@ Recipients need accounts to see their tips, earnings and settings. The user chos
     staff issue (`RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR`).
   - 5 wrong codes lock the number for 15 minutes.
   - The code request always answers 202, so it never reveals whether a number has an account.
+    Amended 2026-12-18 (owner, email codes): wrong codes count per address **and purpose**, and a wrong code an hour
+    or more after the last one (exactly 60 minutes included) starts the count again. Wrong guesses at a code that has
+    run out are not counted. Checks for one address and purpose are judged one at a time, so guesses sent together
+    can't pass a lock. When no code is sent, the request answers 429 `SIGN_IN_LOCKED` (locked) or `TOO_MANY_CODES`
+    (3 in the hour) with `retryAfterSeconds` and `Retry-After`. Both limits are per address whether or not an account
+    holds it, so this still reveals nothing about accounts; it does say that someone asked for codes or guessed
+    wrong at that address recently. A right code past its 10 minutes is 400 `CODE_EXPIRED`. Signed out, recovery
+    (`email-recovery/propose` and `/confirm`) tells apart only `CODE_EXPIRED`: a lock there stays `CODE_INVALID`,
+    because recovery codes exist only for accounts with a recovery email. Accepted risk: since guesses at an expired
+    code aren't counted, someone could guess through the 1,000,000 codes until one answers `CODE_EXPIRED`, which says
+    the address has a recovery code. That takes about 500,000 requests per address under the per-IP `auth_verify`
+    limit, so it is a slow way to check an account exists. A code check that meets a lock (signed in, or sign-in)
+    answers 429 with the lock's real time left in `retryAfterSeconds` and `Retry-After`.
 - **Delivery:** through a pretend messenger. A development-only `GET /v1/dev/inbox` and `/dev/inbox` page show what would have been sent. It is registered only with `MESSAGING_PROVIDER=mock`, which is refused in production. On a preview copy (staging) it also needs the release token (amended 2026-10-25), because the shared preview password alone would hand out every sign-in code.
 - **Sessions:**
   - A 256-bit random token in cookie `tipme_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` except on plain-HTTP localhost.

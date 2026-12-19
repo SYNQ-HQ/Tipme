@@ -49,8 +49,23 @@ test('the release staff address and .example sign-ups get a code every time', as
   }
 });
 
-test('a real address still gets at most 3 codes an hour', async () => {
+test('a real address still gets at most 3 codes an hour, and the rest are told when to ask again', async () => {
   const email = `kemi.${uniquePrefix()}@gmail.com`;
-  for (let i = 0; i < 5; i += 1) assert.equal((await ask(email)).status, 202);
+  for (let i = 0; i < 3; i += 1) assert.equal((await ask(email)).status, 202);
+  // Since 18 Dec 2026 a code that won't be sent says so (429 with the wait), not a silent 202.
+  for (let i = 0; i < 2; i += 1) {
+    const refused = await ask(email);
+    assert.equal(refused.status, 429);
+    const { error } = await refused.json();
+    assert.equal(error.code, 'TOO_MANY_CODES');
+    assert.ok(
+      error.retryAfterSeconds > 59 * 60,
+      `${error.retryAfterSeconds} s`,
+    );
+    assert.equal(
+      refused.headers.get('retry-after'),
+      String(error.retryAfterSeconds),
+    );
+  }
   assert.equal(await codesFor(email), 3);
 });

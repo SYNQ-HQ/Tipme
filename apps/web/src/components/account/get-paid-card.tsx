@@ -25,6 +25,13 @@ const STATUS_WORDS: Record<PayoutDestinationView['status'], string> = {
 /** A bank form's refusal in words; the You collect form (withdraw/collect-bank-form.tsx) shares them. */
 export const messageFor = bankFormMessage;
 
+/** Refusals of the code itself: nothing was spent, so the code step stays. */
+export const CODE_REFUSALS: ReadonlySet<string> = new Set([
+  'CODE_INVALID',
+  'CODE_EXPIRED',
+  'SIGN_IN_LOCKED',
+]);
+
 /**
  * A failed name check. The limit (10 a day per person) gets its own words: another try can't work
  * until tomorrow, so the card offers none. Proposed copy, awaiting the owner.
@@ -212,7 +219,7 @@ export function GetPaidCard({
     });
     setBusy(false);
     if (!result.ok) {
-      setError(messageFor(result.code));
+      setError(messageFor(result.code, result.retryAfterSeconds));
       return;
     }
     setResent(step === 'code');
@@ -241,14 +248,15 @@ export function GetPaidCard({
       setCode('');
       setResent(false);
       if (result.code === 'BANK_CHANGE_HELD') void load();
+      // A wrong, late or locked code spends nothing: the code step stays, with its own words.
+      const codeStays = CODE_REFUSALS.has(result.code);
       setError(
-        result.code === 'CODE_INVALID' || result.code === 'SIGN_IN_LOCKED'
+        codeStays
           ? messageFor(result.code)
           : // The code is spent once it is right, so another try needs a new one.
             `${messageFor(result.code)} You’ll need a new code to try again.`,
       );
-      if (result.code !== 'CODE_INVALID' && result.code !== 'SIGN_IN_LOCKED')
-        setStep('details');
+      if (!codeStays) setStep('details');
       return;
     }
     setState((current) =>

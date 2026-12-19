@@ -32244,6 +32244,7 @@
                   "UNAUTHENTICATED",
                   "FORBIDDEN_ORIGIN",
                   "CODE_INVALID",
+                  "CODE_EXPIRED",
                   "SIGN_IN_LOCKED",
                   "HANDLE_TAKEN",
                   "HANDLE_CHANGE_PRO_REQUIRED",

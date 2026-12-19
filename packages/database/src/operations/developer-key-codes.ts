@@ -4,6 +4,7 @@ import { users } from '../schema.js';
 import {
   checkEmailCode,
   issueEmailCode,
+  type IssuedEmailCode,
   type EmailCodeCheck,
 } from './email-sign-in.js';
 import { guarded } from './errors.js';
@@ -91,8 +92,7 @@ export function requestDeveloperLiveKeyCode(
   sealing: MailSealing,
   input: { userId: string; secret: string; now?: Date },
 ): Promise<
-  | { status: 'sent' | 'rate_limited' | 'locked' | 'no_email' }
-  | { status: 'held'; until: Date }
+  IssuedEmailCode | { status: 'no_email' } | { status: 'held'; until: Date }
 > {
   const now = input.now ?? new Date();
   return guarded(() =>
@@ -101,16 +101,14 @@ export function requestDeveloperLiveKeyCode(
       if (until) return { status: 'held' as const, until };
       const email = await verifiedEmail(tx, input.userId);
       if (!email) return { status: 'no_email' as const };
-      return {
-        status: await issueEmailCode(tx, sealing, {
-          email,
-          purpose: 'developer_live_key',
-          mailType: 'developer_live_key_code',
-          secret: input.secret,
-          userId: input.userId,
-          now,
-        }),
-      };
+      return issueEmailCode(tx, sealing, {
+        email,
+        purpose: 'developer_live_key',
+        mailType: 'developer_live_key_code',
+        secret: input.secret,
+        userId: input.userId,
+        now,
+      });
     }),
   );
 }
