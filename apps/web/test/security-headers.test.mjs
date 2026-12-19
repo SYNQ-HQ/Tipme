@@ -283,7 +283,7 @@ test('the /embed page may be cached for a minute, by shared caches for five (dec
   for (const path of ['/', '/@ada', '/dashboard', '/embed', '/embed/ada/x'])
     assert.equal(sentHeaders(path).get('cache-control'), undefined, path);
   // Known (review round 3): header sources ignore case, so these rules alone would treat
-  // /Embed/ada as the embed. No page answers there: the server sends the root 404 with DENY, which
-  // embed-page.spec.ts pins.
+  // /Embed/ada as the embed. The proxy answers first with a 308 to /embed/ada that refuses frames
+  // (embed-case-redirect.test.mjs, embed-page.spec.ts).
   assert.equal(sentHeaders('/Embed/ada').get('x-frame-options'), undefined);
 });
