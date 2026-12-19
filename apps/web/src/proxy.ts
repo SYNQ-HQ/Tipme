@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { previewServerKey } from '@tipme/domain';
 import { createSinglePlaceRedirect } from '@/lib/business/single-place';
 import { shortLinkTarget } from '@/lib/handle-redirect';
+import { embedCaseTarget } from '@/lib/embed/embed-path';
 import { indexNowResponse } from '@/lib/indexnow';
 import { gateDecision, PREVIEW_COOKIE } from '@/lib/preview-gate';
 import { launchTargetFrom } from '@/lib/display-settings';
@@ -51,6 +52,21 @@ async function businessRedirect(
 }
 
 export async function proxy(request: NextRequest) {
+  // /Embed/ada and other casings of the tip button's path: the lower-case page first (review
+  // round 3). The redirect has no content and refuses frames; it stays on this site.
+  const embedTarget = embedCaseTarget(
+    request.nextUrl.pathname,
+    request.nextUrl.search,
+  );
+  if (embedTarget) {
+    const toEmbed = NextResponse.redirect(
+      new URL(embedTarget, request.nextUrl.origin),
+      308,
+    );
+    toEmbed.headers.set('X-Frame-Options', 'DENY');
+    toEmbed.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+    return toEmbed;
+  }
   const launch = launchDecision({
     path: request.nextUrl.pathname,
     // Set in admin (owner, 14 Nov 2026, #216); the old setting until then; unreadable, no gate.

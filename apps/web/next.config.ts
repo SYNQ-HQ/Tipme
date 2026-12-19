@@ -87,10 +87,6 @@ const nextConfig: NextConfig = {
     qualities: [75, 85],
     maximumDiskCacheSize: 64 * 1024 * 1024,
   },
-  // Header sources match with case (review round 2): only the exact lower-case /embed/<handle>
-  // may be framed; /Embed/… is the root 404 and keeps refusing frames. Every other custom route is
-  // lower-case or a parameter, so nothing else changes but case variants of /how-it-works.
-  experimental: { caseSensitiveRoutes: true },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

@@ -216,8 +216,8 @@ test('the site-wide entry skips /embed/<one segment> only; bare /embed and deepe
   const {
     getPathMatch,
   } = require('next/dist/shared/lib/router/utils/path-match');
-  // next.config.ts turns on caseSensitiveRoutes, so Next matches header sources with case.
-  const opts = { strict: true, sensitive: true, removeUnnamedParams: true };
+  // Next's options for header sources: case is ignored.
+  const opts = { strict: true, sensitive: false, removeUnnamedParams: true };
   const site = getPathMatch(SITE_SOURCE, opts);
   const embed = getPathMatch(EMBED_SOURCE, opts);
   for (const path of [
@@ -230,10 +230,6 @@ test('the site-wide entry skips /embed/<one segment> only; bare /embed and deepe
     // Deeper than /embed/<handle>: Next's own 404 with the full site header, never framed.
     '/embed/ada/x',
     '/embed/ada/x/y',
-    // Only the exact lower-case /embed/ (review round 2): these are Next's root 404.
-    '/Embed/ada',
-    '/EMBED/ada',
-    '/eMbed/v1.js',
   ])
     assert.ok(site(path) && !embed(path), path);
   for (const path of ['/embed/ada', '/embed/v1.js', '/embed/Ada_9'])
@@ -252,14 +248,6 @@ test('the embed script is cached for a year and loadable with SRI from any site'
   ]);
 });
 
-test('next.config.ts matches header sources with case, so /Embed/… keeps refusing frames', () => {
-  const config = readFileSync(
-    new URL('../next.config.ts', import.meta.url),
-    'utf8',
-  );
-  assert.match(config, /caseSensitiveRoutes:\s*true/);
-});
-
 /** The headers Next sends for `path`: every matching entry in order, a later one winning per key. */
 function sentHeaders(path) {
   const require = createRequire(import.meta.url);
@@ -271,7 +259,7 @@ function sentHeaders(path) {
     if (
       getPathMatch(route.source, {
         strict: true,
-        sensitive: true,
+        sensitive: false,
         removeUnnamedParams: true,
       })(path)
     )
@@ -292,14 +280,10 @@ test('the /embed page may be cached for a minute, by shared caches for five (dec
     sentHeaders('/embed/v1.js').get('cache-control'),
     'public, max-age=31536000, immutable',
   );
-  for (const path of [
-    '/',
-    '/@ada',
-    '/dashboard',
-    '/embed',
-    '/embed/ada/x',
-    '/Embed/ada',
-  ])
+  for (const path of ['/', '/@ada', '/dashboard', '/embed', '/embed/ada/x'])
     assert.equal(sentHeaders(path).get('cache-control'), undefined, path);
-  assert.equal(sentHeaders('/Embed/ada').get('x-frame-options'), 'DENY');
+  // Known (review round 3): header sources ignore case, so these rules alone would treat
+  // /Embed/ada as the embed. No page answers there: the server sends the root 404 with DENY, which
+  // embed-page.spec.ts pins.
+  assert.equal(sentHeaders('/Embed/ada').get('x-frame-options'), undefined);
 });

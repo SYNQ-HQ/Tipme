@@ -77,14 +77,7 @@ test.describe('the /embed page', () => {
     page,
     request,
   }) => {
-    for (const path of [
-      '/@ada',
-      '/dashboard',
-      '/embed',
-      '/embed/ada/x',
-      '/Embed/ada',
-      '/',
-    ]) {
+    for (const path of ['/@ada', '/dashboard', '/embed', '/embed/ada/x', '/']) {
       const response = await request.get(path, { maxRedirects: 0 });
       const csp = response.headers()['content-security-policy'] ?? '';
       expect(csp, path).toContain("frame-ancestors 'none'");
@@ -100,6 +93,51 @@ test.describe('the /embed page', () => {
     await expect(
       page.frameLocator('iframe[title="Framed page"]').getByText('Ada Okafor'),
     ).toHaveCount(0);
+  });
+
+  test('another casing of /embed/ is sent to the lower-case page, and the redirect refuses frames', async ({
+    request,
+  }) => {
+    for (const [path, to] of [
+      ['/Embed/ada?style=card', '/embed/ada?style=card'],
+      ['/EMBED/v1.js', '/embed/v1.js'],
+      ['/eMbed/x/y', '/embed/x/y'],
+      ['/EMBED/%2F%2Fevil.com', '/embed/%2f%2fevil.com'],
+    ] as [string, string][]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(308);
+      const location = new URL(
+        response.headers()['location'] ?? '',
+        WEB_ORIGIN,
+      );
+      expect(location.origin, path).toBe(WEB_ORIGIN);
+      expect(`${location.pathname}${location.search}`, path).toBe(to);
+      expect(response.headers()['x-frame-options'], path).toBe('DENY');
+      expect(response.headers()['content-security-policy'], path).toBe(
+        "frame-ancestors 'none'",
+      );
+    }
+    // A doubled slash: Next first folds it (its own 308, no content), then ours. Every hop stays
+    // on this site.
+    const folded = await request.get('/Embed//evil.com', { maxRedirects: 0 });
+    expect(folded.status()).toBe(308);
+    expect(folded.headers()['location']).toBe('/Embed/evil.com');
+    const ours = await request.get('/Embed/evil.com', { maxRedirects: 0 });
+    expect(ours.status()).toBe(308);
+    expect(new URL(ours.headers()['location'] ?? '', WEB_ORIGIN).href).toBe(
+      `${WEB_ORIGIN}/embed/evil.com`,
+    );
+    expect(ours.headers()['x-frame-options']).toBe('DENY');
+    // Followed, it is the real page with the real page's headers.
+    const page = await request.get('/Embed/ada?style=card');
+    expect(page.status()).toBe(200);
+    expect(page.url()).toBe(`${WEB_ORIGIN}/embed/ada?style=card`);
+    expect(page.headers()['content-security-policy']).toContain(
+      'frame-ancestors *',
+    );
+    expect(page.headers()['cache-control']).toBe(
+      'public, max-age=60, s-maxage=300',
+    );
   });
 
   test('the script is open to every site and cached for a year', async ({
