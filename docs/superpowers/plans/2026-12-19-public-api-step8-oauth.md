@@ -1,5 +1,7 @@
 # Public API step 8 (OAuth: Connect with TipMe) Implementation Plan
 
+**Approval:** owner approved the boards (artifact WuaZC9HXBo6ezBisVDKGG3 v1797708113-e55b) with all defaults on 20 Dec 2026 ("approved with defaults, build").
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A developer registers an app in Dashboard → Developers → Apps and sends TipMe users to `usetipme.xyz/oauth/authorize`; the user sees exactly who asks and for what, presses Allow or Cancel, and the app swaps the code (with PKCE) for tokens at `open.usetipme.xyz/oauth/token`. With those tokens the app calls the same public API routes an API key can, limited to the scopes the user allowed, and its webhook URL gets each connected account's events, cut down to those scopes. Users see and revoke apps in Settings → Connected apps; staff review, reject, suspend and restore apps in Ops. Everything sits behind the new `oauth_apps` switch, off by default.
