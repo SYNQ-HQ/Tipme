@@ -38,7 +38,7 @@ import {
 import { cardCostInForce } from './card-cost-settings.js';
 import { collectionModeOf } from './collection-mode.js';
 import { OperationError } from './errors.js';
-import { appFeeTermsOf } from './quotes.js';
+import { appFeeTermsOf, priceQuoteAppFee } from './quotes.js';
 import { developerLimits, developerPlanOf, rollChainOf } from './api-keys.js';
 import { newId } from './ids.js';
 import { openIssue } from './issues.js';
@@ -79,6 +79,8 @@ export interface ApiCheckoutRecord {
   keyUuid: string | null;
   /** Internal; never shown. The OAuth grant that made it (step 8), or null for a key's. */
   grantUuid: string | null;
+  /** Internal; never shown. The page the tip is for. */
+  profileId: string;
   handle: string;
   displayName: string;
   /**
@@ -256,6 +258,7 @@ async function selectApiCheckouts(
       userId: apiCheckouts.userId,
       keyUuid: apiCheckouts.keyId,
       grantUuid: apiCheckouts.grantId,
+      profileId: apiCheckouts.profileId,
       handle: profiles.handle,
       displayName: profiles.displayName,
       photo: profiles.avatarPath,
@@ -792,4 +795,36 @@ export async function checkApiCheckoutAppFee(
     processing: { payer: cap.processingPayer, rateBps: cost.rateBps },
   });
   if ('refused' in priced) throw new OperationError('APP_FEE_TOO_HIGH');
+}
+
+/**
+ * App fees (step 9, board F6): the fee TipMe's hosted page shows before Pay, priced exactly as Pay's
+ * quote will price it (the app's setting or the asked fee, cut to the person's allowed fee and the
+ * cap in force; only to a recipient TipMe collects for, with the switch on). Once Pay claimed a
+ * quote, that quote's fee, whatever has changed since. Null for a key's checkout and with no fee.
+ */
+export async function hostedAppFeeOf(
+  db: Database | Tx,
+  record: ApiCheckoutRecord,
+  i: { feesOn: boolean; now: Date },
+): Promise<{ appName: string; feeMinor: bigint } | null> {
+  if (record.grantUuid === null || record.appUuid === null) return null;
+  if (record.status !== 'pending')
+    return record.quoteAppFeeMinor !== null && record.quoteAppFeeMinor > 0n
+      ? { appName: record.appName ?? '', feeMinor: record.quoteAppFeeMinor }
+      : null;
+  if (!i.feesOn) return null;
+  if ((await collectionModeOf(db, record.profileId)) !== 'collect') return null;
+  const priced = await priceQuoteAppFee(
+    db,
+    {
+      appId: record.appUuid,
+      grantId: record.grantUuid,
+      asked: record.appFeeAsked,
+      feesOn: true,
+    },
+    record.amountMinor,
+    i.now,
+  );
+  return priced ? { appName: priced.appName, feeMinor: priced.feeMinor } : null;
 }

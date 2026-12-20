@@ -249,6 +249,10 @@ export function HostedCheckoutView() {
 
   const name = view.recipientDisplayName;
   const amount = <Money minor={view.amountMinor} />;
+  // App fees (step 9, board F6): an app's fee on top of the tip. The giant amount stays the tip; the
+  // total is the last line, the Pay button and the busy line.
+  const appFee = view.appFee ?? null;
+  const total = appFee ? <Money minor={appFee.totalMinor} /> : amount;
   const host = view.returnHost;
   const back = view.returnUrl;
 
@@ -381,9 +385,20 @@ export function HostedCheckoutView() {
                 <dt>Tip</dt>
                 <dd>{amount}</dd>
               </div>
+              {appFee && (
+                <div className="tpr-pay__fee">
+                  <dt>
+                    {appFee.appName}’s fee{' '}
+                    <small>added by the app, not TipMe</small>
+                  </dt>
+                  <dd>
+                    <Money minor={appFee.feeMinor} />
+                  </dd>
+                </div>
+              )}
               <div className="tpr-pay__tot">
                 <dt>Total</dt>
-                <dd>{amount}</dd>
+                <dd>{total}</dd>
               </div>
             </dl>
             <div className="tpr-plive" aria-live="polite">
@@ -398,7 +413,7 @@ export function HostedCheckoutView() {
               )}
               {busy && (
                 <p className="tpr-stat">
-                  Taking you to our payment partner to pay {amount}. Keep this
+                  Taking you to our payment partner to pay {total}. Keep this
                   tab open.
                 </p>
               )}
@@ -430,7 +445,7 @@ export function HostedCheckoutView() {
                 ) : carryOn ? (
                   'Continue to payment'
                 ) : (
-                  <span>Pay {amount}</span>
+                  <span>Pay {total}</span>
                 )}
               </button>
             )}

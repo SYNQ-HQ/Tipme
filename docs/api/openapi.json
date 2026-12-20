@@ -6750,6 +6750,60 @@
                     "type": "string",
                     "maxLength": 1000
                   },
+                  "fee": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "none"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "percent"
+                          },
+                          "bps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10000
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "bps"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "fixed"
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,11}$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "amount"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
                   "emailCode": {
                     "type": "string",
                     "pattern": "^\\d{6}$"
@@ -7051,6 +7105,60 @@
                   "description": {
                     "type": "string",
                     "maxLength": 1000
+                  },
+                  "fee": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "none"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "percent"
+                          },
+                          "bps": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10000
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "bps"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "fixed"
+                          },
+                          "amount": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,11}$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "amount"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
                   },
                   "emailCode": {
                     "type": "string",
@@ -34320,7 +34428,10 @@
                   "LIVE_KEY_HELD",
                   "WEBHOOK_TEST_LIMIT",
                   "KEY_ALERT_NOT_FOUND",
-                  "DEVELOPER_LIMITS_CONFIRM_REQUIRED"
+                  "DEVELOPER_LIMITS_CONFIRM_REQUIRED",
+                  "APP_FEE_UNAVAILABLE",
+                  "APP_FEE_TOO_HIGH",
+                  "APP_FEE_CAP_NOT_SET"
                 ]
               },
               "message": {

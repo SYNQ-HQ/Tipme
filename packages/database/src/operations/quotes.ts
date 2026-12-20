@@ -460,10 +460,10 @@ export async function appFeeTermsOf(
 /**
  * The app fee on a quote made at Pay: the app's setting (or the checkout's asked fee) cut to the
  * person's allowed fee and the cap in force now; processing at the card rate in force. Null when no
- * cap is stored or the fee comes to nothing.
+ * cap is stored or the fee comes to nothing. The hosted page previews it the same way before Pay.
  */
-async function priceQuoteAppFee(
-  tx: Tx,
+export async function priceQuoteAppFee(
+  tx: Database | Tx,
   app: QuoteApp,
   tipMinor: bigint,
   now: Date,

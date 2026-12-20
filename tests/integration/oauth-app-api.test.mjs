@@ -12,6 +12,7 @@ import {
   AUTH_CODE_SECRET,
   browserHeaders,
   setSwitch,
+  truncateOAuthApps,
   signIn,
   startStack,
   WEB,
@@ -50,7 +51,7 @@ beforeEach(async () => {
   await setSwitch(database.pool, 'developer_api', true);
   await setSwitch(database.pool, 'developer_test_mode', true);
   await setSwitch(database.pool, 'oauth_apps', true);
-  await database.pool.query('TRUNCATE oauth_apps CASCADE');
+  await truncateOAuthApps(database.pool);
   await database.pool.query('DELETE FROM developer_limits');
 });
 

@@ -101,6 +101,10 @@ export class PublicCheckoutsController {
         const amount = BigInt(body.amount);
         if (amount < page.minMinor)
           throw new PublicApiException('AMOUNT_BELOW_MINIMUM');
+        // App fees (step 9): a key never asks for one, in either mode. A test connection's fee is
+        // accepted and ignored: test mode moves no money, so there is nothing to price.
+        if (body.app_fee !== undefined && key.type === 'key')
+          throw new PublicApiException('APP_FEE_UNAVAILABLE');
         // Exactly as registered: no normalising, so the browser opens what the key's owner listed.
         if (
           body.return_url !== undefined &&

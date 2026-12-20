@@ -121,6 +121,19 @@ export function publicLiveCheckout(
     expires_at: record.expiresAt.toISOString(),
     created_at: record.createdAt.toISOString(),
     tip: record.tipPublicId,
+    // App fees (step 9): only on an app's checkout, so a key's reads and events are unchanged. The
+    // fee fixed on the quote once the supporter pressed Pay; null before, and when none applies.
+    ...(record.grantUuid !== null
+      ? {
+          app_fee:
+            record.quoteAppFeeMinor !== null && record.quoteAppFeeMinor > 0n
+              ? {
+                  amount: record.quoteAppFeeMinor.toString(),
+                  currency: 'NGN' as const,
+                }
+              : null,
+        }
+      : {}),
   };
 }
 
