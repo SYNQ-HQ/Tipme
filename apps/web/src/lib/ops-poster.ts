@@ -64,8 +64,6 @@ const SCENES: Record<string, OpsScene> = {
   '/ops/plan-fees/waivers': 'lilac',
   '/ops/collect': 'ink',
   '/ops/split-accounts': 'purple',
-  // Developers (step 8): its own scene in Platform, between Split accounts and Switches.
-  '/ops/developers': 'ink',
   '/ops/switches': 'lilac',
   '/ops/providers': 'ink',
   '/ops/email': 'lilac',
@@ -76,6 +74,7 @@ const SCENES: Record<string, OpsScene> = {
   '/ops/staff/people': 'ink',
   '/ops/staff/roles': 'purple',
   '/ops/staff': 'lilac',
+  // Developers (step 8) is left out on purpose: boards A7–A8 are on the base (cream) scene.
   // Not in the map: Giving sits beside Businesses (lilac) in the People group, and its pages are
   // one menu entry's tabs, so all take one scene (plan 2026-12-14-ops-poster-giving).
   '/ops/giving': 'lilac',

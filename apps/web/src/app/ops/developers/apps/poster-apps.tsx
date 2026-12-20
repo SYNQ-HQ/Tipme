@@ -207,7 +207,7 @@ export function PosterApps() {
         : `${label} apps:`;
   const app = detail?.app ?? null;
   return (
-    <div ref={root} className="dp ops-now ops-platform-poster">
+    <div ref={root} className="dp ops-now ops-platform-poster ops-apps-poster">
       <PosterHead
         title="Developer apps"
         chip="Developers · Apps"

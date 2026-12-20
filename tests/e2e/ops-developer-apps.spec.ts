@@ -152,6 +152,11 @@ test.describe('ops → developer apps', () => {
     await expect(
       page.getByText('Apps waiting for review:').first(),
     ).toBeVisible();
+    // Boards A7–A8: the base (cream) scene, so the sheet's details read on a light card.
+    await expect(page.locator('main.dps.ops-dps')).not.toHaveAttribute(
+      'data-scene',
+      /.+/,
+    );
     const table = page.getByRole('table', { name: 'Developer apps' });
     await expect(table.getByText('@bookshop · Pro')).toBeVisible();
     await expect(table.getByText('Messages')).toBeVisible();
@@ -164,6 +169,7 @@ test.describe('ops → developer apps', () => {
     await expect(sheet.getByText('Same domain')).toBeVisible();
     await expect(sheet.getByText('Different domain')).toBeVisible();
     await expect(sheet.getByText('Test only')).toBeVisible();
+    await expectAccessible(page);
     await expect(
       sheet.getByText('Authors connect TipMe to their book pages.'),
     ).toBeVisible();

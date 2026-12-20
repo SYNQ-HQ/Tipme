@@ -1637,3 +1637,10 @@
     transform: none;
   }
 }
+/* Developers → Apps sits on the base (cream) scene, where the light ok and warn tag pairs fall
+   under AA for the small tags (warn #b45309 on #fdf0dc is 4.46:1), so their text is one step
+   darker (about 6.3:1 each). */
+.dps:not([data-theme='dark']) .ops-apps-poster {
+  --ok: #166534;
+  --warn: #92400e;
+}
