@@ -27,8 +27,6 @@ import type { Database, Tx } from '../client.js';
 import {
   apiCheckouts,
   apiEvents,
-  devTestCheckouts,
-  devTestEvents,
   oauthApps,
   oauthCodes,
   oauthGrants,
@@ -37,6 +35,7 @@ import {
   users,
 } from '../schema.js';
 import { hashApiKey } from './api-keys.js';
+import { expireGrantTestCheckouts } from './developer-test.js';
 import { newId } from './ids.js';
 import { accountPublicId, type OAuthAppRecord } from './oauth-apps.js';
 import { queueAppDelivery } from './webhooks.js';
@@ -644,35 +643,8 @@ async function expireGrantCheckouts(
         })),
       )
       .onConflictDoNothing();
-  const test = await tx
-    .update(devTestCheckouts)
-    .set({ status: 'expired', decidedAt: now })
-    .where(
-      and(
-        inArray(devTestCheckouts.grantId, grantIds),
-        eq(devTestCheckouts.status, 'pending'),
-      ),
-    )
-    .returning({
-      id: devTestCheckouts.id,
-      publicId: devTestCheckouts.publicId,
-      userId: devTestCheckouts.userId,
-    });
-  if (test.length > 0)
-    await tx
-      .insert(devTestEvents)
-      .values(
-        test.map((row) => ({
-          id: newId(),
-          publicId: `evt_${base62(randomBytes(18)).slice(-24)}`,
-          userId: row.userId,
-          checkoutId: row.id,
-          type: 'checkout.expired',
-          objectId: row.publicId,
-          createdAt: now,
-        })),
-      )
-      .onConflictDoNothing();
+  // Test mode's tables stay with the test mode operations (developer-test.ts).
+  await expireGrantTestCheckouts(tx, grantIds, now);
 }
 
 /** Ends one grant (any reason). Revoking an ended grant does nothing. */

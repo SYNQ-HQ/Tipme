@@ -669,3 +669,60 @@ export async function hasPaidTestCheckout(
     .limit(1);
   return row !== undefined;
 }
+
+/**
+ * Step 8: the open test checkouts these OAuth grants made expire now (a revoked or suspended app),
+ * each with its test `checkout.expired`. Paid ones stay.
+ */
+export async function expireGrantTestCheckouts(
+  tx: Tx,
+  grantIds: string[],
+  now: Date,
+): Promise<void> {
+  if (grantIds.length === 0) return;
+  const expired = await tx
+    .update(devTestCheckouts)
+    .set({ status: 'expired', decidedAt: now })
+    .where(
+      and(
+        inArray(devTestCheckouts.grantId, grantIds),
+        eq(devTestCheckouts.status, 'pending'),
+      ),
+    )
+    .returning({
+      id: devTestCheckouts.id,
+      publicId: devTestCheckouts.publicId,
+      userId: devTestCheckouts.userId,
+    });
+  if (expired.length > 0)
+    await tx
+      .insert(devTestEvents)
+      .values(
+        expired.map((row) => ({
+          id: newId(),
+          publicId: publicIdOf('evt'),
+          userId: row.userId,
+          checkoutId: row.id,
+          type: 'checkout.expired',
+          objectId: row.publicId,
+          createdAt: now,
+        })),
+      )
+      .onConflictDoNothing();
+}
+
+/** Step 8: which OAuth grant made each of these test checkouts (null: a key did), by public id. */
+export async function testCheckoutGrants(
+  tx: Tx,
+  publicIds: string[],
+): Promise<Map<string, string | null>> {
+  if (publicIds.length === 0) return new Map();
+  const rows = await tx
+    .select({
+      publicId: devTestCheckouts.publicId,
+      grantId: devTestCheckouts.grantId,
+    })
+    .from(devTestCheckouts)
+    .where(inArray(devTestCheckouts.publicId, publicIds));
+  return new Map(rows.map((row) => [row.publicId, row.grantId]));
+}

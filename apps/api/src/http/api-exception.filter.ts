@@ -434,6 +434,11 @@ const messages: Record<ApiErrorCode, string> = {
     'Your sign-in email changed recently. For your safety, live keys can’t be made or rolled for 72 hours after a change.',
   WEBHOOK_TEST_LIMIT:
     'You’ve sent as many test events as you can today. Try again tomorrow.',
+  // OAuth apps (public API step 8).
+  APP_LIMIT_REACHED:
+    'You have as many apps as your plan allows. Delete one you no longer use first.',
+  OAUTH_APP_NOT_FOUND: 'We couldn’t find that app.',
+  OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -876,6 +881,10 @@ const operationErrors: Partial<
   LIVE_KEY_HELD: { status: 409, code: 'LIVE_KEY_HELD' },
   CODE_LOCKED: { status: 429, code: 'SIGN_IN_LOCKED' },
   WEBHOOK_TEST_LIMIT: { status: 429, code: 'WEBHOOK_TEST_LIMIT' },
+  // OAuth apps (public API step 8).
+  APP_LIMIT_REACHED: { status: 403, code: 'APP_LIMIT_REACHED' },
+  OAUTH_APP_NOT_FOUND: { status: 404, code: 'OAUTH_APP_NOT_FOUND' },
+  OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
 };
 
 function classify(exception: unknown): {

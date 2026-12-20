@@ -170,6 +170,8 @@ const TEST_MODE_FILES = {
     'developerPlanOf',
     'findTestCheckout',
     'normaliseHandle',
+    // Step 8: an OAuth app's open test checkouts, counted per grant (developer-test.ts).
+    'openGrantTestCheckoutsOf',
     'openTestCheckoutsOf',
     'pageHandleExists',
     // The shared public view of a test checkout (api-event-views.ts): no query, no table.

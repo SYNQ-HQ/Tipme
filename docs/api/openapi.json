@@ -32496,6 +32496,9 @@
                   "API_KEY_LIMIT",
                   "WEBHOOK_TEST_ONLY",
                   "API_KEY_ROLL_RUNNING",
+                  "APP_LIMIT_REACHED",
+                  "OAUTH_APP_NOT_FOUND",
+                  "OAUTH_APP_STATE",
                   "LIVE_KEY_HELD",
                   "WEBHOOK_TEST_LIMIT"
                 ]

@@ -14,16 +14,20 @@ import {
   WEBHOOK_TEST_EVENTS_PER_DAY,
   webhookUrlShapeProblem,
   type ApiKeyMode,
+  type PublicApiScope,
   type WebhookDeliveryError,
   type WebhookDeliveryStatus,
   type WebhookDeliveryView,
   type WebhookEndpointView,
 } from '@tipme/contracts';
-import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  apiCheckouts,
   apiEvents,
   devTestEvents,
+  oauthApps,
+  oauthGrants,
   users,
   webhookDeliveries,
   webhookEndpoints,
@@ -36,7 +40,9 @@ import {
 } from './api-event-views.js';
 import { developerLimits, developerPlanOf } from './api-keys.js';
 import { OperationError } from './errors.js';
+import { testCheckoutGrants } from './developer-test.js';
 import { newId } from './ids.js';
+import { accountPublicId } from './oauth-apps.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
 import { openSecret, sealSecret } from './secret-box.js';
 import { webhookHostProblem } from './webhook-address.js';
@@ -496,6 +502,116 @@ async function eventBodies(
 const wants = (events: string[], type: string) =>
   events.includes(WEBHOOK_ALL_EVENTS) || events.includes(type);
 
+/** The scope an app's grant needs to be sent an event of this type (decision 16), or null for none. */
+export function appEventScope(type: string): PublicApiScope | null {
+  if (type.startsWith('tip.')) return 'tips:read';
+  if (type.startsWith('payout.')) return 'payouts:read';
+  if (type.startsWith('checkout.')) return 'checkouts:write';
+  return null;
+}
+
+/**
+ * Per event (by its internal id), the app endpoints to send it to: an active grant of the event's
+ * account in this mode, made before the event, of an app that isn't deleted or suspended (and, live,
+ * reviewed unless the account is its owner's), with an enabled endpoint of this mode made before the
+ * event, and the scope the event needs. A checkout's events go only to the app whose grant made it.
+ */
+async function appTargets(
+  tx: Tx,
+  mode: ApiKeyMode,
+  events: {
+    id: string;
+    userId: string;
+    type: string;
+    objectId: string;
+    createdAt: Date;
+  }[],
+): Promise<Map<string, string[]>> {
+  const targets = new Map<string, string[]>();
+  const users = [...new Set(events.map((event) => event.userId))];
+  if (users.length === 0) return targets;
+  const grants = await tx
+    .select({
+      grantId: oauthGrants.id,
+      userId: oauthGrants.userId,
+      scopes: oauthGrants.scopes,
+      grantMadeAt: oauthGrants.createdAt,
+      ownerUserId: oauthApps.ownerUserId,
+      reviewState: oauthApps.reviewState,
+      endpointId: webhookEndpoints.id,
+      endpointMadeAt: webhookEndpoints.createdAt,
+    })
+    .from(oauthGrants)
+    .innerJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
+    .innerJoin(
+      webhookEndpoints,
+      and(
+        eq(webhookEndpoints.appId, oauthApps.id),
+        eq(webhookEndpoints.mode, mode),
+        eq(webhookEndpoints.enabled, true),
+        isNull(webhookEndpoints.deletedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(oauthGrants.mode, mode),
+        isNull(oauthGrants.revokedAt),
+        isNull(oauthApps.deletedAt),
+        ne(oauthApps.reviewState, 'suspended'),
+        inArray(oauthGrants.userId, users),
+      ),
+    );
+  if (grants.length === 0) return targets;
+  // Which grant made each checkout an event is about (a key's checkouts: none).
+  const checkoutEvents = events.filter((event) =>
+    event.type.startsWith('checkout.'),
+  );
+  const madeBy = new Map<string, string | null>();
+  if (checkoutEvents.length > 0) {
+    if (mode === 'live') {
+      const rows = await tx
+        .select({ eventId: apiEvents.id, grantId: apiCheckouts.grantId })
+        .from(apiEvents)
+        .innerJoin(apiCheckouts, eq(apiCheckouts.id, apiEvents.checkoutId))
+        .where(
+          inArray(
+            apiEvents.id,
+            checkoutEvents.map((event) => event.id),
+          ),
+        );
+      for (const row of rows) madeBy.set(row.eventId, row.grantId);
+    } else {
+      // Test checkouts are read by the test mode operations (developer-test.ts).
+      const byCheckout = await testCheckoutGrants(
+        tx,
+        checkoutEvents.map((event) => event.objectId),
+      );
+      for (const event of checkoutEvents)
+        madeBy.set(event.id, byCheckout.get(event.objectId) ?? null);
+    }
+  }
+  for (const event of events) {
+    const scope = appEventScope(event.type);
+    if (!scope) continue;
+    const to = grants
+      .filter(
+        (grant) =>
+          grant.userId === event.userId &&
+          grant.grantMadeAt <= event.createdAt &&
+          grant.endpointMadeAt <= event.createdAt &&
+          grant.scopes.includes(scope) &&
+          (mode === 'test' ||
+            grant.reviewState === 'reviewed' ||
+            grant.userId === grant.ownerUserId) &&
+          (!event.type.startsWith('checkout.') ||
+            madeBy.get(event.id) === grant.grantId),
+      )
+      .map((grant) => grant.endpointId);
+    if (to.length > 0) targets.set(event.id, to);
+  }
+  return targets;
+}
+
 /**
  * The outbox step: events not yet fanned out, oldest first, each becoming one pending delivery per
  * enabled endpoint of the same account and mode that was made before the event and wants its type,
@@ -558,7 +674,7 @@ export async function fanOutWebhookEvents(
             ]),
           ),
         );
-      const matching = events.map((event) => ({
+      const owners = events.map((event) => ({
         event,
         to: endpoints.filter(
           (endpoint) =>
@@ -567,8 +683,18 @@ export async function fanOutWebhookEvents(
             wants(endpoint.events, event.type),
         ),
       }));
+      // Step 8: the endpoints of apps the event's account connected, each only for what its grant's
+      // scopes would let its token read (decision 16, Review Focus 4). Their bodies gain `account`.
+      const apps = await appTargets(tx, mode, events);
+      const matching = owners.map(({ event, to }) => ({
+        event,
+        to,
+        apps: apps.get(event.id) ?? [],
+      }));
       // Only events some endpoint wants are rendered.
-      const wanted = matching.filter(({ to }) => to.length > 0);
+      const wanted = matching.filter(
+        ({ to, apps: forApps }) => to.length > 0 || forApps.length > 0,
+      );
       const bodies = await eventBodies(
         tx,
         mode,
@@ -578,22 +704,33 @@ export async function fanOutWebhookEvents(
       const missing = wanted
         .map(({ event }) => event.publicId)
         .filter((publicId) => !bodies.has(publicId));
-      const deliveries = matching.flatMap(({ event, to }) => {
+      const deliveries = matching.flatMap(({ event, to, apps: forApps }) => {
         const body = bodies.get(event.publicId);
         if (body === undefined) return [];
-        return to.map((endpoint) => ({
+        const row = (endpointId: string, text: string) => ({
           id: newId(),
           publicId: publicIdOf('whd'),
-          endpointId: endpoint.id,
+          endpointId,
           mode,
           eventId: event.publicId,
           eventType: event.type,
-          body,
+          body: text,
           status: 'pending',
           windowStartedAt: now,
           nextAttemptAt: now,
           createdAt: now,
-        }));
+        });
+        const appBody =
+          forApps.length > 0
+            ? JSON.stringify({
+                ...(JSON.parse(body) as object),
+                account: accountPublicId(event.userId),
+              })
+            : '';
+        return [
+          ...to.map((endpoint) => row(endpoint.id, body)),
+          ...forApps.map((endpointId) => row(endpointId, appBody)),
+        ];
       });
       const inserted =
         deliveries.length > 0
