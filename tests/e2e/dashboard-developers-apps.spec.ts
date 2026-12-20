@@ -162,6 +162,9 @@ test.describe('developers → apps', () => {
     ).toBeVisible();
     await page.getByRole('button', { name: 'Make app' }).click();
     const sheet = page.getByTestId('dpa-secret-sheet');
+    // Open and settled first, as the key sheets: the secret shown and Copy focused.
+    await expect(sheet.getByTestId('dpd-revealed')).toHaveText(SECRET);
+    await expect(sheet.getByRole('button', { name: 'Copy' })).toBeFocused();
     await expectHeldOpen(page, sheet, SECRET, 'secret');
     await copyThenSave(page, sheet);
     await page.waitForURL(new RegExp(`${APPS}/${CLIENT}\\?tab=credentials$`));
