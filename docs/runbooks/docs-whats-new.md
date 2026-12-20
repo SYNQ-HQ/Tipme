@@ -7,14 +7,16 @@ Public API step 13. The What's new page on the developer docs is made from the c
 1. A PR body's `## For developers` section drafts the note when the PR merges into dev (up to 1,000 characters; code in backticks; links only to `docs.usetipme.xyz` or a path like `/guides/webhooks`).
 2. Staff edit it in **Ops → Changelog → the entry → For developers** ("Show on the developer docs") and approve it with the user text (`changelog.publish`, the usual second person). The same checks apply: never the payment partner's name, no regulator claims.
 3. When production runs the change, the entry's `live_at` is set and the note is in the public feed `https://api.usetipme.xyz/v1/changelog/developers` (approved, live, not withdrawn; newest first; at most 100).
-4. Every hour (at :17) the **Deploy docs** workflow's `check` job compares the feed's `version` with `https://docs.usetipme.xyz/whats-new-version.txt`. If they differ, it queues the `deploy` job.
+4. Every hour (at :17) the **Deploy docs** workflow's `check` job compares the feed's `version` with `https://docs.usetipme.xyz/whats-new-version.txt`. If they differ, it queues the `deploy` job. The version covers the notes and the `developer_api` switch, so turning the live API on (or off) also rebuilds the page and its "isn't open yet" line comes and goes on its own.
 5. **The owner approves each docs deploy** (the production environment), as before. Until then the live page stays as it is. The deploy builds the page from the feed; if the feed can't be read, the build fails and nothing ships.
 
 Withdrawing an entry takes its note off the feed at once; the page drops it at the next approved docs deploy.
 
+During a production deploy the old release may still approve an entry; the database publishes the note with the approved revision either way. An entry the old release records in that window (a PR merged meanwhile) gets its user text but not its `## For developers` section: add the note by hand in Ops if it is missing.
+
 ## Approving a docs deploy (owner)
 
-Actions → **Deploy docs** → the waiting run → Review deployments → production → Approve. A scheduled run that found no change ends after the `check` job and asks nothing. While a run waits for approval, newer runs queue behind it (at most one); rejecting a run lets the next one ask again within the hour while the feed still differs from the live page.
+Actions → **Deploy docs** → the waiting run → Review deployments → production → Approve. A scheduled run that found no change ends after the `check` job and asks nothing. While a run waits for approval, the hourly check queues no other (the waiting run builds from the live feed when you approve it, so it ships the newest notes). Rejecting a run lets the next check ask again within the hour while the feed still differs from the live page.
 
 ## Before the first feed deploy: move the two 18 Dec notes
 

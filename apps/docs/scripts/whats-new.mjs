@@ -9,7 +9,7 @@
 // content/docs/whats-new.mdx and public/whats-new-version.txt (the feed's version, which the hourly
 // check compares with the live site's). The "not open yet" line follows the developer_api switch,
 // read from the same API's public /health/release.
-import { writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderWhatsNew } from '../lib/whats-new-render.mjs';
@@ -85,4 +85,10 @@ export async function main(env = process.env, dir = root) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main());
+// Run as a script (not imported by a test): compare real paths, so a path with a space or `%`, or one
+// through a symlink, still runs.
+const isScript =
+  process.argv[1] !== undefined &&
+  realpathSync(process.argv[1]) ===
+    realpathSync(fileURLToPath(import.meta.url));
+if (isScript) process.exit(await main());

@@ -12,6 +12,7 @@ import {
   changelogState,
   developerFeedSchema,
   developerTextProblems,
+  developerLinkAllowed,
   draftFromPullRequest,
   firstParagraph,
   forDevelopersSection,
@@ -180,8 +181,37 @@ test('developerTextProblems: the user checks, the length, and links only to the 
     'See [docs](javascript:alert(1))',
     'See https://usetipme.xyz/pricing',
     'See www.example.com',
+    // Review round 1 (I2): targets a browser or the renderer could turn protocol-relative.
+    'See [the guide](/(/evil.example/login)',
+    'See [docs](/\\/evil.example)',
+    'See [docs](/\\evil.example)',
+    'See [docs](/</evil.example)',
+    'See [docs](/>/evil.example/x)',
+    'See [docs](https://docs.usetipme.xyz/\\/x)',
+    'See [docs](/&#47;evil.example)',
+    'See [docs](/a\tb)',
   ])
     assert.deepEqual(developerTextProblems(text), ['link_host'], text);
+  for (const target of [
+    '/',
+    '/errors',
+    '/guides/webhooks#retries',
+    '/errors?code=x',
+    'https://docs.usetipme.xyz',
+    'https://docs.usetipme.xyz/guides/webhooks',
+  ])
+    assert.equal(developerLinkAllowed(target), true, target);
+  for (const target of [
+    '//evil.example',
+    '/\\evil.example',
+    '/(/evil.example',
+    '/a b',
+    '/a)b',
+    '/a&b',
+    'https://docs.usetipme.xyz\\@evil.example',
+    'https://docs.usetipme.xyz.evil.example',
+  ])
+    assert.equal(developerLinkAllowed(target), false, target);
 });
 
 test('the developers view, the edit field and the public feed shape', () => {
@@ -198,7 +228,8 @@ test('the developers view, the edit field and the public feed shape', () => {
       opsChangelogEditSchema.safeParse({ revision: 1, developerText }).success,
       true,
     );
-  for (const developerText of ['', 'x'.repeat(1001), 5])
+  // A note of only whitespace is refused too (review round 1, m5).
+  for (const developerText of ['', ' ', '  \n\t ', 'x'.repeat(1001), 5])
     assert.equal(
       opsChangelogEditSchema.safeParse({ revision: 1, developerText }).success,
       false,

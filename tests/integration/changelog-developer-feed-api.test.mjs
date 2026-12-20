@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
-import { WEB, startStack } from './helpers.mjs';
+import { WEB, setSwitch, startStack } from './helpers.mjs';
 
 // Public API step 13: the developer What's new feed the docs build reads. Only approved (published),
 // live, not-withdrawn developer notes, newest first, at most 100, for anyone.
@@ -89,7 +89,12 @@ test('only published, live, not-withdrawn notes, newest live first, signed out, 
       text: 'Webhooks: change 546.',
     },
   ]);
-  assert.equal(body.data.version, sha256(JSON.stringify(body.data.entries)));
+  // The version covers the developer_api switch too (review round 1, m2): the page's "not open"
+  // line follows it, so flipping it must make the hourly check rebuild.
+  assert.equal(
+    body.data.version,
+    sha256(JSON.stringify({ apiOpen: false, entries: body.data.entries })),
+  );
   // No staff text, title or user text ever leaves.
   assert.doesNotMatch(JSON.stringify(body), /staff words/);
 });
@@ -117,5 +122,23 @@ test('at most 100 entries; the version is stable, and changes when a note is wit
 test('an empty feed is an empty list with its own version', async () => {
   const { response, body } = await feed();
   assert.equal(response.status, 200);
-  assert.deepEqual(body.data, { entries: [], version: sha256('[]') });
+  assert.deepEqual(body.data, {
+    entries: [],
+    version: sha256(JSON.stringify({ apiOpen: false, entries: [] })),
+  });
+});
+
+test('turning developer_api on or off changes the version, not the entries', async (t) => {
+  await entry(548);
+  t.after(() => setSwitch(database.pool, 'developer_api', false));
+  await setSwitch(database.pool, 'developer_api', false);
+  const closed = (await feed()).body.data;
+  await setSwitch(database.pool, 'developer_api', true);
+  const open = (await feed()).body.data;
+  assert.deepEqual(open.entries, closed.entries);
+  assert.notEqual(open.version, closed.version);
+  assert.equal(
+    open.version,
+    sha256(JSON.stringify({ apiOpen: true, entries: open.entries })),
+  );
 });

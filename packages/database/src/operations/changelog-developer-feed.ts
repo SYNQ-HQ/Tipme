@@ -8,6 +8,7 @@ import { and, desc, isNotNull, isNull } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { changelogEntries } from '../schema.js';
 import { guarded } from './errors.js';
+import { featureOn } from './feature-switches.js';
 
 /*
  * The developer What's new feed (public API step 13): what docs.usetipme.xyz/whats-new is built
@@ -46,15 +47,27 @@ export function developerFeed(
   });
 }
 
-/** The SHA-256 hex of the entries' JSON: the docs compare it to tell when to rebuild. */
-export function developerFeedVersion(entries: DeveloperFeedEntry[]): string {
-  return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+/**
+ * The SHA-256 hex of the developer_api switch and the entries, as JSON: the docs compare it to tell
+ * when to rebuild. The switch is in it because the page's "not open yet" line follows it (review
+ * round 1, m2): opening the API makes the next hourly check rebuild.
+ */
+export function developerFeedVersion(
+  entries: DeveloperFeedEntry[],
+  apiOpen: boolean,
+): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ apiOpen, entries }))
+    .digest('hex');
 }
 
 /** The feed as the route answers it. */
 export async function developerFeedAnswer(
   db: Database,
 ): Promise<DeveloperFeed> {
-  const entries = await developerFeed(db);
-  return { entries, version: developerFeedVersion(entries) };
+  const [entries, apiOpen] = await Promise.all([
+    developerFeed(db),
+    featureOn(db, 'developer_api'),
+  ]);
+  return { entries, version: developerFeedVersion(entries, apiOpen) };
 }

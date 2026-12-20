@@ -163,15 +163,22 @@ export function userTextProblems(text: string): ChangelogTextProblem[] {
   return problems;
 }
 
-/** The docs host: the only absolute link a developer note may carry. */
-const DOCS_LINK = /^https:\/\/docs\.usetipme\.xyz(\/|$)/;
-const MARKDOWN_LINK_TARGET = /\]\(\s*([^)\s]*)/g;
+/**
+ * The docs host: the only absolute link a developer note may carry. A path may hold only plain URL
+ * characters: never `\\ ( ) < >`, whitespace or `&` (a character reference such as `&#47;` would
+ * decode to a slash), so no target can become protocol-relative (`//host`, `/\\host`) after Markdown
+ * or a browser reads it. The docs renderer (apps/docs/lib/whats-new-render.mjs) uses the same rule.
+ */
+const DOCS_LINK = /^https:\/\/docs\.usetipme\.xyz(\/[A-Za-z0-9\/._~#?=%-]*)?$/;
+const DOCS_PATH = /^\/(?![\/\\])[A-Za-z0-9\/._~#?=%-]*$/;
+// The whole target up to `)`, spaces included: a target with whitespace is refused, not cut.
+const MARKDOWN_LINK_TARGET = /\]\(([^)]*)/g;
 // A scheme, or a bare www. address (GFM makes both links).
 const BARE_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)>\]]*|\bwww\.[^\s)>\]]*/gi;
 
 /** A link a developer note may carry: the docs site, or a path on it ("/guides/webhooks"). */
 export function developerLinkAllowed(target: string): boolean {
-  return DOCS_LINK.test(target) || /^\/(?!\/)/.test(target);
+  return DOCS_LINK.test(target) || DOCS_PATH.test(target);
 }
 
 /**
@@ -360,13 +367,19 @@ const limitedText = (limit: number) =>
       message: `between 1 and ${limit} characters`,
     });
 
+/** As limitedText, and not only whitespace: an empty bullet on the docs (review round 1, m5). */
+const noteText = (limit: number) =>
+  limitedText(limit).refine((text) => /\S/.test(text), {
+    message: 'not only whitespace',
+  });
+
 export const opsChangelogEditSchema = z
   .object({
     staffText: limitedText(CHANGELOG_STAFF_TEXT_LIMIT).optional(),
     userText: limitedText(CHANGELOG_USER_TEXT_LIMIT).nullable().optional(),
     audience: z.enum(CHANGELOG_AUDIENCES).optional(),
     /** The "For developers" note; null takes the entry off the docs (after approval). */
-    developerText: limitedText(CHANGELOG_DEVELOPER_TEXT_LIMIT)
+    developerText: noteText(CHANGELOG_DEVELOPER_TEXT_LIMIT)
       .nullable()
       .optional(),
     /** The revision the editor saw; a moved one is refused (CHANGELOG_EDITED_ELSEWHERE). */

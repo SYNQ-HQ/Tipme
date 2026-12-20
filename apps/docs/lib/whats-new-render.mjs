@@ -6,9 +6,14 @@
  * never an import or export, never an image.
  */
 
-const DOCS_LINK = /^https:\/\/docs\.usetipme\.xyz(\/|$)/;
-const linkAllowed = (target) =>
-  DOCS_LINK.test(target) || /^\/(?!\/)/.test(target);
+// The same rule as developerLinkAllowed in @tipme/contracts (the approval check): the docs host or a
+// path on it, plain URL characters only. Never `\\ ( ) < >`, whitespace or `&` (a character
+// reference like `&#47;` decodes to a slash), so nothing can turn into `//host` or `/\\host`. The
+// target is checked exactly as it is written into the page, never cleaned afterwards.
+const DOCS_LINK = /^https:\/\/docs\.usetipme\.xyz(\/[A-Za-z0-9\/._~#?=%-]*)?$/;
+const DOCS_PATH = /^\/(?![\/\\])[A-Za-z0-9\/._~#?=%-]*$/;
+export const linkAllowed = (target) =>
+  DOCS_LINK.test(target) || DOCS_PATH.test(target);
 
 // Markdown/MDX punctuation that can start syntax. `*` stays (bold is allowed); `_` stays (plain
 // emphasis, harmless). The backslash goes first, so a note's own `\{` can't undo an escape.
@@ -38,7 +43,7 @@ function escapeRun(run) {
     out += escapeText(run.slice(at, match.index));
     const [, label, target] = match;
     out += linkAllowed(target)
-      ? `[${escapeText(label)}](${target.replace(/[()\\<> ]/g, '')})`
+      ? `[${escapeText(label)}](${target})`
       : escapeText(label);
     at = match.index + match[0].length;
   }
@@ -74,10 +79,10 @@ const lagosDay = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Africa/Lagos',
 });
 
-/** The area (text before the first colon, up to 30 characters) in bold, then the rest. */
+/** The area (text before the first colon, up to 30 characters, no link in it) in bold, then the rest. */
 function line(text) {
   const flat = String(text).replace(/\s+/g, ' ').trim();
-  const area = /^([^:`]{1,30}):\s*/.exec(flat);
+  const area = /^([^:`[\]()]{1,30}):(?!\/)\s*/.exec(flat);
   if (!area) return `- ${escapeMdx(flat)}`;
   const name = escapeMdx(area[1].trim()).replace(/[*_]/g, (c) => `\\${c}`);
   return `- **${name}:** ${escapeMdx(flat.slice(area[0].length))}`;

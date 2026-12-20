@@ -7,7 +7,9 @@
 # What's new (public API step 13, docs/runbooks/docs-whats-new.md): every hour the `check` job compares
 # the developer feed's version with the one the live docs were built from, and queues the deploy only
 # when they differ. The deploy still waits for the owner's approval (production environment), and
-# scheduled runs use the default branch, main.
+# scheduled runs use the default branch, main. While a deploy waits for that approval the check
+# queues no other: the waiting one builds from the live feed when approved, so nothing is cancelled
+# every hour (review round 1, m6).
 #
 # Needs, once (docs/runbooks/docs-site.md): a DNS record for docs.usetipme.xyz, and the edge recreated
 # with compose.edge.yml's docs mount. Reuses the production environment's SSH secrets and the
@@ -19,9 +21,6 @@ on:
     - cron: '17 * * * *'
 permissions:
   contents: read
-concurrency:
-  group: deploy-docs
-  cancel-in-progress: false
 
 jobs:
   # Two public files, no environment, no secrets: has What's new changed since the live build?
@@ -30,6 +29,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
     steps:
@@ -39,6 +39,8 @@ jobs:
         env:
           FEED_URL: https://api.usetipme.xyz/v1/changelog/developers
           LIVE_URL: https://docs.usetipme.xyz/whats-new-version.txt
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           # The feed must answer: if it can't, this fails and nothing deploys.
           feed=$(curl -fsS --max-time 20 "$FEED_URL" | jq -er '.data.version')
@@ -49,6 +51,12 @@ jobs:
           # No live file yet (or the docs are down) counts as changed.
           live=$(curl -fsS --max-time 20 "$LIVE_URL" | tr -d '[:space:]' || true)
           if [ "$feed" = "$live" ]; then changed=false; else changed=true; fi
+          # A deploy already waiting for approval builds from the live feed when approved: queue none.
+          waiting=$(gh run list --workflow deploy-docs.yml --status waiting --json databaseId --jq length) || waiting=0
+          if [ "$changed" = true ] && [ "${waiting:-0}" -gt 0 ]; then
+            echo "A deploy already waits for approval; it will build from the live feed."
+            changed=false
+          fi
           echo "Feed ${feed:0:12}, live ${live:0:12}: changed=$changed"
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
@@ -57,6 +65,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || needs.check.outputs.changed == 'true'
     runs-on: ubuntu-latest
     environment: production
+    # One docs deploy at a time; a manual run waits for the one before it.
+    concurrency:
+      group: deploy-docs
+      cancel-in-progress: false
     timeout-minutes: 20
     steps:
       - name: Only from main
@@ -81,8 +93,12 @@ jobs:
         run: pnpm exec turbo run test --filter=@tipme/docs --force
       # The commit and the feed's version together, so a new feed on the same commit is a new release
       # (ship-docs.sh skips a version already serving).
+      # No version file means the feed wasn't read: stop rather than ship a release named by the
+      # commit alone, which the hourly check would see as changed for ever (review round 1, m1).
       - name: Version
-        run: echo "VERSION=$(git rev-parse --short=12 HEAD)$(head -c 8 apps/docs/out/whats-new-version.txt)" >> "$GITHUB_ENV"
+        run: |
+          test -s apps/docs/out/whats-new-version.txt || { echo "::error::The build wrote no whats-new-version.txt."; exit 1; }
+          echo "VERSION=$(git rev-parse --short=12 HEAD)$(head -c 8 apps/docs/out/whats-new-version.txt)" >> "$GITHUB_ENV"
       - name: SSH to the server
         env:
           SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}

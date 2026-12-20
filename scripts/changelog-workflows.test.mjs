@@ -312,4 +312,33 @@ test('Deploy docs checks the What’s new feed hourly; only the deploy has the e
   const version = named(deploy, 'Version');
   assert.ok(version.index > build.index, 'the version is read after the build');
   assert.match(version.step.run, /whats-new-version\.txt/);
+  // Review round 1 (m1): no version file (the CLI didn't run) stops the deploy, never a release
+  // named by the commit alone that the hourly check would see as changed for ever.
+  assert.match(
+    version.step.run,
+    /test -s apps\/docs\/out\/whats-new-version\.txt \|\| \{[^}]*exit 1; \}/,
+  );
+});
+
+// Review round 1 (m6): while one deploy waits for the owner's approval, the hourly check queues no
+// other (the waiting one builds from the live feed when approved), so no run is cancelled each hour.
+test('Deploy docs queues no second deploy while one waits for approval', () => {
+  const source = read('deploy-docs.yml');
+  // Only the deploy job queues; the check runs freely.
+  assert.doesNotMatch(source, /^concurrency:/m);
+  const deploy = job(source, 'deploy');
+  assert.match(
+    deploy,
+    /^ {4}concurrency:\n {6}group: deploy-docs\n {6}cancel-in-progress: false$/m,
+  );
+  assert.match(deploy, /^ {4}environment: production$/m);
+  const check = job(source, 'check');
+  assert.match(check, /permissions:\n\s+contents: read\n\s+actions: read/);
+  const compare = named(check, 'Compare the feed with the live docs').step;
+  assert.ok(compare.env.includes('GH_TOKEN: ${{ github.token }}'));
+  assert.match(
+    compare.run,
+    /gh run list --workflow deploy-docs\.yml --status waiting/,
+  );
+  assert.match(compare.run, /changed=false/);
 });

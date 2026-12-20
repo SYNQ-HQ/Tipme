@@ -80,11 +80,15 @@ const draftOf = (entry: OpsChangelogEntry): Draft => ({
 const DOCS_WHATS_NEW = 'https://docs.usetipme.xyz/whats-new';
 const thousands = new Intl.NumberFormat('en-GB');
 
-/** The note as the docs page draws it: the area in bold, backticks as code. */
+/** The note as the docs page draws it: the area in bold, backticks as code, docs links as links. */
 function DeveloperNote({ text }: { text: string }) {
   return developerPreview(text).map((part, i) =>
     part.kind === 'area' ? (
       <strong key={i}>{part.text}</strong>
+    ) : part.kind === 'link' ? (
+      <a key={i} href={part.href} target="_blank" rel="noreferrer">
+        {part.text}
+      </a>
     ) : part.kind === 'code' ? (
       <code key={i}>{part.text}</code>
     ) : (

@@ -290,3 +290,47 @@ test('developer_text and published_developer_text take null or 1–1,000 charact
       `${column} ${value.length}`,
     );
 });
+
+// Review round 1 (m3): during a blue/green deploy the old release can still approve, and it doesn't
+// know the note. Whoever moves published_revision up to the revision publishes the note with it.
+test('approving a revision publishes its developer note, even from a release that does not know it', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  await insertEntry(database, {
+    user_text: 'Pins.',
+    audience: 'everyone',
+    developer_text: 'Webhooks: one.',
+    published_text: 'Pins.',
+    published_audience: 'everyone',
+    published_revision: 1,
+    published_developer_text: 'Webhooks: one.',
+    approved_at: '2026-11-06T11:00:00Z',
+    approved_by: ADA_USER,
+  });
+  const published = async () =>
+    (
+      await database.pool.query(
+        'SELECT published_developer_text AS t FROM changelog_entries WHERE pr_number = 140',
+      )
+    ).rows[0].t;
+  // An edit leaves the published copy alone.
+  await database.pool.query(
+    `UPDATE changelog_entries SET developer_text = 'Webhooks: two.', revision = 2 WHERE pr_number = 140`,
+  );
+  assert.equal(await published(), 'Webhooks: one.');
+  // The old release's approve: every published column but the note.
+  await database.pool.query(
+    `UPDATE changelog_entries SET published_text = user_text, published_audience = audience,
+            published_revision = 2, approved_at = now(), approved_by = $1 WHERE pr_number = 140`,
+    [ADA_USER],
+  );
+  assert.equal(await published(), 'Webhooks: two.');
+  // A note removed, then approved: the published copy goes too.
+  await database.pool.query(
+    `UPDATE changelog_entries SET developer_text = NULL, revision = 3 WHERE pr_number = 140`,
+  );
+  await database.pool.query(
+    `UPDATE changelog_entries SET published_revision = 3 WHERE pr_number = 140`,
+  );
+  assert.equal(await published(), null);
+});

@@ -6,6 +6,7 @@ import {
   readFileSync,
   writeFileSync,
   existsSync,
+  symlinkSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { escapeMdx, renderWhatsNew } from '../lib/whats-new-render.mjs';
+import { forbiddenIn } from './forbidden.mjs';
+import { assertWhatsNewSafe, assertWhatsNewShape } from './whats-new-page.mjs';
 
 // Public API step 13 (board W2): the What's new page made from the changelog feed at build time.
 const here = dirname(fileURLToPath(import.meta.url));
@@ -131,6 +134,65 @@ test('a note can never run: expressions, tags, imports and images come out as te
   assert.equal(escapeMdx('**bold** stays'), '**bold** stays');
 });
 
+// Review round 1 (I2): the same targets @tipme/contracts' developerLinkAllowed refuses. The target is
+// checked as written, never cleaned afterwards, so none can come out protocol-relative.
+test('a note starting with a link has no area: a colon inside a link is not one', () => {
+  const page = renderWhatsNew(
+    [
+      {
+        number: 1,
+        liveAt: '2026-12-18T10:00:00Z',
+        text: 'See [errors](https://docs.usetipme.xyz/errors) now.',
+      },
+    ],
+    { apiOpen: true },
+  );
+  // Nor is the colon of an address.
+  assert.match(
+    renderWhatsNew(
+      [
+        {
+          number: 2,
+          liveAt: '2026-12-18T10:00:00Z',
+          text: 'see https://evil.example/x',
+        },
+      ],
+      { apiOpen: true },
+    ),
+    /^- see `https:\/\/evil\.example\/x`$/m,
+  );
+  assert.match(
+    page,
+    /^- See \[errors\]\(https:\/\/docs\.usetipme\.xyz\/errors\) now\.$/m,
+  );
+});
+
+test('a link target that could leave the docs keeps only its words', () => {
+  for (const target of [
+    '/(/evil.example/login',
+    '/\\/evil.example',
+    '/\\evil.example',
+    '/</evil.example',
+    '/>/evil.example/x',
+    'https://docs.usetipme.xyz/\\/x',
+    '/&#47;evil.example',
+    '//evil.example',
+  ]) {
+    const out = escapeMdx(`see [the guide](${target}) now`);
+    assert.doesNotMatch(out, /\]\(/, `${target} → ${out}`);
+    assert.match(out, /^see the guide/, `${target} → ${out}`);
+  }
+  assert.equal(
+    escapeMdx('[g](/guides/webhooks#retries)'),
+    '[g](/guides/webhooks#retries)',
+  );
+  // A bare docs address with a backslash isn't left for GFM to link either.
+  assert.equal(
+    escapeMdx('see https://docs.usetipme.xyz/\\/x'),
+    'see `https://docs.usetipme.xyz/\\/x`',
+  );
+});
+
 const serve = (handler) =>
   new Promise((resolve) => {
     const server = createServer(handler);
@@ -235,4 +297,83 @@ test('with no feed URL, nothing is fetched and the committed page stays', async 
     'COMMITTED',
   );
   assert.equal(existsSync(join(dir, 'public/whats-new-version.txt')), false);
+});
+
+// Review round 1 (I1): at deploy time the page comes from the live feed, so the content tests hold it
+// only to the general rules. Pages built here from an empty feed, an open API and a note naming a PR
+// pass them, and compile with nothing that can run.
+test('pages built from an empty feed, an open API or a note naming a PR pass the deploy-time checks', async (t) => {
+  const feeds = [
+    [{ entries: [], version: V }, true],
+    [{ entries: [], version: V }, false],
+    [
+      {
+        entries: [
+          {
+            number: 560,
+            liveAt: '2026-12-21T08:00:00Z',
+            text: 'Payouts: see #512 and [errors](/errors); `{id}` stays code. Fixes #548!',
+          },
+          ...NOTES,
+        ],
+        version: V,
+      },
+      true,
+    ],
+    [{ entries: NOTES, version: V }, false],
+  ];
+  for (const [data, developerApi] of feeds) {
+    const server = await serve((req, res) => {
+      res.setHeader('content-type', 'application/json');
+      if (req.url === '/v1/changelog/developers')
+        res.end(JSON.stringify({ data }));
+      else res.end(JSON.stringify({ data: { developerApi } }));
+    });
+    t.after(() => server.close());
+    const dir = workspace();
+    const { code, err } = await run(
+      {
+        WHATS_NEW_FEED_URL: `http://127.0.0.1:${server.address().port}/v1/changelog/developers`,
+      },
+      dir,
+    );
+    assert.equal(code, 0, err);
+    const page = readFileSync(join(dir, 'content/docs/whats-new.mdx'), 'utf8');
+    assertWhatsNewShape(page);
+    await assertWhatsNewSafe(page);
+    assert.deepEqual(forbiddenIn(page), []);
+    assert.equal(
+      /<NotOpenYet \/>/.test(page),
+      !developerApi && data.entries.length > 0,
+    );
+  }
+});
+
+test('the committed page passes the same checks', async () => {
+  const page = readFileSync(
+    join(here, '..', 'content', 'docs', 'whats-new.mdx'),
+    'utf8',
+  );
+  assertWhatsNewShape(page);
+  await assertWhatsNewSafe(page);
+});
+
+// Review round 1 (m1): run as a script from a path with a space, through a symlink (macOS /tmp is one),
+// the CLI still runs: it says so, rather than silently doing nothing.
+test('the CLI runs from a path with a space and through a symlink', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'whats new '));
+  const link = join(dir, 'docs app');
+  symlinkSync(join(here, '..'), link);
+  const out = await new Promise((resolve) => {
+    const child = spawn(
+      process.execPath,
+      [join(link, 'scripts', 'whats-new.mjs')],
+      { env: { PATH: process.env.PATH } },
+    );
+    let text = '';
+    child.stdout.on('data', (d) => (text += d));
+    child.on('close', (code) => resolve({ code, text }));
+  });
+  assert.equal(out.code, 0);
+  assert.match(out.text, /WHATS_NEW_FEED_URL not set/);
 });

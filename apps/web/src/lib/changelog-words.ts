@@ -124,19 +124,70 @@ export function developerProblemWords(problems: readonly string[]): string[] {
   return [...new Set(words)];
 }
 
-export type DeveloperPreviewPart = {
-  kind: 'area' | 'text' | 'code';
-  text: string;
-};
+export type DeveloperPreviewPart =
+  | { kind: 'area' | 'text' | 'code'; text: string }
+  | { kind: 'link'; text: string; href: string };
+
+const DOCS = 'https://docs.usetipme.xyz';
+// The rule of developerLinkAllowed in @tipme/contracts and of the docs renderer
+// (apps/docs/lib/whats-new-render.mjs); a test checks the three agree.
+const DOCS_LINK = /^https:\/\/docs\.usetipme\.xyz(\/[A-Za-z0-9\/._~#?=%-]*)?$/;
+const DOCS_PATH = /^\/(?![\/\\])[A-Za-z0-9\/._~#?=%-]*$/;
+export const previewLinkAllowed = (target: string) =>
+  DOCS_LINK.test(target) || DOCS_PATH.test(target);
+const LINK = /\[([^\]\n]*)\]\(([^)\s]*)\)/g;
+const BARE =
+  /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)[^\s<>`]*|[^\s@<>`()[\]]+@[^\s@<>`()[\]]+\.[a-z]{2,}/gi;
+
+/** Plain text as the docs draw it: a bare docs address is a link, any other address is code. */
+function bareParts(text: string): DeveloperPreviewPart[] {
+  const parts: DeveloperPreviewPart[] = [];
+  let at = 0;
+  for (const match of text.matchAll(BARE)) {
+    if (match.index > at)
+      parts.push({ kind: 'text', text: text.slice(at, match.index) });
+    parts.push(
+      DOCS_LINK.test(match[0])
+        ? { kind: 'link', text: match[0], href: match[0] }
+        : { kind: 'code', text: match[0] },
+    );
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push({ kind: 'text', text: text.slice(at) });
+  return parts;
+}
+
+/** Text outside code: a link to the docs stays a link (to its full address), any other keeps its words. */
+function textParts(text: string): DeveloperPreviewPart[] {
+  const parts: DeveloperPreviewPart[] = [];
+  let at = 0;
+  for (const match of text.matchAll(LINK)) {
+    parts.push(...bareParts(text.slice(at, match.index)));
+    const [, label = '', target = ''] = match;
+    parts.push(
+      previewLinkAllowed(target)
+        ? {
+            kind: 'link',
+            text: label,
+            href: target.startsWith('/') ? `${DOCS}${target}` : target,
+          }
+        : { kind: 'text', text: label },
+    );
+    at = match.index + match[0].length;
+  }
+  parts.push(...bareParts(text.slice(at)));
+  return parts;
+}
 
 /**
  * What developers would read, as the docs page draws it: the area (text before the first colon,
- * up to 30 characters) in bold, `backticks` as code, everything else as plain text.
+ * up to 30 characters) in bold, `backticks` as code, links to the docs as links, other links as
+ * their words, addresses off the docs as code, everything else as plain text.
  */
 export function developerPreview(note: string): DeveloperPreviewPart[] {
   const parts: DeveloperPreviewPart[] = [];
   let rest = note;
-  const area = /^([^:`]{1,30}):/.exec(rest);
+  const area = /^([^:`[\]()]{1,30}):(?!\/)/.exec(rest);
   if (area) {
     parts.push({ kind: 'area', text: `${area[1]}:` });
     rest = rest.slice(area[0].length);
@@ -144,12 +195,11 @@ export function developerPreview(note: string): DeveloperPreviewPart[] {
   const code = /`([^`]+)`/g;
   let at = 0;
   for (const match of rest.matchAll(code)) {
-    if (match.index > at)
-      parts.push({ kind: 'text', text: rest.slice(at, match.index) });
+    parts.push(...textParts(rest.slice(at, match.index)));
     parts.push({ kind: 'code', text: match[1]! });
     at = match.index + match[0].length;
   }
-  if (at < rest.length) parts.push({ kind: 'text', text: rest.slice(at) });
+  parts.push(...textParts(rest.slice(at)));
   return parts;
 }
 

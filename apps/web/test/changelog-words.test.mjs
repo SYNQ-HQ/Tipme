@@ -7,6 +7,7 @@ import {
   changelogView,
   codePointCount,
   developerPreview,
+  previewLinkAllowed,
   developerProblemWords,
   firstLine,
   problemWords,
@@ -150,4 +151,94 @@ test('the developer preview: the area before the first colon in bold, backticks 
     { kind: 'text', text: 'a ` b' },
   ]);
   assert.equal(developerPreview(`${'x'.repeat(31)}: y`)[0].kind, 'text');
+});
+
+// Review round 1 (m4): links as the docs page draws them. A docs link (or a path on the docs) is a
+// link to its full docs address; any other link keeps only its words; a bare address off the docs
+// is code, never a link.
+test('the preview draws links the way the docs page does', () => {
+  assert.deepEqual(
+    developerPreview(
+      'Read [the guide](/guides/webhooks) or [errors](https://docs.usetipme.xyz/errors).',
+    ),
+    [
+      { kind: 'text', text: 'Read ' },
+      {
+        kind: 'link',
+        text: 'the guide',
+        href: 'https://docs.usetipme.xyz/guides/webhooks',
+      },
+      { kind: 'text', text: ' or ' },
+      {
+        kind: 'link',
+        text: 'errors',
+        href: 'https://docs.usetipme.xyz/errors',
+      },
+      { kind: 'text', text: '.' },
+    ],
+  );
+  for (const target of [
+    'https://evil.example/x',
+    '/(/evil.example/login',
+    '/\\evil.example',
+  ])
+    assert.deepEqual(
+      developerPreview(`see [the guide](${target}) now`),
+      [
+        { kind: 'text', text: 'see ' },
+        { kind: 'text', text: 'the guide' },
+        { kind: 'text', text: ' now' },
+      ],
+      target,
+    );
+  assert.deepEqual(
+    developerPreview(
+      'see https://evil.example/x or https://docs.usetipme.xyz/errors',
+    ),
+    [
+      { kind: 'text', text: 'see ' },
+      { kind: 'code', text: 'https://evil.example/x' },
+      { kind: 'text', text: ' or ' },
+      {
+        kind: 'link',
+        text: 'https://docs.usetipme.xyz/errors',
+        href: 'https://docs.usetipme.xyz/errors',
+      },
+    ],
+  );
+  assert.deepEqual(developerPreview('mail a@evil.example'), [
+    { kind: 'text', text: 'mail ' },
+    { kind: 'code', text: 'a@evil.example' },
+  ]);
+});
+
+// The approval check, the docs renderer and this preview share one link rule.
+test('the preview, the docs renderer and the approval check agree on every link', async () => {
+  const { developerLinkAllowed } = await import('@tipme/contracts');
+  const { linkAllowed } = await import('../../docs/lib/whats-new-render.mjs');
+  for (const target of [
+    '/',
+    '/errors',
+    '/guides/webhooks#retries',
+    '/errors?code=x',
+    'https://docs.usetipme.xyz',
+    'https://docs.usetipme.xyz/errors',
+    '//evil.example',
+    '/\\evil.example',
+    '/(/evil.example',
+    '/</x',
+    '/>/x',
+    '/a b',
+    '/a&b',
+    '/&#47;x',
+    'https://evil.example',
+    'javascript:alert(1)',
+    'https://docs.usetipme.xyz.evil.example',
+    'https://docs.usetipme.xyz/\\/x',
+    '',
+  ]) {
+    const want = developerLinkAllowed(target);
+    assert.equal(previewLinkAllowed(target), want, target);
+    assert.equal(linkAllowed(target), want, target);
+  }
 });
