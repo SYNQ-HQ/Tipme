@@ -872,6 +872,22 @@ export async function apiCheckoutGrantStopped(
   return !row || row.revokedAt !== null || !appWorks(row);
 }
 
+/**
+ * The name of the app whose grant made a checkout, for the hosted page's sharing line ("may be shared
+ * with <app>", owner 20 Dec 2026). Null when the grant is gone.
+ */
+export async function apiCheckoutAppName(
+  db: Database | Tx,
+  grantUuid: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ name: oauthApps.name })
+    .from(oauthGrants)
+    .innerJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
+    .where(eq(oauthGrants.id, grantUuid));
+  return row?.name ?? null;
+}
+
 /** How many accounts each app is connected to now, by mode (for Ops and the owner). */
 export async function appConnectionCounts(
   db: Database,

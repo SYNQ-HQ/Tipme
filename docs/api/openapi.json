@@ -2631,6 +2631,27 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "supporterName": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 280
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Success.",

@@ -92,3 +92,33 @@ export function paidHere(
     return false;
   }
 }
+
+/**
+ * Where the sharing line links (owner, 20 Dec 2026): the privacy notice. It has no apps-and-sites
+ * section yet (the draft isn't published), so the notice itself rather than an anchor to nothing.
+ */
+export const SHARE_LINK = '/legal/privacy';
+
+/**
+ * C1's line above Pay (owner, 20 Dec 2026): who may see the supporter's name and message. An app's
+ * checkout names the app; a key's names the return URL's host, or "the site that sent you here".
+ */
+export function shareLineOf(view: {
+  appName?: string | null;
+  returnHost: string | null;
+}): string {
+  const who =
+    view.appName?.trim() || view.returnHost || 'the site that sent you here';
+  return `Your name and message may be shared with ${who}.`;
+}
+
+/**
+ * What Pay sends from C1's fields: each as left, trimmed. An empty one is sent empty, so the tip
+ * has none (the site's own words are used only when a page sends nothing at all).
+ */
+export function payWordsOf(
+  name: string,
+  message: string,
+): { supporterName: string; message: string } {
+  return { supporterName: name.trim(), message: message.trim() };
+}

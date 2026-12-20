@@ -129,3 +129,28 @@ test('the checkout object has opaque ids only', () => {
     false,
   );
 });
+
+// The hosted checkout's Pay (owner, 20 Dec 2026): the name and message the supporter left in the
+// page's fields, with the tip page's limits. Nothing else is taken.
+test('hosted checkout Pay takes only a name and a message, within the tip page’s limits', async () => {
+  const { hostedCheckoutPayRequestSchema: schema } = await import(
+    '../dist/index.js'
+  );
+  assert.deepEqual(schema.parse({}), {});
+  assert.deepEqual(schema.parse({ supporterName: '', message: '' }), {
+    supporterName: '',
+    message: '',
+  });
+  assert.equal(
+    schema.safeParse({ supporterName: 'x'.repeat(60), message: 'y'.repeat(280) })
+      .success,
+    true,
+  );
+  for (const bad of [
+    { supporterName: 'x'.repeat(61) },
+    { message: 'y'.repeat(281) },
+    { supporterName: 5 },
+    { amountMinor: '1' },
+  ])
+    assert.equal(schema.safeParse(bad).success, false, JSON.stringify(bad));
+});

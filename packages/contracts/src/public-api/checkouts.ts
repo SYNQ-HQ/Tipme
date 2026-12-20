@@ -124,8 +124,8 @@ export interface TestCheckoutView {
 
 /**
  * TipMe's hosted page for a live checkout (app API `GET /v1/hosted-checkouts/:id`; step 3). The
- * message and metadata are never on it. `returnUrl` (with `checkout_id`) only once the checkout is
- * paid, failed or expired; `returnHost` names the site from the start, for "Back to <site>".
+ * metadata is never on it. `returnUrl` (with `checkout_id`) only once the checkout is paid, failed or
+ * expired; `returnHost` names the site from the start, for "Back to <site>".
  */
 export interface HostedCheckoutView {
   status: PublicCheckoutStatus;
@@ -141,7 +141,21 @@ export interface HostedCheckoutView {
   recipientHandle?: string;
   recipientAvatarPath?: string | null;
   recipientVerifiedBusiness?: boolean;
+  /**
+   * The supporter's name: the one the site sent, or, once Pay made the tip, the one the tip holds.
+   * Board C1 (owner, 20 Dec 2026) shows it in an editable field until Pay.
+   */
   supporterName: string | null;
+  /**
+   * The supporter's message, for C1's editable field: the one the site sent while pending, the
+   * tip's own while paying, and null once the checkout is decided. Optional, as `recipientHandle`.
+   */
+  message?: string | null;
+  /**
+   * The connected app that made the checkout (OAuth), for C1's sharing line; null for a key's
+   * checkout, whose line names `returnHost`. Optional, as `recipientHandle`.
+   */
+  appName?: string | null;
   returnUrl: string | null;
   returnHost: string | null;
   expiresAt: string;
@@ -152,6 +166,22 @@ export interface HostedCheckoutView {
    */
   tipId?: string | null;
 }
+
+/**
+ * What the supporter sends with Pay on the hosted checkout (owner, 20 Dec 2026, board C1): the name
+ * and message as left in the page's fields, pre-filled from the checkout. A field left out keeps the
+ * checkout's own (a page that sends nothing pays as before); an empty or blank one means none. The
+ * tip page's limits (`tipIntentRequestSchema`). Once Pay has made the tip, later presses keep its words.
+ */
+export const hostedCheckoutPayRequestSchema = z
+  .object({
+    supporterName: z.string().max(60).optional(),
+    message: z.string().max(280).optional(),
+  })
+  .strict();
+export type HostedCheckoutPayRequest = z.infer<
+  typeof hostedCheckoutPayRequestSchema
+>;
 
 /**
  * What Pay answers (app API `POST /v1/hosted-checkouts/:id/pay`): the same as `/v1/tip-intents`,

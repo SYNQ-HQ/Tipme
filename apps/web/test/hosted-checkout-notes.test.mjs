@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import {
   paidHere,
   payNoteOf,
+  payWordsOf,
+  SHARE_LINK,
+  shareLineOf,
   STARTED_NOTE,
 } from '../src/lib/hosted-checkout-notes.ts';
 
@@ -93,4 +96,36 @@ test('only the tab holding the receipt’s token paid the tip', () => {
     },
   };
   assert.equal(paidHere(throwing, tipId), false);
+});
+
+// C1's sharing line and fields (owner, 20 Dec 2026): who may see the supporter's name and message.
+
+test('the sharing line names the app, else the site, else the site that sent you here', () => {
+  assert.equal(
+    shareLineOf({ appName: 'Example App', returnHost: 'shop.example.com' }),
+    'Your name and message may be shared with Example App.',
+  );
+  assert.equal(
+    shareLineOf({ appName: null, returnHost: 'shop.example.com' }),
+    'Your name and message may be shared with shop.example.com.',
+  );
+  assert.equal(
+    shareLineOf({ returnHost: null }),
+    'Your name and message may be shared with the site that sent you here.',
+  );
+  assert.equal(
+    shareLineOf({ appName: '  ', returnHost: null }),
+    'Your name and message may be shared with the site that sent you here.',
+  );
+  // No apps-and-sites section on the privacy notice yet: the notice itself.
+  assert.equal(SHARE_LINK, '/legal/privacy');
+});
+
+test('Pay sends the fields as left, trimmed; an empty field sends none', () => {
+  assert.deepEqual(payWordsOf(' Tobi ', ' Thanks! '), {
+    supporterName: 'Tobi',
+    message: 'Thanks!',
+  });
+  // Empty means removed: sent as empty, so the site's own words are not used instead.
+  assert.deepEqual(payWordsOf('', '   '), { supporterName: '', message: '' });
 });

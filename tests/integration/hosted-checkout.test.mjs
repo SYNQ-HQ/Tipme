@@ -76,11 +76,25 @@ const read = (id) =>
   fetch(`${stack.api}/v1/hosted-checkouts/${id}`, {
     headers: { origin: WEB },
   });
-const pay = (id) =>
+const pay = (id, words) =>
   fetch(`${stack.api}/v1/hosted-checkouts/${id}/pay`, {
     method: 'POST',
-    headers: { origin: WEB },
+    headers: words
+      ? { origin: WEB, 'content-type': 'application/json' }
+      : { origin: WEB },
+    ...(words ? { body: JSON.stringify(words) } : {}),
   });
+/** The name and message on a tip, as stored. */
+async function wordsOf(tipId) {
+  const [row] = (
+    await database.pool.query(
+      `SELECT t.payer_display_label AS name, m.body AS message
+         FROM tips t LEFT JOIN tip_messages m ON m.tip_id = t.id WHERE t.id = $1`,
+      [tipId],
+    )
+  ).rows;
+  return row;
+}
 const pretend = (checkoutUrl, outcome) =>
   fetch(
     `${stack.api}/v1/mock-provider/checkout/${checkoutUrl.split('/mock-checkout/')[1]}`,
@@ -114,13 +128,13 @@ test('closed while developer_api is off; unknown ids are 404', async () => {
   assert.equal((await pay('chk_000000000000000000000000')).status, 404);
 });
 
-test('the view shows the tip, never the message, metadata or an internal id', async () => {
+test('the view shows the tip and the words to edit, never metadata or an internal id', async () => {
   const checkout = await make();
   const response = await read(checkout.publicId);
   assert.equal(response.status, 200);
   const text = await response.text();
   assert.doesNotMatch(text, UUID);
-  assert.doesNotMatch(text, /private note|A-1/);
+  assert.doesNotMatch(text, /A-1/);
   assert.deepEqual(JSON.parse(text).data, {
     status: 'pending',
     amountMinor: '500000',
@@ -131,12 +145,91 @@ test('the view shows the tip, never the message, metadata or an internal id', as
     recipientAvatarPath: ADA.avatarPath,
     recipientVerifiedBusiness: false,
     supporterName: 'Bola',
+    // Owner, 20 Dec 2026: the name and message the site sent, pre-filled for the supporter to
+    // change or remove before Pay (board C1).
+    message: 'A private note',
+    // A key's checkout: the page names the return URL's host on its sharing line, not an app.
+    appName: null,
     returnUrl: null,
     returnHost: 'shop.example.com',
     expiresAt: checkout.expiresAt.toISOString(),
     // The receipt's tip id only once paid (board C5).
     tipId: null,
   });
+});
+
+test('Pay makes the tip with the words the supporter left: changed, or removed', async () => {
+  const changed = await make();
+  const one = await pay(changed.publicId, {
+    supporterName: '  Tobi  ',
+    message: ' Thanks for the stream ',
+  });
+  assert.equal(one.status, 201, await one.clone().text());
+  assert.deepEqual(await wordsOf((await one.json()).data.tipId), {
+    name: 'Tobi',
+    message: 'Thanks for the stream',
+  });
+
+  const removed = await make();
+  const two = await pay(removed.publicId, { supporterName: '', message: '  ' });
+  assert.equal(two.status, 201, await two.clone().text());
+  assert.deepEqual(await wordsOf((await two.json()).data.tipId), {
+    name: null,
+    message: null,
+  });
+
+  // A page that sends no words (an older page): the checkout's own, as before.
+  const asSent = await make();
+  const three = await pay(asSent.publicId, {});
+  assert.deepEqual(await wordsOf((await three.json()).data.tipId), {
+    name: 'Bola',
+    message: 'A private note',
+  });
+});
+
+test('words past the tip page’s limits are refused, and nothing is claimed', async () => {
+  const checkout = await make();
+  for (const words of [
+    { supporterName: 'x'.repeat(61) },
+    { message: 'x'.repeat(281) },
+    { message: 'ok', amountMinor: '1' },
+  ]) {
+    const refused = await pay(checkout.publicId, words);
+    assert.equal(refused.status, 400, JSON.stringify(words));
+    assert.equal((await refused.json()).error.code, 'VALIDATION_FAILED');
+  }
+  const record = await findApiCheckout(database.db, checkout.publicId);
+  assert.equal(record.status, 'pending');
+  assert.equal(record.quoteId, null);
+});
+
+test('once Pay made the tip, a later press keeps its words and the view shows them', async () => {
+  const checkout = await make();
+  const first = await (
+    await pay(checkout.publicId, { supporterName: 'Tobi', message: 'First' })
+  ).json();
+  // Back in the tab, with other words typed somewhere: the same tip and the same payment page.
+  const again = await pay(checkout.publicId, {
+    supporterName: 'Someone else',
+    message: 'Second',
+  });
+  assert.equal(again.status, 201, await again.clone().text());
+  const second = await again.json();
+  assert.equal(second.data.tipId, first.data.tipId);
+  assert.equal(second.data.checkoutUrl, first.data.checkoutUrl);
+  assert.deepEqual(await wordsOf(first.data.tipId), {
+    name: 'Tobi',
+    message: 'First',
+  });
+  const paying = (await (await read(checkout.publicId)).json()).data;
+  assert.equal(paying.status, 'paying');
+  assert.equal(paying.supporterName, 'Tobi');
+  assert.equal(paying.message, 'First');
+  // Once decided, the message is no longer on the page.
+  assert.ok((await pretend(first.data.checkoutUrl, 'succeed')).ok);
+  await statusOf(checkout.publicId, 'paid');
+  const paid = (await (await read(checkout.publicId)).json()).data;
+  assert.equal(paid.message, null);
 });
 
 test('a hidden page’s photo is never on the view', async () => {
