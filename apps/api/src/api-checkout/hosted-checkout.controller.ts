@@ -38,7 +38,7 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
-import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import { DeferredZodValidation } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { REDIS } from '../infra/infra.module.js';
 
@@ -66,8 +66,11 @@ export function hostedReturnLinkOf(record: ApiCheckoutRecord): string | null {
   return url.toString();
 }
 
-/** A page that sends no body (older pages) sends no words: the checkout's own are used. */
-const noBodyIsEmpty = { transform: (value: unknown) => value ?? {} };
+/**
+ * Pay's body, checked inside the handler after the closed-feature 404 and the id's shape (review m-1).
+ * No body (older pages) means no words: the checkout's own are used.
+ */
+const payBody = new DeferredZodValidation(hostedCheckoutPayRequestSchema);
 
 type Words = { supporterName: string | null; message: string | null };
 
@@ -76,7 +79,7 @@ export const viewOf = (
   {
     appName = null,
     sent = null,
-  }: { appName?: string | null; sent?: Words | null } = {},
+  }: { appName?: string | null; sent?: Pick<Words, 'supporterName'> | null } = {},
 ): HostedCheckoutView => ({
   status: record.status,
   amountMinor: record.amountMinor.toString(),
@@ -86,19 +89,23 @@ export const viewOf = (
   recipientAvatarPath: record.avatarPath,
   // A developer's checkout is for a person's own page (spec, owner 16 Dec 2026): no business page.
   recipientVerifiedBusiness: false,
-  // Board C1 (owner, 20 Dec 2026): the words to edit before Pay; once Pay made the tip, its own. The
-  // message only while it can still matter to the supporter on this page.
-  supporterName: sent ? sent.supporterName : record.supporterName,
-  message:
+  // This view has no auth: the checkout id is the key, and the site that made it holds it (review
+  // C-1). So it carries only what the boards show. Pending (C1): the words the site itself sent, to
+  // edit. Paying (C2): the tip's name, as "Tip from <name>", never the message the supporter typed
+  // (messages reach apps only with tips.messages:read). Decided (C4, C5, C8): neither.
+  supporterName:
     record.status === 'pending'
-      ? record.message
+      ? record.supporterName
       : record.status === 'paying'
         ? sent
-          ? sent.message
-          : record.message
+          ? sent.supporterName
+          : record.supporterName
         : null,
-  // An app's checkout names the app on the sharing line; a key's names returnHost.
+  message: record.status === 'pending' ? record.message : null,
+  // An app's checkout names the app on the sharing line; a key's names returnHost. `viaApp` keeps an
+  // app's checkout from naming a site when the app's name can't be read (review m-5).
   appName,
+  viaApp: record.grantUuid !== null,
   returnUrl: hostedReturnLinkOf(record),
   returnHost: record.returnUrl ? new URL(record.returnUrl).host : null,
   expiresAt: record.expiresAt.toISOString(),
@@ -144,7 +151,7 @@ export class HostedCheckoutController {
     if (!record) throw new NotFoundException();
     const [appName, sent] = await Promise.all([
       record.grantUuid ? apiCheckoutAppName(db, record.grantUuid) : null,
-      apiCheckoutSentWords(db, record),
+      record.status === 'paying' ? apiCheckoutSentWords(db, record) : null,
     ]);
     return { data: viewOf(record, { appName, sent }) };
   }
@@ -163,18 +170,17 @@ export class HostedCheckoutController {
   async pay(
     @Param('id') id: string,
     @Req() request: Pick<Request, 'ip'>,
-    @Body(noBodyIsEmpty, new ZodValidationPipe(hostedCheckoutPayRequestSchema))
-    words: HostedCheckoutPayRequest,
+    @Body(payBody) body: unknown,
   ): Promise<ApiDataResponse<HostedCheckoutPayment>> {
     await this.open();
     if (!API_CHECKOUT_ID.test(id)) throw new NotFoundException();
+    const words: HostedCheckoutPayRequest = payBody.check(body);
     // One press at a time per checkout (review of #526): a press may give its claim back only while
     // no other press can be writing an intent for the same quote, or one checkout could make two
     // tips. Every press, replays included, runs under this lock.
     const token = await this.lock(id);
     try {
-      // Called directly (tests, no pipe), there may be no words at all: the checkout's own.
-      return await this.payLocked(id, request.ip, words ?? {});
+      return await this.payLocked(id, request.ip, words);
     } finally {
       await this.redis.eval(RELEASE, 1, this.lockKey(id), token).catch(() => 0);
     }

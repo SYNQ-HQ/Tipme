@@ -737,6 +737,7 @@ test("I-2 and I-4: an app's checkouts take no Pay while oauth_apps is off or the
     })
   ).json();
   assert.equal(shown.data.appName, name);
+  assert.equal(shown.data.viaApp, true);
   assert.equal(shown.data.message, null);
   const pay = () =>
     fetch(`${stack.api}/v1/hosted-checkouts/${live.publicId}/pay`, {

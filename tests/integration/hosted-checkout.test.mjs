@@ -150,6 +150,7 @@ test('the view shows the tip and the words to edit, never metadata or an interna
     message: 'A private note',
     // A key's checkout: the page names the return URL's host on its sharing line, not an app.
     appName: null,
+    viaApp: false,
     returnUrl: null,
     returnHost: 'shop.example.com',
     expiresAt: checkout.expiresAt.toISOString(),
@@ -223,13 +224,48 @@ test('once Pay made the tip, a later press keeps its words and the view shows th
   });
   const paying = (await (await read(checkout.publicId)).json()).data;
   assert.equal(paying.status, 'paying');
+  // Board C2 shows "Tip from <name>" while paying; the name is the tip's.
   assert.equal(paying.supporterName, 'Tobi');
-  assert.equal(paying.message, 'First');
-  // Once decided, the message is no longer on the page.
+  // Review C-1: the view has no auth (the id is the key, and the site holds it), so the message
+  // the supporter typed is never on it once Pay is pressed: messages reach apps only with
+  // tips.messages:read.
+  assert.equal(paying.message, null);
+  assert.doesNotMatch(JSON.stringify(paying), /First|private note/);
+  // Once decided, neither the name nor the message is on the page (boards C4, C5, C8 show none).
   assert.ok((await pretend(first.data.checkoutUrl, 'succeed')).ok);
   await statusOf(checkout.publicId, 'paid');
   const paid = (await (await read(checkout.publicId)).json()).data;
   assert.equal(paid.message, null);
+  assert.equal(paid.supporterName, null);
+});
+
+test('two presses at once with different words make one tip, with one press’s words', async () => {
+  const checkout = await make();
+  const [a, b] = await Promise.all([
+    pay(checkout.publicId, { supporterName: 'Tobi', message: 'From A' }),
+    pay(checkout.publicId, { supporterName: 'Kemi', message: 'From B' }),
+  ]);
+  const answers = [await a.json(), await b.json()];
+  assert.deepEqual([a.status, b.status], [201, 201], JSON.stringify(answers));
+  assert.equal(answers[0].data.tipId, answers[1].data.tipId);
+  const words = await wordsOf(answers[0].data.tipId);
+  assert.ok(
+    (words.name === 'Tobi' && words.message === 'From A') ||
+      (words.name === 'Kemi' && words.message === 'From B'),
+    JSON.stringify(words),
+  );
+});
+
+test('while developer_api is off, a bad body or a bad id is a 404, not a validation answer', async () => {
+  const checkout = await make();
+  await setSwitch(database.pool, 'developer_api', false);
+  try {
+    const closed = await pay(checkout.publicId, { amountMinor: '1' });
+    assert.equal(closed.status, 404);
+  } finally {
+    await setSwitch(database.pool, 'developer_api', true);
+  }
+  assert.equal((await pay('nonsense', { amountMinor: '1' })).status, 404);
 });
 
 test('a hidden page’s photo is never on the view', async () => {

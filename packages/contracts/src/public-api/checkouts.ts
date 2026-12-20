@@ -142,13 +142,14 @@ export interface HostedCheckoutView {
   recipientAvatarPath?: string | null;
   recipientVerifiedBusiness?: boolean;
   /**
-   * The supporter's name: the one the site sent, or, once Pay made the tip, the one the tip holds.
-   * Board C1 (owner, 20 Dec 2026) shows it in an editable field until Pay.
+   * The supporter's name, only as the boards show it (the view has no auth): the site's while pending
+   * (C1's editable field), the tip's while paying (C2's "Tip from"), null once decided.
    */
   supporterName: string | null;
   /**
-   * The supporter's message, for C1's editable field: the one the site sent while pending, the
-   * tip's own while paying, and null once the checkout is decided. Optional, as `recipientHandle`.
+   * The message the site sent, for C1's editable field, only while pending; null after Pay, so the
+   * message a supporter typed is never on this view. Its presence (even null) tells the page the API
+   * takes Pay's words; without it the page keeps the read-only "Tip from" line.
    */
   message?: string | null;
   /**
@@ -156,6 +157,8 @@ export interface HostedCheckoutView {
    * checkout, whose line names `returnHost`. Optional, as `recipientHandle`.
    */
   appName?: string | null;
+  /** The checkout came from a connected app, even when its name can't be read. */
+  viaApp?: boolean;
   returnUrl: string | null;
   returnHost: string | null;
   expiresAt: string;
