@@ -11,21 +11,39 @@ import { PUBLIC_API_SCOPES } from './scopes.js';
 
 const minor = z.string().regex(/^\d{1,12}$/);
 
-/** `GET /v1/me`: the key in use, its account and its limits. */
+/**
+ * `GET /v1/me`: the key in use, its account and its limits. Called with an OAuth app's token (step
+ * 8), `key` is null and `app` names the app, its grant and the grant's scopes; `account.id` is the
+ * connected account's `acct_…` id.
+ */
 export const publicApiMeSchema = z.object({
   object: z.literal('me'),
   mode: z.enum(API_KEY_MODES),
-  key: z.object({
-    id: z.string().regex(/^key_[0-9A-Za-z]{24}$/),
-    name: z.string(),
-    kind: z.enum(API_KEY_KINDS),
-    scopes: z.array(z.enum(PUBLIC_API_SCOPES)),
-    last4: z.string().length(4),
-  }),
+  key: z
+    .object({
+      id: z.string().regex(/^key_[0-9A-Za-z]{24}$/),
+      name: z.string(),
+      kind: z.enum(API_KEY_KINDS),
+      scopes: z.array(z.enum(PUBLIC_API_SCOPES)),
+      last4: z.string().length(4),
+    })
+    .nullable(),
+  app: z
+    .object({
+      id: z.string().regex(/^app_[0-9A-Za-z]{24}$/),
+      name: z.string(),
+      grant: z.string().regex(/^grant_[0-9A-Za-z]{24}$/),
+      scopes: z.array(z.enum(PUBLIC_API_SCOPES)),
+    })
+    .optional(),
   account: z.object({
     /** The account's own tip page, if it has one. */
     handle: z.string().nullable(),
     plan: z.enum(DEVELOPER_PLANS),
+    id: z
+      .string()
+      .regex(/^acct_[0-9A-Za-z]{24}$/)
+      .optional(),
   }),
   limits: z.object({
     requests_per_minute: z.number().int(),

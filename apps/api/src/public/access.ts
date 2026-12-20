@@ -23,6 +23,15 @@ export const PublicAccess = (rule: Partial<PublicAccessRule> = {}) =>
     kinds: rule.kinds ?? ['secret'],
   } satisfies PublicAccessRule);
 
+export const OAUTH_ENDPOINT = 'tipme:oauth-endpoint';
+
+/**
+ * The OAuth token and revoke endpoints (step 8): no key rule; the endpoint authenticates the app
+ * (client id and secret) itself, and the key guards let it through.
+ */
+export const OAuthEndpoint = (kind: 'token' | 'revoke') =>
+  SetMetadata(OAUTH_ENDPOINT, kind);
+
 /**
  * `apiKey` is set for a key's call exactly as before step 8; `caller` for every authenticated call
  * (a key or an OAuth app's token), which routes read.

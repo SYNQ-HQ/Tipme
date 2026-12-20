@@ -3,7 +3,7 @@
   "info": {
     "title": "TipMe developer API",
     "version": "1",
-    "description": "The public TipMe API at https://open.usetipme.xyz (generated: pnpm api:public-openapi). Send an API key as `Authorization: Bearer <key>`. Money is integer minor units as strings plus an ISO currency. Errors carry a stable code, a request id and a link to the docs."
+    "description": "The public TipMe API at https://open.usetipme.xyz (generated: pnpm api:public-openapi). Send an API key, or an app's access token from \"Connect with TipMe\" (`tm_oat_…`), as `Authorization: Bearer <key>`. Money is integer minor units as strings plus an ISO currency. Errors carry a stable code, a request id and a link to the docs."
   },
   "paths": {
     "/health": {
@@ -97,6 +97,228 @@
           }
         },
         "x-tipme-access": "public"
+      }
+    },
+    "/oauth/revoke": {
+      "post": {
+        "operationId": "OAuth.revoke",
+        "tags": [
+          "OAuth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked, or the token was unknown (RFC 7009 2.2).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An RFC 6749 error (not the TipMe error shape).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "oauth-client",
+        "x-tipme-rate-limit": "client and address",
+        "x-tipme-switch": "oauth_apps",
+        "security": [
+          {
+            "oauthClient": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "token_type_hint": {
+                    "type": "string",
+                    "enum": [
+                      "access_token",
+                      "refresh_token"
+                    ]
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "operationId": "OAuth.token",
+        "tags": [
+          "OAuth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Tokens (RFC 6749 5.1). Never cached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "token_type": {
+                      "type": "string",
+                      "const": "Bearer"
+                    },
+                    "expires_in": {
+                      "type": "number",
+                      "const": 3600
+                    },
+                    "refresh_token": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "account": {
+                      "type": "string",
+                      "pattern": "^acct_[0-9A-Za-z]{24}$"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "test",
+                        "live"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "access_token",
+                    "token_type",
+                    "expires_in",
+                    "refresh_token",
+                    "scope",
+                    "account",
+                    "mode"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An RFC 6749 error (not the TipMe error shape).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "oauth-client",
+        "x-tipme-rate-limit": "client and address",
+        "x-tipme-switch": "oauth_apps",
+        "security": [
+          {
+            "oauthClient": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "grant_type": {
+                        "type": "string",
+                        "const": "authorization_code"
+                      },
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "redirect_uri": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "code_verifier": {
+                        "type": "string",
+                        "minLength": 43,
+                        "maxLength": 128,
+                        "pattern": "^[A-Za-z0-9._~-]+$"
+                      },
+                      "client_id": {
+                        "type": "string"
+                      },
+                      "client_secret": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "grant_type",
+                      "code",
+                      "redirect_uri",
+                      "code_verifier"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "grant_type": {
+                        "type": "string",
+                        "const": "refresh_token"
+                      },
+                      "refresh_token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "client_id": {
+                        "type": "string"
+                      },
+                      "client_secret": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "grant_type",
+                      "refresh_token"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/v1/balance": {
@@ -1548,21 +1770,71 @@
                           ]
                         },
                         "key": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "pattern": "^key_[0-9A-Za-z]{24}$"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "secret",
+                                    "publishable"
+                                  ]
+                                },
+                                "scopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pages:read",
+                                      "checkouts:write",
+                                      "tips:read",
+                                      "tips.messages:read",
+                                      "balance:read",
+                                      "payouts:read",
+                                      "events:read"
+                                    ]
+                                  }
+                                },
+                                "last4": {
+                                  "type": "string",
+                                  "minLength": 4,
+                                  "maxLength": 4
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "kind",
+                                "scopes",
+                                "last4"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "app": {
                           "type": "object",
                           "properties": {
                             "id": {
                               "type": "string",
-                              "pattern": "^key_[0-9A-Za-z]{24}$"
+                              "pattern": "^app_[0-9A-Za-z]{24}$"
                             },
                             "name": {
                               "type": "string"
                             },
-                            "kind": {
+                            "grant": {
                               "type": "string",
-                              "enum": [
-                                "secret",
-                                "publishable"
-                              ]
+                              "pattern": "^grant_[0-9A-Za-z]{24}$"
                             },
                             "scopes": {
                               "type": "array",
@@ -1578,19 +1850,13 @@
                                   "events:read"
                                 ]
                               }
-                            },
-                            "last4": {
-                              "type": "string",
-                              "minLength": 4,
-                              "maxLength": 4
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "kind",
-                            "scopes",
-                            "last4"
+                            "grant",
+                            "scopes"
                           ]
                         },
                         "account": {
@@ -1609,6 +1875,10 @@
                                 "pro",
                                 "business_pro"
                               ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^acct_[0-9A-Za-z]{24}$"
                             }
                           },
                           "required": [
@@ -2349,7 +2619,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "tm_{test|live}_{sk|pk}_…",
-        "description": "A TipMe API key. Secret keys (`sk`) only from servers; publishable keys (`pk`) only from the website origins listed on the key."
+        "description": "A TipMe API key. Secret keys (`sk`) only from servers; publishable keys (`pk`) only from the website origins listed on the key. An app's access token (`tm_oat_…`) works like a secret key with its grant's scopes, for the one account that connected it."
+      },
+      "oauthClient": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "A server app's client id and client secret (or `client_id` and `client_secret` in the form). Public apps send `client_id` only."
       }
     },
     "schemas": {
@@ -2360,6 +2635,30 @@
         ],
         "properties": {
           "data": {}
+        }
+      },
+      "OAuthErrorResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_client",
+              "invalid_grant",
+              "unsupported_grant_type",
+              "invalid_scope",
+              "access_denied",
+              "unsupported_response_type",
+              "server_error"
+            ]
+          },
+          "error_description": {
+            "type": "string"
+          }
         }
       },
       "ErrorResponse": {

@@ -32,6 +32,7 @@ import {
   PublicResponse,
   type PublicRequest,
 } from './access.js';
+import { callerOf } from './caller.js';
 import { PublicApiException } from './errors.js';
 import { badCursor, withMessages } from './reads.js';
 
@@ -56,8 +57,7 @@ export class PublicTipsController {
     @Query(new ZodValidationPipe(publicApiListQuerySchema))
     query: PublicApiListQuery,
   ): Promise<PublicApiList<PublicApiTip>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     const messages = withMessages(key.scopes);
     const options = {
       limit: listLimitOf(query),
@@ -89,8 +89,7 @@ export class PublicTipsController {
     @Req() request: PublicRequest,
     @Param('id') id: string,
   ): Promise<PublicApiData<PublicApiTip>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     const messages = withMessages(key.scopes);
     if (key.mode === 'test') {
       const tip = await findTestTip(this.database.db, key.userId, id, {

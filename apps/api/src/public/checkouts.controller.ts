@@ -22,6 +22,7 @@ import {
   developerPlanOf,
   findTestCheckout,
   normaliseHandle,
+  openGrantTestCheckoutsOf,
   openTestCheckoutsOf,
   pageHandleExists,
   publicTestCheckout,
@@ -33,6 +34,7 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { PublicAccess, PublicResponse, type PublicRequest } from './access.js';
+import { callerOf, ownerIdsOf } from './caller.js';
 import { PublicApiException } from './errors.js';
 import { idempotencyKeyOf, requestHash } from './idempotency.js';
 import { LiveCheckoutsService } from './live-checkouts.service.js';
@@ -69,17 +71,19 @@ export class PublicCheckoutsController {
     @Body(new ZodValidationPipe(publicApiCreateCheckoutSchema))
     body: PublicApiCreateCheckout,
   ): Promise<PublicApiData<PublicApiCheckout>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     const idempotencyKey = idempotencyKeyOf(request);
     if (key.mode === 'live')
       return this.live.create(key, body, idempotencyKey, response);
     const now = new Date();
+    const owner = ownerIdsOf(key);
     const answer = await withIdempotency<PublicApiData<PublicApiCheckout>>(
       this.database.db,
       {
         // Per API key: a publishable key's holder can't claim a key its owner's server will send.
-        keyId: key.uuid,
+        // An app's (step 8) are per grant.
+        keyId: owner.keyUuid,
+        grantId: owner.grantUuid,
         key: idempotencyKey,
         requestHash: requestHash('POST', '/v1/checkouts', body),
         now,
@@ -108,11 +112,16 @@ export class PublicCheckoutsController {
           tx,
           await developerPlanOf(tx, key.userId),
         );
-        if ((await openTestCheckoutsOf(tx, key.uuid, now)) >= allowed)
+        const open =
+          key.type === 'key'
+            ? await openTestCheckoutsOf(tx, key.key.uuid, now)
+            : await openGrantTestCheckoutsOf(tx, key.app.grantUuid, now);
+        if (open >= allowed)
           throw new PublicApiException('TOO_MANY_OPEN_CHECKOUTS');
         const record = await createTestCheckout(tx, {
           userId: key.userId,
-          keyUuid: key.uuid,
+          keyUuid: owner.keyUuid,
+          grantUuid: owner.grantUuid,
           profileId: page.profileId,
           amountMinor: amount,
           supporterName: body.supporter_name ?? null,
@@ -141,8 +150,7 @@ export class PublicCheckoutsController {
     @Req() request: PublicRequest,
     @Param('id') id: string,
   ): Promise<PublicApiData<PublicApiCheckout>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     // A live key reads the live table only, never the test tables.
     if (key.mode === 'live') return this.live.read(key, id);
     const record = await findTestCheckout(this.database.db, id, {

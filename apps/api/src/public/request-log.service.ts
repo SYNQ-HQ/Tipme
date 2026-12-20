@@ -8,6 +8,7 @@ import {
   purgeApiRequestLog,
   recordApiRequest,
   touchApiKey,
+  touchGrant,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
 import type { NextFunction, Response } from 'express';
@@ -43,7 +44,10 @@ export class RequestLogService implements OnModuleInit, OnApplicationShutdown {
     @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
-  /** Whether this refusal is the first for its key and answer this minute (false if Redis fails). */
+  /**
+   * Whether this refusal is the first for its key (or app grant) and answer this minute (false if
+   * Redis fails).
+   */
   private async sampled(keyUuid: string, status: number): Promise<boolean> {
     try {
       const set = await this.redis.set(
@@ -63,18 +67,29 @@ export class RequestLogService implements OnModuleInit, OnApplicationShutdown {
     request: PublicRequest,
     response: Response,
   ): Promise<void> {
-    const key = request.apiKey;
-    if (!key) return;
+    const caller = request.caller;
+    if (!caller) return;
+    // A key's row as before; an app's (step 8) carries its grant instead, so its reader shows the app.
+    const owner =
+      caller.type === 'key'
+        ? { keyId: caller.key.uuid, grantId: null, sampleId: caller.key.uuid }
+        : {
+            keyId: null,
+            grantId: caller.app.grantUuid,
+            sampleId: caller.app.grantUuid,
+          };
     const started = response.locals['startedAt'];
     const now = new Date();
     const refused = SAMPLED_STATUSES.has(response.statusCode);
-    if (refused && !(await this.sampled(key.uuid, response.statusCode))) return;
+    if (refused && !(await this.sampled(owner.sampleId, response.statusCode)))
+      return;
     await Promise.all([
       recordApiRequest(this.database.db, {
         at: now,
-        keyId: key.uuid,
-        userId: key.userId,
-        mode: key.mode,
+        keyId: owner.keyId,
+        grantId: owner.grantId,
+        userId: caller.userId,
+        mode: caller.mode,
         method: request.method,
         route:
           (request.route as { path?: string } | undefined)?.path ?? 'unmatched',
@@ -85,7 +100,11 @@ export class RequestLogService implements OnModuleInit, OnApplicationShutdown {
             ? Math.round(performance.now() - started)
             : 0,
       }),
-      refused ? undefined : touchApiKey(this.database.db, key.uuid, now),
+      refused
+        ? undefined
+        : owner.keyId !== null
+          ? touchApiKey(this.database.db, owner.keyId, now)
+          : touchGrant(this.database.db, owner.grantId!, now),
     ]);
   }
 

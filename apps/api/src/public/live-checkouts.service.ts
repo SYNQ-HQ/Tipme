@@ -14,14 +14,15 @@ import {
   findApiCheckout,
   normaliseHandle,
   openApiCheckoutsOf,
+  openGrantApiCheckoutsOf,
   pageHandleExists,
   publicLiveCheckout,
   withIdempotency,
-  type ApiKeyRecord,
 } from '@tipme/database';
 import type { Response } from 'express';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { ownerIdsOf, type PublicCaller } from './caller.js';
 import { PublicApiException } from './errors.js';
 import { requestHash } from './idempotency.js';
 
@@ -46,20 +47,23 @@ export class LiveCheckoutsService {
   }
 
   async create(
-    key: ApiKeyRecord,
+    key: PublicCaller,
     body: PublicApiCreateCheckout,
     idempotencyKey: string,
     response: Response,
   ): Promise<PublicApiData<PublicApiCheckout>> {
     const now = new Date();
     const db = this.database.db;
-    // Before the idempotency store: a paused key's retry is refused like its first try.
-    if (await cardTestingPause(db, key.uuid, now))
+    const owner = ownerIdsOf(key);
+    // Before the idempotency store: a paused key's retry is refused like its first try. Apps (step
+    // 8) have no pause of their own: their own minute window and the account's hourly cap hold them.
+    if (key.type === 'key' && (await cardTestingPause(db, key.key.uuid, now)))
       throw new PublicApiException('KEY_PAUSED');
     const answer = await withIdempotency<PublicApiData<PublicApiCheckout>>(
       db,
       {
-        keyId: key.uuid,
+        keyId: owner.keyUuid,
+        grantId: owner.grantUuid,
         key: idempotencyKey,
         requestHash: requestHash('POST', '/v1/checkouts', body),
         now,
@@ -90,9 +94,11 @@ export class LiveCheckoutsService {
         );
         // Open checkouts count the key's roll chain under the chain's lock, the hour the account's
         // under the account's lock (step 6a), so racing checkouts can't both pass either cap.
-        if (
-          (await openApiCheckoutsOf(tx, key.uuid, now)) >= limits.open_checkouts
-        )
+        const open =
+          key.type === 'key'
+            ? await openApiCheckoutsOf(tx, key.key.uuid, now)
+            : await openGrantApiCheckoutsOf(tx, key.app.grantUuid, now);
+        if (open >= limits.open_checkouts)
           throw new PublicApiException('TOO_MANY_OPEN_CHECKOUTS');
         const made = await apiCheckoutsMadeSince(
           tx,
@@ -113,7 +119,8 @@ export class LiveCheckoutsService {
           });
         const record = await createApiCheckout(tx, {
           userId: key.userId,
-          keyUuid: key.uuid,
+          keyUuid: owner.keyUuid,
+          grantUuid: owner.grantUuid,
           profileId: page.profileId,
           amountMinor: amount,
           supporterName: body.supporter_name ?? null,
@@ -135,7 +142,7 @@ export class LiveCheckoutsService {
 
   /** The account's own live checkout, or 404 (another account's reads the same as none). */
   async read(
-    key: ApiKeyRecord,
+    key: PublicCaller,
     id: string,
   ): Promise<PublicApiData<PublicApiCheckout>> {
     const record = await findApiCheckout(this.database.db, id, {

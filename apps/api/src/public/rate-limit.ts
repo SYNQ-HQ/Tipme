@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
+  OAUTH_APP_REQUESTS_PER_MINUTE,
   PUBLIC_API_REQUESTS_PER_IP_PER_MINUTE,
   TEST_MODE_REQUESTS_PER_MINUTE,
   type DeveloperPlan,
@@ -14,6 +15,7 @@ import {
   developerLimits,
   developerPlanOf,
   type ApiKeyRecord,
+  type AccessTokenRecord,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
 import type { Response } from 'express';
@@ -26,6 +28,7 @@ import { LOGGER } from '../tokens.js';
 import type { PublicRequest } from './access.js';
 import { PublicApiException } from './errors.js';
 import {
+  appRateBase,
   publicDayKey,
   publicMinuteKey,
   publicRateBase,
@@ -54,7 +57,11 @@ export class PublicLimits {
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
   ) {}
 
-  async of(key: ApiKeyRecord, now = Date.now()): Promise<KeyLimits> {
+  /** By the account and mode: an API key, or (for `GET /v1/me`'s plan) an app's connected account. */
+  async of(
+    key: Pick<ApiKeyRecord, 'userId' | 'mode'>,
+    now = Date.now(),
+  ): Promise<KeyLimits> {
     const cacheKey = `${key.userId}:${key.mode}`;
     const hit = this.kept.get(cacheKey);
     if (hit && now - hit.at < LIMITS_CACHE_MS) return hit.value;
@@ -140,6 +147,8 @@ export class PublicRateLimitGuard implements CanActivate {
     if (!accessRuleOf(this.reflector, context)) return true;
     const request = context.switchToHttp().getRequest<PublicRequest>();
     const response = context.switchToHttp().getResponse<Response>();
+    const caller = request.caller;
+    if (caller?.type === 'app') return this.countApp(caller.app, response);
     const key = request.apiKey;
     if (!key) throw new PublicApiException('UNAUTHENTICATED');
     const limits = await this.limits.of(key);
@@ -203,6 +212,54 @@ export class PublicRateLimitGuard implements CanActivate {
     if (over.length > 0)
       throw new PublicApiException('RATE_LIMITED', {
         retryAfterSeconds: shown.reset,
+      });
+    return true;
+  }
+
+  /**
+   * An app's calls (decision 13): one window per app, mode and minute across all its grants: 60 a
+   * minute unreviewed or in test, 600 reviewed. The connected account's own window is not charged.
+   */
+  private async countApp(
+    app: AccessTokenRecord,
+    response: Response,
+  ): Promise<boolean> {
+    const limit =
+      app.mode === 'test'
+        ? OAUTH_APP_REQUESTS_PER_MINUTE.test
+        : app.reviewState === 'reviewed'
+          ? OAUTH_APP_REQUESTS_PER_MINUTE.reviewed
+          : OAUTH_APP_REQUESTS_PER_MINUTE.unreviewed;
+    const now = Date.now();
+    const key = publicMinuteKey(
+      appRateBase(this.config.QUEUE_PREFIX, app.mode, app.appUuid),
+      now,
+    );
+    let used: number;
+    try {
+      const results =
+        (await this.redis
+          .multi()
+          .incr(key)
+          .expire(key, MINUTE_MS / 1000)
+          .exec()) ?? [];
+      if (results.some(([error]) => error))
+        throw new Error('rate limit count failed');
+      used = Number(results[0]?.[1]);
+    } catch {
+      this.logger.warn({ event: 'rate_limit.unavailable', route: 'public' });
+      return true;
+    }
+    const reset = secondsLeft(now, MINUTE_MS);
+    response.setHeader('RateLimit-Limit', String(limit));
+    response.setHeader(
+      'RateLimit-Remaining',
+      String(Math.max(0, limit - used)),
+    );
+    response.setHeader('RateLimit-Reset', String(reset));
+    if (used > limit)
+      throw new PublicApiException('RATE_LIMITED', {
+        retryAfterSeconds: reset,
       });
     return true;
   }
