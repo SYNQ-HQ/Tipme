@@ -727,7 +727,9 @@ export async function touchApiKey(
 
 export interface ApiRequestRow {
   at: Date;
-  keyId: string;
+  /** The key that called, or null for an OAuth app's call (then `grantId`, step 8). */
+  keyId: string | null;
+  grantId?: string | null;
   userId: string;
   mode: ApiKeyMode;
   method: string;

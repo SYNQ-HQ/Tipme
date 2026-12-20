@@ -13,6 +13,8 @@ import {
   apiCheckouts,
   apiKeys,
   apiRequestLog,
+  oauthApps,
+  oauthGrants,
   webhookEndpoints,
 } from '../schema.js';
 import { liveKeysHeld } from './api-keys.js';
@@ -156,9 +158,14 @@ export async function listApiRequests(
       keyName: apiKeys.name,
       keyKind: apiKeys.kind,
       keyLast4: apiKeys.last4,
+      appClientId: oauthApps.clientId,
+      appName: oauthApps.name,
     })
     .from(apiRequestLog)
-    .innerJoin(apiKeys, eq(apiKeys.id, apiRequestLog.keyId))
+    // A key's call, or (step 8) an OAuth app's: its client id and name where the key would show.
+    .leftJoin(apiKeys, eq(apiKeys.id, apiRequestLog.keyId))
+    .leftJoin(oauthGrants, eq(oauthGrants.id, apiRequestLog.grantId))
+    .leftJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
     .where(and(...conditions))
     .orderBy(desc(apiRequestLog.at), desc(apiRequestLog.id))
     .limit(filters.limit + 1);
@@ -172,12 +179,19 @@ export async function listApiRequests(
       status: row.status,
       requestId: row.requestId,
       durationMs: row.durationMs,
-      key: {
-        id: row.keyId,
-        name: row.keyName,
-        kind: row.keyKind as ApiKeyKind,
-        last4: row.keyLast4,
-      },
+      key:
+        row.keyId !== null
+          ? {
+              id: row.keyId,
+              name: row.keyName!,
+              kind: row.keyKind as ApiKeyKind,
+              last4: row.keyLast4!,
+            }
+          : null,
+      app:
+        row.appClientId !== null
+          ? { id: row.appClientId, name: row.appName! }
+          : null,
     })),
     nextCursor:
       rows.length > filters.limit && last

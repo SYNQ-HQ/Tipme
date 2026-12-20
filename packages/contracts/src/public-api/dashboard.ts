@@ -178,7 +178,10 @@ export interface RequestLogRow {
   status: number;
   requestId: string;
   durationMs: number;
-  key: { id: string; name: string; kind: ApiKeyKind; last4: string };
+  /** The key that called; null for an OAuth app's call (step 8), which shows the app instead. */
+  key: { id: string; name: string; kind: ApiKeyKind; last4: string } | null;
+  /** The app (its client id and name) that called for this account, or null for a key's call. */
+  app: { id: string; name: string } | null;
 }
 
 export interface RequestLogPage {

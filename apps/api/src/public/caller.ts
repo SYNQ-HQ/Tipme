@@ -1,8 +1,4 @@
-import type {
-  ApiKeyKind,
-  ApiKeyMode,
-  PublicApiScope,
-} from '@tipme/contracts';
+import type { ApiKeyKind, ApiKeyMode, PublicApiScope } from '@tipme/contracts';
 import type { AccessTokenRecord, ApiKeyRecord } from '@tipme/database';
 import type { PublicRequest } from './access.js';
 import { PublicApiException } from './errors.js';
