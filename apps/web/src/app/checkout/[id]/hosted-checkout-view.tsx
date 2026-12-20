@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { HostedCheckoutView as View } from '@tipme/contracts';
@@ -11,6 +11,9 @@ import { hasAvatar } from '@/lib/avatar-source';
 import {
   paidHere,
   payNoteOf,
+  payWordsOf,
+  SHARE_LINK,
+  shareLineOf,
   STARTED_NOTE,
   type PayNote,
 } from '@/lib/hosted-checkout-notes';
@@ -25,7 +28,11 @@ import { useReceiptLook } from '@/components/tip-receipt-poster/use-receipt-look
 // The hosted checkout (the public boards C1–C7, owner 17 Dec 2026, "go with defaults"): who the tip
 // is for and the amount, then Pay, in the Page Studio style of the page being tipped (as the receipt,
 // Classic when there is none). The styles are hosted-checkout.css, on top of the receipt's sheet.
-// The checkout's message and metadata are never on the page.
+// The checkout's metadata is never on the page. Board C1 (owner, 20 Dec 2026): until Pay, the name and
+// message the site sent are editable fields, and one line above Pay says who may see them.
+
+const NAME_LIMIT = 60;
+const MESSAGE_LIMIT = 280;
 
 /** The board's icons (P.ext, P.lock, info). Decoration. */
 const EXT =
@@ -159,12 +166,26 @@ export function HostedCheckoutView() {
   const [round, setRound] = useState(0);
   const [note, setNote] = useState<PayNote | null>(null);
   const [busy, setBusy] = useState(false);
+  // C1's fields: pre-filled once from the checkout, then the supporter's.
+  const [words, setWords] = useState<{ name: string; message: string } | null>(
+    null,
+  );
+  const fieldId = useId();
 
   useEffect(() => {
     let active = true;
     void hostedCheckoutRead(id).then((result) => {
       if (!active) return;
-      if (result.ok) setRead({ kind: 'view', view: result.data });
+      if (result.ok) {
+        setRead({ kind: 'view', view: result.data });
+        setWords(
+          (kept) =>
+            kept ?? {
+              name: result.data.supporterName ?? '',
+              message: result.data.message ?? '',
+            },
+        );
+      }
       else
         setRead({
           kind: result.status === 404 ? 'not-found' : 'unavailable',
@@ -184,7 +205,10 @@ export function HostedCheckoutView() {
   const pay = async () => {
     setBusy(true);
     setNote(null);
-    const result = await hostedCheckoutPay(id);
+    const result = await hostedCheckoutPay(
+      id,
+      payWordsOf(words?.name ?? '', words?.message ?? ''),
+    );
     if (result.ok) {
       try {
         // The receipt token stays in this tab: it never travels through the payment partner's pages.
@@ -327,6 +351,10 @@ export function HostedCheckoutView() {
     const carryOn = shown?.carryOn === true || view.status === 'paying';
     const retry = Boolean(shown && !dead && !shown.carryOn);
     const business = view.recipientVerifiedBusiness === true;
+    // Until Pay made the tip, the supporter can change or remove the site's words (C1); after, the
+    // tip holds them, so the name shows as sent (C2).
+    const editing = view.status === 'pending' && !dead;
+    const typed = words ?? { name: '', message: '' };
     screen = (
       <div className="tpr-r" data-tpr="checkout">
         <div>
@@ -364,7 +392,7 @@ export function HostedCheckoutView() {
               )}
             </div>
           </div>
-          {view.supporterName && (
+          {!editing && view.supporterName && (
             <p className="tpr-by">
               Tip from <b>{view.supporterName}</b>
             </p>
@@ -386,6 +414,46 @@ export function HostedCheckoutView() {
                 <dd>{amount}</dd>
               </div>
             </dl>
+            {editing && (
+              <>
+                <div className="tpr-fld">
+                  <label htmlFor={`${fieldId}-name`}>Your name (optional)</label>
+                  <input
+                    id={`${fieldId}-name`}
+                    type="text"
+                    maxLength={NAME_LIMIT}
+                    autoComplete="name"
+                    value={typed.name}
+                    readOnly={busy}
+                    aria-describedby={`${fieldId}-name-hint`}
+                    onChange={(event) =>
+                      setWords({ ...typed, name: event.target.value })
+                    }
+                  />
+                  <p className="tpr-fld__hint" id={`${fieldId}-name-hint`}>
+                    {`Shown to ${name} with your tip. Leave it empty to stay anonymous.`}
+                  </p>
+                </div>
+                <div className="tpr-fld">
+                  <label htmlFor={`${fieldId}-message`}>
+                    Personal message (optional)
+                  </label>
+                  <textarea
+                    id={`${fieldId}-message`}
+                    maxLength={MESSAGE_LIMIT}
+                    value={typed.message}
+                    readOnly={busy}
+                    aria-describedby={`${fieldId}-message-hint`}
+                    onChange={(event) =>
+                      setWords({ ...typed, message: event.target.value })
+                    }
+                  />
+                  <p className="tpr-fld__hint" id={`${fieldId}-message-hint`}>
+                    {`${typed.message.length}/${MESSAGE_LIMIT} characters. Sent with your tip.`}
+                  </p>
+                </div>
+              </>
+            )}
             <div className="tpr-plive" aria-live="polite">
               {shown && !busy && (
                 <div className={`tpr-msg tpr-msg--${shown.tone}`}>
@@ -403,6 +471,12 @@ export function HostedCheckoutView() {
                 </p>
               )}
             </div>
+            {editing && (
+              <p className="tpr-share">
+                <Icon d={INFO} />
+                <Link href={SHARE_LINK}>{shareLineOf(view)}</Link>
+              </p>
+            )}
             {busy ? (
               <button
                 type="button"

@@ -35,6 +35,8 @@ const view = (extra: View = {}): View => ({
   recipientAvatarPath: null,
   recipientVerifiedBusiness: false,
   supporterName: 'Tobi',
+  message: 'Loved the stream tonight',
+  appName: null,
   returnUrl: null,
   returnHost: 'shop.example.com',
   expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
@@ -109,6 +111,10 @@ test.afterEach(async ({ page }) => {
 });
 
 const main = (page: Page) => page.locator('main#main');
+const nameField = (page: Page) => page.getByLabel('Your name (optional)');
+const messageField = (page: Page) =>
+  page.getByLabel('Personal message (optional)');
+const SHARE = /^Your name and message may be shared with /;
 const card = (page: Page) => page.getByRole('region', { name: 'Your tip' });
 const h1 = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { level: 1, name });
@@ -191,7 +197,7 @@ test.describe('the hosted checkout page', () => {
     await lookOf(page);
   });
 
-  test('C1: who the tip is for, the amount, Pay and the trust line; never the message', async ({
+  test('C1: who the tip is for, the amount, the words to edit, who may see them, Pay and the trust line', async ({
     page,
   }) => {
     await reads(page, view());
@@ -203,7 +209,35 @@ test.describe('the hosted checkout page', () => {
     await expect(h1(page, 'You’re tipping Ada Okafor')).toBeVisible();
     await expect(main(page).getByText('@ada', { exact: true })).toBeVisible();
     await expect(main(page).getByText('Verified business')).toHaveCount(0);
-    await expect(main(page).getByText('Tip from Tobi')).toBeVisible();
+    // Owner, 20 Dec 2026: the site's words are editable fields, pre-filled, until Pay.
+    await expect(main(page).getByText('Tip from Tobi')).toHaveCount(0);
+    await expect(nameField(page)).toHaveValue('Tobi');
+    await expect(nameField(page)).toHaveAttribute('maxlength', '60');
+    await expect(messageField(page)).toHaveValue('Loved the stream tonight');
+    await expect(messageField(page)).toHaveAttribute('maxlength', '280');
+    await expect(
+      card(page).getByText(
+        'Shown to Ada Okafor with your tip. Leave it empty to stay anonymous.',
+      ),
+    ).toBeVisible();
+    await expect(
+      card(page).getByText('24/280 characters. Sent with your tip.'),
+    ).toBeVisible();
+    // One line before Pay: who may see them, linking to the privacy notice.
+    const share = card(page).getByRole('link', {
+      name: 'Your name and message may be shared with shop.example.com.',
+    });
+    await expect(share).toHaveAttribute('href', '/legal/privacy');
+    const above = await page.evaluate(() => {
+      const line = document.querySelector('.tpr-share');
+      const pay = document.querySelector('.tpr-paybtn');
+      return Boolean(
+        line &&
+        pay &&
+        line.compareDocumentPosition(pay) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+    expect(above).toBe(true);
     await expect(card(page).getByText('Tip', { exact: true })).toBeVisible();
     await expect(card(page).getByText('Total', { exact: true })).toBeVisible();
     await expect(
@@ -224,16 +258,66 @@ test.describe('the hosted checkout page', () => {
     await atBothWidths(page, 'c1');
   });
 
-  test('C1 without a supporter name or a return URL: no chip, no “Tip from”, no receipt line', async ({
+  test('C1 without a supporter name, message or return URL: empty fields, no chip, no receipt line', async ({
     page,
   }) => {
-    await reads(page, view({ supporterName: null, returnHost: null }));
+    await reads(
+      page,
+      view({ supporterName: null, message: null, returnHost: null }),
+    );
     await page.goto(`/checkout/${ID}`);
     await expect(h1(page, 'You’re tipping Ada Okafor')).toBeVisible();
     await expect(main(page).getByText(/Started on/)).toHaveCount(0);
     await expect(main(page).getByText(/Tip from/)).toHaveCount(0);
+    await expect(nameField(page)).toHaveValue('');
+    await expect(messageField(page)).toHaveValue('');
+    await expect(
+      card(page).getByRole('link', {
+        name: 'Your name and message may be shared with the site that sent you here.',
+      }),
+    ).toBeVisible();
     await expect(main(page).getByText(/a link back to/)).toHaveCount(0);
     await expect(card(page).getByText(TRUST)).toBeVisible();
+    await expectAccessible(page);
+  });
+
+  test('C1 through a connected app: the sharing line names the app', async ({
+    page,
+  }) => {
+    await reads(page, view({ appName: 'Example App' }));
+    await page.goto(`/checkout/${ID}`);
+    await expect(
+      card(page).getByRole('link', {
+        name: 'Your name and message may be shared with Example App.',
+      }),
+    ).toBeVisible();
+    await atBothWidths(page, 'c1-app');
+  });
+
+  test('C1: Pay sends the name and message as the supporter left them', async ({
+    page,
+  }) => {
+    await reads(page, view());
+    let sent: unknown = null;
+    await page.route('**/v1/hosted-checkouts/*/pay', (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({ status: 204, headers: cors(route) });
+      sent = route.request().postDataJSON();
+      return fail(route, 409, 'TIPPING_NOT_OPEN');
+    });
+    await page.goto(`/checkout/${ID}`);
+    await nameField(page).fill('  Bola ');
+    await messageField(page).fill('');
+    await expect(
+      card(page).getByText('0/280 characters. Sent with your tip.'),
+    ).toBeVisible();
+    await card(page).getByRole('button', { name: 'Pay ₦5,000' }).click();
+    await expect(
+      card(page).getByText('Tips can’t be taken here right now'),
+    ).toBeVisible();
+    expect(sent).toEqual({ supporterName: 'Bola', message: '' });
+    // The words stay as typed after the refusal, for Try again.
+    await expect(nameField(page)).toHaveValue('  Bola ');
   });
 
   test('C1 for a verified business: the mark TipMe checked, in place of the handle', async ({
@@ -294,6 +378,11 @@ test.describe('the hosted checkout page', () => {
     await expect(
       card(page).getByText('You started paying already'),
     ).toBeVisible();
+    // The tip already holds the words: shown as sent, no fields, no sharing line (board C2).
+    await expect(main(page).getByText('Tip from Tobi')).toBeVisible();
+    await expect(nameField(page)).toHaveCount(0);
+    await expect(messageField(page)).toHaveCount(0);
+    await expect(main(page).getByText(SHARE)).toHaveCount(0);
     await expect(
       card(page).getByRole('button', { name: 'Continue to payment' }),
     ).toBeVisible();
@@ -666,14 +755,27 @@ test('a real checkout: Pay, the pretend partner, the receipt’s Back, then alre
   await expect(
     main(supporter).getByText(`@${who.handle}`, { exact: true }),
   ).toBeVisible();
-  await expect(main(supporter).getByText('Tip from Bola')).toBeVisible();
-  await expect(main(supporter).getByText('A private note')).toHaveCount(0);
+  // The site's words, pre-filled; the supporter changes the name and keeps the message.
+  await expect(nameField(supporter)).toHaveValue('Bola');
+  await expect(messageField(supporter)).toHaveValue('A private note');
+  await expect(
+    card(supporter).getByRole('link', {
+      name: 'Your name and message may be shared with shop.example.com.',
+    }),
+  ).toBeVisible();
   await expectAccessible(supporter);
+  await nameField(supporter).fill('Bola A.');
   await card(supporter).getByRole('button', { name: 'Pay ₦5,000' }).click();
   await supporter.waitForURL(/\/mock-checkout\//);
   await supporter.getByRole('button', { name: /^Pay/ }).click();
   await supporter.waitForURL(/\/tip\//);
   const tipId = new URL(supporter.url()).pathname.split('/')[2]!;
+  const [stored] = await sql<{ name: string | null; message: string | null }>(
+    `SELECT t.payer_display_label AS name, m.body AS message
+       FROM tips t LEFT JOIN tip_messages m ON m.tip_id = t.id WHERE t.id = $1`,
+    [tipId],
+  );
+  expect(stored).toEqual({ name: 'Bola A.', message: 'A private note' });
   await expect(h1(supporter, /got your tip\.$/)).toBeVisible({
     timeout: 30_000,
   });

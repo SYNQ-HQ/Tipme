@@ -196,10 +196,14 @@ export const hostedCheckoutRead = (id: string) =>
     {},
   );
 
-export const hostedCheckoutPay = (id: string) =>
+/** Pay, with the name and message the supporter left in C1's fields (owner, 20 Dec 2026). */
+export const hostedCheckoutPay = (
+  id: string,
+  words: { supporterName: string; message: string },
+) =>
   call<HostedCheckoutPayment>(
     `/v1/hosted-checkouts/${encodeURIComponent(id)}/pay`,
-    { method: 'POST' },
+    json(words),
   );
 
 /** The pretend partner's account set-up page (Giving): where the account stands, and moving it. */
