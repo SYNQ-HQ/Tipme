@@ -176,20 +176,21 @@ export function HostedCheckoutView() {
     let active = true;
     void hostedCheckoutRead(id).then((result) => {
       if (!active) return;
-      if (result.ok) {
-        setRead({ kind: 'view', view: result.data });
-        setWords(
-          (kept) =>
-            kept ?? {
-              name: result.data.supporterName ?? '',
-              message: result.data.message ?? '',
-            },
-        );
-      }
-      else
+      if (!result.ok) {
         setRead({
           kind: result.status === 404 ? 'not-found' : 'unavailable',
         });
+        return;
+      }
+      setRead({ kind: 'view', view: result.data });
+      // C1's fields start from the site's words once; after that they are the supporter's.
+      setWords(
+        (kept) =>
+          kept ?? {
+            name: result.data.supporterName ?? '',
+            message: result.data.message ?? '',
+          },
+      );
     });
     return () => {
       active = false;
@@ -417,7 +418,9 @@ export function HostedCheckoutView() {
             {editing && (
               <>
                 <div className="tpr-fld">
-                  <label htmlFor={`${fieldId}-name`}>Your name (optional)</label>
+                  <label htmlFor={`${fieldId}-name`}>
+                    Your name (optional)
+                  </label>
                   <input
                     id={`${fieldId}-name`}
                     type="text"
