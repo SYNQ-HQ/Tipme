@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Approval:** NOT YET APPROVED. Boards: artifact `WuaZC9HXBo6ezBisVDKGG3`, route `#/app-fees` (F1–F10), version `1797768063-4a22`, with 13 owner questions and Claude's defaults on the board. This plan follows those defaults; if the owner changes one, change the matching decision below before building. Two money values are NOT defaults and stay open (Global Constraints, "Open money items").
+**Approval:** owner approved the boards (artifact `WuaZC9HXBo6ezBisVDKGG3`, route `#/app-fees`, F1–F10, version `1797768063-4a22`) and all 13 defaults on 20 Dec 2026 ("the screens and defaults are approved"). Two money values are NOT defaults and stay open until the owner's margin check (Global Constraints, "Open money items").
 
 **Goal:** An OAuth app (step 8) may add its own fee on top of a tip, only for TipMe users who connected it and allowed that fee on the consent screen, and only where TipMe collects for them (You collect). The supporter sees tip + app fee + total before paying and on the receipt; the fee lands in the app's own App earnings balance (`app_payable`), which the app owner withdraws separately with the ₦50 fee; a staff refund keeps the fee, a chargeback takes it back and below zero holds withdrawals. Ops sets the cap and the processing payer (two-person) and per-app custom TipMe rates. Everything sits behind `developer_app_fees` (money switch, off), which cannot be turned on until the cap is set.
 
@@ -26,7 +26,7 @@
 ## Global Constraints
 
 - Copy the boards exactly (F1–F10): words, order, sizes, colours. Where the board is silent, the smallest call, listed in the PR body.
-- No real payments. Never call the payment partner's APIs in tests or checks. Never name the payment partner in anything that reaches a screen, copy, logs or docs ("payment partner"). Nothing implies partner, legal or regulatory approval; the spec's "Must be confirmed before launch" item still blocks live.
+- No real payments. Never call the payment partner's APIs in tests or checks. Never name the payment partner in anything that reaches a screen, copy, logs or docs ("payment partner"). Nothing implies regulatory approval. The owner said on 17 Dec 2026 that partner and legal sign-off for the public API is in hand ("Partner and legal ok - we have those"); live still waits for the margin check, the developer terms, the sandbox test and the owner turning on `developer_app_fees`.
 - **Open money items (never coded as a number):** the app fee cap and who pays processing on the app fee. There is NO coded default for either: `app_fee_cap_settings` starts empty, `appFeeCapInForce` returns `null`, and with `null` no checkout carries an app fee and `developer_app_fees` cannot be turned on. The spec's 10% is a proposal and is not used. Tests insert a cap row with an obviously test-only value (`1234` bps) and both payer values.
 - Processing on the app fee is computed only from Card costs in force (`cardCostInForce`): never a second stored rate.
 - Money: integer minor units (bigint), NGN only; amounts as strings in contracts. Every posting balanced, append-only, one operation key per tip (unchanged keys).
