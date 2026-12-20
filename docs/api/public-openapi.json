@@ -642,7 +642,8 @@
                               "tip.refunded",
                               "tip.reversed",
                               "payout.paid",
-                              "payout.failed"
+                              "payout.failed",
+                              "app.authorization.revoked"
                             ]
                           },
                           "created_at": {
@@ -720,7 +721,8 @@
                                         "type": "string",
                                         "enum": [
                                           "tipme",
-                                          "api_key"
+                                          "api_key",
+                                          "app"
                                         ]
                                       },
                                       "tag": {
@@ -961,6 +963,38 @@
                                       "created_at",
                                       "tip"
                                     ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "object": {
+                                        "type": "string",
+                                        "const": "authorization"
+                                      },
+                                      "grant": {
+                                        "type": "string",
+                                        "pattern": "^grant_[0-9A-Za-z]{24}$"
+                                      },
+                                      "account": {
+                                        "type": "string",
+                                        "pattern": "^acct_[0-9A-Za-z]{24}$"
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                          "user",
+                                          "app",
+                                          "reuse",
+                                          "deleted"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "object",
+                                      "grant",
+                                      "account",
+                                      "reason"
+                                    ]
                                   }
                                 ]
                               }
@@ -968,6 +1002,10 @@
                             "required": [
                               "object"
                             ]
+                          },
+                          "account": {
+                            "type": "string",
+                            "pattern": "^acct_[0-9A-Za-z]{24}$"
                           }
                         },
                         "required": [
@@ -1072,7 +1110,8 @@
                             "tip.refunded",
                             "tip.reversed",
                             "payout.paid",
-                            "payout.failed"
+                            "payout.failed",
+                            "app.authorization.revoked"
                           ]
                         },
                         "created_at": {
@@ -1150,7 +1189,8 @@
                                       "type": "string",
                                       "enum": [
                                         "tipme",
-                                        "api_key"
+                                        "api_key",
+                                        "app"
                                       ]
                                     },
                                     "tag": {
@@ -1391,6 +1431,38 @@
                                     "created_at",
                                     "tip"
                                   ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "object": {
+                                      "type": "string",
+                                      "const": "authorization"
+                                    },
+                                    "grant": {
+                                      "type": "string",
+                                      "pattern": "^grant_[0-9A-Za-z]{24}$"
+                                    },
+                                    "account": {
+                                      "type": "string",
+                                      "pattern": "^acct_[0-9A-Za-z]{24}$"
+                                    },
+                                    "reason": {
+                                      "type": "string",
+                                      "enum": [
+                                        "user",
+                                        "app",
+                                        "reuse",
+                                        "deleted"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "object",
+                                    "grant",
+                                    "account",
+                                    "reason"
+                                  ]
                                 }
                               ]
                             }
@@ -1398,6 +1470,10 @@
                           "required": [
                             "object"
                           ]
+                        },
+                        "account": {
+                          "type": "string",
+                          "pattern": "^acct_[0-9A-Za-z]{24}$"
                         }
                       },
                       "required": [
@@ -1978,7 +2054,8 @@
                             "type": "string",
                             "enum": [
                               "tipme",
-                              "api_key"
+                              "api_key",
+                              "app"
                             ]
                           },
                           "tag": {
@@ -2171,7 +2248,8 @@
                           "type": "string",
                           "enum": [
                             "tipme",
-                            "api_key"
+                            "api_key",
+                            "app"
                           ]
                         },
                         "tag": {
@@ -2320,7 +2398,11 @@
                   "AMOUNT_BELOW_MINIMUM",
                   "IDEMPOTENCY_CONFLICT",
                   "TOO_MANY_OPEN_CHECKOUTS",
-                  "KEY_PAUSED"
+                  "KEY_PAUSED",
+                  "APP_SUSPENDED",
+                  "APP_NOT_REVIEWED",
+                  "GRANT_REVOKED",
+                  "APP_LIMIT_REACHED"
                 ]
               },
               "message": {

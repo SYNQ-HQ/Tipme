@@ -28119,7 +28119,7 @@
                   },
                   "permissions": {
                     "default": [],
-                    "maxItems": 35,
+                    "maxItems": 37,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -28158,7 +28158,9 @@
                         "referrals.manage",
                         "bank_names.review",
                         "giving.route",
-                        "giving.fees"
+                        "giving.fees",
+                        "developers.view",
+                        "developers.manage"
                       ]
                     }
                   }
@@ -28242,7 +28244,7 @@
                     "maxLength": 300
                   },
                   "permissions": {
-                    "maxItems": 35,
+                    "maxItems": 37,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -28281,7 +28283,9 @@
                         "referrals.manage",
                         "bank_names.review",
                         "giving.route",
-                        "giving.fees"
+                        "giving.fees",
+                        "developers.view",
+                        "developers.manage"
                       ]
                     }
                   }
@@ -28420,7 +28424,7 @@
                 "type": "object",
                 "properties": {
                   "permissions": {
-                    "maxItems": 35,
+                    "maxItems": 37,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -28459,7 +28463,9 @@
                         "referrals.manage",
                         "bank_names.review",
                         "giving.route",
-                        "giving.fees"
+                        "giving.fees",
+                        "developers.view",
+                        "developers.manage"
                       ]
                     }
                   }
@@ -28578,7 +28584,7 @@
                     "maxLength": 500
                   },
                   "additions": {
-                    "maxItems": 35,
+                    "maxItems": 37,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -28617,12 +28623,14 @@
                         "referrals.manage",
                         "bank_names.review",
                         "giving.route",
-                        "giving.fees"
+                        "giving.fees",
+                        "developers.view",
+                        "developers.manage"
                       ]
                     }
                   },
                   "removals": {
-                    "maxItems": 35,
+                    "maxItems": 37,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -28661,7 +28669,9 @@
                         "referrals.manage",
                         "bank_names.review",
                         "giving.route",
-                        "giving.fees"
+                        "giving.fees",
+                        "developers.view",
+                        "developers.manage"
                       ]
                     }
                   }
