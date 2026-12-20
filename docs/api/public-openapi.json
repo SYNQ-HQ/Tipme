@@ -865,7 +865,8 @@
                               "tip.reversed",
                               "payout.paid",
                               "payout.failed",
-                              "app.authorization.revoked"
+                              "app.authorization.revoked",
+                              "app.authorization.updated"
                             ]
                           },
                           "created_at": {
@@ -1207,7 +1208,8 @@
                                           "user",
                                           "app",
                                           "reuse",
-                                          "deleted"
+                                          "deleted",
+                                          "scopes"
                                         ]
                                       }
                                     },
@@ -1216,6 +1218,45 @@
                                       "grant",
                                       "account",
                                       "reason"
+                                    ]
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "object": {
+                                        "type": "string",
+                                        "const": "authorization"
+                                      },
+                                      "grant": {
+                                        "type": "string",
+                                        "pattern": "^grant_[0-9A-Za-z]{24}$"
+                                      },
+                                      "account": {
+                                        "type": "string",
+                                        "pattern": "^acct_[0-9A-Za-z]{24}$"
+                                      },
+                                      "scopes": {
+                                        "minItems": 1,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "enum": [
+                                            "pages:read",
+                                            "checkouts:write",
+                                            "tips:read",
+                                            "tips.messages:read",
+                                            "balance:read",
+                                            "payouts:read",
+                                            "events:read"
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "object",
+                                      "grant",
+                                      "account",
+                                      "scopes"
                                     ]
                                   }
                                 ]
@@ -1333,7 +1374,8 @@
                             "tip.reversed",
                             "payout.paid",
                             "payout.failed",
-                            "app.authorization.revoked"
+                            "app.authorization.revoked",
+                            "app.authorization.updated"
                           ]
                         },
                         "created_at": {
@@ -1675,7 +1717,8 @@
                                         "user",
                                         "app",
                                         "reuse",
-                                        "deleted"
+                                        "deleted",
+                                        "scopes"
                                       ]
                                     }
                                   },
@@ -1684,6 +1727,45 @@
                                     "grant",
                                     "account",
                                     "reason"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "object": {
+                                      "type": "string",
+                                      "const": "authorization"
+                                    },
+                                    "grant": {
+                                      "type": "string",
+                                      "pattern": "^grant_[0-9A-Za-z]{24}$"
+                                    },
+                                    "account": {
+                                      "type": "string",
+                                      "pattern": "^acct_[0-9A-Za-z]{24}$"
+                                    },
+                                    "scopes": {
+                                      "minItems": 1,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "pages:read",
+                                          "checkouts:write",
+                                          "tips:read",
+                                          "tips.messages:read",
+                                          "balance:read",
+                                          "payouts:read",
+                                          "events:read"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "object",
+                                    "grant",
+                                    "account",
+                                    "scopes"
                                   ]
                                 }
                               ]
@@ -2701,7 +2783,8 @@
                   "APP_SUSPENDED",
                   "APP_NOT_REVIEWED",
                   "GRANT_REVOKED",
-                  "APP_LIMIT_REACHED"
+                  "APP_LIMIT_REACHED",
+                  "APP_PAUSED"
                 ]
               },
               "message": {

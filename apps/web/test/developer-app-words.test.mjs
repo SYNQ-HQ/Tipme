@@ -13,6 +13,8 @@ import {
 import {
   SCOPE_WORDS,
   appLetter,
+  appLogoSrc,
+  possessive,
   siteLabel,
 } from '../src/lib/oauth/scope-words.ts';
 
@@ -101,4 +103,29 @@ test('every scope has plain words; only messages are private; letters and sites 
   assert.equal(appLetter(' example'), 'E');
   assert.equal(siteLabel('https://books.example.com/'), 'books.example.com');
   assert.equal(siteLabel('not a url'), 'not a url');
+});
+
+test('fix round 1: "Books’" and "Ledger’s"; a logo only from a logo id', () => {
+  assert.equal(possessive('Example Books'), 'Example Books’');
+  assert.equal(possessive('Ledger'), 'Ledger’s');
+  const id = '0193f5a4-1111-7aaa-8bbb-123456789abc';
+  assert.match(
+    appLogoSrc(id),
+    /\/v1\/app-logos\/0193f5a4-1111-7aaa-8bbb-123456789abc\.webp$/,
+  );
+  assert.equal(appLogoSrc(null), null);
+  assert.equal(appLogoSrc('../x'), null);
+  assert.equal(appLogoSrc('https://evil.example/x.png'), null);
+});
+
+test('fix round 1: the uploaded logo goes in the body, and a refused logo is marked', () => {
+  const id = '0193f5a4-1111-7aaa-8bbb-123456789abc';
+  assert.equal(
+    bodyOf({ ...blankAppForm(), logoUploadId: id }).logoUploadId,
+    id,
+  );
+  assert.equal(blankAppForm().logoUploadId, null);
+  assert.deepEqual(Object.keys(fieldErrors(['logoUploadId'])), [
+    'logoUploadId',
+  ]);
 });

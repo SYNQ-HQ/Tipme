@@ -15,12 +15,14 @@ Connect with TipMe lets your app read a TipMe user's tips, balance and withdrawa
 
 In your dashboard, open **Developers → Apps** and make an app:
 
-- its name, website and privacy policy;
+- its name, logo (optional; a square picture works best, and without one people see its first letter), website and privacy policy;
 - whether it runs on a server or in a browser or on a phone;
 - the redirect URIs TipMe may send people back to, matched exactly: `https` only, no fragment. `http://localhost` and `http://127.0.0.1` work for test connections only;
 - the scopes it asks for.
 
 You get a client id that starts with `app_`. A server app also gets a client secret that starts with `tm_cs_`. TipMe shows the secret once: keep it on your server, never in a web page or an app. You can roll it later from the app's Credentials tab, and keep the old one working for 24 hours.
+
+A client secret works with real tips, so making or rolling one takes the same checks as a live API key: a code TipMe emails you, no new secret for 72 hours after your email changes, and an email telling you it happened.
 
 One app works in test and live. Test connections never touch real money.
 
@@ -47,6 +49,8 @@ The person signs in, sees your app's name and website, whether TipMe has reviewe
 - **Allow** sends them to your `redirect_uri` with `code` and your `state`. The code works once, for 10 minutes.
 - **Cancel** sends them back with `error=access_denied` and your `state`.
 - If the client id or redirect URI is wrong, TipMe does not send them back at all: they see that the link isn't right.
+
+Connecting your own app to your own account in live mode takes the live API key checks too: you enter a code TipMe emails you, and you get an email afterwards. It never skips the screen, even when nothing new is asked.
 
 ## 3. Swap the code for tokens
 
@@ -129,6 +133,8 @@ A person can revoke your app at any time in **Settings → Sign-in and security 
 
 Ask only for what your app needs. If you later ask for more, the person sees which permissions are new.
 
+If you remove a scope from your app (once the change is reviewed, or at once for an app not yet reviewed), every connection loses it straight away, for API calls and webhooks. Your app receives `app.authorization.updated` with the scopes left. A connection left with none ends, with `app.authorization.revoked` and reason `scopes`. Adding a scope never widens a connection: the person has to allow it.
+
 ## Test and live
 
 Send `mode=test` to make a test connection. It reads the account's test data, and its checkouts never take real money. Test connections may use `localhost` redirect URIs. See [Test mode](/guides/test-mode).
@@ -142,7 +148,13 @@ An app works in test mode, and on its owner's own account in live, straight away
 | Not reviewed, or test | 60                                         |
 | Reviewed              | 600                                        |
 
-If TipMe suspends an app, all its tokens stop working and its open checkouts can't be paid.
+If TipMe suspends an app, all its tokens stop working, its open checkouts can't be paid and its queued webhooks stop.
+
+### Failed payments
+
+As with API keys, if many payments from your app's live checkouts fail within an hour on one account (10 on Free, 25 on Pro, 50 on Business Pro), TipMe pauses your app on that account for 24 hours. New checkouts are refused with `APP_PAUSED` (403), and open ones can't be paid. Your app keeps working on other accounts.
+
+Live checkouts never return to `localhost`, even if your app lists a `localhost` return URL for testing.
 
 ## Webhooks
 
@@ -159,7 +171,18 @@ When a connection ends, your app receives `app.authorization.revoked`:
 }
 ```
 
-`reason` is `user` (the person revoked it), `app` (your app revoked it), `reuse` (an old refresh token was used again) or `deleted` (the app was deleted).
+`reason` is `user` (the person revoked it), `app` (your app revoked it), `reuse` (an old refresh token was used again), `deleted` (the app was deleted) or `scopes` (you removed every scope the connection had).
+
+When you remove some of a connection's scopes, your app receives `app.authorization.updated`:
+
+```json
+{
+  "object": "authorization",
+  "grant": "grant_…",
+  "account": "acct_…",
+  "scopes": ["pages:read"]
+}
+```
 
 ## Errors
 

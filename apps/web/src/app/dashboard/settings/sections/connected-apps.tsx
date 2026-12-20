@@ -13,8 +13,9 @@ import {
 
 // Settings → Connected apps (public API step 8, board A5, approved 20 Dec 2026): every account, not
 // only developers. The apps a person allowed, what each can do in the consent screen's words, and
-// Revoke (Remove for an app TipMe suspended). Shown while the oauth_apps switch is on: its read
-// answers 404 otherwise, and nothing is drawn. The last part of Sign-in and security.
+// Revoke (Remove for an app TipMe suspended). Shown while the oauth_apps switch is on, and while it
+// is off to anyone with a connection, so they can still revoke (fix round 1, I-2); otherwise its read
+// answers 404 and nothing is drawn. The last part of Sign-in and security.
 
 type Read =
   | { kind: 'loading' }

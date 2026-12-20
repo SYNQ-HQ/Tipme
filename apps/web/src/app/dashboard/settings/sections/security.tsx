@@ -657,7 +657,7 @@ export function SecuritySection() {
       <ContactDetails />
       <RecoveryEmailCard />
       <Devices />
-      {/* Public API step 8 (board A5): only while the oauth_apps switch is on. */}
+      {/* Public API step 8 (board A5): while oauth_apps is on, or to anyone with a connection. */}
       <ConnectedApps />
     </SettingsChapter>
   );

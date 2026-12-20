@@ -3,6 +3,8 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
+  createApiCheckout,
+  createTestCheckout,
   DEMO_PROFILES,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
@@ -170,7 +172,10 @@ const decide = (query, decision, cookie = ada.cookie, extra = {}) =>
 
 test('switch off: every route is an unknown path, but Connected apps still lists and revokes', async () => {
   const { app } = await tobiApp();
-  assert.equal((await decide(authorizeQuery(app.clientId), 'allow')).status, 200);
+  assert.equal(
+    (await decide(authorizeQuery(app.clientId), 'allow')).status,
+    200,
+  );
   await setSwitch(database.pool, 'oauth_apps', false);
   await refused(await call('GET', '/v1/me/developer/apps'), 404, 'NOT_FOUND');
   await refused(
@@ -188,6 +193,12 @@ test('switch off: every route is an unknown path, but Connected apps still lists
     `/v1/me/connected-apps/${connection.grant}/revoke`,
   );
   assert.equal(revoked.status, 200);
+  // Someone with nothing to revoke sees no new section while apps are off: 404, as before.
+  await refused(
+    await call('GET', '/v1/me/connected-apps', { cookie: tobi.cookie }),
+    404,
+    'NOT_FOUND',
+  );
 });
 
 test('M-6: the consent screen is the bad page while the mode’s API is off', async () => {
@@ -207,6 +218,15 @@ test('M-6: the consent screen is the bad page while the mode’s API is off', as
 });
 
 test('I-1: your own app on your own live account needs the emailed code and sends a notice; never straight back', async () => {
+  const notices = async () =>
+    Number(
+      (
+        await database.pool.query(
+          `SELECT count(*) AS n FROM mail_messages WHERE type = 'developer_live_key_made'`,
+        )
+      ).rows[0].n,
+    );
+  const before = await notices();
   const { app } = await tobiApp({ reviewed: false });
   const query = authorizeQuery(app.clientId);
   const asked = await check(query, tobi.cookie);
@@ -228,12 +248,11 @@ test('I-1: your own app on your own live account needs the emailed code and send
     new URL((await allowed.json()).data.redirect).searchParams.get('code'),
     /^[0-9A-Za-z]{43}$/,
   );
-  const notices = (
-    await database.pool.query(
-      `SELECT 1 FROM mail_messages WHERE type = 'developer_live_key_made'`,
-    )
-  ).rows;
-  assert.equal(notices.length, 2, 'the secret made, then the live access');
+  assert.equal(
+    (await notices()) - before,
+    2,
+    'the secret made, then the live access',
+  );
   // Nothing new asked: still the screen with the code, never straight back.
   const again = await check(query, tobi.cookie);
   assert.equal(again.view, 'ask');
@@ -542,7 +561,10 @@ test('apps: the secret once, the plan limit, changes waiting on a reviewed app, 
   // Free allows one app.
   await refused(
     await call('POST', '/v1/me/developer/apps', {
-      body: { ...appBody({ name: 'Two' }), emailCode: await liveCode(ada, ADA) },
+      body: {
+        ...appBody({ name: 'Two' }),
+        emailCode: await liveCode(ada, ADA),
+      },
     }),
     403,
     'APP_LIMIT_REACHED',
@@ -669,4 +691,64 @@ test('connected apps: only the person’s own; revoke ends it; remove hides a su
     (await (await call('GET', '/v1/me/connected-apps')).json()).data,
     [],
   );
+});
+
+test("I-2 and I-4: an app's checkouts take no Pay while oauth_apps is off or the app is paused on the account", async () => {
+  await setSwitch(database.pool, 'live_payments', true);
+  const { app } = await tobiApp();
+  for (const mode of ['live', 'test'])
+    assert.equal(
+      (await decide(authorizeQuery(app.clientId, { mode }), 'allow')).status,
+      200,
+      mode,
+    );
+  const grants = Object.fromEntries(
+    (
+      await database.pool.query(
+        'SELECT mode, id FROM oauth_grants WHERE user_id = $1',
+        [ADA.userId],
+      )
+    ).rows.map((row) => [row.mode, row.id]),
+  );
+  const input = (grantUuid) => ({
+    userId: ADA.userId,
+    keyUuid: null,
+    grantUuid,
+    profileId: ADA.id,
+    amountMinor: 500000n,
+    supporterName: null,
+    message: null,
+    returnUrl: null,
+    metadata: {},
+    now: new Date(),
+  });
+  const live = await createApiCheckout(database.db, input(grants.live));
+  const sandbox = await createTestCheckout(database.db, input(grants.test));
+  const pay = () =>
+    fetch(`${stack.api}/v1/hosted-checkouts/${live.publicId}/pay`, {
+      method: 'POST',
+      headers: { origin: WEB },
+    });
+  await setSwitch(database.pool, 'oauth_apps', false);
+  await refused(await pay(), 409, 'TIPPING_NOT_OPEN');
+  await refused(
+    await fetch(`${stack.api}/v1/test-checkouts/${sandbox.publicId}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: WEB },
+      body: JSON.stringify({ outcome: 'pay' }),
+    }),
+    409,
+    'TIPPING_NOT_OPEN',
+  );
+  await setSwitch(database.pool, 'oauth_apps', true);
+  await database.pool.query(
+    `UPDATE oauth_grants SET paused_until = now() + interval '24 hours' WHERE id = $1`,
+    [grants.live],
+  );
+  await refused(await pay(), 409, 'TIPPING_NOT_OPEN');
+  const { rows } = await database.pool.query(
+    'SELECT status FROM api_checkouts WHERE public_id = $1',
+    [live.publicId],
+  );
+  assert.equal(rows[0].status, 'pending');
 });

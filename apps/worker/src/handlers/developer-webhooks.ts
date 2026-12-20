@@ -7,6 +7,7 @@ import {
 } from '@tipme/contracts';
 import {
   claimDueWebhookDeliveries,
+  failAppDeliveries,
   fanOutWebhookEvents,
   purgeWebhookDeliveries,
   recordWebhookAttempt,
@@ -84,6 +85,7 @@ const OPS = {
   claim: claimDueWebhookDeliveries,
   record: recordWebhookAttempt,
   purge: purgeWebhookDeliveries,
+  failApps: (db: Database) => failAppDeliveries(db),
 };
 
 /** One run. The modes are those whose switch is on (test: `developer_test_mode`, live: `developer_api`). */
@@ -93,6 +95,11 @@ export async function handleDeveloperWebhooks(deps: {
   /** Where hosted checkouts live: a checkout's `url` in a body (WEB_ORIGIN). */
   webOrigin: string;
   openModes: () => Promise<ApiKeyMode[]>;
+  /**
+   * Whether `oauth_apps` is on (fix round 1, I-2). Off: apps' endpoints get nothing fanned out or
+   * sent, and their queued deliveries are stopped (failed). Keys' webhooks carry on. Default on.
+   */
+  appsOpen?: () => Promise<boolean>;
   send: (request: WebhookRequest) => Promise<WebhookAttemptOutcome>;
   /** `WEBHOOK_DELIVERY_INTERVAL_MS`: `0` means delivery is off, so a run already queued does nothing. */
   intervalMs?: number;
@@ -115,11 +122,21 @@ export async function handleDeveloperWebhooks(deps: {
   };
   if (deps.intervalMs === 0) return result;
   const modes = await deps.openModes();
+  const apps = deps.appsOpen ? await deps.appsOpen() : true;
+  if (!apps) {
+    const stopped = await ops.failApps(deps.db);
+    if (stopped > 0)
+      deps.log?.({
+        event: 'developer_webhooks.app_deliveries_stopped',
+        count: stopped,
+      });
+  }
   if (modes.length > 0) {
     const fanned = await ops.fanOut(deps.db, {
       modes,
       webOrigin: deps.webOrigin,
       now: now(),
+      apps,
     });
     result.fannedOut = fanned.events;
     result.queued = fanned.deliveries;
@@ -136,6 +153,7 @@ export async function handleDeveloperWebhooks(deps: {
         now: now(),
         limit: BATCH,
         leaseMs: LEASE_MS,
+        apps,
       });
       if (claimed.length === 0) break;
       await Promise.all(claimed.map((delivery) => deliver(delivery)));

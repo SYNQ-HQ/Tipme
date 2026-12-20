@@ -1,8 +1,15 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { OAuthAppSaved, OAuthAppView } from '@tipme/contracts';
-import { developerAppsApi } from '@/lib/developers/developer-api';
+import { AccountContext } from '@/components/account/account-context';
+import { developerApi, developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { madeOn, refusal } from '@/lib/developers/developer-words';
 import {
@@ -35,6 +42,7 @@ import {
   useStepFocus,
   Word,
 } from '../parts';
+import { CodeStep } from '../key-sheets';
 import { AppFormBody } from './app-form';
 import { AppTile, ReviewTag, scopeCode, Soon } from './app-parts';
 
@@ -118,6 +126,59 @@ const TABS = [
 ] as const;
 type AppTab = (typeof TABS)[number][0];
 
+/** A refusal the code step shows under its field (the live key gates, fix round 1, I-1). */
+const CODE_CODES = new Set(['CODE_INVALID', 'CODE_EXPIRED', 'SIGN_IN_LOCKED']);
+const isCodeRefusal = (r: { code: string; fields?: string[] }) =>
+  CODE_CODES.has(r.code) ||
+  (r.code === 'VALIDATION_FAILED' && Boolean(r.fields?.includes('emailCode')));
+
+/**
+ * The emailed code's state (fix round 1, I-1): asked for before a server app's secret is made or
+ * rolled, as a live key's is, since one secret works live.
+ */
+function useAppCode() {
+  const email = useContext(AccountContext)?.account?.email ?? null;
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const ask = async (): Promise<string | null> => {
+    const r = await developerApi.keyCode();
+    if (!r.ok) return refusal(r);
+    setCode('');
+    setError('');
+    setNote('');
+    setOpen(true);
+    return null;
+  };
+  const resend = async () => {
+    setNote('');
+    const r = await developerApi.keyCode();
+    setNote(r.ok ? 'We sent a new code.' : refusal(r));
+  };
+  return {
+    email,
+    open,
+    close: () => setOpen(false),
+    code,
+    setCode: (next: string) => {
+      setCode(next);
+      setError('');
+    },
+    error,
+    setError,
+    note,
+    ask,
+    resend,
+    /** The code typed, or null with the field marked. */
+    ready: (): string | null => {
+      if (/^\d{6}$/.test(code)) return code;
+      setError('Enter the 6-digit code we emailed you.');
+      return null;
+    },
+  };
+}
+
 function tabOf(raw: string | null): AppTab {
   return TABS.some(([id]) => id === raw) ? (raw as AppTab) : 'settings';
 }
@@ -139,21 +200,44 @@ function NewApp() {
   const [refused, setRefused] = useState('');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<OAuthAppSaved | null>(null);
-  const make = async () => {
+  const emailed = useAppCode();
+  // The sheet opens on the code field (as the live key sheet does).
+  useStepFocus(emailed.open ? 'code' : null);
+  const make = async (emailCode?: string) => {
     setBusy(true);
     setRefused('');
-    const r = await developerAppsApi.make(bodyOf(form));
+    const r = await developerAppsApi.make({
+      ...bodyOf(form),
+      ...(emailCode ? { emailCode } : {}),
+    });
     setBusy(false);
     if (r.ok) {
       setErrors({});
+      emailed.close();
       const secrets = secretsOf(r.data);
       if (secrets.length) setMade(r.data);
       else router.push(developerHref.app(r.data.app.clientId, 'credentials'));
       return;
     }
+    if (emailCode && isCodeRefusal(r)) {
+      emailed.setError(
+        refusal(r.code === 'VALIDATION_FAILED' ? { code: 'CODE_INVALID' } : r),
+      );
+      return;
+    }
+    emailed.close();
     const fields = r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
     setErrors(fields);
     if (!Object.keys(fields).length) setRefused(refusal(r));
+  };
+  // A server app's secret works live, so it is made only with the emailed code (fix round 1, I-1).
+  const submit = async () => {
+    if (form.kind === 'public') return make();
+    setBusy(true);
+    setRefused('');
+    const refused = await emailed.ask();
+    setBusy(false);
+    if (refused) setRefused(refused);
   };
   const count = Object.keys(errors).length;
   return (
@@ -196,11 +280,35 @@ function NewApp() {
             </>
           }
           submit="Make app"
-          busy={busy}
-          onSubmit={() => void make()}
+          busy={busy && !emailed.open}
+          onSubmit={() => void submit()}
           onCancel={() => router.push(developerHref.apps)}
         />
       </Card>
+      <PosterSheet
+        open={emailed.open}
+        onClose={emailed.close}
+        busy={busy}
+        title="Check your email"
+        testId="dpa-code-sheet"
+      >
+        {emailed.open && (
+          <CodeStep
+            email={emailed.email}
+            purpose="app_make"
+            code={emailed.code}
+            setCode={emailed.setCode}
+            error={emailed.error}
+            note={emailed.note}
+            busy={busy}
+            onSubmit={() => {
+              const code = emailed.ready();
+              if (code) void make(code);
+            }}
+            onResend={() => void emailed.resend()}
+          />
+        )}
+      </PosterSheet>
       {made && (
         <SecretsSheet
           secrets={secretsOf(made)}
@@ -299,7 +407,7 @@ function AppHead({
         chip="Developers · App"
         hi={
           <span className="dpa-hi">
-            <AppTile name={app.name} />
+            <AppTile name={app.name} logo={app.logoUploadId} />
             <span>{app.name}</span>
           </span>
         }
@@ -572,19 +680,45 @@ function Credentials({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
+  const emailed = useAppCode();
   const hold = useRevealHold(secret);
-  useStepFocus(secret ? 'secret' : rolling ? 'roll' : null);
-  const roll = async () => {
+  useStepFocus(
+    secret ? 'secret' : emailed.open ? 'code' : rolling ? 'roll' : null,
+  );
+  // Every roll needs the emailed code (fix round 1, I-1): the secret works live.
+  const ask = async () => {
     setBusy(true);
     setError('');
-    const r = await developerAppsApi.rollSecret(app.clientId, { keepOld });
+    const refused = await emailed.ask();
     setBusy(false);
-    if (!r.ok) return setError(refusal(r));
+    if (refused) setError(refused);
+  };
+  const roll = async () => {
+    const emailCode = emailed.ready();
+    if (!emailCode) return;
+    setBusy(true);
+    const r = await developerAppsApi.rollSecret(app.clientId, {
+      keepOld,
+      emailCode,
+    });
+    setBusy(false);
+    if (!r.ok) {
+      if (isCodeRefusal(r))
+        return emailed.setError(
+          refusal(
+            r.code === 'VALIDATION_FAILED' ? { code: 'CODE_INVALID' } : r,
+          ),
+        );
+      emailed.close();
+      return setError(refusal(r));
+    }
+    emailed.close();
     onChange(r.data.app);
     setSecret(r.data.clientSecret);
   };
   const close = () => {
     setRolling(false);
+    emailed.close();
     setSecret(null);
   };
   return (
@@ -691,7 +825,20 @@ function Credentials({
         title={secret ? 'Your client secret' : 'Roll the client secret'}
         testId="dpa-roll-sheet"
       >
-        {rolling && !secret && (
+        {rolling && !secret && emailed.open && (
+          <CodeStep
+            email={emailed.email}
+            purpose="app_roll"
+            code={emailed.code}
+            setCode={emailed.setCode}
+            error={emailed.error}
+            note={emailed.note}
+            busy={busy}
+            onSubmit={() => void roll()}
+            onResend={() => void emailed.resend()}
+          />
+        )}
+        {rolling && !secret && !emailed.open && (
           <div className="dpd-form">
             <p className="dpd-p">
               You get a new secret, shown once. Then choose what happens to the
@@ -723,8 +870,8 @@ function Credentials({
               </Slip>
             )}
             <div className="dpd-btns">
-              <Pill tone="p" busy={busy} onClick={() => void roll()}>
-                Roll secret
+              <Pill tone="p" busy={busy} onClick={() => void ask()}>
+                Continue
               </Pill>
               <Pill tone="ghost" onClick={close}>
                 Cancel

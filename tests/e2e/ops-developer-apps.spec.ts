@@ -31,6 +31,7 @@ function app(over: Partial<OAuthAppView> = {}): OAuthAppView {
   return {
     clientId: CLIENT,
     name: 'Example Books',
+    logoUploadId: null,
     kind: 'server',
     website: 'https://books.example.com',
     privacyUrl: 'https://books.example.com/privacy',
@@ -97,12 +98,37 @@ async function holdApps(page: Page, start: OAuthAppView[]) {
     const found = state.apps.find((a) => a.clientId === id);
     if (!found)
       return refuse(route, 404, { code: 'NOT_FOUND', message: 'Not found.' });
+    // Fix round 1: the URL check (a checklist item, never a block).
+    if (req.method() === 'GET' && action === 'url-check')
+      return ok(route, {
+        website: {
+          url: found.website,
+          reachable: true,
+          status: 200,
+          problem: null,
+        },
+        privacyUrl: {
+          url: found.privacyUrl,
+          reachable: false,
+          status: 404,
+          problem: 'http_status',
+        },
+        checkedAt: NOW,
+      });
     if (req.method() === 'GET')
       return ok(route, {
         app: found,
         ownerHandle: 'bookshop',
         ownerPlan: 'pro',
         ownerSince: NOW,
+        history: [
+          {
+            action: 'rejected',
+            at: NOW,
+            staff: 't•••@example.com',
+            reason: 'No privacy page yet.',
+          },
+        ],
       });
     state.asked.push({ action: action!, body: req.postDataJSON() });
     found.reviewState =
@@ -173,6 +199,15 @@ test.describe('ops → developer apps', () => {
     await expect(
       sheet.getByText('Authors connect TipMe to their book pages.'),
     ).toBeVisible();
+    // Fix round 1: who decided what, and whether the pages open.
+    await expect(sheet.getByText('No privacy page yet.')).toBeVisible();
+    await expect(sheet.getByText(/t•••@example\.com/)).toBeVisible();
+    await expect(
+      sheet.getByText('None: people see the first letter'),
+    ).toBeVisible();
+    await sheet.getByRole('button', { name: 'Check they open' }).click();
+    await expect(sheet.getByText('Opens (200)')).toBeVisible();
+    await expect(sheet.getByText('Answers 404')).toBeVisible();
     await hold(
       page,
       sheet.getByRole('button', { name: 'Hold to approve Example Books' }),
@@ -236,5 +271,14 @@ test.describe('ops → developer apps', () => {
     await page.goto('/ops/developers/apps');
     await expect(page.getByText('Example Books').first()).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
+    // The sheet stacks each label over its value on a phone (board A8, fix round 1).
+    await page.getByRole('button', { name: 'Example Books. Open' }).click();
+    const sheet = page.getByTestId('ops-app-sheet');
+    const pair = sheet
+      .locator('.ops-kv > div')
+      .filter({ hasText: 'Client id' });
+    const label = (await pair.locator('dt').boundingBox())!;
+    const value = (await pair.locator('dd').boundingBox())!;
+    expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
   });
 });

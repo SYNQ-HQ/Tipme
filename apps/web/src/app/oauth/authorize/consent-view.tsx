@@ -13,11 +13,14 @@ import type {
   AuthorizeScope,
 } from '@tipme/contracts';
 import { Wordmark } from '@/components/brand';
+import { refusal, type Refused } from '@/lib/developers/developer-words';
 import { apiFetch } from '@/lib/session-client';
 import {
   APP_NEVER,
   SCOPE_WORDS,
   appLetter,
+  appLogoSrc,
+  possessive,
   siteLabel,
 } from '@/lib/oauth/scope-words';
 
@@ -90,10 +93,28 @@ function Frame({ state, children }: { state: string; children: ReactNode }) {
   );
 }
 
-function Tile({ name, tone }: { name: string; tone?: 'k' | 'w' }) {
+/** The app's logo when it has one (fix round 1), else its letter on the board's tile. */
+function Tile({
+  name,
+  tone,
+  logo,
+}: {
+  name: string;
+  tone?: 'k' | 'w';
+  logo?: string | null;
+}) {
+  const src = appLogoSrc(logo);
   return (
-    <span className={`apc-tile${tone ? ` ${tone}` : ''}`} aria-hidden="true">
-      {appLetter(name)}
+    <span
+      className={`apc-tile${tone ? ` ${tone}` : ''}${src ? ' img' : ''}`}
+      aria-hidden="true"
+    >
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a small API-served logo, already 256 px
+        <img src={src} alt="" width={64} height={64} />
+      ) : (
+        appLetter(name)
+      )}
     </span>
   );
 }
@@ -109,7 +130,7 @@ function Who({
 }) {
   return (
     <div className="apc-who">
-      <Tile name={app.name} />
+      <Tile name={app.name} logo={app.logoUploadId} />
       <span className="apc-chip">{chip}</span>
       <h1 className="apc-h1">{title}</h1>
       <p className="apc-web">
@@ -178,7 +199,7 @@ function Stop({
   action,
 }: {
   state: string;
-  tile?: { name: string; tone?: 'k' | 'w' };
+  tile?: { name: string; tone?: 'k' | 'w'; logo?: string | null };
   chip: string;
   title: string;
   say: ReactNode;
@@ -188,7 +209,7 @@ function Stop({
   return (
     <Frame state={state}>
       <section className="apc-stop" aria-labelledby="apc-title">
-        {tile && <Tile name={tile.name} tone={tile.tone} />}
+        {tile && <Tile name={tile.name} tone={tile.tone} logo={tile.logo} />}
         <span className="apc-chip">{chip}</span>
         <h1 id="apc-title" className="apc-h1">
           {title}
@@ -229,6 +250,20 @@ function Loading() {
 }
 
 /** This exact request, for the sign-in link's `next` (safeNext keeps /oauth/authorize and its query). */
+/** The live key gates' refusals, in the developer pages' words (fix round 1, I-1); else null. */
+const CODE_REFUSALS = new Set([
+  'CODE_INVALID',
+  'CODE_EXPIRED',
+  'SIGN_IN_LOCKED',
+  'TOO_MANY_CODES',
+  'LIVE_KEY_HELD',
+  'EMAIL_VERIFICATION_REQUIRED',
+  'RATE_LIMITED',
+]);
+function codeRefusal(r: Refused): string | null {
+  return CODE_REFUSALS.has(r.code) ? refusal(r) : null;
+}
+
 function hereNext(): string {
   return `/oauth/authorize${location.search}`;
 }
@@ -237,13 +272,26 @@ export function ConsentView() {
   const [shown, setShown] = useState<Shown>({ kind: 'loading' });
   const [busy, setBusy] = useState<'' | 'allow' | 'cancel'>('');
   const [failedDecide, setFailedDecide] = useState(false);
+  // Your own app into your own live account (fix round 1, I-1): the emailed live key code.
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState<'' | 'sending' | 'sent' | 'failed'>(
+    '',
+  );
+  const [codeError, setCodeError] = useState('');
   const [next, setNext] = useState('/oauth/authorize');
   const leaving = useRef(false);
+  const allowNow = useRef<(() => void) | null>(null);
 
   const go = useCallback((check: AuthorizeCheck) => {
     if (check.view === 'auto' && check.redirect) {
       leaving.current = true;
       location.assign(check.redirect);
+      return;
+    }
+    // Nothing new to ask (decision 7): Allow is posted at once, with no screen. The check wrote nothing.
+    if (check.view === 'again') {
+      setShown({ kind: 'loading' });
+      allowNow.current?.();
       return;
     }
     setShown({ kind: 'check', check });
@@ -267,29 +315,58 @@ export function ConsentView() {
     read();
   }, [read]);
 
-  const decide = async (decision: 'allow' | 'cancel') => {
-    setBusy(decision);
-    setFailedDecide(false);
-    const result = await apiFetch<AuthorizeCheck>(
-      '/v1/oauth/authorize/decide',
-      {
-        method: 'POST',
-        body: { query: location.search.replace(/^\?/, ''), decision },
-      },
-    );
-    if (result.ok) {
-      go(result.data);
-      if (result.data.view !== 'auto' || !result.data.redirect) setBusy('');
-      return;
-    }
-    // Signed out meanwhile: the sign-in state, then back here.
-    if (result.status === 401) {
-      read();
+  const decide = useCallback(
+    async (decision: 'allow' | 'cancel', emailCode?: string) => {
+      setBusy(decision);
+      setFailedDecide(false);
+      setCodeError('');
+      const result = await apiFetch<AuthorizeCheck>(
+        '/v1/oauth/authorize/decide',
+        {
+          method: 'POST',
+          body: {
+            query: location.search.replace(/^\?/, ''),
+            decision,
+            ...(emailCode ? { emailCode } : {}),
+          },
+        },
+      );
+      if (result.ok) {
+        go(result.data);
+        if (result.data.view !== 'auto' || !result.data.redirect) setBusy('');
+        return;
+      }
+      // The live key's gates (I-1): a wrong or used code, too many tries, or held after an email change.
+      const refused = codeRefusal(result);
+      if (refused) {
+        setBusy('');
+        setCodeError(refused);
+        return;
+      }
+      // Signed out meanwhile: the sign-in state, then back here.
+      if (result.status === 401) {
+        read();
+        setBusy('');
+        return;
+      }
       setBusy('');
-      return;
-    }
-    setBusy('');
-    setFailedDecide(true);
+      setFailedDecide(true);
+    },
+    [go, read],
+  );
+
+  useEffect(() => {
+    allowNow.current = () => void decide('allow');
+  }, [decide]);
+
+  const sendCode = async () => {
+    setCodeSent('sending');
+    const result = await apiFetch<{ sent: true }>(
+      '/v1/me/developer/keys/code',
+      { method: 'POST', body: {} },
+    );
+    setCodeSent(result.ok ? 'sent' : 'failed');
+    if (!result.ok) setCodeError(refusal(result));
   };
 
   const signOut = async () => {
@@ -319,7 +396,7 @@ export function ConsentView() {
     );
 
   const { check } = shown;
-  if (check.view === 'auto') return <Loading />;
+  if (check.view === 'auto' || check.view === 'again') return <Loading />;
   if (check.view === 'bad')
     return (
       <Stop
@@ -365,7 +442,11 @@ export function ConsentView() {
     return (
       <Stop
         state="blocked"
-        tile={{ name: check.app.name, tone: 'k' }}
+        tile={{
+          name: check.app.name,
+          tone: 'k',
+          logo: check.app.logoUploadId,
+        }}
         chip="Not reviewed yet"
         title={`${check.app.name} isn’t open to other accounts yet`}
         say={
@@ -471,6 +552,51 @@ export function ConsentView() {
               </div>
             )
           )}
+          {check.liveCode && (
+            <div className="apc-code">
+              <p className="apc-small">
+                <b>Live access to your own account.</b> As with a live key,
+                enter the code TipMe emails you.
+              </p>
+              <div className="apc-code-row">
+                <label className="apc-sr" htmlFor="apc-code">
+                  Code from your email
+                </label>
+                <input
+                  id="apc-code"
+                  className="apc-field"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="6-digit code"
+                  value={code}
+                  aria-invalid={codeError ? true : undefined}
+                  aria-describedby={codeError ? 'apc-code-error' : undefined}
+                  onChange={(event) =>
+                    setCode(event.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                />
+                <button
+                  type="button"
+                  className="apc-pill apc-cancel"
+                  disabled={codeSent === 'sending'}
+                  onClick={() => void sendCode()}
+                >
+                  {codeSent === 'sent' ? 'Send again' : 'Email me a code'}
+                </button>
+              </div>
+              {codeSent === 'sent' && !codeError && (
+                <p className="apc-small" role="status">
+                  Code sent. Check your email.
+                </p>
+              )}
+              {codeError && (
+                <p id="apc-code-error" className="apc-small" role="alert">
+                  {codeError}
+                </p>
+              )}
+            </div>
+          )}
           {failedDecide && (
             <p className="apc-small" role="alert">
               That didn’t go through. Nothing was shared. Try again.
@@ -481,8 +607,10 @@ export function ConsentView() {
               type="button"
               className="apc-pill"
               aria-busy={busy === 'allow' || undefined}
-              disabled={busy !== ''}
-              onClick={() => void decide('allow')}
+              disabled={busy !== '' || (check.liveCode && code.length !== 6)}
+              onClick={() =>
+                void decide('allow', check.liveCode ? code : undefined)
+              }
             >
               {busy === 'allow' && <Dots />}
               {busy === 'allow' ? 'Allowing' : 'Allow'}
@@ -514,7 +642,7 @@ export function ConsentView() {
             </button>
             <br />
             You can revoke it any time in Settings → Connected apps. Read{' '}
-            {app.name}’s{' '}
+            {possessive(app.name)}{' '}
             <a href={app.privacyUrl} target="_blank" rel="noreferrer">
               privacy policy
               <span className="apc-sr"> (opens in a new tab)</span>

@@ -69,8 +69,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review` |
 | `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed` |
-| `developers.manage` | GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>POST `/v1/ops/developers/apps/{clientId}/approve`<br>POST `/v1/ops/developers/apps/{clientId}/reject`<br>POST `/v1/ops/developers/apps/{clientId}/restore`<br>POST `/v1/ops/developers/apps/{clientId}/suspend` |
-| `developers.view` | GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}` |
+| `developers.manage` | GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>POST `/v1/ops/developers/apps/{clientId}/approve`<br>POST `/v1/ops/developers/apps/{clientId}/reject`<br>POST `/v1/ops/developers/apps/{clientId}/restore`<br>POST `/v1/ops/developers/apps/{clientId}/suspend`<br>GET `/v1/ops/developers/apps/{clientId}/url-check` |
+| `developers.view` | GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>GET `/v1/ops/developers/apps/{clientId}/url-check` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `email.read` | GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/messages/{id}/content`<br>GET `/v1/ops/email/messages/{id}/timeline`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
@@ -115,6 +115,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/health/payments` | n/a (read) | – | – |
 | GET | `/health/ready` | n/a (read) | – | – |
 | GET | `/health/release` | n/a (read) | – | – |
+| GET | `/v1/app-logos/{file}` | n/a (read) | – | – |
 | POST | `/v1/auth/code` | yes | `auth_sign_in_code` | – |
 | POST | `/v1/auth/email-recovery/confirm` | yes | `auth_verify` | – |
 | POST | `/v1/auth/email-recovery/propose` | yes | `auth_verify` | – |
@@ -294,6 +295,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | PATCH | `/v1/me/developer/apps/{clientId}` | yes | `developer_apps` | – |
 | POST | `/v1/me/developer/apps/{clientId}/review` | yes | `developer_apps` | – |
 | POST | `/v1/me/developer/apps/{clientId}/roll-secret` | yes | `developer_apps` | – |
+| PUT | `/v1/me/developer/apps/logo` | yes | `avatars` | – |
 | GET | `/v1/me/developer/keys` | n/a (read) | – | – |
 | POST | `/v1/me/developer/keys` | yes | `developer_keys` | – |
 | DELETE | `/v1/me/developer/keys/{id}` | yes | – | – |
@@ -543,6 +545,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/developers/apps/{clientId}/reject` | `developers.manage` | yes | – | – |
 | POST | `/v1/ops/developers/apps/{clientId}/restore` | `developers.manage` | yes | – | – |
 | POST | `/v1/ops/developers/apps/{clientId}/suspend` | `developers.manage` | yes | – | – |
+| GET | `/v1/ops/developers/apps/{clientId}/url-check` | `developers.view,developers.manage` | n/a (read) | `developer_apps` | – |
 | GET | `/v1/ops/email/export.csv` | `email.export` | n/a (read) | – | – |
 | GET | `/v1/ops/email/messages` | `issues.view,email.read,email.export` | n/a (read) | – | – |
 | GET | `/v1/ops/email/messages/{id}/content` | `email.read` | n/a (read) | – | – |

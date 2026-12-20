@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppReviewState,
   OAuthAppView,
+  OpsAppUrlChecks,
+  OpsUrlCheck,
   PublicApiScope,
 } from '@tipme/contracts';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
@@ -17,6 +19,7 @@ import {
 } from '@/components/ops/ops-poster-parts';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { reviewTag } from '@/lib/developers/app-words';
+import { appLetter, appLogoSrc } from '@/lib/oauth/scope-words';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
 import { opsFetch } from '@/lib/ops-staff-api';
 
@@ -52,6 +55,39 @@ interface OpsApp {
   ownerHandle: string | null;
   ownerPlan: Plan;
   ownerSince: string | null;
+  /** Staff decisions, newest first, from the audit log (fix round 1): who, when and why. */
+  history: {
+    action: 'approved' | 'rejected' | 'suspended' | 'restored';
+    at: string;
+    staff: string | null;
+    reason: string | null;
+  }[];
+}
+
+const HISTORY_WORDS: Record<OpsApp['history'][number]['action'], string> = {
+  approved: 'Approved',
+  rejected: 'Rejected',
+  suspended: 'Suspended',
+  restored: 'Restored',
+};
+
+/** The URL check's answer in words (a checklist item, never a block). */
+function urlWords(check: OpsUrlCheck): string {
+  if (check.reachable) return `Opens (${check.status})`;
+  switch (check.problem) {
+    case 'http_status':
+      return `Answers ${check.status}`;
+    case 'redirect':
+      return `Sends elsewhere (${check.status}): open it to check`;
+    case 'timeout':
+      return 'No answer in 5 seconds';
+    case 'dns_failed':
+      return 'The address doesn’t exist';
+    case 'refused_address':
+      return 'Not a public https address';
+    default:
+      return 'Couldn’t connect';
+  }
 }
 
 const FILTERS = [
@@ -155,12 +191,24 @@ export function PosterApps() {
   const [asking, setAsking] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [urls, setUrls] = useState<
+    OpsAppUrlChecks | 'checking' | 'failed' | null
+  >(null);
+  const checkUrls = async () => {
+    if (!opened) return;
+    setUrls('checking');
+    const r = await opsFetch<OpsAppUrlChecks>(
+      `${BASE}/${encodeURIComponent(opened)}/url-check`,
+    );
+    setUrls(r.ok ? r.data : 'failed');
+  };
   useEffect(() => {
     if (!opened) return;
     let live = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the sheet shows loading while the read runs
     setDetail(null);
     setDetailFailed(false);
+    setUrls(null);
     void opsFetch<OpsApp>(`${BASE}/${encodeURIComponent(opened)}`).then((r) => {
       if (!live) return;
       if (r.ok) setDetail(r.data);
@@ -348,6 +396,15 @@ export function PosterApps() {
           <div className="ops-dps-page ops-app">
             <dl className="ops-kv">
               <div>
+                <dt>Logo</dt>
+                <dd>
+                  <OpsAppLogo
+                    name={(app.pendingRevision ?? app).name}
+                    logo={(app.pendingRevision ?? app).logoUploadId}
+                  />
+                </dd>
+              </div>
+              <div>
                 <dt>Client id</dt>
                 <dd>
                   <code>{app.clientId}</code>
@@ -445,7 +502,66 @@ export function PosterApps() {
               <li>Privacy policy opens and covers TipMe data</li>
               <li>Scopes match what the app does</li>
               <li>Sign-in addresses belong to the website</li>
+              <li className="ops-app-urls">
+                <span>Website and privacy policy open</span>
+                {urls && typeof urls === 'object' ? (
+                  <span className="ops-app-urlres" role="status">
+                    {(
+                      [
+                        ['Website', urls.website],
+                        ['Privacy policy', urls.privacyUrl],
+                      ] as const
+                    ).map(([label, check]) => (
+                      <span key={label}>
+                        <span
+                          className={`ops-tag ops-${check.reachable ? 'ok' : 'warn'}`}
+                        >
+                          {label}
+                        </span>{' '}
+                        {urlWords(check)}
+                      </span>
+                    ))}
+                  </span>
+                ) : urls === 'failed' ? (
+                  <span className="ops-app-urlres" role="alert">
+                    The check didn’t run. Try again, or open the pages.
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className="ops-app-urlbtn"
+                  disabled={urls === 'checking'}
+                  onClick={() => void checkUrls()}
+                >
+                  {urls === 'checking'
+                    ? 'Checking…'
+                    : urls
+                      ? 'Check again'
+                      : 'Check they open'}
+                </button>
+              </li>
             </ul>
+            <p className="ops-mute">
+              The check only says whether the pages answer. It never decides for
+              you.
+            </p>
+            <h3 className="ops-app-h3">History</h3>
+            {detail.history.length === 0 ? (
+              <p className="ops-mute">No decisions yet.</p>
+            ) : (
+              <ol className="ops-app-history">
+                {detail.history.map((entry) => (
+                  <li key={`${entry.at}-${entry.action}`}>
+                    <b>{HISTORY_WORDS[entry.action]}</b>
+                    <span>
+                      {when(entry.at)}
+                      {entry.staff ? ` · ${entry.staff}` : ''}
+                    </span>
+                    {entry.reason && <q>{entry.reason}</q>}
+                  </li>
+                ))}
+              </ol>
+            )}
             {problem && (
               <p role="alert" className="ops-confirm-error">
                 <strong>Not done.</strong> {problem}
@@ -468,6 +584,30 @@ export function PosterApps() {
         )}
       </PosterSheet>
     </div>
+  );
+}
+
+/** The app's logo for staff to check (fix round 1), or a note that it has none. */
+function OpsAppLogo({ name, logo }: { name: string; logo: string | null }) {
+  const src = appLogoSrc(logo);
+  if (!src)
+    return (
+      <span className="ops-app-nologo">
+        <span className="ops-app-tile" aria-hidden="true">
+          {appLetter(name)}
+        </span>
+        None: people see the first letter
+      </span>
+    );
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a small API-served logo, already 256 px
+    <img
+      className="ops-app-tile img"
+      src={src}
+      alt={`${name}’s logo`}
+      width={48}
+      height={48}
+    />
   );
 }
 

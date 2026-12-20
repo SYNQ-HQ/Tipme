@@ -15,6 +15,7 @@ import {
   opsAppDecisionSchema,
   opsAppListQuerySchema,
   type ApiDataResponse,
+  type OpsAppUrlChecks,
 } from '@tipme/contracts';
 import {
   decideReview,
@@ -28,6 +29,7 @@ import {
   type OpsAppRow,
 } from '@tipme/database';
 import type { z } from 'zod';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { OAuthAppsOpenGuard } from '../developer-apps/oauth-apps-open.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -36,6 +38,7 @@ import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { FreshCode } from './fresh-code.guard.js';
 import { CurrentOps, type OpsContext } from './ops.guard.js';
 import { OpsPermission } from './permission.decorator.js';
+import { checkReachable } from './url-reachable.js';
 
 type OpsApp = NonNullable<Awaited<ReturnType<typeof findAppForOps>>>;
 type Decision = z.infer<typeof opsAppDecisionSchema>;
@@ -83,6 +86,35 @@ export class OpsDeveloperAppsController {
     const found = await findAppForOps(this.database.db, clientIdOf(raw));
     if (!found) throw new CodedHttpException(404, 'OAUTH_APP_NOT_FOUND');
     return { data: found };
+  }
+
+  /**
+   * Fix round 1 (Plan Task 10): fetch the website and privacy page (the pending changes' when changes
+   * wait) under the webhook safety rules, so staff see whether they answer. A checklist item only.
+   */
+  @Get(':clientId/url-check')
+  @Header('Cache-Control', 'private, no-store')
+  @OpsPermission('developers.view', 'developers.manage')
+  @RateLimit('developer_apps')
+  async urlCheck(
+    @Param('clientId') raw: string,
+  ): Promise<ApiDataResponse<OpsAppUrlChecks>> {
+    const found = await findAppForOps(this.database.db, clientIdOf(raw));
+    if (!found) throw new CodedHttpException(404, 'OAUTH_APP_NOT_FOUND');
+    const source = found.app.pendingRevision ?? found.app;
+    const [website, privacyUrl] = await Promise.all(
+      [source.website, source.privacyUrl].map(async (url) => ({
+        url,
+        ...(await checkReachable(url)),
+      })),
+    );
+    return {
+      data: {
+        website: website!,
+        privacyUrl: privacyUrl!,
+        checkedAt: new Date().toISOString(),
+      },
+    };
   }
 
   @Post(':clientId/approve')

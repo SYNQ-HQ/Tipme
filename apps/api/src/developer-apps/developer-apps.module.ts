@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { mailSealingProvider } from '../mail/mail-providers.provider.js';
-import { DeveloperAppsController } from './apps.controller.js';
+import {
+  AppLogosController,
+  DeveloperAppsController,
+} from './apps.controller.js';
 import { ConnectedAppsController } from './connected-apps.controller.js';
 import { OAuthAuthorizeController } from './oauth-authorize.controller.js';
 import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
@@ -15,6 +18,7 @@ import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
     OAuthAuthorizeController,
     DeveloperAppsController,
     ConnectedAppsController,
+    AppLogosController,
   ],
   providers: [DeveloperOpenGuard, OAuthAppsOpenGuard, mailSealingProvider],
 })

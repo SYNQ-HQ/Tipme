@@ -188,7 +188,11 @@ function AppsList({ ctx }: { ctx: DevContext }) {
           <Card label="Your apps">
             {apps.map((app, i) => (
               <div className="dpd-row" key={app.clientId}>
-                <AppTile name={app.name} tone={tileTone(i)} />
+                <AppTile
+                  name={app.name}
+                  tone={tileTone(i)}
+                  logo={app.logoUploadId}
+                />
                 <span className="dpd-txt">
                   <b>
                     {app.name}{' '}

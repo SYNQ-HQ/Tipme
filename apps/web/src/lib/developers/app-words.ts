@@ -105,6 +105,8 @@ export interface AppForm {
   scopes: PublicApiScope[];
   webhookUrlTest: string;
   webhookUrlLive: string;
+  /** An uploaded logo's id (fix round 1), or null: the tile shows the first letter. */
+  logoUploadId: string | null;
 }
 
 export const blankAppForm = (): AppForm => ({
@@ -117,6 +119,7 @@ export const blankAppForm = (): AppForm => ({
   scopes: ['pages:read'],
   webhookUrlTest: '',
   webhookUrlLive: '',
+  logoUploadId: null,
 });
 
 export function formOf(app: OAuthAppView): AppForm {
@@ -130,6 +133,7 @@ export function formOf(app: OAuthAppView): AppForm {
     scopes: [...app.scopes],
     webhookUrlTest: app.webhooks.test?.url ?? '',
     webhookUrlLive: app.webhooks.live?.url ?? '',
+    logoUploadId: app.logoUploadId,
   };
 }
 
@@ -145,7 +149,7 @@ const orNull = (text: string) => (text.trim() ? text.trim() : null);
 export function bodyOf(form: AppForm, description = ''): OAuthAppInput {
   return {
     name: form.name.trim(),
-    logoUploadId: null,
+    logoUploadId: form.logoUploadId,
     kind: form.kind,
     website: form.website.trim(),
     privacyUrl: form.privacyUrl.trim(),
@@ -160,6 +164,7 @@ export function bodyOf(form: AppForm, description = ''): OAuthAppInput {
 
 export type AppFormField =
   | 'name'
+  | 'logoUploadId'
   | 'website'
   | 'privacyUrl'
   | 'redirectUris'
@@ -171,6 +176,7 @@ export type AppFormField =
 /** The board's words under each field the API refused (A2.3). */
 export const FIELD_WORDS: Record<AppFormField, string> = {
   name: 'Give it a name of up to 40 characters that isn’t TipMe or another brand.',
+  logoUploadId: 'That logo didn’t save. Upload it again.',
   website: 'Use an address that starts with https://.',
   privacyUrl:
     'Add your privacy policy’s address. People see it before they connect.',

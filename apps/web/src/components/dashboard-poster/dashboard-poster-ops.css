@@ -1649,3 +1649,98 @@
   background: #7a32f9;
   color: #ffffff;
 }
+/* Ops → Developers → Apps, fix round 1: the logo, the URL check, the history, and on phones each
+   label over its value (board A8). */
+.dps .ops-app-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 20px;
+  vertical-align: middle;
+}
+.dps .ops-app-tile.img {
+  background: #ffffff;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.dps .ops-app-nologo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.dps .ops-app-urls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.dps .ops-app-urlres {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--fg);
+}
+.dps .ops-app-urlbtn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 2px solid var(--fg);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+.dps .ops-app-urlbtn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.dps .ops-app-urlbtn:focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 2px;
+}
+.dps .ops-app-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--card2);
+}
+.dps .ops-app-history li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.dps .ops-app-history li:first-child {
+  border-top: 0;
+}
+.dps .ops-app-history span {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dps .ops-app-history q {
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .dps .ops-app .ops-kv > div {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .dps .ops-app .ops-kv dd {
+    text-align: left;
+  }
+}

@@ -55,7 +55,25 @@ export const SCOPE_WORDS: Record<PublicApiScope, ScopeWords> = {
 export const APP_NEVER =
   'It can never move money, withdraw, change your bank, page or settings, or see a supporter’s email or phone number.';
 
-/** An app's first letter, for its tile (no logo upload yet). */
+/**
+ * An app's uploaded logo, served by the API (`/v1/app-logos/<uuid>.webp`; fix round 1), or null when
+ * it has none (the tile shows the name's letter). Anything but a logo id is ignored.
+ */
+export function appLogoSrc(id: string | null | undefined): string | null {
+  return id && LOGO_ID.test(id)
+    ? `${process.env.NEXT_PUBLIC_API_ORIGIN ?? 'http://localhost:4000'}/v1/app-logos/${id}.webp`
+    : null;
+}
+
+/** The same as the API's APP_LOGO_ID_PATTERN (a uuid). */
+const LOGO_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** "Example Books’ privacy policy", "Ledger’s privacy policy" (board A6), as the API's possessive(). */
+export const possessive = (name: string): string =>
+  /s$/i.test(name.trim()) ? `${name.trim()}’` : `${name.trim()}’s`;
+
+/** An app's first letter, for its tile when it has no logo. */
 export function appLetter(name: string): string {
   const first = [...name.trim()][0];
   return first ? first.toLocaleUpperCase('en') : '?';

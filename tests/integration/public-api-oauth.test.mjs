@@ -561,3 +561,170 @@ test("a token's test checkout carries its grant and only the app's return URLs",
   assert.equal(rows[0].key_id, null);
   assert.ok(rows[0].grant_id);
 });
+
+// ---- Fix round 1 (review of #558) ----
+
+const LOCAL_RETURN = 'http://localhost:3000/thanks';
+
+async function liveCheckout(
+  token,
+  body,
+  idem = randomBytes(8).toString('hex'),
+) {
+  return call('/v1/checkouts', token, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'idempotency-key': idem },
+    body: JSON.stringify({
+      page: ADA.handle,
+      amount: '500000',
+      currency: 'NGN',
+      ...body,
+    }),
+  });
+}
+
+test('M-1: a live checkout never returns to localhost, even when the app lists it; test mode may', async () => {
+  await setSwitch(database.pool, 'live_payments', true);
+  const app = await newApp({ returnUrls: [RETURN, LOCAL_RETURN] });
+  const live = await tokensFor(app);
+  await refused(
+    await liveCheckout(live.access_token, { return_url: LOCAL_RETURN }),
+    400,
+    'RETURN_URL_NOT_ALLOWED',
+  );
+  assert.equal(
+    (await liveCheckout(live.access_token, { return_url: RETURN })).status,
+    201,
+  );
+  const test = await tokensFor(app, { mode: 'test' });
+  assert.equal(
+    (await liveCheckout(test.access_token, { return_url: LOCAL_RETURN }))
+      .status,
+    201,
+  );
+});
+
+test("M-2: an app reads only its own grant's checkouts and their events, live and test", async () => {
+  await setSwitch(database.pool, 'live_payments', true);
+  const app = await newApp({
+    scopes: ['pages:read', 'checkouts:write', 'events:read'],
+  });
+  const make = async (mode) => {
+    const key = await createApiKey(database.db, {
+      userId: ADA.userId,
+      name: `Ada ${mode}`,
+      mode,
+      kind: 'secret',
+      scopes: ['pages:read', 'checkouts:write'],
+      returnUrls: [RETURN],
+    });
+    const tokens = await tokensFor(app, { mode });
+    const byKey = (await (await liveCheckout(key.key, {})).json()).data;
+    const byApp = (await (await liveCheckout(tokens.access_token, {})).json())
+      .data;
+    return { key, tokens, byKey, byApp };
+  };
+  let testTokens;
+  for (const mode of ['live', 'test']) {
+    const { key, tokens, byKey, byApp } = await make(mode);
+    if (mode === 'test') testTokens = tokens;
+    await refused(
+      await call(`/v1/checkouts/${byKey.id}`, tokens.access_token),
+      404,
+      'NOT_FOUND',
+    );
+    assert.equal(
+      (await call(`/v1/checkouts/${byApp.id}`, tokens.access_token)).status,
+      200,
+      mode,
+    );
+    // The key's owner still reads both.
+    assert.equal(
+      (await call(`/v1/checkouts/${byApp.id}`, key.key)).status,
+      200,
+      mode,
+    );
+  }
+  // Events: both test checkouts expire; the app sees only its own one's event.
+  await database.pool.query(
+    `UPDATE dev_test_checkouts SET expires_at = now() - interval '1 second'`,
+  );
+  const { TestModeSweepService } =
+    await import('../../apps/api/dist/public/test-mode-sweep.service.js');
+  await stack.app.get(TestModeSweepService).run(new Date());
+  const { rows } = await database.pool.query(
+    'SELECT public_id, grant_id FROM dev_test_checkouts',
+  );
+  const mine = new Set(
+    rows.filter((row) => row.grant_id).map((row) => row.public_id),
+  );
+  const events = (
+    await (await call('/v1/events', testTokens.access_token)).json()
+  ).data;
+  assert.ok(events.length >= 1);
+  for (const event of events)
+    assert.ok(mine.has(event.data.object.id), event.id);
+  assert.equal(
+    rows.length - mine.size >= 1,
+    true,
+    "the key's own checkout exists and is left out",
+  );
+});
+
+test('I-4: a paused app is refused on that account with APP_PAUSED before anything is made', async () => {
+  await setSwitch(database.pool, 'live_payments', true);
+  const app = await newApp();
+  const tokens = await tokensFor(app);
+  await database.pool.query(
+    `UPDATE oauth_grants SET paused_until = now() + interval '24 hours' WHERE user_id = $1`,
+    [ADA.userId],
+  );
+  await refused(await liveCheckout(tokens.access_token, {}), 403, 'APP_PAUSED');
+  const { rows } = await database.pool.query(
+    'SELECT count(*)::int AS n FROM api_checkouts WHERE grant_id IS NOT NULL',
+  );
+  assert.equal(rows[0].n, 0);
+});
+
+test('M-7: the public sweep deletes codes and tokens a day past expiry, nothing in Redis', async () => {
+  const app = await newApp();
+  const old = await allowed(app);
+  await exchange(app, old);
+  const unused = await allowed(app);
+  await database.pool.query(
+    `UPDATE oauth_codes SET expires_at = now() - interval '2 days'`,
+  );
+  await database.pool.query(
+    `UPDATE oauth_tokens SET expires_at = now() - interval '2 days'`,
+  );
+  const fresh = await allowed(app);
+  const { TestModeSweepService } =
+    await import('../../apps/api/dist/public/test-mode-sweep.service.js');
+  const sweep = stack.app.get(TestModeSweepService);
+  // Retention runs on the first sweep of a process and every tenth after; reach the next one.
+  for (let i = 0; i < 10; i++) await sweep.run(new Date());
+  const codes = await database.pool.query('SELECT code_hash FROM oauth_codes');
+  assert.equal(codes.rows.length, 1);
+  assert.equal(
+    codes.rows[0].code_hash.toString('hex'),
+    createHash('sha256').update(fresh.code).digest('hex'),
+  );
+  assert.ok(unused);
+  const tokens = await database.pool.query(
+    'SELECT count(*)::int AS n FROM oauth_tokens',
+  );
+  assert.equal(tokens.rows[0].n, 0);
+  assert.deepEqual(await redis.keys('*oauth*purge*'), []);
+});
+
+test('M-12: a reviewed app has 600 calls a minute on an account, then 429', async () => {
+  const app = await newApp();
+  const tokens = await tokensFor(app);
+  const first = await call('/v1/me', tokens.access_token);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('ratelimit-limit'), '600');
+  let last;
+  for (let i = 0; i < 600; i++)
+    last = await call('/v1/me', tokens.access_token);
+  await refused(last, 429, 'RATE_LIMITED');
+});

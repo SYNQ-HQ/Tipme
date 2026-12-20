@@ -18,6 +18,7 @@ const APP = {
   name: 'Example Books',
   website: 'https://books.example.com',
   privacyUrl: 'https://books.example.com/privacy',
+  logoUploadId: null,
   reviewed: true,
 };
 
@@ -26,6 +27,7 @@ const ASK: AuthorizeCheck = {
   app: APP,
   mode: 'live',
   own: false,
+  liveCode: false,
   handle: 'kemi',
   scopes: [
     { id: 'pages:read', status: 'ask' },
@@ -36,7 +38,11 @@ const ASK: AuthorizeCheck = {
 
 type Stub = {
   check: AuthorizeCheck | 404;
-  decide?: (body: { query: string; decision: string }) => AuthorizeCheck;
+  decide?: (body: {
+    query: string;
+    decision: string;
+    emailCode?: string;
+  }) => AuthorizeCheck;
   asked?: string[];
 };
 
@@ -69,7 +75,11 @@ async function stub(page: Page, api: Stub) {
         });
       return ok(route, api.check);
     }
-    const body = request.postDataJSON() as { query: string; decision: string };
+    const body = request.postDataJSON() as {
+      query: string;
+      decision: string;
+      emailCode?: string;
+    };
     return ok(route, api.decide!(body));
   });
 }
@@ -202,6 +212,10 @@ test.describe('consent screen', () => {
     api.check = { ...ASK, own: true, app: { ...APP, reviewed: false } };
     await page.reload();
     await expect(page.getByText('This is your own app.')).toBeVisible();
+    // "Books’", not "Books’s" (fix round 1).
+    await expect(
+      page.getByText(/Read Example Books’ privacy policy/),
+    ).toBeVisible();
 
     api.check = {
       ...ASK,
@@ -302,5 +316,70 @@ test.describe('consent screen', () => {
     await expect(page.getByRole('link', { name: 'Go to TipMe' })).toBeVisible();
     await expect(page.locator('a[href*="books.example.com"]')).toHaveCount(0);
     await expectAccessible(page);
+  });
+});
+
+test.describe('consent screen, fix round 1', () => {
+  test('your own app into your own live account: the emailed code, then Allow', async ({
+    page,
+  }) => {
+    const sent: string[] = [];
+    await page.route('**/v1/me/developer/keys/code', async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': WEB_ORIGIN,
+            'access-control-allow-credentials': 'true',
+            'access-control-allow-methods': 'POST',
+            'access-control-allow-headers':
+              route.request().headers()['access-control-request-headers'] ?? '',
+          },
+        });
+      sent.push('code');
+      return ok(route, { sent: true }, 202);
+    });
+    const decided: { decision: string; emailCode?: string }[] = [];
+    await stub(page, {
+      check: { ...ASK, own: true, liveCode: true },
+      decide: (body) => {
+        decided.push(body);
+        return {
+          view: 'auto',
+          redirect: `${WEB_ORIGIN}/legal/terms?code=abc&state=xyz`,
+        };
+      },
+    });
+    await page.goto(PAGE);
+    await expect(allow(page)).toBeDisabled();
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await expect(page.getByText('Code sent. Check your email.')).toBeVisible();
+    expect(sent).toEqual(['code']);
+    await page.getByLabel('Code from your email').fill('123456');
+    await expectAccessible(page);
+    await allow(page).click();
+    await page.waitForURL(/\/legal\/terms\?code=abc&state=xyz$/);
+    expect(decided).toEqual([
+      expect.objectContaining({ decision: 'allow', emailCode: '123456' }),
+    ]);
+  });
+
+  test('nothing new to ask: Allow is posted at once, with no screen', async ({
+    page,
+  }) => {
+    const decided: string[] = [];
+    await stub(page, {
+      check: { view: 'again', app: APP },
+      decide: (body) => {
+        decided.push(body.decision);
+        return {
+          view: 'auto',
+          redirect: `${WEB_ORIGIN}/legal/terms?code=abc&state=xyz`,
+        };
+      },
+    });
+    await page.goto(PAGE);
+    await page.waitForURL(/\/legal\/terms\?code=abc&state=xyz$/);
+    expect(decided).toEqual(['allow']);
   });
 });

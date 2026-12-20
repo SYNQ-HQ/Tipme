@@ -2,16 +2,34 @@
 import type { ReactNode } from 'react';
 import type { AppReviewState, PublicApiScope } from '@tipme/contracts';
 import { reviewTag } from '@/lib/developers/app-words';
-import { appLetter } from '@/lib/oauth/scope-words';
+import { appLetter, appLogoSrc } from '@/lib/oauth/scope-words';
 import { Tag } from '../parts';
 
-// Developers → Apps' small shared pieces (boards A1–A4): the app's letter tile, its review tag and
+// Developers → Apps' small shared pieces (boards A1–A4): the app's logo or letter tile, its review tag and
 // the "Coming later" placeholder for step 9 (app fees and earnings).
 
-export function AppTile({ name, tone }: { name: string; tone?: 'k' | 'w' }) {
+/** The app's logo when it has one (fix round 1), else its first letter on the board's tile. */
+export function AppTile({
+  name,
+  tone,
+  logo,
+}: {
+  name: string;
+  tone?: 'k' | 'w';
+  logo?: string | null;
+}) {
+  const src = appLogoSrc(logo);
   return (
-    <span className={`dpa-tile${tone ? ` ${tone}` : ''}`} aria-hidden="true">
-      {appLetter(name)}
+    <span
+      className={`dpa-tile${tone ? ` ${tone}` : ''}${src ? ' img' : ''}`}
+      aria-hidden="true"
+    >
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a small API-served logo, already 256 px
+        <img src={src} alt="" width={44} height={44} />
+      ) : (
+        appLetter(name)
+      )}
     </span>
   );
 }

@@ -1,13 +1,16 @@
 'use client';
-import type { FormEvent, ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { PUBLIC_API_SCOPES } from '@tipme/contracts';
 import type { AppForm, AppFormField } from '@/lib/developers/app-words';
+import { developerAppsApi } from '@/lib/developers/developer-api';
+import { refusal } from '@/lib/developers/developer-words';
 import { SCOPE_WORDS } from '@/lib/oauth/scope-words';
 import { Choice, Field, Icon, Pill } from '../parts';
 import { AppTile, Soon } from './app-parts';
 
 // A2's form (board settingsForm): make or edit an app. The kind is chosen once, when the app is made
-// (an edit can't take a server app's secret away). Logo upload isn't built yet: the first letter.
+// (an edit can't take a server app's secret away). The logo (fix round 1) goes up through the image
+// upload path and is re-encoded there; without one, people see the first letter.
 
 export function AppFormBody({
   form,
@@ -35,6 +38,22 @@ export function AppFormBody({
 }) {
   const set = <K extends keyof AppForm>(key: K, value: AppForm[K]) =>
     setForm({ ...form, [key]: value });
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState('');
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setLogoBusy(true);
+    setLogoError('');
+    const r = await developerAppsApi.uploadLogo(file);
+    setLogoBusy(false);
+    if (r.ok) set('logoUploadId', r.data.id);
+    else
+      setLogoError(
+        r.code === 'INVALID_IMAGE' || r.code === 'IMAGE_TOO_LARGE'
+          ? 'Use a JPEG, PNG or WebP picture under 5 MB.'
+          : refusal(r),
+      );
+  };
   const send = (event: FormEvent) => {
     event.preventDefault();
     onSubmit();
@@ -63,10 +82,42 @@ export function AppFormBody({
           Logo
         </span>
         <div className="dpa-logo" aria-labelledby="dpa-logo" role="group">
-          <AppTile name={form.name || '?'} />
-          <span className="dpd-fhint">
-            Logos come later. Until then, people see your app’s first letter.
+          <AppTile name={form.name || '?'} logo={form.logoUploadId} />
+          <span className="dpa-logo-acts">
+            <label className="dpd-pill ghost sm dpa-upload">
+              <input
+                type="file"
+                className="dpa-file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={logoBusy}
+                aria-describedby="dpa-logo-hint"
+                onChange={(e) => {
+                  void upload(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+              {logoBusy
+                ? 'Uploading…'
+                : form.logoUploadId
+                  ? 'Change logo'
+                  : 'Upload logo'}
+            </label>
+            {form.logoUploadId && !logoBusy && (
+              <Pill tone="ghost" sm onClick={() => set('logoUploadId', null)}>
+                Remove
+              </Pill>
+            )}
           </span>
+          <span className="dpd-fhint" id="dpa-logo-hint">
+            Square works best: TipMe makes it 256 × 256. Without one, people see
+            your app’s first letter.
+          </span>
+          {(logoError || errors.logoUploadId) && (
+            <span className="dpd-err" role="alert">
+              <Icon name="warn" />
+              {logoError || errors.logoUploadId}
+            </span>
+          )}
         </div>
       </div>
       {making && (

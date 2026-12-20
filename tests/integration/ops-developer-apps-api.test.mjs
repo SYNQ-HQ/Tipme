@@ -235,3 +235,30 @@ test('switch off: the routes are unknown', async () => {
   const session = await owner();
   assert.equal((await get(BASE, session)).status, 404);
 });
+
+test('fix round 1: the app page carries its history; view-only staff run the URL check, which never blocks', async () => {
+  const clientId = await sentApp();
+  const session = await owner();
+  assert.equal(
+    (await act(clientId, 'reject', session, { reason: 'No privacy page' }))
+      .status,
+    200,
+  );
+  const one = (await (await get(`${BASE}/${clientId}`, session)).json()).data;
+  assert.deepEqual(
+    one.history.map((h) => [h.action, h.reason]),
+    [['rejected', 'No privacy page']],
+  );
+  const viewer = await viewOnly();
+  const checked = await get(`${BASE}/${clientId}/url-check`, viewer);
+  assert.equal(checked.status, 200);
+  const { data } = await checked.json();
+  assert.equal(data.website.url, 'https://books.example.com');
+  assert.equal(data.privacyUrl.url, 'https://books.example.com/privacy');
+  // The made-up host never answers here; the check says why and the app can still be approved.
+  for (const result of [data.website, data.privacyUrl]) {
+    assert.equal(typeof result.reachable, 'boolean');
+    if (!result.reachable) assert.ok(result.problem);
+  }
+  assert.equal((await get(`${BASE}/nope/url-check`, viewer)).status, 404);
+});

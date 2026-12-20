@@ -192,6 +192,47 @@
         "x-tipme-access": "public"
       }
     },
+    "/v1/app-logos/{file}": {
+      "get": {
+        "operationId": "AppLogos.serve",
+        "tags": [
+          "AppLogos"
+        ],
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
     "/v1/auth/code": {
       "post": {
         "operationId": "Auth.code",
@@ -6629,8 +6670,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                       },
                       {
                         "type": "null"
@@ -6709,6 +6749,10 @@
                   "description": {
                     "type": "string",
                     "maxLength": 1000
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 },
                 "required": [
@@ -6754,6 +6798,44 @@
         "x-tipme-access": "recipient",
         "x-tipme-csrf": true,
         "x-tipme-rate-limit": "developer_apps",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/developer/apps/logo": {
+      "put": {
+        "operationId": "DeveloperApps.logo",
+        "tags": [
+          "DeveloperApps"
+        ],
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "avatars",
         "security": [
           {
             "session": []
@@ -6897,8 +6979,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                       },
                       {
                         "type": "null"
@@ -7103,6 +7184,10 @@
                 "properties": {
                   "keepOld": {
                     "type": "boolean"
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 },
                 "required": [
@@ -17195,6 +17280,10 @@
                       "allow",
                       "cancel"
                     ]
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 },
                 "required": [
@@ -21732,6 +21821,57 @@
         "x-tipme-permission": "developers.manage"
       }
     },
+    "/v1/ops/developers/apps/{clientId}/url-check": {
+      "get": {
+        "operationId": "OpsDeveloperApps.urlCheck",
+        "tags": [
+          "OpsDeveloperApps"
+        ],
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "developer_apps",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": [
+          "developers.view",
+          "developers.manage"
+        ]
+      }
+    },
     "/v1/ops/email/export.csv": {
       "get": {
         "operationId": "OpsEmailConsole.exportCsv",
@@ -24670,6 +24810,7 @@
                 "collect_bank_name",
                 "partner_app_deauthorized",
                 "developer_key_paused",
+                "developer_app_paused",
                 "giving_bank_name"
               ]
             }

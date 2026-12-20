@@ -8,7 +8,7 @@ import type {
   ApiKeyWithSecret,
   ConnectedAppView,
   DeveloperOverview,
-  OAuthAppInput,
+  OAuthAppCreate,
   OAuthAppList,
   OAuthAppSaved,
   OAuthAppUpdate,
@@ -92,11 +92,14 @@ const app = (clientId: string) => `${APPS}/${encodeURIComponent(clientId)}`;
 export const developerAppsApi = {
   list: () => apiFetch<OAuthAppList>(APPS),
   read: (clientId: string) => apiFetch<OAuthAppView>(app(clientId)),
-  make: (body: OAuthAppInput) =>
+  make: (body: OAuthAppCreate) =>
     apiFetch<OAuthAppSaved>(APPS, { method: 'POST', body }),
   update: (clientId: string, body: OAuthAppUpdate) =>
     apiFetch<OAuthAppSaved>(app(clientId), { method: 'PATCH', body }),
-  rollSecret: (clientId: string, body: { keepOld: boolean }) =>
+  rollSecret: (
+    clientId: string,
+    body: { keepOld: boolean; emailCode?: string },
+  ) =>
     apiFetch<OAuthAppSaved>(`${app(clientId)}/roll-secret`, {
       method: 'POST',
       body,
@@ -105,6 +108,9 @@ export const developerAppsApi = {
     apiFetch<OAuthAppView>(`${app(clientId)}/review`, { method: 'POST', body }),
   remove: (clientId: string, name: string) =>
     apiFetch<void>(app(clientId), { method: 'DELETE', body: { name } }),
+  /** A logo (fix round 1): the picture's bytes; the answer's id goes in the form's logoUploadId. */
+  uploadLogo: (file: Blob) =>
+    apiFetch<{ id: string }>(`${APPS}/logo`, { method: 'PUT', file }),
 };
 
 const CONNECTED = '/v1/me/connected-apps';

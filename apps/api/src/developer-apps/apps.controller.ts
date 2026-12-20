@@ -9,32 +9,39 @@ import {
   Param,
   Patch,
   Post,
+  Put,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
   OAUTH_CLIENT_ID_PATTERN,
-  oauthAppInputSchema,
+  oauthAppCreateSchema,
   oauthAppUpdateSchema,
   oauthDeleteSchema,
   oauthReviewRequestSchema,
   oauthRollSecretSchema,
   type ApiDataResponse,
-  type OAuthAppInput,
+  type OAuthAppCreate,
   type OAuthAppList,
   type OAuthAppSaved,
   type OAuthAppUpdate,
   type OAuthAppView,
 } from '@tipme/contracts';
 import {
+  appLogoFor,
   createOAuthApp,
   deleteOAuthApp,
   findOwnerApp,
   listOwnerApps,
   rollOAuthAppSecret,
+  saveAppLogo,
   sendForReview,
   updateOAuthApp,
+  type LiveKeyConfirm,
   type MailSealing,
 } from '@tipme/database';
+import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -43,6 +50,14 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { API_CONFIG, type ApiConfig } from '../config.js';
+import { held } from '../developer-dashboard/api-keys.controller.js';
+import {
+  readUpload,
+  reencodeTo,
+  sendImage,
+  withSlot,
+} from '../profiles/image-upload.js';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import {
@@ -52,6 +67,9 @@ import {
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
+
+/** App logos (fix round 1): 256×256, re-encoded like every page photo (image-upload.ts). */
+const toLogo = reencodeTo(256, 256);
 
 const clientIdOf = (raw: string): string => {
   if (!OAUTH_CLIENT_ID_PATTERN.test(raw))
@@ -70,7 +88,44 @@ export class DeveloperAppsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
+
+  /**
+   * The live key code a client secret needs (fix round 1, I-1): one secret works for test and live
+   * connections, so making or rolling one is gated like a live key.
+   */
+  private confirm(code: string | undefined): LiveKeyConfirm {
+    if (code === undefined) throw new CodedHttpException(400, 'CODE_INVALID');
+    return {
+      code,
+      secret: this.config.AUTH_CODE_SECRET,
+      sealing: this.sealing,
+    };
+  }
+
+  /**
+   * A logo for the app form (fix round 1): JPEG, PNG or WebP up to 5 MB, re-encoded to a 256×256
+   * WebP with no metadata. Answers its id, which an app or an edit then names (only its uploader can).
+   */
+  @Put('logo')
+  @HttpCode(201)
+  @RateLimit('avatars')
+  async logo(
+    @CurrentUser() auth: AuthContext,
+    @Req() request: Request,
+  ): Promise<ApiDataResponse<{ id: string }>> {
+    const upload = await readUpload(request);
+    const webp = await withSlot(() => toLogo(upload));
+    return {
+      data: {
+        id: await saveAppLogo(this.database.db, {
+          ownerUserId: auth.userId,
+          webp,
+        }),
+      },
+    };
+  }
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
@@ -101,13 +156,19 @@ export class DeveloperAppsController {
   @RateLimit('developer_apps')
   async create(
     @CurrentUser() auth: AuthContext,
-    @Body(new ZodValidationPipe(oauthAppInputSchema)) body: OAuthAppInput,
+    @Body(new ZodValidationPipe(oauthAppCreateSchema)) body: OAuthAppCreate,
   ): Promise<ApiDataResponse<OAuthAppSaved>> {
+    const { emailCode, ...input } = body;
     return {
-      data: await createOAuthApp(this.database.db, this.sealing, {
-        ownerUserId: auth.userId,
-        input: body,
-      }),
+      data: await held(() =>
+        createOAuthApp(this.database.db, this.sealing, {
+          ownerUserId: auth.userId,
+          input,
+          ...(input.kind === 'server'
+            ? { confirm: this.confirm(emailCode) }
+            : {}),
+        }),
+      ),
     };
   }
 
@@ -138,12 +199,16 @@ export class DeveloperAppsController {
     @Body(new ZodValidationPipe(oauthRollSecretSchema))
     body: z.infer<typeof oauthRollSecretSchema>,
   ): Promise<ApiDataResponse<OAuthAppSaved>> {
+    const clientId = clientIdOf(raw);
     return {
-      data: await rollOAuthAppSecret(this.database.db, {
-        ownerUserId: auth.userId,
-        clientId: clientIdOf(raw),
-        keepOld: body.keepOld,
-      }),
+      data: await held(() =>
+        rollOAuthAppSecret(this.database.db, {
+          ownerUserId: auth.userId,
+          clientId,
+          keepOld: body.keepOld,
+          confirm: this.confirm(body.emailCode),
+        }),
+      ),
     };
   }
 
@@ -181,5 +246,26 @@ export class DeveloperAppsController {
     if (!app) throw new CodedHttpException(404, 'OAUTH_APP_NOT_FOUND');
     if (body.name !== app.name) throw new ValidationFailedException(['name']);
     await deleteOAuthApp(this.database.db, auth.userId, clientId);
+  }
+}
+
+/**
+ * App logos, public (fix round 1): the consent screen shows them signed out, and Ops sees a waiting
+ * change's. An id is an unguessable UUID the server made; the bytes are its own re-encoding.
+ */
+@Controller('v1/app-logos')
+export class AppLogosController {
+  constructor(
+    @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+  ) {}
+
+  @Get(':file')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async serve(
+    @Param('file') file: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    const id = /^([0-9a-f-]{36})\.webp$/.exec(file)?.[1];
+    sendImage(response, id ? await appLogoFor(this.database.db, id) : null);
   }
 }

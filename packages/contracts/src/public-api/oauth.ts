@@ -449,6 +449,29 @@ export const opsAppDecisionSchema = z
   .object({ reason: z.string().trim().max(OAUTH_STAFF_REASON_MAX).optional() })
   .strict();
 
+/** Ops (A8, fix round 1): whether one of the app's pages answered. A checklist item, never a block. */
+export interface OpsUrlCheck {
+  url: string;
+  reachable: boolean;
+  /** The page's HTTP status, when it answered. */
+  status: number | null;
+  problem:
+    | 'refused_address'
+    | 'dns_failed'
+    | 'timeout'
+    | 'connection_failed'
+    | 'redirect'
+    | 'http_status'
+    | null;
+}
+
+/** The website and privacy page checked (the pending changes' URLs when changes wait). */
+export interface OpsAppUrlChecks {
+  website: OpsUrlCheck;
+  privacyUrl: OpsUrlCheck;
+  checkedAt: string;
+}
+
 export const OPS_APP_FILTER_VALUES = [
   'under',
   'reviewed',

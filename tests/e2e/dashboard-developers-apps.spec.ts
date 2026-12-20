@@ -27,6 +27,7 @@ function app(over: Partial<OAuthAppView> = {}): OAuthAppView {
   return {
     clientId: CLIENT,
     name: 'Example Books',
+    logoUploadId: null,
     kind: 'server',
     website: 'https://books.example.com',
     privacyUrl: 'https://books.example.com/privacy',
@@ -129,12 +130,14 @@ test.describe('developers → apps', () => {
     page,
   }, testInfo) => {
     let tries = 0;
+    const codes: string[] = [];
     await stub(page, {
       overview: overview({}, true, true),
       on: {
         'GET /apps': (route) => ok(route, list([])),
         'POST /apps': (route) => {
           tries += 1;
+          codes.push(route.request().postDataJSON().emailCode);
           if (tries === 1)
             return refuse(route, 400, {
               code: 'VALIDATION_FAILED',
@@ -153,14 +156,23 @@ test.describe('developers → apps', () => {
     await signedIn(page, testInfo);
     await page.goto(`${APPS}/new`);
     await page.getByLabel('App name').fill('Example Books');
-    await page.getByRole('button', { name: 'Make app' }).click();
+    // A server app's secret works live: the emailed code first (fix round 1, I-1).
+    const withCode = async () => {
+      await page.getByRole('button', { name: 'Make app' }).click();
+      const code = page.getByTestId('dpa-code-sheet');
+      await expect(code.getByLabel('Code')).toBeFocused();
+      await code.getByLabel('Code').fill('123456');
+      await code.getByRole('button', { name: 'Make app' }).click();
+    };
+    await withCode();
     await expect(
       page.getByText('Check the 2 fields marked below.'),
     ).toBeVisible();
     await expect(
       page.getByText('Use an address that starts with https://.'),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Make app' }).click();
+    await withCode();
+    expect(codes).toEqual(['123456', '123456']);
     const sheet = page.getByTestId('dpa-secret-sheet');
     // Open and settled first, as the key sheets: the secret shown and Copy focused.
     await expect(sheet.getByTestId('dpd-revealed')).toHaveText(SECRET);
