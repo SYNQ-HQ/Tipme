@@ -173,7 +173,8 @@ export class HostedCheckoutController {
     // tips. Every press, replays included, runs under this lock.
     const token = await this.lock(id);
     try {
-      return await this.payLocked(id, request.ip, words);
+      // Called directly (tests, no pipe), there may be no words at all: the checkout's own.
+      return await this.payLocked(id, request.ip, words ?? {});
     } finally {
       await this.redis.eval(RELEASE, 1, this.lockKey(id), token).catch(() => 0);
     }
