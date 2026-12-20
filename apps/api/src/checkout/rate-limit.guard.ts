@@ -50,6 +50,7 @@ type RateLimitedRoute =
   | 'changelog_ingest'
   | 'username_claims'
   | 'plan_fees'
+  | 'changelog_feed'
   | 'referrals'
   | 'referral_pending'
   | 'referral_config'
@@ -349,6 +350,9 @@ export class RateLimitGuard implements CanActivate {
       // The public fee rates: the web app reads them for copy (cached a minute), so a real visitor
       // never asks often; a fixed allowance that still stops a script.
       plan_fees: { limit: 120, windowMs: 60_000 },
+      // Public API step 13: the developer What's new feed, read by the docs build and the hourly
+      // docs check (cached 5 minutes); the same allowance as the fee rates.
+      changelog_feed: { limit: 120, windowMs: 60_000 },
       // The new dashboard's preview check (owner, 13 Dec 2026): the web server asks it, only for a
       // request carrying a preview cookie, so it is sized for that one address; still a cap on a
       // replayed ticket.
