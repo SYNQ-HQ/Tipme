@@ -126,11 +126,34 @@ const takesWords = (view: WordsView) => 'message' in view;
 
 /**
  * Whether C1's fields and sharing line show: pending, from an API that takes Pay's words (an older
- * one ignores them, review I-2), and with no note on the card (board C6 draws none, review I-1).
- * After any refusal the words stay as left, but can't change, so a replay never drops an edit.
+ * one ignores them, review I-2), with no note on the card (board C6 draws none, review I-1), and
+ * only until Pay is first pressed in this tab: boards C2 (taking you there) and C6 draw neither, so
+ * they never come back for a busy press or a Try again (review I-B). After a press the words stay as
+ * left, but can't change, so a replay never drops an edit.
  */
-export function wordsEditable(view: WordsView, note: PayNote | null): boolean {
-  return view.status === 'pending' && takesWords(view) && !note;
+export function wordsEditable(
+  view: WordsView,
+  note: PayNote | null,
+  pressed = false,
+): boolean {
+  return view.status === 'pending' && takesWords(view) && !note && !pressed;
+}
+
+/**
+ * The name on C2, C3 and C6's "Tip from" line, or null for no line. From an API that takes Pay's
+ * words, once Pay is pressed it is what the supporter left in this tab, trimmed (none when cleared),
+ * never the site's pre-fill (review I-A); the view carries no name after Pay (ruling m-A), so a tab
+ * reloaded mid-payment shows no line. Before a press the field shows the name instead. An older API
+ * keeps its read-only line from the view.
+ */
+export function tipFromOf(
+  view: WordsView & { supporterName: string | null },
+  typedName: string,
+  pressed: boolean,
+): string | null {
+  if (!takesWords(view)) return view.supporterName || null;
+  if (pressed) return typedName.trim() || null;
+  return view.status === 'pending' ? null : view.supporterName || null;
 }
 
 /**

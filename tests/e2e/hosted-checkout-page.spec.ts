@@ -324,11 +324,71 @@ test.describe('the hosted checkout page', () => {
     await expect(nameField(page)).toHaveCount(0);
     await expect(messageField(page)).toHaveCount(0);
     await expect(main(page).getByText(SHARE)).toHaveCount(0);
+    // Review I-A: "Tip from" is the name that will be sent, never the site's pre-fill.
+    await expect(main(page).getByText('Tip from Bola')).toBeVisible();
+    await expect(main(page).getByText('Tip from Tobi')).toHaveCount(0);
     sent = null;
     await card(page).getByRole('button', { name: 'Try again' }).click();
     await expect
       .poll(() => sent)
       .toEqual({ supporterName: 'Bola', message: '' });
+  });
+
+  test('C6 after clearing the name: no “Tip from” line, and Try again sends none', async ({
+    page,
+  }) => {
+    await reads(page, view());
+    let sent: unknown = null;
+    await page.route('**/v1/hosted-checkouts/*/pay', (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({ status: 204, headers: cors(route) });
+      sent = route.request().postDataJSON();
+      return fail(route, 429, 'RATE_LIMITED');
+    });
+    await page.goto(`/checkout/${ID}`);
+    await nameField(page).fill('');
+    await card(page).getByRole('button', { name: 'Pay ₦5,000' }).click();
+    await expect(card(page).getByText('Please wait a minute')).toBeVisible();
+    expect(sent).toEqual({
+      supporterName: '',
+      message: 'Loved the stream tonight',
+    });
+    // Review I-A: the supporter chose to stay anonymous, so the card never says otherwise.
+    await expect(main(page).getByText(/Tip from/)).toHaveCount(0);
+    await expect(main(page).getByText('Tobi')).toHaveCount(0);
+  });
+
+  test('Try again from C6: no fields or sharing line flash back while busy', async ({
+    page,
+  }) => {
+    await reads(page, view());
+    let press = 0;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/v1/hosted-checkouts/*/pay', async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({ status: 204, headers: cors(route) });
+      press += 1;
+      if (press > 1) await held;
+      return fail(route, 409, 'TIPPING_NOT_OPEN');
+    });
+    await page.goto(`/checkout/${ID}`);
+    await card(page).getByRole('button', { name: 'Pay ₦5,000' }).click();
+    await card(page).getByRole('button', { name: 'Try again' }).click();
+    // Review I-B: boards C2 and C6 draw no fields and no sharing line, busy included.
+    await expect(
+      card(page).getByRole('button', { name: 'Taking you there' }),
+    ).toBeVisible();
+    await expect(nameField(page)).toHaveCount(0);
+    await expect(messageField(page)).toHaveCount(0);
+    await expect(main(page).getByText(SHARE)).toHaveCount(0);
+    await expect(main(page).getByText('Tip from Tobi')).toBeVisible();
+    release();
+    await expect(
+      card(page).getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
   });
 
   test('an older API (no message on the view): today’s “Tip from”, no fields, and Pay sends no words', async ({
@@ -375,13 +435,24 @@ test.describe('the hosted checkout page', () => {
   test('C2 then C3: Pay is busy, then a payment already in progress continues', async ({
     page,
   }) => {
-    await reads(page, view(), view({ status: 'paying' }));
+    // Ruling m-A: once Pay is pressed the view carries no name.
+    await reads(
+      page,
+      view(),
+      view({ status: 'paying', supporterName: null, message: null }),
+    );
     const release = await payAnswers(page, 'HOLD');
     await page.goto(`/checkout/${ID}`);
     await card(page).getByRole('button', { name: 'Pay ₦5,000' }).click();
     const busy = card(page).getByRole('button', { name: 'Taking you there' });
     await expect(busy).toHaveAttribute('aria-busy', 'true');
     await expect(busy).toBeDisabled();
+    // Board C2: no fields and no sharing line while taking you there (review I-B); "Tip from" is
+    // the name being sent, from the page's own state.
+    await expect(nameField(page)).toHaveCount(0);
+    await expect(messageField(page)).toHaveCount(0);
+    await expect(main(page).getByText(SHARE)).toHaveCount(0);
+    await expect(main(page).getByText('Tip from Tobi')).toBeVisible();
     await expect(
       card(page).getByText(
         'Taking you to our payment partner to pay ₦5,000. Keep this tab open.',
@@ -400,19 +471,26 @@ test.describe('the hosted checkout page', () => {
       card(page).getByRole('button', { name: 'Continue to payment' }),
     ).toBeEnabled();
     await expect(card(page).getByText(TRUST)).toBeVisible();
+    // C3 draws "Tip from" from this tab's own state: the view no longer has a name.
+    await expect(main(page).getByText('Tip from Tobi')).toBeVisible();
     await atBothWidths(page, 'c3');
   });
 
   test('C2: back before paying, the page says so and continues', async ({
     page,
   }) => {
-    await reads(page, view({ status: 'paying' }));
+    // Ruling m-A: once Pay is pressed the view carries no name or message.
+    await reads(
+      page,
+      view({ status: 'paying', supporterName: null, message: null }),
+    );
     await page.goto(`/checkout/${ID}`);
     await expect(
       card(page).getByText('You started paying already'),
     ).toBeVisible();
-    // The tip already holds the words: shown as sent, no fields, no sharing line (board C2).
-    await expect(main(page).getByText('Tip from Tobi')).toBeVisible();
+    // Reloaded mid-payment: this tab never saw the words sent, so no "Tip from" line, no fields and
+    // no sharing line.
+    await expect(main(page).getByText(/Tip from/)).toHaveCount(0);
     await expect(nameField(page)).toHaveCount(0);
     await expect(messageField(page)).toHaveCount(0);
     await expect(main(page).getByText(SHARE)).toHaveCount(0);

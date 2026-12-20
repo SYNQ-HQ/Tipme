@@ -6,6 +6,7 @@ import {
   payBodyOf,
   payWordsOf,
   SHARE_LINK,
+  tipFromOf,
   wordsEditable,
   shareLineOf,
   STARTED_NOTE,
@@ -167,4 +168,49 @@ test('Pay sends the words only while they can still be the tip’s', () => {
   assert.deepEqual(payBodyOf({ status: 'paying', message: null }, words), {});
   // An older API: nothing the supporter didn't see.
   assert.deepEqual(payBodyOf({ status: 'pending' }, words), {});
+});
+
+test('once Pay is pressed the fields and sharing line are gone for good, busy and Try again too', () => {
+  // Review I-B: boards C2 (taking you there) and C6 draw neither, so no flash on a retry.
+  const view = { status: 'pending', message: 'Hi' };
+  assert.equal(wordsEditable(view, null, false), true);
+  assert.equal(wordsEditable(view, null, true), false);
+});
+
+test('“Tip from” is what the supporter left once Pay is pressed, never the site’s pre-fill', () => {
+  // Review I-A and ruling m-A.
+  const pending = { status: 'pending', message: 'Hi', supporterName: 'Tobi' };
+  // C1: the field shows the name, so no line.
+  assert.equal(tipFromOf(pending, 'Tobi', false), null);
+  // Pressed (busy, C2, C6): the typed name, trimmed, or no line when cleared.
+  assert.equal(tipFromOf(pending, '  Bola A. ', true), 'Bola A.');
+  assert.equal(tipFromOf(pending, '', true), null);
+  assert.equal(tipFromOf(pending, '   ', true), null);
+  // A refusal's re-read may say paying (another tab): still this tab's own choice.
+  assert.equal(
+    tipFromOf(
+      { status: 'paying', message: null, supporterName: null },
+      'Bola',
+      true,
+    ),
+    'Bola',
+  );
+  // Reloaded mid-payment: the view has no name, so no line.
+  assert.equal(
+    tipFromOf(
+      { status: 'paying', message: null, supporterName: null },
+      '',
+      false,
+    ),
+    null,
+  );
+  // An older API (no message key) keeps its read-only line from the view.
+  assert.equal(
+    tipFromOf({ status: 'pending', supporterName: 'Tobi' }, 'Tobi', true),
+    'Tobi',
+  );
+  assert.equal(
+    tipFromOf({ status: 'paying', supporterName: 'Tobi' }, '', false),
+    'Tobi',
+  );
 });

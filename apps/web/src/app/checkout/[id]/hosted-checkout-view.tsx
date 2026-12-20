@@ -15,6 +15,7 @@ import {
   SHARE_LINK,
   shareLineOf,
   STARTED_NOTE,
+  tipFromOf,
   wordsEditable,
   type PayNote,
 } from '@/lib/hosted-checkout-notes';
@@ -167,6 +168,9 @@ export function HostedCheckoutView() {
   const [round, setRound] = useState(0);
   const [note, setNote] = useState<PayNote | null>(null);
   const [busy, setBusy] = useState(false);
+  // Pay was pressed in this tab: the fields and sharing line are gone for good (review I-B), and
+  // "Tip from" shows what the supporter left (review I-A).
+  const [pressed, setPressed] = useState(false);
   // C1's fields: pre-filled once from the checkout, then the supporter's.
   const [words, setWords] = useState<{ name: string; message: string } | null>(
     null,
@@ -205,6 +209,7 @@ export function HostedCheckoutView() {
   const look = handle ? asked : null;
 
   const pay = async () => {
+    setPressed(true);
     setBusy(true);
     setNote(null);
     const result = await hostedCheckoutPay(
@@ -353,11 +358,11 @@ export function HostedCheckoutView() {
     const carryOn = shown?.carryOn === true || view.status === 'paying';
     const retry = Boolean(shown && !dead && !shown.carryOn);
     const business = view.recipientVerifiedBusiness === true;
-    // Until Pay made the tip, the supporter can change or remove the site's words (C1); after, the
-    // tip holds them, so the name shows as sent (C2).
-    // C1 only (boards C2, C3, C6 have none), and only from an API that takes the words.
-    const editing = wordsEditable(view, shown);
+    // Until Pay is pressed, the supporter can change or remove the site's words (C1); after, the
+    // fields are gone (boards C2, C3, C6 have none), and only from an API that takes the words.
+    const editing = wordsEditable(view, shown, pressed);
     const typed = words ?? { name: '', message: '' };
+    const from = tipFromOf(view, typed.name, pressed);
     screen = (
       <div className="tpr-r" data-tpr="checkout">
         <div>
@@ -395,9 +400,9 @@ export function HostedCheckoutView() {
               )}
             </div>
           </div>
-          {!editing && view.supporterName && (
+          {!editing && from && (
             <p className="tpr-by">
-              Tip from <b>{view.supporterName}</b>
+              Tip from <b>{from}</b>
             </p>
           )}
         </div>
