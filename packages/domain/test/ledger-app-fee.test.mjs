@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  buildAppEarningsTransferPosting,
+  buildCollectPaymentPosting,
+  buildPaymentPosting,
+  buildPayoutPosting,
+  buildRefundReversalPosting,
+  buildReversalPosting,
+  buildUserPayoutFeePosting,
+  buildUserPayoutFeeRefundPosting,
+  isBalanced,
+  priceTip,
+} from '../dist/index.js';
+
+// Public API step 9 (plan Task 3, Review Focus 2): the app fee in the payment posting. The person's
+// lines never change because of an app fee.
+
+const APP = 'app-1';
+const sum = (lines, account, side) =>
+  lines
+    .filter((l) => l.account === account && l.side === side)
+    .reduce((t, l) => t + l.amountMinor, 0n);
+const withoutApp = (lines) =>
+  lines.filter(
+    (l) =>
+      !['app_payable', 'platform_clearing', 'provider_fee_recovered'].includes(
+        l.account,
+      ),
+  );
+
+const input = (tip, o = {}) => {
+  const q = o.feeFree
+    ? priceTip(tip, undefined, { feeFree: true })
+    : priceTip(tip, undefined, { shareBps: o.shareBps ?? 500n });
+  return {
+    grossMinor: tip + (o.appFee?.feeMinor ?? 0n),
+    platformFeeMinor: q.platformFeeMinor,
+    quotedProviderFeeMinor: q.providerFeeMinor,
+    actualProviderFeeMinor: o.actual ?? q.providerFeeMinor,
+    recipientNetMinor: q.recipientNetMinor,
+    profileId: 'p1',
+    // A business share is at most half the net (SHARE_CAP_BPS).
+    ...(o.share
+      ? {
+          businessShare: {
+            businessId: 'b1',
+            amountMinor:
+              o.share < q.recipientNetMinor / 2n
+                ? o.share
+                : q.recipientNetMinor / 4n,
+          },
+        }
+      : {}),
+    ...(o.appFee ? { appFee: o.appFee } : {}),
+  };
+};
+
+test('every mix balances and the person’s lines equal the same tip without a fee', () => {
+  const fees = [
+    { oauthAppId: APP, feeMinor: 25000n, processingMinor: 375n },
+    { oauthAppId: APP, feeMinor: 10000n, processingMinor: 0n }, // TipMe pays processing
+    { oauthAppId: APP, feeMinor: 1n, processingMinor: 1n },
+  ];
+  const mixes = [
+    {},
+    { feeFree: true },
+    { share: 100000n },
+    { shareBps: 250n }, // a custom rate
+    { actual: 20000n }, // an international card: actual fee above the quote
+    { actual: 0n }, // bank transfer
+    { share: 50000n, actual: 30000n },
+  ];
+  for (const tip of [200000n, 500000n, 2500000n])
+    for (const mix of mixes)
+      for (const appFee of fees) {
+        const plain = buildCollectPaymentPosting(input(tip, mix));
+        const lines = buildCollectPaymentPosting(
+          input(tip, { ...mix, appFee }),
+        );
+        const what = `${tip} ${JSON.stringify(mix, (_, v) => (typeof v === 'bigint' ? String(v) : v))} ${appFee.feeMinor}`;
+        assert.ok(isBalanced(lines), what);
+        assert.deepEqual(withoutApp(lines), withoutApp(plain), what);
+        assert.equal(
+          sum(lines, 'app_payable', 'credit'),
+          appFee.feeMinor - appFee.processingMinor,
+          what,
+        );
+        for (const l of lines.filter((x) => x.account === 'app_payable'))
+          assert.equal(l.oauthAppId, APP, what);
+        // TipMe's own account holds the app's money: its line moves by exactly the fee.
+        const clearing = (ls) =>
+          sum(ls, 'platform_clearing', 'debit') -
+          sum(ls, 'platform_clearing', 'credit');
+        assert.equal(clearing(lines) - clearing(plain), appFee.feeMinor, what);
+        assert.equal(
+          sum(lines, 'provider_fee_recovered', 'credit') -
+            sum(plain, 'provider_fee_recovered', 'credit'),
+          appFee.processingMinor,
+          what,
+        );
+      }
+});
+
+test('the gross must be tip + fee; a direct tip can never carry an app fee', () => {
+  const appFee = { oauthAppId: APP, feeMinor: 25000n, processingMinor: 375n };
+  const bad = { ...input(500000n, { appFee }), grossMinor: 500000n };
+  assert.throws(() => buildCollectPaymentPosting(bad), RangeError);
+  assert.throws(
+    () =>
+      buildCollectPaymentPosting(
+        input(500000n, { appFee: { ...appFee, processingMinor: 25001n } }),
+      ),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      buildCollectPaymentPosting(
+        input(500000n, { appFee: { ...appFee, oauthAppId: '' } }),
+      ),
+    RangeError,
+  );
+  assert.throws(
+    () => buildPaymentPosting(input(500000n, { appFee })),
+    RangeError,
+  );
+});
+
+test('a staff refund takes nothing from app_payable; a chargeback of half the gross takes half', () => {
+  const appFee = { oauthAppId: APP, feeMinor: 25000n, processingMinor: 375n };
+  const lines = buildCollectPaymentPosting(input(500000n, { appFee }));
+  const refund = buildRefundReversalPosting(lines, { refundedMinor: 475000n });
+  assert.equal(sum(refund.lines, 'app_payable', 'debit'), 0n);
+  // A chargeback reverses every credit line in proportion (as a direct tip's does).
+  const credits = lines.filter((l) => l.side === 'credit');
+  const total = credits.reduce((t, l) => t + l.amountMinor, 0n);
+  const balancedCredits = [
+    { account: 'provider_clearing', side: 'debit', amountMinor: total },
+    ...credits,
+  ];
+  const back = buildReversalPosting(balancedCredits, {
+    refundedMinor: total / 2n,
+  });
+  assert.ok(isBalanced(back));
+  assert.equal(sum(back, 'app_payable', 'debit'), (25000n - 375n) / 2n);
+  const whole = buildReversalPosting(balancedCredits, { refundedMinor: total });
+  assert.equal(sum(whole, 'app_payable', 'debit'), 25000n - 375n);
+  assert.equal(whole.find((l) => l.account === 'app_payable').oauthAppId, APP);
+});
+
+test('App earnings pay out from app_payable only, with the ₦50 fee and its refund', () => {
+  const payout = buildPayoutPosting({ amountMinor: 1995000n, oauthAppId: APP });
+  assert.deepEqual(payout[0], {
+    account: 'app_payable',
+    side: 'debit',
+    amountMinor: 1995000n,
+    oauthAppId: APP,
+  });
+  assert.ok(isBalanced(payout));
+  const fee = buildUserPayoutFeePosting({ feeMinor: 5000n, oauthAppId: APP });
+  assert.equal(fee[0].account, 'app_payable');
+  const back = buildUserPayoutFeeRefundPosting({
+    feeMinor: 5000n,
+    oauthAppId: APP,
+  });
+  assert.equal(back[0].account, 'app_payable');
+  assert.equal(back[0].side, 'credit');
+  assert.throws(
+    () =>
+      buildPayoutPosting({ amountMinor: 1n, oauthAppId: APP, profileId: 'p1' }),
+    RangeError,
+  );
+  // Before paying out, exactly the withdrawal moves from TipMe's own account.
+  const move = buildAppEarningsTransferPosting({ amountMinor: 2000000n });
+  assert.deepEqual(move, [
+    { account: 'provider_clearing', side: 'debit', amountMinor: 2000000n },
+    { account: 'platform_clearing', side: 'credit', amountMinor: 2000000n },
+  ]);
+});
