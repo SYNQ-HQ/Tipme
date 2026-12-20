@@ -45,7 +45,8 @@ export const PUBLIC_PAYOUT_STATUSES = [
 export type PublicPayoutStatus = (typeof PUBLIC_PAYOUT_STATUSES)[number];
 
 /** `tipme`: the tip page, a link, a QR code or the button. `api_key`: a hosted checkout. */
-export const PUBLIC_TIP_SOURCES = ['tipme', 'api_key'] as const;
+// `app` (step 8): through a checkout an OAuth app made; `key` is then null.
+export const PUBLIC_TIP_SOURCES = ['tipme', 'api_key', 'app'] as const;
 
 export const publicApiTipSchema = z.object({
   object: z.literal('tip'),

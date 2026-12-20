@@ -62,8 +62,10 @@ export interface ApiCheckoutRecord {
   uuid: string;
   publicId: string;
   userId: string;
-  /** Internal; never shown. */
-  keyUuid: string;
+  /** Internal; never shown. The key that made it, or null when an OAuth grant did (step 8). */
+  keyUuid: string | null;
+  /** Internal; never shown. The OAuth grant that made it (step 8), or null for a key's. */
+  grantUuid: string | null;
   handle: string;
   displayName: string;
   /**
@@ -135,7 +137,9 @@ export async function apiCheckoutPage(
 
 export interface CreateApiCheckoutInput {
   userId: string;
-  keyUuid: string;
+  /** Exactly one of the two (step 8): the key that made it, or the OAuth grant. */
+  keyUuid: string | null;
+  grantUuid?: string | null;
   profileId: string;
   amountMinor: bigint;
   supporterName: string | null;
@@ -155,6 +159,7 @@ export async function createApiCheckout(
     publicId,
     userId: input.userId,
     keyId: input.keyUuid,
+    grantId: input.grantUuid ?? null,
     profileId: input.profileId,
     amountMinor: input.amountMinor,
     currency: 'NGN',
@@ -222,6 +227,7 @@ async function selectApiCheckouts(
       publicId: apiCheckouts.publicId,
       userId: apiCheckouts.userId,
       keyUuid: apiCheckouts.keyId,
+      grantUuid: apiCheckouts.grantId,
       handle: profiles.handle,
       displayName: profiles.displayName,
       photo: profiles.avatarPath,
@@ -481,6 +487,28 @@ export async function openApiCheckoutsOf(
     .where(
       and(
         inArray(apiCheckouts.keyId, chain.length ? chain : [keyUuid]),
+        eq(apiCheckouts.status, 'pending'),
+        sql`${apiCheckouts.expiresAt} > ${now}`,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+/** openApiCheckoutsOf for an OAuth grant (step 8): its own count and lock, per grant. */
+export async function openGrantApiCheckoutsOf(
+  tx: Tx,
+  grantUuid: string,
+  now: Date,
+): Promise<number> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_open_grant:${grantUuid}`}, 0))`,
+  );
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(apiCheckouts)
+    .where(
+      and(
+        eq(apiCheckouts.grantId, grantUuid),
         eq(apiCheckouts.status, 'pending'),
         sql`${apiCheckouts.expiresAt} > ${now}`,
       ),

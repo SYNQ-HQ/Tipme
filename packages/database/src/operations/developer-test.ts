@@ -96,7 +96,9 @@ export async function testCheckoutPage(
 
 export interface CreateTestCheckoutInput {
   userId: string;
-  keyUuid: string;
+  /** Exactly one of the two (step 8): the key that made it, or the OAuth grant. */
+  keyUuid: string | null;
+  grantUuid?: string | null;
   profileId: string;
   amountMinor: bigint;
   supporterName: string | null;
@@ -116,6 +118,7 @@ export async function createTestCheckout(
     publicId,
     userId: input.userId,
     keyId: input.keyUuid,
+    grantId: input.grantUuid ?? null,
     profileId: input.profileId,
     amountMinor: input.amountMinor,
     currency: 'NGN',
@@ -380,6 +383,28 @@ export async function openTestCheckoutsOf(
   return row?.n ?? 0;
 }
 
+/** openTestCheckoutsOf for an OAuth grant (step 8): its own count and lock, per grant. */
+export async function openGrantTestCheckoutsOf(
+  tx: Tx,
+  grantUuid: string,
+  now: Date,
+): Promise<number> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`dev_test_open_grant:${grantUuid}`}, 0))`,
+  );
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(devTestCheckouts)
+    .where(
+      and(
+        eq(devTestCheckouts.grantId, grantUuid),
+        eq(devTestCheckouts.status, 'pending'),
+        sql`${devTestCheckouts.expiresAt} > ${now}`,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
 /*
  * Step 4 (reads): a test key's tips, balance and events, from the test tables only. Lists are newest
  * first and page by the last item's public id; a cursor that names nothing of this account's is
@@ -395,7 +420,8 @@ export interface TestTipRecord {
   supporterName: string | null;
   /** The checkout's message; read only when asked for. */
   message: string | null;
-  keyPublicId: string;
+  /** Null for a checkout an OAuth grant made (step 8). */
+  keyPublicId: string | null;
   checkoutPublicId: string;
   createdAt: Date;
 }
@@ -432,7 +458,8 @@ async function selectTestTips(
       eq(devTestCheckouts.id, devTestTips.checkoutId),
     )
     .innerJoin(profiles, eq(profiles.id, devTestTips.profileId))
-    .innerJoin(apiKeys, eq(apiKeys.id, devTestCheckouts.keyId))
+    // A left join (step 8): a checkout an OAuth grant made has no key.
+    .leftJoin(apiKeys, eq(apiKeys.id, devTestCheckouts.keyId))
     .where(where)
     .orderBy(desc(devTestTips.createdAt), desc(devTestTips.id));
   return limit === undefined ? query : query.limit(limit);
