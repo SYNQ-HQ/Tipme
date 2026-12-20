@@ -309,6 +309,12 @@ export const apiErrorCodes = [
   // in force without `confirmLargeChange` (400, as PLAN_FEES_CONFIRM_REQUIRED).
   'KEY_ALERT_NOT_FOUND',
   'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
+  // App fees (public API step 9): an app fee this checkout can't carry (no grant, a direct recipient,
+  // switch off or no cap; 422); above the app's setting, the person's allowed fee or the cap (422);
+  // turning `developer_app_fees` on before the cap is stored (409).
+  'APP_FEE_UNAVAILABLE',
+  'APP_FEE_TOO_HIGH',
+  'APP_FEE_CAP_NOT_SET',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

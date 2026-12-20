@@ -21,7 +21,7 @@
 - **Ops money settings:** plan fees (`plan-fee-rates.ts`, serious action `plan_fees.change`, permission `fees.manage`) and card costs (`card-cost-settings.ts`, `card_costs.change`: rate bps + fixed + margin, the processing cost source). Serious action registry: `serious-actions-registered.ts`; catalogue `packages/contracts/src/ops-catalogue.ts`.
 - **Step 8:** `oauth_apps`, `oauth_grants` (migration `0175_oauth_apps`), consent `apps/web/src/app/oauth/authorize/consent-view.tsx`, decide in `apps/api/src/developer-apps/oauth-authorize.controller.ts`, Apps screens in `apps/web/src/components/dashboard-poster/developers/apps/` with "Coming later" (`Soon`) in `app-form.tsx` (App fee) and `app-page.tsx` (App earnings tab). Ops app detail from step 8; Ops Developers tabs from step 10.
 - **Switches:** `packages/contracts/src/switches.ts`; `developer_app_fees` does not exist yet.
-- **Migrations:** dev ends at `0175_oauth_apps` (journal `when` 1797737897045). Step 10 is building `0176_developer_key_alerts`. This plan takes **`0177_app_fees`**; renumber AND re-timestamp at merge if anything else lands first.
+- **Migrations:** step 10 merged (#559, 20 Dec 2026): dev ends at `0176_developer_key_alerts` (journal `when` 1797767468255), and step 10's Ops Developers tabs and Limits are on dev. This plan takes **`0177_app_fees`** (later `when`, snapshot `prevId` = 0176's id); renumber AND re-timestamp at merge if anything else lands first.
 
 ## Global Constraints
 
@@ -64,6 +64,7 @@
 ### Task 1: Contracts (switch, permissions, serious actions, errors, schemas)
 
 **Files:**
+
 - Create: `packages/contracts/src/public-api/app-fees.ts` (export from `public-api/index.ts`)
 - Modify: `packages/contracts/src/switches.ts` (`developer_app_fees`: label "App fees (apps' own fee on tips)", description, `money: true`, `default: false`, `env: null`), `packages/contracts/src/ops-catalogue.ts` (serious actions `app_fee_cap.change` "Set the app fee cap and who pays processing on it", `developer_app_rate.change` "Set a custom TipMe rate for an app", both → `fees.manage`), `packages/contracts/src/public-api/checkouts.ts` (`app_fee` on create and read), `packages/contracts/src/public-api/oauth.ts` (app input gains `fee`), `packages/contracts/src/errors.ts` (`APP_FEE_UNAVAILABLE`, `APP_FEE_TOO_HIGH`, `APP_FEE_CAP_NOT_SET`), `apps/api/src/public/errors.ts` (public mapping, 422)
 - Test: `packages/contracts/test/public-api-app-fees.test.mjs`
@@ -76,11 +77,13 @@
 ### Task 2: Migration `0177_app_fees` and schema
 
 **Files:**
+
 - Create: `packages/database/drizzle/0177_app_fees.sql` + journal entry (fresh `when` > every entry incl. step 10's 0176) + snapshot
 - Modify: `packages/database/src/schema.ts`
 - Test: `packages/database/test/integration/migration-0177.test.mjs`
 
 Changes:
+
 - `oauth_apps`: `fee_kind` (`none|percent|fixed`, default `none`), `fee_bps` int null, `fee_amount_minor` bigint null, check shape; `custom_fee_bps` int null, check `BETWEEN 200 AND 1000`.
 - `oauth_grants`: `allowed_fee_kind`, `allowed_fee_bps`, `allowed_fee_amount_minor` (same check), set on Allow.
 - `api_checkouts`: `app_fee_kind`, `app_fee_bps`, `app_fee_amount_minor` (what the app asked; null = use the setting).
@@ -96,11 +99,13 @@ Changes:
 ### Task 3: Domain pricing and postings
 
 **Files:**
+
 - Create: `packages/domain/src/app-fees.ts`
 - Modify: `packages/domain/src/ledger.ts` (`AccountCode` + `'app_payable'`; `LedgerLine.oauthAppId?`; `PaymentPostingInput.appFee?`), `packages/database/src/operations/ledger.ts` (`KIND.app_payable = 'liability'`, `oauthAppId` owner), `packages/domain/src/index.ts`
 - Test: `packages/domain/test/app-fees.test.mjs`, `packages/domain/test/ledger-app-fee.test.mjs`
 
 **Interfaces (produced):**
+
 - `priceAppFee(input: { tipMinor: bigint; setting: AppFeeSetting; allowed: AppFeeSetting; asked: AppFeeSetting | null; capBps: bigint; processing: { payer: 'app' | 'tipme'; rateBps: bigint; fixedMinor: bigint } }): { feeMinor: bigint; processingMinor: bigint } | { refused: 'APP_FEE_TOO_HIGH' }` — fee = `asked ?? setting`, percent by `bpsOf` (half up, as `priceTip`), then `min(fee, allowedFee, capFee)` for the setting path; an `asked` above any of the three is refused. Processing = `bpsOf(fee, rateBps) + fixedMinor` capped at `fee` when payer `app`, else 0 (TipMe absorbs: posted as expense, Task 5).
 - `buildCollectPaymentPosting(input)` with `appFee: { oauthAppId, feeMinor, processingMinor }`: gross = tip + fee; adds `app_payable` credit `fee − processing` (owner `oauthAppId`), `provider_fee_recovered` credit `processing`, and the `platform_clearing` debit grows by `fee`. Throws if `appFee` is passed to `buildPaymentPosting` (direct) — a direct tip can never carry one.
 
@@ -110,6 +115,7 @@ Changes:
 ### Task 4: Quotes, API checkouts and the hosted page
 
 **Files:**
+
 - Create: `packages/database/src/operations/app-fee-settings.ts` (`appFeeCapInForce(db, at): { capBps, processingPayer, row } | null`, `appFeeCapHistory`, `waitingAppFeeCapRequest`, `APP_FEE_CAP_CHANGE_ACTION`)
 - Modify: `packages/database/src/operations/quotes.ts` (`QuoteInput.appFee?: { appId, grantId, asked }`; inside the existing transaction: switch + cap + `collectionMode === 'collect'` → `priceAppFee`, else 0; custom app rate replaces `shareBps` before waivers (decision 10); stores the three new columns; `QuoteResult.appFee: { appName, feeMinor } | null`; `findQuoteCharge` returns `payerTotalMinor` incl. the fee), `packages/database/src/operations/api-checkouts.ts` (store asked fee; refuse at creation per decision 2 and 4 — creation checks the recipient's current mode and the grant), `apps/api/src/public/live-checkouts.service.ts`, `apps/api/src/api-checkout/hosted-checkout.controller.ts` (pass `appFee` to the quote; view gains `appFee`), `apps/api/src/checkout/checkout.service.ts` (`tipmeShareMinor` unchanged: TipMe's share excludes the app fee), `apps/web/src/app/checkout/[id]/hosted-checkout-view.tsx` (F6 fee row + Pay total), the receipt (`apps/web/src/app/tip/[tipId]/status-view.tsx`, F6 receipt rows), `apps/api/src/public/openapi.ts`
 - Test: `packages/database/test/integration/quotes-app-fee.test.mjs`, `apps/api/test/public/checkouts-app-fee.test.mjs`, `tests/e2e/hosted-checkout-app-fee.spec.ts`
@@ -120,6 +126,7 @@ Changes:
 ### Task 5: Payment, refund, chargeback and dispute postings
 
 **Files:**
+
 - Modify: `packages/database/src/operations/provider-events.ts` (read the quote's app fee; pass `appFee` to `buildCollectPaymentPosting`; when payer `tipme`, post TipMe's processing on the fee as `provider_fee_expense` against `platform_clearing` in the same transaction), `packages/database/src/operations/reversals.ts` (chargeback: unchanged builder; after posting, if the app's `app_payable` < 0 open the `balance_below_zero` issue for the app), `packages/database/src/operations/disputes.ts` (lost collect dispute: the app's part is taken from `app_payable`, never from the recipient or TipMe; `disputeRecovery` caps unchanged for the recipient), `packages/database/src/operations/tip-refunds.ts` (assert no app line is touched; the refund amount offered stays "tip minus TipMe's fee", the app fee kept), `packages/database/src/operations/reconcile.ts` + `attempts.ts` expectation (`platformFeeMinor` expectation excludes the app fee; the amount check uses `payerTotalMinor`)
 - Test: `packages/database/test/integration/app-fee-postings.test.mjs`
 
@@ -129,6 +136,7 @@ Changes:
 ### Task 6: App earnings reads and withdrawals
 
 **Files:**
+
 - Create: `packages/database/src/operations/app-earnings.ts` (`appEarnings(db, appId, now): AppEarningsView`, `appFeeLines(db, appId, cursor)`, `requestAppEarningsWithdrawal(db, { appId, ownerUserId, amountMinor, idempotencyKey, now })`), `apps/api/src/developer-apps/app-earnings.controller.ts` (`GET /v1/me/developer/apps/:id/earnings`, `GET …/earnings/fees`, `GET …/earnings/fees.csv`, `POST …/earnings/withdrawals` with session, CSRF, `@FreshCode()` as tip withdrawals, `DeveloperOpenGuard`, `OAuthAppsOpenGuard`)
 - Modify: `packages/domain/src/ledger.ts` (`payableLine` / `buildPayoutPosting` / user-fee postings accept `oauthAppId`), `packages/database/src/operations/payouts.ts` and `payout-start.ts` (a payout with `oauth_app_id`: lock the app row, `BALANCE_BELOW_ZERO`, minimum = min tip ₦2,000, ₦50 user fee, destination = the owner's current verified destination, verification = the owner's collect verification and bank-name check; decision 6 transfer-then-pay), worker payout handler (owner kinds)
 - Test: `packages/database/test/integration/app-earnings.test.mjs`, `apps/api/test/developer-app-earnings.test.mjs`
@@ -139,6 +147,7 @@ Changes:
 ### Task 7: Developer screens (F1–F4) and consent (F5)
 
 **Files:**
+
 - Modify: `apps/web/src/components/dashboard-poster/developers/apps/app-form.tsx` (F1 fee card replaces `Soon`; cap shown as the board's "set in Ops" chip, reading `capSet: boolean` only, never a number when null), `app-page.tsx` (App earnings tab: F2 states, F3 sheet with hold-to-withdraw, F4 list + CSV; remove `Soon` there), `apps/api/src/developer-apps/apps.controller.ts` (save fee; a raise marks grants for re-consent by leaving their allowed fee as is), `oauth-authorize.controller.ts` (`check` returns `fee: { kind, value, isNew } | { none: 'route' } | null`; `decide` stores the allowed fee; a raised fee makes the "same scopes → auto" path show the screen), `apps/web/src/app/oauth/authorize/consent-view.tsx` (F5 fee line first in the card)
 - Test: `apps/api/test/developer-apps-fee.test.mjs`, `apps/api/test/oauth-authorize.test.mjs` (extend), `tests/e2e/dashboard-app-earnings.spec.ts`, `tests/e2e/oauth-consent.spec.ts` (extend)
 
@@ -148,6 +157,7 @@ Changes:
 ### Task 8: Recipient Tips detail (F7)
 
 **Files:**
+
 - Modify: the dashboard tip read (`packages/database/src/operations/dashboard.ts` tip detail: `app: { name } | null`, `appFeeMinor`), `packages/contracts/src/dashboard.ts`, the tip sheet component in `apps/web/src/components/dashboard-poster/` (F7 rows and refund/chargeback lines); public `GET /v1/tips` gains `app_fee` (amount or null) for the recipient's own reads
 - Test: `apps/api/test/dashboard-tip-app-fee.test.mjs`, `tests/e2e/tips-app-fee.spec.ts`
 
@@ -157,6 +167,7 @@ Changes:
 ### Task 9: Ops (F8–F10) and the switch guard
 
 **Files:**
+
 - Create: `apps/api/src/ops/app-fees.controller.ts` (`GET /v1/ops/developers/app-fees`, `POST …/cap` → `requestSeriousAction('app_fee_cap.change')`, `GET …/app-fees/:appId` ledger lines; `POST /v1/ops/developers/apps/:id/rate` → `developer_app_rate.change`), `apps/web/src/app/ops/developers/app-fees/{page.tsx,[appId]/page.tsx}`
 - Modify: `packages/database/src/operations/serious-actions-registered.ts` (two actions: target, apply, audit `app_fee_cap.changed` / `developer_app_rate.changed` with from/to, acted-alone as `plan_fees.change`), `apps/web/src/lib/ops-audit-words.ts`, step 10's `apps/web/src/components/ops/developers-tabs.tsx` (tab "App fees") and Limits table row "App fee cap: set here", step 8's Ops app detail (F9 section), `packages/database/src/operations/feature-switches.ts` `setFeatureSwitch` (`developer_app_fees` on → `APP_FEE_CAP_NOT_SET` while `appFeeCapInForce` is null)
 - Test: `apps/api/test/ops-app-fees.test.mjs`, `tests/e2e/ops-app-fees.spec.ts`

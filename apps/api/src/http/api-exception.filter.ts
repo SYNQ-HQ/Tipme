@@ -443,6 +443,12 @@ const messages: Record<ApiErrorCode, string> = {
   KEY_ALERT_NOT_FOUND: 'We couldn’t find that alert.',
   DEVELOPER_LIMITS_CONFIRM_REQUIRED:
     'That cuts a limit to less than half. Confirm the big change to go ahead.',
+  // App fees (public API step 9).
+  APP_FEE_UNAVAILABLE: 'This tip can’t carry an app fee.',
+  APP_FEE_TOO_HIGH:
+    'That’s above the cap TipMe sets. Lower it to the cap or under.',
+  APP_FEE_CAP_NOT_SET:
+    'App fees can’t be turned on until the app fee cap is set in Ops → Developers → App fees.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -894,6 +900,10 @@ const operationErrors: Partial<
     status: 400,
     code: 'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
   },
+  // App fees (public API step 9).
+  APP_FEE_UNAVAILABLE: { status: 422, code: 'APP_FEE_UNAVAILABLE' },
+  APP_FEE_TOO_HIGH: { status: 422, code: 'APP_FEE_TOO_HIGH' },
+  APP_FEE_CAP_NOT_SET: { status: 409, code: 'APP_FEE_CAP_NOT_SET' },
 };
 
 function classify(exception: unknown): {

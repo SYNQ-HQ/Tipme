@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { appFeeRequestSchema, publicApiAppFeeSchema } from './app-fees.js';
 import { API_KEY_MODES, type ApiKeyMode } from './keys.js';
 
 /**
@@ -77,6 +78,11 @@ export const publicApiCreateCheckoutSchema = z
     /** Must equal one of the key's return URLs exactly. */
     return_url: z.string().max(RETURN_URL_MAX_LENGTH).optional(),
     metadata: publicApiMetadataSchema.optional(),
+    /**
+     * Apps only (step 9): the app's fee on this tip, at most its setting, the fee the person allowed
+     * and TipMe's cap. Left out, the app's setting applies (within the same limits).
+     */
+    app_fee: appFeeRequestSchema.optional(),
   })
   .strict();
 export type PublicApiCreateCheckout = z.infer<
@@ -105,6 +111,8 @@ export const publicApiCheckoutSchema = z.object({
     .string()
     .regex(/^tip_[0-9A-Za-z]{24}$/)
     .nullable(),
+  /** The app's fee as priced when the supporter pressed Pay (step 9); null before, or with none. */
+  app_fee: publicApiAppFeeSchema.optional(),
 });
 export type PublicApiCheckout = z.infer<typeof publicApiCheckoutSchema>;
 
@@ -151,6 +159,11 @@ export interface HostedCheckoutView {
    * `recipientHandle`.
    */
   tipId?: string | null;
+  /**
+   * The app's fee shown on the page (F6), priced now as Pay would price it; null with no fee. The
+   * name says whose fee it is. Optional, as `recipientHandle`.
+   */
+  appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
 }
 
 /**

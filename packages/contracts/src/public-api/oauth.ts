@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { AppFeeSetting } from '../app-fees-copy.js';
+import { appFeeSettingSchema, type AuthorizeFee } from './app-fees.js';
 import { RETURN_URL_MAX_LENGTH } from './checkouts.js';
 import { API_KEY_MODES, type ApiKeyMode } from './keys.js';
 import {
@@ -195,6 +197,8 @@ export const oauthAppInputSchema = z
     webhookUrlTest: webhookUrl,
     webhookUrlLive: webhookUrl,
     description: z.string().max(OAUTH_DESCRIPTION_MAX),
+    /** Step 9 (F1): the app's own fee on each tip. Left out on a new app: no fee. */
+    fee: appFeeSettingSchema.optional(),
   })
   .strict();
 export type OAuthAppInput = z.infer<typeof oauthAppInputSchema>;
@@ -344,6 +348,12 @@ export interface OAuthAppView {
   >;
   connections: { live: number; test: number };
   createdAt: string;
+  /**
+   * Step 9 (F1): the app's fee setting, and whether app fees are open (the switch on and TipMe's cap
+   * stored). Never the cap itself: it shows as "set in Ops". Optional: the web deploys first.
+   */
+  fee?: AppFeeSetting;
+  feesOpen?: boolean;
 }
 
 export interface OAuthAppList {
@@ -419,6 +429,12 @@ export type AuthorizeCheck =
        */
       liveCode: boolean;
       scopes: AuthorizeScope[];
+      /**
+       * Step 9 (F5): the app's fee, first in the card. New when it is higher than the fee this person
+       * allowed; `{ none: 'route' }` when TipMe doesn't collect for them; null with no fee (or app fees
+       * closed). Optional: the web deploys first.
+       */
+      fee?: AuthorizeFee | null;
     };
 
 /** The consent page's choice; the link's query is checked again, never trusted. */

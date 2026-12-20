@@ -137,7 +137,9 @@ test('the serious actions are the agreed forty-one', () => {
     41 +
       GIVING_ROUTE_SERIOUS_ACTIONS.length +
       GIVING_SETTLEMENT_SERIOUS_ACTIONS.length +
-      DEVELOPER_OPS_SERIOUS_ACTIONS.length,
+      DEVELOPER_OPS_SERIOUS_ACTIONS.length +
+      // Public API step 9: app_fee_cap.change and developer_app_rate.change.
+      2,
   );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.

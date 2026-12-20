@@ -38,6 +38,10 @@ export type OperationErrorCode =
   | 'PRO_ALREADY_RENEWED'
   | 'PLAN_FEES_CONFIRM_REQUIRED'
   | 'DEVELOPER_LIMITS_CONFIRM_REQUIRED'
+  // App fees (public API step 9): see the contracts' error list.
+  | 'APP_FEE_UNAVAILABLE'
+  | 'APP_FEE_TOO_HIGH'
+  | 'APP_FEE_CAP_NOT_SET'
   | 'FEE_WAIVER_CONFIRM_REQUIRED'
   | 'PRO_PRICE_NOT_SET'
   | 'PRO_PRICE_CHANGED'

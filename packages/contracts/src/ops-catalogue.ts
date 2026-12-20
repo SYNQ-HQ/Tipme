@@ -9,6 +9,11 @@ import {
   DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
 } from './developer-ops-copy.js';
 import {
+  APP_FEE_SERIOUS_ACTIONS,
+  APP_FEE_SERIOUS_ACTION_PERMISSIONS,
+  APP_FEE_SERIOUS_ACTION_WORDS,
+} from './app-fees-copy.js';
+import {
   GIVING_ROUTE_SERIOUS_ACTIONS,
   GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
   GIVING_ROUTE_SERIOUS_ACTION_WORDS,
@@ -658,6 +663,8 @@ export const SERIOUS_ACTIONS = [
   ...GIVING_SETTLEMENT_SERIOUS_ACTIONS,
   // Public API step 10: a plan's API limit (Ops → Developers → Limits).
   ...DEVELOPER_OPS_SERIOUS_ACTIONS,
+  // Public API step 9: the app fee cap and an app's custom TipMe rate (Ops → Developers → App fees).
+  ...APP_FEE_SERIOUS_ACTIONS,
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -711,6 +718,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   ...GIVING_ROUTE_SERIOUS_ACTION_WORDS,
   ...GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
   ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
+  ...APP_FEE_SERIOUS_ACTION_WORDS,
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -760,4 +768,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     ...GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
     ...GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
     ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,
+    ...APP_FEE_SERIOUS_ACTION_PERMISSIONS,
   };

@@ -64,6 +64,9 @@ export const FEATURE_SWITCHES = [
   // Public API step 8: "Connect with TipMe" (OAuth apps). Off by default everywhere; production only
   // when the owner opens it.
   'oauth_apps',
+  // Public API step 9: an OAuth app's own fee on top of tips (You collect only). A money switch, off;
+  // it refuses to turn on until staff store the app fee cap (APP_FEE_CAP_NOT_SET).
+  'developer_app_fees',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -345,6 +348,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     description:
       'Developers can make apps that other TipMe accounts connect with their permission: the Apps tab, the consent page, app tokens on the public API, Connected apps in Settings and the Ops review queue. Off, all of it is hidden and every app token is refused.',
     money: false,
+    default: false,
+    env: null,
+  },
+  developer_app_fees: {
+    label: 'App fees (apps’ own fee on tips)',
+    description:
+      'Connected apps can add their own fee on top of tips, only for You collect recipients who allowed that fee, and the fee goes to the app’s App earnings. It can’t be turned on until the app fee cap is set in Ops. Off, no new checkout carries an app fee.',
+    money: true,
     default: false,
     env: null,
   },

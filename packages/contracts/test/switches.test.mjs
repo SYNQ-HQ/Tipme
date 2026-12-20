@@ -28,6 +28,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'campaign_pages',
     'dashboard_poster',
     'developer_api',
+    'developer_app_fees',
     'developer_test_mode',
     'giving',
     'giving_collect',
@@ -56,7 +57,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'live_payments' ||
       key === 'developer_api' ||
       key === 'developer_test_mode' ||
-      key === 'oauth_apps'
+      key === 'oauth_apps' ||
+      key === 'developer_app_fees'
     )
       assert.equal(entry.env, null);
     else assert.match(entry.env.name, /^[A-Z][A-Z0-9_]+$/);
@@ -69,6 +71,8 @@ test('money switches are exactly the owner’s list (and team tips), and none de
   ).sort();
   assert.deepEqual(money, [
     'business_shares',
+    // Public API step 9: apps' own fee on tips.
+    'developer_app_fees',
     'giving',
     'giving_collect',
     'live_payments',
