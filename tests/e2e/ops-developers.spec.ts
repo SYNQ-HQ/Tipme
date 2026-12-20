@@ -45,6 +45,8 @@ function keyRow(over: Partial<OpsKeyRow> = {}): OpsKeyRow {
     mode: 'live',
     kind: 'secret',
     ownerHandle: 'ada',
+    ownerUserId: '0193e1d2-aaaa-7000-8000-0000000000ad',
+    ownerEmail: 'a•••@example.com',
     calls: 4210,
     errors: 31,
     checkouts: 182,
@@ -57,6 +59,10 @@ function keyRow(over: Partial<OpsKeyRow> = {}): OpsKeyRow {
     lastUsedAt: NOW,
     revokedAt: null,
     revokedReason: null,
+    revokedBy: null,
+    issueId: null,
+    revokedNote: null,
+    revokeEmailed: false,
     ...over,
   };
 }
@@ -138,6 +144,8 @@ const alert = (over: Partial<OpsKeyAlert> = {}): OpsKeyAlert => ({
     mode: 'live',
     kind: 'secret',
     ownerHandle: 'ada',
+    ownerUserId: '0193e1d2-aaaa-7000-8000-0000000000ad',
+    ownerEmail: 'a•••@example.com',
   },
   ownerEmailed: true,
   foundAt: NOW,
@@ -154,17 +162,44 @@ async function holdDevelopers(page: Page) {
     revoked: [] as unknown[],
     limitChanges: [] as unknown[],
     handled: [] as unknown[],
+    revealed: [] as unknown[],
+    approvals: [] as { path: string; body: unknown }[],
     key: keyRow(),
     alerts: [alert()],
     limits: limits(),
   };
+  // The People reveal and the approval decisions the Developers pages reuse (fix round 1).
+  await page.route('**/v1/ops/users/*/reveal', async (route) => {
+    if (route.request().method() === 'OPTIONS') return ok(route, null, 204);
+    state.revealed.push(route.request().postDataJSON());
+    return ok(route, { email: 'ada@example.com' });
+  });
+  await page.route('**/v1/ops/approvals/*/*', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return ok(route, null, 204);
+    state.approvals.push({
+      path: new URL(req.url()).pathname.replace(/^.*\/v1\/ops\/approvals/, ''),
+      body: req.postDataJSON(),
+    });
+    state.limits = { ...state.limits, waiting: [] };
+    return ok(route, { result: 'done' });
+  });
   await page.route('**/v1/ops/developers/**', async (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') return ok(route, null, 204);
     const url = new URL(req.url());
     const rest = url.pathname.replace(/^.*\/v1\/ops\/developers/, '');
     if (rest.startsWith('/apps')) return ok(route, []);
-    if (rest === '/overview') return ok(route, overview());
+    if (rest === '/overview') {
+      const base = overview();
+      return ok(route, {
+        ...base,
+        alerts: {
+          ...base.alerts,
+          notHandled: state.alerts.filter((a) => !a.handledAt).length,
+        },
+      });
+    }
     if (rest === '/keys') {
       state.keyQueries.push(url.search);
       return ok(
@@ -197,6 +232,7 @@ async function holdDevelopers(page: Page) {
             reason: 'Launch partners need more endpoints.',
             requestedBy: 's•••@example.com',
             requestedAt: NOW,
+            mine: true,
           },
         ],
       };
@@ -276,6 +312,21 @@ test.describe('ops → developers', () => {
     await expect(paused.getByText('Paused')).toBeVisible();
     await expect(page.getByText('Turned off after 3 days')).toBeVisible();
     await expect(page.getByText('No apps yet.')).toBeVisible();
+    // Fix round 1: the "found in public and revoked" slip, and the paused count in words.
+    const slip = page.getByText('A live key was found in public and revoked.');
+    await expect(slip).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Open the alert' }),
+    ).toHaveAttribute(
+      'href',
+      '/ops/developers/alerts?alert=0193e1d2-5a6b-7c8d-9e0f-112233445566',
+    );
+    // The say line names the revoked alert first; once it is handled, the paused key in words.
+    await page.getByRole('button', { name: 'Mark handled' }).click();
+    await expect(slip).toHaveCount(0);
+    await expect(
+      page.getByText('One key is paused for failed payments.'),
+    ).toBeVisible();
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
   });
@@ -310,6 +361,19 @@ test.describe('ops → developers', () => {
     await expect(page.getByText('tm_live_sk_••••x9Qa').first()).toBeVisible();
     expect(state.keyQueries.at(-1)).toBe('?start=tm_live_sk_&last4=x9Qa');
     await expectAccessible(page);
+    // Fix round 1: the owner's People link, and People's own audited reveal.
+    await expect(
+      page.getByRole('link', { name: 'Open the owner in People' }),
+    ).toHaveAttribute('href', '/ops/users?q=ada');
+    await page.getByRole('button', { name: 'Reveal…' }).click();
+    await page
+      .getByRole('textbox', { name: 'Why do you need it?' })
+      .fill('Owner asked support to confirm the email on the key.');
+    await page.getByRole('button', { name: 'Reveal for this visit' }).click();
+    await expect(page.getByText('@ada · ada@example.com')).toBeVisible();
+    expect(state.revealed).toEqual([
+      { reason: 'Owner asked support to confirm the email on the key.' },
+    ]);
 
     await page.getByRole('button', { name: 'Revoke key…' }).click();
     const sheet = page.getByTestId('ops-key-revoke');
@@ -360,6 +424,12 @@ test.describe('ops → developers', () => {
     await expect(
       page.getByText('Waiting for a second person', { exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Cancel request' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Hold to approve/ }),
+    ).toHaveCount(0);
     expect(state.limitChanges).toEqual([
       {
         plan: 'pro',
@@ -368,6 +438,59 @@ test.describe('ops → developers', () => {
         reason: 'Launch partners need more endpoints.',
       },
     ]);
+  });
+
+  test('O3: someone else’s change is approved with a code, or refused with a reason, right here', async ({
+    page,
+  }, testInfo) => {
+    const state = await holdDevelopers(page);
+    const waiting = {
+      requestId: '0193e1d2-0000-7000-8000-000000000002',
+      plan: 'free' as const,
+      name: 'requests_per_minute' as const,
+      from: 60,
+      to: 120,
+      reason: 'Two Free shops hit 60 a minute at lunch every day.',
+      requestedBy: 's•••@example.com',
+      requestedAt: NOW,
+      mine: false,
+    };
+    state.limits = { ...state.limits, waiting: [waiting] };
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    await page.goto('/ops/developers/limits');
+    await expect(page.getByText('Waiting for you:').first()).toBeVisible();
+    await expect(
+      page.getByText(
+        's•••@example.com wants Free calls a minute (live) at 120.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Open Approvals' }),
+    ).toBeVisible();
+    await expectAccessible(page);
+    await hold(page, page.getByRole('button', { name: /^Hold to approve/ }));
+    const sheet = page.getByTestId('limit-approve');
+    await sheet.getByLabel('Authenticator code').fill('123456');
+    await sheet.getByRole('button', { name: 'Approve and run' }).click();
+    await expect(page.getByText('Approved and done')).toBeVisible();
+    expect(state.approvals).toEqual([
+      { path: `/${waiting.requestId}/approve`, body: { code: '123456' } },
+    ]);
+
+    state.limits = { ...state.limits, waiting: [waiting] };
+    await page.reload();
+    await page.getByRole('button', { name: 'Refuse…' }).click();
+    const refuse = page.getByTestId('limit-refuse');
+    await refuse
+      .getByRole('textbox', { name: 'Why refuse it?' })
+      .fill('120 lets a runaway loop through; try 90 first.');
+    await refuse.getByRole('button', { name: 'Refuse change' }).click();
+    await expect(page.getByText('Refused. Nothing changed.')).toBeVisible();
+    expect(state.approvals.at(-1)).toEqual({
+      path: `/${waiting.requestId}/reject`,
+      body: { reason: '120 lets a runaway loop through; try 90 first.' },
+    });
   });
 
   test('O4: an alert opens and is marked handled', async ({
@@ -400,6 +523,31 @@ test.describe('ops → developers', () => {
     expect(state.handled).toEqual([{ note: 'Owner rolled their server key.' }]);
   });
 
+  test('O4: a kept test key is revoked from its alert through Key lookup', async ({
+    page,
+  }, testInfo) => {
+    const state = await holdDevelopers(page);
+    state.alerts = [
+      alert({
+        outcome: 'kept_test',
+        key: { ...alert().key!, start: 'tm_test_sk_', mode: 'test' },
+      }),
+    ];
+    state.key = keyRow({ start: 'tm_test_sk_', mode: 'test' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    // The overview's "Open the alert" link opens that alert's sheet.
+    await page.goto(
+      '/ops/developers/alerts?alert=0193e1d2-5a6b-7c8d-9e0f-112233445566',
+    );
+    const sheet = page.getByTestId('ops-key-alert');
+    await expect(sheet.getByText('@ada')).toBeVisible();
+    await sheet.getByRole('link', { name: 'Revoke key…' }).click();
+    await page.waitForURL(/\/ops\/developers\/keys\?keyId=key_.*&revoke=1$/);
+    await expect(page.getByTestId('ops-key-revoke')).toBeVisible();
+    expect(state.keyQueries.at(-1)).toBe(`?keyId=${KEY}`);
+  });
+
   test('without developers.view each page says Not part of your role', async ({
     page,
   }, testInfo) => {
@@ -427,7 +575,7 @@ test.describe('ops → developers', () => {
   test('a phone: each page fits at 390px (photos at 390 and 1440 when OPS_DEVELOPERS_SCREENS names a folder)', async ({
     page,
   }, testInfo) => {
-    await holdDevelopers(page);
+    const state = await holdDevelopers(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await enrolOwner(page, testInfo);
     const dir = process.env.OPS_DEVELOPERS_SCREENS;
@@ -436,7 +584,26 @@ test.describe('ops → developers', () => {
       ['/keys', 'o2-keys'],
       ['/limits', 'o3-limits'],
       ['/alerts', 'o4-alerts'],
+      ['/limits', 'o3-limits-approve'],
     ]) {
+      // Fix round 1: the last Limits shot is someone else's change waiting for you (board O3 'approve').
+      if (name === 'o3-limits-approve')
+        state.limits = {
+          ...state.limits,
+          waiting: [
+            {
+              requestId: '0193e1d2-0000-7000-8000-000000000002',
+              plan: 'free',
+              name: 'requests_per_minute',
+              from: 60,
+              to: 120,
+              reason: 'Two Free shops hit 60 a minute at lunch every day.',
+              requestedBy: 's•••@example.com',
+              requestedAt: NOW,
+              mine: false,
+            },
+          ],
+        };
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/ops/developers${path}`);
       await expect(

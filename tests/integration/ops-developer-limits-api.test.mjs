@@ -131,6 +131,12 @@ test('with a second person a change waits, then is stored with who and why on ap
   assert.equal(waiting.length, 1);
   assert.equal(waiting[0].from, 60);
   assert.equal(waiting[0].to, 120);
+  // Fix round 1 (board O3): the asker sees Cancel request, anyone else Hold to approve.
+  assert.equal(waiting[0].mine, false);
+  const forAsker = await ops.waitingDeveloperLimitChanges(database.db, asker);
+  assert.equal(forAsker[0].mine, true);
+  const forApprover = await ops.opsDeveloperLimits(database.db, approver);
+  assert.equal(forApprover.waiting[0].mine, false);
   await assert.rejects(approve(outcome.requestId, asker));
   const done = await approve(outcome.requestId, approver);
   assert.equal(done.status, 'approved', JSON.stringify(done));
@@ -150,6 +156,9 @@ test('with a second person a change waits, then is stored with who and why on ap
   assert.equal(change.reason, REASON);
   assert.match(change.approvedBy, /@example\.com$/);
   assert.doesNotMatch(change.approvedBy, /^dl\./);
+  // Review m6: who changed it is a masked email, named for what it is.
+  assert.match(change.changedBy, /•••@example\.com$/);
+  assert.equal('staffUserId' in change, false);
 });
 
 test('acted alone when nobody else holds developers.manage; null goes back to the default', async () => {

@@ -25,3 +25,5 @@ Every error answer has the same shape. For example:
 - `code` is stable: build on it, not on `message`.
 - `request_id` identifies the request; include it when you ask for help.
 - `fields` lists the inputs that were wrong, when there are any.
+
+A key that was revoked, or rolled and past its 24 hours, answers `KEY_REVOKED` with status 401. It can't be turned back on: make a new key in your dashboard.

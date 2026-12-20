@@ -2028,3 +2028,28 @@
 .dps[data-scene='purple'] .ops-dev-poster .ops-card {
   --card: #0b0b0b;
 }
+
+/* Fix round 1 (boards O2 and O4): the owner's masked email and "Reveal…" (board .oreveal). */
+.dps .ops-dev-poster .ops-oreveal,
+.dps .ops-dev-form .ops-oreveal {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.dps .ops-dev-poster .ops-revealed,
+.dps .ops-dev-form .ops-revealed {
+  display: block;
+  font-weight: 600;
+}
+.dps .ops-dev-poster .ops-reveal-form,
+.dps .ops-dev-form .ops-reveal-form {
+  display: block;
+  margin-top: 8px;
+  text-align: left;
+}

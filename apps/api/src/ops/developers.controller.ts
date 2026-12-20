@@ -187,8 +187,10 @@ export class OpsDevelopersController {
   @Get('limits')
   @Header('Cache-Control', 'private, no-store')
   @OpsPermission('developers.view', 'developers.manage')
-  async limits(): Promise<ApiDataResponse<OpsDeveloperLimits>> {
-    return { data: await opsDeveloperLimits(this.database.db) };
+  async limits(
+    @CurrentOps() ops: OpsContext,
+  ): Promise<ApiDataResponse<OpsDeveloperLimits>> {
+    return { data: await opsDeveloperLimits(this.database.db, ops.userId) };
   }
 
   /**
@@ -227,7 +229,7 @@ export class OpsDevelopersController {
     if ('pending' in answer) return { data: answer.pending };
     return {
       data: {
-        ...(await opsDeveloperLimits(this.database.db)),
+        ...(await opsDeveloperLimits(this.database.db, ops.userId)),
         ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
       },
     };

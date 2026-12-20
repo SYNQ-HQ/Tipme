@@ -20,6 +20,7 @@ import {
   type PublicApiScope,
 } from '@tipme/contracts';
 import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Database, Tx } from '../client.js';
 import { apiKeys, developerKeyAlerts } from '../schema.js';
 import { recordAudit } from './audit.js';
@@ -72,12 +73,38 @@ export interface StaffKeyRecord {
   revoked_at: Date | null;
   expires_at: Date | null;
   revoked_reason: string | null;
+  owner_id: string;
+  owner_email: string | null;
+  revoked_by_email: string | null;
+  issue_id: string | null;
+  revoked_note: string | null;
+  revoke_emailed: boolean;
 }
 
 /** The columns `toKeyRow` reads; `k` is api_keys, `p` the owner's profile. */
 export const STAFF_KEY_COLUMNS = sql.raw(
   `k.id AS uuid, k.public_id, k.name, k.mode, k.kind, k.last4, k.scopes, p.handle,
-   k.paused_until, k.created_at, k.last_used_at, k.revoked_at, k.expires_at, k.revoked_reason`,
+   k.paused_until, k.created_at, k.last_used_at, k.revoked_at, k.expires_at, k.revoked_reason,
+   k.user_id AS owner_id,
+   (SELECT u.email FROM users u WHERE u.id = k.user_id AND u.deleted_at IS NULL) AS owner_email,
+   CASE WHEN k.revoked_by IS NOT NULL THEN
+     coalesce((SELECT s.email FROM users s WHERE s.id = k.revoked_by), '') END AS revoked_by_email,
+   -- The pause's issue: api-checkouts.ts opens one per pause, keyed by the key and its end.
+   CASE WHEN k.paused_until IS NOT NULL THEN (
+     SELECT i.id FROM issues i
+     WHERE i.dedupe_key = 'developer_key_paused.' || k.public_id || '.'
+       || to_char(k.paused_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+   ) END AS issue_id,
+   -- A staff revoke's note (the audit reason before its change record) and its owner email.
+   CASE WHEN k.revoked_by IS NOT NULL THEN (
+     SELECT split_part(e.reason, ' [change: ', 1) FROM audit_events e
+     WHERE e.action = 'api_key.staff_revoke' AND e.subject_id = k.public_id
+     ORDER BY e.created_at DESC LIMIT 1
+   ) END AS revoked_note,
+   EXISTS (
+     SELECT 1 FROM mail_messages m
+     WHERE m.dedupe_key = 'api_key_revoked_by_staff:' || k.id::text
+   ) AS revoke_emailed`,
 );
 
 export function keyState(record: StaffKeyRecord, now: Date): OpsKeyState {
@@ -104,6 +131,8 @@ export function toKeyRow(
     mode: record.mode as ApiKeyMode,
     kind: record.kind as ApiKeyKind,
     ownerHandle: record.handle,
+    ownerUserId: record.owner_id,
+    ownerEmail: record.owner_email ? maskEmail(record.owner_email) : null,
     ...counts,
     paused,
     pausedUntil: paused ? iso(record.paused_until) : null,
@@ -113,6 +142,16 @@ export function toKeyRow(
     lastUsedAt: iso(record.last_used_at),
     revokedAt: iso(record.revoked_at),
     revokedReason: record.revoked_reason as ApiKeyRevokedReason | null,
+    // Staff who signed in without an email are still named as staff.
+    revokedBy:
+      record.revoked_by_email === null
+        ? null
+        : record.revoked_by_email
+          ? maskEmail(record.revoked_by_email)
+          : 'Staff',
+    issueId: paused ? record.issue_id : null,
+    revokedNote: record.revoked_note,
+    revokeEmailed: record.revoke_emailed,
   };
 }
 
@@ -126,6 +165,8 @@ export async function keyCounts(
   mode: ApiKeyMode,
   from: Date,
   now: Date,
+  /** False when the caller already counted calls and errors (the overview, review m7). */
+  withCalls = true,
 ): Promise<
   Map<
     string,
@@ -140,13 +181,15 @@ export async function keyCounts(
     uuids.map((id) => sql`${id}`),
     sql`, `,
   )}]::uuid[]`;
-  const calls = await rows<{ key_id: string; calls: string; errors: string }>(
-    db,
-    sql`SELECT key_id, count(*) AS calls, count(*) FILTER (WHERE status >= 400) AS errors
-        FROM api_request_log
-        WHERE at > ${from} AND at <= ${now} AND key_id = ANY(${ids})
-        GROUP BY key_id`,
-  );
+  const calls = withCalls
+    ? await rows<{ key_id: string; calls: string; errors: string }>(
+        db,
+        sql`SELECT key_id, count(*) AS calls, count(*) FILTER (WHERE status >= 400) AS errors
+            FROM api_request_log
+            WHERE at > ${from} AND at <= ${now} AND key_id = ANY(${ids})
+            GROUP BY key_id`,
+      )
+    : [];
   for (const row of calls) {
     const one = out.get(row.key_id)!;
     one.calls = Number(row.calls);
@@ -179,6 +222,26 @@ export async function keyCounts(
   return out;
 }
 
+const windowFilter = (from: Date, now: Date, mode: ApiKeyMode) =>
+  sql`l.at > ${from} AND l.at <= ${now} AND l.mode = ${mode}`;
+
+const totalsSql = (inWindow: SQL) =>
+  sql`SELECT count(*) AS calls, count(*) FILTER (WHERE status >= 400) AS errors
+      FROM api_request_log l WHERE ${inWindow}`;
+
+/** The overview's totals statement as sent, so a test can read its plan (review m8). */
+export function overviewTotalsQuery(input: {
+  window: OpsOverviewWindow;
+  mode: ApiKeyMode;
+  now: Date;
+}): { text: string; values: unknown[] } {
+  const from = new Date(input.now.getTime() - WINDOW_MS[input.window]);
+  const query = new PgDialect().sqlToQuery(
+    totalsSql(windowFilter(from, input.now, input.mode)),
+  );
+  return { text: query.sql, values: query.params };
+}
+
 /** Board O1: one mode, one window ending now. `open` (the mode's switch) is the caller's to add. */
 export async function opsDeveloperOverview(
   db: Run,
@@ -188,11 +251,10 @@ export async function opsDeveloperOverview(
   const { mode, window } = input;
   const from = new Date(now.getTime() - WINDOW_MS[window]);
   // The window scan (api_request_log_at): at once, everything; then by key and by app.
-  const inWindow = sql`l.at > ${from} AND l.at <= ${now} AND l.mode = ${mode}`;
+  const inWindow = windowFilter(from, now, mode);
   const [totals] = await rows<{ calls: string; errors: string }>(
     db,
-    sql`SELECT count(*) AS calls, count(*) FILTER (WHERE status >= 400) AS errors
-        FROM api_request_log l WHERE ${inWindow}`,
+    totalsSql(inWindow),
   );
   const calls = Number(totals?.calls ?? 0);
   const errors = Number(totals?.errors ?? 0);
@@ -217,6 +279,7 @@ export async function opsDeveloperOverview(
     mode,
     from,
     now,
+    false,
   );
   const topKeys = top.map((record) =>
     toKeyRow(
@@ -378,15 +441,19 @@ export async function listKeyAlerts(
     key_kind: string;
     last4: string;
     handle: string | null;
+    owner_id: string;
+    owner_email: string | null;
   }>(
     db,
     sql`SELECT a.id, a.kind, a.outcome, a.source, a.url, a.owner_emailed, a.found_at,
                to_char(a.found_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
                a.handled_at, s.email AS staff_email, a.handled_note,
-               k.public_id, k.name, k.mode, k.kind AS key_kind, k.last4, p.handle
+               k.public_id, k.name, k.mode, k.kind AS key_kind, k.last4, p.handle,
+               k.user_id AS owner_id, o.email AS owner_email
         FROM developer_key_alerts a
         JOIN api_keys k ON k.id = a.key_id
         LEFT JOIN profiles p ON p.user_id = k.user_id
+        LEFT JOIN users o ON o.id = k.user_id AND o.deleted_at IS NULL
         LEFT JOIN users s ON s.id = a.handled_by
         ${where}
         ORDER BY a.found_at DESC, a.id DESC
@@ -413,6 +480,8 @@ export async function listKeyAlerts(
         mode: a.mode as ApiKeyMode,
         kind: a.key_kind as ApiKeyKind,
         ownerHandle: a.handle,
+        ownerUserId: a.owner_id,
+        ownerEmail: a.owner_email ? maskEmail(a.owner_email) : null,
       },
       ownerEmailed: a.owner_emailed,
       foundAt: iso(a.found_at)!,

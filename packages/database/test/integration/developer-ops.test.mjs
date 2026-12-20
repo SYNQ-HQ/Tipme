@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
   createApiKey,
+  overviewTotalsQuery,
   listKeyAlerts,
   mailSealing,
   markKeyAlertHandled,
@@ -246,23 +247,26 @@ test('failing endpoints: failing or turned off by TipMe, in the mode, newest 10'
 });
 
 test('the window scan reads the api_request_log_at index', async (t) => {
-  const { database, q } = await setup(t);
-  await q('SET enable_seqscan = off');
-  const plan = await q(
-    `EXPLAIN SELECT count(*) FROM api_request_log WHERE at > $1 AND at <= $2 AND mode = 'live'`,
-    [ago(24 * HOUR), NOW],
-  );
-  await q('SET enable_seqscan = on');
-  assert.match(
-    plan.map((r) => r['QUERY PLAN']).join('\n'),
-    /api_request_log_at/,
-  );
-  // The overview itself runs the same filter (a smoke check that it still answers).
-  await opsDeveloperOverview(database.db, {
+  // Review m8: the plan of the overview's own totals statement, not a hand-written copy.
+  const { database } = await setup(t);
+  const { text, values } = overviewTotalsQuery({
     window: '24h',
     mode: 'live',
     now: NOW,
   });
+  // One connection, so the setting and the EXPLAIN meet.
+  const client = await database.pool.connect();
+  try {
+    await client.query('SET enable_seqscan = off');
+    const plan = await client.query(`EXPLAIN ${text}`, values);
+    assert.match(
+      plan.rows.map((r) => r['QUERY PLAN']).join('\n'),
+      /api_request_log_at/,
+    );
+  } finally {
+    await client.query('RESET enable_seqscan');
+    client.release();
+  }
 });
 
 test('alerts: counts, newest first, not-handled filter, pages of 50, handled once and audited', async (t) => {
@@ -316,6 +320,15 @@ test('alerts: counts, newest first, not-handled filter, pages of 50, handled onc
   assert.equal(first.key.name, 'Shop server');
   assert.equal(first.key.start, 'tm_live_sk_');
   assert.equal(first.key.ownerHandle, ada.handle);
+  // Fix round 1 (board O4 "Reveal…"): the owner's account and masked email.
+  assert.equal(first.key.ownerUserId, ada.user_id);
+  const [{ email }] = await q('SELECT email FROM users WHERE id = $1', [
+    ada.user_id,
+  ]);
+  assert.equal(
+    first.key.ownerEmail,
+    email ? `${email[0]}•••@${email.split('@')[1]}` : null,
+  );
   assert.equal(first.source, 'content');
   assert.doesNotMatch(JSON.stringify(all), new RegExp(live.key));
 

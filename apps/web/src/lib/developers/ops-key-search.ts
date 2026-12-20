@@ -1,4 +1,11 @@
-import { looksLikeWholeKey, type KeyLookupStart } from '@tipme/contracts';
+import {
+  DEVELOPER_LIMIT_LABELS,
+  DEVELOPER_PLAN_LABELS,
+  looksLikeWholeKey,
+  type DeveloperLimitName,
+  type DeveloperPlan,
+  type KeyLookupStart,
+} from '@tipme/contracts';
 
 // Ops → Developers' pure words and checks (public API step 10, boards O1–O4), apart from the calls so
 // they can be tested alone. The key lookup never sends anything shaped like a whole key (decision 4).
@@ -45,4 +52,51 @@ export const isBigCut = (from: number, to: number) => to * 2 < from;
 export function percentOf(bps: number): string {
   const tenths = Math.round(bps / 10);
   return `${Math.floor(tenths / 10)}${tenths % 10 ? `.${tenths % 10}` : ''}%`;
+}
+
+/** People, searched for the owner's handle (board O2 "Open the owner in People"). */
+export function peopleHref(handle: string | null): string {
+  return handle
+    ? `/ops/users?${new URLSearchParams({ q: handle })}`
+    : '/ops/users';
+}
+
+/** O1's say line when keys are paused, counted (review m5). */
+export function pausedWords(count: number): string {
+  return count === 1
+    ? 'One key is paused for failed payments.'
+    : `${count.toLocaleString('en')} keys are paused for failed payments.`;
+}
+
+/** The newest live key GitHub's report revoked that nobody has handled (board O1's alert slip). */
+export function newestRevokedAlert<
+  T extends {
+    outcome: string;
+    handledAt: string | null;
+    key: { mode: string };
+  },
+>(alerts: readonly T[]): T | null {
+  return (
+    alerts.find(
+      (a) => a.outcome === 'revoked' && !a.handledAt && a.key.mode === 'live',
+    ) ?? null
+  );
+}
+
+/**
+ * Fix round 1 (board O3 'approve'): the Limits head when someone else's change waits for this
+ * person: "Sam wants Free calls a minute at 120."
+ */
+export function waitingSay(w: {
+  plan: DeveloperPlan;
+  name: DeveloperLimitName;
+  to: number;
+  requestedBy: string;
+}) {
+  const to = w.to.toLocaleString('en');
+  const limit = DEVELOPER_LIMIT_LABELS[w.name];
+  return {
+    text: `${w.requestedBy || 'Staff'} wants ${DEVELOPER_PLAN_LABELS[w.plan]} ${limit.charAt(0).toLowerCase()}${limit.slice(1)} at ${to}.`,
+    highlight: to,
+  };
 }

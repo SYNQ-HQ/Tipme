@@ -5,8 +5,10 @@ import { useEffect, useState } from 'react';
 import type {
   OpsDeveloperOverview,
   OpsEndpointRow,
+  OpsKeyAlert,
   OpsOverviewWindow,
 } from '@tipme/contracts';
+import { Slip } from '@tipme/ui';
 import { Tape } from '@/components/dashboard-poster';
 import { DevelopersTabs } from '@/components/ops/developers-tabs';
 import {
@@ -16,7 +18,17 @@ import {
   PosterHead,
 } from '@/components/ops/ops-poster-parts';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
-import { loadOverview, maskedKey, percentOf } from '@/lib/ops-developers-api';
+import {
+  newestRevokedAlert,
+  pausedWords,
+} from '@/lib/developers/ops-key-search';
+import {
+  loadAlerts,
+  loadOverview,
+  markHandled,
+  maskedKey,
+  percentOf,
+} from '@/lib/ops-developers-api';
 import { hostOf, LockedPage } from './developers-poster-parts';
 
 // Ops → Developers → Overview (public API step 10, board O1, approved 20 Dec 2026): live calls in
@@ -63,6 +75,35 @@ export function PosterOverview() {
     };
   }, [allowed, window, mode, round]);
 
+  // Board O1's alert slip: the newest live key GitHub's report revoked that nobody has handled.
+  const manage = can(access, 'developers.manage');
+  const [revokedAlert, setRevokedAlert] = useState<OpsKeyAlert | null>(null);
+  const [handling, setHandling] = useState(false);
+  const [handleProblem, setHandleProblem] = useState('');
+  useEffect(() => {
+    if (!allowed) return;
+    let live = true;
+    void loadAlerts('not_handled').then((r) => {
+      if (live)
+        setRevokedAlert(r.ok ? newestRevokedAlert(r.data.alerts) : null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [allowed, round]);
+  const handleAlert = async () => {
+    if (!revokedAlert) return;
+    setHandling(true);
+    setHandleProblem('');
+    const r = await markHandled(revokedAlert.id, '');
+    setHandling(false);
+    if (!r.ok) {
+      setHandleProblem(r.message ?? 'That didn’t go through. Nothing changed.');
+      return;
+    }
+    setRound((n) => n + 1);
+  };
+
   const modeWord = mode === 'live' ? 'Live' : 'Test';
   const hi = `${modeWord} API calls, last ${window === '24h' ? '24 hours' : '7 days'}:`;
   if (!allowed)
@@ -74,7 +115,7 @@ export function PosterOverview() {
       />
     );
 
-  const paused = data?.topKeys.find((k) => k.paused);
+  const pausedCount = data?.topKeys.filter((k) => k.paused).length ?? 0;
   const newAlerts = data?.alerts.notHandled ?? 0;
   const say = !data
     ? null
@@ -83,20 +124,25 @@ export function PosterOverview() {
           text: `The ${mode} API is closed. ${mode === 'live' ? 'Test calls show under Test.' : 'Live calls show under Live.'}`,
           highlight: 'closed',
         }
-      : newAlerts > 0
+      : revokedAlert
         ? {
-            text: `${percentOf(data.errorRateBps)} answered with an error. ${newAlerts} leak ${newAlerts === 1 ? 'alert is' : 'alerts are'} not handled.`,
-            highlight: `${newAlerts} leak`,
+            text: `${percentOf(data.errorRateBps)} answered with an error. 1 leaked key was revoked ${when(revokedAlert.foundAt)}.`,
+            highlight: '1 leaked key',
           }
-        : paused
+        : newAlerts > 0
           ? {
-              text: `${percentOf(data.errorRateBps)} answered with an error. One key is paused for failed payments.`,
-              highlight: 'paused',
+              text: `${percentOf(data.errorRateBps)} answered with an error. ${newAlerts} leak ${newAlerts === 1 ? 'alert is' : 'alerts are'} not handled.`,
+              highlight: `${newAlerts} leak`,
             }
-          : {
-              text: `${percentOf(data.errorRateBps)} answered with an error.`,
-              highlight: '',
-            };
+          : pausedCount > 0
+            ? {
+                text: `${percentOf(data.errorRateBps)} answered with an error. ${pausedWords(pausedCount)}`,
+                highlight: 'paused',
+              }
+            : {
+                text: `${percentOf(data.errorRateBps)} answered with an error.`,
+                highlight: '',
+              };
   const tape = data
     ? [
         ...data.topKeys
@@ -234,6 +280,50 @@ export function PosterOverview() {
               Open Switches
             </Link>
           </div>
+        </div>
+      )}
+      {data && revokedAlert && (
+        <div className="ops-dps-page ops-today">
+          <Slip
+            tone="error"
+            title="A live key was found in public and revoked."
+            dense
+            actions={
+              <>
+                <Link
+                  className="dp-pill dp-pill-black ops-pill-sm"
+                  href={`/ops/developers/alerts?${new URLSearchParams({ alert: revokedAlert.id })}`}
+                >
+                  Open the alert
+                </Link>
+                {manage && (
+                  <button
+                    type="button"
+                    className="dp-pill ops-pill-chip ops-pill-sm"
+                    disabled={handling}
+                    onClick={() => void handleAlert()}
+                  >
+                    Mark handled
+                  </button>
+                )}
+              </>
+            }
+          >
+            GitHub reported <b>{revokedAlert.key.name}</b> (
+            <code>
+              {maskedKey(revokedAlert.key.start, revokedAlert.key.last4)}
+            </code>
+            {revokedAlert.key.ownerHandle
+              ? `, @${revokedAlert.key.ownerHandle}`
+              : ''}
+            ) in public at {when(revokedAlert.foundAt)}. TipMe revoked it at
+            once{revokedAlert.ownerEmailed ? ' and emailed the owner' : ''}.
+          </Slip>
+          {handleProblem && (
+            <p role="alert" className="ops-error">
+              <strong>Not done.</strong> {handleProblem}
+            </p>
+          )}
         </div>
       )}
       {data && (

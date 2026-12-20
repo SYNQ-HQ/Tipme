@@ -262,6 +262,75 @@ test('a body that is not a batch is 400; 600 KB is read, 1.1 MB is 413', async (
   assert.equal(tooBig.status, 413);
 });
 
+test('one oversized item never fails the batch: the other tokens are still acted on', async () => {
+  // Review m4: a 400 would make GitHub resend the whole batch forever.
+  const { key } = await keyOf();
+  const long = 'y'.repeat(1_500);
+  const body = Buffer.from(
+    JSON.stringify([
+      {
+        token: 'tm_live_sk_nothing',
+        type: 'tipme_live_secret_key',
+        url: `https://github.com/${'x'.repeat(10_500)}`,
+        source: 's'.repeat(300),
+      },
+      { token: long, type: 'tipme_live_secret_key', url: URL_A },
+      {
+        token: key,
+        type: 'tipme_live_secret_key',
+        url: URL_A,
+        source: 'commit',
+      },
+    ]),
+  );
+  const res = await post(body);
+  assert.equal(res.status, 200);
+  const answer = await res.json();
+  assert.deepEqual(
+    answer.map((a) => [a.token_hash, a.label]),
+    [
+      [sha('tm_live_sk_nothing'), 'false_positive'],
+      [sha(long), 'false_positive'],
+      [sha(key), 'true_positive'],
+    ],
+  );
+  assert.deepEqual(await alerts(), [{ outcome: 'revoked' }]);
+});
+
+test('past 1 MB the answer is 413 at once: the rest of the body is never waited for', async () => {
+  // A client that sends 1.1 MB and then never finishes (review m1).
+  let push;
+  const body = new ReadableStream({
+    start(controller) {
+      push = controller;
+      controller.enqueue(new Uint8Array(1_100_000).fill(0x20));
+    },
+  });
+  const answer = await Promise.race([
+    fetch(`${stack.api}${PATH}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'github-public-key-identifier': KEY_ID,
+        'github-public-key-signature': 'MEUCIQ==',
+      },
+      body,
+      duplex: 'half',
+    }),
+    new Promise((done) => setTimeout(() => done('waited'), 5_000)),
+  ]);
+  try {
+    assert.notEqual(answer, 'waited', 'no answer while the body was open');
+    assert.equal(answer.status, 413);
+  } finally {
+    try {
+      push.close();
+    } catch {
+      // The server already closed the request.
+    }
+  }
+});
+
 test('the public OpenAPI document has no /github path', async () => {
   const app = await createPublicOpenApiApp();
   try {

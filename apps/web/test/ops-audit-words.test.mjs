@@ -803,6 +803,22 @@ const REFERRAL_ACTIONS = [
   ['referral.exported', 'Downloaded a BRM’s referrals as a CSV'],
 ];
 
+// Public API step 10 (review m9): the two key-leak actions that write a plain reason.
+test('a GitHub revoke and a handled leak alert have words, naming the key or the alert', async () => {
+  const auditActionWords = await actionWordsOf();
+  assert.equal(
+    auditActionWords({
+      action: 'api_key.github_revoke',
+      subjectId: 'key_abcdefghijklmnopqrstuvwx',
+    }),
+    'GitHub’s report revoked key …stuvwx',
+  );
+  assert.equal(
+    auditActionWords({ action: 'api_key_alert.handled', subjectId: A }),
+    'Marked leak alert …00a1b2 handled',
+  );
+});
+
 for (const [action, expected] of REFERRAL_ACTIONS)
   test(`${action} has words in the Action column`, async () => {
     const auditActionWords = await actionWordsOf();

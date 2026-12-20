@@ -12,7 +12,14 @@ import {
   type OpsDeveloperLimits,
 } from '@tipme/contracts';
 import { Slip } from '@tipme/ui';
+import { Banner } from '@/components/dashboard-poster';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
+import {
+  ApproveForm,
+  cancelApproval,
+  rejectApproval,
+  type Said,
+} from '@/components/ops/approval-actions';
 import { DevelopersTabs } from '@/components/ops/developers-tabs';
 import {
   GiantCount,
@@ -21,8 +28,14 @@ import {
   PosterHead,
   useSlam,
 } from '@/components/ops/ops-poster-parts';
+import { ReasonAction } from '@/components/ops/reason-action';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
-import { changeLimit, isBigCut, loadLimits } from '@/lib/ops-developers-api';
+import {
+  changeLimit,
+  isBigCut,
+  loadLimits,
+  waitingSay,
+} from '@/lib/ops-developers-api';
 import { LockedPage } from '../developers-poster-parts';
 
 // Ops → Developers → Limits (public API step 10, board O3, approved 20 Dec 2026): every plan's API
@@ -42,6 +55,8 @@ type Sent =
       name: DeveloperLimitName;
       to: number;
     };
+
+type Waiting = OpsDeveloperLimits['waiting'][number];
 
 export function PosterLimits() {
   const root = useRef<HTMLDivElement>(null);
@@ -80,6 +95,36 @@ export function PosterLimits() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [sent, setSent] = useState<Sent | null>(null);
+
+  // Fix round 1 (board O3 'waiting' and 'approve'): a waiting change is decided here too, through
+  // the same approval endpoints the Approvals page uses (approve with a code, refuse with a reason,
+  // the asker cancels), so there is still one flow.
+  const [approving, setApproving] = useState<Waiting | null>(null);
+  const [refusing, setRefusing] = useState<Waiting | null>(null);
+  const [sheetSaid, setSheetSaid] = useState<Said | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  const closeDecide = () => {
+    setApproving(null);
+    setRefusing(null);
+    setSheetSaid(null);
+  };
+  const cancelRequest = async (w: Waiting) => {
+    setCancelling(w.requestId);
+    const refused = await cancelApproval(w.requestId);
+    setCancelling(null);
+    setSaid(
+      refused
+        ? { tone: 'error', title: 'Not cancelled', text: refused }
+        : {
+            tone: 'neutral',
+            title: 'Cancelled',
+            text: 'Cancelled. Nothing changed.',
+          },
+    );
+    reload();
+  };
 
   const row = data?.plans[plan].find((r) => r.name === name) ?? null;
   const from = row?.value ?? 0;
@@ -163,30 +208,41 @@ export function PosterLimits() {
     : [];
   const first = changed[0];
   const hi = 'Limits changed from the default:';
+  // Waiting for this person (someone else asked, and they may decide): the board's 'approve' head.
+  const forMe = manage ? (data?.waiting.filter((w) => !w.mine) ?? []) : [];
   const say = !data
     ? null
-    : data.waiting.length > 0
-      ? {
-          text: `${data.waiting.length === 1 ? 'One change is' : `${data.waiting.length} changes are`} waiting for a second person.`,
-          highlight: 'waiting',
-        }
-      : first
+    : forMe[0]
+      ? waitingSay(forMe[0])
+      : data.waiting.length > 0
         ? {
-            text: `${DEVELOPER_PLAN_LABELS[first.plan]} ${lower(DEVELOPER_LIMIT_LABELS[first.name])} is ${nf(first.value)}.`,
-            highlight: nf(first.value),
+            text: `${data.waiting.length === 1 ? 'One change is' : `${data.waiting.length} changes are`} waiting for a second person.`,
+            highlight: 'waiting',
           }
-        : { text: 'Every plan uses TipMe’s defaults.', highlight: 'defaults' };
+        : first
+          ? {
+              text: `${DEVELOPER_PLAN_LABELS[first.plan]} ${lower(DEVELOPER_LIMIT_LABELS[first.name])} is ${nf(first.value)}.`,
+              highlight: nf(first.value),
+            }
+          : {
+              text: 'Every plan uses TipMe’s defaults.',
+              highlight: 'defaults',
+            };
 
   return (
     <div ref={root} className="dp ops-now ops-platform-poster ops-dev-poster">
       <PosterHead
         title="Limits"
         chip="Limits"
-        hi={hi}
+        hi={forMe.length > 0 ? 'Waiting for you:' : hi}
         big={
           <GiantCount
-            value={failed || !data ? '—' : String(changed.length)}
-            label={hi}
+            value={
+              failed || !data
+                ? '—'
+                : String(forMe.length > 0 ? forMe.length : changed.length)
+            }
+            label={forMe.length > 0 ? 'Waiting for you:' : hi}
           />
         }
         say={say}
@@ -226,27 +282,165 @@ export function PosterLimits() {
           </Slip>
         </div>
       )}
-      {data?.waiting.map((w) => (
-        <div key={w.requestId} className="ops-onote" role="note">
-          <b>Waiting for a second person</b>
-          <span>
-            {DEVELOPER_PLAN_LABELS[w.plan]} · {DEVELOPER_LIMIT_LABELS[w.name]}:{' '}
-            {nf(w.from)} → {nf(w.to)}
-          </span>
-          <span className="ops-onote-sub">
-            Sent by {w.requestedBy || 'staff'}, {when(w.requestedAt)}. “
-            {w.reason}”
-          </span>
-          <div className="ops-acts">
-            <Link
-              className="dp-pill ops-pill-sm ops-pill-chip"
-              href="/ops/approvals"
-            >
-              Open Approvals
-            </Link>
-          </div>
+      {said && (
+        <div className="ops-dps-page ops-today" role="status">
+          <Slip
+            tone={said.tone === 'error' ? 'error' : 'neutral'}
+            title={said.title}
+            dense
+          >
+            {said.text}
+          </Slip>
         </div>
-      ))}
+      )}
+      {data?.waiting.map((w) => {
+        const decide = manage && !w.mine;
+        const what = `${DEVELOPER_PLAN_LABELS[w.plan]} · ${DEVELOPER_LIMIT_LABELS[w.name]}`;
+        return (
+          <div key={w.requestId} className="ops-onote" role="note">
+            <b>{decide ? what : 'Waiting for a second person'}</b>
+            {decide ? (
+              <div
+                className="ops-chg"
+                aria-label={`${nf(w.from)} to ${nf(w.to)}`}
+              >
+                <s>{nf(w.from)}</s>
+                <span aria-hidden="true">→</span>
+                {nf(w.to)}
+              </div>
+            ) : (
+              <span>
+                {what}: {nf(w.from)} → {nf(w.to)}
+              </span>
+            )}
+            <span className="ops-onote-sub">
+              {decide
+                ? `From ${w.requestedBy || 'staff'}, ${when(w.requestedAt)}: “${w.reason}”`
+                : `Sent by ${w.mine ? 'you' : w.requestedBy || 'staff'}, ${when(w.requestedAt)}. “${w.reason}”`}
+            </span>
+            <div className="ops-acts">
+              {decide && (
+                <>
+                  <HoldPill
+                    label="Hold to approve"
+                    name={`Hold to approve: ${what} to ${nf(w.to)}`}
+                    onDone={() => {
+                      setSaid(null);
+                      setApproving(w);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="dp-pill ops-pill-sm ops-pill-chip"
+                    onClick={() => {
+                      setSaid(null);
+                      setRefusing(w);
+                    }}
+                  >
+                    Refuse…
+                  </button>
+                </>
+              )}
+              {w.mine && (
+                <button
+                  type="button"
+                  className="dp-pill ops-pill-sm ops-pill-chip"
+                  disabled={cancelling === w.requestId}
+                  aria-busy={cancelling === w.requestId}
+                  onClick={() => void cancelRequest(w)}
+                >
+                  Cancel request
+                </button>
+              )}
+              <Link
+                className="dp-pill ops-pill-sm ops-pill-chip"
+                href="/ops/approvals"
+              >
+                Open Approvals
+              </Link>
+            </div>
+          </div>
+        );
+      })}
+      <PosterSheet
+        open={approving !== null}
+        onClose={closeDecide}
+        title="Are you sure?"
+        testId="limit-approve"
+        busy={deciding}
+      >
+        {approving && (
+          <div className="ops-dps-page ops-confirm">
+            <p>
+              Approve: {DEVELOPER_PLAN_LABELS[approving.plan]}{' '}
+              {lower(DEVELOPER_LIMIT_LABELS[approving.name])} from{' '}
+              {nf(approving.from)} to {nf(approving.to)}.
+            </p>
+            {sheetSaid && (
+              <Banner icon="info" title={sheetSaid.title}>
+                {sheetSaid.text}
+              </Banner>
+            )}
+            <ApproveForm
+              id={approving.requestId}
+              startOpen
+              onBack={closeDecide}
+              onBusy={setDeciding}
+              onSaid={(next, how) => {
+                if (how?.keepFocus) {
+                  setSheetSaid(next);
+                  return;
+                }
+                closeDecide();
+                setSaid(next);
+                if (next.tone === 'success') fire('APPROVED');
+              }}
+              onDecided={reload}
+            />
+          </div>
+        )}
+      </PosterSheet>
+      <PosterSheet
+        open={refusing !== null}
+        onClose={closeDecide}
+        title="Refuse this change?"
+        testId="limit-refuse"
+        busy={deciding}
+      >
+        {refusing && (
+          <div className="ops-dps-page ops-confirm">
+            <p>
+              {DEVELOPER_PLAN_LABELS[refusing.plan]}{' '}
+              {lower(DEVELOPER_LIMIT_LABELS[refusing.name])}:{' '}
+              {nf(refusing.from)} → {nf(refusing.to)}. Nothing changes if you
+              refuse.
+            </p>
+            <ReasonAction
+              startOpen
+              open="Refuse…"
+              field="Why refuse it?"
+              submit="Refuse change"
+              onCancel={closeDecide}
+              onSubmit={async (reason) => {
+                setDeciding(true);
+                const refused = await rejectApproval(
+                  refusing.requestId,
+                  reason,
+                ).finally(() => setDeciding(false));
+                if (refused) return refused;
+                closeDecide();
+                setSaid({
+                  tone: 'neutral',
+                  title: 'Refused',
+                  text: 'Refused. Nothing changed.',
+                });
+                reload();
+                return null;
+              }}
+            />
+          </div>
+        )}
+      </PosterSheet>
       {data && (
         <OpsCard title="By plan">
           <div className="ops-ot">
@@ -352,7 +546,7 @@ export function PosterLimits() {
                   <dd>
                     {DEVELOPER_PLAN_LABELS[h.plan]} ·{' '}
                     {DEVELOPER_LIMIT_LABELS[h.name]} {nf(h.from)} → {nf(h.to)} ·{' '}
-                    {h.staffUserId ?? 'Staff'}
+                    {h.changedBy ?? 'Staff'}
                     {h.approvedBy
                       ? `, approved by ${h.approvedBy}`
                       : ', acted alone'}

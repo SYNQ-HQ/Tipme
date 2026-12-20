@@ -29,6 +29,8 @@ export class GithubScanningKeys {
   private fetchedAt: number | null = null;
   private lastRefetch = Number.NEGATIVE_INFINITY;
   private failedAt = Number.NEGATIVE_INFINITY;
+  /** The fetch under way, shared by every report that arrives while it runs (review m3). */
+  private inFlight: Promise<void> | null = null;
   private readonly fetchFn: typeof globalThis.fetch;
   private readonly now: () => number;
 
@@ -38,6 +40,7 @@ export class GithubScanningKeys {
   }
 
   async keyFor(id: string): Promise<string | null> {
+    if (this.inFlight) await this.inFlight;
     const now = this.now();
     const stale = this.fetchedAt === null || now - this.fetchedAt > DAY_MS;
     // While GitHub doesn't answer, at most one try a minute.
@@ -50,7 +53,14 @@ export class GithubScanningKeys {
     return this.keys.get(id) ?? null;
   }
 
-  private async refresh(now: number): Promise<void> {
+  private refresh(now: number): Promise<void> {
+    this.inFlight ??= this.fetchList(now).finally(() => {
+      this.inFlight = null;
+    });
+    return this.inFlight;
+  }
+
+  private async fetchList(now: number): Promise<void> {
     try {
       const response = await this.fetchFn(this.options.url, {
         headers: {

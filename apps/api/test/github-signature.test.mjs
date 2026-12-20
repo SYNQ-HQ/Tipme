@@ -94,6 +94,25 @@ test('keyFor caches the list: one fetch for two calls', async () => {
   );
 });
 
+test('reports arriving together on a cold cache share one fetch (review m3)', async () => {
+  const stub = stubFetch([
+    listing(['k1', ours.publicKey]),
+    listing(['k1', ours.publicKey]),
+    listing(['k1', ours.publicKey]),
+  ]);
+  const keys = new GithubScanningKeys({
+    url: 'https://keys.example.test/list',
+    fetch: stub.fetch,
+  });
+  const found = await Promise.all([
+    keys.keyFor('k1'),
+    keys.keyFor('k1'),
+    keys.keyFor('k1'),
+  ]);
+  assert.deepEqual(found, [ours.publicKey, ours.publicKey, ours.publicKey]);
+  assert.equal(stub.calls.length, 1);
+});
+
 test('an unknown id fetches again once a minute at most, then null', async () => {
   let now = 1_000_000;
   const stub = stubFetch([

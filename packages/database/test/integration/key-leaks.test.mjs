@@ -137,6 +137,26 @@ test('a test secret key is kept, recorded and its owner emailed', async (t) => {
   assert.equal((await mails()).length, 1);
 });
 
+test('a test key found in many places: every place recorded, one email a key a day', async (t) => {
+  // Review m2: a repo forked 30 times is 30 reports; the owner hears once a day.
+  const { database, make, alerts, mails } = await setup(t);
+  const { key } = await make('test');
+  for (const [i, at] of [NOW, NOW, new Date('2026-12-21T08:00:00Z')].entries())
+    await recordGithubLeak(database.db, sealing, {
+      token: key,
+      source: 'commit',
+      url: `https://github.com/fork-${i}/shop/blob/1/.env`,
+      now: at,
+    });
+  const rows = await alerts();
+  assert.equal(rows.length, 3);
+  assert.deepEqual(
+    rows.map((r) => r.owner_emailed),
+    [true, false, true],
+  );
+  assert.equal((await mails()).length, 2);
+});
+
 test('a rolled-out key in its 24 hours is revoked at once', async (t) => {
   const { database, q, userId, make } = await setup(t);
   const { key, id } = await make();

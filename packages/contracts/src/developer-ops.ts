@@ -106,6 +106,10 @@ export interface OpsKeyRow {
   mode: ApiKeyMode;
   kind: ApiKeyKind;
   ownerHandle: string | null;
+  /** The owner's account, for People and its audited email reveal (board O2 "Reveal…"). */
+  ownerUserId: string;
+  /** The owner's sign-in email, masked ("a•••@example.com"); null when there is none. */
+  ownerEmail: string | null;
   /** Calls, errors (4xx and 5xx), checkouts made and paid: the overview's window, else 24 hours. */
   calls: number;
   errors: number;
@@ -120,6 +124,14 @@ export interface OpsKeyRow {
   revokedAt: string | null;
   /** Set when staff or GitHub revoked it; null when its owner did (or it was rolled out). */
   revokedReason: ApiKeyRevokedReason | null;
+  /** The staff member who revoked it, masked ("Staff" without an email); null when its owner or GitHub's report did. */
+  revokedBy: string | null;
+  /** While paused: the staff issue its pause opened, if any (board O2 "Open the issue"). */
+  issueId: string | null;
+  /** A staff revoke's note, as the audit log keeps it; null otherwise. */
+  revokedNote: string | null;
+  /** The owner was emailed about a staff revoke. */
+  revokeEmailed: boolean;
 }
 
 /** A connected app by calls (from step 8's tables). */
@@ -200,7 +212,7 @@ export interface OpsDeveloperLimitChange {
   from: number;
   to: number;
   /** Who: staff emails, masked (as step 8's app history shows staff). */
-  staffUserId: string | null;
+  changedBy: string | null;
   approvedBy: string | null;
   reason: string;
 }
@@ -215,6 +227,8 @@ export interface OpsDeveloperLimitWaiting {
   reason: string;
   requestedBy: string;
   requestedAt: string;
+  /** The reader asked for it: they may cancel it, and someone else approves it. */
+  mine: boolean;
 }
 
 /** `GET v1/ops/developers/limits`. */
@@ -253,6 +267,10 @@ export interface OpsKeyAlert {
     mode: ApiKeyMode;
     kind: ApiKeyKind;
     ownerHandle: string | null;
+    /** For People and its audited email reveal (board O4 "Reveal…"). */
+    ownerUserId: string;
+    /** Masked ("a•••@example.com"); null when there is none. */
+    ownerEmail: string | null;
   };
   ownerEmailed: boolean;
   foundAt: string;

@@ -249,7 +249,7 @@ export async function developerLimitHistory(
       name: name as DeveloperLimitName,
       from: Number(split.change.from),
       to: Number(split.change.to),
-      staffUserId: row.email ? maskEmail(row.email) : null,
+      changedBy: row.email ? maskEmail(row.email) : null,
       approvedBy:
         typeof approvedBy === 'string'
           ? (emails.get(approvedBy) ?? null)
@@ -263,10 +263,13 @@ export async function developerLimitHistory(
 /** Limit changes still waiting for a second person, newest first. */
 export async function waitingDeveloperLimitChanges(
   db: Database | Tx,
+  /** Who is reading: their own requests come back `mine` (Cancel request, not approve). */
+  actorId: string | null = null,
 ): Promise<OpsDeveloperLimitWaiting[]> {
   const rows = await db
     .select({
       id: approvalRequests.id,
+      requestedBy: approvalRequests.requestedBy,
       payload: approvalRequests.payload,
       pinned: approvalRequests.pinned,
       reason: approvalRequests.reason,
@@ -303,6 +306,7 @@ export async function waitingDeveloperLimitChanges(
       reason: row.reason,
       requestedBy: row.email ? maskEmail(row.email) : '',
       requestedAt: row.createdAt.toISOString(),
+      mine: actorId !== null && row.requestedBy === actorId,
     });
   }
   return out;
@@ -311,6 +315,7 @@ export async function waitingDeveloperLimitChanges(
 /** Board O3: every plan's limits in the board's order, past changes and waiting requests. */
 export async function opsDeveloperLimits(
   db: Database | Tx,
+  actorId: string | null = null,
 ): Promise<OpsDeveloperLimits> {
   const plans = {} as Record<DeveloperPlan, OpsDeveloperLimitRow[]>;
   const stored = new Set(
@@ -336,7 +341,7 @@ export async function opsDeveloperLimits(
   return {
     plans,
     history: await developerLimitHistory(db),
-    waiting: await waitingDeveloperLimitChanges(db),
+    waiting: await waitingDeveloperLimitChanges(db, actorId),
     bounds: { ...DEVELOPER_LIMIT_BOUNDS },
   };
 }

@@ -110,8 +110,24 @@ export async function recordGithubLeak(
       : key.mode === 'test'
         ? 'kept_test'
         : 'revoked';
+    // A kept test key emails its owner once a key and UTC day, however many places it is found in
+    // (review m2); every place is still recorded. A live key emails once: later reports find it
+    // already revoked.
+    const mailDedupe =
+      outcome === 'kept_test'
+        ? `api_key_leaked:${found.uuid}:test:${now.toISOString().slice(0, 10)}`
+        : `api_key_leaked:${found.uuid}:${dedupe}`;
+    const toldToday =
+      outcome === 'kept_test' &&
+      (
+        await tx.execute(
+          sql`SELECT 1 FROM mail_messages WHERE dedupe_key = ${mailDedupe} LIMIT 1`,
+        )
+      ).rows.length > 0;
     const email =
-      outcome === 'already_revoked' ? null : await ownerEmail(tx, key.userId);
+      outcome === 'already_revoked' || toldToday
+        ? null
+        : await ownerEmail(tx, key.userId);
     const [inserted] = await tx
       .insert(developerKeyAlerts)
       .values({
@@ -156,7 +172,7 @@ export async function recordGithubLeak(
           revoked: outcome === 'revoked',
           url,
         },
-        dedupeKey: `api_key_leaked:${found.uuid}:${dedupe}`,
+        dedupeKey: mailDedupe,
         now,
       });
     return outcome;

@@ -127,14 +127,12 @@ export class PublicCallerGuard implements CanActivate {
     const given = bearerKeyOf(request);
     if (!given) throw new PublicApiException('UNAUTHENTICATED');
     const key = await findApiKeyByHash(this.database.db, hashApiKey(given));
-    // A rolled-out key (step 6a) answers as revoked once its 24 hours end.
-    if (
-      !key ||
-      key.revokedAt ||
-      (key.expiresAt && key.expiresAt <= new Date()) ||
-      !key.ownerActive
-    )
+    if (!key || !key.ownerActive)
       throw new PublicApiException('UNAUTHENTICATED');
+    // A revoked key says so (step 10); a rolled-out key (step 6a) answers as revoked once its
+    // 24 hours end.
+    if (key.revokedAt || (key.expiresAt && key.expiresAt <= new Date()))
+      throw new PublicApiException('KEY_REVOKED');
     request.apiKey = key;
     request.caller = keyCaller(key);
     return true;

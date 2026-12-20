@@ -67,7 +67,7 @@ Don't send a live secret key you still need: it is revoked at once, as a real re
 
 ## When an alert comes in
 
-Ops → Developers → Leak alerts lists each one, newest first. A live key is already revoked and its owner emailed. Open the alert, check the owner has a new key (Key lookup), and mark it handled with a note. A test key was kept: revoke it from the alert if the owner doesn't roll it. Alerts are kept one year.
+Ops → Developers → Leak alerts lists each one, newest first. A live key is already revoked and its owner emailed. Open the alert, check the owner has a new key (Key lookup), and mark it handled with a note. A test key was kept, and its owner gets at most one email a key a day however many places it shows up. If the owner doesn't roll it, open the alert and choose **Revoke key…**: Key lookup opens on that key with the revoke sheet, where you pick a reason and write a note for the owner (needs developers.manage). Alerts are kept one year.
 
 ## After enrolment
 

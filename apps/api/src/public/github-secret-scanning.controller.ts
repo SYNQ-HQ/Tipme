@@ -19,16 +19,27 @@ import { verifyGithubSignature } from './github-signature.js';
 /** The most tokens one report may hold (GitHub batches up to 1,000). */
 export const GITHUB_BATCH_MAX = 1_000;
 
+/** Longer than any TipMe key: answered false_positive without a lookup. */
+const TOKEN_MAX = 1_000;
+
+/**
+ * The batch's shape only. Sizes are judged per item (review m4): one odd item must not fail the
+ * batch, or GitHub would resend it, live keys and all, forever.
+ */
 const batchSchema = z
   .array(
     z.looseObject({
-      token: z.string().max(1_000),
-      type: z.string().max(200).optional(),
-      url: z.string().max(10_000).nullable().optional(),
-      source: z.string().max(200).nullable().optional(),
+      token: z.string(),
+      type: z.unknown().optional(),
+      url: z.unknown().optional(),
+      source: z.unknown().optional(),
     }),
   )
   .max(GITHUB_BATCH_MAX);
+
+/** A string field kept only when it is a string within `max`; anything else is dropped. */
+const within = (value: unknown, max: number): string | null =>
+  typeof value === 'string' && value.length <= max ? value : null;
 
 export interface GithubFeedback {
   token_hash: string;
@@ -83,11 +94,14 @@ export class GithubSecretScanningController {
     const revoked: string[] = [];
     let found = 0;
     for (const item of parsed) {
-      const result = await recordGithubLeak(this.database.db, this.sealing, {
-        token: item.token,
-        source: item.source ?? null,
-        url: item.url ?? null,
-      });
+      const result =
+        item.token.length > TOKEN_MAX
+          ? { label: 'false_positive' as const, keyId: null, outcome: null }
+          : await recordGithubLeak(this.database.db, this.sealing, {
+              token: item.token,
+              source: within(item.source, 200),
+              url: within(item.url, 10_000),
+            });
       if (result.label === 'true_positive') found += 1;
       if (result.outcome === 'revoked' && result.keyId)
         revoked.push(result.keyId);
@@ -95,7 +109,7 @@ export class GithubSecretScanningController {
         token_hash: createHash('sha256')
           .update(item.token, 'utf8')
           .digest('hex'),
-        token_type: item.type ?? '',
+        token_type: within(item.type, 200) ?? '',
         label: result.label,
       });
     }

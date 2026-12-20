@@ -17,6 +17,7 @@ import {
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 
 export {
+  waitingSay,
   isBigCut,
   maskedKey,
   percentOf,

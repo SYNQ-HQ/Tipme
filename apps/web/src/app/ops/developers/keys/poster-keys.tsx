@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   KEY_LOOKUP_STARTS,
@@ -25,7 +26,8 @@ import {
   WHOLE_KEY_WORDS,
   type KeySearch,
 } from '@/lib/ops-developers-api';
-import { LockedPage } from '../developers-poster-parts';
+import { peopleHref } from '@/lib/developers/ops-key-search';
+import { LockedPage, OwnerReveal } from '../developers-poster-parts';
 
 // Ops → Developers → Key lookup (public API step 10, board O2, approved 20 Dec 2026). Find a key by
 // how it starts and its last four, or its key id. Anything shaped like a whole key is cleared here
@@ -61,6 +63,24 @@ const REVOKED_WORDS: Record<string, string> = {
 
 const nf = (n: number) => n.toLocaleString('en');
 
+/** Board O2's revoked line: when, who, why or the note, and whether the owner was told. */
+function revokedLine(row: OpsKeyRow): string {
+  if (!row.revokedAt) return '';
+  const who = row.revokedBy
+    ? ` by ${row.revokedBy} (staff)`
+    : row.revokedReason === 'github'
+      ? ' by GitHub’s report'
+      : row.revokedReason
+        ? ''
+        : ' by its owner';
+  const why = row.revokedNote
+    ? ` · “${row.revokedNote}”`
+    : row.revokedReason
+      ? ` · ${REVOKED_WORDS[row.revokedReason]}`
+      : '';
+  return `${when(row.revokedAt)}${who}${why}${row.revokeEmailed ? ' · Owner emailed' : ''}`;
+}
+
 function StateTag({ row }: { row: OpsKeyRow }) {
   if (row.state === 'revoked' || row.state === 'expired')
     return <span className="ops-tag ops-bad">Revoked</span>;
@@ -76,10 +96,12 @@ function StateTag({ row }: { row: OpsKeyRow }) {
 function KeyCard({
   row,
   manage,
+  canReveal,
   onRevoke,
 }: {
   row: OpsKeyRow;
   manage: boolean;
+  canReveal: boolean;
   onRevoke: () => void;
 }) {
   const gone = row.state === 'revoked' || row.state === 'expired';
@@ -97,7 +119,14 @@ function KeyCard({
         <dl className="ops-kv">
           <div>
             <dt>Owner</dt>
-            <dd>{row.ownerHandle ? `@${row.ownerHandle}` : 'No page'}</dd>
+            <dd>
+              <OwnerReveal
+                handle={row.ownerHandle}
+                userId={row.ownerUserId}
+                maskedEmail={row.ownerEmail}
+                canReveal={canReveal}
+              />
+            </dd>
           </div>
           <div>
             <dt>Kind</dt>
@@ -134,17 +163,12 @@ function KeyCard({
           {row.revokedAt && (
             <div>
               <dt>Revoked</dt>
-              <dd>
-                {when(row.revokedAt)}
-                {row.revokedReason
-                  ? ` · ${REVOKED_WORDS[row.revokedReason]}`
-                  : ' · by its owner'}
-              </dd>
+              <dd>{revokedLine(row)}</dd>
             </div>
           )}
         </dl>
-        {!gone && manage && (
-          <div className="ops-acts">
+        <div className="ops-acts">
+          {!gone && manage && (
             <button
               type="button"
               className="dp-pill ops-pill-bad"
@@ -152,8 +176,16 @@ function KeyCard({
             >
               Revoke key…
             </button>
-          </div>
-        )}
+          )}
+          <Link className="ops-link" href={peopleHref(row.ownerHandle)}>
+            Open the owner in People
+          </Link>
+          {gone && row.revokedAt && (
+            <Link className="ops-link" href="/ops/audit">
+              See it in the audit log
+            </Link>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -185,22 +217,36 @@ export function PosterKeys() {
     setBusy(false);
     if (!r.ok) {
       setFailed(true);
-      return;
+      return null;
     }
     setRows(r.data);
     setPicked(r.data.length === 1 ? (r.data[0]?.keyId ?? null) : null);
+    return r.data;
   };
 
-  // Opened from the overview on one key (`?keyId=key_…`).
+  // Opened from the overview or a leak alert on one key (`?keyId=key_…`); a leak alert's "Revoke
+  // key…" adds `revoke=1`, so the same revoke sheet opens on the working key (board O4).
+  const [arrivedRevoke, setArrivedRevoke] = useState<OpsKeyRow | null>(null);
   useEffect(() => {
     if (!allowed) return;
-    const keyId = new URLSearchParams(window.location.search).get('keyId');
+    const params = new URLSearchParams(window.location.search);
+    const keyId = params.get('keyId');
     const search = keyId ? readKeySearch('key_', keyId) : null;
     if (search && typeof search === 'object') {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the link names one key to show
       setStart('key_');
       setText(keyId ?? '');
-      void find(search);
+      void find(search).then((found) => {
+        const [only] = found ?? [];
+        if (
+          params.get('revoke') === '1' &&
+          found?.length === 1 &&
+          only &&
+          only.state !== 'revoked' &&
+          only.state !== 'expired'
+        )
+          setArrivedRevoke(only);
+      });
     }
   }, [allowed]);
 
@@ -242,6 +288,12 @@ export function PosterKeys() {
     setNoteMissing(false);
     setSendProblem('');
   };
+  useEffect(() => {
+    if (!arrivedRevoke) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the link asked for this key's revoke sheet
+    setArrivedRevoke(null);
+    if (manage) openRevoke(arrivedRevoke);
+  }, [arrivedRevoke, manage]);
   const doRevoke = async () => {
     if (!revoking) return;
     if (!note.trim()) {
@@ -418,7 +470,21 @@ export function PosterKeys() {
       )}
       {one && one.state === 'paused' && (
         <div className="ops-dps-page ops-today">
-          <Slip tone="error" title="Paused for card testing." dense>
+          <Slip
+            tone="error"
+            title="Paused for card testing."
+            dense
+            actions={
+              one.issueId ? (
+                <Link
+                  className="dp-pill dp-pill-black ops-pill-sm"
+                  href={`/ops/issues/${encodeURIComponent(one.issueId)}`}
+                >
+                  Open the issue
+                </Link>
+              ) : undefined
+            }
+          >
             Too many failed payments in an hour on its live checkouts. It makes
             no live checkout until the pause ends. Nothing was emailed: this
             raised an issue for staff.
@@ -426,7 +492,12 @@ export function PosterKeys() {
         </div>
       )}
       {one && (
-        <KeyCard row={one} manage={manage} onRevoke={() => openRevoke(one)} />
+        <KeyCard
+          row={one}
+          manage={manage}
+          canReveal={can(access, 'private.view')}
+          onRevoke={() => openRevoke(one)}
+        />
       )}
       {rows && rows.length > 1 && one && (
         <button

@@ -14,7 +14,7 @@ import {
 } from '@/components/ops/ops-poster-parts';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
 import { loadAlerts, markHandled, maskedKey } from '@/lib/ops-developers-api';
-import { LockedPage } from '../developers-poster-parts';
+import { LockedPage, OwnerReveal } from '../developers-poster-parts';
 
 // Ops → Developers → Leak alerts (public API step 10, board O4, approved 20 Dec 2026): every time a
 // key was found in public (GitHub secret scanning) or sent from a browser, and what TipMe already
@@ -96,6 +96,16 @@ export function PosterAlerts() {
   };
 
   const [opened, setOpened] = useState<OpsKeyAlert | null>(null);
+  // Opened from the overview's alert slip (`?alert=<id>`), once, when the list first arrives.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!list || arrived.current) return;
+    arrived.current = true;
+    const id = new URLSearchParams(window.location.search).get('alert');
+    const found = id ? list.alerts.find((a) => a.id === id) : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the link names one alert to open
+    if (found) setOpened(found);
+  }, [list]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -313,9 +323,12 @@ export function PosterAlerts() {
               <div>
                 <dt>Owner</dt>
                 <dd>
-                  {opened.key.ownerHandle
-                    ? `@${opened.key.ownerHandle}`
-                    : 'No page'}
+                  <OwnerReveal
+                    handle={opened.key.ownerHandle}
+                    userId={opened.key.ownerUserId}
+                    maskedEmail={opened.key.ownerEmail}
+                    canReveal={can(access, 'private.view')}
+                  />
                 </dd>
               </div>
               <div>
@@ -368,6 +381,18 @@ export function PosterAlerts() {
                   onDone={() => void handled()}
                 />
               )}
+              {/* A key TipMe kept working (a test key, a browser refusal): staff can still revoke it,
+                  in Key lookup's own revoke sheet (board O4 "Revoke key…"). */}
+              {manage &&
+                (opened.outcome === 'kept_test' ||
+                  opened.outcome === 'refused_browser') && (
+                  <Link
+                    className="dp-pill ops-pill-bad"
+                    href={`/ops/developers/keys?${new URLSearchParams({ keyId: opened.key.keyId, revoke: '1' })}`}
+                  >
+                    Revoke key…
+                  </Link>
+                )}
               <Link
                 className="ops-link"
                 href={`/ops/developers/keys?keyId=${encodeURIComponent(opened.key.keyId)}`}

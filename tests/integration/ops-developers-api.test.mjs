@@ -132,7 +132,8 @@ test('the overview: counts, the switch, no whole key, and a second read within a
   assert.equal(data.topKeys[0].ownerHandle, ADA.handle);
   assert.equal(data.topKeys[0].last4, key.key.slice(-4));
   assert.doesNotMatch(JSON.stringify(data), new RegExp(key.key));
-  assert.doesNotMatch(JSON.stringify(data), /@example\.com/);
+  // Emails only masked (a•••@…), never whole.
+  assert.doesNotMatch(JSON.stringify(data), /[a-z0-9.]{2}@example\.com/);
   // Counted again at most once a minute: a new call isn't seen yet.
   await logCalls(key, 2);
   const again = (await (await get('/overview', session)).json()).data;
@@ -238,7 +239,20 @@ test('key lookup: by start and last four (that mode and kind, case-sensitive), b
     [[live.id, 'tm_live_sk_', last4, ADA.handle, 'working']],
   );
   assert.doesNotMatch(JSON.stringify(rows), new RegExp(live.key));
-  assert.doesNotMatch(JSON.stringify(rows), /@example\.com/);
+  // Round 1 (board O2): the owner, for Reveal… and Open the owner in People; the email masked.
+  const [{ email }] = await q('SELECT email FROM users WHERE id = $1', [
+    ADA.userId,
+  ]);
+  assert.equal(rows[0].ownerUserId, ADA.userId);
+  assert.equal(
+    rows[0].ownerEmail,
+    email ? `${email[0]}•••@${email.split('@')[1]}` : null,
+  );
+  if (email) assert.doesNotMatch(JSON.stringify(rows), new RegExp(email));
+  assert.equal(rows[0].revokedBy, null);
+  assert.equal(rows[0].revokedNote, null);
+  assert.equal(rows[0].revokeEmailed, false);
+  assert.equal(rows[0].issueId, null);
   // Another kind or mode with the same last four: nothing.
   for (const start of ['tm_live_pk_', 'tm_test_sk_'])
     assert.deepEqual(
@@ -360,4 +374,39 @@ test('staff revoke: developers.manage, a reason and a note; once, one email, the
     .data;
   assert.equal(shown[0].state, 'revoked');
   assert.equal(shown[0].revokedReason, 'leaked');
+  // Who revoked it (board O2's revoked line), masked as everywhere in Ops.
+  const [{ email: staffEmail }] = await q(
+    'SELECT email FROM users WHERE id = $1',
+    [row.revoked_by],
+  );
+  assert.equal(
+    shown[0].revokedBy,
+    staffEmail ? `${staffEmail[0]}•••@${staffEmail.split('@')[1]}` : 'Staff',
+  );
+  // Board O2's revoked line: the note staff wrote, and whether the owner was emailed.
+  assert.equal(shown[0].revokedNote, 'Found in a public gist.');
+  assert.equal(typeof shown[0].revokeEmailed, 'boolean');
+});
+
+test('a paused key names its issue (board O2 "Open the issue")', async () => {
+  const live = await liveKey('Ticket desk');
+  const until = new Date(Date.now() + 3_600_000);
+  await q('UPDATE api_keys SET paused_until = $1 WHERE id = $2', [
+    until,
+    live.uuid,
+  ]);
+  await db.openIssue(database.db, {
+    dedupeKey: `developer_key_paused.${live.id}.${until.toISOString()}`,
+    kind: 'developer_key_paused',
+    subject: { userId: ADA.userId, apiKeyId: live.id },
+    now: new Date(),
+  });
+  const [{ id }] = await q(`SELECT id FROM issues WHERE dedupe_key = $1`, [
+    `developer_key_paused.${live.id}.${until.toISOString()}`,
+  ]);
+  const shown = (
+    await (await get(`/keys?keyId=${live.id}`, await owner())).json()
+  ).data;
+  assert.equal(shown[0].state, 'paused');
+  assert.equal(shown[0].issueId, id);
 });

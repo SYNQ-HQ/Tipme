@@ -81,3 +81,49 @@ test('the Developers tabs: Overview, Key lookup, Limits, Leak alerts, then Apps 
     true,
   );
 });
+
+// Fix round 1: the board's links and counted words.
+test('round 1: People link by handle, paused words by count, the newest revoked alert', async () => {
+  const { peopleHref, pausedWords, newestRevokedAlert } =
+    await import('../src/lib/developers/ops-key-search.ts');
+  assert.equal(peopleHref('ada'), '/ops/users?q=ada');
+  assert.equal(peopleHref('kemi.studio'), '/ops/users?q=kemi.studio');
+  assert.equal(peopleHref(null), '/ops/users');
+  assert.equal(pausedWords(1), 'One key is paused for failed payments.');
+  assert.equal(pausedWords(3), '3 keys are paused for failed payments.');
+  const a = (id, outcome, handledAt = null, mode = 'live') => ({
+    id,
+    outcome,
+    handledAt,
+    key: { mode },
+  });
+  assert.equal(
+    newestRevokedAlert([
+      a('1', 'kept_test'),
+      a('2', 'revoked', '2026-12-20T10:00:00Z'),
+      a('3', 'revoked'),
+      a('4', 'revoked'),
+    ])?.id,
+    '3',
+  );
+  assert.equal(newestRevokedAlert([a('1', 'refused_browser')]), null);
+});
+
+test('round 1: a limit change waiting for you says who wants what', async () => {
+  const { waitingSay } =
+    await import('../src/lib/developers/ops-key-search.ts');
+  const w = {
+    plan: 'free',
+    name: 'requests_per_minute',
+    to: 120,
+    requestedBy: 's•••@tipme.test',
+  };
+  assert.deepEqual(waitingSay(w), {
+    text: 's•••@tipme.test wants Free calls a minute (live) at 120.',
+    highlight: '120',
+  });
+  assert.equal(
+    waitingSay({ ...w, requestedBy: '', to: 1200 }).text,
+    'Staff wants Free calls a minute (live) at 1,200.',
+  );
+});

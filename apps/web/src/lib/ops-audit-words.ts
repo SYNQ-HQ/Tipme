@@ -644,5 +644,10 @@ export function auditActionWords(entry: {
     isFeatureSwitch(entry.subjectId)
   )
     return `Set the “${FEATURE_SWITCH_CATALOGUE[entry.subjectId].label}” switch`;
+  // Public API step 10: a key GitHub's report revoked, a leak alert marked handled (review m9).
+  if (entry.action === 'api_key.github_revoke')
+    return `GitHub’s report revoked key ${short(entry.subjectId)}`;
+  if (entry.action === 'api_key_alert.handled')
+    return `Marked leak alert ${short(entry.subjectId)} handled`;
   return ACTION_WORDS[entry.action] ?? null;
 }
