@@ -3840,6 +3840,10 @@ export const changelogEntries = pgTable(
     publishedText: text('published_text'),
     publishedAudience: text('published_audience'),
     publishedRevision: integer('published_revision'),
+    // Public API step 13: the "For developers" note (docs.usetipme.xyz/whats-new), edited and
+    // approved with the user text. The docs read only the published copy, once live.
+    developerText: text('developer_text'),
+    publishedDeveloperText: text('published_developer_text'),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     approvedBy: uuid('approved_by').references(() => users.id),
     // First time staging, then production, ran a commit containing merge_sha. live_at is never cleared.
@@ -3893,6 +3897,14 @@ export const changelogEntries = pgTable(
       sql`(${table.audience} = 'staff') = (${table.userText} IS NULL)`,
     ),
     check('changelog_entries_revision', sql`${table.revision} >= 1`),
+    check(
+      'changelog_entries_developer_text',
+      sql`${table.developerText} IS NULL OR char_length(${table.developerText}) BETWEEN 1 AND 1000`,
+    ),
+    check(
+      'changelog_entries_published_developer_text',
+      sql`${table.publishedDeveloperText} IS NULL OR char_length(${table.publishedDeveloperText}) BETWEEN 1 AND 1000`,
+    ),
     check(
       'changelog_entries_published_text',
       sql`${table.publishedText} IS NULL OR char_length(${table.publishedText}) BETWEEN 1 AND 280`,

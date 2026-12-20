@@ -1,5 +1,5 @@
 {
-  "id": "98872e3a-2b16-4cde-9996-4c7fdfe799df",
+  "id": "64c5a48c-5046-4ff4-be5b-7bb4c69b84c0",
   "prevId": "71a35944-d825-4fe7-a61b-6f587ed1c16b",
   "version": "7",
   "dialect": "postgresql",
@@ -643,13 +643,7 @@
           "name": "key_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "profile_id": {
           "name": "profile_id",
@@ -814,22 +808,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "api_checkouts_grant_open": {
-          "name": "api_checkouts_grant_open",
-          "columns": [
-            {
-              "expression": "grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "status = 'pending'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -847,15 +825,6 @@
           "tableFrom": "api_checkouts",
           "tableTo": "api_keys",
           "columnsFrom": ["key_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "api_checkouts_grant_id_oauth_grants_id_fk": {
-          "name": "api_checkouts_grant_id_oauth_grants_id_fk",
-          "tableFrom": "api_checkouts",
-          "tableTo": "oauth_grants",
-          "columnsFrom": ["grant_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -914,10 +883,6 @@
         "api_checkouts_currency": {
           "name": "api_checkouts_currency",
           "value": "\"api_checkouts\".\"currency\" = 'NGN'"
-        },
-        "api_checkouts_caller": {
-          "name": "api_checkouts_caller",
-          "value": "num_nonnulls(\"api_checkouts\".\"key_id\", \"api_checkouts\".\"grant_id\") = 1"
         }
       },
       "isRLSEnabled": false
@@ -1114,13 +1079,7 @@
           "name": "key_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "key": {
           "name": "key",
@@ -1180,36 +1139,17 @@
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "api_idempotency_keys_grant_id_oauth_grants_id_fk": {
-          "name": "api_idempotency_keys_grant_id_oauth_grants_id_fk",
-          "tableFrom": "api_idempotency_keys",
-          "tableTo": "oauth_grants",
-          "columnsFrom": ["grant_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "api_idempotency_keys_key_id_key": {
-          "name": "api_idempotency_keys_key_id_key",
-          "nullsNotDistinct": false,
+      "compositePrimaryKeys": {
+        "api_idempotency_keys_key_id_key_pk": {
+          "name": "api_idempotency_keys_key_id_key_pk",
           "columns": ["key_id", "key"]
-        },
-        "api_idempotency_keys_grant_id_key": {
-          "name": "api_idempotency_keys_grant_id_key",
-          "nullsNotDistinct": false,
-          "columns": ["grant_id", "key"]
         }
       },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "api_idempotency_keys_caller": {
-          "name": "api_idempotency_keys_caller",
-          "value": "num_nonnulls(\"api_idempotency_keys\".\"key_id\", \"api_idempotency_keys\".\"grant_id\") = 1"
-        },
         "api_idempotency_keys_key": {
           "name": "api_idempotency_keys_key",
           "value": "char_length(\"api_idempotency_keys\".\"key\") BETWEEN 1 AND 255"
@@ -1493,13 +1433,7 @@
           "name": "key_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "user_id": {
           "name": "user_id",
@@ -1609,26 +1543,12 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "api_request_log_grant_id_oauth_grants_id_fk": {
-          "name": "api_request_log_grant_id_oauth_grants_id_fk",
-          "tableFrom": "api_request_log",
-          "tableTo": "oauth_grants",
-          "columnsFrom": ["grant_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "api_request_log_caller": {
-          "name": "api_request_log_caller",
-          "value": "num_nonnulls(\"api_request_log\".\"key_id\", \"api_request_log\".\"grant_id\") = 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.api_tip_ids": {
@@ -3813,6 +3733,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "developer_text": {
+          "name": "developer_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_developer_text": {
+          "name": "published_developer_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "approved_at": {
           "name": "approved_at",
           "type": "timestamp with time zone",
@@ -3986,6 +3918,14 @@
         "changelog_entries_revision": {
           "name": "changelog_entries_revision",
           "value": "\"changelog_entries\".\"revision\" >= 1"
+        },
+        "changelog_entries_developer_text": {
+          "name": "changelog_entries_developer_text",
+          "value": "\"changelog_entries\".\"developer_text\" IS NULL OR char_length(\"changelog_entries\".\"developer_text\") BETWEEN 1 AND 1000"
+        },
+        "changelog_entries_published_developer_text": {
+          "name": "changelog_entries_published_developer_text",
+          "value": "\"changelog_entries\".\"published_developer_text\" IS NULL OR char_length(\"changelog_entries\".\"published_developer_text\") BETWEEN 1 AND 1000"
         },
         "changelog_entries_published_text": {
           "name": "changelog_entries_published_text",
@@ -5253,13 +5193,7 @@
           "name": "key_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "profile_id": {
           "name": "profile_id",
@@ -5399,22 +5333,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "dev_test_checkouts_grant_open": {
-          "name": "dev_test_checkouts_grant_open",
-          "columns": [
-            {
-              "expression": "grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "status = 'pending'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -5432,15 +5350,6 @@
           "tableFrom": "dev_test_checkouts",
           "tableTo": "api_keys",
           "columnsFrom": ["key_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "dev_test_checkouts_grant_id_oauth_grants_id_fk": {
-          "name": "dev_test_checkouts_grant_id_oauth_grants_id_fk",
-          "tableFrom": "dev_test_checkouts",
-          "tableTo": "oauth_grants",
-          "columnsFrom": ["grant_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -5476,10 +5385,6 @@
         "dev_test_checkouts_currency": {
           "name": "dev_test_checkouts_currency",
           "value": "\"dev_test_checkouts\".\"currency\" = 'NGN'"
-        },
-        "dev_test_checkouts_caller": {
-          "name": "dev_test_checkouts_caller",
-          "value": "num_nonnulls(\"dev_test_checkouts\".\"key_id\", \"dev_test_checkouts\".\"grant_id\") = 1"
         }
       },
       "isRLSEnabled": false
@@ -5837,7 +5742,7 @@
         },
         "developer_limits_name": {
           "name": "developer_limits_name",
-          "value": "\"developer_limits\".\"name\" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'live_publishable_keys', 'webhook_endpoints', 'oauth_apps')"
+          "value": "\"developer_limits\".\"name\" IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'live_publishable_keys', 'webhook_endpoints')"
         },
         "developer_limits_value": {
           "name": "developer_limits_value",
@@ -10751,7 +10656,7 @@
       "checkConstraints": {
         "issues_kind": {
           "name": "issues_kind",
-          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting', 'fee_waiver_ending', 'fee_waivers_paused', 'same_bank_notice', 'sign_in_code_spike', 'collect_bank_name', 'partner_app_deauthorized', 'developer_key_paused', 'developer_app_paused', 'giving_bank_name')"
+          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting', 'fee_waiver_ending', 'fee_waivers_paused', 'same_bank_notice', 'sign_in_code_spike', 'collect_bank_name', 'partner_app_deauthorized', 'developer_key_paused', 'giving_bank_name')"
         },
         "issues_severity": {
           "name": "issues_severity",
@@ -12538,981 +12443,6 @@
         "notifications_kind": {
           "name": "notifications_kind",
           "value": "kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', 'giving_verified', 'giving_more_needed', 'giving_route_switched', 'giving_direct_account_ready', 'giving_direct_account_action_needed', 'giving_withdrawal_paid', 'giving_withdrawal_failed', 'giving_bank_approved', 'giving_bank_refused', 'payout_bank_rejected', 'business_invitation', 'business_verified', 'business_share_held_back', 'referral_brm_made', 'referral_brm_ended', 'referral_signed_up', 'referral_page_live', 'referral_first_tip', 'referral_qualified')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.oauth_app_logos": {
-      "name": "oauth_app_logos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bytes": {
-          "name": "bytes",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "oauth_app_logos_owner": {
-          "name": "oauth_app_logos_owner",
-          "columns": [
-            {
-              "expression": "owner_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "oauth_app_logos_created": {
-          "name": "oauth_app_logos_created",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "oauth_app_logos_owner_user_id_users_id_fk": {
-          "name": "oauth_app_logos_owner_user_id_users_id_fk",
-          "tableFrom": "oauth_app_logos",
-          "tableTo": "users",
-          "columnsFrom": ["owner_user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.oauth_app_revisions": {
-      "name": "oauth_app_revisions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "app_id": {
-          "name": "app_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "logo_upload_id": {
-          "name": "logo_upload_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "website": {
-          "name": "website",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "privacy_url": {
-          "name": "privacy_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "redirect_uris": {
-          "name": "redirect_uris",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_urls": {
-          "name": "return_urls",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scopes": {
-          "name": "scopes",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decision": {
-          "name": "decision",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "oauth_app_revisions_open": {
-          "name": "oauth_app_revisions_open",
-          "columns": [
-            {
-              "expression": "app_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "decided_at IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "oauth_app_revisions_app_id_oauth_apps_id_fk": {
-          "name": "oauth_app_revisions_app_id_oauth_apps_id_fk",
-          "tableFrom": "oauth_app_revisions",
-          "tableTo": "oauth_apps",
-          "columnsFrom": ["app_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "oauth_app_revisions_decided_by_users_id_fk": {
-          "name": "oauth_app_revisions_decided_by_users_id_fk",
-          "tableFrom": "oauth_app_revisions",
-          "tableTo": "users",
-          "columnsFrom": ["decided_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "oauth_app_revisions_decision": {
-          "name": "oauth_app_revisions_decision",
-          "value": "\"oauth_app_revisions\".\"decision\" IS NULL OR \"oauth_app_revisions\".\"decision\" IN ('approved', 'rejected', 'withdrawn')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.oauth_apps": {
-      "name": "oauth_apps",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "logo_upload_id": {
-          "name": "logo_upload_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "website": {
-          "name": "website",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "privacy_url": {
-          "name": "privacy_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "redirect_uris": {
-          "name": "redirect_uris",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "return_urls": {
-          "name": "return_urls",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "scopes": {
-          "name": "scopes",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "client_secret_hash": {
-          "name": "client_secret_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_secret_last4": {
-          "name": "client_secret_last4",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_secret_made_at": {
-          "name": "client_secret_made_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "previous_secret_hash": {
-          "name": "previous_secret_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "previous_secret_until": {
-          "name": "previous_secret_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_state": {
-          "name": "review_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "review_note": {
-          "name": "review_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_sent_at": {
-          "name": "review_sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_reason": {
-          "name": "review_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_at": {
-          "name": "reviewed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_by": {
-          "name": "reviewed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_before_suspension": {
-          "name": "state_before_suspension",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "suspended_at": {
-          "name": "suspended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "oauth_apps_owner": {
-          "name": "oauth_apps_owner",
-          "columns": [
-            {
-              "expression": "owner_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "deleted_at IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "oauth_apps_review": {
-          "name": "oauth_apps_review",
-          "columns": [
-            {
-              "expression": "review_state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "review_sent_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "deleted_at IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "oauth_apps_owner_user_id_users_id_fk": {
-          "name": "oauth_apps_owner_user_id_users_id_fk",
-          "tableFrom": "oauth_apps",
-          "tableTo": "users",
-          "columnsFrom": ["owner_user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "oauth_apps_reviewed_by_users_id_fk": {
-          "name": "oauth_apps_reviewed_by_users_id_fk",
-          "tableFrom": "oauth_apps",
-          "tableTo": "users",
-          "columnsFrom": ["reviewed_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "oauth_apps_client_id_unique": {
-          "name": "oauth_apps_client_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["client_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "oauth_apps_kind": {
-          "name": "oauth_apps_kind",
-          "value": "\"oauth_apps\".\"kind\" IN ('server', 'public')"
-        },
-        "oauth_apps_review_state": {
-          "name": "oauth_apps_review_state",
-          "value": "\"oauth_apps\".\"review_state\" IN ('draft', 'under', 'rejected', 'reviewed', 'suspended')"
-        },
-        "oauth_apps_public_no_secret": {
-          "name": "oauth_apps_public_no_secret",
-          "value": "\"oauth_apps\".\"kind\" = 'server' OR (\"oauth_apps\".\"client_secret_hash\" IS NULL AND \"oauth_apps\".\"previous_secret_hash\" IS NULL)"
-        },
-        "oauth_apps_name": {
-          "name": "oauth_apps_name",
-          "value": "char_length(\"oauth_apps\".\"name\") BETWEEN 1 AND 40"
-        },
-        "oauth_apps_hash": {
-          "name": "oauth_apps_hash",
-          "value": "\"oauth_apps\".\"client_secret_hash\" IS NULL OR octet_length(\"oauth_apps\".\"client_secret_hash\") = 32"
-        },
-        "oauth_apps_uris": {
-          "name": "oauth_apps_uris",
-          "value": "cardinality(\"oauth_apps\".\"redirect_uris\") BETWEEN 1 AND 10 AND cardinality(\"oauth_apps\".\"return_urls\") <= 10 AND cardinality(\"oauth_apps\".\"scopes\") >= 1"
-        },
-        "oauth_apps_description": {
-          "name": "oauth_apps_description",
-          "value": "char_length(\"oauth_apps\".\"description\") <= 1000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.oauth_codes": {
-      "name": "oauth_codes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "code_hash": {
-          "name": "code_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "redirect_uri": {
-          "name": "redirect_uri",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code_challenge": {
-          "name": "code_challenge",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scopes": {
-          "name": "scopes",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "oauth_codes_expires": {
-          "name": "oauth_codes_expires",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "oauth_codes_grant_id_oauth_grants_id_fk": {
-          "name": "oauth_codes_grant_id_oauth_grants_id_fk",
-          "tableFrom": "oauth_codes",
-          "tableTo": "oauth_grants",
-          "columnsFrom": ["grant_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "oauth_codes_code_hash_unique": {
-          "name": "oauth_codes_code_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["code_hash"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "oauth_codes_hash": {
-          "name": "oauth_codes_hash",
-          "value": "octet_length(\"oauth_codes\".\"code_hash\") = 32"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.oauth_grants": {
-      "name": "oauth_grants",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "public_id": {
-          "name": "public_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "app_id": {
-          "name": "app_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scopes": {
-          "name": "scopes",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "allowed_at": {
-          "name": "allowed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_reason": {
-          "name": "revoked_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hidden_at": {
-          "name": "hidden_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paused_until": {
-          "name": "paused_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "oauth_grants_active": {
-          "name": "oauth_grants_active",
-          "columns": [
-            {
-              "expression": "app_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "mode",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "revoked_at IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "oauth_grants_user": {
-          "name": "oauth_grants_user",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "oauth_grants_app": {
-          "name": "oauth_grants_app",
-          "columns": [
-            {
-              "expression": "app_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "mode",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "oauth_grants_app_id_oauth_apps_id_fk": {
-          "name": "oauth_grants_app_id_oauth_apps_id_fk",
-          "tableFrom": "oauth_grants",
-          "tableTo": "oauth_apps",
-          "columnsFrom": ["app_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "oauth_grants_user_id_users_id_fk": {
-          "name": "oauth_grants_user_id_users_id_fk",
-          "tableFrom": "oauth_grants",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "oauth_grants_public_id_unique": {
-          "name": "oauth_grants_public_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["public_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "oauth_grants_mode": {
-          "name": "oauth_grants_mode",
-          "value": "\"oauth_grants\".\"mode\" IN ('test', 'live')"
-        },
-        "oauth_grants_revoked": {
-          "name": "oauth_grants_revoked",
-          "value": "(\"oauth_grants\".\"revoked_at\" IS NULL) = (\"oauth_grants\".\"revoked_reason\" IS NULL)"
-        },
-        "oauth_grants_reason": {
-          "name": "oauth_grants_reason",
-          "value": "\"oauth_grants\".\"revoked_reason\" IS NULL OR \"oauth_grants\".\"revoked_reason\" IN ('user', 'app', 'reuse', 'deleted', 'suspended', 'scopes')"
-        },
-        "oauth_grants_scopes": {
-          "name": "oauth_grants_scopes",
-          "value": "cardinality(\"oauth_grants\".\"scopes\") >= 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.oauth_tokens": {
-      "name": "oauth_tokens",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code_id": {
-          "name": "code_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "replaced_by": {
-          "name": "replaced_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "oauth_tokens_grant_live": {
-          "name": "oauth_tokens_grant_live",
-          "columns": [
-            {
-              "expression": "grant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "revoked_at IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "oauth_tokens_code": {
-          "name": "oauth_tokens_code",
-          "columns": [
-            {
-              "expression": "code_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "oauth_tokens_expires": {
-          "name": "oauth_tokens_expires",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "oauth_tokens_grant_id_oauth_grants_id_fk": {
-          "name": "oauth_tokens_grant_id_oauth_grants_id_fk",
-          "tableFrom": "oauth_tokens",
-          "tableTo": "oauth_grants",
-          "columnsFrom": ["grant_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "oauth_tokens_code_id_oauth_codes_id_fk": {
-          "name": "oauth_tokens_code_id_oauth_codes_id_fk",
-          "tableFrom": "oauth_tokens",
-          "tableTo": "oauth_codes",
-          "columnsFrom": ["code_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "oauth_tokens_replaced_by_oauth_tokens_id_fk": {
-          "name": "oauth_tokens_replaced_by_oauth_tokens_id_fk",
-          "tableFrom": "oauth_tokens",
-          "tableTo": "oauth_tokens",
-          "columnsFrom": ["replaced_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "oauth_tokens_token_hash_unique": {
-          "name": "oauth_tokens_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": ["token_hash"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "oauth_tokens_kind": {
-          "name": "oauth_tokens_kind",
-          "value": "\"oauth_tokens\".\"kind\" IN ('access', 'refresh')"
-        },
-        "oauth_tokens_hash": {
-          "name": "oauth_tokens_hash",
-          "value": "octet_length(\"oauth_tokens\".\"token_hash\") = 32"
-        },
-        "oauth_tokens_used": {
-          "name": "oauth_tokens_used",
-          "value": "\"oauth_tokens\".\"kind\" = 'refresh' OR \"oauth_tokens\".\"used_at\" IS NULL"
         }
       },
       "isRLSEnabled": false
@@ -18991,7 +17921,7 @@
       "checkConstraints": {
         "role_permissions_known": {
           "name": "role_permissions_known",
-          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage', 'giving.manage', 'accounts.reset', 'referrals.view', 'referrals.manage', 'bank_names.review', 'giving.route', 'giving.fees', 'developers.view', 'developers.manage')"
+          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage', 'giving.manage', 'accounts.reset', 'referrals.view', 'referrals.manage', 'bank_names.review', 'giving.route', 'giving.fees')"
         }
       },
       "isRLSEnabled": false
@@ -20380,7 +19310,7 @@
       "checkConstraints": {
         "staff_permission_overrides_known": {
           "name": "staff_permission_overrides_known",
-          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage', 'giving.manage', 'accounts.reset', 'referrals.view', 'referrals.manage', 'bank_names.review', 'giving.route', 'giving.fees', 'developers.view', 'developers.manage')"
+          "value": "permission IN ('issues.view', 'issues.resolve', 'pages.suspend', 'recoveries.cancel', 'analytics.view', 'market.edit', 'audit.view', 'payments.recheck', 'private.view', 'pages.plan', 'search.view', 'fees.manage', 'providers.manage', 'recoveries.manage', 'payouts.resolve', 'email.read', 'email.export', 'payments.repair', 'staff.manage', 'usernames.manage', 'businesses.manage', 'changelog.edit', 'changelog.publish', 'pro.price', 'switches.manage', 'announcements.send', 'collect.view', 'collect.manage', 'giving.manage', 'accounts.reset', 'referrals.view', 'referrals.manage', 'bank_names.review', 'giving.route', 'giving.fees')"
         },
         "staff_permission_overrides_effect": {
           "name": "staff_permission_overrides_effect",
@@ -23094,12 +22024,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "app_id": {
-          "name": "app_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -23124,28 +22048,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "webhook_endpoints_app_mode": {
-          "name": "webhook_endpoints_app_mode",
-          "columns": [
-            {
-              "expression": "app_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "mode",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "app_id IS NOT NULL AND deleted_at IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -23154,15 +22056,6 @@
           "tableFrom": "webhook_endpoints",
           "tableTo": "users",
           "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "webhook_endpoints_app_id_oauth_apps_id_fk": {
-          "name": "webhook_endpoints_app_id_oauth_apps_id_fk",
-          "tableFrom": "webhook_endpoints",
-          "tableTo": "oauth_apps",
-          "columnsFrom": ["app_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"

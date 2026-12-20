@@ -37,7 +37,7 @@
 - An app can never do more than an API key with the same scopes: no withdrawals, no bank or settings changes, no messages without `tips.messages:read`, never a supporter's email or phone (the board's "can never" line is a promise).
 - Test and live are separate: test grants and tokens see only test data, live only live (spec). A test token on a live route (or the reverse) is `MODE_MISMATCH`, as keys.
 - App fees are step 9: no `app_fee` column, field, quote line or ledger account here. The board's "Coming later" placeholders render with no number and no button.
-- Migration `0174_oauth_apps`, journal `when` later than every existing entry (a migration with an older `when` is silently skipped). If another branch lands `0174` first, renumber AND re-timestamp at merge, and tell step 10 (it expects `0175`). Never edit 0001–0173.
+- Migration `0174_oauth_apps` (renumbered `0175_oauth_apps` on 20 Dec after #557 landed `0174_changelog_developer_text`), journal `when` later than every existing entry (a migration with an older `when` is silently skipped). If another branch lands `0174` first, renumber AND re-timestamp at merge, and tell step 10 (it expects `0175`). Never edit 0001–0173.
 - Never edit `docs/00-DECISIONS.md`, `docs/agent/*`, `docs/design/DECISION-LOG.md`.
 - Checks once each: touched unit and integration tests, web and API typecheck, lint, the new e2e specs on lane 8, `pnpm api:openapi --check` and the public OpenAPI check before pushing.
 

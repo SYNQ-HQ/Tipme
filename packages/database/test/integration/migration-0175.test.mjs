@@ -11,7 +11,7 @@ import { createDatabase, seedDemoProfiles } from '../../dist/index.js';
 import { MIGRATIONS_FOLDER } from '../../dist/migrations.js';
 import { ADA, useDatabase } from './helpers.mjs';
 
-// 0174 (public API step 8, "Connect with TipMe"): OAuth apps, grants, codes and tokens, and the four
+// 0175 (public API step 8, "Connect with TipMe"): OAuth apps, grants, codes and tokens, and the four
 // tables that held a key_id for a public call now hold exactly one of key_id or grant_id.
 
 const ID = () => randomBytes(12).toString('hex').slice(0, 24);
@@ -65,7 +65,7 @@ async function makeGrant(q, appId, userId, mode = 'live') {
   return id;
 }
 
-test('0174 keeps rows written before it, each with its key', async (t) => {
+test('0175 keeps rows written before it, each with its key', async (t) => {
   const database = await useDatabase(t);
   const name = `tipme_upgrade_oauth_${process.pid}`;
   const admin = new pg.Client({ connectionString: database.url });
@@ -86,12 +86,12 @@ test('0174 keeps rows written before it, each with its key', async (t) => {
     await rm(folder, { recursive: true, force: true });
   });
 
-  // The schema as 0173 left it.
+  // The schema as 0174 left it.
   await cp(MIGRATIONS_FOLDER, folder, { recursive: true });
   const journalPath = join(folder, 'meta', '_journal.json');
   const journal = JSON.parse(await readFile(journalPath, 'utf8'));
-  const mine = journal.entries.findIndex((e) => e.tag === '0174_oauth_apps');
-  assert.ok(mine > 0, 'journal lists 0174');
+  const mine = journal.entries.findIndex((e) => e.tag === '0175_oauth_apps');
+  assert.ok(mine > 0, 'journal lists 0175');
   const full = journal.entries.slice();
   journal.entries = journal.entries.slice(0, mine);
   await writeFile(journalPath, JSON.stringify(journal));

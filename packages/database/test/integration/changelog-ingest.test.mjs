@@ -273,3 +273,47 @@ test('markReleased ignores unknown numbers and withdrawn entries, and writes one
     },
   ]);
 });
+
+// Public API step 13: a "For developers" section drafts the developer note; a developers-only PR
+// stays out of the app (staff audience) but is a draft that needs approval.
+test('a For developers section is stored as the developer note', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  await recordChangelogDraft(
+    database.db,
+    pr(160, {
+      body: 'Why.\n\n## For developers\nWebhooks: each delivery carries `data.object`.\n',
+    }),
+  );
+  await recordChangelogDraft(database.db, pr(161));
+  const { rows } = await database.pool.query(
+    `SELECT pr_number, user_text, audience, developer_text, published_developer_text
+       FROM changelog_entries ORDER BY pr_number`,
+  );
+  assert.deepEqual(rows, [
+    {
+      pr_number: 160,
+      user_text: null,
+      audience: 'staff',
+      developer_text: 'Webhooks: each delivery carries `data.object`.',
+      published_developer_text: null,
+    },
+    {
+      pr_number: 161,
+      user_text: 'You can now do thing 161.',
+      audience: 'everyone',
+      developer_text: null,
+      published_developer_text: null,
+    },
+  ]);
+  assert.equal(
+    changelogState({
+      audience: 'staff',
+      publishedRevision: null,
+      liveAt: null,
+      withdrawnAt: null,
+      developerText: rows[0].developer_text,
+    }),
+    'draft',
+  );
+});

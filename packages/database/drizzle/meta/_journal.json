@@ -1223,8 +1223,15 @@
     {
       "idx": 174,
       "version": "7",
-      "when": 1797737917085,
-      "tag": "0174_oauth_apps",
+      "when": 1797737837045,
+      "tag": "0174_changelog_developer_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1797737897045,
+      "tag": "0175_oauth_apps",
       "breakpoints": true
     }
   ]

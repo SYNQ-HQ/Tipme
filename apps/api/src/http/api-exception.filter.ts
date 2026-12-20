@@ -941,10 +941,16 @@ function classify(exception: unknown): {
   return { status: 500, code: 'INTERNAL_ERROR' };
 }
 
-const CHANGELOG_PROBLEMS: ReadonlySet<string> = new Set<ChangelogTextProblem>([
+const TEXT_PROBLEMS: readonly ChangelogTextProblem[] = [
   'provider_name',
   'regulatory_claim',
   'too_long',
+  'link_host',
+];
+// The user text's names, and (public API step 13) the developer note's with a developer_ prefix.
+const CHANGELOG_PROBLEMS: ReadonlySet<string> = new Set([
+  ...TEXT_PROBLEMS,
+  ...TEXT_PROBLEMS.map((name) => `developer_${name}`),
 ]);
 
 /**

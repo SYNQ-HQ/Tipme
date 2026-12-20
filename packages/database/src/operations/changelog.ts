@@ -38,6 +38,7 @@ export function recordChangelogDraft(
           staffText: draft.staffText,
           userText: draft.userText,
           audience: draft.audience,
+          developerText: draft.developerText,
           createdAt: now,
           updatedAt: now,
         })
