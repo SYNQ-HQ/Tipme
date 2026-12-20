@@ -373,8 +373,7 @@ test('round 1: narrowed scopes event, the scopes reason, the app pause issue and
     true,
   );
   assert.equal(
-    c.oauthAppCreateSchema.safeParse({ ...app(), emailCode: '123456' })
-      .success,
+    c.oauthAppCreateSchema.safeParse({ ...app(), emailCode: '123456' }).success,
     true,
   );
   assert.equal(
@@ -384,12 +383,14 @@ test('round 1: narrowed scopes event, the scopes reason, the app pause issue and
 });
 
 test('round 1: possessives of names ending in s take only an apostrophe', async () => {
-  const { possessive, PUBLIC_API_ERRORS: errors } = await import(
-    '../dist/index.js'
-  );
+  const { possessive, PUBLIC_API_ERRORS: errors } =
+    await import('../dist/index.js');
   // An app paused on one account for card testing (I-4).
   assert.equal(errors.APP_PAUSED.status, 403);
-  assert.match(errors.APP_PAUSED.message, /paused on this account for 24 hours/);
+  assert.match(
+    errors.APP_PAUSED.message,
+    /paused on this account for 24 hours/,
+  );
   assert.equal(possessive('Example Books'), 'Example Books’');
   assert.equal(possessive('Ledger'), 'Ledger’s');
   assert.equal(possessive('BOSS'), 'BOSS’');

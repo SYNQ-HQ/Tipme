@@ -1699,9 +1699,12 @@ test('fix round 1 (I-1): the code covers apps; app secrets and own-app live acce
   const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
   assert.match(code.text, /give your own app live access/);
   const cases = {
-    app_secret_made: /client secret for your app “Example Books”, ending h3Kd, was made/,
-    app_secret_rolled: /client secret for your app “Example Books” was rolled on your TipMe account\. The new secret ends h3Kd/,
-    app_live_access: /Your app “Example Books” was given access to your live account/,
+    app_secret_made:
+      /client secret for your app “Example Books”, ending h3Kd, was made/,
+    app_secret_rolled:
+      /client secret for your app “Example Books” was rolled on your TipMe account\. The new secret ends h3Kd/,
+    app_live_access:
+      /Your app “Example Books” was given access to your live account/,
   };
   for (const [how, words] of Object.entries(cases)) {
     const notice = renderMail(

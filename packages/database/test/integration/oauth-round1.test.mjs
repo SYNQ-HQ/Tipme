@@ -130,8 +130,7 @@ test('I-3: an approved change that drops a scope narrows every grant at once and
     patch: { scopes: ['pages:read', 'tips:read'] },
   });
   assert.deepEqual(
-    (await findAccessToken(database.db, hashApiKey(tokens.accessToken)))
-      .scopes,
+    (await findAccessToken(database.db, hashApiKey(tokens.accessToken))).scopes,
     ['pages:read', 'tips:read', 'tips.messages:read'],
     'a waiting change narrows nothing',
   );
@@ -553,7 +552,10 @@ test('I-1: making a server app and rolling its secret need the live key code, ar
     [owner],
   );
   const confirmWith = (code) => ({ code, secret: SECRET, sealing });
-  await requestDeveloperLiveKeyCode(db, sealing, { userId: owner, secret: SECRET });
+  await requestDeveloperLiveKeyCode(db, sealing, {
+    userId: owner,
+    secret: SECRET,
+  });
   const code = await knownLiveKeyCode(pool, 'ada@example.com');
   await assert.rejects(
     createOAuthApp(db, sealing, {
@@ -579,7 +581,10 @@ test('I-1: making a server app and rolling its secret need the live key code, ar
     isCode('CODE_INVALID'),
     'one code, one secret',
   );
-  await requestDeveloperLiveKeyCode(db, sealing, { userId: owner, secret: SECRET });
+  await requestDeveloperLiveKeyCode(db, sealing, {
+    userId: owner,
+    secret: SECRET,
+  });
   const rollCode = await knownLiveKeyCode(pool, 'ada@example.com', '654321');
   const rolled = await rollOAuthAppSecret(db, {
     ownerUserId: owner,
@@ -593,12 +598,17 @@ test('I-1: making a server app and rolling its secret need the live key code, ar
   );
   assert.equal(notices.length, 2, 'one for the secret made, one for the roll');
   const text = JSON.stringify(
-    await rows(pool, `SELECT * FROM mail_messages WHERE type = 'developer_live_key_made'`),
+    await rows(
+      pool,
+      `SELECT * FROM mail_messages WHERE type = 'developer_live_key_made'`,
+    ),
   );
   for (const secret of [made.clientSecret, rolled.clientSecret])
     assert.ok(!text.includes(secret.slice(6, 30)), 'never the secret');
   // 72 hours after an email change: held, and no code is spent.
-  await pool.query(`UPDATE users SET email_changed_at = now() WHERE id = $1`, [owner]);
+  await pool.query(`UPDATE users SET email_changed_at = now() WHERE id = $1`, [
+    owner,
+  ]);
   await assert.rejects(
     withLiveKeyCode(
       db,
@@ -606,7 +616,12 @@ test('I-1: making a server app and rolling its secret need the live key code, ar
         userId: owner,
         confirm: confirmWith('111111'),
         now: new Date(),
-        notice: { name: 'x', last4: 'abcd', how: 'app_live_access', dedupe: 'x' },
+        notice: {
+          name: 'x',
+          last4: 'abcd',
+          how: 'app_live_access',
+          dedupe: 'x',
+        },
       },
       async () => 1,
     ),

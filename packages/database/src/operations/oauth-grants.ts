@@ -157,7 +157,9 @@ export async function startGrant(
       // A card-testing pause still running on an ended grant of this app and account carries over
       // (fix round 1, I-4), so revoking and connecting again never dodges it.
       pausedUntil:
-        mode === 'live' ? await grantPausedUntil(tx, app.uuid, userId, now) : null,
+        mode === 'live'
+          ? await grantPausedUntil(tx, app.uuid, userId, now)
+          : null,
     });
     return { uuid, publicId, scopes: [...scopes], created: true };
   };

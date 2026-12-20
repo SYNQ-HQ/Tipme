@@ -199,12 +199,8 @@ test('I-2: with apps off, fan-out sends apps nothing, the claim skips their deli
   const app2 = await startGrant(database.db, {
     app: await findAppByClientId(
       database.db,
-      (
-        await rows(
-          database.pool,
-          'SELECT client_id FROM oauth_apps LIMIT 1',
-        )
-      )[0].client_id,
+      (await rows(database.pool, 'SELECT client_id FROM oauth_apps LIMIT 1'))[0]
+        .client_id,
     ),
     userId: ada,
     mode: 'test',

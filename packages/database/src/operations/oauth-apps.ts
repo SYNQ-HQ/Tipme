@@ -335,7 +335,9 @@ export async function appLogoFor(
   db: Database,
   id: string,
 ): Promise<Buffer | null> {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)
+  )
     return null;
   const [row] = await db
     .select({ bytes: oauthAppLogos.bytes })
@@ -1169,7 +1171,9 @@ async function appHistory(
     .orderBy(desc(auditEvents.seq))
     .limit(50);
   return rows.map((row) => ({
-    action: row.action.slice('developer_app.'.length) as OpsAppHistoryEntry['action'],
+    action: row.action.slice(
+      'developer_app.'.length,
+    ) as OpsAppHistoryEntry['action'],
     at: row.at.toISOString(),
     staff: row.email ? maskEmail(row.email) : null,
     reason: row.reason,
