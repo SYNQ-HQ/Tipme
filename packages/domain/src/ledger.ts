@@ -748,6 +748,12 @@ export function buildDisputeFeePosting(input: {
 export function buildDisputeLossPosting(input: {
   disputedMinor: bigint;
   recovered: readonly ({ amountMinor: bigint } & Owner)[];
+  /**
+   * App fees (public API step 9): the app's part of a lost dispute, taken from its `app_payable`
+   * (it may go below zero once withdrawn). It is TipMe's money back on its own account, so
+   * `platform_clearing` is credited and TipMe absorbs only what is left after it.
+   */
+  app?: { oauthAppId: string; amountMinor: bigint };
 }): LedgerLine[] {
   requirePositive(input.disputedMinor, 'a disputed amount');
   let recovered = 0n;
@@ -758,6 +764,16 @@ export function buildDisputeLossPosting(input: {
     lines.push(
       payableOf(part.amountMinor, part),
       heldLine('credit', part.amountMinor, part),
+    );
+  }
+  if (input.app) {
+    requirePositive(input.app.amountMinor, "an app's part");
+    if (!input.app.oauthAppId)
+      throw new RangeError("an app's part names its app");
+    recovered += input.app.amountMinor;
+    lines.push(
+      appLine('debit', input.app.amountMinor, input.app.oauthAppId),
+      line('platform_clearing', 'credit', input.app.amountMinor),
     );
   }
   if (recovered > input.disputedMinor)

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   buildAppEarningsTransferPosting,
   buildCollectPaymentPosting,
+  buildDisputeLossPosting,
   buildPaymentPosting,
   buildPayoutPosting,
   buildRefundReversalPosting,
@@ -176,4 +177,47 @@ test('App earnings pay out from app_payable only, with the ₦50 fee and its ref
     { account: 'provider_clearing', side: 'debit', amountMinor: 2000000n },
     { account: 'platform_clearing', side: 'credit', amountMinor: 2000000n },
   ]);
+});
+
+test('a lost dispute takes the app’s part from app_payable; TipMe absorbs only the rest', () => {
+  const lines = buildDisputeLossPosting({
+    disputedMinor: 525000n,
+    recovered: [{ amountMinor: 450000n, profileId: 'p-1' }],
+    app: { oauthAppId: APP, amountMinor: 24625n },
+  });
+  assert.ok(isBalanced(lines));
+  assert.equal(sum(lines, 'app_payable', 'debit'), 24625n);
+  assert.equal(lines.find((l) => l.account === 'app_payable').oauthAppId, APP);
+  assert.equal(
+    sum(lines, 'dispute_loss_expense', 'debit'),
+    525000n - 450000n - 24625n,
+  );
+  // The app's part is TipMe's money back on its own account: platform_clearing grows by it.
+  assert.equal(sum(lines, 'platform_clearing', 'credit'), 525000n - 450000n);
+  // Without an app the posting is exactly as before.
+  const plain = buildDisputeLossPosting({
+    disputedMinor: 525000n,
+    recovered: [{ amountMinor: 450000n, profileId: 'p-1' }],
+  });
+  assert.equal(sum(plain, 'app_payable', 'debit'), 0n);
+  assert.equal(sum(plain, 'dispute_loss_expense', 'debit'), 75000n);
+  // Never more than the disputed amount, all parts together.
+  assert.throws(
+    () =>
+      buildDisputeLossPosting({
+        disputedMinor: 100n,
+        recovered: [{ amountMinor: 90n, profileId: 'p-1' }],
+        app: { oauthAppId: APP, amountMinor: 11n },
+      }),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      buildDisputeLossPosting({
+        disputedMinor: 100n,
+        recovered: [],
+        app: { oauthAppId: '', amountMinor: 10n },
+      }),
+    RangeError,
+  );
 });
