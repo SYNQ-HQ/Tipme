@@ -22,7 +22,10 @@ import {
   collectTransfers,
   disputes,
   shareTransfers,
+  ledgerAccounts,
+  ledgerEntries,
   ledgerTransactions,
+  oauthApps,
   tipRefunds,
   paymentAttempts,
   profiles,
@@ -30,7 +33,12 @@ import {
   tips,
 } from '../schema.js';
 import { recordTipEvent } from './api-events.js';
-import { balanceIn, disputeHeldSql, disputeReviewSql } from './balance.js';
+import {
+  appBalanceIn,
+  balanceIn,
+  disputeHeldSql,
+  disputeReviewSql,
+} from './balance.js';
 import {
   matchCollectAttempt,
   reduceUnsentShare,
@@ -946,6 +954,14 @@ async function settleLost(
       amountMinor: businessMinor,
       businessId: businessSweep.businessId,
     });
+  // App fees (public API step 9): the app's part, from what is left after the person's and the
+  // business's. Its row is locked first, as its withdrawals lock it, so a withdrawal racing this
+  // sees either the money or the loss.
+  const app = await appDisputePart(tx, {
+    paymentId: payment.id,
+    disputedMinor: row.amountMinor,
+    roomMinor: row.amountMinor - personMinor - businessMinor,
+  });
   await postLedgerTransaction(tx, {
     operationType: 'reversal',
     operationKey: `dispute_loss.${row.id}`,
@@ -956,8 +972,18 @@ async function settleLost(
     lines: buildDisputeLossPosting({
       disputedMinor: row.amountMinor,
       recovered: parts,
+      ...(app ? { app } : {}),
     }),
   });
+  // Taken after the app withdrew it: its App earnings read below zero and its withdrawals stop.
+  // Nothing is collected automatically; staff are told once.
+  if (app && (await appBalanceIn(tx, app.oauthAppId)).balanceMinor < 0n)
+    await openIssue(tx, {
+      dedupeKey: `balance_below_zero.dispute_loss.${row.id}.${app.oauthAppId}`,
+      kind: 'balance_below_zero',
+      subject: { tipId: row.tipId, oauthAppId: app.oauthAppId },
+      now,
+    });
   // Public API (step 4): the chargeback is booked, so the tip's money state is final.
   await recordTipEvent(tx, { tipId: row.tipId, type: 'tip.reversed', now });
   await tx
@@ -970,6 +996,70 @@ async function settleLost(
     })
     .where(eq(disputes.id, row.id));
   return 'posted';
+}
+
+/**
+ * App fees (public API step 9, Review Focus 3): the app's part of a lost dispute on a payment that
+ * carried its fee. In proportion to what the supporter paid (the payment's debit side), never more
+ * than the payment credited the app less what earlier reversals took, nor than the disputed amount
+ * the person's and business's parts leave. Null for a payment with no app fee. Locks the app row.
+ */
+async function appDisputePart(
+  tx: Tx,
+  i: { paymentId: string; disputedMinor: bigint; roomMinor: bigint },
+): Promise<{ oauthAppId: string; amountMinor: bigint } | null> {
+  const rows = await tx
+    .select({
+      transactionId: ledgerEntries.transactionId,
+      account: ledgerAccounts.code,
+      oauthAppId: ledgerEntries.oauthAppId,
+      side: ledgerEntries.side,
+      amountMinor: ledgerEntries.amountMinor,
+    })
+    .from(ledgerEntries)
+    .innerJoin(ledgerAccounts, eq(ledgerAccounts.id, ledgerEntries.accountId))
+    .innerJoin(
+      ledgerTransactions,
+      eq(ledgerTransactions.id, ledgerEntries.transactionId),
+    )
+    .where(
+      or(
+        eq(ledgerTransactions.id, i.paymentId),
+        eq(ledgerTransactions.reversesTransactionId, i.paymentId),
+      ),
+    );
+  const credit = rows.find(
+    (r) =>
+      r.transactionId === i.paymentId &&
+      r.account === 'app_payable' &&
+      r.side === 'credit',
+  );
+  if (!credit?.oauthAppId) return null;
+  const paid = rows
+    .filter((r) => r.transactionId === i.paymentId && r.side === 'debit')
+    .reduce((sum, r) => sum + r.amountMinor, 0n);
+  const taken = rows
+    .filter(
+      (r) =>
+        r.transactionId !== i.paymentId &&
+        r.account === 'app_payable' &&
+        r.side === 'debit',
+    )
+    .reduce((sum, r) => sum + r.amountMinor, 0n);
+  const least = (...values: bigint[]) =>
+    values.reduce((a, b) => (b < a ? b : a));
+  const amountMinor = least(
+    paid > 0n ? (i.disputedMinor * credit.amountMinor) / paid : 0n,
+    credit.amountMinor - taken,
+    i.roomMinor,
+  );
+  if (amountMinor <= 0n) return null;
+  await tx
+    .select({ id: oauthApps.id })
+    .from(oauthApps)
+    .where(eq(oauthApps.id, credit.oauthAppId))
+    .for('update');
+  return { oauthAppId: credit.oauthAppId, amountMinor };
 }
 
 /**

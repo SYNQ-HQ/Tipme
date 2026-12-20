@@ -253,7 +253,9 @@ function summaryOf(
     case 'share_report':
       return 'Someone who works at a business reported it over a share of their tips. The business is never told.';
     case 'balance_below_zero':
-      return `A reversed tip left a balance below zero (${page} or a business). Withdrawals for it stop until it is back above zero. Nothing is collected automatically.`;
+      return subject.oauthAppId
+        ? "A lost dispute took an app's fee back after it was withdrawn, so the app's App earnings are below zero. Its withdrawals stop until they are back above zero. Nothing is collected automatically."
+        : `A reversed tip left a balance below zero (${page} or a business). Withdrawals for it stop until it is back above zero. Nothing is collected automatically.`;
     case 'pending_recovery':
       return `Someone asked to move ${handle ? `@${handle}’s` : 'an'} account to a new number by email recovery. It waits 24 hours.`;
     case 'pro_amount_mismatch':

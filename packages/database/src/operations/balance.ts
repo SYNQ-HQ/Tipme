@@ -396,6 +396,34 @@ export async function businessBalanceIn(
   };
 }
 
+/**
+ * App fees (public API step 9): what TipMe owes an app, from its `app_payable` ledger lines, less its
+ * App earnings withdrawals in flight. It can read below zero after a lost dispute; withdrawals lock
+ * the app row and refuse `BALANCE_BELOW_ZERO` there, as the dispute locks it before posting.
+ */
+export async function appBalanceIn(
+  tx: Database | Tx,
+  oauthAppId: string,
+): Promise<{ balanceMinor: bigint; availableMinor: bigint }> {
+  const result = await tx.execute<{
+    payable: string | null;
+    reserved: string | null;
+  }>(sql`
+    SELECT
+      (SELECT COALESCE(SUM(CASE WHEN e.side = 'credit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+         FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+        WHERE a.code = 'app_payable' AND a.oauth_app_id = ${oauthAppId}) AS payable,
+      (SELECT COALESCE(SUM(p.amount_minor + p.user_fee_minor), 0) FROM payouts p
+        WHERE p.oauth_app_id = ${oauthAppId} AND p.status IN ('REQUESTED', 'PROCESSING')) AS reserved
+  `);
+  const row = result.rows[0];
+  const balanceMinor = BigInt(row?.payable ?? '0');
+  return {
+    balanceMinor,
+    availableMinor: balanceMinor - BigInt(row?.reserved ?? '0'),
+  };
+}
+
 /** A business's own balance (R2-B), for its owners. The caller checks the reader is one. */
 export function businessBalanceOf(
   db: Database,
