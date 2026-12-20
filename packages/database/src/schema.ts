@@ -6334,9 +6334,16 @@ export const apiKeys = pgTable(
     // The key this one was rolled from (step 6a): a roll chain shares its card-testing failures and
     // open checkouts, so rolling never resets a key's limits.
     rolledFrom: uuid('rolled_from').references((): AnyPgColumn => apiKeys.id),
+    // Step 10: who revoked it when its owner didn't (staff, or null for GitHub's report), and why.
+    revokedBy: uuid('revoked_by').references(() => users.id),
+    revokedReason: text('revoked_reason'),
   },
   (table) => [
     check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'api_keys_revoked_reason',
+      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('leaked', 'abuse', 'other', 'github')`,
+    ),
     check('api_keys_kind', sql`${table.kind} IN ('secret', 'publishable')`),
     check('api_keys_name', sql`char_length(${table.name}) BETWEEN 1 AND 60`),
     check('api_keys_hash', sql`octet_length(${table.secretHash}) = 32`),
@@ -6352,6 +6359,67 @@ export const apiKeys = pgTable(
     index('api_keys_rolled_from')
       .on(table.rolledFrom)
       .where(sql`rolled_from IS NOT NULL`),
+  ],
+);
+
+/**
+ * Public API step 10: each time a key was found in public (GitHub secret scanning) or sent from a
+ * browser, and what TipMe did. One row per key and place (`dedupe`: `github:` and the SHA-256 of the
+ * address, or `browser:` and the UTC day), so a report sent again records nothing new. Kept one year
+ * (the public app's daily sweep). Never the key itself.
+ */
+export const developerKeyAlerts = pgTable(
+  'developer_key_alerts',
+  {
+    id: uuid('id').primaryKey(),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id),
+    kind: text('kind').notNull(),
+    outcome: text('outcome').notNull(),
+    // GitHub's `source` (commit, content, gist_content…); null for a browser call.
+    source: text('source'),
+    // The public address GitHub sent: shown to staff as text, never fetched.
+    url: text('url'),
+    dedupe: text('dedupe').notNull(),
+    ownerEmailed: boolean('owner_emailed').notNull(),
+    foundAt: timestamp('found_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    handledBy: uuid('handled_by').references(() => users.id),
+    handledNote: text('handled_note'),
+  },
+  (table) => [
+    unique('developer_key_alerts_key_dedupe').on(table.keyId, table.dedupe),
+    index('developer_key_alerts_found').on(table.foundAt.desc()),
+    index('developer_key_alerts_open')
+      .on(table.foundAt)
+      .where(sql`handled_at IS NULL`),
+    check(
+      'developer_key_alerts_kind',
+      sql`${table.kind} IN ('github', 'browser')`,
+    ),
+    check(
+      'developer_key_alerts_outcome',
+      sql`${table.outcome} IN ('revoked', 'kept_test', 'already_revoked', 'refused_browser')`,
+    ),
+    check(
+      'developer_key_alerts_source',
+      sql`${table.source} IS NULL OR char_length(${table.source}) BETWEEN 1 AND 40`,
+    ),
+    check(
+      'developer_key_alerts_url',
+      sql`${table.url} IS NULL OR (char_length(${table.url}) <= 2048 AND ${table.url} LIKE 'https://%')`,
+    ),
+    check(
+      'developer_key_alerts_note',
+      sql`${table.handledNote} IS NULL OR char_length(${table.handledNote}) BETWEEN 1 AND 500`,
+    ),
+    check(
+      'developer_key_alerts_handled',
+      sql`(${table.handledAt} IS NULL) = (${table.handledBy} IS NULL)`,
+    ),
   ],
 );
 

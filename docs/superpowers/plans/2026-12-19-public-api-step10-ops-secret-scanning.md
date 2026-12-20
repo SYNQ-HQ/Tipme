@@ -24,7 +24,7 @@
 - **Serious actions:** `acting<…>({ name, permission, target, current, describe, act })` in `packages/database/src/operations/serious-actions-registered.ts`; `requestSeriousAction` + `pendingOr` + `@FreshCode()` in `apps/api/src/ops/plan-fees.controller.ts`. Giving adds its actions from its own copy file (`giving-route-copy.ts`) spread into `SERIOUS_ACTIONS` in `ops-catalogue.ts`.
 - **Public app:** `bodyParser: false`, then `app.useBodyParser('json', { limit: '16kb' })` (`apps/api/src/public/public-app.factory.ts`); every controller must carry `PublicAccess` or be `HealthController` (`accessRuleOf` in `public/guards.ts`, fail closed).
 - **Ops nav:** `GROUP_OF` in `apps/web/src/lib/ops-poster.ts` (`/ops/switches` etc. under `Platform`).
-- Latest migration on dev: `0173_tip_link_tags`. Step 8 takes `0174`.
+- Latest migration on dev: `0173_tip_link_tags`. Step 8 takes `0174`. (20 Dec 2026: dev now ends at `0175_oauth_apps`, after step 13's `0174_changelog_developer_text`; this plan's migration is `0176`.)
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 - Never log, store, echo or email a whole key. The GitHub feedback uses `token_hash` (SHA-256 hex of the token), never `token_raw`. Ops never receives a whole key: the browser refuses to send one.
 - Never name the payment partner. Nothing here implies partner, legal or regulatory approval.
 - Permissions `developers.view` and `developers.manage` come from step 8; this plan adds none. New serious action: `developer_limits.change` only (`developer_app_rate.change`, `app_fee_cap.change` belong to step 9).
-- Migration `0175_developer_key_alerts` with a journal `when` later than 0174's. Numbers are re-chained at merge time if another branch lands first (renumber AND re-timestamp). Never edit 0001–0174.
+- Migration `0176_developer_key_alerts` with a journal `when` later than 0175's (1797737897045; updated 20 Dec 2026: step 13 took 0174 and step 8 took 0175). Numbers are re-chained at merge time if another branch lands first (renumber AND re-timestamp). Never edit 0001–0175.
 - The GitHub endpoint works whatever the `developer_api` and `developer_test_mode` switches say: a leaked key must stop even while the API is closed.
 - Checks once each: touched unit and integration tests, API and web typecheck, lint, the new e2e spec, `pnpm api:openapi --check` and the public OpenAPI check (the GitHub route is excluded from the public document).
 - Never edit `docs/00-DECISIONS.md`, `docs/agent/*`, `docs/design/DECISION-LOG.md`.
@@ -64,9 +64,9 @@
 
 **Files:**
 
-- Create: `packages/contracts/src/developer-ops.ts` (export from `index.ts`), `packages/contracts/src/developer-ops-copy.ts` (serious action list, words, permission, as `giving-route-copy.ts`), `packages/database/drizzle/0175_developer_key_alerts.sql` + journal entry
+- Create: `packages/contracts/src/developer-ops.ts` (export from `index.ts`), `packages/contracts/src/developer-ops-copy.ts` (serious action list, words, permission, as `giving-route-copy.ts`), `packages/database/drizzle/0176_developer_key_alerts.sql` + journal entry
 - Modify: `packages/contracts/src/ops-catalogue.ts` (spread `DEVELOPER_OPS_SERIOUS_ACTIONS`, `…_WORDS`, `…_PERMISSIONS`), `packages/database/src/schema.ts` (`developerKeyAlerts`; `api_keys.revoked_by uuid null → users.id`, `api_keys.revoked_reason text null`)
-- Test: `packages/contracts/test/developer-ops.test.mjs`, `packages/database/test/integration/migration-0175.test.mjs`
+- Test: `packages/contracts/test/developer-ops.test.mjs`, `packages/database/test/integration/migration-0176.test.mjs`
 
 **Interfaces (produced):**
 
