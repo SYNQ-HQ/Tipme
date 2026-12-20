@@ -677,6 +677,39 @@ const wired = {
       happened: async () => (await now()) === next,
     };
   },
+  // Public API step 9: the app fee cap, one basis point above the cap in force each time.
+  'app_fee_cap.change': async () => {
+    const now = async () =>
+      (await ops.appFeeCapInForce(database.db, new Date()))?.capBps ?? null;
+    const next = ((await now()) ?? 1000) + 1;
+    return {
+      payload: { capBps: next, processingPayer: 'app' },
+      happened: async () => (await now()) === next,
+    };
+  },
+  // Public API step 9: an app's TipMe rate, flipping between 300 and 400 bps.
+  'developer_app_rate.change': async () => {
+    const [{ user_id: owner }] = await q(
+      `SELECT user_id FROM profiles WHERE handle = 'tobi'`,
+    );
+    const [{ id: appId }] = await q(
+      `INSERT INTO oauth_apps (id, client_id, owner_user_id, name, kind, website, privacy_url,
+         redirect_uris, scopes, client_secret_hash, review_state)
+       VALUES (gen_random_uuid(), $1, $2, 'Gate Books', 'server', 'https://books.example.com',
+         'https://books.example.com/privacy', ARRAY['https://books.example.com/back'],
+         ARRAY['checkouts:write'], $3, 'reviewed')
+       RETURNING id`,
+      [`app_${randomBytes(8).toString('hex')}`, owner, randomBytes(32)],
+    );
+    const rate = async () =>
+      (
+        await q(`SELECT custom_fee_bps FROM oauth_apps WHERE id = $1`, [appId])
+      )[0].custom_fee_bps;
+    return {
+      payload: { appId, bps: 300, agreement: 'Signed 20 Dec' },
+      happened: async () => (await rate()) === 300,
+    };
+  },
   'plan_fees.change': async () => {
     const latest = async () => {
       const [row] = await q(

@@ -940,6 +940,17 @@ export function autoResolveIssues(
               OR (p.provider_reference IS NOT NULL
                   AND i.dedupe_key NOT LIKE 'payout_stuck.%'))
       UNION ALL
+      -- App fees (step 9, decision 7): an app's App earnings back at or above zero (a later fee, or
+      -- staff putting it right). A person's or a business's stays for staff to close, as before.
+      SELECT i.id, 'The app''s App earnings are back at or above zero.'
+        FROM issues i
+       WHERE i.status = 'open' AND i.kind = 'balance_below_zero'
+         AND i.subject ? 'oauthAppId'
+         AND (SELECT COALESCE(SUM(CASE WHEN e.side = 'credit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+                FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+               WHERE a.code = 'app_payable'
+                 AND a.oauth_app_id = (i.subject->>'oauthAppId')::uuid) >= 0
+      UNION ALL
       -- A payout with its own open issue is a person's now, and no longer the reserve's to answer for.
       SELECT i.id, 'No withdrawal is waiting on the reserve any more.'
         FROM issues i
