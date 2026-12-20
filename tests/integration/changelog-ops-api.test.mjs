@@ -216,6 +216,18 @@ test('an editor saves without a code; an old revision is 409', async () => {
     ).status,
     400,
   );
+  // A developer note of only whitespace would be an empty bullet on the docs (review round 1, m5).
+  for (const developerText of [' ', '\n\t '])
+    assert.equal(
+      (
+        await call('PUT', '/v1/ops/changelog/500', editor, {
+          developerText,
+          revision: 2,
+        })
+      ).status,
+      400,
+      JSON.stringify(developerText),
+    );
 });
 
 test('a publisher approves with a fresh code; the entry shows who, masked', async () => {

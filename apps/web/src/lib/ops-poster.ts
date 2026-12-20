@@ -1199,10 +1199,13 @@ export function changelogRow(
     | 'unapprovedEdit'
     | 'waitingRequestId'
     | 'editedSinceAsking'
+    | 'forDevelopers'
   >,
 ): {
   change: string;
   forUsers: string;
+  /** Public API step 13: on the developer docs too (board W1's Docs tag). */
+  docs: boolean;
   state: string;
   tone: OpsTagTone;
   merged: string;
@@ -1211,6 +1214,7 @@ export function changelogRow(
   return {
     change: firstLine(row.staffText),
     forUsers: CHANGELOG_AUDIENCE[row.audience] ?? '—',
+    docs: row.forDevelopers === true,
     state: changelogStamp(row),
     tone: row.state === 'live' ? 'ok' : 'plain',
     merged: shortDay(row.mergedAt),

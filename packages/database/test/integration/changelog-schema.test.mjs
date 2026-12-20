@@ -243,3 +243,86 @@ test('role_permissions_known accepts both new permissions and still refuses an u
   assert.match(rows[0].def, /changelog\.edit/);
   assert.match(rows[0].def, /changelog\.publish/);
 });
+
+// Public API step 13: the "For developers" note, working and published, each null or 1–1,000
+// characters. Expand-only: entries without a note are unchanged.
+test('developer_text and published_developer_text take null or 1–1,000 characters, never empty', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  await insertEntry(database, { developer_text: null });
+  await insertEntry(database, {
+    pr_number: 141,
+    developer_text: '😀'.repeat(1000),
+  });
+  await insertEntry(database, {
+    pr_number: 142,
+    developer_text: 'Webhooks: `data.object`.',
+    published_developer_text: 'Webhooks: `data.object`.',
+    published_audience: 'staff',
+    published_revision: 1,
+  });
+  const { rows } = await database.pool.query(
+    `SELECT pr_number, developer_text IS NULL AS none, published_developer_text IS NULL AS unpublished
+       FROM changelog_entries ORDER BY pr_number`,
+  );
+  assert.deepEqual(rows, [
+    { pr_number: 140, none: true, unpublished: true },
+    { pr_number: 141, none: false, unpublished: true },
+    { pr_number: 142, none: false, unpublished: false },
+  ]);
+  for (const [column, value, constraint] of [
+    ['developer_text', '', 'changelog_entries_developer_text'],
+    ['developer_text', 'x'.repeat(1001), 'changelog_entries_developer_text'],
+    [
+      'published_developer_text',
+      '',
+      'changelog_entries_published_developer_text',
+    ],
+    [
+      'published_developer_text',
+      'x'.repeat(1001),
+      'changelog_entries_published_developer_text',
+    ],
+  ])
+    assert.equal(
+      await failure(insertEntry(database, { pr_number: 150, [column]: value })),
+      constraint,
+      `${column} ${value.length}`,
+    );
+});
+
+// Review round 2 (m3, coordinator: safe over fresh): no trigger. An approve that doesn't set the
+// note (the old release during a blue/green deploy) leaves the published note as it was, so nothing
+// unseen and unchecked is published; the runbook says to re-approve on the new release.
+test('an approve that does not set the note leaves the published note as it was', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  await insertEntry(database, {
+    user_text: 'Pins.',
+    audience: 'everyone',
+    developer_text: 'Webhooks: one.',
+    published_text: 'Pins.',
+    published_audience: 'everyone',
+    published_revision: 1,
+    published_developer_text: 'Webhooks: one.',
+    approved_at: '2026-11-06T11:00:00Z',
+    approved_by: ADA_USER,
+  });
+  await database.pool.query(
+    `UPDATE changelog_entries SET developer_text = 'Webhooks: two.', revision = 2 WHERE pr_number = 140`,
+  );
+  // The old release's approve: every published column but the note.
+  await database.pool.query(
+    `UPDATE changelog_entries SET published_text = user_text, published_audience = audience,
+            published_revision = 2, approved_at = now(), approved_by = $1 WHERE pr_number = 140`,
+    [ADA_USER],
+  );
+  const { rows } = await database.pool.query(
+    'SELECT published_developer_text AS t FROM changelog_entries WHERE pr_number = 140',
+  );
+  assert.equal(rows[0].t, 'Webhooks: one.');
+  const triggers = await database.pool.query(
+    `SELECT tgname FROM pg_trigger WHERE tgrelid = 'changelog_entries'::regclass AND NOT tgisinternal`,
+  );
+  assert.deepEqual(triggers.rows, []);
+});

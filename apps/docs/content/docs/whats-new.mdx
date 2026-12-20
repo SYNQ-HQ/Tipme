@@ -1,24 +1,13 @@
 ---
 title: What's new
-description: Changes for developers, newest first.
+description: Changes for developers, newest first. From TipMe’s own changelog.
 ---
 
-<Callout title="Coming soon">
-  Updates for developers will appear here, newest first, once the API opens.
-  They come from TipMe's own changelog.
-</Callout>
+{/* Made by scripts/whats-new.mjs from the changelog feed. Do not edit by hand: change the entry in Ops → Changelog. */}
+
+<NotOpenYet />
 
 ## 18 December 2026
 
-- **Webhooks:** each delivery now carries the whole object in `data.object`
-  (the tip, payout or checkout), exactly as `GET /v1/events/{id}` shows it,
-  instead of only its id. `data.object_id` is gone. The object is as it was
-  when the event was sent; read it with the API for its latest status.
-  Messages, supporter email addresses and phone numbers are never included.
-  Every delivery has a new `TipMe-Webhook-Version: 2026-12-16` header, and a
-  test event's `data.object` is `null`. Webhooks are not open yet.
-
-- **Balance:** `held` now also counts money on hold while a dispute is open,
-  and money a refund is about to take back. It matches what your dashboard
-  shows under On hold. Each amount is counted once, so `available`, `waiting`
-  and `held` never overlap.
+- **Webhooks:** each delivery now carries the whole object in `data.object` (the tip, payout or checkout), exactly as `GET /v1/events/{id}` shows it, instead of only its id. `data.object_id` is gone. The object is as it was when the event was sent; read it with the API for its latest status. Messages, supporter email addresses and phone numbers are never included. Every delivery has a new `TipMe-Webhook-Version: 2026-12-16` header, and a test event's `data.object` is `null`. Webhooks are not open yet.
+- **Balance:** `held` now also counts money on hold while a dispute is open, and money a refund is about to take back. It matches what your dashboard shows under On hold. Each amount is counted once, so `available`, `waiting` and `held` never overlap.

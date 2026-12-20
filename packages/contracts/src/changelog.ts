@@ -18,6 +18,10 @@ export type ChangelogUserAudience = Exclude<ChangelogAudience, 'staff'>;
 /** Code points, as Postgres char_length counts them. */
 export const CHANGELOG_USER_TEXT_LIMIT = 280;
 export const CHANGELOG_STAFF_TEXT_LIMIT = 1000;
+/** The "For developers" note shown on docs.usetipme.xyz/whats-new (public API step 13). */
+export const CHANGELOG_DEVELOPER_TEXT_LIMIT = 1000;
+/** At most this many developer notes in the public feed, newest first. */
+export const DEVELOPER_FEED_LIMIT = 100;
 export const CHANGELOG_TITLE_LIMIT = 256;
 export const CHANGELOG_BODY_LIMIT = 65_536;
 /** At most this many entry numbers in one release call (and one pending answer). */
@@ -35,6 +39,7 @@ export const REGULATORY_CLAIM =
   /\b(licen[cs]ed|regulated|approved by|authori[sz]ed by|CBN|central bank|insured|guaranteed)\b/i;
 const HEADING = /^#{1,6}(\s|$)/;
 const FOR_USERS_HEADING = /^#{1,6}\s*for users\s*$/i;
+const FOR_DEVELOPERS_HEADING = /^#{1,6}\s*for developers\s*$/i;
 
 const codePoints = (text: string) => Array.from(text).length;
 
@@ -83,16 +88,31 @@ export function firstParagraph(body: string | null | undefined): string {
  * heading. '' when absent. HTML comments (the template's hint) removed, whitespace collapsed.
  */
 export function forUsersSection(body: string | null | undefined): string {
+  return section(body, FOR_USERS_HEADING);
+}
+
+function section(body: string | null | undefined, heading: RegExp): string {
   if (!body) return '';
   const lines = withoutComments(body).split(/\r?\n/);
-  const start = lines.findIndex((line) => FOR_USERS_HEADING.test(line.trim()));
+  const start = lines.findIndex((line) => heading.test(line.trim()));
   if (start === -1) return '';
-  const section: string[] = [];
+  const found: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (HEADING.test(line.trim())) break;
-    section.push(line);
+    found.push(line);
   }
-  return collapse(section.join(' '));
+  return collapse(found.join(' '));
+}
+
+/**
+ * The "For developers" section (public API step 13), read exactly as "For users" is: a heading
+ * line /^#{1,6}\s*for developers\s*$/i up to the next heading, comments removed, whitespace
+ * collapsed. null when absent or empty.
+ */
+export function forDevelopersSection(
+  body: string | null | undefined,
+): string | null {
+  return section(body, FOR_DEVELOPERS_HEADING) || null;
 }
 
 /**
@@ -108,6 +128,7 @@ export function draftFromPullRequest(pr: {
   staffText: string;
   userText: string | null;
   audience: ChangelogAudience;
+  developerText: string | null;
 } {
   const title = collapse(pr.title) || 'Untitled pull request';
   const paragraph = firstParagraph(pr.body);
@@ -116,16 +137,22 @@ export function draftFromPullRequest(pr: {
     CHANGELOG_STAFF_TEXT_LIMIT,
   );
   const forUsers = forUsersSection(pr.body);
-  if (!forUsers) return { staffText, userText: null, audience: 'staff' };
+  const forDevelopers = forDevelopersSection(pr.body);
+  const developerText = forDevelopers
+    ? cutAtWord(forDevelopers, CHANGELOG_DEVELOPER_TEXT_LIMIT)
+    : null;
+  if (!forUsers)
+    return { staffText, userText: null, audience: 'staff', developerText };
   return {
     staffText,
     userText: cutAtWord(forUsers, CHANGELOG_USER_TEXT_LIMIT),
     audience: 'everyone',
+    developerText,
   };
 }
 
 export type ChangelogTextProblem =
-  'provider_name' | 'regulatory_claim' | 'too_long';
+  'provider_name' | 'regulatory_claim' | 'too_long' | 'link_host';
 
 /** Why a user text may not be published: it names the payment provider, implies approval by a regulator, or is too long. */
 export function userTextProblems(text: string): ChangelogTextProblem[] {
@@ -133,6 +160,44 @@ export function userTextProblems(text: string): ChangelogTextProblem[] {
   if (PROVIDER_WORD.test(text)) problems.push('provider_name');
   if (REGULATORY_CLAIM.test(text)) problems.push('regulatory_claim');
   if (codePoints(text) > CHANGELOG_USER_TEXT_LIMIT) problems.push('too_long');
+  return problems;
+}
+
+/**
+ * The docs host: the only absolute link a developer note may carry. A path may hold only plain URL
+ * characters: never `\\ ( ) < >`, whitespace or `&` (a character reference such as `&#47;` would
+ * decode to a slash), so no target can become protocol-relative (`//host`, `/\\host`) after Markdown
+ * or a browser reads it. The docs renderer (apps/docs/lib/whats-new-render.mjs) uses the same rule.
+ */
+const DOCS_LINK = /^https:\/\/docs\.usetipme\.xyz(\/[A-Za-z0-9\/._~#?=%-]*)?$/;
+const DOCS_PATH = /^\/(?![\/\\])[A-Za-z0-9\/._~#?=%-]*$/;
+// The whole target up to `)`, spaces included: a target with whitespace is refused, not cut.
+const MARKDOWN_LINK_TARGET = /\]\(([^)]*)/g;
+// A scheme, or a bare www. address (GFM makes both links).
+const BARE_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)>\]]*|\bwww\.[^\s)>\]]*/gi;
+
+/** A link a developer note may carry: the docs site, or a path on it ("/guides/webhooks"). */
+export function developerLinkAllowed(target: string): boolean {
+  return DOCS_LINK.test(target) || DOCS_PATH.test(target);
+}
+
+/**
+ * Why a developer note may not be published: the user text checks (no payment partner's name, no
+ * regulator claim), at most 1,000 characters, and links only to docs.usetipme.xyz or a relative
+ * path. The docs build escapes the note whatever it says; this keeps it honest.
+ */
+export function developerTextProblems(text: string): ChangelogTextProblem[] {
+  const problems: ChangelogTextProblem[] = [];
+  if (PROVIDER_WORD.test(text)) problems.push('provider_name');
+  if (REGULATORY_CLAIM.test(text)) problems.push('regulatory_claim');
+  if (codePoints(text) > CHANGELOG_DEVELOPER_TEXT_LIMIT)
+    problems.push('too_long');
+  const targets = [
+    ...Array.from(text.matchAll(MARKDOWN_LINK_TARGET), (m) => m[1] ?? ''),
+    ...Array.from(text.matchAll(BARE_URL), (m) => m[0]),
+  ];
+  if (targets.some((target) => !developerLinkAllowed(target)))
+    problems.push('link_host');
   return problems;
 }
 
@@ -148,11 +213,15 @@ export function changelogState(e: {
   publishedRevision: number | null;
   liveAt: string | null;
   withdrawnAt: string | null;
+  /** Step 13: a developer note makes a staff-only entry need approval (it goes to the docs). */
+  developerText?: string | null;
+  publishedDeveloperText?: string | null;
 }): ChangelogState {
   if (e.withdrawnAt) return 'withdrawn';
   if (e.publishedRevision === null)
-    return e.audience === 'staff' ? 'recorded' : 'draft';
-  if (e.publishedAudience === 'staff') return 'recorded';
+    return e.audience === 'staff' && !e.developerText ? 'recorded' : 'draft';
+  if (e.publishedAudience === 'staff' && !e.publishedDeveloperText)
+    return 'recorded';
   return e.liveAt ? 'live' : 'approved';
 }
 
@@ -250,6 +319,11 @@ export interface OpsChangelogRow {
    * will stop without running (stale). Optional: an older API leaves it out.
    */
   editedSinceAsking?: boolean;
+  /**
+   * Step 13: the working copy or the published copy has a "For developers" note (the list's Docs
+   * tag). Optional: an older API leaves it out.
+   */
+  forDevelopers?: boolean;
 }
 
 export interface OpsChangelogEntry extends OpsChangelogRow {
@@ -263,9 +337,19 @@ export interface OpsChangelogEntry extends OpsChangelogRow {
   withdrawnAt: string | null;
   withdrawnReason: string | null;
   problems: ChangelogTextProblem[];
+  /** Step 13: the working and published "For developers" notes, and why the working one can't go out. */
+  developerText?: string | null;
+  publishedDeveloperText?: string | null;
+  developerProblems?: ChangelogTextProblem[];
 }
 
-export const OPS_CHANGELOG_VIEWS = ['all', 'drafts', 'users', 'staff'] as const;
+export const OPS_CHANGELOG_VIEWS = [
+  'all',
+  'drafts',
+  'users',
+  'staff',
+  'developers',
+] as const;
 export type OpsChangelogView = (typeof OPS_CHANGELOG_VIEWS)[number];
 
 export const opsChangelogQuerySchema = z
@@ -283,11 +367,21 @@ const limitedText = (limit: number) =>
       message: `between 1 and ${limit} characters`,
     });
 
+/** As limitedText, and not only whitespace: an empty bullet on the docs (review round 1, m5). */
+const noteText = (limit: number) =>
+  limitedText(limit).refine((text) => /\S/.test(text), {
+    message: 'not only whitespace',
+  });
+
 export const opsChangelogEditSchema = z
   .object({
     staffText: limitedText(CHANGELOG_STAFF_TEXT_LIMIT).optional(),
     userText: limitedText(CHANGELOG_USER_TEXT_LIMIT).nullable().optional(),
     audience: z.enum(CHANGELOG_AUDIENCES).optional(),
+    /** The "For developers" note; null takes the entry off the docs (after approval). */
+    developerText: noteText(CHANGELOG_DEVELOPER_TEXT_LIMIT)
+      .nullable()
+      .optional(),
     /** The revision the editor saw; a moved one is refused (CHANGELOG_EDITED_ELSEWHERE). */
     revision: z.number().int().positive(),
   })
@@ -337,3 +431,34 @@ export const whatsNewSeenSchema = z
   .object({ through: z.iso.datetime({ offset: true }) })
   .strict();
 export type WhatsNewSeen = z.infer<typeof whatsNewSeenSchema>;
+
+// Developers (public API step 13): the public feed the docs build reads.
+export interface DeveloperFeedEntry {
+  number: number;
+  /** When production first ran it (ISO). */
+  liveAt: string;
+  text: string;
+}
+
+/**
+ * `GET v1/changelog/developers`: approved, live, not-withdrawn developer notes, newest first, at
+ * most 100. `version` is the SHA-256 hex of JSON.stringify(entries), so the docs can tell when it
+ * changed without comparing the notes.
+ */
+export const developerFeedSchema = z
+  .object({
+    entries: z
+      .array(
+        z
+          .object({
+            number: prNumber,
+            liveAt: z.iso.datetime({ offset: true }),
+            text: limitedText(CHANGELOG_DEVELOPER_TEXT_LIMIT),
+          })
+          .strict(),
+      )
+      .max(DEVELOPER_FEED_LIMIT),
+    version: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
+export type DeveloperFeed = z.infer<typeof developerFeedSchema>;

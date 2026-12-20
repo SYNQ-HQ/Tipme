@@ -78,6 +78,8 @@ const PUBLIC_REVIEWED = [
   'GET /v1/pro/business-price',
   // TipMe's fee per plan (owner, 18 Nov 2026), for copy: read only.
   'GET /v1/plan-fees',
+  // Public API step 13: approved, live developer notes for the docs' What's new: read only.
+  'GET /v1/changelog/developers',
   // The new dashboard's preview (owner, 13 Dec 2026): the web server asks with a signed ticket from
   // its own cookie (it can't read the API's session); answers one boolean, false for any bad ticket.
   'GET /v1/dashboard-preview',

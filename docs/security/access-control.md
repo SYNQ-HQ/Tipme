@@ -126,6 +126,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/b/{business}/{location}/{handle}` | n/a (read) | – | – |
 | GET | `/v1/b/{business}/people` | n/a (read) | `business_public` | – |
 | GET | `/v1/business-logos/{businessId}/{file}` | n/a (read) | – | – |
+| GET | `/v1/changelog/developers` | n/a (read) | `changelog_feed` | – |
 | GET | `/v1/covers/{profileId}/{file}` | n/a (read) | – | – |
 | GET | `/v1/dashboard-preview` | n/a (read) | `dashboard_preview` | – |
 | GET | `/v1/dev/inbox` | n/a (read) | – | yes |

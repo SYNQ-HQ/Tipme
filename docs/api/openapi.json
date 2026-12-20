@@ -1109,6 +1109,38 @@
         "x-tipme-access": "public"
       }
     },
+    "/v1/changelog/developers": {
+      "get": {
+        "operationId": "DeveloperFeed.feed",
+        "tags": [
+          "DeveloperFeed"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "changelog_feed"
+      }
+    },
     "/v1/covers/{profileId}/{file}": {
       "get": {
         "operationId": "Cover.serve",
@@ -18603,7 +18635,8 @@
                 "all",
                 "drafts",
                 "users",
-                "staff"
+                "staff",
+                "developers"
               ]
             }
           },
@@ -18741,6 +18774,12 @@
                       "everyone",
                       "pro",
                       "early_access"
+                    ]
+                  },
+                  "developerText": {
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "revision": {

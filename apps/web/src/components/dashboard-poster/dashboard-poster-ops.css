@@ -1554,3 +1554,9 @@
 .dps .ops-giving-poster .dp-hi {
   overflow-wrap: anywhere;
 }
+
+/* Public API step 13 (board W1 list): an entry with a "For developers" note shows on the docs. */
+.dps .ops-tag.ops-docs {
+  background: #7a32f9;
+  color: #ffffff;
+}

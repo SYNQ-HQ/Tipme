@@ -8,6 +8,7 @@ import {
   draftPayload,
   essentialBody,
   firstParagraph,
+  forDevelopersSection,
   forUsersSection,
   post,
   sign,
@@ -312,6 +313,22 @@ test('essentialBody keeps only the first paragraph and the "For users" section',
   assert.equal(essentialBody(null), null);
 });
 
+// Public API step 13: the "For developers" section is kept too; every other section still goes.
+test('essentialBody keeps the "For developers" section and drops the rest', () => {
+  const body = `${BIG_BODY}\n\n## For developers\n<!-- what developers notice -->\nWebhooks: each delivery\ncarries \`data.object\`.\n\n## Rollout\nlater`;
+  assert.equal(
+    essentialBody(body),
+    'Page Studio phases 2–4: the document model, the renderer and the API, all behind page_studio. Owners can design their page in the studio.\n\n## For users\nYou can now design your page in Page Studio: colours, fonts and layout, with a live preview.\n\n## For developers\nWebhooks: each delivery carries `data.object`.',
+  );
+  assert.equal(
+    essentialBody(
+      'Why.\n\n## Notes\nlong\n\n## For developers\nBalance: `held`.',
+    ),
+    'Why.\n\n## For developers\nBalance: `held`.',
+  );
+  assert.doesNotMatch(essentialBody(body), /Rollout|note 12|ok 3/);
+});
+
 test('draftPayload sends a big body as just the parts TipMe reads, signed over those bytes', async () => {
   const payload = draftPayload({
     number: 226,
@@ -346,10 +363,17 @@ test("essentialBody reads the same as the full body, by the contracts' own rules
     '<!<!--x-->-- odd comment\n\n## For users\nyes',
     '#hashtag first\n\n## For users\n#hashtag too',
     'No sections at all, just one long line',
+    'Why.\n\n## For developers\nWebhooks: `data.object`.\n## For users\nYou can.',
+    '## FOR DEVELOPERS  \n  Balance:\n\n  `held`.\n## Next',
   ];
   for (const body of bodies) {
     assert.equal(firstParagraph(body), contracts.firstParagraph(body), body);
     assert.equal(forUsersSection(body), contracts.forUsersSection(body), body);
+    assert.equal(
+      forDevelopersSection(body),
+      contracts.forDevelopersSection(body),
+      body,
+    );
     for (const title of ['feat: x', 'a'.repeat(2000)]) {
       assert.deepEqual(
         contracts.draftFromPullRequest({ title, body: essentialBody(body) }),
