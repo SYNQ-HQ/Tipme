@@ -30,19 +30,32 @@ import {
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  auditEvents,
+  oauthAppLogos,
   oauthAppRevisions,
   oauthApps,
   oauthGrants,
   profiles,
   users,
 } from '../schema.js';
-import { developerLimits, developerPlanOf, hashApiKey } from './api-keys.js';
+import {
+  developerLimits,
+  developerPlanOf,
+  hashApiKey,
+  withLiveKeyCode,
+} from './api-keys.js';
+import type { LiveKeyConfirm } from './developer-key-codes.js';
 import { recordAudit } from './audit.js';
+import { maskEmail } from './email-address.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
-import { revokeGrantsIn } from './oauth-grants.js';
-import { appWebhookEndpoints, setAppWebhookEndpoint } from './webhooks.js';
+import { narrowAppGrantsIn, revokeGrantsIn } from './oauth-grants.js';
+import {
+  appWebhookEndpoints,
+  failAppDeliveries,
+  setAppWebhookEndpoint,
+} from './webhooks.js';
 
 /*
  * "Connect with TipMe" apps (public API step 8; spec "OAuth"). An app is owned by one account and
@@ -71,6 +84,7 @@ export interface OAuthAppRecord {
   clientId: string;
   ownerUserId: string;
   name: string;
+  logoUploadId: string | null;
   kind: OAuthAppKind;
   website: string;
   privacyUrl: string;
@@ -90,6 +104,7 @@ const recordColumns = {
   clientId: oauthApps.clientId,
   ownerUserId: oauthApps.ownerUserId,
   name: oauthApps.name,
+  logoUploadId: oauthApps.logoUploadId,
   kind: oauthApps.kind,
   website: oauthApps.website,
   privacyUrl: oauthApps.privacyUrl,
@@ -121,7 +136,6 @@ export async function findAppByClientId(
 
 const viewColumns = {
   ...recordColumns,
-  logoUploadId: oauthApps.logoUploadId,
   description: oauthApps.description,
   reviewNote: oauthApps.reviewNote,
   reviewSentAt: oauthApps.reviewSentAt,
@@ -132,7 +146,6 @@ const viewColumns = {
   createdAt: oauthApps.createdAt,
 };
 type ViewRow = OAuthAppRecord & {
-  logoUploadId: string | null;
   description: string;
   reviewNote: string | null;
   reviewSentAt: Date | null;
@@ -181,6 +194,7 @@ async function viewsOf(
     return {
       clientId: row.clientId,
       name: row.name,
+      logoUploadId: row.logoUploadId,
       kind: row.kind,
       website: row.website,
       privacyUrl: row.privacyUrl,
@@ -197,6 +211,7 @@ async function viewsOf(
       pendingRevision: open
         ? {
             name: open.name,
+            logoUploadId: open.logoUploadId,
             website: open.website,
             privacyUrl: open.privacyUrl,
             redirectUris: open.redirectUris,
@@ -278,6 +293,58 @@ function parsedInput(input: OAuthAppInput): OAuthAppInput {
 }
 
 /**
+ * A logo id must name an upload this account made (fix round 1, M-13): never another account's, never
+ * one that doesn't exist. INVALID_INPUT `logoUploadId` otherwise.
+ */
+async function checkLogo(
+  tx: Tx,
+  ownerUserId: string,
+  logoUploadId: string | null | undefined,
+): Promise<void> {
+  if (!logoUploadId) return;
+  const [row] = await tx
+    .select({ id: oauthAppLogos.id })
+    .from(oauthAppLogos)
+    .where(
+      and(
+        eq(oauthAppLogos.id, logoUploadId),
+        eq(oauthAppLogos.ownerUserId, ownerUserId),
+      ),
+    );
+  if (!row) throw new OperationError('INVALID_INPUT', 'logoUploadId');
+}
+
+/** Keeps an uploaded logo (already re-encoded by the API) for its owner; its id, for the app form. */
+export async function saveAppLogo(
+  db: Database,
+  {
+    ownerUserId,
+    webp,
+    now = new Date(),
+  }: { ownerUserId: string; webp: Buffer; now?: Date },
+): Promise<string> {
+  const id = newId();
+  await db
+    .insert(oauthAppLogos)
+    .values({ id, ownerUserId, bytes: webp, createdAt: now });
+  return id;
+}
+
+/** A logo's bytes by its id (an unguessable UUID), or null. */
+export async function appLogoFor(
+  db: Database,
+  id: string,
+): Promise<Buffer | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))
+    return null;
+  const [row] = await db
+    .select({ bytes: oauthAppLogos.bytes })
+    .from(oauthAppLogos)
+    .where(eq(oauthAppLogos.id, id));
+  return row?.bytes ?? null;
+}
+
+/**
  * Makes an app under the owner's lock, counted against the plan's `oauth_apps` (deleted apps don't
  * count; APP_LIMIT_REACHED). A server app's secret and any webhook secrets are returned this once.
  */
@@ -287,15 +354,26 @@ export async function createOAuthApp(
   {
     ownerUserId,
     input,
+    confirm,
     now = new Date(),
-  }: { ownerUserId: string; input: OAuthAppInput; now?: Date },
+  }: {
+    ownerUserId: string;
+    input: OAuthAppInput;
+    /**
+     * A server app's secret works for live connections (fix round 1, I-1): with this, the hold, the
+     * emailed live key code and the notice apply, as for a live key. The dashboard always sends it.
+     */
+    confirm?: LiveKeyConfirm;
+    now?: Date;
+  },
 ): Promise<OAuthAppSaved> {
   const app = parsedInput(input);
   const secret = app.kind === 'server' ? newClientSecret() : null;
   const clientId = newClientId();
   const webhookSecrets: OAuthAppSaved['webhookSecrets'] = {};
-  await db.transaction(async (tx) => {
+  const run = async (tx: Tx) => {
     await lockOwner(tx, ownerUserId);
+    await checkLogo(tx, ownerUserId, app.logoUploadId);
     const [{ held }] = (await tx
       .select({ held: sql<number>`count(*)::int` })
       .from(oauthApps)
@@ -345,7 +423,24 @@ export async function createOAuthApp(
       });
       if (made) webhookSecrets[mode] = made;
     }
-  });
+  };
+  if (secret && confirm)
+    await withLiveKeyCode(
+      db,
+      {
+        userId: ownerUserId,
+        confirm,
+        now,
+        notice: {
+          name: app.name,
+          last4: secret.slice(-4),
+          how: 'app_secret_made',
+          dedupe: `app_secret:${clientId}:${now.toISOString()}`,
+        },
+      },
+      run,
+    );
+  else await db.transaction(run);
   const view = await readOwnView(db, ownerUserId, clientId);
   return { app: view!, clientSecret: secret, webhookSecrets };
 }
@@ -415,6 +510,7 @@ export async function updateOAuthApp(
     const app = await lockOwnApp(tx, ownerUserId, clientId);
     if (app.reviewState === 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
+    await checkLogo(tx, ownerUserId, edit.logoUploadId);
     const [open] = await tx
       .select()
       .from(oauthAppRevisions)
@@ -475,6 +571,12 @@ export async function updateOAuthApp(
           ...(app.reviewState === 'under' ? { reviewState: 'draft' } : {}),
         })
         .where(eq(oauthApps.id, app.uuid));
+      // Fewer scopes reach the app's connections at once (fix round 1, I-3).
+      await narrowAppGrantsIn(tx, {
+        appUuid: app.uuid,
+        scopes: next.scopes,
+        now,
+      });
     }
     await tx
       .update(oauthApps)
@@ -514,13 +616,23 @@ export async function rollOAuthAppSecret(
     ownerUserId,
     clientId,
     keepOld,
+    confirm,
     now = new Date(),
-  }: { ownerUserId: string; clientId: string; keepOld: boolean; now?: Date },
+  }: {
+    ownerUserId: string;
+    clientId: string;
+    keepOld: boolean;
+    /** As createOAuthApp (fix round 1, I-1): the hold, the emailed code and the notice. */
+    confirm?: LiveKeyConfirm;
+    now?: Date;
+  },
 ): Promise<OAuthAppSaved> {
   const secret = newClientSecret();
-  await db.transaction(async (tx) => {
+  const run = async (tx: Tx) => {
     const app = await lockOwnApp(tx, ownerUserId, clientId);
     if (app.kind !== 'server') throw new OperationError('OAUTH_APP_STATE');
+    if (app.reviewState === 'suspended')
+      throw new OperationError('OAUTH_APP_STATE');
     await tx
       .update(oauthApps)
       .set({
@@ -534,7 +646,31 @@ export async function rollOAuthAppSecret(
         updatedAt: now,
       })
       .where(eq(oauthApps.id, app.uuid));
-  });
+    return app.name;
+  };
+  if (confirm) {
+    // The notice names the app; read before the code is spent so a wrong client id costs no try.
+    const [named] = await db
+      .select({ name: oauthApps.name })
+      .from(oauthApps)
+      .where(ownApp(ownerUserId, clientId));
+    if (!named) throw new OperationError('OAUTH_APP_NOT_FOUND');
+    await withLiveKeyCode(
+      db,
+      {
+        userId: ownerUserId,
+        confirm,
+        now,
+        notice: {
+          name: named.name,
+          last4: secret.slice(-4),
+          how: 'app_secret_rolled',
+          dedupe: `app_secret:${clientId}:${now.toISOString()}`,
+        },
+      },
+      run,
+    );
+  } else await db.transaction(run);
   const view = await readOwnView(db, ownerUserId, clientId);
   return { app: view!, clientSecret: secret, webhookSecrets: {} };
 }
@@ -553,6 +689,9 @@ export async function deleteOAuthApp(
   await db.transaction(async (tx) => {
     await lockOwner(tx, ownerUserId);
     const app = await lockOwnApp(tx, ownerUserId, clientId);
+    // A suspended app stays, for Ops and the audit (fix round 1, M-4): its owner can't delete it away.
+    if (app.reviewState === 'suspended')
+      throw new OperationError('OAUTH_APP_STATE');
     await revokeGrantsIn(tx, {
       where: and(
         eq(oauthGrants.appId, app.uuid),
@@ -712,6 +851,13 @@ export async function decideReview(
             updatedAt: now,
           })
           .where(eq(oauthApps.id, app.uuid));
+      // Approved changes that drop scopes narrow every connection at once (fix round 1, I-3).
+      if (decision === 'approve')
+        await narrowAppGrantsIn(tx, {
+          appUuid: app.uuid,
+          scopes: open.scopes,
+          now,
+        });
     } else throw new OperationError('OAUTH_APP_STATE');
     await recordAudit(tx, {
       staffUserId,
@@ -772,6 +918,8 @@ export async function suspendApp(
       reason: 'suspended',
       now,
     });
+    // Deliveries already queued to its endpoints are not sent (fix round 1, M-5).
+    await failAppDeliveries(tx, { appUuid: app.uuid });
     await recordAudit(tx, {
       staffUserId,
       action: 'developer_app.suspended',
@@ -958,6 +1106,7 @@ export async function findAppForOps(
   ownerHandle: string | null;
   ownerPlan: 'free' | 'pro' | 'business_pro';
   ownerSince: string | null;
+  history: OpsAppHistoryEntry[];
 } | null> {
   const [row] = await db
     .select({
@@ -976,7 +1125,55 @@ export async function findAppForOps(
     ownerHandle,
     ownerPlan: await developerPlanOf(db, row.ownerUserId),
     ownerSince: ownerSince ? ownerSince.toISOString() : null,
+    history: await appHistory(db, clientId),
   };
+}
+
+/** One staff decision on an app, as Ops' history shows it (from the audit log). */
+export interface OpsAppHistoryEntry {
+  action: 'approved' | 'rejected' | 'suspended' | 'restored';
+  at: string;
+  /** Who: the staff member's email, masked. */
+  staff: string | null;
+  reason: string | null;
+}
+
+const HISTORY_ACTIONS = [
+  'developer_app.approved',
+  'developer_app.rejected',
+  'developer_app.suspended',
+  'developer_app.restored',
+];
+
+/** The app's past reviews, rejections, suspensions and restores, newest first (at most 50). */
+async function appHistory(
+  db: Database,
+  clientId: string,
+): Promise<OpsAppHistoryEntry[]> {
+  const rows = await db
+    .select({
+      action: auditEvents.action,
+      at: auditEvents.createdAt,
+      reason: auditEvents.reason,
+      email: users.email,
+    })
+    .from(auditEvents)
+    .leftJoin(users, eq(users.id, auditEvents.staffUserId))
+    .where(
+      and(
+        eq(auditEvents.subjectType, 'developer_app'),
+        eq(auditEvents.subjectId, clientId),
+        inArray(auditEvents.action, HISTORY_ACTIONS),
+      ),
+    )
+    .orderBy(desc(auditEvents.seq))
+    .limit(50);
+  return rows.map((row) => ({
+    action: row.action.slice('developer_app.'.length) as OpsAppHistoryEntry['action'],
+    at: row.at.toISOString(),
+    staff: row.email ? maskEmail(row.email) : null,
+    reason: row.reason,
+  }));
 }
 
 /**

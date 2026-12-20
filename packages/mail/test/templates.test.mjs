@@ -1695,6 +1695,33 @@ test('the live key code covers making and rolling; the new-key notice names the 
   );
 });
 
+test('fix round 1 (I-1): the code covers apps; app secrets and own-app live access send the notice', () => {
+  const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
+  assert.match(code.text, /give your own app live access/);
+  const cases = {
+    app_secret_made: /client secret for your app “Example Books”, ending h3Kd, was made/,
+    app_secret_rolled: /client secret for your app “Example Books” was rolled on your TipMe account\. The new secret ends h3Kd/,
+    app_live_access: /Your app “Example Books” was given access to your live account/,
+  };
+  for (const [how, words] of Object.entries(cases)) {
+    const notice = renderMail(
+      'developer_live_key_made',
+      { name: 'Example Books', last4: 'h3Kd', how },
+      ctx,
+    );
+    assert.equal(
+      notice.subject,
+      how === 'app_live_access'
+        ? 'An app was given live access to your account'
+        : 'A live app secret was made on your account',
+    );
+    assert.match(notice.text, words);
+    assert.match(notice.text, /Developers, Apps/);
+    assert.doesNotMatch(notice.text, /tm_cs_|tm_oat_|tm_ort_/);
+    assert.equal(notice.snapshot, null);
+  }
+});
+
 test('an app review email names the app, carries staff’s reason word for word, and no secret', () => {
   for (const decision of [
     'approved',

@@ -156,6 +156,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   collect_bank_name: 'account',
   partner_app_deauthorized: 'account',
   developer_key_paused: 'account',
+  developer_app_paused: 'account',
   // Giving phase 2: each slice adds its severities in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_SEVERITY,
   ...GIVING_SETTLEMENT_ISSUE_SEVERITY,
@@ -319,6 +320,9 @@ function summaryOf(
     case 'developer_key_paused':
       // Ids only: the subject holds the account and the key's public id.
       return `A developer key of ${page} was paused for 24 hours: many payments from its checkouts failed within an hour, which can be card testing. Check the account's recent tips before it resumes.`;
+    case 'developer_app_paused':
+      // Ids only: the subject holds the account and the app's client id.
+      return `A developer app connected to ${page} was paused on that account for 24 hours: many payments from its checkouts failed within an hour, which can be card testing. Check the account's recent tips and the app before it resumes.`;
     case 'partner_app_deauthorized':
       // Ids only (spec 2026-12-11): the subject holds the account, the API log the event id.
       return 'Our payment partner said an app connection to TipMe was disconnected. TipMe uses no app connections, so check the partner dashboard, and the API log webhook.app_deauthorized for the event id.';

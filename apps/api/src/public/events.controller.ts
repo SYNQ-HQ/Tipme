@@ -44,6 +44,10 @@ import {
   withMessages,
 } from './reads.js';
 
+/** An app's call sees checkout events only for its own grant's checkouts (fix round 1, M-2). */
+const grantFilter = (key: PublicCaller): { checkoutsOfGrant?: string } =>
+  key.type === 'app' ? { checkoutsOfGrant: key.app.grantUuid } : {};
+
 /**
  * The last 30 days of the key owner's events (spec "First public routes"), for reconciling missed
  * webhooks and for accounts that poll. Each event carries its object as it stands now. A live key
@@ -74,6 +78,7 @@ export class PublicEventsController {
     const options = {
       types: readableEventTypes(key.scopes),
       since: new Date(Date.now() - EVENT_WINDOW_MS),
+      ...grantFilter(key),
       limit: listLimitOf(query),
       ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
     };
@@ -101,6 +106,7 @@ export class PublicEventsController {
     const options = {
       types: readableEventTypes(key.scopes),
       since: new Date(Date.now() - EVENT_WINDOW_MS),
+      ...grantFilter(key),
     };
     const event =
       key.mode === 'test'

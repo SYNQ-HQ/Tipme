@@ -325,6 +325,25 @@ async function failPending(tx: Tx, endpointUuid: string): Promise<void> {
     );
 }
 
+/**
+ * Fails the waiting deliveries of app endpoints (fix round 1): of one app when it is suspended (M-5),
+ * or of every app while the `oauth_apps` switch is off (I-2). Returns how many.
+ */
+export async function failAppDeliveries(
+  db: Database | Tx,
+  { appUuid }: { appUuid?: string } = {},
+): Promise<number> {
+  const failed = await db.execute<{ id: string }>(sql`
+    UPDATE ${webhookDeliveries} AS d
+       SET status = 'failed', next_attempt_at = NULL,
+           last_error = coalesce(d.last_error, 'endpoint_disabled')
+      FROM ${webhookEndpoints} AS e
+     WHERE e.id = d.endpoint_id AND d.status = 'pending' AND e.app_id IS NOT NULL
+       ${appUuid ? sql`AND e.app_id = ${appUuid}` : sql``}
+    RETURNING d.id`);
+  return failed.rows.length;
+}
+
 export interface WebhookEndpointPatch {
   url?: string;
   events?: string[];
@@ -528,8 +547,8 @@ async function appTargets(
   }[],
 ): Promise<Map<string, string[]>> {
   const targets = new Map<string, string[]>();
-  const users = [...new Set(events.map((event) => event.userId))];
-  if (users.length === 0) return targets;
+  const accounts = [...new Set(events.map((event) => event.userId))];
+  if (accounts.length === 0) return targets;
   const grants = await tx
     .select({
       grantId: oauthGrants.id,
@@ -558,7 +577,10 @@ async function appTargets(
         isNull(oauthGrants.revokedAt),
         isNull(oauthApps.deletedAt),
         ne(oauthApps.reviewState, 'suspended'),
-        inArray(oauthGrants.userId, users),
+        // An app whose owner's account stopped stops (fix round 1, M-8).
+        sql`EXISTS (SELECT 1 FROM ${users} AS app_owner WHERE app_owner.id = ${oauthApps.ownerUserId}
+          AND app_owner.status = 'active' AND app_owner.deleted_at IS NULL)`,
+        inArray(oauthGrants.userId, accounts),
       ),
     );
   if (grants.length === 0) return targets;
@@ -627,12 +649,18 @@ export async function fanOutWebhookEvents(
     webOrigin,
     now = new Date(),
     limit = 500,
+    apps = true,
   }: {
     modes: readonly ApiKeyMode[];
     /** Where hosted checkouts live: a checkout's `url` in a body. */
     webOrigin: string;
     now?: Date;
     limit?: number;
+    /**
+     * Whether apps get events (the `oauth_apps` switch; fix round 1, I-2). Off: events fanned out now
+     * go to no app endpoint, and are not kept for apps to get later.
+     */
+    apps?: boolean;
   },
 ): Promise<{ events: number; deliveries: number; missing: string[] }> {
   const totals = { events: 0, deliveries: 0, missing: [] as string[] };
@@ -685,11 +713,13 @@ export async function fanOutWebhookEvents(
       }));
       // Step 8: the endpoints of apps the event's account connected, each only for what its grant's
       // scopes would let its token read (decision 16, Review Focus 4). Their bodies gain `account`.
-      const apps = await appTargets(tx, mode, events);
+      const forApps = apps
+        ? await appTargets(tx, mode, events)
+        : new Map<string, string[]>();
       const matching = owners.map(({ event, to }) => ({
         event,
         to,
-        apps: apps.get(event.id) ?? [],
+        apps: forApps.get(event.id) ?? [],
       }));
       // Only events some endpoint wants are rendered.
       const wanted = matching.filter(
@@ -784,11 +814,14 @@ export async function claimDueWebhookDeliveries(
     now = new Date(),
     limit = 50,
     leaseMs = WEBHOOK_LEASE_MS,
+    apps = true,
   }: {
     modes: readonly ApiKeyMode[];
     now?: Date;
     limit?: number;
     leaseMs?: number;
+    /** Off (the `oauth_apps` switch; fix round 1, I-2): app endpoints' deliveries aren't sent. */
+    apps?: boolean;
   },
 ): Promise<ClaimedWebhookDelivery[]> {
   if (modes.length === 0) return [];
@@ -816,6 +849,7 @@ export async function claimDueWebhookDeliveries(
           sql`, `,
         )})
         AND e2.enabled AND e2.deleted_at IS NULL
+        ${apps ? sql`` : sql`AND e2.app_id IS NULL`}
       ORDER BY d2.next_attempt_at, d2.id
       LIMIT ${limit}
       FOR UPDATE OF d2 SKIP LOCKED

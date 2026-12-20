@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  PublicApiCheckout,
-  PublicApiCreateCheckout,
-  PublicApiData,
+import {
+  validateRedirectUri,
+  type PublicApiCheckout,
+  type PublicApiCreateCheckout,
+  type PublicApiData,
 } from '@tipme/contracts';
 import {
   apiCheckoutPage,
+  appCardTestingPause,
   apiCheckoutsMadeSince,
   cardTestingPause,
   createApiCheckout,
@@ -55,10 +57,15 @@ export class LiveCheckoutsService {
     const now = new Date();
     const db = this.database.db;
     const owner = ownerIdsOf(key);
-    // Before the idempotency store: a paused key's retry is refused like its first try. Apps (step
-    // 8) have no pause of their own: their own minute window and the account's hourly cap hold them.
+    // Before the idempotency store: a paused key's retry is refused like its first try. An app (step
+    // 8, fix round 1, I-4) is paused per connected account, counted the same way.
     if (key.type === 'key' && (await cardTestingPause(db, key.key.uuid, now)))
       throw new PublicApiException('KEY_PAUSED');
+    if (
+      key.type === 'app' &&
+      (await appCardTestingPause(db, key.app.grantUuid, now))
+    )
+      throw new PublicApiException('APP_PAUSED');
     const answer = await withIdempotency<PublicApiData<PublicApiCheckout>>(
       db,
       {
@@ -82,9 +89,13 @@ export class LiveCheckoutsService {
         if (amount < page.minMinor)
           throw new PublicApiException('AMOUNT_BELOW_MINIMUM');
         // Exactly as registered: no normalising, so the browser opens what the key's owner listed.
+        // An app may register http://localhost for its test connections; a live checkout never sends a
+        // supporter there (decision 15; fix round 1, M-1), as keys' live return URLs can't be one.
         if (
           body.return_url !== undefined &&
-          !key.returnUrls.includes(body.return_url)
+          (!key.returnUrls.includes(body.return_url) ||
+            validateRedirectUri(body.return_url, { allowLocalhost: false }) !==
+              null)
         )
           throw new PublicApiException('RETURN_URL_NOT_ALLOWED');
         // Read in the transaction, not the 60 s cache: a lowered limit applies to the next checkout.
@@ -140,7 +151,10 @@ export class LiveCheckoutsService {
     return answer.body;
   }
 
-  /** The account's own live checkout, or 404 (another account's reads the same as none). */
+  /**
+   * The account's own live checkout, or 404 (another account's reads the same as none). An app reads
+   * only the checkouts its grant made (fix round 1, M-2), as its webhooks get only those.
+   */
   async read(
     key: PublicCaller,
     id: string,
@@ -148,7 +162,11 @@ export class LiveCheckoutsService {
     const record = await findApiCheckout(this.database.db, id, {
       userId: key.userId,
     });
-    if (!record) throw new PublicApiException('NOT_FOUND');
+    if (
+      !record ||
+      (key.type === 'app' && record.grantUuid !== key.app.grantUuid)
+    )
+      throw new PublicApiException('NOT_FOUND');
     return { data: publicLiveCheckout(record, this.webOrigin) };
   }
 }

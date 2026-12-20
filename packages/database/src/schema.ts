@@ -6944,6 +6944,9 @@ export const oauthGrants = pgTable(
     revokedReason: text('revoked_reason'),
     // The person removed a suspended app from Connected apps (it stays revoked).
     hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    // Card testing (fix round 1, I-4): many failed payments from this app's checkouts on this account
+    // within an hour pause it here for 24 hours. A new grant of the same app and account takes it on.
+    pausedUntil: timestamp('paused_until', { withTimezone: true }),
   },
   (table) => [
     check('oauth_grants_mode', sql`${table.mode} IN ('test', 'live')`),
@@ -6953,7 +6956,7 @@ export const oauthGrants = pgTable(
     ),
     check(
       'oauth_grants_reason',
-      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('user', 'app', 'reuse', 'deleted', 'suspended')`,
+      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('user', 'app', 'reuse', 'deleted', 'suspended', 'scopes')`,
     ),
     check('oauth_grants_scopes', sql`cardinality(${table.scopes}) >= 1`),
     uniqueIndex('oauth_grants_active')
@@ -6961,6 +6964,27 @@ export const oauthGrants = pgTable(
       .where(sql`revoked_at IS NULL`),
     index('oauth_grants_user').on(table.userId),
     index('oauth_grants_app').on(table.appId, table.mode),
+  ],
+);
+
+/**
+ * App logos (fix round 1): the server's own 256×256 WebP re-encoding of an upload, kept here (they
+ * are small), owned by the account that uploaded it. An app or a waiting change names one by id; one
+ * nobody saved is purged after a day.
+ */
+export const oauthAppLogos = pgTable(
+  'oauth_app_logos',
+  {
+    id: uuid('id').primaryKey(),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.id),
+    bytes: bytea('bytes').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('oauth_app_logos_owner').on(table.ownerUserId),
+    index('oauth_app_logos_created').on(table.createdAt),
   ],
 );
 

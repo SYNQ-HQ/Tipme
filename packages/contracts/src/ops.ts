@@ -320,6 +320,9 @@ export const ISSUE_KINDS = [
   // Public API step 3 (spec 2026-12-16 "Abuse and security"): a developer key was paused for 24 hours
   // because many payments from its live checkouts failed within an hour (card testing).
   'developer_key_paused',
+  // Public API step 8, fix round 1 (review of #558, I-4): an app was paused for 24 hours on one
+  // connected account, for the same reason.
+  'developer_app_paused',
   // Giving phase 2: each slice adds its kinds in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_KINDS,
   ...GIVING_SETTLEMENT_ISSUE_KINDS,
@@ -390,6 +393,8 @@ export interface OpsIssueSubject {
   refundFeeMinor?: string;
   /** Public API step 3: the developer key (`key_…`, never the key itself) a `developer_key_paused` is about. */
   apiKeyId?: string;
+  /** Public API step 8: the app (`app_…`, its client id) a `developer_app_paused` is about. */
+  appClientId?: string;
 }
 
 export interface OpsIssue {

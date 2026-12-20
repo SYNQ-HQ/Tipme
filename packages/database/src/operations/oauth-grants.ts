@@ -16,9 +16,12 @@ import {
   and,
   desc,
   eq,
+  gt,
+  gte,
   inArray,
   isNull,
   lt,
+  lte,
   or,
   sql,
   type SQL,
@@ -27,14 +30,20 @@ import type { Database, Tx } from '../client.js';
 import {
   apiCheckouts,
   apiEvents,
+  oauthAppLogos,
+  oauthAppRevisions,
   oauthApps,
   oauthCodes,
   oauthGrants,
   oauthTokens,
+  paymentIntents,
   profiles,
+  tips,
   users,
 } from '../schema.js';
-import { hashApiKey } from './api-keys.js';
+import { API_KEY_PAUSE_MS } from './api-checkouts.js';
+import { developerLimits, developerPlanOf, hashApiKey } from './api-keys.js';
+import { openIssue } from './issues.js';
 import { expireGrantTestCheckouts } from './developer-test.js';
 import { newId } from './ids.js';
 import { accountPublicId, type OAuthAppRecord } from './oauth-apps.js';
@@ -145,10 +154,40 @@ export async function startGrant(
       scopes: [...scopes],
       allowedAt: now,
       createdAt: now,
+      // A card-testing pause still running on an ended grant of this app and account carries over
+      // (fix round 1, I-4), so revoking and connecting again never dodges it.
+      pausedUntil:
+        mode === 'live' ? await grantPausedUntil(tx, app.uuid, userId, now) : null,
     });
     return { uuid, publicId, scopes: [...scopes], created: true };
   };
   return (db as Database).transaction(run);
+}
+
+/** The latest card-testing pause still running on any live grant of this app and account. */
+async function grantPausedUntil(
+  tx: Tx,
+  appUuid: string,
+  userId: string,
+  now: Date,
+): Promise<Date | null> {
+  const [row] = await tx
+    .select({
+      until: sql<Date | null>`max(${oauthGrants.pausedUntil})`.mapWith(
+        (value: string | Date | null) =>
+          value === null ? null : new Date(value),
+      ),
+    })
+    .from(oauthGrants)
+    .where(
+      and(
+        eq(oauthGrants.appId, appUuid),
+        eq(oauthGrants.userId, userId),
+        eq(oauthGrants.mode, 'live'),
+        gt(oauthGrants.pausedUntil, now),
+      ),
+    );
+  return row?.until ?? null;
 }
 
 /** A new authorization code for the grant, bound to the redirect URI and the PKCE challenge. */
@@ -240,9 +279,23 @@ async function issuePair(
   };
 }
 
-/** Whether the app can still get tokens: not deleted, not suspended. */
-const appWorks = (app: { reviewState: string; deletedAt: Date | null }) =>
-  app.deletedAt === null && app.reviewState !== 'suspended';
+/**
+ * The app owner's own account works (fix round 1, M-8): active and not deleted. An app whose owner's
+ * account was suspended or deleted stops for everyone, as if the app were suspended.
+ */
+const appOwnerActive = sql<boolean>`EXISTS (SELECT 1 FROM ${users} AS app_owner
+  WHERE app_owner.id = ${oauthApps.ownerUserId} AND app_owner.status = 'active'
+    AND app_owner.deleted_at IS NULL)`;
+
+/** Whether the app can still get tokens: not deleted, not suspended, its owner's account working. */
+const appWorks = (app: {
+  reviewState: string;
+  deletedAt: Date | null;
+  ownerActive: boolean;
+}) =>
+  app.deletedAt === null &&
+  app.reviewState !== 'suspended' &&
+  Boolean(app.ownerActive);
 
 /**
  * Swaps a code for tokens (RFC 6749 4.1.3, RFC 7636). A wrong client, redirect URI or verifier fails
@@ -282,6 +335,7 @@ export async function redeemCode(
         clientId: oauthApps.clientId,
         reviewState: oauthApps.reviewState,
         deletedAt: oauthApps.deletedAt,
+        ownerActive: appOwnerActive,
       })
       .from(oauthCodes)
       .innerJoin(oauthGrants, eq(oauthGrants.id, oauthCodes.grantId))
@@ -362,6 +416,7 @@ export async function refreshTokens(
         clientId: oauthApps.clientId,
         reviewState: oauthApps.reviewState,
         deletedAt: oauthApps.deletedAt,
+        ownerActive: appOwnerActive,
       })
       .from(oauthTokens)
       .innerJoin(oauthGrants, eq(oauthGrants.id, oauthTokens.grantId))
@@ -456,6 +511,7 @@ export async function findAccessToken(
       reviewState: oauthApps.reviewState,
       returnUrls: oauthApps.returnUrls,
       deletedAt: oauthApps.deletedAt,
+      appOwnerActive,
       // The connected account as an API key's owner is checked: active, not deleted, page not
       // suspended (its tokens stop with it, as its keys do).
       ownerActive: sql<boolean>`(${users.status} = 'active' AND ${users.deletedAt} IS NULL
@@ -478,7 +534,7 @@ export async function findAccessToken(
   )
     return null;
   const refusal: AccessRefusal | null =
-    found.reviewState === 'suspended'
+    found.reviewState === 'suspended' || !found.appOwnerActive
       ? 'APP_SUSPENDED'
       : found.revokedAt
         ? 'GRANT_REVOKED'
@@ -806,16 +862,12 @@ export async function apiCheckoutGrantStopped(
       revokedAt: oauthGrants.revokedAt,
       reviewState: oauthApps.reviewState,
       deletedAt: oauthApps.deletedAt,
+      ownerActive: appOwnerActive,
     })
     .from(oauthGrants)
     .innerJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
     .where(eq(oauthGrants.id, grantUuid));
-  return (
-    !row ||
-    row.revokedAt !== null ||
-    row.deletedAt !== null ||
-    row.reviewState === 'suspended'
-  );
+  return !row || row.revokedAt !== null || !appWorks(row);
 }
 
 /** How many accounts each app is connected to now, by mode (for Ops and the owner). */
@@ -855,4 +907,246 @@ export async function activeGrantScopes(
       ),
     );
   return row ? (row.scopes as PublicApiScope[]) : null;
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Card testing for apps (spec "Abuse and security"; fix round 1, I-4): whether this live grant's app
+ * is paused on its account now. Failed tips are counted over the live checkouts any grant of the same
+ * app made on the same account, Pay pressed within the last hour (so revoking and connecting again
+ * gives no fresh count), against the account's plan's `failed_payments_per_hour` (Free 10, Pro 25,
+ * Business Pro 50), as keys count per account. At the limit, the app's live grants on that account are
+ * paused for 24 hours and a `developer_app_paused` issue is opened, once per pause. Another app, or the
+ * account's own keys, are counted apart. The pause ends by itself.
+ */
+export async function appCardTestingPause(
+  db: Database,
+  grantUuid: string,
+  now: Date,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [grant] = await tx
+      .select({
+        appUuid: oauthGrants.appId,
+        userId: oauthGrants.userId,
+        mode: oauthGrants.mode,
+        pausedUntil: oauthGrants.pausedUntil,
+        clientId: oauthApps.clientId,
+      })
+      .from(oauthGrants)
+      .innerJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
+      .where(eq(oauthGrants.id, grantUuid));
+    if (!grant || grant.mode !== 'live') return false;
+    if (grant.pausedUntil && grant.pausedUntil > now) return true;
+    // One app and account's pause decided in turn.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`app_card_testing:${grant.appUuid}:${grant.userId}`}, 0))`,
+    );
+    const [current] = await tx
+      .select({ pausedUntil: oauthGrants.pausedUntil })
+      .from(oauthGrants)
+      .where(eq(oauthGrants.id, grantUuid));
+    if (current?.pausedUntil && current.pausedUntil > now) return true;
+    const hourAgo = new Date(now.getTime() - HOUR_MS);
+    const [failed] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(apiCheckouts)
+      .innerJoin(oauthGrants, eq(oauthGrants.id, apiCheckouts.grantId))
+      .innerJoin(
+        paymentIntents,
+        eq(paymentIntents.quoteId, apiCheckouts.quoteId),
+      )
+      .innerJoin(tips, eq(tips.intentId, paymentIntents.id))
+      .where(
+        and(
+          eq(apiCheckouts.userId, grant.userId),
+          eq(oauthGrants.appId, grant.appUuid),
+          // As keys: Pay is pressed within a checkout's 60 minutes, so this bound is safe.
+          gte(apiCheckouts.createdAt, new Date(now.getTime() - 2 * HOUR_MS)),
+          eq(apiCheckouts.status, 'paying'),
+          gte(apiCheckouts.payStartedAt, hourAgo),
+          lte(apiCheckouts.payStartedAt, now),
+          eq(tips.status, 'FAILED'),
+        ),
+      );
+    const { failed_payments_per_hour: allowed } = await developerLimits(
+      tx,
+      await developerPlanOf(tx, grant.userId),
+    );
+    if ((failed?.n ?? 0) < allowed) return false;
+    const until = new Date(now.getTime() + API_KEY_PAUSE_MS);
+    await tx
+      .update(oauthGrants)
+      .set({ pausedUntil: until })
+      .where(
+        and(
+          eq(oauthGrants.appId, grant.appUuid),
+          eq(oauthGrants.userId, grant.userId),
+          eq(oauthGrants.mode, 'live'),
+          isNull(oauthGrants.revokedAt),
+        ),
+      );
+    const [page] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.userId, grant.userId))
+      .limit(1);
+    await openIssue(tx, {
+      dedupeKey: `developer_app_paused.${grant.clientId}.${grant.userId}.${until.toISOString()}`,
+      kind: 'developer_app_paused',
+      subject: {
+        userId: grant.userId,
+        appClientId: grant.clientId,
+        ...(page ? { profileId: page.id } : {}),
+      },
+      now,
+    });
+    return true;
+  });
+}
+
+/** The `app.authorization.updated` body (fix round 1, I-3): the grant's scopes now. */
+function updatedEventBody(input: {
+  eventId: string;
+  mode: string;
+  grantPublicId: string;
+  account: string;
+  scopes: string[];
+  now: Date;
+}): string {
+  return JSON.stringify({
+    object: 'event',
+    id: input.eventId,
+    mode: input.mode,
+    type: 'app.authorization.updated',
+    created_at: input.now.toISOString(),
+    data: {
+      object: {
+        object: 'authorization',
+        grant: input.grantPublicId,
+        account: input.account,
+        scopes: input.scopes,
+      },
+    },
+    account: input.account,
+  });
+}
+
+/**
+ * The app's scopes are now `scopes` (an approved change, or an edit in place): every active grant
+ * loses what the app no longer has, in the caller's transaction (fix round 1, I-3). Tokens read the
+ * grant's scopes on each call and webhooks on each fan-out, so both narrow at once. A narrowed grant's
+ * app is sent `app.authorization.updated` with the scopes left; a grant left with none ends with
+ * reason `scopes` (`app.authorization.revoked`). Widening changes no grant: new scopes need the
+ * person's Allow ("New" on the consent screen). Returns how many grants changed.
+ */
+export async function narrowAppGrantsIn(
+  tx: Tx,
+  { appUuid, scopes, now }: { appUuid: string; scopes: string[]; now: Date },
+): Promise<number> {
+  const grants = await tx
+    .select({
+      uuid: oauthGrants.id,
+      publicId: oauthGrants.publicId,
+      userId: oauthGrants.userId,
+      mode: oauthGrants.mode,
+      scopes: oauthGrants.scopes,
+    })
+    .from(oauthGrants)
+    .where(and(eq(oauthGrants.appId, appUuid), isNull(oauthGrants.revokedAt)))
+    .for('update');
+  let changed = 0;
+  for (const grant of grants) {
+    const left = grant.scopes.filter((scope) => scopes.includes(scope));
+    if (left.length === grant.scopes.length) continue;
+    changed += 1;
+    if (left.length === 0) {
+      await revokeGrantsIn(tx, {
+        where: eq(oauthGrants.id, grant.uuid),
+        reason: 'scopes',
+        now,
+      });
+      continue;
+    }
+    await tx
+      .update(oauthGrants)
+      .set({ scopes: left })
+      .where(eq(oauthGrants.id, grant.uuid));
+    const eventId = `evt_${base62(randomBytes(18)).slice(-24)}`;
+    await queueAppDelivery(tx, {
+      appUuid,
+      mode: grant.mode as ApiKeyMode,
+      eventId,
+      eventType: 'app.authorization.updated',
+      body: updatedEventBody({
+        eventId,
+        mode: grant.mode,
+        grantPublicId: grant.publicId,
+        account: accountPublicId(grant.userId),
+        scopes: left,
+        now,
+      }),
+      now,
+    });
+  }
+  return changed;
+}
+
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Retention (fix round 1, M-7): codes and tokens that expired more than a day ago, and logos no app or
+ * waiting change names that were uploaded more than a day ago, are deleted in batches. Grants stay
+ * (Connected apps and the audit need them). A token another names as `replaced_by` loses that link
+ * first. Runs from the public API's sweep; nothing is queued.
+ */
+export async function purgeOAuthLeftovers(
+  db: Database,
+  now: Date,
+  { batch = 1_000 }: { batch?: number } = {},
+): Promise<{ codes: number; tokens: number; logos: number }> {
+  const before = new Date(now.getTime() - DAY_MS);
+  const totals = { codes: 0, tokens: 0, logos: 0 };
+  for (;;) {
+    const done = await db.transaction(async (tx) => {
+      const doomed = tx
+        .select({ id: oauthTokens.id })
+        .from(oauthTokens)
+        .where(lt(oauthTokens.expiresAt, before))
+        .limit(batch);
+      const ids = (await doomed).map((row) => row.id);
+      if (ids.length === 0) return 0;
+      await tx
+        .update(oauthTokens)
+        .set({ replacedBy: null })
+        .where(inArray(oauthTokens.replacedBy, ids));
+      const deleted = await tx
+        .delete(oauthTokens)
+        .where(inArray(oauthTokens.id, ids))
+        .returning({ id: oauthTokens.id });
+      return deleted.length;
+    });
+    totals.tokens += done;
+    if (done < batch) break;
+  }
+  for (;;) {
+    const deleted = await db.execute<{ id: string }>(sql`
+      DELETE FROM ${oauthCodes} WHERE id IN (
+        SELECT c.id FROM ${oauthCodes} c WHERE c.expires_at < ${before}
+          AND NOT EXISTS (SELECT 1 FROM ${oauthTokens} t WHERE t.code_id = c.id)
+        LIMIT ${batch}
+      ) RETURNING id`);
+    totals.codes += deleted.rows.length;
+    if (deleted.rows.length < batch) break;
+  }
+  const logos = await db.execute<{ id: string }>(sql`
+    DELETE FROM ${oauthAppLogos} WHERE id IN (
+      SELECT l.id FROM ${oauthAppLogos} l WHERE l.created_at < ${before}
+        AND NOT EXISTS (SELECT 1 FROM ${oauthApps} a WHERE a.logo_upload_id = l.id::text)
+        AND NOT EXISTS (SELECT 1 FROM ${oauthAppRevisions} r WHERE r.logo_upload_id = l.id::text)
+      LIMIT ${batch}
+    ) RETURNING id`);
+  totals.logos = logos.rows.length;
+  return totals;
 }

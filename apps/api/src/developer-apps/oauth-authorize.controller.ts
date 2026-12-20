@@ -22,12 +22,17 @@ import {
 } from '@tipme/contracts';
 import {
   activeGrantScopes,
+  featureOn,
   findAppByClientId,
   issueCode,
   ownPageOf,
   resolveSession,
   startGrant,
+  withLiveKeyCode,
+  type Database,
+  type MailSealing,
   type OAuthAppRecord,
+  type Tx,
 } from '@tipme/database';
 import type { Request } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard.js';
@@ -38,8 +43,12 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { API_CONFIG, type ApiConfig } from '../config.js';
+import { held } from '../developer-dashboard/api-keys.controller.js';
+import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
 
 /** One value per field: a repeated field (`?scope=a&scope=b`) is not a value. */
@@ -66,6 +75,7 @@ function backTo(redirectUri: string, params: Record<string, string>): string {
 const appView = (app: OAuthAppRecord): AuthorizeAppView => ({
   clientId: app.clientId,
   name: app.name,
+  logoUploadId: app.logoUploadId,
   website: app.website,
   privacyUrl: app.privacyUrl,
   reviewed: app.reviewState === 'reviewed',
@@ -84,6 +94,8 @@ const appView = (app: OAuthAppRecord): AuthorizeAppView => ({
 export class OAuthAuthorizeController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
   @Get('check')
@@ -112,10 +124,9 @@ export class OAuthAuthorizeController {
     @Body(new ZodValidationPipe(authorizeDecideSchema)) body: AuthorizeDecide,
   ): Promise<ApiDataResponse<AuthorizeCheck>> {
     const raw = rawOf(new URLSearchParams(body.query));
-    const seen = await this.evaluate(raw, auth.userId, { issue: false });
-    // Anything but ask, or an error already headed back to the app: nothing is issued.
-    if (seen.view !== 'ask' && !(seen.view === 'auto' && seen.redirect === ''))
-      return { data: seen };
+    const seen = await this.evaluate(raw, auth.userId);
+    // Anything but the screen, or nothing new to ask: nothing is issued.
+    if (seen.view !== 'ask' && seen.view !== 'again') return { data: seen };
     const query = authorizeQuerySchema.parse(raw);
     if (body.decision === 'cancel')
       return {
@@ -127,6 +138,36 @@ export class OAuthAuthorizeController {
           }),
         },
       };
+    // Your own app into your own live account (fix round 1, I-1): the live key gates, so a stolen
+    // session can't give itself live tokens: the 72-hour hold after an email change, the emailed
+    // code (same purpose and lockout as a live key), and the notice.
+    if (seen.view === 'ask' && seen.liveCode) {
+      if (body.emailCode === undefined)
+        throw new CodedHttpException(400, 'CODE_INVALID');
+      const now = new Date();
+      const redirect = await held(() =>
+        withLiveKeyCode(
+          this.database.db,
+          {
+            userId: auth.userId,
+            confirm: {
+              code: body.emailCode!,
+              secret: this.config.AUTH_CODE_SECRET,
+              sealing: this.sealing,
+            },
+            now,
+            notice: {
+              name: seen.app.name,
+              last4: seen.app.clientId.slice(-4),
+              how: 'app_live_access',
+              dedupe: `app_live_access:${seen.app.clientId}:${auth.userId}:${now.toISOString()}`,
+            },
+          },
+          (tx) => this.codeFor(query, auth.userId, tx),
+        ),
+      );
+      return { data: { view: 'auto', redirect } };
+    }
     return {
       data: {
         view: 'auto',
@@ -139,16 +180,17 @@ export class OAuthAuthorizeController {
   private async codeFor(
     query: ReturnType<typeof authorizeQuerySchema.parse>,
     userId: string,
+    db: Database | Tx = this.database.db,
   ): Promise<string> {
-    const app = await findAppByClientId(this.database.db, query.client_id);
+    const app = await findAppByClientId(db, query.client_id);
     if (!app) throw new Error('app vanished');
-    const grant = await startGrant(this.database.db, {
+    const grant = await startGrant(db, {
       app,
       userId,
       mode: query.mode,
       scopes: query.scope,
     });
-    const code = await issueCode(this.database.db, {
+    const code = await issueCode(db, {
       grantUuid: grant.uuid,
       redirectUri: query.redirect_uri,
       codeChallenge: query.code_challenge,
@@ -157,10 +199,10 @@ export class OAuthAuthorizeController {
     return backTo(query.redirect_uri, { code, state: query.state });
   }
 
+  /** What the page shows for this link and person. Writes nothing (fix round 1, M-3). */
   private async evaluate(
     raw: RawQuery,
     userId: string | null,
-    { issue = true }: { issue?: boolean } = {},
   ): Promise<AuthorizeCheck> {
     const db = this.database.db;
     // Decision 8: an unknown app, an unregistered redirect URI, no S256 challenge or another
@@ -176,6 +218,14 @@ export class OAuthAuthorizeController {
     const mode = raw['mode'] ?? 'live';
     if (mode !== 'live' && mode !== 'test') return { view: 'bad' };
     if (validateRedirectUri(redirectUri, { allowLocalhost: mode === 'test' }))
+      return { view: 'bad' };
+    // The mode's API is off (fix round 1, M-6): nothing to connect to, so nobody is asked.
+    if (
+      !(await featureOn(
+        db,
+        mode === 'live' ? 'developer_api' : 'developer_test_mode',
+      ))
+    )
       return { view: 'bad' };
     if (raw['response_type'] !== 'code') return { view: 'bad' };
     if (
@@ -220,11 +270,12 @@ export class OAuthAuthorizeController {
       userId,
       mode: query.mode,
     });
-    // Decision 7: nothing new to ask: straight back with a new code.
-    if (had && query.scope.every((scope) => had.includes(scope)))
-      return issue
-        ? { view: 'auto', redirect: await this.codeFor(query, userId) }
-        : { view: 'auto', redirect: '' };
+    // Fix round 1 (I-1): your own app into your own live account always shows the screen, with the
+    // emailed code, never straight back.
+    const liveCode = own && query.mode === 'live';
+    // Decision 7: nothing new to ask: straight back; the page posts Allow for the code.
+    if (!liveCode && had && query.scope.every((scope) => had.includes(scope)))
+      return { view: 'again', app: appView(app) };
     const page = await ownPageOf(db, userId);
     return {
       view: 'ask',
@@ -232,6 +283,7 @@ export class OAuthAuthorizeController {
       mode: query.mode,
       own,
       handle: page?.handle ?? null,
+      liveCode,
       scopes: query.scope.map((id: PublicApiScope) => ({
         id,
         status: had ? (had.includes(id) ? 'had' : 'new') : 'ask',

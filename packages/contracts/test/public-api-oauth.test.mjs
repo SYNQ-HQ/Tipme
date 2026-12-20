@@ -268,7 +268,7 @@ test('switch, permissions, limit, event and error codes', () => {
   assert.equal(DEVELOPER_LIMIT_DEFAULTS.free.oauth_apps, 1);
   assert.equal(DEVELOPER_LIMIT_DEFAULTS.pro.oauth_apps, 5);
   assert.equal(DEVELOPER_LIMIT_DEFAULTS.business_pro.oauth_apps, 10);
-  assert.equal(PUBLIC_API_EVENT_TYPES.length, 8);
+  assert.equal(PUBLIC_API_EVENT_TYPES.length, 9);
   assert.ok(PUBLIC_API_EVENT_TYPES.includes('app.authorization.revoked'));
   for (const code of [
     'APP_SUSPENDED',
@@ -304,4 +304,93 @@ test('every scope has the board’s plain words', () => {
       'Your name, photo and tip amounts: what anyone can see on your page.',
     private: false,
   });
+});
+
+// Fix round 1 (review of #558).
+test('round 1: narrowed scopes event, the scopes reason, the app pause issue and logo ids', async () => {
+  const c = await import('../dist/index.js');
+  assert.ok(c.PUBLIC_API_EVENT_TYPES.includes('app.authorization.updated'));
+  assert.ok(c.OAUTH_GRANT_REVOKE_REASONS.includes('scopes'));
+  assert.ok(c.PUBLIC_AUTHORIZATION_REVOKE_REASONS.includes('scopes'));
+  assert.ok(c.ISSUE_KINDS.includes('developer_app_paused'));
+  const ids = {
+    grant: `grant_${'A1b2C3d4E5f6G7h8I9j0K1l2'}`,
+    account: `acct_${'A1b2C3d4E5f6G7h8I9j0K1l2'}`,
+  };
+  assert.equal(
+    c.publicApiAuthorizationUpdateSchema.safeParse({
+      object: 'authorization',
+      ...ids,
+      scopes: ['pages:read'],
+    }).success,
+    true,
+  );
+  assert.equal(
+    c.publicApiEventSchema.safeParse({
+      object: 'event',
+      id: `evt_${'A1b2C3d4E5f6G7h8I9j0K1l2'}`,
+      mode: 'live',
+      type: 'app.authorization.updated',
+      created_at: '2026-12-20T10:00:00.000Z',
+      data: {
+        object: { object: 'authorization', ...ids, scopes: ['tips:read'] },
+      },
+      account: ids.account,
+    }).success,
+    true,
+  );
+  // A logo is an upload id the server made (a UUID), never any string.
+  const logo = '0b7c4a52-4f1e-4d0e-9a51-2f7f5b2b1c3d';
+  assert.equal(
+    oauthAppInputSchema.safeParse(app({ logoUploadId: logo })).success,
+    true,
+  );
+  assert.equal(
+    oauthAppInputSchema.safeParse(app({ logoUploadId: '../../etc' })).success,
+    false,
+  );
+  assert.equal(c.appLogoPath(logo), `/v1/app-logos/${logo}.webp`);
+  // The live gates: an emailed code on decide, create and roll (six digits).
+  assert.equal(
+    c.authorizeDecideSchema.safeParse({
+      query: 'a=b',
+      decision: 'allow',
+      emailCode: '123456',
+    }).success,
+    true,
+  );
+  assert.equal(
+    c.authorizeDecideSchema.safeParse({
+      query: 'a=b',
+      decision: 'allow',
+      emailCode: '12345',
+    }).success,
+    false,
+  );
+  assert.equal(
+    c.oauthRollSecretSchema.safeParse({ keepOld: true, emailCode: '123456' })
+      .success,
+    true,
+  );
+  assert.equal(
+    c.oauthAppCreateSchema.safeParse({ ...app(), emailCode: '123456' })
+      .success,
+    true,
+  );
+  assert.equal(
+    c.oauthAppCreateSchema.safeParse({ ...app(), extra: 1 }).success,
+    false,
+  );
+});
+
+test('round 1: possessives of names ending in s take only an apostrophe', async () => {
+  const { possessive, PUBLIC_API_ERRORS: errors } = await import(
+    '../dist/index.js'
+  );
+  // An app paused on one account for card testing (I-4).
+  assert.equal(errors.APP_PAUSED.status, 403);
+  assert.match(errors.APP_PAUSED.message, /paused on this account for 24 hours/);
+  assert.equal(possessive('Example Books'), 'Example Books’');
+  assert.equal(possessive('Ledger'), 'Ledger’s');
+  assert.equal(possessive('BOSS'), 'BOSS’');
 });

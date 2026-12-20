@@ -156,7 +156,12 @@ export class PublicCheckoutsController {
     const record = await findTestCheckout(this.database.db, id, {
       userId: key.userId,
     });
-    if (!record) throw new PublicApiException('NOT_FOUND');
+    // An app reads only its own grant's checkouts (fix round 1, M-2).
+    if (
+      !record ||
+      (key.type === 'app' && record.grantUuid !== key.app.grantUuid)
+    )
+      throw new PublicApiException('NOT_FOUND');
     return { data: publicTestCheckout(record, this.webOrigin) };
   }
 }

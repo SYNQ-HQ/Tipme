@@ -3,6 +3,14 @@ import { test } from 'node:test';
 import { publicApiEventSchema } from '@tipme/contracts';
 import {
   appEventScope,
+  claimDueWebhookDeliveries,
+  createPaymentIntent,
+  createPayout,
+  createQuote,
+  failAppDeliveries,
+  markAttemptInitiated,
+  recordPayoutOutcome,
+  recordProviderEvent,
   createApiKey,
   createOAuthApp,
   createTestCheckout,
@@ -175,3 +183,147 @@ test('a revoked grant gets nothing after the revoke', async (t) => {
     ['app.authorization.revoked'],
   );
 });
+
+// Fix round 1 (review of #558).
+
+test('I-2: with apps off, fan-out sends apps nothing, the claim skips their deliveries, and queued ones fail', async (t) => {
+  const { database, ada, grant, paid, appDeliveries } = await setup(t);
+  // One already queued to the app (as a revoke would queue it), and one to the owner's own endpoint.
+  await revokeGrant(database.db, { grantUuid: grant.uuid, reason: 'user' });
+  await createWebhookEndpoint(database.db, sealing, {
+    userId: ada,
+    mode: 'test',
+    url: 'https://hooks.example.com/tipme',
+    events: ['*'],
+  });
+  const app2 = await startGrant(database.db, {
+    app: await findAppByClientId(
+      database.db,
+      (
+        await rows(
+          database.pool,
+          'SELECT client_id FROM oauth_apps LIMIT 1',
+        )
+      )[0].client_id,
+    ),
+    userId: ada,
+    mode: 'test',
+    scopes: ['tips:read'],
+    now: new Date(Date.now() - 5 * MIN),
+  });
+  void app2;
+  await paid();
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test'],
+    apps: false,
+  });
+  assert.deepEqual(
+    (await appDeliveries()).map((d) => d.event_type),
+    ['app.authorization.revoked'],
+    'no new app delivery while apps are off',
+  );
+  const claimed = await claimDueWebhookDeliveries(database.db, sealing, {
+    modes: ['test'],
+    apps: false,
+  });
+  assert.ok(claimed.length >= 1, 'the owner’s own still go');
+  assert.ok(
+    claimed.every((d) => !d.url.startsWith('https://books.example.com')),
+    'no app delivery is claimed while off',
+  );
+  assert.equal(await failAppDeliveries(database.db), 1);
+  const [failed] = await rows(
+    database.pool,
+    `SELECT status, last_error FROM webhook_deliveries WHERE event_type = 'app.authorization.revoked'`,
+  );
+  assert.deepEqual(failed, {
+    status: 'failed',
+    last_error: 'endpoint_disabled',
+  });
+});
+
+/** A live tip on Ada's page, paid on the pretend partner's verified event. */
+async function livePaidTip(database) {
+  const { quoteId } = await createQuote(database.db, {
+    handle: 'ada',
+    tipMinor: 500_000n,
+    currency: 'NGN',
+  });
+  const intent = await createPaymentIntent(database.db, {
+    quoteId,
+    idempotencyKey: `intent-${quoteId}`,
+    payerDisplayLabel: 'Bola',
+  });
+  const reference = `mock_pay_${quoteId}`;
+  await markAttemptInitiated(database.db, {
+    attemptId: intent.attemptId,
+    provider: 'mock',
+    providerReference: reference,
+  });
+  await recordProviderEvent(database.db, {
+    provider: 'mock',
+    providerEventId: `evt_${quoteId}`,
+    eventType: 'payment.succeeded',
+    attemptId: intent.attemptId,
+    providerReference: reference,
+    amountMinor: 500_000n,
+    currency: 'NGN',
+    providerFeeMinor: 10_000n,
+    signatureVerified: true,
+    payload: {},
+  });
+  return intent.tipId;
+}
+
+for (const [scopes, expected] of [
+  [['payouts:read'], ['payout.paid']],
+  [['tips:read'], ['tip.paid']],
+])
+  test(`M-12: live payouts go to the app only with payouts:read (${scopes})`, async (t) => {
+    const database = await useDatabase(t);
+    await database.fresh();
+    const ada = await userOf(database.pool, ADA);
+    const past = new Date(Date.now() - 10 * MIN);
+    // Ada's own app on her own live account (allowed unreviewed, decision 3).
+    const made = await createOAuthApp(database.db, sealing, {
+      ownerUserId: ada,
+      input: appInput({
+        scopes: ['tips:read', 'payouts:read'],
+        webhookUrlLive: 'https://books.example.com/hooks',
+      }),
+      now: past,
+    });
+    await startGrant(database.db, {
+      app: await findAppByClientId(database.db, made.app.clientId),
+      userId: ada,
+      mode: 'live',
+      scopes,
+      now: past,
+    });
+    const tipId = await livePaidTip(database);
+    const payout = await createPayout(database.db, {
+      profileId: ADA,
+      tipIds: [tipId],
+      idempotencyKey: `payout-${tipId}`,
+    });
+    await recordPayoutOutcome(database.db, {
+      payoutId: payout.payoutId,
+      provider: 'mock',
+      providerEventId: `po-${tipId}`,
+      providerReference: `out-${payout.payoutId}`,
+      outcome: 'paid',
+      signatureVerified: true,
+      payload: {},
+    });
+    await fanOutWebhookEvents(database.db, { webOrigin: WEB, modes: ['live'] });
+    const delivered = await rows(
+      database.pool,
+      `SELECT d.event_type FROM webhook_deliveries d JOIN webhook_endpoints e ON e.id = d.endpoint_id
+       WHERE e.app_id IS NOT NULL ORDER BY d.event_type`,
+    );
+    assert.deepEqual(
+      delivered.map((d) => d.event_type),
+      expected,
+    );
+  });

@@ -48,6 +48,8 @@ export interface TestCheckoutRecord {
   decidedAt: Date | null;
   createdAt: Date;
   tipPublicId: string | null;
+  /** Internal: the app grant that made it (step 8), or null for a key's. */
+  grantUuid: string | null;
 }
 
 export interface TestCheckoutPage {
@@ -171,6 +173,7 @@ async function selectTestCheckouts(
       decidedAt: devTestCheckouts.decidedAt,
       createdAt: devTestCheckouts.createdAt,
       tipPublicId: devTestTips.publicId,
+      grantUuid: devTestCheckouts.grantId,
     })
     .from(devTestCheckouts)
     .innerJoin(profiles, eq(profiles.id, devTestCheckouts.profileId))
@@ -586,7 +589,15 @@ export async function listTestEvents(
     since,
     limit,
     cursor,
-  }: { types: string[]; since: Date; limit: number; cursor?: string },
+    checkoutsOfGrant,
+  }: {
+    types: string[];
+    since: Date;
+    limit: number;
+    cursor?: string;
+    /** An app's call (fix round 1, M-2): checkout events only for checkouts its grant made. */
+    checkoutsOfGrant?: string;
+  },
 ): Promise<TestPage<TestEventRecord> | null> {
   if (types.length === 0)
     return cursor === undefined ? pageOf([], limit) : null;
@@ -594,6 +605,7 @@ export async function listTestEvents(
     eq(devTestEvents.userId, userId),
     inArray(devTestEvents.type, types),
     gt(devTestEvents.createdAt, since),
+    testCheckoutsOf(checkoutsOfGrant),
   );
   if (cursor !== undefined) {
     const [known] = await db
@@ -618,12 +630,23 @@ export async function listTestEvents(
   return pageOf(rows, limit);
 }
 
+/** As api-events.ts liveCheckoutsOf, on the test tables (fix round 1, M-2). */
+const testCheckoutsOf = (grantUuid: string | undefined) =>
+  grantUuid === undefined
+    ? undefined
+    : sql`(${devTestEvents.type} NOT LIKE 'checkout.%' OR EXISTS (
+        SELECT 1 FROM ${devTestCheckouts} c WHERE c.id = ${devTestEvents.checkoutId} AND c.grant_id = ${grantUuid}))`;
+
 /** One of the account's test events of these types since `since`. */
 export async function findTestEvent(
   db: Database | Tx,
   userId: string,
   publicId: string,
-  { types, since }: { types: string[]; since: Date },
+  {
+    types,
+    since,
+    checkoutsOfGrant,
+  }: { types: string[]; since: Date; checkoutsOfGrant?: string },
 ): Promise<TestEventRecord | null> {
   if (types.length === 0) return null;
   const [event] = await db
@@ -635,6 +658,7 @@ export async function findTestEvent(
         eq(devTestEvents.publicId, publicId),
         inArray(devTestEvents.type, types),
         gt(devTestEvents.createdAt, since),
+        testCheckoutsOf(checkoutsOfGrant),
       ),
     );
   return event ?? null;

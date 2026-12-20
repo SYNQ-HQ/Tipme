@@ -49,6 +49,7 @@ test('the v1 events recorded now are the spec’s, plus checkout.paid', () => {
       'tip.refunded',
       'tip.reversed',
       'app.authorization.revoked',
+      'app.authorization.updated',
     ].sort(),
   );
   assert.deepEqual([...PUBLIC_TIP_STATUSES], ['paid', 'refunded', 'reversed']);

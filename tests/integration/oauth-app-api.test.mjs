@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
@@ -7,6 +7,7 @@ import {
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
 import {
+  AUTH_CODE_SECRET,
   browserHeaders,
   setSwitch,
   signIn,
@@ -86,11 +87,44 @@ const appBody = (extra = {}) => ({
   ...extra,
 });
 
+/**
+ * A live key code for this person (fix round 1, I-1): asked for through the route, then its stored
+ * hash replaced so the test knows it.
+ */
+async function liveCode(person, profile, code = '123456') {
+  const email = `${profile.handle}@example.com`;
+  await database.pool.query(
+    `UPDATE users SET email = $2, email_verified_at = now(), email_changed_at = NULL
+      WHERE id = (SELECT user_id FROM profiles WHERE id = $1)`,
+    [profile.id, email],
+  );
+  await database.pool.query(`DELETE FROM email_codes`);
+  const sent = await call('POST', '/v1/me/developer/keys/code', {
+    cookie: person.cookie,
+  });
+  assert.equal(sent.status, 202);
+  await database.pool.query(
+    `UPDATE email_codes SET code_hmac = $1 WHERE purpose = 'developer_live_key'`,
+    [
+      createHmac('sha256', AUTH_CODE_SECRET)
+        .update(`email:${email}:developer_live_key:${code}`)
+        .digest('hex'),
+    ],
+  );
+  return code;
+}
+
 /** Tobi's app (reviewed unless told otherwise), made through the dashboard route. */
 async function tobiApp({ reviewed = true, ...extra } = {}) {
+  const body = appBody(extra);
   const response = await call('POST', '/v1/me/developer/apps', {
     cookie: tobi.cookie,
-    body: appBody(extra),
+    body: {
+      ...body,
+      ...(body.kind === 'server'
+        ? { emailCode: await liveCode(tobi, TOBI) }
+        : {}),
+    },
   });
   assert.equal(response.status, 201);
   const { data } = await response.json();
@@ -128,20 +162,177 @@ const check = async (query, cookie = ada.cookie) => {
   return (await response.json()).data;
 };
 
-const decide = (query, decision, cookie = ada.cookie) =>
+const decide = (query, decision, cookie = ada.cookie, extra = {}) =>
   call('POST', '/v1/oauth/authorize/decide', {
     cookie,
-    body: { query: query.toString(), decision },
+    body: { query: query.toString(), decision, ...extra },
   });
 
-test('switch off: every route is an unknown path', async () => {
+test('switch off: every route is an unknown path, but Connected apps still lists and revokes', async () => {
+  const { app } = await tobiApp();
+  assert.equal((await decide(authorizeQuery(app.clientId), 'allow')).status, 200);
   await setSwitch(database.pool, 'oauth_apps', false);
   await refused(await call('GET', '/v1/me/developer/apps'), 404, 'NOT_FOUND');
-  await refused(await call('GET', '/v1/me/connected-apps'), 404, 'NOT_FOUND');
   await refused(
     await call('GET', '/v1/oauth/authorize/check?client_id=x'),
     404,
     'NOT_FOUND',
+  );
+  // Fix round 1 (I-2): people can still see and end their connections while apps are off.
+  const listed = await call('GET', '/v1/me/connected-apps');
+  assert.equal(listed.status, 200);
+  const [connection] = (await listed.json()).data;
+  assert.equal(connection.appName, 'Example Books');
+  const revoked = await call(
+    'POST',
+    `/v1/me/connected-apps/${connection.grant}/revoke`,
+  );
+  assert.equal(revoked.status, 200);
+});
+
+test('M-6: the consent screen is the bad page while the mode’s API is off', async () => {
+  const { app } = await tobiApp();
+  await setSwitch(database.pool, 'developer_api', false);
+  assert.deepEqual(await check(authorizeQuery(app.clientId)), { view: 'bad' });
+  assert.equal(
+    (await check(authorizeQuery(app.clientId, { mode: 'test' }))).view,
+    'ask',
+  );
+  await setSwitch(database.pool, 'developer_api', true);
+  await setSwitch(database.pool, 'developer_test_mode', false);
+  assert.deepEqual(
+    await check(authorizeQuery(app.clientId, { mode: 'test' })),
+    { view: 'bad' },
+  );
+});
+
+test('I-1: your own app on your own live account needs the emailed code and sends a notice; never straight back', async () => {
+  const { app } = await tobiApp({ reviewed: false });
+  const query = authorizeQuery(app.clientId);
+  const asked = await check(query, tobi.cookie);
+  assert.equal(asked.view, 'ask');
+  assert.equal(asked.own, true);
+  assert.equal(asked.liveCode, true);
+  await refused(await decide(query, 'allow', tobi.cookie), 400, 'CODE_INVALID');
+  const code = await liveCode(tobi, TOBI, '246810');
+  await refused(
+    await decide(query, 'allow', tobi.cookie, { emailCode: '000000' }),
+    400,
+    'CODE_INVALID',
+  );
+  const allowed = await decide(query, 'allow', tobi.cookie, {
+    emailCode: code,
+  });
+  assert.equal(allowed.status, 200);
+  assert.match(
+    new URL((await allowed.json()).data.redirect).searchParams.get('code'),
+    /^[0-9A-Za-z]{43}$/,
+  );
+  const notices = (
+    await database.pool.query(
+      `SELECT 1 FROM mail_messages WHERE type = 'developer_live_key_made'`,
+    )
+  ).rows;
+  assert.equal(notices.length, 2, 'the secret made, then the live access');
+  // Nothing new asked: still the screen with the code, never straight back.
+  const again = await check(query, tobi.cookie);
+  assert.equal(again.view, 'ask');
+  assert.equal(again.liveCode, true);
+  // Test mode on your own account needs no code.
+  const test = await check(
+    authorizeQuery(app.clientId, { mode: 'test' }),
+    tobi.cookie,
+  );
+  assert.equal(test.liveCode, false);
+  // Held for 72 hours after an email change.
+  await database.pool.query(
+    `UPDATE users SET email_changed_at = now() WHERE id = (SELECT user_id FROM profiles WHERE id = $1)`,
+    [TOBI.id],
+  );
+  await refused(
+    await decide(query, 'allow', tobi.cookie, { emailCode: '111111' }),
+    409,
+    'LIVE_KEY_HELD',
+  );
+});
+
+test('I-1: a server app’s secret needs the emailed code to be made or rolled; a public app needs none', async () => {
+  await refused(
+    await call('POST', '/v1/me/developer/apps', { body: appBody() }),
+    400,
+    'CODE_INVALID',
+  );
+  const pub = await call('POST', '/v1/me/developer/apps', {
+    body: appBody({ kind: 'public', name: 'Phone app' }),
+  });
+  assert.equal(pub.status, 201);
+  const { app } = (await pub.json()).data;
+  await call('DELETE', `/v1/me/developer/apps/${app.clientId}`, {
+    body: { name: 'Phone app' },
+  });
+  const made = await call('POST', '/v1/me/developer/apps', {
+    body: { ...appBody(), emailCode: await liveCode(ada, ADA) },
+  });
+  assert.equal(made.status, 201);
+  const { clientId } = (await made.json()).data.app;
+  await refused(
+    await call('POST', `/v1/me/developer/apps/${clientId}/roll-secret`, {
+      body: { keepOld: true },
+    }),
+    400,
+    'CODE_INVALID',
+  );
+});
+
+test('M-4: a suspended app can’t be deleted', async () => {
+  const { app } = await tobiApp();
+  await database.pool.query(
+    `UPDATE oauth_apps SET review_state = 'suspended', state_before_suspension = 'reviewed', suspended_at = now() WHERE client_id = $1`,
+    [app.clientId],
+  );
+  await refused(
+    await call('DELETE', `/v1/me/developer/apps/${app.clientId}`, {
+      cookie: tobi.cookie,
+      body: { name: 'Example Books' },
+    }),
+    409,
+    'OAUTH_APP_STATE',
+  );
+});
+
+test('logos: an upload is re-encoded, saved on the app and served; anything else is refused', async () => {
+  // A 1×1 PNG.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const upload = (body, type) =>
+    fetch(`${stack.api}/v1/me/developer/apps/logo`, {
+      method: 'PUT',
+      headers: { ...browserHeaders(tobi.cookie), 'content-type': type },
+      body,
+    });
+  await refused(await upload('<svg/>', 'image/svg+xml'), 415, 'INVALID_IMAGE');
+  const sent = await upload(png, 'image/png');
+  assert.equal(sent.status, 201);
+  const { id } = (await sent.json()).data;
+  assert.match(id, UUID);
+  const { app } = await tobiApp({ reviewed: false, logoUploadId: id });
+  assert.equal(app.logoUploadId, id);
+  const served = await fetch(`${stack.api}/v1/app-logos/${id}.webp`);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'image/webp');
+  // Someone else's logo can't be put on your app.
+  await refused(
+    await call('POST', '/v1/me/developer/apps', {
+      body: { ...appBody({ kind: 'public', logoUploadId: id }) },
+    }),
+    400,
+    'VALIDATION_FAILED',
+  );
+  assert.equal(
+    (await fetch(`${stack.api}/v1/app-logos/not-a-logo.webp`)).status,
+    404,
   );
 });
 
@@ -292,11 +483,18 @@ test('ask, allow, then straight back while nothing new is asked; a new scope ask
     url.searchParams.get('code'),
   );
 
-  // Same scopes again: no screen, a new code at once.
+  // Same scopes again: no screen. The check writes nothing (M-3); the page posts decide at once.
+  const codesBefore = (await database.pool.query('SELECT 1 FROM oauth_codes'))
+    .rows.length;
   const again = await check(query);
-  assert.equal(again.view, 'auto');
+  assert.equal(again.view, 'again');
+  assert.equal(
+    (await database.pool.query('SELECT 1 FROM oauth_codes')).rows.length,
+    codesBefore,
+  );
+  const straight = await decide(query, 'allow');
   assert.match(
-    new URL(again.redirect).searchParams.get('code'),
+    new URL((await straight.json()).data.redirect).searchParams.get('code'),
     /^[0-9A-Za-z]{43}$/,
   );
   // One more scope: the screen marks it new and the rest already allowed.
@@ -328,7 +526,9 @@ test('a decision for an app suspended after the check is the stopped page', asyn
 });
 
 test('apps: the secret once, the plan limit, changes waiting on a reviewed app, delete by name', async () => {
-  const made = await call('POST', '/v1/me/developer/apps', { body: appBody() });
+  const made = await call('POST', '/v1/me/developer/apps', {
+    body: { ...appBody(), emailCode: await liveCode(ada, ADA) },
+  });
   assert.equal(made.status, 201);
   assert.equal(made.headers.get('cache-control'), 'no-store');
   const { data } = await made.json();
@@ -342,7 +542,7 @@ test('apps: the secret once, the plan limit, changes waiting on a reviewed app, 
   // Free allows one app.
   await refused(
     await call('POST', '/v1/me/developer/apps', {
-      body: appBody({ name: 'Two' }),
+      body: { ...appBody({ name: 'Two' }), emailCode: await liveCode(ada, ADA) },
     }),
     403,
     'APP_LIMIT_REACHED',
@@ -378,7 +578,7 @@ test('apps: the secret once, the plan limit, changes waiting on a reviewed app, 
   const rolled = await call(
     'POST',
     `/v1/me/developer/apps/${data.app.clientId}/roll-secret`,
-    { body: { keepOld: true } },
+    { body: { keepOld: true, emailCode: await liveCode(ada, ADA, '654321') } },
   );
   assert.equal(rolled.status, 200);
   const roll = (await rolled.json()).data;

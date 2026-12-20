@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { publicApiCheckoutSchema } from './checkouts.js';
 import { API_KEY_MODES } from './keys.js';
+import { PUBLIC_API_SCOPES } from './scopes.js';
 
 /**
  * Reads of the public API (spec 2026-12-16-public-api-design, "First public routes"; step 4): the key
@@ -28,6 +29,8 @@ export const PUBLIC_API_EVENT_TYPES = [
   'payout.failed',
   // Step 8: sent only to the app whose grant ended, never written to the events tables.
   'app.authorization.revoked',
+  // Fix round 1 (review of #558, I-3): the app's scopes were narrowed, and so was this connection.
+  'app.authorization.updated',
 ] as const;
 export type PublicApiEventType = (typeof PUBLIC_API_EVENT_TYPES)[number];
 
@@ -134,6 +137,7 @@ export const PUBLIC_AUTHORIZATION_REVOKE_REASONS = [
   'app',
   'reuse',
   'deleted',
+  'scopes',
 ] as const;
 
 /** `app.authorization.revoked`'s object: which grant ended, for which account, and why. */
@@ -145,6 +149,20 @@ export const publicApiAuthorizationSchema = z.object({
 });
 export type PublicApiAuthorization = z.infer<
   typeof publicApiAuthorizationSchema
+>;
+
+/**
+ * `app.authorization.updated`'s object (fix round 1, I-3): the connection still works, with only these
+ * scopes now. Sent when the app's scopes were narrowed by an approved change or an edit.
+ */
+export const publicApiAuthorizationUpdateSchema = z.object({
+  object: z.literal('authorization'),
+  grant: idOf('grant'),
+  account: idOf('acct'),
+  scopes: z.array(z.enum(PUBLIC_API_SCOPES)).min(1),
+});
+export type PublicApiAuthorizationUpdate = z.infer<
+  typeof publicApiAuthorizationUpdateSchema
 >;
 
 /** An event and its object as it stands now (spec "Webhooks": each event carries current status). */
@@ -160,6 +178,7 @@ export const publicApiEventSchema = z.object({
       publicApiPayoutSchema,
       publicApiCheckoutSchema,
       publicApiAuthorizationSchema,
+      publicApiAuthorizationUpdateSchema,
     ]),
   }),
   /** App webhooks only (step 8): the connected account the event is about. */

@@ -42,6 +42,9 @@ export const OAUTH_GRANT_REVOKE_REASONS = [
   'reuse',
   'deleted',
   'suspended',
+  // Fix round 1 (review of #558, I-3): staff or the owner narrowed the app's scopes and none the
+  // grant held is left.
+  'scopes',
 ] as const;
 export type OAuthGrantRevokeReason =
   (typeof OAUTH_GRANT_REVOKE_REASONS)[number];
@@ -135,6 +138,21 @@ export function redirectUriProblems(uris: readonly string[]): string | null {
   return parts.length ? parts.join(' ') : null;
 }
 
+/**
+ * An app logo (fix round 1): an upload the server re-encoded and gave this id to (a UUID). Served,
+ * once saved on an app, at this path on the API's origin.
+ */
+export const APP_LOGO_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const appLogoPath = (id: string): string => `/v1/app-logos/${id}.webp`;
+
+/**
+ * "Example Books’ privacy policy", "Ledger’s privacy policy": a name ending in s takes only the
+ * apostrophe (board A6).
+ */
+export const possessive = (name: string): string =>
+  /s$/i.test(name.trim()) ? `${name.trim()}’` : `${name.trim()}’s`;
+
 const uriList = z
   .array(z.string().min(1))
   .max(OAUTH_URIS_MAX)
@@ -165,7 +183,7 @@ const scopeList = z
 export const oauthAppInputSchema = z
   .object({
     name: z.string().trim().min(1).max(OAUTH_APP_NAME_MAX),
-    logoUploadId: z.string().min(1).max(200).nullable(),
+    logoUploadId: z.string().regex(APP_LOGO_ID_PATTERN).nullable(),
     kind: z.enum(OAUTH_APP_KINDS),
     website: httpsUrl,
     privacyUrl: httpsUrl,
@@ -180,6 +198,17 @@ export const oauthAppInputSchema = z
   })
   .strict();
 export type OAuthAppInput = z.infer<typeof oauthAppInputSchema>;
+
+const emailCode = z.string().regex(/^\d{6}$/);
+
+/**
+ * Make an app. A server app gets a client secret that also works for live connections, so making one
+ * needs the code emailed by `POST /v1/me/developer/keys/code`, like a live key (fix round 1, I-1).
+ */
+export const oauthAppCreateSchema = oauthAppInputSchema
+  .extend({ emailCode: emailCode.optional() })
+  .strict();
+export type OAuthAppCreate = z.infer<typeof oauthAppCreateSchema>;
 
 /** An edit: any of the fields, except the kind (a server app can't lose its secret by an edit). */
 export const oauthAppUpdateSchema = oauthAppInputSchema
@@ -271,6 +300,8 @@ export type RevokeRequest = z.infer<typeof revokeRequestSchema>;
 export interface OAuthAppView {
   clientId: string;
   name: string;
+  /** The logo in force (`appLogoPath`), or null: the dashboard shows the name's initials. */
+  logoUploadId: string | null;
   kind: OAuthAppKind;
   website: string;
   privacyUrl: string;
@@ -288,6 +319,7 @@ export interface OAuthAppView {
   /** Edits to reviewed fields waiting for staff (decision 5); the fields above stay in force. */
   pendingRevision: {
     name: string;
+    logoUploadId: string | null;
     website: string;
     privacyUrl: string;
     redirectUris: string[];
@@ -339,6 +371,7 @@ export interface ConnectedAppView {
 export interface AuthorizeAppView {
   clientId: string;
   name: string;
+  logoUploadId: string | null;
   website: string;
   privacyUrl: string;
   reviewed: boolean;
@@ -352,12 +385,18 @@ export interface AuthorizeScope {
 
 /**
  * `GET /v1/oauth/authorize/check` and `POST …/decide` (decisions 3, 7 and 8): which A6 state the
- * consent page shows. `auto` sends the person straight on (a code, or an OAuth error back to the app).
+ * consent page shows. `auto` sends the person straight on (a code from decide, or an OAuth error back
+ * to the app).
  */
 export type AuthorizeCheck =
   | { view: 'bad' }
   | { view: 'suspended'; app: { name: string } }
   | { view: 'auto'; redirect: string }
+  /**
+   * Nothing new to ask (decision 7): the page posts Allow at once, with no screen. The check itself
+   * writes nothing (fix round 1, M-3); only that POST makes a code.
+   */
+  | { view: 'again'; app: AuthorizeAppView }
   | { view: 'signin'; app: AuthorizeAppView }
   | { view: 'blocked'; app: AuthorizeAppView; back: string }
   | {
@@ -368,6 +407,11 @@ export type AuthorizeCheck =
       own: boolean;
       /** The signed-in person's handle, for "Signed in as @…". */
       handle: string | null;
+      /**
+       * Your own app into your own live account (fix round 1, I-1): Allow needs the code emailed by
+       * `POST /v1/me/developer/keys/code`, as a live key does.
+       */
+      liveCode: boolean;
       scopes: AuthorizeScope[];
     };
 
@@ -376,6 +420,8 @@ export const authorizeDecideSchema = z
   .object({
     query: z.string().max(4_000),
     decision: z.enum(['allow', 'cancel']),
+    /** Allowing your own app into your live account: the emailed live key code (fix round 1, I-1). */
+    emailCode: emailCode.optional(),
   })
   .strict();
 export type AuthorizeDecide = z.infer<typeof authorizeDecideSchema>;
@@ -385,9 +431,12 @@ export const oauthReviewRequestSchema = z
   .object({ note: z.string().trim().min(1).max(OAUTH_REVIEW_NOTE_MAX) })
   .strict();
 
-/** Roll the client secret (A3): keep the old one 24 hours, or stop it now. */
+/**
+ * Roll the client secret (A3): keep the old one 24 hours, or stop it now. The new secret works for
+ * live connections, so it needs the emailed live key code (fix round 1, I-1).
+ */
 export const oauthRollSecretSchema = z
-  .object({ keepOld: z.boolean() })
+  .object({ keepOld: z.boolean(), emailCode: emailCode.optional() })
   .strict();
 
 /** Delete an app (A2): the name typed exactly, as the board asks. */

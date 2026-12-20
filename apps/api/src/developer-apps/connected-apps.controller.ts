@@ -23,7 +23,6 @@ import {
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
-import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
 
 const GRANT = /^grant_[0-9A-Za-z]{24}$/;
 const grantOf = (raw: string): string => {
@@ -34,10 +33,11 @@ const grantOf = (raw: string): string => {
 /**
  * Settings → Connected apps (public API step 8, decision 10, board A5): every account's own
  * connections. Revoke ends the grant's tokens at once and tells the app; Remove hides a connection
- * a suspension cut. Only while `oauth_apps` is on; signed in, CSRF on writes.
+ * a suspension cut. Signed in, CSRF on writes. Open whatever `oauth_apps` says (fix round 1, I-2):
+ * the switch is the emergency stop, and people can still see and end their connections while it is off.
  */
 @Controller('v1/me/connected-apps')
-@UseGuards(OAuthAppsOpenGuard, SessionGuard, CsrfGuard)
+@UseGuards(SessionGuard, CsrfGuard)
 export class ConnectedAppsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
