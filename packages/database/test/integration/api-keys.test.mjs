@@ -155,6 +155,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     live_secret_keys: 2,
     live_publishable_keys: 2,
     webhook_endpoints: 1,
+    oauth_apps: 1,
   });
   await database.pool.query(
     `INSERT INTO developer_limits (plan, name, value, reason)
@@ -169,6 +170,7 @@ test('limits: a stored row wins, otherwise the plan default', async (t) => {
     live_secret_keys: 10,
     live_publishable_keys: 10,
     webhook_endpoints: 5,
+    oauth_apps: 5,
   });
 });
 
