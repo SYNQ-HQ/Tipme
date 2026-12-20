@@ -833,3 +833,26 @@ export async function appConnectionCounts(
     test: rows.find((r) => r.mode === 'test')?.n ?? 0,
   };
 }
+
+/** The scopes of the account's active grant for this app and mode, or null when none (decision 7). */
+export async function activeGrantScopes(
+  db: Database | Tx,
+  {
+    appUuid,
+    userId,
+    mode,
+  }: { appUuid: string; userId: string; mode: ApiKeyMode },
+): Promise<PublicApiScope[] | null> {
+  const [row] = await db
+    .select({ scopes: oauthGrants.scopes })
+    .from(oauthGrants)
+    .where(
+      and(
+        eq(oauthGrants.appId, appUuid),
+        eq(oauthGrants.userId, userId),
+        eq(oauthGrants.mode, mode),
+        isNull(oauthGrants.revokedAt),
+      ),
+    );
+  return row ? (row.scopes as PublicApiScope[]) : null;
+}

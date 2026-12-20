@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { RETURN_URL_MAX_LENGTH } from './checkouts.js';
-import { API_KEY_MODES } from './keys.js';
+import { API_KEY_MODES, type ApiKeyMode } from './keys.js';
 import {
   isPublicApiScope,
   PUBLIC_API_SCOPES,
@@ -334,3 +334,82 @@ export interface ConnectedAppView {
   allowedAt: string;
   lastUsedAt: string | null;
 }
+
+/** The app as the consent screen shows it (board A6). Its website counts as verified once reviewed. */
+export interface AuthorizeAppView {
+  clientId: string;
+  name: string;
+  website: string;
+  privacyUrl: string;
+  reviewed: boolean;
+}
+
+/** One permission on the consent screen: asked for the first time, newly asked, or already allowed. */
+export interface AuthorizeScope {
+  id: PublicApiScope;
+  status: 'ask' | 'new' | 'had';
+}
+
+/**
+ * `GET /v1/oauth/authorize/check` and `POST …/decide` (decisions 3, 7 and 8): which A6 state the
+ * consent page shows. `auto` sends the person straight on (a code, or an OAuth error back to the app).
+ */
+export type AuthorizeCheck =
+  | { view: 'bad' }
+  | { view: 'suspended'; app: { name: string } }
+  | { view: 'auto'; redirect: string }
+  | { view: 'signin'; app: AuthorizeAppView }
+  | { view: 'blocked'; app: AuthorizeAppView; back: string }
+  | {
+      view: 'ask';
+      app: AuthorizeAppView;
+      mode: ApiKeyMode;
+      /** The signed-in person owns the app (board "own"). */
+      own: boolean;
+      /** The signed-in person's handle, for "Signed in as @…". */
+      handle: string | null;
+      scopes: AuthorizeScope[];
+    };
+
+/** The consent page's choice; the link's query is checked again, never trusted. */
+export const authorizeDecideSchema = z
+  .object({
+    query: z.string().max(4_000),
+    decision: z.enum(['allow', 'cancel']),
+  })
+  .strict();
+export type AuthorizeDecide = z.infer<typeof authorizeDecideSchema>;
+
+/** Send an app for review (A4), with a note for staff. */
+export const oauthReviewRequestSchema = z
+  .object({ note: z.string().trim().min(1).max(OAUTH_REVIEW_NOTE_MAX) })
+  .strict();
+
+/** Roll the client secret (A3): keep the old one 24 hours, or stop it now. */
+export const oauthRollSecretSchema = z
+  .object({ keepOld: z.boolean() })
+  .strict();
+
+/** Delete an app (A2): the name typed exactly, as the board asks. */
+export const oauthDeleteSchema = z
+  .object({ name: z.string().min(1).max(OAUTH_APP_NAME_MAX) })
+  .strict();
+
+/** Ops (A7–A8): staff's reason, required for reject, suspend and restore. */
+export const opsAppDecisionSchema = z
+  .object({ reason: z.string().trim().max(OAUTH_STAFF_REASON_MAX).optional() })
+  .strict();
+
+export const OPS_APP_FILTER_VALUES = [
+  'under',
+  'reviewed',
+  'rejected',
+  'suspended',
+  'all',
+] as const;
+export const opsAppListQuerySchema = z
+  .object({
+    state: z.enum(OPS_APP_FILTER_VALUES).default('under'),
+    q: z.string().trim().max(100).optional(),
+  })
+  .strict();

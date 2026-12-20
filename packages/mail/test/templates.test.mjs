@@ -505,6 +505,8 @@ test('no sample value reaches a subject or preheader', () => {
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
     announcement: ['subject', 'preheader'],
     service_notice: ['subject', 'preheader'],
+    // Public API step 8: the developer's own app's name, so they know which app staff decided on.
+    developer_app_review: ['appName'],
   };
   for (const [id, type] of Object.entries(MAIL_TYPES)) {
     const out = renderMail(id, type.sample, ctx);
@@ -1691,4 +1693,30 @@ test('the live key code covers making and rolling; the new-key notice names the 
       ctx,
     ),
   );
+});
+
+test('an app review email names the app, carries staff’s reason word for word, and no secret', () => {
+  for (const decision of [
+    'approved',
+    'rejected',
+    'changes_approved',
+    'changes_rejected',
+    'suspended',
+    'restored',
+  ]) {
+    const reason =
+      decision === 'approved' ? null : 'The privacy link is broken.';
+    const out = renderMail(
+      'developer_app_review',
+      { appName: 'Example Books', decision, reason },
+      ctx,
+    );
+    assert.match(out.subject, /Example Books/);
+    if (reason) assert.match(out.text, /The privacy link is broken\./);
+    else assert.doesNotMatch(out.text, /reason:/);
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /tm_cs_|app_[0-9A-Za-z]{24}|bachs|licen[cs]ed|regulat|approved|insured|protected/i,
+    );
+  }
 });

@@ -34,12 +34,13 @@ import {
   oauthApps,
   oauthGrants,
   profiles,
+  users,
 } from '../schema.js';
 import { developerLimits, developerPlanOf, hashApiKey } from './api-keys.js';
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
-import type { MailSealing } from './mail-queue.js';
+import { enqueueMail, type MailSealing } from './mail-queue.js';
 import { revokeGrantsIn } from './oauth-grants.js';
 import { appWebhookEndpoints, setAppWebhookEndpoint } from './webhooks.js';
 
@@ -976,4 +977,52 @@ export async function findAppForOps(
     ownerPlan: await developerPlanOf(db, row.ownerUserId),
     ownerSince: ownerSince ? ownerSince.toISOString() : null,
   };
+}
+
+/**
+ * Emails the app's owner a staff decision (Task 10): plain words and the reason word for word, to a
+ * verified address only. One email per decision (deduped on the app, the action and the moment).
+ */
+export async function mailAppDecision(
+  db: Database,
+  sealing: MailSealing,
+  {
+    decision,
+    action,
+    now = new Date(),
+  }: {
+    decision: AppDecision;
+    action: 'approve' | 'reject' | 'suspend' | 'restore';
+    now?: Date;
+  },
+): Promise<void> {
+  const [owner] = await db
+    .select({ email: users.email, verifiedAt: users.emailVerifiedAt })
+    .from(users)
+    .where(eq(users.id, decision.ownerUserId));
+  if (!owner?.email || !owner.verifiedAt) return;
+  const kind =
+    action === 'suspend'
+      ? 'suspended'
+      : action === 'restore'
+        ? 'restored'
+        : decision.subject === 'changes'
+          ? action === 'approve'
+            ? 'changes_approved'
+            : 'changes_rejected'
+          : action === 'approve'
+            ? 'approved'
+            : 'rejected';
+  await enqueueMail(db, sealing, {
+    type: 'developer_app_review',
+    to: owner.email,
+    userId: decision.ownerUserId,
+    data: {
+      appName: decision.appName,
+      decision: kind,
+      reason: decision.reason,
+    },
+    dedupeKey: `developer_app_review:${decision.appUuid}:${kind}:${now.toISOString()}`,
+    now,
+  });
 }

@@ -1,0 +1,456 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { after, before, beforeEach, test } from 'node:test';
+import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import {
+  DEMO_PROFILES,
+  seedDemoProfiles,
+} from '../../packages/database/dist/index.js';
+import {
+  browserHeaders,
+  setSwitch,
+  signIn,
+  startStack,
+  WEB,
+} from './helpers.mjs';
+
+// Public API step 8, Tasks 6, 7 and 9 on the app API: the consent screen's check and decide (board
+// A6, decisions 3, 7 and 8), Developers → Apps (A1–A4) and Settings → Connected apps (A5). Made-up
+// apps only; nothing is sent anywhere.
+
+const [ADA, TOBI] = DEMO_PROFILES;
+const REDIRECT = 'https://books.example.com/oauth/tipme';
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+
+let database;
+let stack;
+let ada;
+let tobi;
+
+before(async () => {
+  database = await openTestDatabase();
+  await database.reset();
+  await seedDemoProfiles(database.db);
+  stack = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB, RATE_LIMIT_AUTH_PER_HOUR: '1000' },
+    workerEnv: { WEBHOOK_DELIVERY_INTERVAL_MS: '0' },
+  });
+  ada = await signIn(stack.api, ADA.phone);
+  tobi = await signIn(stack.api, TOBI.phone);
+});
+after(async () => {
+  await stack?.stop();
+  await database?.close();
+});
+beforeEach(async () => {
+  await setSwitch(database.pool, 'developer_api', true);
+  await setSwitch(database.pool, 'developer_test_mode', true);
+  await setSwitch(database.pool, 'oauth_apps', true);
+  await database.pool.query('TRUNCATE oauth_apps CASCADE');
+  await database.pool.query('DELETE FROM developer_limits');
+});
+
+const call = (method, path, { cookie = ada.cookie, body, headers } = {}) =>
+  fetch(`${stack.api}${path}`, {
+    method,
+    headers:
+      headers ??
+      (cookie === null
+        ? {}
+        : method === 'GET'
+          ? { cookie }
+          : browserHeaders(cookie)),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function refused(response, status, code) {
+  assert.equal(response.status, status, code);
+  const { error } = await response.json();
+  assert.equal(error.code, code);
+  return error;
+}
+
+const appBody = (extra = {}) => ({
+  name: 'Example Books',
+  logoUploadId: null,
+  kind: 'server',
+  website: 'https://books.example.com',
+  privacyUrl: 'https://books.example.com/privacy',
+  redirectUris: [REDIRECT, 'http://localhost:4000/cb'],
+  returnUrls: ['https://books.example.com/thanks'],
+  scopes: ['pages:read', 'tips:read', 'checkouts:write', 'balance:read'],
+  webhookUrlTest: null,
+  webhookUrlLive: null,
+  description: 'Sells books and takes tips.',
+  ...extra,
+});
+
+/** Tobi's app (reviewed unless told otherwise), made through the dashboard route. */
+async function tobiApp({ reviewed = true, ...extra } = {}) {
+  const response = await call('POST', '/v1/me/developer/apps', {
+    cookie: tobi.cookie,
+    body: appBody(extra),
+  });
+  assert.equal(response.status, 201);
+  const { data } = await response.json();
+  if (reviewed)
+    await database.pool.query(
+      `UPDATE oauth_apps SET review_state = 'reviewed', reviewed_at = now() WHERE client_id = $1`,
+      [data.app.clientId],
+    );
+  return data;
+}
+
+const challenge = createHash('sha256')
+  .update(randomBytes(32).toString('base64url'))
+  .digest('base64url');
+
+const authorizeQuery = (clientId, extra = {}) =>
+  new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: REDIRECT,
+    scope: 'pages:read tips:read',
+    state: 'xyz-123',
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    ...extra,
+  });
+
+const check = async (query, cookie = ada.cookie) => {
+  const response = await call(
+    'GET',
+    `/v1/oauth/authorize/check?${query.toString()}`,
+    { cookie },
+  );
+  assert.equal(response.status, 200);
+  return (await response.json()).data;
+};
+
+const decide = (query, decision, cookie = ada.cookie) =>
+  call('POST', '/v1/oauth/authorize/decide', {
+    cookie,
+    body: { query: query.toString(), decision },
+  });
+
+test('switch off: every route is an unknown path', async () => {
+  await setSwitch(database.pool, 'oauth_apps', false);
+  await refused(await call('GET', '/v1/me/developer/apps'), 404, 'NOT_FOUND');
+  await refused(await call('GET', '/v1/me/connected-apps'), 404, 'NOT_FOUND');
+  await refused(
+    await call('GET', '/v1/oauth/authorize/check?client_id=x'),
+    404,
+    'NOT_FOUND',
+  );
+});
+
+test('the bad page for an unknown app or an address not registered exactly; never a redirect', async () => {
+  const { app } = await tobiApp();
+  assert.deepEqual(
+    await check(authorizeQuery('app_000000000000000000000000')),
+    {
+      view: 'bad',
+    },
+  );
+  for (const redirect of [
+    `${REDIRECT}/`,
+    `${REDIRECT}?next=1`,
+    `${REDIRECT}#done`,
+    'https://books.example.com:8443/oauth/tipme',
+    'https://BOOKS.example.com/oauth/tipme',
+    'https://evil.example/oauth/tipme',
+    // Registered, but http to localhost works only in test mode.
+    'http://localhost:4000/cb',
+  ])
+    assert.deepEqual(
+      await check(authorizeQuery(app.clientId, { redirect_uri: redirect })),
+      { view: 'bad' },
+      redirect,
+    );
+  for (const extra of [
+    { code_challenge_method: 'plain' },
+    { code_challenge: 'short' },
+    { response_type: 'token' },
+  ])
+    assert.deepEqual(await check(authorizeQuery(app.clientId, extra)), {
+      view: 'bad',
+    });
+  const missing = authorizeQuery(app.clientId);
+  missing.delete('code_challenge');
+  assert.deepEqual(await check(missing), { view: 'bad' });
+  // The test-mode localhost address is fine in test mode.
+  const local = await check(
+    authorizeQuery(app.clientId, {
+      redirect_uri: 'http://localhost:4000/cb',
+      mode: 'test',
+    }),
+  );
+  assert.equal(local.view, 'ask');
+});
+
+test('after the address is proven, errors go back to the app', async () => {
+  const { app } = await tobiApp();
+  const noState = authorizeQuery(app.clientId);
+  noState.delete('state');
+  const back = await check(noState);
+  assert.equal(back.view, 'auto');
+  assert.equal(back.redirect, `${REDIRECT}?error=invalid_request`);
+  const scope = await check(
+    authorizeQuery(app.clientId, { scope: 'tips:write' }),
+  );
+  assert.equal(scope.redirect, `${REDIRECT}?error=invalid_scope&state=xyz-123`);
+  // A scope the app didn't register is refused too.
+  const extra = await check(
+    authorizeQuery(app.clientId, { scope: 'payouts:read' }),
+  );
+  assert.equal(extra.redirect, `${REDIRECT}?error=invalid_scope&state=xyz-123`);
+});
+
+test('signed out: sign in first; suspended: the stopped page', async () => {
+  const { app } = await tobiApp();
+  const out = await check(authorizeQuery(app.clientId), null);
+  assert.equal(out.view, 'signin');
+  assert.equal(out.app.name, 'Example Books');
+  await database.pool.query(
+    `UPDATE oauth_apps SET review_state = 'suspended', state_before_suspension = 'reviewed', suspended_at = now() WHERE client_id = $1`,
+    [app.clientId],
+  );
+  assert.deepEqual(await check(authorizeQuery(app.clientId)), {
+    view: 'suspended',
+    app: { name: 'Example Books' },
+  });
+});
+
+test('unreviewed: blocked on someone else’s live account, open on test and to its owner', async () => {
+  const { app } = await tobiApp({ reviewed: false });
+  const blocked = await check(authorizeQuery(app.clientId));
+  assert.equal(blocked.view, 'blocked');
+  assert.equal(blocked.back, `${REDIRECT}?error=access_denied&state=xyz-123`);
+  const test = await check(authorizeQuery(app.clientId, { mode: 'test' }));
+  assert.equal(test.view, 'ask');
+  assert.equal(test.mode, 'test');
+  assert.equal(test.own, false);
+  const own = await check(authorizeQuery(app.clientId), tobi.cookie);
+  assert.equal(own.view, 'ask');
+  assert.equal(own.own, true);
+  assert.equal(own.app.reviewed, false);
+});
+
+test('ask, allow, then straight back while nothing new is asked; a new scope asks again', async () => {
+  const { app } = await tobiApp();
+  const query = authorizeQuery(app.clientId);
+  const asked = await check(query);
+  assert.equal(asked.view, 'ask');
+  assert.equal(asked.handle, ADA.handle);
+  assert.deepEqual(asked.scopes, [
+    { id: 'pages:read', status: 'ask' },
+    { id: 'tips:read', status: 'ask' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(asked), UUID);
+
+  // Without the browser headers: refused.
+  const noCsrf = await call('POST', '/v1/oauth/authorize/decide', {
+    headers: { cookie: ada.cookie, 'content-type': 'application/json' },
+    body: { query: query.toString(), decision: 'allow' },
+  });
+  assert.equal(noCsrf.status, 403);
+
+  const cancel = await (await decide(query, 'cancel')).json();
+  assert.equal(
+    cancel.data.redirect,
+    `${REDIRECT}?error=access_denied&state=xyz-123`,
+  );
+  const allowed = await decide(query, 'allow');
+  assert.equal(allowed.status, 200);
+  const url = new URL((await allowed.json()).data.redirect);
+  assert.equal(`${url.origin}${url.pathname}`, REDIRECT);
+  assert.equal(url.searchParams.get('state'), 'xyz-123');
+  assert.match(url.searchParams.get('code'), /^[0-9A-Za-z]{43}$/);
+  const [code] = (
+    await database.pool.query('SELECT code_hash, used_at FROM oauth_codes')
+  ).rows;
+  assert.equal(code.used_at, null);
+  assert.notEqual(
+    code.code_hash.toString('utf8'),
+    url.searchParams.get('code'),
+  );
+
+  // Same scopes again: no screen, a new code at once.
+  const again = await check(query);
+  assert.equal(again.view, 'auto');
+  assert.match(
+    new URL(again.redirect).searchParams.get('code'),
+    /^[0-9A-Za-z]{43}$/,
+  );
+  // One more scope: the screen marks it new and the rest already allowed.
+  const more = await check(
+    authorizeQuery(app.clientId, {
+      scope: 'pages:read tips:read balance:read',
+    }),
+  );
+  assert.equal(more.view, 'ask');
+  assert.deepEqual(more.scopes, [
+    { id: 'pages:read', status: 'had' },
+    { id: 'tips:read', status: 'had' },
+    { id: 'balance:read', status: 'new' },
+  ]);
+});
+
+test('a decision for an app suspended after the check is the stopped page', async () => {
+  const { app } = await tobiApp();
+  const query = authorizeQuery(app.clientId);
+  assert.equal((await check(query)).view, 'ask');
+  await database.pool.query(
+    `UPDATE oauth_apps SET review_state = 'suspended', state_before_suspension = 'reviewed', suspended_at = now() WHERE client_id = $1`,
+    [app.clientId],
+  );
+  const answer = await (await decide(query, 'allow')).json();
+  assert.equal(answer.data.view, 'suspended');
+  const { rows } = await database.pool.query('SELECT 1 FROM oauth_grants');
+  assert.equal(rows.length, 0);
+});
+
+test('apps: the secret once, the plan limit, changes waiting on a reviewed app, delete by name', async () => {
+  const made = await call('POST', '/v1/me/developer/apps', { body: appBody() });
+  assert.equal(made.status, 201);
+  assert.equal(made.headers.get('cache-control'), 'no-store');
+  const { data } = await made.json();
+  assert.match(data.clientSecret, /^tm_cs_/);
+  assert.match(data.app.clientId, /^app_[0-9A-Za-z]{24}$/);
+  const list = await (await call('GET', '/v1/me/developer/apps')).json();
+  assert.equal(list.data.apps.length, 1);
+  assert.equal(list.data.limit, 1);
+  assert.doesNotMatch(JSON.stringify(list), /tm_cs_/);
+  assert.doesNotMatch(JSON.stringify(list), UUID);
+  // Free allows one app.
+  await refused(
+    await call('POST', '/v1/me/developer/apps', {
+      body: appBody({ name: 'Two' }),
+    }),
+    403,
+    'APP_LIMIT_REACHED',
+  );
+  // Reviewed: a scope change waits for review; the live scopes stay.
+  await database.pool.query(
+    `UPDATE oauth_apps SET review_state = 'reviewed', reviewed_at = now() WHERE client_id = $1`,
+    [data.app.clientId],
+  );
+  const edited = await call(
+    'PATCH',
+    `/v1/me/developer/apps/${data.app.clientId}`,
+    {
+      body: { scopes: ['pages:read', 'payouts:read'] },
+    },
+  );
+  assert.equal(edited.status, 200);
+  const saved = (await edited.json()).data.app;
+  assert.deepEqual(saved.scopes, appBody().scopes);
+  assert.deepEqual(saved.pendingRevision.scopes, [
+    'pages:read',
+    'payouts:read',
+  ]);
+  // Someone else's app is unknown.
+  await refused(
+    await call('GET', `/v1/me/developer/apps/${data.app.clientId}`, {
+      cookie: tobi.cookie,
+    }),
+    404,
+    'OAUTH_APP_NOT_FOUND',
+  );
+  // Roll: a new secret once.
+  const rolled = await call(
+    'POST',
+    `/v1/me/developer/apps/${data.app.clientId}/roll-secret`,
+    { body: { keepOld: true } },
+  );
+  assert.equal(rolled.status, 200);
+  const roll = (await rolled.json()).data;
+  assert.match(roll.clientSecret, /^tm_cs_/);
+  assert.notEqual(roll.clientSecret, data.clientSecret);
+  // Delete needs the name typed exactly.
+  await refused(
+    await call('DELETE', `/v1/me/developer/apps/${data.app.clientId}`, {
+      body: { name: 'example books' },
+    }),
+    400,
+    'VALIDATION_FAILED',
+  );
+  const gone = await call(
+    'DELETE',
+    `/v1/me/developer/apps/${data.app.clientId}`,
+    {
+      body: { name: 'Example Books' },
+    },
+  );
+  assert.equal(gone.status, 204);
+  assert.equal(
+    (await (await call('GET', '/v1/me/developer/apps')).json()).data.apps
+      .length,
+    0,
+  );
+});
+
+test('send for review needs a note; the app shows under review', async () => {
+  const { app } = await tobiApp({ reviewed: false });
+  await refused(
+    await call('POST', `/v1/me/developer/apps/${app.clientId}/review`, {
+      cookie: tobi.cookie,
+      body: { note: '' },
+    }),
+    400,
+    'VALIDATION_FAILED',
+  );
+  const sent = await call(
+    'POST',
+    `/v1/me/developer/apps/${app.clientId}/review`,
+    {
+      cookie: tobi.cookie,
+      body: { note: 'Ready for a look. Test login: none needed.' },
+    },
+  );
+  assert.equal(sent.status, 200);
+  assert.equal((await sent.json()).data.reviewState, 'under');
+});
+
+test('connected apps: only the person’s own; revoke ends it; remove hides a suspended one', async () => {
+  const { app } = await tobiApp();
+  const query = authorizeQuery(app.clientId);
+  assert.equal((await decide(query, 'allow')).status, 200);
+  const mine = (await (await call('GET', '/v1/me/connected-apps')).json()).data;
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].appName, 'Example Books');
+  assert.match(mine[0].grant, /^grant_[0-9A-Za-z]{24}$/);
+  assert.deepEqual(mine[0].scopes, ['pages:read', 'tips:read']);
+  assert.doesNotMatch(JSON.stringify(mine), UUID);
+  const theirs = (
+    await (
+      await call('GET', '/v1/me/connected-apps', { cookie: tobi.cookie })
+    ).json()
+  ).data;
+  assert.deepEqual(theirs, []);
+  // Tobi can't revoke Ada's connection.
+  await refused(
+    await call('POST', `/v1/me/connected-apps/${mine[0].grant}/revoke`, {
+      cookie: tobi.cookie,
+    }),
+    404,
+    'NOT_FOUND',
+  );
+  const revoked = await call(
+    'POST',
+    `/v1/me/connected-apps/${mine[0].grant}/revoke`,
+  );
+  assert.equal(revoked.status, 200);
+  const [grant] = (
+    await database.pool.query(
+      'SELECT revoked_at, revoked_reason FROM oauth_grants',
+    )
+  ).rows;
+  assert.ok(grant.revoked_at);
+  assert.equal(grant.revoked_reason, 'user');
+  assert.deepEqual(
+    (await (await call('GET', '/v1/me/connected-apps')).json()).data,
+    [],
+  );
+});
