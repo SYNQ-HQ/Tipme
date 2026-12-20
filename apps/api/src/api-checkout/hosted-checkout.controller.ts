@@ -72,17 +72,9 @@ export function hostedReturnLinkOf(record: ApiCheckoutRecord): string | null {
  */
 const payBody = new DeferredZodValidation(hostedCheckoutPayRequestSchema);
 
-type Words = { supporterName: string | null; message: string | null };
-
 export const viewOf = (
   record: ApiCheckoutRecord,
-  {
-    appName = null,
-    sent = null,
-  }: {
-    appName?: string | null;
-    sent?: Pick<Words, 'supporterName'> | null;
-  } = {},
+  { appName = null }: { appName?: string | null } = {},
 ): HostedCheckoutView => ({
   status: record.status,
   amountMinor: record.amountMinor.toString(),
@@ -93,17 +85,10 @@ export const viewOf = (
   // A developer's checkout is for a person's own page (spec, owner 16 Dec 2026): no business page.
   recipientVerifiedBusiness: false,
   // This view has no auth: the checkout id is the key, and the site that made it holds it (review
-  // C-1). So it carries only what the boards show. Pending (C1): the words the site itself sent, to
-  // edit. Paying (C2): the tip's name, as "Tip from <name>", never the message the supporter typed
-  // (messages reach apps only with tips.messages:read). Decided (C4, C5, C8): neither.
-  supporterName:
-    record.status === 'pending'
-      ? record.supporterName
-      : record.status === 'paying'
-        ? sent
-          ? sent.supporterName
-          : record.supporterName
-        : null,
+  // C-1). So it carries only the site's own words, and only while pending (C1), to edit. Once Pay is
+  // pressed it carries no name and no message at all (ruling m-A, 20 Dec 2026): the page draws C2's
+  // and C3's "Tip from" from its own state, and after a reload mid-payment the line is absent.
+  supporterName: record.status === 'pending' ? record.supporterName : null,
   message: record.status === 'pending' ? record.message : null,
   // An app's checkout names the app on the sharing line; a key's names returnHost. `viaApp` keeps an
   // app's checkout from naming a site when the app's name can't be read (review m-5).
@@ -152,11 +137,10 @@ export class HostedCheckoutController {
     const db = this.database.db;
     const record = await findApiCheckout(db, id);
     if (!record) throw new NotFoundException();
-    const [appName, sent] = await Promise.all([
-      record.grantUuid ? apiCheckoutAppName(db, record.grantUuid) : null,
-      record.status === 'paying' ? apiCheckoutSentWords(db, record) : null,
-    ]);
-    return { data: viewOf(record, { appName, sent }) };
+    const appName = record.grantUuid
+      ? await apiCheckoutAppName(db, record.grantUuid)
+      : null;
+    return { data: viewOf(record, { appName }) };
   }
 
   /**

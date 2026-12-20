@@ -224,8 +224,8 @@ test('once Pay made the tip, a later press keeps its words and the view shows th
   });
   const paying = (await (await read(checkout.publicId)).json()).data;
   assert.equal(paying.status, 'paying');
-  // Board C2 shows "Tip from <name>" while paying; the name is the tip's.
-  assert.equal(paying.supporterName, 'Tobi');
+  // Ruling m-A: no name on the view once Pay is pressed; the page keeps the supporter's own.
+  assert.equal(paying.supporterName, null);
   // Review C-1: the view has no auth (the id is the key, and the site holds it), so the message
   // the supporter typed is never on it once Pay is pressed: messages reach apps only with
   // tips.messages:read.
@@ -237,6 +237,21 @@ test('once Pay made the tip, a later press keeps its words and the view shows th
   const paid = (await (await read(checkout.publicId)).json()).data;
   assert.equal(paid.message, null);
   assert.equal(paid.supporterName, null);
+});
+
+test('once Pay is pressed, an unauthenticated read carries no supporter name at all', async () => {
+  // Ruling m-A (coordinator, 20 Dec 2026): the view has no auth, so after Pay it never carries a
+  // name, neither the one typed nor the site's own pre-fill. The page draws C2's line from its state.
+  for (const body of [undefined, { supporterName: 'Kemi A.', message: 'Hi' }]) {
+    const checkout = await make();
+    const pressed = await pay(checkout.publicId, body);
+    assert.equal(pressed.status, 201, await pressed.clone().text());
+    const paying = (await (await read(checkout.publicId)).json()).data;
+    assert.equal(paying.status, 'paying');
+    assert.equal(paying.supporterName, null);
+    assert.equal(paying.message, null);
+    assert.doesNotMatch(JSON.stringify(paying), /Bola|Kemi|private note|"Hi"/);
+  }
 });
 
 test('two presses at once with different words make one tip, with one press’s words', async () => {

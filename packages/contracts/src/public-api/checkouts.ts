@@ -142,8 +142,8 @@ export interface HostedCheckoutView {
   recipientAvatarPath?: string | null;
   recipientVerifiedBusiness?: boolean;
   /**
-   * The supporter's name, only as the boards show it (the view has no auth): the site's while pending
-   * (C1's editable field), the tip's while paying (C2's "Tip from"), null once decided.
+   * The name the site sent, for C1's editable field, only while pending (the view has no auth). Null
+   * once Pay is pressed (ruling m-A): the page draws "Tip from" from what the supporter left.
    */
   supporterName: string | null;
   /**
