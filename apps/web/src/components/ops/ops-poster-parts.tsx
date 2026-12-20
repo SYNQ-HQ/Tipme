@@ -138,6 +138,8 @@ export type OpsTableRow = {
   onOpen?: () => void;
   /** The button's name when the first cell's text doesn't say enough. */
   openLabel?: string;
+  /** Needs a look (reference tr.hot): a paused key, a failing endpoint, an open alert. */
+  hot?: boolean;
 };
 
 /**
@@ -148,18 +150,21 @@ export function OpsTable({
   label,
   head,
   rows,
+  columns,
 }: {
   label: string;
   head: string[];
   rows: OpsTableRow[];
+  /** A class per column, on its head and its cells (reference .gt th.op: dropped when narrow). */
+  columns?: (string | undefined)[];
 }) {
   return (
     <div className="ops-ot">
       <table aria-label={label}>
         <thead>
           <tr>
-            {head.map((h) => (
-              <th key={h} scope="col">
+            {head.map((h, i) => (
+              <th key={h} scope="col" className={columns?.[i]}>
                 {h}
               </th>
             ))}
@@ -169,11 +174,15 @@ export function OpsTable({
           {rows.map((row) => (
             <tr
               key={row.key}
-              className={row.onOpen ? 'ops-open' : undefined}
+              className={
+                [row.onOpen && 'ops-open', row.hot && 'ops-hot']
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
               onClick={row.onOpen}
             >
               {row.cells.map((cell, i) => (
-                <td key={i}>
+                <td key={i} className={columns?.[i]}>
                   {i === 0 && row.onOpen ? (
                     <button
                       type="button"

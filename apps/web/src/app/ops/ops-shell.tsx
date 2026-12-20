@@ -267,14 +267,6 @@ function OpsGranted({
   useEffect(() => {
     void loadGivingRoles().then((roles) => setGiving(roles !== null));
   }, []);
-  // Connect with TipMe (public API step 8): Developers shows only while oauth_apps is on. The queue
-  // answers 404 while it is off, and 403 to staff who can't read it (the menu hides it for them).
-  const [oauthApps, setOauthApps] = useState(false);
-  useEffect(() => {
-    void apiFetch('/v1/ops/developers/apps?state=under').then((result) =>
-      setOauthApps(result.ok || result.status === 403),
-    );
-  }, []);
   // You collect sign-ups paused (the reserve rule broken): a banner on every admin page, for staff
   // who may read the reserve.
   const mayViewCollect = can(access, 'collect.view');
@@ -283,7 +275,7 @@ function OpsGranted({
     return (
       <OpsPosterFrame
         permissions={access.permissions}
-        features={{ business, giving, oauthApps }}
+        features={{ business, giving }}
         pathname={pathname}
         approvals={approvals.count}
         role={access.role}
@@ -303,7 +295,7 @@ function OpsGranted({
   return (
     <OpsFrame
       permissions={access.permissions}
-      features={{ business, giving, oauthApps }}
+      features={{ business, giving }}
       pathname={pathname}
       approvals={<ApprovalsCount count={approvals.count} />}
       onLeave={onLeave}

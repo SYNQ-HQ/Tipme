@@ -1,45 +1,49 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { can, useOpsAccess } from '@/lib/ops-client';
+import {
+  developersTabCurrent,
+  developersTabs,
+} from '@/lib/developers/ops-developers-tabs';
+import { useOpsAccess } from '@/lib/ops-client';
+import { apiFetch } from '@/lib/session-client';
 
-// Ops → Developers' tabs (public API step 8, board A7): one tab now, Apps. Step 10 adds the
-// Developers overview, key lookup and limits beside it (its plan extends this list).
+// Ops → Developers' tabs: step 10's Overview, Key lookup, Limits and Leak alerts (boards O1–O4), and
+// step 8's Apps (A7) while the oauth_apps switch is on. Its queue answers 404 while the switch is
+// off, as the admin shell's menu probe reads it.
 
-export const OPS_DEVELOPERS_TABS: {
-  href: string;
-  label: string;
-  needs: string[];
-}[] = [
-  {
-    href: '/ops/developers/apps',
-    label: 'Apps',
-    needs: ['developers.view', 'developers.manage'],
-  },
-];
-
-/** The pills under each Developers head, for whoever may read each one. */
+/** The pills under each Developers head, for whoever may read them. */
 export function DevelopersTabs() {
   const access = useOpsAccess();
   const pathname = usePathname();
-  const tabs = OPS_DEVELOPERS_TABS.filter((tab) =>
-    tab.needs.some((permission) => can(access, permission)),
-  );
+  const [oauthApps, setOauthApps] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void apiFetch('/v1/ops/developers/apps?state=under').then((result) => {
+      if (live) setOauthApps(result.ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const tabs = developersTabs(access.permissions, oauthApps);
   if (tabs.length === 0) return null;
-  const current = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
   return (
     <nav aria-label="Developers" className="ops-fil dp-rv">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.href}
-          href={tab.href}
-          aria-current={current(tab.href) ? 'page' : undefined}
-          className={`dp-pill ops-pill-sm ${current(tab.href) ? 'dp-pill-black' : 'ops-pill-chip'}`}
-        >
-          {tab.label}
-        </Link>
-      ))}
+      {tabs.map((tab) => {
+        const current = developersTabCurrent(tab.href, pathname);
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            aria-current={current ? 'page' : undefined}
+            className={`dp-pill ops-pill-sm ${current ? 'dp-pill-black' : 'ops-pill-chip'}`}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
