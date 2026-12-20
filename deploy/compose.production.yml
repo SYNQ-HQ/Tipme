@@ -123,6 +123,10 @@ x-api-env: &api-env
   OPS_TOTP_KEY: ${OPS_TOTP_KEY:?}
   # CI signs changelog drafts and deploy syncs with this; blank means those routes are off (404).
   CHANGELOG_SIGNING_SECRET: ${CHANGELOG_SIGNING_SECRET:-}
+  # GitHub secret scanning (public API step 10): GitHub's report-signing keys (blank: GitHub's meta
+  # API) and an optional token sent only there. The public API fetches them over `egress`.
+  GITHUB_SECRET_SCANNING_KEYS_URL: ${GITHUB_SECRET_SCANNING_KEYS_URL:-}
+  GITHUB_SECRET_SCANNING_TOKEN: ${GITHUB_SECRET_SCANNING_TOKEN:-}
   MAIL_SEAL_KEY: ${MAIL_SEAL_KEY:?}
   OPS_TRACE_URL_TEMPLATE: ${OPS_TRACE_URL_TEMPLATE:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
