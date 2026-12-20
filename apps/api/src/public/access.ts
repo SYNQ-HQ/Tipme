@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { ApiKeyKind, PublicApiScope } from '@tipme/contracts';
 import type { ApiKeyRecord } from '@tipme/database';
 import type { Request } from 'express';
+import type { PublicCaller } from './caller.js';
 
 export const PUBLIC_ACCESS = 'tipme:public-access';
 
@@ -22,7 +23,23 @@ export const PublicAccess = (rule: Partial<PublicAccessRule> = {}) =>
     kinds: rule.kinds ?? ['secret'],
   } satisfies PublicAccessRule);
 
-export type PublicRequest = Request & { apiKey?: ApiKeyRecord };
+export const OAUTH_ENDPOINT = 'tipme:oauth-endpoint';
+
+/**
+ * The OAuth token and revoke endpoints (step 8): no key rule; the endpoint authenticates the app
+ * (client id and secret) itself, and the key guards let it through.
+ */
+export const OAuthEndpoint = (kind: 'token' | 'revoke') =>
+  SetMetadata(OAUTH_ENDPOINT, kind);
+
+/**
+ * `apiKey` is set for a key's call exactly as before step 8; `caller` for every authenticated call
+ * (a key or an OAuth app's token), which routes read.
+ */
+export type PublicRequest = Request & {
+  apiKey?: ApiKeyRecord;
+  caller?: PublicCaller;
+};
 
 export const PUBLIC_RESPONSE = 'tipme:public-response';
 

@@ -47,7 +47,11 @@ export function publicLiveTip(
     currency: 'NGN',
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),
-    source: tip.checkoutPublicId ? 'api_key' : 'tipme',
+    source: tip.checkoutPublicId
+      ? tip.keyPublicId
+        ? 'api_key'
+        : 'app'
+      : 'tipme',
     tag: tip.tag,
     key: tip.keyPublicId,
     checkout: tip.checkoutPublicId,
@@ -73,7 +77,7 @@ export function publicTestTip(
     currency: 'NGN',
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),
-    source: 'api_key',
+    source: tip.keyPublicId ? 'api_key' : 'app',
     // A test checkout's tip never came through a tip link.
     tag: null,
     key: tip.keyPublicId,

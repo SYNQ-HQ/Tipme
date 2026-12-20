@@ -96,6 +96,7 @@ export const row = (n: number, status = 200): RequestLogRow => ({
     kind: 'secret',
     last4: 'k001',
   },
+  app: null,
 });
 
 export type Api = {
@@ -144,7 +145,13 @@ export async function stub(page: Page, api: Api) {
     const path = url.pathname.replace(/^.*\/v1\/me\/developer/, '');
     const name = `${req.method()} ${path}`;
     api.seen!.push(`${name}${url.search}`);
-    const body = req.postDataJSON?.() ?? null;
+    // A logo upload's body is the picture, not JSON.
+    let body: unknown = null;
+    try {
+      body = req.postDataJSON?.() ?? null;
+    } catch {
+      body = null;
+    }
     const own = api.on?.[name];
     if (own) return own(route, body);
     const mode = url.searchParams.get('mode') ?? 'test';
@@ -178,9 +185,11 @@ export async function stub(page: Page, api: Api) {
 export function overview(
   over: Partial<DeveloperOverview['steps']> = {},
   live = true,
+  oauthApps = false,
 ): DeveloperOverview {
   return {
     modes: { test: true, live },
+    oauthApps,
     steps: {
       testKey: false,
       testCall: false,

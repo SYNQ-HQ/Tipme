@@ -1,6 +1,7 @@
 /**
- * Where to go after signing in: only a dashboard (or admin) path on this site, or the /pro page
- * (a signed-out person who pressed Get Pro comes back to buy), resolved the way the browser
+ * Where to go after signing in: only a dashboard (or admin) path on this site, the /pro page
+ * (a signed-out person who pressed Get Pro comes back to buy), or the consent page with its query
+ * (Connect with TipMe: back to the exact request an app sent), resolved the way the browser
  * would (so "/\evil.com" or "//evil.com" can never leave it). Anything else goes to the dashboard.
  */
 export function safeNext(value: string | null, origin: string): string {
@@ -12,6 +13,9 @@ export function safeNext(value: string | null, origin: string): string {
     const within = (root: string) =>
       url.pathname === root || url.pathname.startsWith(`${root}/`);
     if (url.pathname === '/pro') return '/pro';
+    // Exactly this one path, never below it: the query is the app's request, checked again there.
+    if (url.pathname === '/oauth/authorize')
+      return `${url.pathname}${url.search}`;
     if (!within('/dashboard') && !within('/ops')) return '/dashboard';
     return `${url.pathname}${url.search}`;
   } catch {

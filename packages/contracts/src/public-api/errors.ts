@@ -24,6 +24,13 @@ export const PUBLIC_API_ERROR_CODES = [
   'TOO_MANY_OPEN_CHECKOUTS',
   // Step 3 (live checkouts): a key paused for card testing.
   'KEY_PAUSED',
+  // Step 8 (OAuth apps).
+  'APP_SUSPENDED',
+  'APP_NOT_REVIEWED',
+  'GRANT_REVOKED',
+  'APP_LIMIT_REACHED',
+  // Fix round 1 (review of #558, I-4): an app paused on one account for card testing.
+  'APP_PAUSED',
 ] as const;
 export type PublicApiErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number];
 
@@ -114,6 +121,31 @@ export const PUBLIC_API_ERRORS: Record<
     status: 403,
     message:
       'This key is paused for 24 hours because many payments from its checkouts failed in the last hour. Contact TipMe support if this is a mistake.',
+  },
+  APP_PAUSED: {
+    status: 403,
+    message:
+      'This app is paused on this account for 24 hours because many payments from its checkouts failed in the last hour. Contact TipMe support if this is a mistake.',
+  },
+  APP_SUSPENDED: {
+    status: 403,
+    message:
+      'TipMe has suspended this app. Its tokens no longer work. The app’s makers can contact TipMe support.',
+  },
+  APP_NOT_REVIEWED: {
+    status: 403,
+    message:
+      'This app isn’t reviewed yet, so it can reach only its owner’s own live account. Send it for review in your TipMe dashboard.',
+  },
+  GRANT_REVOKED: {
+    status: 401,
+    message:
+      'This connection was revoked. Send the person to TipMe to connect your app again.',
+  },
+  APP_LIMIT_REACHED: {
+    status: 403,
+    message:
+      'This account has as many apps as its plan allows. Delete an app you no longer use.',
   },
 };
 

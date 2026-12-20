@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { base62, type PublicApiEventType } from '@tipme/contracts';
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   apiCheckouts,
   apiEvents,
+  oauthGrants,
   paymentIntents,
   payouts,
   profiles,
@@ -78,6 +79,26 @@ async function safely(
 }
 
 /**
+ * Who live events are recorded for: an account with a working live key, or (step 8, fix round 1) one
+ * that connected an app to its live account (an active live grant), so the app's webhooks get them.
+ */
+async function usesLiveApi(tx: Tx, userId: string): Promise<boolean> {
+  if (await hasLiveApiKey(tx, userId)) return true;
+  const [grant] = await tx
+    .select({ id: oauthGrants.id })
+    .from(oauthGrants)
+    .where(
+      and(
+        eq(oauthGrants.userId, userId),
+        eq(oauthGrants.mode, 'live'),
+        isNull(oauthGrants.revokedAt),
+      ),
+    )
+    .limit(1);
+  return grant !== undefined;
+}
+
+/**
  * Records a tip's event for its page's account, when that account uses the live API (an unrevoked
  * live key) or the tip came through a hosted checkout. A paid tip from a checkout records
  * `checkout.paid` too. Call it after the tip's money state is final, in the same transaction.
@@ -105,7 +126,7 @@ export function recordTipEvent(
       .leftJoin(apiCheckouts, eq(apiCheckouts.quoteId, paymentIntents.quoteId))
       .where(eq(tips.id, input.tipId));
     if (!tip?.userId) return false;
-    if (!tip.checkoutId && !(await hasLiveApiKey(sp, tip.userId))) return false;
+    if (!tip.checkoutId && !(await usesLiveApi(sp, tip.userId))) return false;
     const publicId = (await tipPublicIds(sp, [input.tipId])).get(input.tipId);
     if (!publicId) return false;
     await sp
@@ -164,7 +185,7 @@ export function recordPayoutEvent(
         .from(payouts)
         .innerJoin(profiles, eq(profiles.id, payouts.profileId))
         .where(eq(payouts.id, input.payoutId));
-      if (!payout?.userId || !(await hasLiveApiKey(sp, payout.userId)))
+      if (!payout?.userId || !(await usesLiveApi(sp, payout.userId)))
         return false;
       const publicId = (await payoutPublicIds(sp, [input.payoutId])).get(
         input.payoutId,
@@ -223,7 +244,15 @@ export async function listApiEvents(
     since,
     limit,
     cursor,
-  }: { types: string[]; since: Date; limit: number; cursor?: string },
+    checkoutsOfGrant,
+  }: {
+    types: string[];
+    since: Date;
+    limit: number;
+    cursor?: string;
+    /** An app's call (fix round 1, M-2): checkout events only for checkouts its grant made. */
+    checkoutsOfGrant?: string;
+  },
 ): Promise<ApiPage<ApiEventRecord> | null> {
   if (types.length === 0)
     return cursor === undefined ? pageOf([], limit) : null;
@@ -231,6 +260,7 @@ export async function listApiEvents(
     eq(apiEvents.userId, userId),
     inArray(apiEvents.type, types),
     gt(apiEvents.createdAt, since),
+    liveCheckoutsOf(checkoutsOfGrant),
   );
   if (cursor !== undefined) {
     if (!API_EVENT_ID.test(cursor)) return null;
@@ -256,12 +286,26 @@ export async function listApiEvents(
   return pageOf(rows, limit);
 }
 
+/**
+ * For an app's call (fix round 1, M-2): checkout events only about checkouts its grant made, as its
+ * webhooks (decision 16). Tip and payout events are the account's, read by scope as for a key.
+ */
+const liveCheckoutsOf = (grantUuid: string | undefined) =>
+  grantUuid === undefined
+    ? undefined
+    : sql`(${apiEvents.type} NOT LIKE 'checkout.%' OR EXISTS (
+        SELECT 1 FROM ${apiCheckouts} c WHERE c.id = ${apiEvents.checkoutId} AND c.grant_id = ${grantUuid}))`;
+
 /** One of the account's live events of these types since `since`. */
 export async function findApiEvent(
   db: Database | Tx,
   userId: string,
   publicId: string,
-  { types, since }: { types: string[]; since: Date },
+  {
+    types,
+    since,
+    checkoutsOfGrant,
+  }: { types: string[]; since: Date; checkoutsOfGrant?: string },
 ): Promise<ApiEventRecord | null> {
   if (types.length === 0 || !API_EVENT_ID.test(publicId)) return null;
   const [event] = await db
@@ -273,6 +317,7 @@ export async function findApiEvent(
         eq(apiEvents.publicId, publicId),
         inArray(apiEvents.type, types),
         gt(apiEvents.createdAt, since),
+        liveCheckoutsOf(checkoutsOfGrant),
       ),
     );
   return event ?? null;

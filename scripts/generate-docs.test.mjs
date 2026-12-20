@@ -47,6 +47,8 @@ const PUBLIC_REVIEWED = [
   'POST /v1/auth/recover/code',
   'POST /v1/auth/recover/complete',
   'POST /v1/auth/verify',
+  // Step 8, fix round 1: an app's logo by its unguessable id, as the consent screen shows it.
+  'GET /v1/app-logos/{file}',
   'GET /v1/avatars/{profileId}/{file}',
   // TipMe Giving (Task 8): the giver's page, reads only, no rate limit (cached at the edge).
   // TipMe Giving (Task 12): a giver's receipt, read with the gift's status token like a tip's.
@@ -72,6 +74,8 @@ const PUBLIC_REVIEWED = [
   'POST /v1/handles/claim-link/preview',
   'GET /v1/mail/unsubscribe',
   'POST /v1/mail/unsubscribe',
+  // Public API step 8: the consent page asks which screen to show; it changes nothing.
+  'GET /v1/oauth/authorize/check',
   // Paid Pro (ADR-0015): the monthly price, read only and cached publicly; nothing private.
   'GET /v1/pro/price',
   // Business Pro's monthly price, same read-only shape and public cache as the personal one.

@@ -43,7 +43,10 @@ for (const slug of PAGES) {
 // Nothing of the public API is built yet: every page that describes it says so. What's new is made
 // from the changelog (public API step 13) and says it with its own line instead.
 for (const slug of PAGES.filter(
-  (s) => s !== 'guides/tip-links-and-qr' && s !== 'whats-new',
+  (s) =>
+    s !== 'guides/tip-links-and-qr' &&
+    s !== 'guides/connect-with-tipme' &&
+    s !== 'whats-new',
 )) {
   test(`${slug} marks what is not built as Coming soon`, () => {
     assert.match(page(slug), /Coming soon/);
@@ -73,6 +76,18 @@ test('the button guide is not open yet, checks the origin and is not proof of pa
   assert.match(text, /event\.origin !== 'https:\/\/usetipme\.xyz'/);
   assert.match(text, /not proof of payment/i);
   assert.match(text, /GET \/v1\/tips\/\{id\}/);
+});
+
+// Step 8: Connect with TipMe is built, behind a "Not open yet" callout until oauth_apps opens.
+test('connect with TipMe is not open yet and describes PKCE, refresh rotation and revoking', () => {
+  const text = page('guides/connect-with-tipme');
+  assert.match(text, /<Callout title="Not open yet">/);
+  assert.match(text, /code_challenge_method=S256/);
+  assert.match(text, /grant_type=refresh_token/);
+  assert.match(text, /\/oauth\/revoke/);
+  assert.match(text, /app\.authorization\.revoked/);
+  assert.match(text, /Bearer \$TIPME_ACCESS_TOKEN/);
+  assert.doesNotMatch(text, /tm_cs_[A-Za-z0-9]|tm_ort_[A-Za-z0-9]/);
 });
 
 // The docs build with WHATS_NEW_FEED_URL set (the Deploy docs workflow) replaces the committed page

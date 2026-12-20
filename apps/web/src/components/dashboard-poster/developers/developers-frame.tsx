@@ -87,7 +87,14 @@ export function DevelopersFrame({
   const reloadOverview = useCallback(() => setRound((n) => n + 1), []);
 
   if (read.kind === 'closed') return <Soon testId={testId} />;
-  const sub = <SubNav tab={tab} mode={mode} setMode={setMode} />;
+  const sub = (
+    <SubNav
+      tab={tab}
+      mode={mode}
+      setMode={setMode}
+      apps={read.kind === 'ok' && read.overview.oauthApps}
+    />
+  );
   if (read.kind !== 'ok')
     return (
       <div

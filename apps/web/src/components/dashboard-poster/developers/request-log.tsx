@@ -367,7 +367,15 @@ function Log({ ctx }: { ctx: DevContext }) {
                         </code>
                       </td>
                       <td data-label="Key">
-                        {row.key.name} <code>••••{row.key.last4}</code>
+                        {row.key ? (
+                          <>
+                            {row.key.name} <code>••••{row.key.last4}</code>
+                          </>
+                        ) : (
+                          <>
+                            {row.app?.name} <code>{row.app?.id}</code>
+                          </>
+                        )}
                       </td>
                       <td data-label="Request id">
                         <code>{row.requestId}</code>

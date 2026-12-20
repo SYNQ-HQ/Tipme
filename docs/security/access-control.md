@@ -25,7 +25,7 @@ Status: the code can move real money once the owner works through `docs/runbooks
 4. **State-changing requests with a session need the CSRF check:** the web app's exact `Origin` and the `x-tipme-csrf: 1` header, which a cross-site form cannot send. Reads never change anything.
 5. **Public routes that change state are rate-limited** per client address (a /64 for IPv6), in Redis. The exceptions are the pretend-only routes (mock checkout, diagnostics, the weekly-report trigger), which are refused in production; the test lists them so a new one is reviewed too. If Redis is down the limiter lets requests through and logs the failure (availability over throttling; see the threat model).
 6. **No route returns phone numbers, emails or supporter messages to staff by default.** A message is revealed only through the `private.view` permission with a written reason, and every reveal is audited. The same reveal also shows the recipient's full phone number and email.
-7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/` and `/v1/referrals/` (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
+7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/`, `/v1/referrals/` and `/v1/oauth/authorize/` (the consent page) (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
 8. **Private previews** (staging) put a password gate in front of the web app and the API; only health, release info, backup health, payment reserve health and signed webhooks pass without it.
 9. **Every privileged change is audited** (who, what, when, why) in an append-only table. Most admin actions move no money, and there are no refunds or ledger adjustments in the admin. Three can affect money leaving: the takeover freeze and the withdrawals switch stop withdrawals, and Resume queues a payout that was never tried, which then sends real money on a live copy.
 
@@ -49,6 +49,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `pages.plan`        | Look a page up and move it between Free and Pro, with a reason                                                                     |
 | `search.view`       | Search pages, tips, withdrawals and ledger entries (ids and labels only; audited by length)                                        |
 | `fees.manage`       | Set one page's TipMe fee or return it to the standard 10%, and grant fee-free tips, each with a reason (ADR-0014)                  |
+| `developers.view`   | Read the developer apps queue and an app's details (public API step 8)                                                             |
+| `developers.manage` | Approve, reject, suspend or restore a developer app, with a reason the developer sees (audited)                                    |
 
 ### Which routes each permission unlocks
 
@@ -67,6 +69,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review` |
 | `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed` |
+| `developers.manage` | GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>POST `/v1/ops/developers/apps/{clientId}/approve`<br>POST `/v1/ops/developers/apps/{clientId}/reject`<br>POST `/v1/ops/developers/apps/{clientId}/restore`<br>POST `/v1/ops/developers/apps/{clientId}/suspend`<br>GET `/v1/ops/developers/apps/{clientId}/url-check` |
+| `developers.view` | GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>GET `/v1/ops/developers/apps/{clientId}/url-check` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `email.read` | GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/messages/{id}/content`<br>GET `/v1/ops/email/messages/{id}/timeline`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
@@ -111,6 +115,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/health/payments` | n/a (read) | – | – |
 | GET | `/health/ready` | n/a (read) | – | – |
 | GET | `/health/release` | n/a (read) | – | – |
+| GET | `/v1/app-logos/{file}` | n/a (read) | – | – |
 | POST | `/v1/auth/code` | yes | `auth_sign_in_code` | – |
 | POST | `/v1/auth/email-recovery/confirm` | yes | `auth_verify` | – |
 | POST | `/v1/auth/email-recovery/propose` | yes | `auth_verify` | – |
@@ -150,6 +155,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/mock-provider/accounts/{reference}` | – | – | yes |
 | GET | `/v1/mock-provider/checkout/{reference}` | n/a (read) | – | yes |
 | POST | `/v1/mock-provider/checkout/{reference}` | – | – | yes |
+| GET | `/v1/oauth/authorize/check` | n/a (read) | `oauth_authorize` | – |
 | GET | `/v1/plan-fees` | n/a (read) | `plan_fees` | – |
 | GET | `/v1/pro/business-price` | n/a (read) | – | – |
 | GET | `/v1/pro/price` | n/a (read) | – | – |
@@ -271,6 +277,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/collect` | n/a (read) | `bank_read` | – |
 | POST | `/v1/me/collect/bank` | yes | `auth_verify` | – |
 | POST | `/v1/me/collect/bank/lookup` | yes | `bank_resolve` | – |
+| GET | `/v1/me/connected-apps` | n/a (read) | – | – |
+| POST | `/v1/me/connected-apps/{grant}/remove` | yes | `developer_apps` | – |
+| POST | `/v1/me/connected-apps/{grant}/revoke` | yes | `developer_apps` | – |
 | DELETE | `/v1/me/cover` | yes | – | – |
 | GET | `/v1/me/cover` | n/a (read) | – | – |
 | PUT | `/v1/me/cover` | yes | `avatars` | – |
@@ -279,6 +288,14 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/dashboard` | n/a (read) | – | – |
 | GET | `/v1/me/dashboard-preview` | n/a (read) | – | – |
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
+| GET | `/v1/me/developer/apps` | n/a (read) | – | – |
+| POST | `/v1/me/developer/apps` | yes | `developer_apps` | – |
+| DELETE | `/v1/me/developer/apps/{clientId}` | yes | `developer_apps` | – |
+| GET | `/v1/me/developer/apps/{clientId}` | n/a (read) | – | – |
+| PATCH | `/v1/me/developer/apps/{clientId}` | yes | `developer_apps` | – |
+| POST | `/v1/me/developer/apps/{clientId}/review` | yes | `developer_apps` | – |
+| POST | `/v1/me/developer/apps/{clientId}/roll-secret` | yes | `developer_apps` | – |
+| PUT | `/v1/me/developer/apps/logo` | yes | `avatars` | – |
 | GET | `/v1/me/developer/keys` | n/a (read) | – | – |
 | POST | `/v1/me/developer/keys` | yes | `developer_keys` | – |
 | DELETE | `/v1/me/developer/keys/{id}` | yes | – | – |
@@ -444,6 +461,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/work/shares/{agreementId}/accept` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/counter` | yes | – | – |
 | POST | `/v1/me/work/shares/{agreementId}/decline` | yes | – | – |
+| POST | `/v1/oauth/authorize/decide` | yes | `oauth_authorize` | – |
 | GET | `/v1/payout-banks` | n/a (read) | `bank_list` | – |
 | GET | `/v1/referrals/me` | n/a (read) | `referral_me` | – |
 
@@ -521,6 +539,13 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/collect/transfers/{id}/review` | `collect.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/collect/unclaimed` | `collect.view` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/database-budget` | `issues.view` | n/a (read) | – | – |
+| GET | `/v1/ops/developers/apps` | `developers.view,developers.manage` | n/a (read) | – | – |
+| GET | `/v1/ops/developers/apps/{clientId}` | `developers.view,developers.manage` | n/a (read) | – | – |
+| POST | `/v1/ops/developers/apps/{clientId}/approve` | `developers.manage` | yes | – | – |
+| POST | `/v1/ops/developers/apps/{clientId}/reject` | `developers.manage` | yes | – | – |
+| POST | `/v1/ops/developers/apps/{clientId}/restore` | `developers.manage` | yes | – | – |
+| POST | `/v1/ops/developers/apps/{clientId}/suspend` | `developers.manage` | yes | – | – |
+| GET | `/v1/ops/developers/apps/{clientId}/url-check` | `developers.view,developers.manage` | n/a (read) | `developer_apps` | – |
 | GET | `/v1/ops/email/export.csv` | `email.export` | n/a (read) | – | – |
 | GET | `/v1/ops/email/messages` | `issues.view,email.read,email.export` | n/a (read) | – | – |
 | GET | `/v1/ops/email/messages/{id}/content` | `email.read` | n/a (read) | – | – |
@@ -709,6 +734,7 @@ Reviewed one by one; the test lists them and fails when one is added.
 | `POST /v1/tip-quotes`, `POST /v1/tip-intents`                                          | A supporter tips without an account                                                                                                                                          | Rate-limited; amounts and fees computed on the server; idempotency key                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `POST /v1/gifts`                                                                       | A giver gives to a Giving organisation without an account (TipMe Giving, Task 18; behind the `giving` switch)                                                                | Limited per device key, organisation and address (`gift_start`, not per address alone: a church shares one Wi-Fi); organisation, category and amount checked on the server; idempotency key; pretend money only                                                                                                                                                                                                                                                                                                                                      |
 | `GET`, `POST /v1/mail/unsubscribe`                                                     | One-click unsubscribe from a mail app, with no session                                                                                                                       | A signed token naming one person and one optional email type; GET only shows a page; rate-limited                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `GET /v1/oauth/authorize/check`                                                        | The consent page (Connect with TipMe) asks which screen to show; a signed-in person is read from the session cookie when there is one                                        | Changes nothing and issues no code; answers 404 while `oauth_apps` is off; rate-limited per address                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `POST /v1/events`, `POST /v1/vitals`                                                   | Anonymous analytics and page speed                                                                                                                                           | A fixed list of names; honours Global Privacy Control and Do Not Track; rate-limited; off in production until D-07                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `GET /v1/dashboard-preview`                                                            | The web server asks, on each dashboard page load, whether a person on the new dashboard's preview list chose it (owner, 13 Dec 2026); it can't read the API's session cookie | Answers only `on` true or false. Needs a sealed ticket (AES-256-GCM, key derived from `AUTH_CODE_SECRET`) naming one person, the list entry it was issued for and when; false, before any database read, for a missing, altered or expired (30 days) one, and false once that entry is removed. On staging the web server also sends the preview key. Rate-limited per address (`dashboard_preview`). Staff with `switches.manage` can confirm a guessed full address is listed (adding it twice is refused): accepted, they already manage the list |
 | `POST /v1/auth/code`, `/v1/auth/verify`, `/v1/auth/recover*`, `/v1/auth/email/confirm` | Signing in and recovering an account happen before there is a session                                                                                                        | Per-address and per-number limits; lockouts; codes expire                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

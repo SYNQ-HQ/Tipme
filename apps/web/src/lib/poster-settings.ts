@@ -38,6 +38,7 @@ const PART_SECTION: Record<string, PosterSettingsSection> = {
   'this-device': 'notifications',
   contact: 'security',
   recovery: 'security',
+  'connected-apps': 'security',
   pro: 'plan',
 };
 

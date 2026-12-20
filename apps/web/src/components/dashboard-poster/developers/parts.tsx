@@ -290,6 +290,7 @@ export const docs = {
   errors: `${DOCS}/errors`,
   reference: `${DOCS}/reference`,
   button: `${DOCS}/guides/button-and-widget`,
+  connect: `${DOCS}/guides/connect-with-tipme`,
 } as const;
 
 export type SlipTone = 'waiting' | 'unsure' | 'error' | 'done';
@@ -702,13 +703,15 @@ export function LiveClosed({
   );
 }
 
-export type DevTab = 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'b1';
+export type DevTab = 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'a1' | 'b1';
 const TABS: [DevTab, string, string][] = [
   ['d1', 'Overview', developerHref.home],
   ['d2', 'API keys', developerHref.keys],
   ['d3', 'Webhooks', developerHref.webhooks],
   ['d4', 'Request log', developerHref.log],
   ['d5', 'Usage', developerHref.usage],
+  // Connect with TipMe (step 8, board A1): only while the oauth_apps switch is on.
+  ['a1', 'Apps', developerHref.apps],
   ['b1', 'Button & links', developerHref.button],
 ];
 
@@ -720,26 +723,31 @@ export function SubNav({
   tab,
   mode,
   setMode,
+  apps = false,
 }: {
   tab: DevTab;
   mode: ApiKeyMode;
   setMode: (mode: ApiKeyMode) => void;
+  /** The Apps tab shows (oauth_apps on). */
+  apps?: boolean;
 }) {
   return (
     <>
       <div className="dpd-bar dp-rv">
         <nav className="dpd-nav" aria-label="Developers">
-          {TABS.map(([id, label, href]) => (
-            <Link
-              key={id}
-              href={href}
-              aria-current={id === tab ? 'page' : undefined}
-            >
-              {label}
-            </Link>
-          ))}
+          {TABS.filter(([id]) => id !== 'a1' || apps || tab === 'a1').map(
+            ([id, label, href]) => (
+              <Link
+                key={id}
+                href={href}
+                aria-current={id === tab ? 'page' : undefined}
+              >
+                {label}
+              </Link>
+            ),
+          )}
         </nav>
-        {tab !== 'b1' && (
+        {tab !== 'b1' && tab !== 'a1' && (
           <div className="dpd-mode">
             <b aria-hidden="true">Mode</b>
             <div className="dpd-seg" role="group" aria-label="Mode">
@@ -763,9 +771,11 @@ export function SubNav({
         <i aria-hidden="true" />
         {tab === 'b1'
           ? 'No keys and no test mode: the button opens your real tip page, so tips through it are real.'
-          : mode === 'live'
-            ? 'Live mode: keys here take real tips.'
-            : 'Test mode: nothing here touches real money.'}
+          : tab === 'a1'
+            ? 'One app works in test and live. Test connections never touch real money.'
+            : mode === 'live'
+              ? 'Live mode: keys here take real tips.'
+              : 'Test mode: nothing here touches real money.'}
       </p>
     </>
   );

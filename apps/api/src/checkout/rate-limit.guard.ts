@@ -61,7 +61,9 @@ type RateLimitedRoute =
   | 'test_checkouts'
   | 'hosted_checkouts'
   | 'developer_keys'
-  | 'developer_test_events';
+  | 'developer_test_events'
+  | 'oauth_authorize'
+  | 'developer_apps';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -378,6 +380,10 @@ export class RateLimitGuard implements CanActivate {
         limit: DEVELOPER_TEST_EVENTS_PER_USER_PER_MIN,
         windowMs: 60_000,
       },
+      // Step 8: the consent screen's check and decide, per address; app, connection and review
+      // writes per signed-in person.
+      oauth_authorize: { limit: 60, windowMs: 60_000 },
+      developer_apps: { limit: 60, windowMs: 3_600_000 },
       // The referral routes, per address (see REFERRAL_ROUTE_LIMIT_PER_MIN): the code check here,
       // the remembered-code read, the switch read and the visit apart. The counter key lives only in Redis and expires with
       // its window; the address is kept with no referral record.
@@ -417,7 +423,8 @@ export class RateLimitGuard implements CanActivate {
         route === 'giving_document_read' ||
         route === 'referral_me' ||
         route === 'developer_keys' ||
-        route === 'developer_test_events') &&
+        route === 'developer_test_events' ||
+        route === 'developer_apps') &&
       request.auth
         ? `user:${request.auth.userId}`
         : ip;

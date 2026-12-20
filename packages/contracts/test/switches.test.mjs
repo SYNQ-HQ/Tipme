@@ -32,6 +32,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'giving',
     'giving_collect',
     'live_payments',
+    'oauth_apps',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -50,11 +51,12 @@ test('the registered switches, page_studio and refund_fee_return included for th
     assert.ok(entry.label.length > 2, key);
     assert.ok(entry.description.length > 10, key);
     // live_payments replaced no variable (spec 2026-12-14): it has none.
-    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either.
+    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps.
     if (
       key === 'live_payments' ||
       key === 'developer_api' ||
-      key === 'developer_test_mode'
+      key === 'developer_test_mode' ||
+      key === 'oauth_apps'
     )
       assert.equal(entry.env, null);
     else assert.match(entry.env.name, /^[A-Z][A-Z0-9_]+$/);

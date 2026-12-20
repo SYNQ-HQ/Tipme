@@ -39,3 +39,22 @@ test('the staff plan-fee route stays credentialed', async (t) => {
     'true',
   );
 });
+
+test('the consent page’s check and decide carry the session cookie, from the web app only', async (t) => {
+  const { origin } = await startApp(t, { WEB_ORIGIN: WEB });
+  // Connect with TipMe (public API step 8): the page reads who is signed in, and decides with the
+  // session; without credentials the browser would never send the cookie.
+  for (const path of [
+    '/v1/oauth/authorize/check?client_id=app_x',
+    '/v1/oauth/authorize/decide',
+  ]) {
+    const response = await preflight(origin, path, WEB);
+    assert.equal(response.headers.get('access-control-allow-origin'), WEB);
+    assert.equal(
+      response.headers.get('access-control-allow-credentials'),
+      'true',
+    );
+    const evil = await preflight(origin, path, 'https://evil.example');
+    assert.equal(evil.headers.get('access-control-allow-origin'), null);
+  }
+});

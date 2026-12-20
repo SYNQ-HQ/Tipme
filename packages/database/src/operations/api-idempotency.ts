@@ -8,7 +8,9 @@ export const IDEMPOTENCY_KEEP_MS = 24 * 60 * 60 * 1000;
 
 export interface IdempotencyCaller {
   /** The API key's internal id: keys are never shared between API keys, even of one account. */
-  keyId: string;
+  keyId: string | null;
+  /** Or the OAuth grant's (step 8), for an app's call: exactly one of the two is set. */
+  grantId?: string | null;
   key: string;
   /** SHA-256 of the request (method, route, body): the same key with another request conflicts. */
   requestHash: Buffer;
@@ -28,8 +30,15 @@ export async function withIdempotency<T>(
   run: (tx: Tx) => Promise<{ status: number; body: T }>,
 ): Promise<{ status: number; body: T; replayed: boolean }> {
   return db.transaction(async (tx) => {
+    const grantId = caller.keyId === null ? (caller.grantId ?? null) : null;
+    if ((caller.keyId === null) === (grantId === null))
+      throw new Error(
+        'idempotency caller needs exactly one of keyId and grantId',
+      );
     const where = and(
-      eq(apiIdempotencyKeys.keyId, caller.keyId),
+      caller.keyId !== null
+        ? eq(apiIdempotencyKeys.keyId, caller.keyId)
+        : eq(apiIdempotencyKeys.grantId, grantId!),
       eq(apiIdempotencyKeys.key, caller.key),
     );
     // An expired key is free again.
@@ -48,6 +57,7 @@ export async function withIdempotency<T>(
       .insert(apiIdempotencyKeys)
       .values({
         keyId: caller.keyId,
+        grantId,
         key: caller.key,
         requestHash: caller.requestHash,
         createdAt: caller.now,

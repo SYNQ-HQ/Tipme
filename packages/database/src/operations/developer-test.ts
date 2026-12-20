@@ -48,6 +48,8 @@ export interface TestCheckoutRecord {
   decidedAt: Date | null;
   createdAt: Date;
   tipPublicId: string | null;
+  /** Internal: the app grant that made it (step 8), or null for a key's. */
+  grantUuid: string | null;
 }
 
 export interface TestCheckoutPage {
@@ -96,7 +98,9 @@ export async function testCheckoutPage(
 
 export interface CreateTestCheckoutInput {
   userId: string;
-  keyUuid: string;
+  /** Exactly one of the two (step 8): the key that made it, or the OAuth grant. */
+  keyUuid: string | null;
+  grantUuid?: string | null;
   profileId: string;
   amountMinor: bigint;
   supporterName: string | null;
@@ -116,6 +120,7 @@ export async function createTestCheckout(
     publicId,
     userId: input.userId,
     keyId: input.keyUuid,
+    grantId: input.grantUuid ?? null,
     profileId: input.profileId,
     amountMinor: input.amountMinor,
     currency: 'NGN',
@@ -168,6 +173,7 @@ async function selectTestCheckouts(
       decidedAt: devTestCheckouts.decidedAt,
       createdAt: devTestCheckouts.createdAt,
       tipPublicId: devTestTips.publicId,
+      grantUuid: devTestCheckouts.grantId,
     })
     .from(devTestCheckouts)
     .innerJoin(profiles, eq(profiles.id, devTestCheckouts.profileId))
@@ -380,6 +386,28 @@ export async function openTestCheckoutsOf(
   return row?.n ?? 0;
 }
 
+/** openTestCheckoutsOf for an OAuth grant (step 8): its own count and lock, per grant. */
+export async function openGrantTestCheckoutsOf(
+  tx: Tx,
+  grantUuid: string,
+  now: Date,
+): Promise<number> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`dev_test_open_grant:${grantUuid}`}, 0))`,
+  );
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(devTestCheckouts)
+    .where(
+      and(
+        eq(devTestCheckouts.grantId, grantUuid),
+        eq(devTestCheckouts.status, 'pending'),
+        sql`${devTestCheckouts.expiresAt} > ${now}`,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
 /*
  * Step 4 (reads): a test key's tips, balance and events, from the test tables only. Lists are newest
  * first and page by the last item's public id; a cursor that names nothing of this account's is
@@ -395,7 +423,8 @@ export interface TestTipRecord {
   supporterName: string | null;
   /** The checkout's message; read only when asked for. */
   message: string | null;
-  keyPublicId: string;
+  /** Null for a checkout an OAuth grant made (step 8). */
+  keyPublicId: string | null;
   checkoutPublicId: string;
   createdAt: Date;
 }
@@ -432,7 +461,8 @@ async function selectTestTips(
       eq(devTestCheckouts.id, devTestTips.checkoutId),
     )
     .innerJoin(profiles, eq(profiles.id, devTestTips.profileId))
-    .innerJoin(apiKeys, eq(apiKeys.id, devTestCheckouts.keyId))
+    // A left join (step 8): a checkout an OAuth grant made has no key.
+    .leftJoin(apiKeys, eq(apiKeys.id, devTestCheckouts.keyId))
     .where(where)
     .orderBy(desc(devTestTips.createdAt), desc(devTestTips.id));
   return limit === undefined ? query : query.limit(limit);
@@ -559,7 +589,15 @@ export async function listTestEvents(
     since,
     limit,
     cursor,
-  }: { types: string[]; since: Date; limit: number; cursor?: string },
+    checkoutsOfGrant,
+  }: {
+    types: string[];
+    since: Date;
+    limit: number;
+    cursor?: string;
+    /** An app's call (fix round 1, M-2): checkout events only for checkouts its grant made. */
+    checkoutsOfGrant?: string;
+  },
 ): Promise<TestPage<TestEventRecord> | null> {
   if (types.length === 0)
     return cursor === undefined ? pageOf([], limit) : null;
@@ -567,6 +605,7 @@ export async function listTestEvents(
     eq(devTestEvents.userId, userId),
     inArray(devTestEvents.type, types),
     gt(devTestEvents.createdAt, since),
+    testCheckoutsOf(checkoutsOfGrant),
   );
   if (cursor !== undefined) {
     const [known] = await db
@@ -591,12 +630,23 @@ export async function listTestEvents(
   return pageOf(rows, limit);
 }
 
+/** As api-events.ts liveCheckoutsOf, on the test tables (fix round 1, M-2). */
+const testCheckoutsOf = (grantUuid: string | undefined) =>
+  grantUuid === undefined
+    ? undefined
+    : sql`(${devTestEvents.type} NOT LIKE 'checkout.%' OR EXISTS (
+        SELECT 1 FROM ${devTestCheckouts} c WHERE c.id = ${devTestEvents.checkoutId} AND c.grant_id = ${grantUuid}))`;
+
 /** One of the account's test events of these types since `since`. */
 export async function findTestEvent(
   db: Database | Tx,
   userId: string,
   publicId: string,
-  { types, since }: { types: string[]; since: Date },
+  {
+    types,
+    since,
+    checkoutsOfGrant,
+  }: { types: string[]; since: Date; checkoutsOfGrant?: string },
 ): Promise<TestEventRecord | null> {
   if (types.length === 0) return null;
   const [event] = await db
@@ -608,6 +658,7 @@ export async function findTestEvent(
         eq(devTestEvents.publicId, publicId),
         inArray(devTestEvents.type, types),
         gt(devTestEvents.createdAt, since),
+        testCheckoutsOf(checkoutsOfGrant),
       ),
     );
   return event ?? null;
@@ -641,4 +692,61 @@ export async function hasPaidTestCheckout(
     )
     .limit(1);
   return row !== undefined;
+}
+
+/**
+ * Step 8: the open test checkouts these OAuth grants made expire now (a revoked or suspended app),
+ * each with its test `checkout.expired`. Paid ones stay.
+ */
+export async function expireGrantTestCheckouts(
+  tx: Tx,
+  grantIds: string[],
+  now: Date,
+): Promise<void> {
+  if (grantIds.length === 0) return;
+  const expired = await tx
+    .update(devTestCheckouts)
+    .set({ status: 'expired', decidedAt: now })
+    .where(
+      and(
+        inArray(devTestCheckouts.grantId, grantIds),
+        eq(devTestCheckouts.status, 'pending'),
+      ),
+    )
+    .returning({
+      id: devTestCheckouts.id,
+      publicId: devTestCheckouts.publicId,
+      userId: devTestCheckouts.userId,
+    });
+  if (expired.length > 0)
+    await tx
+      .insert(devTestEvents)
+      .values(
+        expired.map((row) => ({
+          id: newId(),
+          publicId: publicIdOf('evt'),
+          userId: row.userId,
+          checkoutId: row.id,
+          type: 'checkout.expired',
+          objectId: row.publicId,
+          createdAt: now,
+        })),
+      )
+      .onConflictDoNothing();
+}
+
+/** Step 8: which OAuth grant made each of these test checkouts (null: a key did), by public id. */
+export async function testCheckoutGrants(
+  tx: Tx,
+  publicIds: string[],
+): Promise<Map<string, string | null>> {
+  if (publicIds.length === 0) return new Map();
+  const rows = await tx
+    .select({
+      publicId: devTestCheckouts.publicId,
+      grantId: devTestCheckouts.grantId,
+    })
+    .from(devTestCheckouts)
+    .where(inArray(devTestCheckouts.publicId, publicIds));
+  return new Map(rows.map((row) => [row.publicId, row.grantId]));
 }

@@ -280,7 +280,10 @@ test('test data never blocks a delete: every key from the test tables cascades',
     fks.map((f) => `${f.tab} -> ${f.ref}`),
     [
       'api_idempotency_keys -> api_keys',
+      // Step 8: an OAuth grant's idempotency keys and test checkouts go with it too.
+      'api_idempotency_keys -> oauth_grants',
       'dev_test_checkouts -> api_keys',
+      'dev_test_checkouts -> oauth_grants',
       'dev_test_checkouts -> profiles',
       'dev_test_checkouts -> users',
       'dev_test_events -> dev_test_checkouts',

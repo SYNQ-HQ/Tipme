@@ -24,7 +24,6 @@ import {
   renderLiveEvents,
   renderTestEvents,
   type ApiEventRecord,
-  type ApiKeyRecord,
   type TestEventRecord,
 } from '@tipme/database';
 import { API_CONFIG, type ApiConfig } from '../config.js';
@@ -36,6 +35,7 @@ import {
   PublicResponse,
   type PublicRequest,
 } from './access.js';
+import { callerOf, type PublicCaller } from './caller.js';
 import { PublicApiException } from './errors.js';
 import {
   badCursor,
@@ -43,6 +43,10 @@ import {
   readableEventTypes,
   withMessages,
 } from './reads.js';
+
+/** An app's call sees checkout events only for its own grant's checkouts (fix round 1, M-2). */
+const grantFilter = (key: PublicCaller): { checkoutsOfGrant?: string } =>
+  key.type === 'app' ? { checkoutsOfGrant: key.app.grantUuid } : {};
 
 /**
  * The last 30 days of the key owner's events (spec "First public routes"), for reconciling missed
@@ -70,11 +74,11 @@ export class PublicEventsController {
     @Query(new ZodValidationPipe(publicApiListQuerySchema))
     query: PublicApiListQuery,
   ): Promise<PublicApiList<PublicApiEvent>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     const options = {
       types: readableEventTypes(key.scopes),
       since: new Date(Date.now() - EVENT_WINDOW_MS),
+      ...grantFilter(key),
       limit: listLimitOf(query),
       ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
     };
@@ -98,11 +102,11 @@ export class PublicEventsController {
     @Req() request: PublicRequest,
     @Param('id') id: string,
   ): Promise<PublicApiData<PublicApiEvent>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     const options = {
       types: readableEventTypes(key.scopes),
       since: new Date(Date.now() - EVENT_WINDOW_MS),
+      ...grantFilter(key),
     };
     const event =
       key.mode === 'test'
@@ -118,7 +122,7 @@ export class PublicEventsController {
    * view renders every webhook body (for a key without `tips.messages:read`).
    */
   private async bodies(
-    key: ApiKeyRecord,
+    key: PublicCaller,
     events: (ApiEventRecord | TestEventRecord)[],
   ): Promise<PublicApiEvent[]> {
     const options = {

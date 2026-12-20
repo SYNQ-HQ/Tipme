@@ -306,7 +306,11 @@ export function MakeKeyForm({
   );
 }
 
-/** Board D2.7: the code emailed before a live key is made or rolled. */
+/**
+ * Board D2.7: the code emailed before a live key is made or rolled; also before a server app's client
+ * secret is made or rolled (step 8, fix round 1, I-1), as one secret works live; and before an app's
+ * live webhook address is set or changed (fix round 2), as it gets connected accounts' live events.
+ */
 export function CodeStep({
   email,
   purpose,
@@ -317,9 +321,12 @@ export function CodeStep({
   busy,
   onSubmit,
   onResend,
+  submit,
 }: {
   email: string | null;
-  purpose: 'make' | 'roll';
+  purpose: 'make' | 'roll' | 'app_make' | 'app_roll' | 'app_webhook';
+  /** The button's words when the purpose's own don't fit (an app's Settings: "Save changes"). */
+  submit?: string;
   code: string;
   setCode: (code: string) => void;
   error: string;
@@ -339,7 +346,11 @@ export function CodeStep({
       }}
     >
       <p className="dpd-p">
-        Live keys can take real tips, so we emailed a code to{' '}
+        {purpose === 'app_make' || purpose === 'app_roll'
+          ? 'A client secret works with real tips on live accounts, so we emailed a code to '
+          : purpose === 'app_webhook'
+            ? 'A live webhook address gets your connected accounts’ live events, so we emailed a code to '
+            : 'Live keys can take real tips, so we emailed a code to '}
         <b>{maskEmail(email)}</b>. It’s the same check as changing where your
         money goes.
       </p>
@@ -368,7 +379,12 @@ export function CodeStep({
       </p>
       <div className="dpd-btns">
         <Pill tone="p" type="submit" busy={busy}>
-          {purpose === 'make' ? 'Make live key' : 'Continue'}
+          {submit ??
+            (purpose === 'make'
+              ? 'Make live key'
+              : purpose === 'app_make'
+                ? 'Make app'
+                : 'Continue')}
         </Pill>
         <Pill tone="ghost" onClick={onResend} disabled={busy}>
           Send a new code

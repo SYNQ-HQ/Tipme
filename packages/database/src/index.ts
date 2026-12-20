@@ -210,4 +210,6 @@ export * from './operations/api-reads.js';
 export * from './operations/api-events.js';
 export * from './operations/api-event-views.js';
 export * from './operations/webhook-address.js';
+export * from './operations/oauth-apps.js';
+export * from './operations/oauth-grants.js';
 export * from './operations/webhooks.js';

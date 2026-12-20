@@ -18,6 +18,7 @@ import { tipReadiness } from '../checkout/collection-mode.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { PublicAccess, PublicResponse, type PublicRequest } from './access.js';
+import { callerOf } from './caller.js';
 import { PublicApiException } from './errors.js';
 
 /**
@@ -62,8 +63,7 @@ export class PublicPagesController {
     @Req() request: PublicRequest,
     @Param('handle') raw: string,
   ): Promise<PublicApiData<PublicApiPage>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     const handle = normaliseHandle(raw);
     if (!handle) throw new PublicApiException('NOT_FOUND');
     const own = await ownPageOf(this.database.db, key.userId);

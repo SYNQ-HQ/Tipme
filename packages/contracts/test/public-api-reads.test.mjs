@@ -48,6 +48,8 @@ test('the v1 events recorded now are the spec’s, plus checkout.paid', () => {
       'tip.paid',
       'tip.refunded',
       'tip.reversed',
+      'app.authorization.revoked',
+      'app.authorization.updated',
     ].sort(),
   );
   assert.deepEqual([...PUBLIC_TIP_STATUSES], ['paid', 'refunded', 'reversed']);
@@ -66,8 +68,14 @@ test('a tip carries its message only when asked for, and never an unknown source
       tip({ source: 'api_key', key: ID('key'), checkout: ID('chk') }),
     ).success,
   );
+  // Step 8: a tip through an OAuth app's checkout has its own source and no key.
+  assert.ok(
+    publicApiTipSchema.safeParse(
+      tip({ source: 'app', key: null, checkout: ID('chk') }),
+    ).success,
+  );
   assert.equal(
-    publicApiTipSchema.safeParse(tip({ source: 'app' })).success,
+    publicApiTipSchema.safeParse(tip({ source: 'plugin' })).success,
     false,
   );
   assert.equal(

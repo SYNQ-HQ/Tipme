@@ -15,7 +15,9 @@ import type {
 import {
   API_CHECKOUT_ID,
   apiCheckoutIntentKey,
+  apiCheckoutGrantStopped,
   apiCheckoutKeyRevoked,
+  appCardTestingPause,
   cardTestingPause,
   claimApiCheckout,
   featureOn,
@@ -178,10 +180,18 @@ export class HostedCheckoutController {
     if (!record) throw new NotFoundException();
     // A revoked key's checkouts, and a paused key's (card testing, spec "Abuse and security"), take
     // no new Pay. A checkout already paying keeps its one tip.
+    // An OAuth grant's checkout (step 8): none once the grant is revoked or its app stopped, while
+    // the `oauth_apps` switch is off (fix round 1, I-2), or while the app is paused on this account
+    // for card testing (I-4).
     if (
       record.status === 'pending' &&
-      ((await apiCheckoutKeyRevoked(db, record.keyUuid)) ||
-        (await cardTestingPause(db, record.keyUuid, new Date())))
+      (record.keyUuid !== null
+        ? (await apiCheckoutKeyRevoked(db, record.keyUuid)) ||
+          (await cardTestingPause(db, record.keyUuid, new Date()))
+        : record.grantUuid === null ||
+          !(await featureOn(db, 'oauth_apps')) ||
+          (await apiCheckoutGrantStopped(db, record.grantUuid)) ||
+          (await appCardTestingPause(db, record.grantUuid, new Date())))
     )
       throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
     for (let attempt = 0; ; attempt++) {

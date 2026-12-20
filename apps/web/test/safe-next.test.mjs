@@ -43,3 +43,27 @@ test('the Pro page sends a signed-out buyer to sign in and back to /pro, and onl
   for (const other of ['/pro/x', '/proper', '/pro.evil', '//pro'])
     assert.equal(safeNext(other, origin), '/dashboard', other);
 });
+
+test('Connect with TipMe: signing in returns to the exact consent request, and only that path', () => {
+  const request =
+    '/oauth/authorize?response_type=code&client_id=app_abcdefghijklmnopqrstuvwx&redirect_uri=https%3A%2F%2Fbooks.example.com%2Fback&scope=pages%3Aread+tips%3Aread&state=xyz&code_challenge=abc&code_challenge_method=S256';
+  assert.equal(safeNext(request, origin), request);
+  assert.equal(safeNext('/oauth/authorize', origin), '/oauth/authorize');
+  for (const other of [
+    '//evil.example/oauth/authorize',
+    '/\\evil.example/oauth/authorize',
+    'https://evil.example/oauth/authorize?client_id=x',
+    '/oauth/authorize/x',
+    '/oauth/authorizex',
+    '/oauth',
+    '/oauth/token',
+    '/%2Foauth/authorize',
+    '/x/../oauth/authorize/../../evil',
+  ])
+    assert.equal(safeNext(other, origin), '/dashboard', other);
+  // The query is kept as the browser resolved it; a hash never travels.
+  assert.equal(
+    safeNext('/oauth/authorize?state=a#frag', origin),
+    '/oauth/authorize?state=a',
+  );
+});
