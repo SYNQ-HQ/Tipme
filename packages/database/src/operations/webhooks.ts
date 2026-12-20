@@ -137,11 +137,14 @@ function assertEvents(events: string[]): void {
     throw new OperationError('INVALID_INPUT', 'events');
 }
 
+// An OAuth app's endpoint (step 8) belongs to the app: never listed, counted or changed as the
+// owner's own (its app_id is set).
 const ownEndpoint = (userId: string, publicId: string) =>
   and(
     eq(webhookEndpoints.userId, userId),
     eq(webhookEndpoints.publicId, publicId),
     isNull(webhookEndpoints.deletedAt),
+    isNull(webhookEndpoints.appId),
   );
 
 /** How many endpoints the account may have in this mode. */
@@ -190,6 +193,7 @@ export async function createWebhookEndpoint(
           eq(webhookEndpoints.userId, input.userId),
           eq(webhookEndpoints.mode, input.mode),
           isNull(webhookEndpoints.deletedAt),
+          isNull(webhookEndpoints.appId),
         ),
       )) as [{ count: number }];
     if (count >= (await endpointLimit(tx, input.userId, input.mode)))
@@ -235,6 +239,7 @@ export async function listWebhookEndpoints(
         eq(webhookEndpoints.userId, userId),
         eq(webhookEndpoints.mode, mode),
         isNull(webhookEndpoints.deletedAt),
+        isNull(webhookEndpoints.appId),
       ),
     )
     .orderBy(webhookEndpoints.createdAt, webhookEndpoints.id);
@@ -547,6 +552,7 @@ export async function fanOutWebhookEvents(
             eq(webhookEndpoints.mode, mode),
             eq(webhookEndpoints.enabled, true),
             isNull(webhookEndpoints.deletedAt),
+            isNull(webhookEndpoints.appId),
             inArray(webhookEndpoints.userId, [
               ...new Set(events.map((event) => event.userId)),
             ]),
@@ -1120,4 +1126,164 @@ export async function purgeWebhookDeliveries(
     if (deleted.rows.length < batch || Date.now() - started >= maxMs)
       return total;
   }
+}
+
+/*
+ * OAuth app endpoints (public API step 8, decision 16): one per app and mode, owned by the app's
+ * owner (user_id) with app_id set, so the owner's Webhooks tab, limit and fan-out never see it. Its
+ * own sealed secret, shown once when made; signed and sent like any endpoint.
+ */
+
+/**
+ * Sets the app's endpoint for a mode to `url` (null removes it). Returns the new secret when an
+ * endpoint is made, undefined otherwise (a changed URL keeps its secret). Caller holds the app's lock.
+ */
+export async function setAppWebhookEndpoint(
+  tx: Tx,
+  sealing: MailSealing,
+  input: {
+    appUuid: string;
+    ownerUserId: string;
+    mode: ApiKeyMode;
+    url: string | null;
+    now: Date;
+  },
+): Promise<string | undefined> {
+  if (input.url !== null) assertStorableUrl(input.url);
+  const [current] = await tx
+    .select({ id: webhookEndpoints.id, url: webhookEndpoints.url })
+    .from(webhookEndpoints)
+    .where(
+      and(
+        eq(webhookEndpoints.appId, input.appUuid),
+        eq(webhookEndpoints.mode, input.mode),
+        isNull(webhookEndpoints.deletedAt),
+      ),
+    );
+  if (input.url === null) {
+    if (!current) return undefined;
+    await tx
+      .update(webhookEndpoints)
+      .set({
+        deletedAt: input.now,
+        enabled: false,
+        secretSealed: null,
+        previousSecretSealed: null,
+        previousSecretUntil: null,
+        updatedAt: input.now,
+      })
+      .where(eq(webhookEndpoints.id, current.id));
+    await failPending(tx, current.id);
+    return undefined;
+  }
+  if (current) {
+    if (current.url !== input.url)
+      await tx
+        .update(webhookEndpoints)
+        .set({ url: input.url, updatedAt: input.now })
+        .where(eq(webhookEndpoints.id, current.id));
+    return undefined;
+  }
+  const secret = newSecret();
+  await tx.insert(webhookEndpoints).values({
+    id: newId(),
+    publicId: publicIdOf('we'),
+    userId: input.ownerUserId,
+    appId: input.appUuid,
+    mode: input.mode,
+    url: input.url,
+    events: [WEBHOOK_ALL_EVENTS],
+    description: null,
+    secretSealed: sealSecret(secretKey(sealing), secret),
+    secretLast4: secret.slice(-4),
+    createdAt: input.now,
+    updatedAt: input.now,
+  });
+  return secret;
+}
+
+/** The app's working endpoints, by mode: URL and last 4 only. */
+export async function appWebhookEndpoints(
+  db: Database | Tx,
+  appUuids: string[],
+): Promise<
+  Map<
+    string,
+    Record<ApiKeyMode, { url: string; secretLast4: string | null } | null>
+  >
+> {
+  const out = new Map<
+    string,
+    Record<ApiKeyMode, { url: string; secretLast4: string | null } | null>
+  >();
+  for (const id of appUuids) out.set(id, { test: null, live: null });
+  if (appUuids.length === 0) return out;
+  const rows = await db
+    .select({
+      appId: webhookEndpoints.appId,
+      mode: webhookEndpoints.mode,
+      url: webhookEndpoints.url,
+      secretLast4: webhookEndpoints.secretLast4,
+    })
+    .from(webhookEndpoints)
+    .where(
+      and(
+        inArray(webhookEndpoints.appId, appUuids),
+        isNull(webhookEndpoints.deletedAt),
+      ),
+    );
+  for (const row of rows)
+    if (row.appId)
+      out.get(row.appId)![row.mode as ApiKeyMode] = {
+        url: row.url,
+        secretLast4: row.secretLast4,
+      };
+  return out;
+}
+
+/**
+ * Queues one delivery of `body` to the app's endpoint of `mode`, if it has a working one. For events
+ * sent to the app alone and never written to the events tables (`app.authorization.revoked`).
+ */
+export async function queueAppDelivery(
+  tx: Tx,
+  input: {
+    appUuid: string;
+    mode: ApiKeyMode;
+    eventId: string;
+    eventType: string;
+    body: string;
+    now: Date;
+  },
+): Promise<boolean> {
+  const [endpoint] = await tx
+    .select({ id: webhookEndpoints.id })
+    .from(webhookEndpoints)
+    .where(
+      and(
+        eq(webhookEndpoints.appId, input.appUuid),
+        eq(webhookEndpoints.mode, input.mode),
+        eq(webhookEndpoints.enabled, true),
+        isNull(webhookEndpoints.deletedAt),
+      ),
+    );
+  if (!endpoint) return false;
+  const inserted = await tx
+    .insert(webhookDeliveries)
+    .values({
+      id: newId(),
+      publicId: publicIdOf('whd'),
+      endpointId: endpoint.id,
+      mode: input.mode,
+      eventId: input.eventId,
+      eventType: input.eventType,
+      body: input.body,
+      status: 'pending',
+      windowStartedAt: input.now,
+      nextAttemptAt: input.now,
+      createdAt: input.now,
+    })
+    .onConflictDoNothing()
+    .returning({ id: webhookDeliveries.id });
+  return inserted.length > 0;
 }

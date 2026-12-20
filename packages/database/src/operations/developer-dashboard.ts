@@ -60,6 +60,8 @@ export async function developerOverview(
               eq(webhookEndpoints.userId, userId),
               eq(webhookEndpoints.mode, 'test'),
               isNull(webhookEndpoints.deletedAt),
+              // An app's own endpoint (step 8) isn't one of the account's.
+              isNull(webhookEndpoints.appId),
             ),
           )
           .limit(1),
@@ -242,6 +244,7 @@ export async function developerUsageCounts(
             eq(webhookEndpoints.userId, userId),
             eq(webhookEndpoints.mode, mode),
             isNull(webhookEndpoints.deletedAt),
+            isNull(webhookEndpoints.appId),
           ),
         ),
       // The account's live checkouts this hour, as the checkouts_per_hour limit counts them.

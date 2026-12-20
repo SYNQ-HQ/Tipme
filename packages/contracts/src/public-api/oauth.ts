@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { RETURN_URL_MAX_LENGTH } from './checkouts.js';
 import { API_KEY_MODES } from './keys.js';
-import { isPublicApiScope, PUBLIC_API_SCOPES } from './scopes.js';
+import {
+  isPublicApiScope,
+  PUBLIC_API_SCOPES,
+  type PublicApiScope,
+} from './scopes.js';
 
 /**
  * "Connect with TipMe" (spec 2026-12-16-public-api-design, "OAuth"; public API step 8): apps that a
@@ -262,3 +266,71 @@ export const revokeRequestSchema = z.object({
   client_secret: z.string().optional(),
 });
 export type RevokeRequest = z.infer<typeof revokeRequestSchema>;
+
+/** An app as its owner sees it (Dashboard → Developers → Apps). Never a secret, only its last 4. */
+export interface OAuthAppView {
+  clientId: string;
+  name: string;
+  kind: OAuthAppKind;
+  website: string;
+  privacyUrl: string;
+  redirectUris: string[];
+  returnUrls: string[];
+  scopes: PublicApiScope[];
+  description: string;
+  reviewState: AppReviewState;
+  reviewNote: string | null;
+  reviewSentAt: string | null;
+  /** Staff's last reason (rejected or suspended), word for word. */
+  reviewReason: string | null;
+  reviewedAt: string | null;
+  suspendedAt: string | null;
+  /** Edits to reviewed fields waiting for staff (decision 5); the fields above stay in force. */
+  pendingRevision: {
+    name: string;
+    website: string;
+    privacyUrl: string;
+    redirectUris: string[];
+    returnUrls: string[];
+    scopes: PublicApiScope[];
+    sentAt: string;
+  } | null;
+  /** The last decided revision, when staff rejected it (its reason is shown). */
+  rejectedRevision: { reason: string | null; decidedAt: string } | null;
+  secretLast4: string | null;
+  secretMadeAt: string | null;
+  previousSecretUntil: string | null;
+  webhooks: Record<
+    'test' | 'live',
+    { url: string; secretLast4: string | null } | null
+  >;
+  connections: { live: number; test: number };
+  createdAt: string;
+}
+
+export interface OAuthAppList {
+  apps: OAuthAppView[];
+  plan: 'free' | 'pro' | 'business_pro';
+  /** Apps the plan allows (the oauth_apps limit). */
+  limit: number;
+}
+
+/** Make, edit or roll: secrets shown this once. */
+export interface OAuthAppSaved {
+  app: OAuthAppView;
+  clientSecret: string | null;
+  webhookSecrets: { test?: string; live?: string };
+}
+
+/** One connection in Settings → Connected apps (board A5). */
+export interface ConnectedAppView {
+  grant: string;
+  appName: string;
+  website: string;
+  mode: 'test' | 'live';
+  reviewed: boolean;
+  suspended: boolean;
+  scopes: PublicApiScope[];
+  allowedAt: string;
+  lastUsedAt: string | null;
+}
