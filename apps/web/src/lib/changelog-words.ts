@@ -146,12 +146,14 @@ function bareParts(text: string): DeveloperPreviewPart[] {
   for (const match of text.matchAll(BARE)) {
     if (match.index > at)
       parts.push({ kind: 'text', text: text.slice(at, match.index) });
+    // Trailing punctuation ends a sentence, not the address, as on the docs page.
+    const address = match[0].replace(/[.,;:!?]+$/, '');
     parts.push(
-      DOCS_LINK.test(match[0])
-        ? { kind: 'link', text: match[0], href: match[0] }
-        : { kind: 'code', text: match[0] },
+      DOCS_LINK.test(address)
+        ? { kind: 'link', text: address, href: address }
+        : { kind: 'code', text: address },
     );
-    at = match.index + match[0].length;
+    at = match.index + address.length;
   }
   if (at < text.length) parts.push({ kind: 'text', text: text.slice(at) });
   return parts;
@@ -187,7 +189,7 @@ function textParts(text: string): DeveloperPreviewPart[] {
 export function developerPreview(note: string): DeveloperPreviewPart[] {
   const parts: DeveloperPreviewPart[] = [];
   let rest = note;
-  const area = /^([^:`[\]()]{1,30}):(?!\/)/.exec(rest);
+  const area = /^([^:`[\]]{1,30}):(?!\/)/.exec(rest);
   if (area) {
     parts.push({ kind: 'area', text: `${area[1]}:` });
     rest = rest.slice(area[0].length);

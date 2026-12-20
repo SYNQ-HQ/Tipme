@@ -12,7 +12,7 @@ Public API step 13. The What's new page on the developer docs is made from the c
 
 Withdrawing an entry takes its note off the feed at once; the page drops it at the next approved docs deploy.
 
-During a production deploy the old release may still approve an entry; the database publishes the note with the approved revision either way. An entry the old release records in that window (a PR merged meanwhile) gets its user text but not its `## For developers` section: add the note by hand in Ops if it is missing.
+**Re-approve any note approved during a deploy.** While production switches releases, the old release may still answer and approve an entry; it doesn't know the For developers note, so the note it approves stays unpublished (or keeps its older published wording) rather than going out unseen and unchecked. After the deploy, open each entry approved in that window (Ops → Changelog → the entry). If its **For developers** note differs from "What developers read now" / "will read" (or that section is missing), make any small edit to the note, save, and approve it again on the new release (a save is what lets it be approved again). An entry the old release records in that window (a PR merged meanwhile) gets its user text but not its `## For developers` section: add the note by hand in Ops if it is missing.
 
 ## Approving a docs deploy (owner)
 

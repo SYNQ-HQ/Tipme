@@ -291,9 +291,10 @@ test('developer_text and published_developer_text take null or 1–1,000 charact
     );
 });
 
-// Review round 1 (m3): during a blue/green deploy the old release can still approve, and it doesn't
-// know the note. Whoever moves published_revision up to the revision publishes the note with it.
-test('approving a revision publishes its developer note, even from a release that does not know it', async (t) => {
+// Review round 2 (m3, coordinator: safe over fresh): no trigger. An approve that doesn't set the
+// note (the old release during a blue/green deploy) leaves the published note as it was, so nothing
+// unseen and unchecked is published; the runbook says to re-approve on the new release.
+test('an approve that does not set the note leaves the published note as it was', async (t) => {
   const database = await useDatabase(t);
   await database.fresh();
   await insertEntry(database, {
@@ -307,30 +308,21 @@ test('approving a revision publishes its developer note, even from a release tha
     approved_at: '2026-11-06T11:00:00Z',
     approved_by: ADA_USER,
   });
-  const published = async () =>
-    (
-      await database.pool.query(
-        'SELECT published_developer_text AS t FROM changelog_entries WHERE pr_number = 140',
-      )
-    ).rows[0].t;
-  // An edit leaves the published copy alone.
   await database.pool.query(
     `UPDATE changelog_entries SET developer_text = 'Webhooks: two.', revision = 2 WHERE pr_number = 140`,
   );
-  assert.equal(await published(), 'Webhooks: one.');
   // The old release's approve: every published column but the note.
   await database.pool.query(
     `UPDATE changelog_entries SET published_text = user_text, published_audience = audience,
             published_revision = 2, approved_at = now(), approved_by = $1 WHERE pr_number = 140`,
     [ADA_USER],
   );
-  assert.equal(await published(), 'Webhooks: two.');
-  // A note removed, then approved: the published copy goes too.
-  await database.pool.query(
-    `UPDATE changelog_entries SET developer_text = NULL, revision = 3 WHERE pr_number = 140`,
+  const { rows } = await database.pool.query(
+    'SELECT published_developer_text AS t FROM changelog_entries WHERE pr_number = 140',
   );
-  await database.pool.query(
-    `UPDATE changelog_entries SET published_revision = 3 WHERE pr_number = 140`,
+  assert.equal(rows[0].t, 'Webhooks: one.');
+  const triggers = await database.pool.query(
+    `SELECT tgname FROM pg_trigger WHERE tgrelid = 'changelog_entries'::regclass AND NOT tgisinternal`,
   );
-  assert.equal(await published(), null);
+  assert.deepEqual(triggers.rows, []);
 });

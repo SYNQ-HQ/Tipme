@@ -115,7 +115,7 @@ test('a note can never run: expressions, tags, imports and images come out as te
   assert.equal(escapeMdx('mail a@evil.example'), 'mail `a@evil.example`');
   assert.equal(
     escapeMdx('see https://docs.usetipme.xyz/errors'),
-    'see https://docs.usetipme.xyz/errors',
+    'see [https://docs.usetipme.xyz/errors](https://docs.usetipme.xyz/errors)',
   );
   assert.equal(escapeMdx("import x from 'y'"), "&#105;mport x from 'y'");
   assert.equal(escapeMdx('export const a'), '&#101;xport const a');
@@ -136,6 +136,46 @@ test('a note can never run: expressions, tags, imports and images come out as te
 
 // Review round 1 (I2): the same targets @tipme/contracts' developerLinkAllowed refuses. The target is
 // checked as written, never cleaned afterwards, so none can come out protocol-relative.
+// Review round 2 (N1): a bare docs address is written as an explicit link, so GFM never reads an
+// escape after it as part of the address; trailing punctuation stays outside.
+test('a bare docs address followed by a tag or punctuation still builds', async () => {
+  assert.equal(
+    escapeMdx('see https://docs.usetipme.xyz/<b>'),
+    'see [https://docs.usetipme.xyz/](https://docs.usetipme.xyz/)\\<b\\>',
+  );
+  assert.equal(
+    escapeMdx('Read https://docs.usetipme.xyz/errors.'),
+    'Read [https://docs.usetipme.xyz/errors](https://docs.usetipme.xyz/errors).',
+  );
+  const page = renderWhatsNew(
+    [
+      {
+        number: 3,
+        liveAt: '2026-12-18T10:00:00Z',
+        text: 'see https://docs.usetipme.xyz/<b>',
+      },
+    ],
+    { apiOpen: true },
+  );
+  assertWhatsNewShape(page);
+  await assertWhatsNewSafe(page);
+});
+
+// Review round 2: brackets of words are fine in the area; only a link or an address is refused.
+test('an area may hold words in parentheses', () => {
+  const page = renderWhatsNew(
+    [
+      {
+        number: 4,
+        liveAt: '2026-12-18T10:00:00Z',
+        text: 'Webhooks (beta): retries back off.',
+      },
+    ],
+    { apiOpen: true },
+  );
+  assert.match(page, /^- \*\*Webhooks \(beta\):\*\* retries back off\.$/m);
+});
+
 test('a note starting with a link has no area: a colon inside a link is not one', () => {
   const page = renderWhatsNew(
     [

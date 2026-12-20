@@ -242,3 +242,21 @@ test('the preview, the docs renderer and the approval check agree on every link'
     assert.equal(linkAllowed(target), want, target);
   }
 });
+
+// Review round 2: words in parentheses stay in the bold area; a docs address keeps trailing
+// punctuation outside its link, as the docs page does.
+test('the preview keeps "Webhooks (beta):" bold and trims punctuation off a docs address', () => {
+  assert.deepEqual(developerPreview('Webhooks (beta): x'), [
+    { kind: 'area', text: 'Webhooks (beta):' },
+    { kind: 'text', text: ' x' },
+  ]);
+  assert.deepEqual(developerPreview('Read https://docs.usetipme.xyz/errors.'), [
+    { kind: 'text', text: 'Read ' },
+    {
+      kind: 'link',
+      text: 'https://docs.usetipme.xyz/errors',
+      href: 'https://docs.usetipme.xyz/errors',
+    },
+    { kind: 'text', text: '.' },
+  ]);
+});

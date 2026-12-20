@@ -29,8 +29,14 @@ function escapeText(text) {
   let at = 0;
   for (const match of text.matchAll(BARE)) {
     out += escapePlain(text.slice(at, match.index));
-    out += DOCS_LINK.test(match[0]) ? escapePlain(match[0]) : `\`${match[0]}\``;
-    at = match.index + match[0].length;
+    // Trailing punctuation ends a sentence, not the address (as GFM reads it).
+    const address = match[0].replace(/[.,;:!?]+$/, '');
+    // A docs address is written as an explicit link, so GFM never reads an escape after it as part
+    // of the address (review round 2, N1).
+    out += DOCS_LINK.test(address)
+      ? `[${escapePlain(address)}](${address})`
+      : `\`${address}\``;
+    at = match.index + address.length;
   }
   return out + escapePlain(text.slice(at));
 }
@@ -82,7 +88,7 @@ const lagosDay = new Intl.DateTimeFormat('en-GB', {
 /** The area (text before the first colon, up to 30 characters, no link in it) in bold, then the rest. */
 function line(text) {
   const flat = String(text).replace(/\s+/g, ' ').trim();
-  const area = /^([^:`[\]()]{1,30}):(?!\/)\s*/.exec(flat);
+  const area = /^([^:`[\]]{1,30}):(?!\/)\s*/.exec(flat);
   if (!area) return `- ${escapeMdx(flat)}`;
   const name = escapeMdx(area[1].trim()).replace(/[*_]/g, (c) => `\\${c}`);
   return `- **${name}:** ${escapeMdx(flat.slice(area[0].length))}`;
