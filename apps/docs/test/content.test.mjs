@@ -39,8 +39,11 @@ for (const slug of PAGES) {
   });
 }
 
-// Nothing of the public API is built yet: every page that describes it says so.
-for (const slug of PAGES.filter((s) => s !== 'guides/tip-links-and-qr')) {
+// Nothing of the public API is built yet: every page that describes it says so. What's new is made
+// from the changelog (public API step 13) and says it with its own line instead.
+for (const slug of PAGES.filter(
+  (s) => s !== 'guides/tip-links-and-qr' && s !== 'whats-new',
+)) {
   test(`${slug} marks what is not built as Coming soon`, () => {
     assert.match(page(slug), /Coming soon/);
   });
@@ -69,6 +72,17 @@ test('the button guide is not open yet, checks the origin and is not proof of pa
   assert.match(text, /event\.origin !== 'https:\/\/usetipme\.xyz'/);
   assert.match(text, /not proof of payment/i);
   assert.match(text, /GET \/v1\/tips\/\{id\}/);
+});
+
+test('the committed What’s new is the generated page: the not-open line, then the 18 Dec notes', () => {
+  const text = page('whats-new');
+  assert.match(text, /Made by scripts\/whats-new\.mjs/);
+  assert.match(text, /^<NotOpenYet \/>$/m);
+  assert.match(text, /^## 18 December 2026$/m);
+  assert.match(text, /^- \*\*Webhooks:\*\* /m);
+  assert.match(text, /^- \*\*Balance:\*\* /m);
+  // No PR numbers, no hand-written callouts.
+  assert.doesNotMatch(text, /#5\d\d|<Callout/);
 });
 
 test('the quick start uses a test key, never a live one', () => {

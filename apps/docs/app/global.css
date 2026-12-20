@@ -150,3 +150,42 @@ h2 {
   font-weight: 700;
   text-decoration: underline;
 }
+
+/* What's new (public API step 13, board W2): the "not open" line and the empty state. */
+.whats-new-pre {
+  display: inline-flex;
+  margin: 0 0 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--color-fd-accent);
+  color: var(--color-fd-accent-foreground);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.whats-new-none {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 0;
+}
+
+.whats-new-none b {
+  font-weight: 500;
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+  font-size: clamp(64px, 12vw, 140px);
+}
+
+.whats-new-none p {
+  margin: 0;
+  font-size: 17px;
+  color: var(--color-fd-muted-foreground);
+  max-width: 46ch;
+}
+
+.whats-new-none a {
+  color: var(--color-fd-primary);
+  font-weight: 700;
+}

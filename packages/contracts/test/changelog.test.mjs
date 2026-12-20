@@ -179,6 +179,7 @@ test('developerTextProblems: the user checks, the length, and links only to the 
     'See [docs](//evil.com/x)',
     'See [docs](javascript:alert(1))',
     'See https://usetipme.xyz/pricing',
+    'See www.example.com',
   ])
     assert.deepEqual(developerTextProblems(text), ['link_host'], text);
 });

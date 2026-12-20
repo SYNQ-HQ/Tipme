@@ -166,7 +166,8 @@ export function userTextProblems(text: string): ChangelogTextProblem[] {
 /** The docs host: the only absolute link a developer note may carry. */
 const DOCS_LINK = /^https:\/\/docs\.usetipme\.xyz(\/|$)/;
 const MARKDOWN_LINK_TARGET = /\]\(\s*([^)\s]*)/g;
-const BARE_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)>\]]*/gi;
+// A scheme, or a bare www. address (GFM makes both links).
+const BARE_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)>\]]*|\bwww\.[^\s)>\]]*/gi;
 
 /** A link a developer note may carry: the docs site, or a path on it ("/guides/webhooks"). */
 export function developerLinkAllowed(target: string): boolean {
