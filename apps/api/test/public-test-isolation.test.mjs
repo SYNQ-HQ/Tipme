@@ -193,6 +193,9 @@ const TEST_MODE_FILES = {
     'purgeApiEvents',
     'purgeDeveloperTestData',
     'purgeIdempotencyKeys',
+    // Step 8, fix round 1 (M-7): expired OAuth codes and tokens and unused app logos. Retention
+    // only: no money, no live checkout or tip.
+    'purgeOAuthLeftovers',
     'releaseStaleApiCheckoutClaims',
   ],
 };
