@@ -1,5 +1,7 @@
 # Public API step 10 (Ops screens and secret scanning) Implementation Plan
 
+**Approval:** owner approved the boards (artifact WuaZC9HXBo6ezBisVDKGG3 v1797708113-e55b) with all defaults on 20 Dec 2026 ("approved with defaults, build").
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Staff can see the public API's health in Ops (Developers overview), find any key by its start and last four and revoke it with a reason (Key lookup), change a plan's API limits with a second person (Limits, serious action `developer_limits.change`), and see every leaked key (Leak alerts); and a GitHub secret scanning partner endpoint on the public host revokes a leaked live secret key the moment GitHub reports it and emails its owner.

@@ -1,5 +1,7 @@
 # Public API step 13 (developer What's new) Implementation Plan
 
+**Approval:** owner approved the boards (artifact WuaZC9HXBo6ezBisVDKGG3 v1797708113-e55b) with all defaults on 20 Dec 2026 ("approved with defaults, build").
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A changelog entry can carry a "For developers" note that staff approve in the same flow as user notes. Once approved and live, the note appears on the docs site's What's new page (`docs.usetipme.xyz/whats-new`), and the docs site is rebuilt when the published notes change.
