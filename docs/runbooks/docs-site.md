@@ -25,6 +25,8 @@ The developer docs (`apps/docs`, Fumadocs) are a static export: plain files, no 
 
 Actions → **Deploy docs** → Run workflow (from `main`; waits for the production environment's approval). It builds and tests `apps/docs`, then `deploy/scripts/ship-docs.sh` unpacks the files into `/srv/tipme-edge/docs/releases/<version>` and switches `current` to them. Nothing restarts. Running it again for the version already serving changes nothing. If `/srv/tipme-edge/docs` isn't writable by `tipme-prod`, it stops and prints the command to fix that.
 
+It also runs every hour to check whether What's new changed, and then waits for the same approval: `docs/runbooks/docs-whats-new.md`.
+
 ## Go back
 
 On the server, point `current` at an earlier release (the last 3 are kept):

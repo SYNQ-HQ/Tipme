@@ -258,3 +258,58 @@ test('a workflow that checks out the repo and sets up Node without pnpm turns th
     });
   assert.deepEqual(missing, []);
 });
+
+// Public API step 13: Deploy docs gains an hourly check of the developer What's new feed. The check
+// reads two public files only; the deploy keeps the owner's production approval and main-only rule.
+/** The text of one job: from its `  <name>:` line to the next job or the end. */
+function job(source, name) {
+  const lines = source.split('\n');
+  const start = lines.findIndex((line) => line === `  ${name}:`);
+  assert.ok(start >= 0, `no job ${name}`);
+  const end = lines.findIndex(
+    (line, i) => i > start && /^ {2}[a-z][\w-]*:$/.test(line),
+  );
+  return lines.slice(start, end === -1 ? undefined : end).join('\n');
+}
+
+test('Deploy docs checks the What’s new feed hourly; only the deploy has the environment and secrets', () => {
+  const source = read('deploy-docs.yml');
+  assert.match(
+    source,
+    /^on:\n {2}workflow_dispatch:\n(?:.*\n)*? {2}schedule:\n {4}- cron: '17 \* \* \* \*'$/m,
+  );
+  const check = job(source, 'check');
+  assert.doesNotMatch(check, /environment:/);
+  assert.doesNotMatch(check, /secrets\./);
+  assert.match(check, /permissions:\n\s+contents: read/);
+  assert.match(check, /changed: \$\{\{ steps\.compare\.outputs\.changed \}\}/);
+  assert.match(
+    check,
+    /https:\/\/api\.usetipme\.xyz\/v1\/changelog\/developers/,
+  );
+  assert.match(check, /https:\/\/docs\.usetipme\.xyz\/whats-new-version\.txt/);
+  // Shell gets the addresses through env, never ${{ }}.
+  for (const step of steps(check)) assert.doesNotMatch(step.run, /\$\{\{/);
+
+  const deploy = job(source, 'deploy');
+  assert.match(deploy, /^ {4}needs: check$/m);
+  assert.match(
+    deploy,
+    /^ {4}if: github\.event_name == 'workflow_dispatch' \|\| needs\.check\.outputs\.changed == 'true'$/m,
+  );
+  assert.match(deploy, /^ {4}environment: production$/m);
+  const guard = named(deploy, 'Only from main').step;
+  assert.equal(guard.if, "github.ref != 'refs/heads/main'");
+  assert.match(guard.run, /exit 1/);
+  // The build reads the feed; the release name carries its version, so a new feed is a new release.
+  const build = named(deploy, 'Build and test the docs');
+  assert.ok(
+    build.step.env.includes(
+      'WHATS_NEW_FEED_URL: https://api.usetipme.xyz/v1/changelog/developers',
+    ),
+  );
+  assert.match(build.step.run, /--force/);
+  const version = named(deploy, 'Version');
+  assert.ok(version.index > build.index, 'the version is read after the build');
+  assert.match(version.step.run, /whats-new-version\.txt/);
+});

@@ -1,8 +1,13 @@
 # Builds the developer docs (apps/docs, a static export) and ships the files to the server, where the
 # edge Caddy serves them at docs.usetipme.xyz (deploy/edge/Caddyfile, DOCS_HOST; spec
-# docs/superpowers/specs/2026-12-16-public-api-design.md, "Docs site"). Hand-run only (Actions →
-# Deploy docs → Run workflow), and only from main. Nothing on the server restarts: the files land in
+# docs/superpowers/specs/2026-12-16-public-api-design.md, "Docs site"). Run by hand (Actions → Deploy
+# docs → Run workflow), and only from main. Nothing on the server restarts: the files land in
 # /srv/tipme-edge/docs/releases/<version> and docs/current switches to them (deploy/scripts/ship-docs.sh).
+#
+# What's new (public API step 13, docs/runbooks/docs-whats-new.md): every hour the `check` job compares
+# the developer feed's version with the one the live docs were built from, and queues the deploy only
+# when they differ. The deploy still waits for the owner's approval (production environment), and
+# scheduled runs use the default branch, main.
 #
 # Needs, once (docs/runbooks/docs-site.md): a DNS record for docs.usetipme.xyz, and the edge recreated
 # with compose.edge.yml's docs mount. Reuses the production environment's SSH secrets and the
@@ -10,6 +15,8 @@
 name: Deploy docs
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
 permissions:
   contents: read
 concurrency:
@@ -17,7 +24,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Two public files, no environment, no secrets: has What's new changed since the live build?
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - name: Compare the feed with the live docs
+        id: compare
+        shell: bash
+        env:
+          FEED_URL: https://api.usetipme.xyz/v1/changelog/developers
+          LIVE_URL: https://docs.usetipme.xyz/whats-new-version.txt
+        run: |
+          # The feed must answer: if it can't, this fails and nothing deploys.
+          feed=$(curl -fsS --max-time 20 "$FEED_URL" | jq -er '.data.version')
+          if ! [[ "$feed" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The feed's version is not a SHA-256."
+            exit 1
+          fi
+          # No live file yet (or the docs are down) counts as changed.
+          live=$(curl -fsS --max-time 20 "$LIVE_URL" | tr -d '[:space:]' || true)
+          if [ "$feed" = "$live" ]; then changed=false; else changed=true; fi
+          echo "Feed ${feed:0:12}, live ${live:0:12}: changed=$changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
   deploy:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' || needs.check.outputs.changed == 'true'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 20
@@ -30,16 +67,22 @@ jobs:
           echo "::error::Docs deploys run from main only (this run is on $REF)."
           exit 1
       - uses: actions/checkout@v5
-      - name: Version
-        run: echo "VERSION=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The build reads the feed (apps/docs/scripts/whats-new.mjs) and fails if it can't. --force:
+      # never a cached build from an older feed.
       - name: Build and test the docs
-        run: pnpm exec turbo run test --filter=@tipme/docs
+        env:
+          WHATS_NEW_FEED_URL: https://api.usetipme.xyz/v1/changelog/developers
+        run: pnpm exec turbo run test --filter=@tipme/docs --force
+      # The commit and the feed's version together, so a new feed on the same commit is a new release
+      # (ship-docs.sh skips a version already serving).
+      - name: Version
+        run: echo "VERSION=$(git rev-parse --short=12 HEAD)$(head -c 8 apps/docs/out/whats-new-version.txt)" >> "$GITHUB_ENV"
       - name: SSH to the server
         env:
           SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
