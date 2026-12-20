@@ -273,3 +273,35 @@ test('the public OpenAPI document has no /github path', async () => {
     await app.close();
   }
 });
+
+test('the public sweep deletes alerts older than a year and keeps the rest', async () => {
+  const { id } = await createApiKey(database.db, {
+    userId: ADA.userId,
+    name: 'Shop server',
+    mode: 'test',
+    kind: 'secret',
+    scopes: ['pages:read'],
+  });
+  const [{ id: uuid }] = await q(
+    'SELECT id FROM api_keys WHERE public_id = $1',
+    [id],
+  );
+  for (const [dedupe, age] of [
+    ['browser:old', "interval '366 days'"],
+    ['browser:new', "interval '364 days'"],
+  ])
+    await q(
+      `INSERT INTO developer_key_alerts (id, key_id, kind, outcome, dedupe, owner_emailed, found_at)
+       VALUES (gen_random_uuid(), $1, 'browser', 'refused_browser', $2, true, now() - ${age})`,
+      [uuid, dedupe],
+    );
+  const { TestModeSweepService } =
+    await import('../../apps/api/dist/public/test-mode-sweep.service.js');
+  const sweep = stack.app.get(TestModeSweepService);
+  // Retention runs on the first sweep of a process and every tenth after; reach the next one.
+  for (let i = 0; i < 10; i++) await sweep.run(new Date());
+  assert.deepEqual(
+    (await q('SELECT dedupe FROM developer_key_alerts')).map((r) => r.dedupe),
+    ['browser:new'],
+  );
+});

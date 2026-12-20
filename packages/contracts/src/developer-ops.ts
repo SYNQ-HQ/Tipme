@@ -140,6 +140,9 @@ export interface OpsEndpointRow {
   failingSince: string | null;
   disabledAt: string | null;
   disabledReason: string | null;
+  /** The last delivery attempt's HTTP status, or TipMe's own word for it (`timeout`…). */
+  lastStatusCode: number | null;
+  lastError: string | null;
 }
 
 export interface OpsDeveloperOverview {
@@ -196,7 +199,7 @@ export interface OpsDeveloperLimitChange {
   name: DeveloperLimitName;
   from: number;
   to: number;
-  /** Masked staff ids, as the rest of the admin shows them. */
+  /** Who: staff emails, masked (as step 8's app history shows staff). */
   staffUserId: string | null;
   approvedBy: string | null;
   reason: string;
@@ -260,11 +263,18 @@ export interface OpsKeyAlert {
 
 export const OPS_KEY_ALERT_PAGE = 50;
 
+/**
+ * Where the next page of alerts starts: the last alert's time (to the microsecond) and id, as
+ * `nextBefore` gives it. Alerts from one GitHub batch share a time, so the id breaks the tie.
+ */
+export const OPS_KEY_ALERT_CURSOR =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** `GET v1/ops/developers/alerts`: all or only those not handled, newest first, 50 a page. */
 export const opsKeyAlertListQuerySchema = z
   .object({
     show: z.enum(['all', 'not_handled']).default('all'),
-    before: z.iso.datetime().optional(),
+    before: z.string().regex(OPS_KEY_ALERT_CURSOR).optional(),
   })
   .strict();
 export type OpsKeyAlertListQuery = z.infer<typeof opsKeyAlertListQuerySchema>;

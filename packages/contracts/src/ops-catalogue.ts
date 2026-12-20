@@ -270,12 +270,14 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
   // Public API step 8: developer apps. Managing is sensitive: suspending cuts every connected account's
   // access to an app at once.
   'developers.view': {
-    description: 'See developer apps and their details',
+    description:
+      'See developer apps, API use, keys (never whole), limits and key-leak alerts',
     group: 'settings',
     sensitive: false,
   },
   'developers.manage': {
-    description: 'Approve, reject, suspend and restore developer apps',
+    description:
+      'Approve, reject, suspend and restore developer apps; revoke API keys, mark leak alerts handled and ask for API limit changes',
     group: 'settings',
     sensitive: true,
   },

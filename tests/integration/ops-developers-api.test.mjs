@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, beforeEach, test } from 'node:test';
+import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import * as db from '../../packages/database/dist/index.js';
+import {
+  MAIL_SEAL_KEY,
+  WEB,
+  browserHeaders,
+  opsSignIn,
+  setSwitch,
+  startStack,
+} from './helpers.mjs';
+
+// Public API step 10: Ops → Developers (boards O1–O4). Reading needs developers.view (or manage);
+// marking an alert handled, revoking a key and changing a limit need developers.manage and a fresh
+// code. Keys are shown by how they start and their last four, owners by handle. Made-up keys only.
+
+const [ADA] = db.DEMO_PROFILES;
+const sealing = db.mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64'));
+const BASE = '/v1/ops/developers';
+
+let database;
+let stack;
+let redis;
+before(async () => {
+  database = await openTestDatabase();
+  await database.reset();
+  await db.ensureOwnerRole(database.db);
+  stack = await startStack({
+    databaseUrl: database.url,
+    apiEnv: { WEB_ORIGIN: WEB, RATE_LIMIT_AUTH_PER_HOUR: '1000' },
+  });
+  const { REDIS } = await import('../../apps/api/dist/infra/infra.module.js');
+  redis = stack.app.get(REDIS);
+});
+after(async () => {
+  await stack?.stop();
+  await database.close();
+});
+
+const q = (text, values = []) =>
+  database.pool.query(text, values).then((result) => result.rows);
+
+beforeEach(async () => {
+  for (const table of [
+    'ops_sessions',
+    'staff_totp',
+    'staff_permission_overrides',
+    'staff',
+  ])
+    await q(`DELETE FROM ${table}`);
+  await database.reset();
+  await db.seedDemoProfiles(database.db);
+  await db.ensureOwnerRole(database.db);
+  await q(
+    `UPDATE users SET email = 'ada.dev@example.com', email_verified_at = now() WHERE id = $1`,
+    [ADA.userId],
+  );
+  const cached = await redis.keys(`${stack.prefix}:ops:developers:*`);
+  if (cached.length) await redis.del(...cached);
+});
+
+const owner = () =>
+  opsSignIn(stack.api, database.db, `+23488${String(Date.now()).slice(-8)}`);
+
+/** Staff with every owner permission except these. */
+async function without(...missing) {
+  const phone = `+23489${String(Date.now()).slice(-8)}`;
+  const session = await opsSignIn(stack.api, database.db, phone);
+  const role = `role_${randomUUID().slice(0, 8)}`;
+  await q(`INSERT INTO roles (id, name) VALUES ($1, $1)`, [role]);
+  await q(
+    `INSERT INTO role_permissions (role_id, permission)
+     SELECT $1, permission FROM role_permissions WHERE role_id = 'owner' AND NOT (permission = ANY($2))`,
+    [role, missing],
+  );
+  await q(
+    `UPDATE staff SET role_id = $1 WHERE user_id = (SELECT id FROM users WHERE phone_e164 = $2)`,
+    [role, phone],
+  );
+  return session;
+}
+
+const get = (path, session) =>
+  fetch(`${stack.api}${BASE}${path}`, {
+    headers: browserHeaders(session.cookie),
+  });
+const post = (path, session, body = {}) =>
+  fetch(`${stack.api}${BASE}${path}`, {
+    method: 'POST',
+    headers: browserHeaders(session.cookie),
+    body: JSON.stringify(body),
+  });
+
+async function liveKey(name = 'Shop server') {
+  const made = await db.createApiKey(database.db, {
+    userId: ADA.userId,
+    name,
+    mode: 'live',
+    kind: 'secret',
+    scopes: ['pages:read', 'checkouts:write'],
+  });
+  const [{ id }] = await q('SELECT id FROM api_keys WHERE public_id = $1', [
+    made.id,
+  ]);
+  return { ...made, uuid: id };
+}
+
+const logCalls = async (key, n, status = 200) => {
+  for (let i = 0; i < n; i += 1)
+    await q(
+      `INSERT INTO api_request_log (at, key_id, user_id, mode, method, route, status, request_id, duration_ms)
+       VALUES (now() - interval '1 hour', $1, $2, 'live', 'GET', '/v1/pages/:handle', $3, $4, 10)`,
+      [key.uuid, ADA.userId, status, `req_${randomUUID()}`],
+    );
+};
+
+test('the overview: counts, the switch, no whole key, and a second read within a minute is cached', async () => {
+  const key = await liveKey();
+  await logCalls(key, 3);
+  await logCalls(key, 1, 502);
+  await setSwitch(database.pool, 'developer_api', true);
+  const session = await without('developers.manage');
+  const first = await get('/overview', session);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'private, no-store');
+  const data = (await first.json()).data;
+  assert.equal(data.calls, 4);
+  assert.equal(data.errors, 1);
+  assert.equal(data.open, true);
+  assert.equal(data.topKeys[0].ownerHandle, ADA.handle);
+  assert.equal(data.topKeys[0].last4, key.key.slice(-4));
+  assert.doesNotMatch(JSON.stringify(data), new RegExp(key.key));
+  assert.doesNotMatch(JSON.stringify(data), /@example\.com/);
+  // Counted again at most once a minute: a new call isn't seen yet.
+  await logCalls(key, 2);
+  const again = (await (await get('/overview', session)).json()).data;
+  assert.equal(again.calls, 4);
+  assert.equal(again.countedAt, data.countedAt);
+  // Another window is its own count.
+  const week = (await (await get('/overview?window=7d', session)).json()).data;
+  assert.equal(week.calls, 6);
+  // Test mode reads developer_test_mode.
+  await setSwitch(database.pool, 'developer_test_mode', false);
+  const test = (await (await get('/overview?mode=test', session)).json()).data;
+  assert.equal(test.open, false);
+  assert.equal(test.calls, 0);
+  assert.equal((await get('/overview?window=30d', session)).status, 400);
+});
+
+test('alerts: listed newest first, marked handled once with developers.manage and audited', async () => {
+  const key = await liveKey();
+  await db.recordGithubLeak(database.db, sealing, {
+    token: key.key,
+    source: 'commit',
+    url: 'https://github.com/example-dev/shop/blob/1/.env',
+  });
+  const viewer = await without('developers.manage');
+  const list = await get('/alerts', viewer);
+  assert.equal(list.status, 200);
+  const body = (await list.json()).data;
+  assert.equal(body.notHandled, 1);
+  assert.equal(body.alerts[0].outcome, 'revoked');
+  assert.equal(body.alerts[0].key.start, 'tm_live_sk_');
+  assert.doesNotMatch(JSON.stringify(body), new RegExp(key.key));
+  const id = body.alerts[0].id;
+  assert.equal(
+    (await post(`/alerts/${id}/handled`, viewer, {})).status,
+    403,
+    'view-only staff cannot mark',
+  );
+  const staff = await owner();
+  assert.equal(
+    (await post(`/alerts/${id}/handled`, staff, { note: 'x'.repeat(501) }))
+      .status,
+    400,
+  );
+  const done = await post(`/alerts/${id}/handled`, staff, {
+    note: 'Owner rolled it.',
+  });
+  assert.equal(done.status, 200);
+  assert.deepEqual((await done.json()).data, { result: 'handled' });
+  const twice = await post(`/alerts/${id}/handled`, staff, {});
+  assert.deepEqual((await twice.json()).data, { result: 'already' });
+  assert.equal(
+    (await post(`/alerts/${randomUUID()}/handled`, staff, {})).status,
+    404,
+  );
+  assert.equal(
+    (await post(`/alerts/not-a-uuid/handled`, staff, {})).status,
+    404,
+  );
+  const audits = await q(
+    `SELECT reason FROM audit_events WHERE action = 'api_key_alert.handled'`,
+  );
+  assert.deepEqual(audits, [{ reason: 'Owner rolled it.' }]);
+  const open = (await (await get('/alerts?show=not_handled', viewer)).json())
+    .data;
+  assert.equal(open.alerts.length, 0);
+  assert.equal(open.notHandled, 0);
+});
+
+test('without developers.view or manage every route is refused', async () => {
+  const session = await without('developers.view', 'developers.manage');
+  for (const path of ['/overview', '/alerts'])
+    assert.equal((await get(path, session)).status, 403, path);
+  assert.equal(
+    (await post(`/alerts/${randomUUID()}/handled`, session, {})).status,
+    403,
+  );
+});
+
+test('a browser refusal twice in a day records one alert', async () => {
+  const key = await liveKey();
+  await db.refuseBrowserKey(database.db, sealing, { keyUuid: key.uuid });
+  await db.refuseBrowserKey(database.db, sealing, { keyUuid: key.uuid });
+  const staff = await owner();
+  const body = (await (await get('/alerts', staff)).json()).data;
+  assert.deepEqual(
+    body.alerts.map((a) => [a.kind, a.outcome, a.ownerEmailed]),
+    [['browser', 'refused_browser', true]],
+  );
+});

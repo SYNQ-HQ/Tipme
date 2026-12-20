@@ -16,6 +16,7 @@ import {
   opsDeveloperLimitsChangeSchema,
   opsDeveloperOverviewQuerySchema,
   opsKeyAlertHandledSchema,
+  opsKeyAlertListQuerySchema,
   opsKeyLookupQuerySchema,
   opsKeyRevokeSchema,
 } from '../dist/index.js';
@@ -143,4 +144,18 @@ test('alert kinds and outcomes; marking handled takes an optional note up to 500
   assert.ok(
     !opsKeyAlertHandledSchema.safeParse({ note: 'x'.repeat(501) }).success,
   );
+});
+
+test('the alert cursor is a microsecond time and an id, as nextBefore gives it', () => {
+  const ok = '2026-12-20T09:41:00.123456Z_0193e1d2-5a6b-7c8d-9e0f-112233445566';
+  assert.equal(
+    opsKeyAlertListQuerySchema.safeParse({ before: ok }).success,
+    true,
+  );
+  for (const bad of ['2026-12-20T09:41:00Z', ok.replace('_', ' '), `${ok}x`])
+    assert.equal(
+      opsKeyAlertListQuerySchema.safeParse({ before: bad }).success,
+      false,
+      bad,
+    );
 });
