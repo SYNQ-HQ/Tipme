@@ -1,0 +1,264 @@
+import { z } from 'zod';
+import { RETURN_URL_MAX_LENGTH } from './checkouts.js';
+import { API_KEY_MODES } from './keys.js';
+import { isPublicApiScope, PUBLIC_API_SCOPES } from './scopes.js';
+
+/**
+ * "Connect with TipMe" (spec 2026-12-16-public-api-design, "OAuth"; public API step 8): apps that a
+ * TipMe user lets into their account with the authorization code flow and PKCE (S256) for every app.
+ * Authorize at usetipme.xyz/oauth/authorize (a signed-in page), tokens at open.usetipme.xyz/oauth/token.
+ * Client secrets, tokens and codes are kept only as SHA-256 hashes, as API keys are.
+ */
+
+/** `app_` and 24 base62 characters: the app's public client id. Not a secret. */
+export const OAUTH_CLIENT_ID_PATTERN = /^app_[0-9A-Za-z]{24}$/;
+
+export const OAUTH_TOKEN_PREFIX = {
+  access: 'tm_oat_',
+  refresh: 'tm_ort_',
+  secret: 'tm_cs_',
+} as const;
+
+/** Server apps get a client secret; browser and phone apps can't keep one, so PKCE alone guards them. */
+export const OAUTH_APP_KINDS = ['server', 'public'] as const;
+export type OAuthAppKind = (typeof OAUTH_APP_KINDS)[number];
+
+export const APP_REVIEW_STATES = [
+  'draft',
+  'under',
+  'rejected',
+  'reviewed',
+  'suspended',
+] as const;
+export type AppReviewState = (typeof APP_REVIEW_STATES)[number];
+
+export const OAUTH_GRANT_REVOKE_REASONS = [
+  'user',
+  'app',
+  'reuse',
+  'deleted',
+  'suspended',
+] as const;
+export type OAuthGrantRevokeReason =
+  (typeof OAUTH_GRANT_REVOKE_REASONS)[number];
+
+/** Lifetimes (spec "Tokens", Claude's proposal). */
+export const OAUTH_CODE_TTL_MS = 10 * 60_000;
+export const OAUTH_ACCESS_TTL_SECONDS = 3_600;
+export const OAUTH_REFRESH_TTL_MS = 90 * 86_400_000;
+
+export const OAUTH_APP_NAME_MAX = 40;
+export const OAUTH_URIS_MAX = 10;
+export const OAUTH_DESCRIPTION_MAX = 1_000;
+export const OAUTH_REVIEW_NOTE_MAX = 1_000;
+export const OAUTH_STAFF_REASON_MAX = 500;
+
+/** App calls a minute by review state, counted per app across all its grants (spec "Limits by plan"). */
+export const OAUTH_APP_REQUESTS_PER_MINUTE = {
+  unreviewed: 60,
+  reviewed: 600,
+  test: 60,
+} as const;
+
+/** RFC 6749 error codes, the only error shape the token and revoke endpoints answer with. */
+export const OAUTH_ERRORS = [
+  'invalid_request',
+  'invalid_client',
+  'invalid_grant',
+  'unsupported_grant_type',
+  'invalid_scope',
+  'access_denied',
+  'unsupported_response_type',
+  'server_error',
+] as const;
+export type OAuthError = (typeof OAUTH_ERRORS)[number];
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1']);
+
+/** Why a redirect URI can't be registered, as a word the dashboard turns into the board's text. */
+export type RedirectUriProblem =
+  | 'https'
+  | 'localhost-only-test'
+  | 'fragment'
+  | 'userinfo'
+  | 'not-url'
+  | 'too-long';
+
+/**
+ * Redirect URIs and checkout return URLs (decision 15): matched exactly, `https` only, no fragment, no
+ * user info; `http://localhost` and `http://127.0.0.1` (any port) only where test connections may use
+ * them (`allowLocalhost`). The same rule as API key return URLs (checkouts.ts `returnUrlProblem`).
+ */
+export function validateRedirectUri(
+  uri: string,
+  { allowLocalhost }: { allowLocalhost: boolean },
+): RedirectUriProblem | null {
+  if (uri.length > RETURN_URL_MAX_LENGTH) return 'too-long';
+  let parsed: URL;
+  try {
+    parsed = new URL(uri);
+  } catch {
+    return 'not-url';
+  }
+  if (uri.includes('#')) return 'fragment';
+  if (parsed.username || parsed.password) return 'userinfo';
+  if (parsed.protocol === 'https:') return null;
+  if (parsed.protocol === 'http:' && LOOPBACK.has(parsed.hostname))
+    return allowLocalhost ? null : 'localhost-only-test';
+  return 'https';
+}
+
+const PROBLEM_WORDS: Record<RedirectUriProblem, string> = {
+  https:
+    'use https. http works only for http://localhost, on test connections.',
+  'localhost-only-test':
+    'http://localhost works only for test connections. Use https.',
+  fragment: 'take off the # part.',
+  userinfo: 'take out the name and password before the @.',
+  'not-url': 'this isn’t a web address.',
+  'too-long': 'this address is too long.',
+};
+
+/**
+ * The board's message for a box of addresses, one per line ("Line 1: use https. … Line 2: take off the
+ * # part."); null when every line passes. Registered addresses may use localhost (for test grants).
+ */
+export function redirectUriProblems(uris: readonly string[]): string | null {
+  const parts = uris.flatMap((uri, i) => {
+    const problem = validateRedirectUri(uri, { allowLocalhost: true });
+    return problem ? [`Line ${i + 1}: ${PROBLEM_WORDS[problem]}`] : [];
+  });
+  return parts.length ? parts.join(' ') : null;
+}
+
+const uriList = z
+  .array(z.string().min(1))
+  .max(OAUTH_URIS_MAX)
+  .refine((list) => new Set(list).size === list.length, {
+    message: 'duplicate',
+  })
+  .refine((list) => redirectUriProblems(list) === null, { message: 'uris' });
+
+const httpsUrl = z
+  .string()
+  .max(RETURN_URL_MAX_LENGTH)
+  .refine(
+    (value) => validateRedirectUri(value, { allowLocalhost: false }) === null,
+    { message: 'https' },
+  );
+
+/** An app webhook: `https` and a public address only, even for test (as endpoints today). */
+const webhookUrl = httpsUrl.nullable();
+
+const scopeList = z
+  .array(z.enum(PUBLIC_API_SCOPES))
+  .min(1)
+  .refine((list) => new Set(list).size === list.length, {
+    message: 'duplicate',
+  });
+
+/** Make or edit an app (Dashboard → Developers → Apps, board A2). */
+export const oauthAppInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(OAUTH_APP_NAME_MAX),
+    logoUploadId: z.string().min(1).max(200).nullable(),
+    kind: z.enum(OAUTH_APP_KINDS),
+    website: httpsUrl,
+    privacyUrl: httpsUrl,
+    redirectUris: uriList.refine((list) => list.length >= 1, {
+      message: 'at least one',
+    }),
+    returnUrls: uriList,
+    scopes: scopeList,
+    webhookUrlTest: webhookUrl,
+    webhookUrlLive: webhookUrl,
+    description: z.string().max(OAUTH_DESCRIPTION_MAX),
+  })
+  .strict();
+export type OAuthAppInput = z.infer<typeof oauthAppInputSchema>;
+
+/** An edit: any of the fields, except the kind (a server app can't lose its secret by an edit). */
+export const oauthAppUpdateSchema = oauthAppInputSchema
+  .omit({ kind: true })
+  .partial()
+  .strict();
+export type OAuthAppUpdate = z.infer<typeof oauthAppUpdateSchema>;
+
+/** The fields staff review: after approval, edits to these wait as a revision (decision 5). */
+export const OAUTH_REVIEWED_FIELDS = [
+  'name',
+  'logoUploadId',
+  'website',
+  'privacyUrl',
+  'redirectUris',
+  'returnUrls',
+  'scopes',
+] as const satisfies readonly (keyof OAuthAppInput)[];
+
+const base64url = /^[A-Za-z0-9_-]+$/;
+
+/** `GET /oauth/authorize`'s query (RFC 6749 4.1.1 and RFC 7636), plus TipMe's `mode`. */
+export const authorizeQuerySchema = z.object({
+  response_type: z.literal('code'),
+  client_id: z.string().regex(OAUTH_CLIENT_ID_PATTERN),
+  redirect_uri: z.string().min(1).max(RETURN_URL_MAX_LENGTH),
+  scope: z
+    .string()
+    .max(500)
+    .transform((value) => value.split(' ').filter(Boolean))
+    .refine((list) => list.length >= 1 && list.every(isPublicApiScope), {
+      message: 'scope',
+    })
+    .transform(
+      (list) => [...new Set(list)] as (typeof PUBLIC_API_SCOPES)[number][],
+    ),
+  state: z.string().min(1).max(500),
+  code_challenge: z.string().min(43).max(128).regex(base64url),
+  code_challenge_method: z.literal('S256'),
+  mode: z.enum(API_KEY_MODES).default('live'),
+});
+export type AuthorizeQuery = z.infer<typeof authorizeQuerySchema>;
+
+/** `POST /oauth/token`, form-encoded (RFC 6749 4.1.3 and 6). Client auth is read apart. */
+export const tokenRequestSchema = z.discriminatedUnion('grant_type', [
+  z.object({
+    grant_type: z.literal('authorization_code'),
+    code: z.string().min(1).max(200),
+    redirect_uri: z.string().min(1).max(RETURN_URL_MAX_LENGTH),
+    code_verifier: z
+      .string()
+      .min(43)
+      .max(128)
+      .regex(/^[A-Za-z0-9._~-]+$/),
+    client_id: z.string().optional(),
+    client_secret: z.string().optional(),
+  }),
+  z.object({
+    grant_type: z.literal('refresh_token'),
+    refresh_token: z.string().min(1).max(200),
+    client_id: z.string().optional(),
+    client_secret: z.string().optional(),
+  }),
+]);
+export type TokenRequest = z.infer<typeof tokenRequestSchema>;
+
+/** The token answer (RFC 6749 5.1) with the connected account's id and the grant's mode. */
+export const tokenResponseSchema = z.object({
+  access_token: z.string(),
+  token_type: z.literal('Bearer'),
+  expires_in: z.literal(OAUTH_ACCESS_TTL_SECONDS),
+  refresh_token: z.string(),
+  scope: z.string(),
+  account: z.string().regex(/^acct_[0-9A-Za-z]{24}$/),
+  mode: z.enum(API_KEY_MODES),
+});
+export type TokenResponse = z.infer<typeof tokenResponseSchema>;
+
+/** `POST /oauth/revoke` (RFC 7009). */
+export const revokeRequestSchema = z.object({
+  token: z.string().min(1).max(200),
+  token_type_hint: z.enum(['access_token', 'refresh_token']).optional(),
+  client_id: z.string().optional(),
+  client_secret: z.string().optional(),
+});
+export type RevokeRequest = z.infer<typeof revokeRequestSchema>;

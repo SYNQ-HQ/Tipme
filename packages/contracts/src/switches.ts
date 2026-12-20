@@ -61,6 +61,9 @@ export const FEATURE_SWITCHES = [
   // Its test mode (step 2): test keys, test checkouts and the pretend pay page, on test tables only.
   // Off everywhere; staff turn it on in staging, and in production only when the owner opens it.
   'developer_test_mode',
+  // Public API step 8: "Connect with TipMe" (OAuth apps). Off by default everywhere; production only
+  // when the owner opens it.
+  'oauth_apps',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -333,6 +336,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     label: 'Developer API test mode',
     description:
       'Test keys work on the public developer API: test checkouts and the pretend pay page, with no money, no ledger and no payment partner. Off, every call with a test key is refused as not open yet.',
+    money: false,
+    default: false,
+    env: null,
+  },
+  oauth_apps: {
+    label: 'Connect with TipMe (OAuth apps)',
+    description:
+      'Developers can make apps that other TipMe accounts connect with their permission: the Apps tab, the consent page, app tokens on the public API, Connected apps in Settings and the Ops review queue. Off, all of it is hidden and every app token is refused.',
     money: false,
     default: false,
     env: null,

@@ -27,6 +27,8 @@ export const DEVELOPER_LIMIT_NAMES = [
   'live_publishable_keys',
   // Live webhook endpoints one account may have (spec "Limits by plan"; owner, 16 Dec 2026: Free 1).
   'webhook_endpoints',
+  // OAuth apps one account may own, deleted ones not counted (spec "Limits by plan"; step 8).
+  'oauth_apps',
 ] as const;
 export type DeveloperLimitName = (typeof DEVELOPER_LIMIT_NAMES)[number];
 
@@ -43,6 +45,7 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
       live_secret_keys: 2,
       live_publishable_keys: 2,
       webhook_endpoints: 1,
+      oauth_apps: 1,
     },
     pro: {
       requests_per_minute: 300,
@@ -53,6 +56,7 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
       live_secret_keys: 10,
       live_publishable_keys: 10,
       webhook_endpoints: 5,
+      oauth_apps: 5,
     },
     business_pro: {
       requests_per_minute: 600,
@@ -63,6 +67,7 @@ export const DEVELOPER_LIMIT_DEFAULTS: Record<DeveloperPlan, DeveloperLimits> =
       live_secret_keys: 20,
       live_publishable_keys: 20,
       webhook_endpoints: 10,
+      oauth_apps: 10,
     },
   };
 

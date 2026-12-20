@@ -22,11 +22,14 @@ export function readableEventTypes(
   scopes: readonly PublicApiScope[],
 ): PublicApiEventType[] {
   return PUBLIC_API_EVENT_TYPES.filter((type) =>
-    type.startsWith('tip.')
-      ? scopes.includes('tips:read')
-      : type.startsWith('payout.')
-        ? scopes.includes('payouts:read')
-        : scopes.includes('checkouts:write'),
+    // Sent only to the app whose connection ended (step 8); never in the events tables.
+    type === 'app.authorization.revoked'
+      ? false
+      : type.startsWith('tip.')
+        ? scopes.includes('tips:read')
+        : type.startsWith('payout.')
+          ? scopes.includes('payouts:read')
+          : scopes.includes('checkouts:write'),
   );
 }
 

@@ -26,6 +26,8 @@ export const PUBLIC_API_EVENT_TYPES = [
   'tip.reversed',
   'payout.paid',
   'payout.failed',
+  // Step 8: sent only to the app whose grant ended, never written to the events tables.
+  'app.authorization.revoked',
 ] as const;
 export type PublicApiEventType = (typeof PUBLIC_API_EVENT_TYPES)[number];
 
@@ -125,6 +127,25 @@ export const publicApiPayoutSchema = z.object({
 });
 export type PublicApiPayout = z.infer<typeof publicApiPayoutSchema>;
 
+/** Why a connection ended, as `app.authorization.revoked` says (decision 17). */
+export const PUBLIC_AUTHORIZATION_REVOKE_REASONS = [
+  'user',
+  'app',
+  'reuse',
+  'deleted',
+] as const;
+
+/** `app.authorization.revoked`'s object: which grant ended, for which account, and why. */
+export const publicApiAuthorizationSchema = z.object({
+  object: z.literal('authorization'),
+  grant: idOf('grant'),
+  account: idOf('acct'),
+  reason: z.enum(PUBLIC_AUTHORIZATION_REVOKE_REASONS),
+});
+export type PublicApiAuthorization = z.infer<
+  typeof publicApiAuthorizationSchema
+>;
+
 /** An event and its object as it stands now (spec "Webhooks": each event carries current status). */
 export const publicApiEventSchema = z.object({
   object: z.literal('event'),
@@ -137,8 +158,11 @@ export const publicApiEventSchema = z.object({
       publicApiTipSchema,
       publicApiPayoutSchema,
       publicApiCheckoutSchema,
+      publicApiAuthorizationSchema,
     ]),
   }),
+  /** App webhooks only (step 8): the connected account the event is about. */
+  account: idOf('acct').optional(),
 });
 export type PublicApiEvent = z.infer<typeof publicApiEventSchema>;
 

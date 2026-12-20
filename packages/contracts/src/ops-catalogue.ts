@@ -50,6 +50,9 @@ export const OPS_PERMISSIONS = [
   'bank_names.review',
   'giving.route',
   'giving.fees',
+  // Public API step 8: developer apps (OAuth) in Ops. Step 10 builds on both.
+  'developers.view',
+  'developers.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -258,6 +261,18 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
     description: 'Search pages, tips, withdrawals and ledger entries',
     group: 'content',
     sensitive: false,
+  },
+  // Public API step 8: developer apps. Managing is sensitive: suspending cuts every connected account's
+  // access to an app at once.
+  'developers.view': {
+    description: 'See developer apps and their details',
+    group: 'settings',
+    sensitive: false,
+  },
+  'developers.manage': {
+    description: 'Approve, reject, suspend and restore developer apps',
+    group: 'settings',
+    sensitive: true,
   },
   // Feature switches (owner, 14 Nov 2026): sensitive, as a money switch's serious action needs it.
   'switches.manage': {
