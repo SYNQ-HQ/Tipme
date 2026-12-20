@@ -196,6 +196,25 @@ const givingLimitsMoved = settingsMoved([
 const givingFee = (bps: unknown): string =>
   bps === null || bps === undefined ? 'the Giving rate' : pct(bps);
 
+/** The app fee cap (step 9, F8): "10%, the app pays processing", or "not set" before the first. */
+const appFeeCap = (value: unknown): string => {
+  if (typeof value !== 'object' || value === null) return 'not set';
+  const { capBps, processingPayer } = value as Record<string, unknown>;
+  const payer =
+    processingPayer === 'tipme'
+      ? 'TipMe pays processing'
+      : 'the app pays processing';
+  return `${pct(capBps)}, ${payer}`;
+};
+/** An app's custom TipMe rate (step 9, F9), or the plan's rate when it has none. */
+const appRate = (value: unknown): string => {
+  const bps =
+    typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>).bps
+      : null;
+  return bps === null || bps === undefined ? 'the plan’s rate' : pct(bps);
+};
+
 /** Each known action's record, as a sentence. */
 const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
   'feature_switch.set': (c, s) =>
@@ -469,6 +488,18 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
   'developer_limits.changed': (c, s) =>
     parts(
       `${developerLimit(s)}: ${limitValue(c.from)} → ${limitValue(c.to)}`,
+      approved(c),
+    ),
+  // Public API step 9: the app fee cap (F8) and an app's custom TipMe rate (F9). The agreement's
+  // own words stay on the app; the log names only the rate.
+  'app_fee_cap.changed': (c) =>
+    parts(
+      `App fee cap: ${appFeeCap(c.from)} → ${appFeeCap(c.to)}`,
+      approved(c),
+    ),
+  'developer_app_rate.changed': (c, s) =>
+    parts(
+      `TipMe rate for app ${short(s)}: ${appRate(c.from)} → ${appRate(c.to)}`,
       approved(c),
     ),
 };
