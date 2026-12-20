@@ -553,6 +553,31 @@ const CASES = [
     },
     'The page started again; payment setup was kept, as it has received money',
   ],
+  // Public API step 10: staff revoke a key (O2) and change a developer limit (O3).
+  [
+    'api_key.staff_revoke',
+    A,
+    { reason: 'leaked' },
+    'Revoked API key …00a1b2: it leaked',
+  ],
+  [
+    'api_key.staff_revoke',
+    A,
+    { reason: 'abuse' },
+    'Revoked API key …00a1b2: abuse',
+  ],
+  [
+    'developer_limits.changed',
+    'free:requests_per_minute',
+    { from: 60, to: 120, approvedBy: B },
+    'Free calls a minute (live): 60 → 120; approved by staff …00c3d4',
+  ],
+  [
+    'developer_limits.changed',
+    'business_pro:live_secret_keys',
+    { from: 5, to: 2, approvedBy: null },
+    'Business Pro live secret keys: 5 → 2',
+  ],
 ];
 
 const SUMMARY = 'Refund ₦5,000 on Pro payment …9f3e21';

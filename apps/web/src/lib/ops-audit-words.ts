@@ -5,6 +5,8 @@
  * reaches the screen. No React, so the rules can be tested alone.
  */
 import {
+  DEVELOPER_LIMIT_LABELS,
+  DEVELOPER_PLAN_LABELS,
   FEATURE_SWITCH_CATALOGUE,
   isFeatureSwitch,
   SERIOUS_ACTION_WORDS,
@@ -461,6 +463,14 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
       typeof c.detail === 'string' ? c.detail : null,
       `asked by ${staff(c.requestedBy)}`,
     ),
+  // Public API step 10: a key staff revoked (O2) and a developer limit changed (O3).
+  'api_key.staff_revoke': (c, s) =>
+    `Revoked API key ${short(s)}: ${fromMap(KEY_REVOKE_WORDS, c.reason)}`,
+  'developer_limits.changed': (c, s) =>
+    parts(
+      `${developerLimit(s)}: ${limitValue(c.from)} → ${limitValue(c.to)}`,
+      approved(c),
+    ),
 };
 
 /**
@@ -501,6 +511,25 @@ const BARE_RECORDS: Record<string, (c: Change) => string> = {
   'giving_bank_name.refused': (c) =>
     `Refused the organisation’s bank account on review ${short(c.reviewId)} (organisation ${short(c.organisationId)})`,
 };
+
+/** Why staff revoked a key, as the log reads it. */
+const KEY_REVOKE_WORDS: Record<string, string> = {
+  leaked: 'it leaked',
+  abuse: 'abuse',
+  other: 'another reason',
+};
+
+/** "free:requests_per_minute" → "Free calls a minute (live)". */
+function developerLimit(subject: string): string {
+  const [plan = '', name = ''] = subject.split(':');
+  const planWords = (DEVELOPER_PLAN_LABELS as Record<string, string>)[plan];
+  const label = (DEVELOPER_LIMIT_LABELS as Record<string, string>)[name];
+  if (!planWords || !label) return `Developer limit ${subject}`;
+  return `${planWords} ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+}
+
+const limitValue = (value: unknown): string =>
+  typeof value === 'number' ? value.toLocaleString('en') : text(value);
 
 function bareRecord(action: string, reason: string): AuditWords | null {
   const sentence = BARE_RECORDS[action];
