@@ -23,6 +23,7 @@ import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { apiKeys, developerKeyAlerts } from '../schema.js';
 import { recordAudit } from './audit.js';
+import { testCheckoutCountsByKey } from './developer-test.js';
 import { ownerEmail } from './key-leaks.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
 import { withAuditChange } from './staff.js';
@@ -151,19 +152,24 @@ export async function keyCounts(
     one.calls = Number(row.calls);
     one.errors = Number(row.errors);
   }
+  if (mode === 'test') {
+    // Test mode's table is named only in developer-test.ts (the test-isolation rule).
+    for (const row of await testCheckoutCountsByKey(db, uuids, from, now)) {
+      const one = row.keyId ? out.get(row.keyId) : undefined;
+      if (!one) continue;
+      one.checkouts = Number(row.made);
+      one.paid = Number(row.paid);
+    }
+    return out;
+  }
   const checkouts = await rows<{ key_id: string; made: string; paid: string }>(
     db,
-    mode === 'live'
-      ? sql`SELECT c.key_id, count(*) AS made, count(t.id) FILTER (WHERE t.status = 'SUCCEEDED') AS paid
-            FROM api_checkouts c
-            LEFT JOIN payment_intents i ON i.quote_id = c.quote_id
-            LEFT JOIN tips t ON t.intent_id = i.id
-            WHERE c.created_at > ${from} AND c.created_at <= ${now} AND c.key_id = ANY(${ids})
-            GROUP BY c.key_id`
-      : sql`SELECT key_id, count(*) AS made, count(*) FILTER (WHERE status = 'paid') AS paid
-            FROM dev_test_checkouts
-            WHERE created_at > ${from} AND created_at <= ${now} AND key_id = ANY(${ids})
-            GROUP BY key_id`,
+    sql`SELECT c.key_id, count(*) AS made, count(t.id) FILTER (WHERE t.status = 'SUCCEEDED') AS paid
+        FROM api_checkouts c
+        LEFT JOIN payment_intents i ON i.quote_id = c.quote_id
+        LEFT JOIN tips t ON t.intent_id = i.id
+        WHERE c.created_at > ${from} AND c.created_at <= ${now} AND c.key_id = ANY(${ids})
+        GROUP BY c.key_id`,
   );
   for (const row of checkouts) {
     const one = out.get(row.key_id)!;
