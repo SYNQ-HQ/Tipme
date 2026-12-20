@@ -11,10 +11,11 @@ import { hasAvatar } from '@/lib/avatar-source';
 import {
   paidHere,
   payNoteOf,
-  payWordsOf,
+  payBodyOf,
   SHARE_LINK,
   shareLineOf,
   STARTED_NOTE,
+  wordsEditable,
   type PayNote,
 } from '@/lib/hosted-checkout-notes';
 import {
@@ -208,7 +209,7 @@ export function HostedCheckoutView() {
     setNote(null);
     const result = await hostedCheckoutPay(
       id,
-      payWordsOf(words?.name ?? '', words?.message ?? ''),
+      view ? payBodyOf(view, words ?? { name: '', message: '' }) : {},
     );
     if (result.ok) {
       try {
@@ -354,7 +355,8 @@ export function HostedCheckoutView() {
     const business = view.recipientVerifiedBusiness === true;
     // Until Pay made the tip, the supporter can change or remove the site's words (C1); after, the
     // tip holds them, so the name shows as sent (C2).
-    const editing = view.status === 'pending' && !dead;
+    // C1 only (boards C2, C3, C6 have none), and only from an API that takes the words.
+    const editing = wordsEditable(view, shown);
     const typed = words ?? { name: '', message: '' };
     screen = (
       <div className="tpr-r" data-tpr="checkout">
@@ -477,7 +479,11 @@ export function HostedCheckoutView() {
             {editing && (
               <p className="tpr-share">
                 <Icon d={INFO} />
-                <Link href={SHARE_LINK}>{shareLineOf(view)}</Link>
+                {/* A new tab, so the supporter's edits stay here (review m-4). */}
+                <a href={SHARE_LINK} target="_blank" rel="noopener">
+                  {shareLineOf(view)}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
               </p>
             )}
             {busy ? (

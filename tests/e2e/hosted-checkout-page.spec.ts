@@ -225,9 +225,12 @@ test.describe('the hosted checkout page', () => {
     ).toBeVisible();
     // One line before Pay: who may see them, linking to the privacy notice.
     const share = card(page).getByRole('link', {
-      name: 'Your name and message may be shared with shop.example.com.',
+      name: 'Your name and message may be shared with shop.example.com. (opens in a new tab)',
     });
     await expect(share).toHaveAttribute('href', '/legal/privacy');
+    // A new tab, so the edits stay (review m-4), and a 44px target (m-3).
+    await expect(share).toHaveAttribute('target', '_blank');
+    expect((await share.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const above = await page.evaluate(() => {
       const line = document.querySelector('.tpr-share');
       const pay = document.querySelector('.tpr-paybtn');
@@ -273,7 +276,7 @@ test.describe('the hosted checkout page', () => {
     await expect(messageField(page)).toHaveValue('');
     await expect(
       card(page).getByRole('link', {
-        name: 'Your name and message may be shared with the site that sent you here.',
+        name: 'Your name and message may be shared with the site that sent you here. (opens in a new tab)',
       }),
     ).toBeVisible();
     await expect(main(page).getByText(/a link back to/)).toHaveCount(0);
@@ -288,7 +291,7 @@ test.describe('the hosted checkout page', () => {
     await page.goto(`/checkout/${ID}`);
     await expect(
       card(page).getByRole('link', {
-        name: 'Your name and message may be shared with Example App.',
+        name: 'Your name and message may be shared with Example App. (opens in a new tab)',
       }),
     ).toBeVisible();
     await atBothWidths(page, 'c1-app');
@@ -316,8 +319,38 @@ test.describe('the hosted checkout page', () => {
       card(page).getByText('Tips can’t be taken here right now'),
     ).toBeVisible();
     expect(sent).toEqual({ supporterName: 'Bola', message: '' });
-    // The words stay as typed after the refusal, for Try again.
-    await expect(nameField(page)).toHaveValue('  Bola ');
+    // Board C6: after a refusal the fields and the sharing line are gone (review I-1), and Try
+    // again sends the same words, so nothing changes behind the supporter's back (m-2).
+    await expect(nameField(page)).toHaveCount(0);
+    await expect(messageField(page)).toHaveCount(0);
+    await expect(main(page).getByText(SHARE)).toHaveCount(0);
+    sent = null;
+    await card(page).getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .poll(() => sent)
+      .toEqual({ supporterName: 'Bola', message: '' });
+  });
+
+  test('an older API (no message on the view): today’s “Tip from”, no fields, and Pay sends no words', async ({
+    page,
+  }) => {
+    const older = view();
+    delete older.message;
+    delete older.appName;
+    await reads(page, older);
+    let sent: unknown = 'unset';
+    await page.route('**/v1/hosted-checkouts/*/pay', (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({ status: 204, headers: cors(route) });
+      sent = route.request().postDataJSON();
+      return fail(route, 409, 'TIPPING_NOT_OPEN');
+    });
+    await page.goto(`/checkout/${ID}`);
+    await expect(main(page).getByText('Tip from Tobi')).toBeVisible();
+    await expect(nameField(page)).toHaveCount(0);
+    await expect(main(page).getByText(SHARE)).toHaveCount(0);
+    await card(page).getByRole('button', { name: 'Pay ₦5,000' }).click();
+    await expect.poll(() => sent).toEqual({});
   });
 
   test('C1 for a verified business: the mark TipMe checked, in place of the handle', async ({
@@ -760,7 +793,7 @@ test('a real checkout: Pay, the pretend partner, the receipt’s Back, then alre
   await expect(messageField(supporter)).toHaveValue('A private note');
   await expect(
     card(supporter).getByRole('link', {
-      name: 'Your name and message may be shared with shop.example.com.',
+      name: 'Your name and message may be shared with shop.example.com. (opens in a new tab)',
     }),
   ).toBeVisible();
   await expectAccessible(supporter);

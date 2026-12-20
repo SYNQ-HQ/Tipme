@@ -484,11 +484,15 @@
   width: 17px;
   height: 17px;
   flex: 0 0 17px;
-  margin-top: 1px;
+  margin-top: 13px;
   color: var(--sub);
 }
 
 .tpr-share a {
+  /* A 44px target, as the frame's footer links (review m-3). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--fg);
   font-weight: 700;
   text-decoration: underline;

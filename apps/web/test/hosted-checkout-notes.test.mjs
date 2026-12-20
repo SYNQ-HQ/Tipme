@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import {
   paidHere,
   payNoteOf,
+  payBodyOf,
   payWordsOf,
   SHARE_LINK,
+  wordsEditable,
   shareLineOf,
   STARTED_NOTE,
 } from '../src/lib/hosted-checkout-notes.ts';
@@ -117,6 +119,15 @@ test('the sharing line names the app, else the site, else the site that sent you
     shareLineOf({ appName: '  ', returnHost: null }),
     'Your name and message may be shared with the site that sent you here.',
   );
+  // An app's checkout whose name can't be read never names a site (review m-5).
+  assert.equal(
+    shareLineOf({
+      appName: null,
+      viaApp: true,
+      returnHost: 'shop.example.com',
+    }),
+    'Your name and message may be shared with the app that sent you here.',
+  );
   // No apps-and-sites section on the privacy notice yet: the notice itself.
   assert.equal(SHARE_LINK, '/legal/privacy');
 });
@@ -128,4 +139,32 @@ test('Pay sends the fields as left, trimmed; an empty field sends none', () => {
   });
   // Empty means removed: sent as empty, so the site's own words are not used instead.
   assert.deepEqual(payWordsOf('', '   '), { supporterName: '', message: '' });
+});
+
+// Round 1 of the review: when the fields show, and what Pay sends.
+
+test('the fields show only on C1: pending, with no note, from an API that takes Pay’s words', () => {
+  const view = { status: 'pending', message: null };
+  assert.equal(wordsEditable(view, null), true);
+  // I-1: board C6 (a refusal with Try again) has no fields.
+  assert.equal(
+    wordsEditable(view, { tone: 'calm', title: 't', body: 'b' }),
+    false,
+  );
+  // I-2: an older API sends no `message` at all, and would ignore the fields: keep "Tip from".
+  assert.equal(wordsEditable({ status: 'pending' }, null), false);
+  assert.equal(wordsEditable({ status: 'paying', message: null }, null), false);
+});
+
+test('Pay sends the words only while they can still be the tip’s', () => {
+  const words = { name: ' Bola ', message: '' };
+  // Pending, from an API that takes words: what the supporter left, even after a refusal hid the fields.
+  assert.deepEqual(payBodyOf({ status: 'pending', message: 'x' }, words), {
+    supporterName: 'Bola',
+    message: '',
+  });
+  // Paying: the tip holds its words already; nothing is sent.
+  assert.deepEqual(payBodyOf({ status: 'paying', message: null }, words), {});
+  // An older API: nothing the supporter didn't see.
+  assert.deepEqual(payBodyOf({ status: 'pending' }, words), {});
 });
