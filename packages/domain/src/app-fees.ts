@@ -43,7 +43,9 @@ const min = (...values: bigint[]): bigint =>
 /**
  * Prices an app's fee on one tip (plan decisions 3 and 4). With no `asked` fee the app's setting
  * applies, cut to the fee the person allowed and to the cap. An `asked` fee (a checkout's `app_fee`)
- * is never cut: above the setting, the allowed fee or the cap it is refused.
+ * is refused above the setting, the allowed fee or the cap when the checkout is made. At Pay
+ * (`atPay`) nothing is refused (Review Focus 4 and 5): the asked fee is one more limit, so a cap or
+ * setting lowered since creation prices it lower.
  */
 export function priceAppFee(input: {
   tipMinor: bigint;
@@ -52,6 +54,7 @@ export function priceAppFee(input: {
   asked: AppFeeSetting | null;
   capBps: bigint;
   processing: { payer: AppFeePayer; rateBps: bigint };
+  atPay?: boolean;
 }): AppFeePrice | { refused: 'APP_FEE_TOO_HIGH' } {
   const { tipMinor, capBps, processing } = input;
   if (tipMinor <= 0n) throw new RangeError('a tip must be positive');
@@ -63,7 +66,14 @@ export function priceAppFee(input: {
   const allowedFee = appFeeMinorOf(input.allowed, tipMinor);
   const capFee = basisPointsOf(tipMinor, capBps);
   let feeMinor: bigint;
-  if (input.asked) {
+  if (input.asked && input.atPay)
+    feeMinor = min(
+      appFeeMinorOf(input.asked, tipMinor),
+      settingFee,
+      allowedFee,
+      capFee,
+    );
+  else if (input.asked) {
     feeMinor = appFeeMinorOf(input.asked, tipMinor);
     if (feeMinor > settingFee || feeMinor > allowedFee || feeMinor > capFee)
       return { refused: 'APP_FEE_TOO_HIGH' };

@@ -18,6 +18,7 @@ const price = (o) =>
     asked: o.asked ?? null,
     capBps: o.capBps ?? CAP,
     processing: { payer: o.payer ?? 'app', rateBps: o.rateBps ?? 150n },
+    ...(o.atPay ? { atPay: true } : {}),
   });
 
 test('a fee setting in kobo on a tip: percent half up, fixed as is', () => {
@@ -90,4 +91,29 @@ test('processing never takes more than the fee; a zero fee has none', () => {
   assert.equal(result.processingMinor, 1n);
   assert.throws(() => price({ setting: pct(500), capBps: 0n }), RangeError);
   assert.throws(() => price({ setting: pct(500), rateBps: -1n }), RangeError);
+});
+
+test('at Pay an asked fee is never refused: it is cut to the setting, allowed fee and cap now', () => {
+  assert.equal(
+    price({ setting: pct(500), asked: pct(600), atPay: true }).feeMinor,
+    25000n,
+  );
+  assert.equal(
+    price({ setting: pct(5000), asked: pct(2000), atPay: true }).feeMinor,
+    61700n,
+  );
+  // The cap dropped to 1% after the checkout asked 3%: priced at the new cap.
+  assert.equal(
+    price({ setting: pct(500), asked: pct(300), capBps: 100n, atPay: true })
+      .feeMinor,
+    5000n,
+  );
+  assert.equal(
+    price({ setting: pct(500), asked: pct(300), atPay: true }).feeMinor,
+    15000n,
+  );
+  assert.equal(
+    price({ setting: NONE, asked: pct(300), atPay: true }).feeMinor,
+    0n,
+  );
 });
