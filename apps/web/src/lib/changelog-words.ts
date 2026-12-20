@@ -17,6 +17,8 @@ export const CHANGELOG_VIEW_CHOICES: {
   { view: 'drafts', label: 'Drafts' },
   { view: 'users', label: 'For users' },
   { view: 'staff', label: 'Staff only' },
+  // Public API step 13 (board W1 list): entries with a "For developers" note.
+  { view: 'developers', label: 'Developers' },
 ];
 
 /** The filter a `?view=` names; anything else is All. */
@@ -80,6 +82,7 @@ const PROBLEM_WORDS: Record<ChangelogTextProblem, string> = {
   regulatory_claim:
     'It sounds like TipMe is licensed, regulated, approved or guaranteed by someone. Say what changed, without that.',
   too_long: 'It is longer than 280 characters.',
+  link_host: 'It links somewhere other than docs.usetipme.xyz.',
 };
 
 /** Why a user text can't be shown, in words; names the server doesn't send are skipped. */
@@ -89,6 +92,65 @@ export function problemWords(problems: readonly string[]): string[] {
       ? [PROBLEM_WORDS[problem as ChangelogTextProblem]]
       : [],
   );
+}
+
+// Board W1 (public API step 13): one message for a partner's name or a promise, as the board words it.
+const DEVELOPER_PROBLEM_WORDS: Record<ChangelogTextProblem, string> = {
+  provider_name:
+    'Don’t name payment partners or promise payout times. Say what changed in the API.',
+  regulatory_claim:
+    'Don’t name payment partners or promise payout times. Say what changed in the API.',
+  too_long: 'Keep it to 1,000 characters.',
+  link_host:
+    'Link only to docs.usetipme.xyz, or to a page on it like /guides/webhooks.',
+};
+
+/**
+ * Why a developer note can't be shown, in words, each said once. Takes the note's own problem names
+ * (from the entry) or a refusal's reason, where the note's names carry a developer_ prefix.
+ */
+export function developerProblemWords(problems: readonly string[]): string[] {
+  const prefixed = problems.some((p) => p.startsWith('developer_'));
+  const names = prefixed
+    ? problems
+        .filter((p) => p.startsWith('developer_'))
+        .map((p) => p.slice('developer_'.length))
+    : problems;
+  const words = names.flatMap((name) =>
+    name in DEVELOPER_PROBLEM_WORDS
+      ? [DEVELOPER_PROBLEM_WORDS[name as ChangelogTextProblem]]
+      : [],
+  );
+  return [...new Set(words)];
+}
+
+export type DeveloperPreviewPart = {
+  kind: 'area' | 'text' | 'code';
+  text: string;
+};
+
+/**
+ * What developers would read, as the docs page draws it: the area (text before the first colon,
+ * up to 30 characters) in bold, `backticks` as code, everything else as plain text.
+ */
+export function developerPreview(note: string): DeveloperPreviewPart[] {
+  const parts: DeveloperPreviewPart[] = [];
+  let rest = note;
+  const area = /^([^:`]{1,30}):/.exec(rest);
+  if (area) {
+    parts.push({ kind: 'area', text: `${area[1]}:` });
+    rest = rest.slice(area[0].length);
+  }
+  const code = /`([^`]+)`/g;
+  let at = 0;
+  for (const match of rest.matchAll(code)) {
+    if (match.index > at)
+      parts.push({ kind: 'text', text: rest.slice(at, match.index) });
+    parts.push({ kind: 'code', text: match[1]! });
+    at = match.index + match[0].length;
+  }
+  if (at < rest.length) parts.push({ kind: 'text', text: rest.slice(at) });
+  return parts;
 }
 
 /** Characters as the server counts them (code points), so the live count matches its limit. */

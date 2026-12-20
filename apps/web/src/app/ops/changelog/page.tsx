@@ -95,6 +95,11 @@ function TodaysChangelog() {
                         · {note}
                       </span>
                     ))}
+                    {row.forDevelopers && (
+                      <span className="tm-hint" data-testid="changelog-docs">
+                        · Docs
+                      </span>
+                    )}
                   </div>
                   <p>{firstLine(row.staffText)}</p>
                   <p className="tm-hint">Merged {when(row.mergedAt)}</p>

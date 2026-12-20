@@ -6,6 +6,8 @@ import {
   changelogStamp,
   changelogView,
   codePointCount,
+  developerPreview,
+  developerProblemWords,
   firstLine,
   problemWords,
 } from '../src/lib/changelog-words.ts';
@@ -25,7 +27,7 @@ const row = (over = {}) => ({
   ...over,
 });
 
-test('the four filters, in the board’s order, with All the default', () => {
+test('the five filters, in the board’s order, with All the default', () => {
   assert.deepEqual(
     CHANGELOG_VIEW_CHOICES.map((choice) => [choice.view, choice.label]),
     [
@@ -33,8 +35,10 @@ test('the four filters, in the board’s order, with All the default', () => {
       ['drafts', 'Drafts'],
       ['users', 'For users'],
       ['staff', 'Staff only'],
+      ['developers', 'Developers'],
     ],
   );
+  assert.equal(changelogView('developers'), 'developers');
   assert.equal(changelogView(null), 'all');
   assert.equal(changelogView('drafts'), 'drafts');
   assert.equal(changelogView('nonsense'), 'all');
@@ -102,4 +106,48 @@ test('counts code points, as the server does, and takes the first line', () => {
   assert.equal(codePointCount(''), 0);
   assert.equal(firstLine('One.\nTwo.'), 'One.');
   assert.equal(firstLine('  Lone  '), 'Lone');
+});
+
+// Public API step 13 (board W1): the developer note's words and preview.
+test('developer problems in the board’s words, and user problems never take them', () => {
+  const partner =
+    'Don’t name payment partners or promise payout times. Say what changed in the API.';
+  assert.deepEqual(developerProblemWords(['provider_name']), [partner]);
+  assert.deepEqual(developerProblemWords(['regulatory_claim']), [partner]);
+  assert.deepEqual(
+    developerProblemWords(['provider_name', 'regulatory_claim']),
+    [partner],
+  );
+  assert.match(developerProblemWords(['too_long'])[0], /1,000/);
+  assert.match(developerProblemWords(['link_host'])[0], /docs\.usetipme\.xyz/);
+  // From a refusal's reason: only the developer_ names, without the prefix.
+  assert.deepEqual(
+    developerProblemWords('provider_name,developer_provider_name'.split(',')),
+    [partner],
+  );
+  assert.deepEqual(problemWords(['developer_provider_name']), []);
+  for (const line of developerProblemWords([
+    'provider_name',
+    'too_long',
+    'link_host',
+  ]))
+    assert.doesNotMatch(line, /bachs/i);
+});
+
+test('the developer preview: the area before the first colon in bold, backticks as code', () => {
+  assert.deepEqual(developerPreview('Webhooks: carries `data.object` now.'), [
+    { kind: 'area', text: 'Webhooks:' },
+    { kind: 'text', text: ' carries ' },
+    { kind: 'code', text: 'data.object' },
+    { kind: 'text', text: ' now.' },
+  ]);
+  assert.deepEqual(developerPreview('No area here `x`'), [
+    { kind: 'text', text: 'No area here ' },
+    { kind: 'code', text: 'x' },
+  ]);
+  // A lone backtick stays text; an area longer than 30 characters isn't one.
+  assert.deepEqual(developerPreview('a ` b'), [
+    { kind: 'text', text: 'a ` b' },
+  ]);
+  assert.equal(developerPreview(`${'x'.repeat(31)}: y`)[0].kind, 'text');
 });

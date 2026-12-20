@@ -102,7 +102,7 @@ export function PosterChangelog() {
               ) : (
                 <OpsTable
                   label="Entries"
-                  head={['Change', 'For users', 'State', 'Merged']}
+                  head={['Change', 'Shown in', 'State', 'Merged']}
                   rows={list.rows.map((row) => {
                     const cells = changelogRow(row);
                     return {
@@ -112,7 +112,10 @@ export function PosterChangelog() {
                           <span className="ops-mute">#{row.number}</span>{' '}
                           {cells.change}
                         </span>,
-                        cells.forUsers,
+                        <span key="u">
+                          {cells.forUsers}
+                          {cells.docs && <DocsTag />}
+                        </span>,
                         <span key="s">
                           <span
                             className={`ops-tag ops-${cells.tone}`}
@@ -174,6 +177,11 @@ function EntryFacts({ row }: { row: OpsChangelogRow }) {
         <span className="ops-pre">{row.staffText}</span>
       </Fact>
       <Fact label="For users">{cells.forUsers}</Fact>
+      {cells.docs && (
+        <Fact label="For developers">
+          On docs.usetipme.xyz/whats-new once approved and live.
+        </Fact>
+      )}
       <div className="ops-acts">
         <Link
           className="dp-pill dp-pill-purple ops-pill-sm"
@@ -183,6 +191,18 @@ function EntryFacts({ row }: { row: OpsChangelogRow }) {
         </Link>
       </div>
     </div>
+  );
+}
+
+/** Board W1: the entry has a "For developers" note, so it shows on the developer docs too. */
+function DocsTag() {
+  return (
+    <span
+      className="ops-tag ops-docs ops-tag-after"
+      data-testid="changelog-docs"
+    >
+      Docs
+    </span>
   );
 }
 

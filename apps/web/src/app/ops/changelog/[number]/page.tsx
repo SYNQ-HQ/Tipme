@@ -3,8 +3,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
+  CHANGELOG_DEVELOPER_TEXT_LIMIT,
   CHANGELOG_STAFF_TEXT_LIMIT,
   CHANGELOG_USER_TEXT_LIMIT,
+  developerTextProblems,
   userLine,
   userTextProblems,
   type ChangelogUserAudience,
@@ -26,6 +28,8 @@ import {
   changelogNotes,
   changelogStamp,
   codePointCount,
+  developerPreview,
+  developerProblemWords,
   problemWords,
 } from '@/lib/changelog-words';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
@@ -60,13 +64,34 @@ type Draft = {
   staffText: string;
   userText: string;
   audience: ChangelogUserAudience;
+  /** Public API step 13 (board W1): "Show on the developer docs", and the note. */
+  developerOn: boolean;
+  developerText: string;
 };
 
 const draftOf = (entry: OpsChangelogEntry): Draft => ({
   staffText: entry.staffText,
   userText: entry.userText ?? '',
   audience: entry.audience === 'staff' ? 'everyone' : entry.audience,
+  developerOn: (entry.developerText ?? null) !== null,
+  developerText: entry.developerText ?? '',
 });
+
+const DOCS_WHATS_NEW = 'https://docs.usetipme.xyz/whats-new';
+const thousands = new Intl.NumberFormat('en-GB');
+
+/** The note as the docs page draws it: the area in bold, backticks as code. */
+function DeveloperNote({ text }: { text: string }) {
+  return developerPreview(text).map((part, i) =>
+    part.kind === 'area' ? (
+      <strong key={i}>{part.text}</strong>
+    ) : part.kind === 'code' ? (
+      <code key={i}>{part.text}</code>
+    ) : (
+      <span key={i}>{part.text}</span>
+    ),
+  );
+}
 
 /** Only what changed, so a staff-text save never bumps the revision users' text is approved at. */
 function patchOf(entry: OpsChangelogEntry, draft: Draft): OpsChangelogEdit {
@@ -76,6 +101,12 @@ function patchOf(entry: OpsChangelogEntry, draft: Draft): OpsChangelogEdit {
   if (userText !== entry.userText) patch.userText = userText;
   if (userText !== null && draft.audience !== entry.audience)
     patch.audience = draft.audience;
+  const developerText =
+    draft.developerOn && draft.developerText.trim()
+      ? draft.developerText
+      : null;
+  if (developerText !== (entry.developerText ?? null))
+    patch.developerText = developerText;
   return patch;
 }
 
@@ -95,6 +126,7 @@ export default function ChangelogEntryPage() {
   const [said, setSaid] = useState<Said | null>(null);
   const [savedLine, setSavedLine] = useState('');
   const [refusedProblems, setRefusedProblems] = useState<string[]>([]);
+  const [refusedDeveloper, setRefusedDeveloper] = useState<string[]>([]);
   const saidAt = useRef<HTMLDivElement>(null);
 
   const fetchEntry = useCallback(
@@ -108,6 +140,7 @@ export default function ChangelogEntryPage() {
     setEntry(next);
     setDraft(draftOf(next));
     setRefusedProblems([]);
+    setRefusedDeveloper([]);
   };
   const reload = async () => {
     const result = await fetchEntry();
@@ -179,7 +212,13 @@ export default function ChangelogEntryPage() {
   }) => {
     if (result.status === 400) return refusalWords(result);
     if (result.code === 'CHANGELOG_TEXT_NOT_ALLOWED') {
-      setRefusedProblems(problemWords((result.reason ?? '').split(',')));
+      const names = (result.reason ?? '').split(',');
+      setRefusedProblems(problemWords(names));
+      setRefusedDeveloper(
+        names.some((name) => name.startsWith('developer_'))
+          ? developerProblemWords(names)
+          : [],
+      );
       say({ tone: 'error', title: 'Not approved', text: refusalWords(result) });
       return null;
     }
@@ -286,6 +325,15 @@ export default function ChangelogEntryPage() {
     ? problemWords(userTextProblems(draft.userText))
     : [];
   const problems = liveProblems.length > 0 ? liveProblems : refusedProblems;
+  const developerCount = codePointCount(draft.developerText);
+  const liveDeveloperProblems =
+    draft.developerOn && draft.developerText.trim()
+      ? developerProblemWords(developerTextProblems(draft.developerText))
+      : [];
+  const developerProblems =
+    liveDeveloperProblems.length > 0 ? liveDeveloperProblems : refusedDeveloper;
+  const hasNote = (entry.developerText ?? null) !== null;
+  const forUsersToo = entry.userText !== null;
   const patch = patchOf(entry, draft);
   const dirty = Object.keys(patch).length > 1;
   const staffInvalid =
@@ -294,11 +342,11 @@ export default function ChangelogEntryPage() {
   // Something users would read that isn't approved yet (Design §4, PR 4 rulings 5 and 6).
   const approvable =
     entry.publishedRevision === null
-      ? entry.userText !== null
+      ? entry.userText !== null || hasNote
       : entry.revision !== entry.publishedRevision;
   const waiting = entry.waitingRequestId !== null;
   const askable =
-    entry.userText !== null &&
+    (entry.userText !== null || hasNote) &&
     approvable &&
     (!waiting || entry.editedSinceAsking === true);
 
@@ -372,6 +420,39 @@ export default function ChangelogEntryPage() {
             </p>
           </section>
         )}
+
+      {entry.publishedDeveloperText && (
+        <section aria-labelledby={`${id}-dev-now`} className="ops-section">
+          <h2 id={`${id}-dev-now`}>
+            {entry.state === 'live'
+              ? 'What developers read now'
+              : 'What developers will read'}
+          </h2>
+          <blockquote className="ops-changelog__dev-note">
+            <p>
+              <DeveloperNote text={entry.publishedDeveloperText} />
+            </p>
+          </blockquote>
+          {entry.state === 'live' ? (
+            <>
+              <p>
+                <a href={DOCS_WHATS_NEW} target="_blank" rel="noreferrer">
+                  Open docs.usetipme.xyz/whats-new
+                </a>
+              </p>
+              <p className="tm-hint">
+                Withdrawing takes it off the app and the docs. The docs drop it
+                at their next update.
+              </p>
+            </>
+          ) : entry.state === 'approved' ? (
+            <p className="tm-hint">
+              Shows on the docs after it’s live in production and the docs
+              update.
+            </p>
+          ) : null}
+        </section>
+      )}
 
       <form
         className="settings-form"
@@ -450,6 +531,81 @@ export default function ChangelogEntryPage() {
             </blockquote>
           </section>
         )}
+        <section
+          aria-labelledby={`${id}-dev`}
+          className="ops-changelog__dev"
+          data-testid="changelog-developers"
+        >
+          <h3 id={`${id}-dev`}>For developers</h3>
+          {refusedDeveloper.length > 0 && (
+            <p role="alert" className="ops-error">
+              Check the field marked below.
+            </p>
+          )}
+          <label className="ops-radio">
+            <input
+              type="checkbox"
+              checked={draft.developerOn}
+              aria-describedby={`${id}-dev-on`}
+              onChange={(e) => {
+                setRefusedDeveloper([]);
+                setDraft({ ...draft, developerOn: e.target.checked });
+              }}
+            />
+            <span>
+              <strong>Show on the developer docs</strong>
+              <span className="tm-hint" id={`${id}-dev-on`}>
+                Adds it to What’s new on docs.usetipme.xyz once it’s approved
+                and live in production.
+              </span>
+            </span>
+          </label>
+          {draft.developerOn && (
+            <>
+              <TextareaField
+                id={`${id}-developer`}
+                label="For developers"
+                hint={
+                  developerProblems.length > 0
+                    ? undefined
+                    : 'Plain text, up to 1,000 characters. Put code in `backticks`. Start with the area, like “Webhooks:”.'
+                }
+                rows={5}
+                value={draft.developerText}
+                error={
+                  developerProblems.length > 0
+                    ? developerProblems.join(' ')
+                    : undefined
+                }
+                aria-describedby={`${id}-dev-count`}
+                onChange={(e) => {
+                  setRefusedDeveloper([]);
+                  setDraft({ ...draft, developerText: e.target.value });
+                }}
+              />
+              <p
+                id={`${id}-dev-count`}
+                className="tm-hint"
+                data-over={
+                  developerCount > CHANGELOG_DEVELOPER_TEXT_LIMIT
+                    ? 'true'
+                    : undefined
+                }
+              >
+                {thousands.format(developerCount)} of{' '}
+                {thousands.format(CHANGELOG_DEVELOPER_TEXT_LIMIT)}
+              </p>
+              {developerProblems.length === 0 && draft.developerText.trim() && (
+                <div className="ops-changelog__dev-note">
+                  <small>Developers would read</small>
+                  <p data-testid="changelog-developer-preview">
+                    <DeveloperNote text={draft.developerText.trim()} />
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+        </section>
         <div className="ops-actions">
           <ResultKey
             type="submit"
@@ -475,8 +631,16 @@ export default function ChangelogEntryPage() {
           approvable && (
             <ReasonAction
               open="Approve…"
-              field="Why show this to users?"
-              submit="Approve and show users"
+              field={
+                forUsersToo
+                  ? 'Why show this to users?'
+                  : 'Why show this to developers?'
+              }
+              submit={
+                forUsersToo
+                  ? 'Approve and show users'
+                  : 'Approve and show developers'
+              }
               onSubmit={onApprove}
             />
           )

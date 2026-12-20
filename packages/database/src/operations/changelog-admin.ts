@@ -1,5 +1,6 @@
 import {
   changelogState,
+  developerTextProblems,
   hasUnapprovedEdit,
   userTextProblems,
   type ChangelogAudience,
@@ -52,6 +53,8 @@ function toRow(row: EntryRow, waiting: Waiting | null): OpsChangelogRow {
       publishedRevision: row.publishedRevision,
       liveAt: iso(row.liveAt),
       withdrawnAt: iso(row.withdrawnAt),
+      developerText: row.developerText,
+      publishedDeveloperText: row.publishedDeveloperText,
     }),
     unapprovedEdit: hasUnapprovedEdit(row),
     audience,
@@ -63,7 +66,22 @@ function toRow(row: EntryRow, waiting: Waiting | null): OpsChangelogRow {
     // The request pins the revision it asked about; any later edit to the user text or audience
     // moves the entry's revision, and the request will go stale at approval.
     editedSinceAsking: waiting !== null && waiting.revision !== row.revision,
+    forDevelopers:
+      row.developerText !== null || row.publishedDeveloperText !== null,
   };
+}
+
+/**
+ * Why an entry can't be approved: the user text's problem names, then the developer note's with a
+ * `developer_` prefix, so the screen puts each under its own field. Fixed names only.
+ */
+function approvalProblems(row: EntryRow): string[] {
+  return [
+    ...(row.userText ? userTextProblems(row.userText) : []),
+    ...(row.developerText
+      ? developerTextProblems(row.developerText).map((p) => `developer_${p}`)
+      : []),
+  ];
 }
 
 /** The newest waiting approval request for each entry, if any. */
@@ -121,6 +139,11 @@ async function toEntry(
     withdrawnAt: iso(row.withdrawnAt),
     withdrawnReason: row.withdrawnReason,
     problems: row.userText ? userTextProblems(row.userText) : [],
+    developerText: row.developerText,
+    publishedDeveloperText: row.publishedDeveloperText,
+    developerProblems: row.developerText
+      ? developerTextProblems(row.developerText)
+      : [],
   };
 }
 
@@ -145,15 +168,22 @@ function viewFilter(view: OpsChangelogView): SQL | undefined {
   const e = changelogEntries;
   switch (view) {
     case 'drafts':
-      // State draft, or an approved copy with an edit not yet approved.
-      return sql`((${e.withdrawnAt} IS NULL AND ${e.publishedRevision} IS NULL AND ${e.audience} <> 'staff')
+      // State draft (a user text or a developer note never approved), or an approved copy with an
+      // edit not yet approved.
+      return sql`((${e.withdrawnAt} IS NULL AND ${e.publishedRevision} IS NULL
+          AND (${e.audience} <> 'staff' OR ${e.developerText} IS NOT NULL))
         OR (${e.publishedRevision} IS NOT NULL AND ${e.revision} <> ${e.publishedRevision}))`;
     case 'users':
       // What users can read now: a withdrawn entry has left this view (it stays in All).
       return sql`(${e.withdrawnAt} IS NULL AND ${e.publishedAudience} IN ('everyone', 'pro', 'early_access'))`;
     case 'staff':
-      return sql`(${e.withdrawnAt} IS NULL AND ((${e.publishedRevision} IS NULL AND ${e.audience} = 'staff')
-        OR ${e.publishedAudience} = 'staff'))`;
+      // Recorded: nothing for users or developers, working or published.
+      return sql`(${e.withdrawnAt} IS NULL AND ((${e.publishedRevision} IS NULL AND ${e.audience} = 'staff'
+          AND ${e.developerText} IS NULL)
+        OR (${e.publishedAudience} = 'staff' AND ${e.publishedDeveloperText} IS NULL)))`;
+    case 'developers':
+      // Step 13: a developer note, working or published (withdrawn ones stay in All).
+      return sql`(${e.withdrawnAt} IS NULL AND (${e.developerText} IS NOT NULL OR ${e.publishedDeveloperText} IS NOT NULL))`;
     default:
       return undefined;
   }
@@ -239,20 +269,35 @@ export function editChangelogEntry(
         audience = 'everyone';
       }
       const staffText = patch.staffText ?? row.staffText;
+      const developerText =
+        patch.developerText === undefined
+          ? row.developerText
+          : patch.developerText;
+      // The developer note is approved with the user text, so a change to it bumps the revision.
       const userChanged =
-        userText !== row.userText || audience !== row.audience;
+        userText !== row.userText ||
+        audience !== row.audience ||
+        developerText !== row.developerText;
       const staffChanged = staffText !== row.staffText;
       if (!userChanged && !staffChanged) return toEntry(tx, row, now);
       const revision = userChanged ? row.revision + 1 : row.revision;
       const [updated] = await tx
         .update(changelogEntries)
-        .set({ staffText, userText, audience, revision, updatedAt: now })
+        .set({
+          staffText,
+          userText,
+          audience,
+          developerText,
+          revision,
+          updatedAt: now,
+        })
         .where(eq(changelogEntries.prNumber, row.prNumber))
         .returning();
       const fields = [
         ...(staffChanged ? ['staffText'] : []),
         ...(userText !== row.userText ? ['userText'] : []),
         ...(audience !== row.audience ? ['audience'] : []),
+        ...(developerText !== row.developerText ? ['developerText'] : []),
       ];
       await recordAudit(tx, {
         staffUserId: input.staffUserId,
@@ -296,13 +341,16 @@ export function approveChangelogEntry(
       const row = await entryOrThrow(tx, input.number, true);
       if (row.revision !== input.revision)
         throw new OperationError('CHANGELOG_EDITED_ELSEWHERE');
-      // Already the published copy; and a staff entry never published is recorded with no approval.
+      // Already the published copy; and a staff entry never published, with no developer note, is
+      // recorded with no approval.
       if (
         row.revision === row.publishedRevision ||
-        (row.userText === null && row.publishedRevision === null)
+        (row.userText === null &&
+          row.developerText === null &&
+          row.publishedRevision === null)
       )
         throw new OperationError('INVALID_INPUT');
-      const problems = row.userText ? userTextProblems(row.userText) : [];
+      const problems = approvalProblems(row);
       if (problems.length > 0)
         // Fixed problem names only: the API hands them to the screen.
         throw new OperationError(
@@ -315,6 +363,7 @@ export function approveChangelogEntry(
         .set({
           publishedText: row.userText,
           publishedAudience: row.audience,
+          publishedDeveloperText: row.developerText,
           publishedRevision: row.revision,
           approvedAt: now,
           approvedBy: input.approverId,
@@ -335,6 +384,7 @@ export function approveChangelogEntry(
           number: row.prNumber,
           revision: row.revision,
           audience: row.audience,
+          developers: row.developerText !== null,
           restored,
           ...(input.askedBy ? { askedBy: input.askedBy } : {}),
         }),
@@ -412,9 +462,13 @@ async function publishable(
   const row = await entryOrThrow(tx, payload.number);
   if (row.revision !== payload.revision)
     throw new OperationError('CHANGELOG_EDITED_ELSEWHERE');
-  if (row.userText === null || row.revision === row.publishedRevision)
+  // Something to show: a user text, or (step 13) a developer note on its own.
+  if (
+    (row.userText === null && row.developerText === null) ||
+    row.revision === row.publishedRevision
+  )
     throw new OperationError('INVALID_INPUT');
-  const problems = userTextProblems(row.userText);
+  const problems = approvalProblems(row);
   if (problems.length > 0)
     throw new OperationError('CHANGELOG_TEXT_NOT_ALLOWED', problems.join(','));
   return row;
@@ -454,8 +508,14 @@ export const changelogPublishAction: SeriousActionDefinition<ChangelogPublishPay
     },
     describe: async (tx, payload) => {
       const row = await publishable(tx, payload);
+      const developers =
+        row.developerText === null
+          ? ''
+          : ` For developers (docs.usetipme.xyz/whats-new): “${row.developerText}”`;
+      if (row.userText === null)
+        return `Show developers this note on the docs, not in the app (#${row.prNumber}).${developers}`;
       const audience = row.audience as Exclude<ChangelogAudience, 'staff'>;
-      return `Show users this What’s new entry (#${row.prNumber}, ${AUDIENCE_WORDS[audience]}): “${row.userText}”`;
+      return `Show users this What’s new entry (#${row.prNumber}, ${AUDIENCE_WORDS[audience]}): “${row.userText}”${developers ? `.${developers}` : ''}`;
     },
     run: (tx, payload, context) =>
       approveChangelogEntry(tx, {

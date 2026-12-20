@@ -1386,11 +1386,14 @@ test("changelogRow: the staff text's first line, who sees it, today's stamp and 
   assert.deepEqual(changelogRow(CL), {
     change: 'Hold your balance to withdraw',
     forUsers: 'Everyone',
+    docs: false,
     state: 'Draft',
     tone: 'plain',
     merged: '12 Dec',
     notes: [],
   });
+  // Public API step 13: a "For developers" note adds the Docs tag (board W1 list).
+  assert.equal(changelogRow({ ...CL, forDevelopers: true }).docs, true);
   // Staff only: nothing for users, as the reference's dash.
   assert.equal(changelogRow({ ...CL, audience: 'staff' }).forUsers, '—');
   assert.equal(changelogRow({ ...CL, audience: 'pro' }).forUsers, 'Pro pages');

@@ -22,6 +22,8 @@ type Seed = {
   published?: boolean;
   live?: boolean;
   withdrawnBy?: string;
+  /** Public API step 13: a "For developers" note (published with the rest when `published`). */
+  developerText?: string | null;
 };
 
 async function seed(staffText: string, over: Seed = {}): Promise<number> {
@@ -43,13 +45,15 @@ async function seed(staffText: string, over: Seed = {}): Promise<number> {
     `INSERT INTO changelog_entries
        (pr_number, merge_sha, merged_at, pr_title, staff_text, user_text, audience,
         published_text, published_audience, published_revision, approved_at,
-        live_at, live_version, withdrawn_at, withdrawn_by, withdrawn_reason)
+        live_at, live_version, withdrawn_at, withdrawn_by, withdrawn_reason,
+        developer_text, published_developer_text)
      VALUES ($1, $2, now() + interval '1 year', $3, $3, $4, $5,
         CASE WHEN $6 THEN $4 END, CASE WHEN $6 THEN $5 END, CASE WHEN $6 THEN 1 END,
         CASE WHEN $6 THEN now() END,
         CASE WHEN $7 THEN now() END, CASE WHEN $7 THEN 'abcdef123456' END,
         CASE WHEN $8::uuid IS NOT NULL THEN now() END, $8::uuid,
-        CASE WHEN $8::uuid IS NOT NULL THEN 'Withdrawn while testing' END)`,
+        CASE WHEN $8::uuid IS NOT NULL THEN 'Withdrawn while testing' END,
+        $9::text, CASE WHEN $6 THEN $9::text END)`,
     [
       number,
       randomBytes(20).toString('hex'),
@@ -59,6 +63,7 @@ async function seed(staffText: string, over: Seed = {}): Promise<number> {
       over.published ?? false,
       over.live ?? false,
       over.withdrawnBy ?? null,
+      over.developerText ?? null,
     ],
   );
   return number;
@@ -404,5 +409,66 @@ test('early access audience says nobody sees it until early access exists', asyn
   await expect(group).toContainText(
     'Nobody sees these until early access exists.',
   );
+  await expectAccessible(page);
+});
+
+// Public API step 13 (board W1): the "For developers" note on an entry, and the Developers view.
+test('the For developers note counts to 1,000, refuses a partner name in the board’s words, and tags the entry Docs @mobile', async ({
+  page,
+}, testInfo) => {
+  await enrolOwner(page, testInfo);
+  const number = await seed('feat(api): whole object in webhook bodies', {
+    userText: null,
+  });
+  const other = await seed('ci: faster checks — no note', { userText: null });
+  await page.goto(`/ops/changelog/${number}`);
+  await expect(page.getByText('Recorded', { exact: true })).toBeVisible();
+
+  const section = page.getByTestId('changelog-developers');
+  const docs = section.getByRole('checkbox', {
+    name: /Show on the developer docs/,
+  });
+  await expect(docs).not.toBeChecked();
+  await docs.check();
+  await expect(section.getByText('0 of 1,000', { exact: true })).toBeVisible();
+
+  const note = section.getByRole('textbox', { name: 'For developers' });
+  await note.fill('Webhooks: payouts via Bachs settle faster.');
+  await expect(note).toHaveAttribute('aria-invalid', 'true');
+  await expect(section.locator('.tm-field-error')).toContainText(
+    'Don’t name payment partners or promise payout times. Say what changed in the API.',
+  );
+
+  const text = 'Webhooks: each delivery carries `data.object`.';
+  await note.fill(text);
+  await expect(note).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(
+    section.getByText(`${text.length} of 1,000`, { exact: true }),
+  ).toBeVisible();
+  const preview = page.getByTestId('changelog-developer-preview');
+  await expect(preview).toHaveText(
+    'Webhooks: each delivery carries data.object.',
+  );
+  await expect(preview.locator('strong')).toHaveText('Webhooks:');
+  await expect(preview.locator('code')).toHaveText('data.object');
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    page.getByText('Saved. Users don’t read this text until it is approved.'),
+  ).toBeAttached();
+  // A developers-only entry needs approval: a draft, never in the app.
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve…' })).toBeVisible();
+
+  await page.goto('/ops/changelog?view=developers');
+  await expect(
+    page.getByRole('button', { name: 'Developers' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(entryRow(page, number)).toBeVisible();
+  await expect(entryRow(page, number).getByTestId('changelog-docs')).toHaveText(
+    '· Docs',
+  );
+  await expect(entryRow(page, other)).toHaveCount(0);
   await expectAccessible(page);
 });
