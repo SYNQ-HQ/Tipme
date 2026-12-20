@@ -1471,11 +1471,31 @@ export const tipQuotes = pgTable(
     // Fee waivers (W7): the rule under which TipMe covered this quote's fee, fixed when quoted and
     // never re-read. Null for every other quote, a fee-free credit's included.
     feeWaiverId: uuid('fee_waiver_id').references(() => feeWaivers.id),
+    // App fees (public API step 9): the OAuth app whose checkout made this quote, its fee on top of
+    // the tip (the supporter pays tip + fee), and processing on that fee with who pays it, all fixed
+    // when quoted. TipMe's fee and the recipient's net stay priced on the tip alone. 0 / null on
+    // every other quote.
+    appId: uuid('app_id').references((): AnyPgColumn => oauthApps.id),
+    appFeeMinor: minor('app_fee_minor')
+      .notNull()
+      .default(sql`0`),
+    appFeeProcessingMinor: minor('app_fee_processing_minor')
+      .notNull()
+      .default(sql`0`),
+    appFeeProcessingPayer: text('app_fee_processing_payer'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
   (table) => [
     currencyCheck('tip_quotes'),
+    check(
+      'tip_quotes_app_fee',
+      sql`app_fee_minor >= 0 AND app_fee_processing_minor BETWEEN 0 AND app_fee_minor AND (app_fee_minor = 0 OR (app_id IS NOT NULL AND collection_mode = 'collect' AND app_fee_processing_payer IS NOT NULL))`,
+    ),
+    check(
+      'tip_quotes_app_fee_payer',
+      sql`app_fee_processing_payer IS NULL OR app_fee_processing_payer IN ('app', 'tipme')`,
+    ),
     check(
       'tip_quotes_collection_mode',
       sql`collection_mode IN ('direct', 'collect')`,
@@ -1488,7 +1508,10 @@ export const tipQuotes = pgTable(
       'tip_quotes_amounts',
       sql`tip_minor > 0 AND platform_fee_minor >= 0 AND provider_fee_minor >= 0 AND recipient_net_minor > 0`,
     ),
-    check('tip_quotes_payer_total', sql`payer_total_minor = tip_minor`),
+    check(
+      'tip_quotes_payer_total',
+      sql`payer_total_minor = tip_minor + app_fee_minor`,
+    ),
     // The pages a waiver covered, for its ended notice (R22): waived quotes only.
     index('tip_quotes_fee_waiver')
       .on(table.feeWaiverId, table.profileId)
@@ -1682,6 +1705,10 @@ export const payouts = pgTable(
     organisationId: uuid('organisation_id').references(
       () => givingOrganisations.id,
     ),
+    // Public API step 9: an app's App earnings withdrawal (to its owner's bank). Exactly one of four.
+    oauthAppId: uuid('oauth_app_id').references(
+      (): AnyPgColumn => oauthApps.id,
+    ),
     currency: currency(),
     amountMinor: minor('amount_minor').notNull(),
     status: payoutStatus('status').notNull(),
@@ -1755,8 +1782,11 @@ export const payouts = pgTable(
     check('payouts_amount_positive', sql`amount_minor > 0`),
     check(
       'payouts_owner',
-      sql`num_nonnulls(profile_id, business_id, organisation_id) = 1`,
+      sql`num_nonnulls(profile_id, business_id, organisation_id, oauth_app_id) = 1`,
     ),
+    index('payouts_oauth_app_created')
+      .on(table.oauthAppId, table.createdAt.desc(), table.id.desc())
+      .where(sql`oauth_app_id IS NOT NULL`),
     index('payouts_business_created')
       .on(table.businessId, table.createdAt.desc(), table.id.desc())
       .where(sql`business_id IS NOT NULL`),
@@ -2106,6 +2136,10 @@ export const ledgerAccounts = pgTable(
     organisationId: uuid('organisation_id').references(
       (): AnyPgColumn => givingOrganisations.id,
     ),
+    // Public API step 9: an app's App earnings (`app_payable`), a fourth payable owner.
+    oauthAppId: uuid('oauth_app_id').references(
+      (): AnyPgColumn => oauthApps.id,
+    ),
   },
   (table) => [
     currencyCheck('ledger_accounts'),
@@ -2118,11 +2152,18 @@ export const ledgerAccounts = pgTable(
         table.profileId,
         table.businessId,
         table.organisationId,
+        table.oauthAppId,
       )
       .nullsNotDistinct(),
     check(
       'ledger_accounts_one_owner',
-      sql`num_nonnulls(profile_id, business_id, organisation_id) <= 1`,
+      sql`num_nonnulls(profile_id, business_id, organisation_id, oauth_app_id) <= 1`,
+    ),
+    // An app_payable always has an app; an app holds only that (and, kept open as businesses and
+    // organisations have it, `held_for_recipients`).
+    check(
+      'ledger_accounts_app_payable',
+      sql`(code <> 'app_payable' OR oauth_app_id IS NOT NULL) AND (oauth_app_id IS NULL OR code IN ('app_payable', 'held_for_recipients'))`,
     ),
     // A business_payable always has a business. A business holds only that and (You collect,
     // ruling R3) the share TipMe holds for it, `held_for_recipients`.
@@ -2209,6 +2250,8 @@ export const ledgerEntries = pgTable(
     // Giving phase 2: the organisation of an organisation entry; the database checks it matches the
     // account (trigger ledger_entries_organisation, migration 0152).
     organisationId: uuid('organisation_id'),
+    // Public API step 9: the app of an app_payable entry; a trigger checks it matches the account.
+    oauthAppId: uuid('oauth_app_id'),
     side: ledgerSide('side').notNull(),
     amountMinor: minor('amount_minor').notNull(),
     currency: currency(),
@@ -2222,6 +2265,9 @@ export const ledgerEntries = pgTable(
     index('ledger_entries_business')
       .on(table.businessId)
       .where(sql`business_id IS NOT NULL`),
+    index('ledger_entries_oauth_app')
+      .on(table.oauthAppId)
+      .where(sql`oauth_app_id IS NOT NULL`),
   ],
 );
 
@@ -4189,6 +4235,39 @@ export const cardCostSettings = pgTable(
     check('card_cost_settings_fixed_minor', sql`${table.fixedMinor} >= 0`),
     check('card_cost_settings_margin_minor', sql`${table.marginMinor} >= 0`),
     check('card_cost_settings_reason', sql`char_length(${table.reason}) > 0`),
+  ],
+);
+
+/**
+ * The app fee cap and who pays processing on the app fee (public API step 9, F8), append-only like
+ * `card_cost_settings`. NO seed row and NO coded default (open money items until the owner's margin
+ * check): with no row in force no checkout carries an app fee and `developer_app_fees` can't turn on.
+ */
+export const appFeeCapSettings = pgTable(
+  'app_fee_cap_settings',
+  {
+    id: uuid('id').primaryKey(),
+    capBps: integer('cap_bps').notNull(),
+    processingPayer: text('processing_payer').notNull(),
+    effectiveFrom: timestamp('effective_from', {
+      withTimezone: true,
+    }).notNull(),
+    setBy: uuid('set_by').references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('app_fee_cap_settings_effective_from').on(table.effectiveFrom),
+    check(
+      'app_fee_cap_settings_cap_bps',
+      sql`${table.capBps} BETWEEN 1 AND 10000`,
+    ),
+    check(
+      'app_fee_cap_settings_payer',
+      sql`${table.processingPayer} IN ('app', 'tipme')`,
+    ),
+    check('app_fee_cap_settings_reason', sql`char_length(${table.reason}) > 0`),
   ],
 );
 
@@ -6698,11 +6777,23 @@ export const apiCheckouts = pgTable(
     // The tip's public id (`tip_…`), made with the claim and shown once the tip is paid.
     tipPublicId: text('tip_public_id').unique(),
     payStartedAt: timestamp('pay_started_at', { withTimezone: true }),
+    // App fees (step 9): the `app_fee` the app asked for on this checkout, or null (its setting).
+    appFeeKind: text('app_fee_kind'),
+    appFeeBps: integer('app_fee_bps'),
+    appFeeAmountMinor: minor('app_fee_amount_minor'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
+    check(
+      'api_checkouts_app_fee',
+      sql`(${table.appFeeKind} IS NULL AND ${table.appFeeBps} IS NULL AND ${table.appFeeAmountMinor} IS NULL) OR (${table.appFeeKind} = 'percent' AND ${table.appFeeBps} IS NOT NULL AND ${table.appFeeBps} BETWEEN 1 AND 10000 AND ${table.appFeeAmountMinor} IS NULL) OR (${table.appFeeKind} = 'fixed' AND ${table.appFeeBps} IS NULL AND ${table.appFeeAmountMinor} IS NOT NULL AND ${table.appFeeAmountMinor} > 0)`,
+    ),
+    check(
+      'api_checkouts_app_fee_grant',
+      sql`${table.appFeeKind} IS NULL OR ${table.grantId} IS NOT NULL`,
+    ),
     check(
       'api_checkouts_status',
       sql`${table.status} IN ('pending', 'paying', 'expired')`,
@@ -6928,6 +7019,13 @@ export const oauthApps = pgTable(
     // The state before a suspension, so restoring puts it back.
     stateBeforeSuspension: text('state_before_suspension'),
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    // App fees (step 9, F1): the app's own fee on each tip, and (F9) a custom TipMe rate on its
+    // tips agreed with TipMe, with the agreement it rests on.
+    feeKind: text('fee_kind').notNull().default('none'),
+    feeBps: integer('fee_bps'),
+    feeAmountMinor: minor('fee_amount_minor'),
+    customFeeBps: integer('custom_fee_bps'),
+    customFeeAgreement: text('custom_fee_agreement'),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
@@ -6935,6 +7033,14 @@ export const oauthApps = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   (table) => [
+    check(
+      'oauth_apps_fee',
+      sql`(${table.feeKind} = 'none' AND ${table.feeBps} IS NULL AND ${table.feeAmountMinor} IS NULL) OR (${table.feeKind} = 'percent' AND ${table.feeBps} IS NOT NULL AND ${table.feeBps} BETWEEN 1 AND 10000 AND ${table.feeAmountMinor} IS NULL) OR (${table.feeKind} = 'fixed' AND ${table.feeBps} IS NULL AND ${table.feeAmountMinor} IS NOT NULL AND ${table.feeAmountMinor} > 0)`,
+    ),
+    check(
+      'oauth_apps_custom_fee',
+      sql`(${table.customFeeBps} IS NULL OR ${table.customFeeBps} BETWEEN 200 AND 1000) AND (${table.customFeeBps} IS NULL) = (${table.customFeeAgreement} IS NULL)`,
+    ),
     check('oauth_apps_kind', sql`${table.kind} IN ('server', 'public')`),
     check(
       'oauth_apps_review_state',
@@ -7027,8 +7133,17 @@ export const oauthGrants = pgTable(
     // Card testing (fix round 1, I-4): many failed payments from this app's checkouts on this account
     // within an hour pause it here for 24 hours. A new grant of the same app and account takes it on.
     pausedUntil: timestamp('paused_until', { withTimezone: true }),
+    // App fees (step 9, F5): the app fee this person allowed when they pressed Allow. A higher fee
+    // later needs their Allow again; until then their tips use this one.
+    allowedFeeKind: text('allowed_fee_kind').notNull().default('none'),
+    allowedFeeBps: integer('allowed_fee_bps'),
+    allowedFeeAmountMinor: minor('allowed_fee_amount_minor'),
   },
   (table) => [
+    check(
+      'oauth_grants_allowed_fee',
+      sql`(${table.allowedFeeKind} = 'none' AND ${table.allowedFeeBps} IS NULL AND ${table.allowedFeeAmountMinor} IS NULL) OR (${table.allowedFeeKind} = 'percent' AND ${table.allowedFeeBps} IS NOT NULL AND ${table.allowedFeeBps} BETWEEN 1 AND 10000 AND ${table.allowedFeeAmountMinor} IS NULL) OR (${table.allowedFeeKind} = 'fixed' AND ${table.allowedFeeBps} IS NULL AND ${table.allowedFeeAmountMinor} IS NOT NULL AND ${table.allowedFeeAmountMinor} > 0)`,
+    ),
     check('oauth_grants_mode', sql`${table.mode} IN ('test', 'live')`),
     check(
       'oauth_grants_revoked',
