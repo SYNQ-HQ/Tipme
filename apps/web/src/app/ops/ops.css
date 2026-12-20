@@ -930,7 +930,7 @@ body > .coming-soon-page {
   display: block;
   margin-bottom: 6px;
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   color: #45423d;
 }
 
