@@ -251,7 +251,8 @@ test.describe('with the switch on', () => {
       const table = poster(page).getByRole('table', { name: 'Entries' });
       await expect(table.getByRole('columnheader')).toHaveText([
         'Change',
-        'For users',
+        // Public API step 13 (board W1): who sees it, plus a Docs tag for a developer note.
+        'Shown in',
         'State',
         'Merged',
       ]);
