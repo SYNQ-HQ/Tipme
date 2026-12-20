@@ -18603,7 +18603,8 @@
                 "all",
                 "drafts",
                 "users",
-                "staff"
+                "staff",
+                "developers"
               ]
             }
           },
@@ -18741,6 +18742,12 @@
                       "everyone",
                       "pro",
                       "early_access"
+                    ]
+                  },
+                  "developerText": {
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "revision": {
