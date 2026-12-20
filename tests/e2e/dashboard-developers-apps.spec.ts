@@ -306,7 +306,7 @@ test.describe('developers → apps', () => {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Saved.')).toBeVisible();
     expect(patches).toHaveLength(2);
-    expect(patches[1].emailCode).toBeUndefined();
+    expect(patches[1]?.emailCode).toBeUndefined();
     expect(uploads).toBe(1);
   });
 
