@@ -63,11 +63,13 @@
 ### Task 1: Contracts and migration
 
 **Files:**
+
 - Create: `packages/contracts/src/developer-ops.ts` (export from `index.ts`), `packages/contracts/src/developer-ops-copy.ts` (serious action list, words, permission, as `giving-route-copy.ts`), `packages/database/drizzle/0175_developer_key_alerts.sql` + journal entry
 - Modify: `packages/contracts/src/ops-catalogue.ts` (spread `DEVELOPER_OPS_SERIOUS_ACTIONS`, `…_WORDS`, `…_PERMISSIONS`), `packages/database/src/schema.ts` (`developerKeyAlerts`; `api_keys.revoked_by uuid null → users.id`, `api_keys.revoked_reason text null`)
 - Test: `packages/contracts/test/developer-ops.test.mjs`, `packages/database/test/integration/migration-0175.test.mjs`
 
 **Interfaces (produced):**
+
 - `KEY_LOOKUP_STARTS`, `opsKeyLookupQuerySchema` (decision 4), `looksLikeWholeKey(text: string): boolean`
 - `opsKeyRevokeSchema = { reason: 'leaked'|'abuse'|'other', note: string(1..500) }`
 - `opsDeveloperOverviewQuerySchema = { window: '24h'|'7d', mode: 'live'|'test' }`, type `OpsDeveloperOverview` = `{ calls, errors, errorRateBps, liveKeysWorking, topKeys: OpsKeyRow[] (≤10), topApps: OpsAppRow[] (≤10, [] until step 8's tables exist), failingEndpoints: OpsEndpointRow[] (≤10), alerts: { notHandled, last30Days }, countedAt }`
@@ -83,6 +85,7 @@
 ### Task 2: GitHub signature check
 
 **Files:**
+
 - Create: `apps/api/src/public/github-keys.ts` (`GithubScanningKeys`), `apps/api/src/public/github-signature.ts`
 - Modify: `apps/api/src/config.ts` (`GITHUB_SECRET_SCANNING_KEYS_URL`, default `https://api.github.com/meta/public_keys/secret_scanning`; optional `GITHUB_SECRET_SCANNING_TOKEN`, sent as `Authorization: Bearer` only to that URL to avoid GitHub's rate limit)
 - Test: `apps/api/test/github-signature.test.mjs`
@@ -95,11 +98,13 @@
 ### Task 3: The partner endpoint
 
 **Files:**
+
 - Create: `apps/api/src/public/github-secret-scanning.controller.ts` (`POST /github/secret-scanning`), `packages/database/src/operations/key-leaks.ts`, mail type `packages/mail/src/templates/types/api-key-leaked.ts` (+ registry)
 - Modify: `apps/api/src/public/public-app.factory.ts` (mount `express.raw({ type: '*/*', limit: '1mb' })` on that path **before** the JSON parser), `apps/api/src/public/guards.ts` (`accessRuleOf` returns null for this controller as for `HealthController`; no key guard, no switch), `apps/api/src/public/public-api.module.ts`, `apps/api/src/public/openapi.ts` (exclude the route)
 - Test: `apps/api/test/integration/github-secret-scanning.test.mjs`, `packages/database/test/integration/key-leaks.test.mjs`
 
 **Interfaces:**
+
 - Consumes: Task 1 table and kinds; Task 2 `verifyGithubSignature`, `GithubScanningKeys`.
 - Produces: `recordGithubLeak(db, sealing, { token: string, source: string | null, url: string | null, now }): Promise<'true_positive' | 'false_positive'>`; mail `api_key_leaked` data `{ name, mode, last4, revoked: boolean, url: string | null }` (owner's verified address only, dedupe `api_key_leaked:<key uuid>:<dedupe>`).
 
@@ -111,6 +116,7 @@ Flow: missing headers → 401; `keyFor(id)` null or bad signature → 401 (nothi
 ### Task 4: Browser refusals become alerts; overview reads
 
 **Files:**
+
 - Modify: `apps/api/src/public/key-leak-alerts.ts` (after the mail is queued, `recordBrowserLeak`), `packages/database/src/operations/key-leaks.ts`
 - Create: `packages/database/src/operations/developer-ops.ts`, `apps/api/src/ops/developers.controller.ts` (`GET v1/ops/developers/overview`, `GET v1/ops/developers/alerts`, `POST v1/ops/developers/alerts/:id/handled`), register in `ops.module.ts`
 - Test: `packages/database/test/integration/developer-ops.test.mjs`, `apps/api/test/integration/ops-developers.test.mjs`
@@ -123,11 +129,13 @@ Flow: missing headers → 401; `keyFor(id)` null or bad signature → 401 (nothi
 ### Task 5: Key lookup, staff revoke, `developer_limits.change`
 
 **Files:**
+
 - Modify: `packages/database/src/operations/api-keys.ts` (`findKeysForStaff`, `staffRevokeApiKey`), `packages/database/src/operations/serious-actions-registered.ts` (`developerLimitsChange`, registered), `apps/api/src/ops/developers.controller.ts` (`GET keys`, `POST keys/:keyId/revoke`, `GET limits`, `POST limits`); mail `api-key-revoked-by-staff.ts`; `apps/api/src/public/rate-limit.ts` unchanged (60 s cache is the documented delay)
 - Create: `packages/database/src/operations/developer-limits.ts` (`setDeveloperLimit`, `developerLimitHistory` from the audit log)
 - Test: `packages/database/test/integration/developer-limits.test.mjs`, `apps/api/test/integration/ops-developers.test.mjs` (extend)
 
 **Interfaces:**
+
 - Produces: `findKeysForStaff(db, query): Promise<OpsKeyRow[]>` (≤ 20, newest first); `staffRevokeApiKey(db, sealing, { keyId, staffUserId, reason, note, now }): Promise<'revoked' | 'already'>` (sets `revoked_at`, `revoked_by`, `revoked_reason`, audit `api_key.staff_revoke`, queues `api_key_revoked_by_staff` with `{ name, mode, last4, note }`); `setDeveloperLimit(tx, { plan, name, value: number | null, staffUserId, reason, now })`.
 - Serious action: `name: DEVELOPER_LIMITS_CHANGE`, `permission: 'developers.manage'`, `target: (p) => 'developer_limits:' + p.plan + ':' + p.name`, `current` = value in force, `describe` = "Change Free calls a minute (live) from 60 to 120" (labels from contracts), refuses a cut below half without `confirmLargeChange` at request time and at act time.
 
@@ -137,6 +145,7 @@ Flow: missing headers → 401; `keyFor(id)` null or bad signature → 401 (nothi
 ### Task 6: Ops pages O1–O4
 
 **Files:**
+
 - Create: `apps/web/src/app/ops/developers/{page.tsx,poster-overview.tsx}`, `keys/{page.tsx,poster-keys.tsx}`, `limits/{page.tsx,poster-limits.tsx}`, `alerts/{page.tsx,poster-alerts.tsx}`, `apps/web/src/components/ops/developers-tabs.tsx` (sub-nav; if step 8 already created it, extend it), `apps/web/src/lib/ops-developers-api.ts`
 - Modify: `apps/web/src/lib/ops-poster.ts` (`['/ops/developers', 'Platform']`, before `/ops/switches`)
 - Test: `tests/e2e/ops-developers.spec.ts` (stubbed API, as `ops-businesses.spec.ts`), `apps/web/test/ops-developers.test.mjs` (`looksLikeWholeKey` wiring)
@@ -149,6 +158,7 @@ Build from `ops-poster-parts` (`PosterHead`, `GiantCount`, `OpsCard`, `OpsTable`
 ### Task 7: Runbook and enrolment kit
 
 **Files:**
+
 - Create: `docs/runbooks/github-secret-scanning.md`, `apps/api/scripts/github-scanning-fixture.mjs` (signs a sample batch with a local key so staging can be tested before enrolment)
 - Modify: `apps/docs/content/docs/guides/api-keys.mdx` ("If a key leaks": GitHub revokes live secret keys found in public repositories; roll a test key yourself)
 

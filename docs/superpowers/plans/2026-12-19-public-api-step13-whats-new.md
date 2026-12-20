@@ -60,6 +60,7 @@
 ### Task 1: Contracts and migration
 
 **Files:**
+
 - Modify: `packages/contracts/src/changelog.ts`, `packages/database/src/schema.ts` (`developerText text null`, `publishedDeveloperText text null`, checks length 1–1000), `scripts/changelog-client.mjs` (`essentialBody` keeps `## For developers`)
 - Create: `packages/database/drizzle/0176_changelog_developer_text.sql` + journal entry
 - Test: `packages/contracts/test/changelog.test.mjs`, `scripts/changelog-client.test.mjs`, `packages/database/test/integration/migration-0176.test.mjs`
@@ -72,6 +73,7 @@
 ### Task 2: Admin flow
 
 **Files:**
+
 - Modify: `packages/database/src/operations/changelog-admin.ts` (`developers` view, edit, approve copies `developer_text` → `published_developer_text`, withdraw unchanged), `apps/api/src/changelog/*` (edit body), `apps/web/src/app/ops/changelog/[number]/page.tsx` + `changelog-parts.tsx` (W1 section: text area, counter, preview, problems), `poster-changelog.tsx` (tag + view)
 - Test: `packages/database/test/integration/changelog-admin.test.mjs`, `tests/e2e/ops-changelog.spec.ts`
 
@@ -81,6 +83,7 @@
 ### Task 3: Public feed
 
 **Files:**
+
 - Create: `apps/api/src/changelog/developer-feed.controller.ts`, `packages/database/src/operations/changelog-developer-feed.ts`
 - Modify: `apps/api/src/changelog/changelog.module.ts`, `packages/contracts/src/changelog.ts` (`developerFeedSchema`), `apps/api/openapi.json` (regenerated)
 - Test: `apps/api/test/integration/changelog-developer-feed.test.mjs`
@@ -93,6 +96,7 @@
 ### Task 4: Docs prebuild
 
 **Files:**
+
 - Create: `apps/docs/scripts/whats-new.mjs` (CLI), `apps/docs/lib/whats-new-render.mjs` (pure), `apps/docs/test/whats-new.test.mjs`
 - Modify: `apps/docs/package.json` (`"prebuild": "node scripts/whats-new.mjs"`), `apps/docs/content/docs/whats-new.mdx` (committed fallback = the board's page with today's two entries), `apps/docs/test/build-output.test.mjs`
 
@@ -106,6 +110,7 @@ CLI: with `WHATS_NEW_FEED_URL` unset → exit 0 and leave the committed page; se
 ### Task 5: Rebuild trigger
 
 **Files:**
+
 - Modify: `.github/workflows/deploy-docs.yml`, `deploy/scripts/ship-docs.sh` (pass `WHATS_NEW_FEED_URL=https://api.usetipme.xyz/v1/changelog/developers` to the build), `scripts/changelog-workflows.test.mjs`
 - Create: `docs/runbooks/docs-whats-new.md`
 
