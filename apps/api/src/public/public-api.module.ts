@@ -15,6 +15,8 @@ import {
 import { PublicBalanceController } from './balance.controller.js';
 import { PublicCheckoutsController } from './checkouts.controller.js';
 import { PublicEventsController } from './events.controller.js';
+import { GITHUB_SCANNING_KEYS, GithubScanningKeys } from './github-keys.js';
+import { GithubSecretScanningController } from './github-secret-scanning.controller.js';
 import { KeyLeakAlerts } from './key-leak-alerts.js';
 import { PublicOAuthController } from './oauth.controller.js';
 import { LiveCheckoutsService } from './live-checkouts.service.js';
@@ -55,6 +57,8 @@ export class PublicApiModule {
         PublicEventsController,
         // Step 8: "Connect with TipMe" (OAuth token and revoke).
         PublicOAuthController,
+        // Step 10: GitHub secret scanning reports (not part of the API; left out of its document).
+        GithubSecretScanningController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },
@@ -66,6 +70,13 @@ export class PublicApiModule {
         LiveCheckoutsService,
         mailSealingProvider,
         KeyLeakAlerts,
+        {
+          provide: GITHUB_SCANNING_KEYS,
+          useValue: new GithubScanningKeys({
+            url: config.GITHUB_SECRET_SCANNING_KEYS_URL,
+            token: config.GITHUB_SECRET_SCANNING_TOKEN,
+          }),
+        },
         { provide: APP_GUARD, useClass: DeveloperApiOpenGuard },
         { provide: APP_GUARD, useClass: PublicAddressLimitGuard },
         { provide: APP_GUARD, useClass: PublicCallerGuard },

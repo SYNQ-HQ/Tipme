@@ -17,7 +17,7 @@ const GROUPS = [null, 'Work', 'Numbers', 'Email and records', 'Staff'] as const;
 type Group = (typeof GROUPS)[number];
 
 /** Features that are switched off by default; a link tied to one shows only while it is on. */
-type OpsMenuFeature = 'business' | 'giving' | 'oauthApps';
+type OpsMenuFeature = 'business' | 'giving';
 export type OpsMenuFeatures = Partial<Record<OpsMenuFeature, boolean>>;
 
 /**
@@ -148,13 +148,12 @@ const LINKS: {
     needs: ['issues.view', 'providers.manage'],
   },
   {
-    // Connect with TipMe (public API step 8, boards A7–A8): the developer apps review queue, while
-    // the oauth_apps switch is on. Step 10 adds the rest of Developers under the same entry.
-    href: '/ops/developers/apps',
+    // Developers (public API step 10, boards O1–O4): the overview, key lookup, limits and leak
+    // alerts, with step 8's Apps (A7–A8) as one more tab while the oauth_apps switch is on.
+    href: '/ops/developers',
     label: 'Developers',
     group: 'Email and records',
     needs: ['developers.view', 'developers.manage'],
-    feature: 'oauthApps',
   },
   {
     // Feature switches (owner, 14 Nov 2026): on and off for features, set here, not in settings files.

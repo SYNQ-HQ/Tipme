@@ -165,7 +165,8 @@ test.describe('ops → developer apps', () => {
     const state = await holdApps(page, [app()]);
     await page.setViewportSize({ width: 1440, height: 900 });
     await enrolOwner(page, testInfo);
-    // The poster menu: every screen under All, Developers in Platform while oauth_apps is on.
+    // The poster menu: every screen under All, Developers in Platform (step 10: it opens the
+    // overview); the Apps tab shows while oauth_apps is on.
     await page
       .getByRole('navigation', { name: 'Admin' })
       .getByRole('button', { name: /^All \d+$/ })
@@ -173,6 +174,11 @@ test.describe('ops → developer apps', () => {
     await page
       .getByRole('dialog', { name: /^All \d+ screens$/ })
       .getByRole('link', { name: 'Developers', exact: true })
+      .click();
+    await page.waitForURL(/\/ops\/developers$/);
+    await page
+      .getByRole('navigation', { name: 'Developers' })
+      .getByRole('link', { name: 'Apps', exact: true })
       .click();
     await page.waitForURL(/\/ops\/developers\/apps$/);
     await expect(

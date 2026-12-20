@@ -9,11 +9,15 @@ import {
 } from '@tipme/observability';
 import type { ApiConfig } from '../config.js';
 import { PublicExceptionFilter } from './errors.js';
+import { githubRawBody } from './github-raw-body.js';
 import { PublicApiModule } from './public-api.module.js';
 import { RequestLogService } from './request-log.service.js';
 import { publicRequestContext } from './request-id.js';
 
 export const PUBLIC_SERVICE_NAME = 'tipme-public-api';
+
+/** GitHub secret scanning's endpoint on the public host (step 10). */
+export const GITHUB_SCANNING_PATH = '/github/secret-scanning';
 
 export interface CreatePublicAppOptions {
   logDestination?: DestinationStream;
@@ -52,6 +56,8 @@ export async function createPublicApp(
     credentials: false,
     maxAge: 600,
   });
+  // GitHub signs the exact bytes it sends (step 10): its route keeps the raw body, read first.
+  app.use(GITHUB_SCANNING_PATH, githubRawBody());
   app.useBodyParser('json', { limit: '16kb' });
   app.useGlobalFilters(
     new PublicExceptionFilter(

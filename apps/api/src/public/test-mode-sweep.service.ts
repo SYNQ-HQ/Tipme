@@ -12,6 +12,7 @@ import {
   purgeDeveloperTestData,
   purgeApiEvents,
   purgeIdempotencyKeys,
+  purgeKeyAlerts,
   purgeOAuthLeftovers,
   releaseStaleApiCheckoutClaims,
 } from '@tipme/database';
@@ -26,6 +27,8 @@ import { LOGGER } from '../tokens.js';
 const SWEEP_EVERY_MS = 60_000;
 /** Retention runs every tenth sweep (10 minutes). */
 const PURGE_EVERY_RUNS = 10;
+/** Step 10: key-leak alerts are kept one year. */
+export const KEY_ALERT_DAYS = 365;
 /** Test checkouts, tips and events are kept 30 days. */
 export const TEST_DATA_DAYS = 30;
 const BATCH = 500;
@@ -121,6 +124,12 @@ export class TestModeSweepService
       // Step 8, fix round 1 (M-7): OAuth codes and tokens a day past expiry, and unused logos. Here,
       // not a queued job, so nothing is left in Redis (the 21 Nov Redis-full incident).
       await purgeOAuthLeftovers(db, now, { batch: BATCH });
+      // Step 10: key-leak alerts, one year.
+      await purgeKeyAlerts(
+        db,
+        new Date(now.getTime() - KEY_ALERT_DAYS * 86_400_000),
+        { batch: BATCH },
+      );
     }
   }
 }

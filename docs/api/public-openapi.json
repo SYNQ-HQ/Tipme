@@ -2784,7 +2784,8 @@
                   "APP_NOT_REVIEWED",
                   "GRANT_REVOKED",
                   "APP_LIMIT_REACHED",
-                  "APP_PAUSED"
+                  "APP_PAUSED",
+                  "KEY_REVOKED"
                 ]
               },
               "message": {

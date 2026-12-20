@@ -257,11 +257,12 @@ test('switch, permissions, limit, event and error codes', () => {
   assert.ok(OPS_PERMISSIONS.includes('developers.manage'));
   assert.equal(
     OPS_CATALOGUE['developers.view'].description,
-    'See developer apps and their details',
+    // Step 10 widened both to Ops → Developers' other pages.
+    'See developer apps, API use, keys (never whole), limits and key-leak alerts',
   );
   assert.equal(
     OPS_CATALOGUE['developers.manage'].description,
-    'Approve, reject, suspend and restore developer apps',
+    'Approve, reject, suspend and restore developer apps; revoke API keys, mark leak alerts handled and ask for API limit changes',
   );
   assert.equal(OPS_CATALOGUE['developers.manage'].sensitive, true);
   assert.ok(DEVELOPER_LIMIT_NAMES.includes('oauth_apps'));
