@@ -24,7 +24,13 @@ export const developerLiveKeyMade = defineMailType({
         'app_secret_made',
         'app_secret_rolled',
         'app_live_access',
+        // Fix round 2: an app's live webhook address added or changed (`host` is its host only).
+        'app_webhook_live',
       ]),
+      host: z
+        .string()
+        .regex(/^[a-z0-9.-]{1,253}$/i)
+        .optional(),
     })
     .strict(),
   sample: { name: 'Shop server', last4: 'h3Kd', how: 'made' },
@@ -36,6 +42,7 @@ export const developerLiveKeyMade = defineMailType({
       app_secret_made: `A client secret for your app “${data.name}”, ending ${data.last4}, was made on your TipMe account. It works for live connections.`,
       app_secret_rolled: `The client secret for your app “${data.name}” was rolled on your TipMe account. The new secret ends ${data.last4}.`,
       app_live_access: `Your app “${data.name}” was given access to your live account on TipMe.`,
+      app_webhook_live: `The live webhook address for your app “${data.name}” was set to ${data.host ?? 'a new address'} on your TipMe account. Your connected accounts’ live events now go there.`,
     };
     return letter(
       {
@@ -43,27 +50,33 @@ export const developerLiveKeyMade = defineMailType({
         subject:
           data.how === 'app_live_access'
             ? 'An app was given live access to your account'
-            : app
-              ? 'A live app secret was made on your account'
-              : 'A new live API key was made on your account',
+            : data.how === 'app_webhook_live'
+              ? 'A live webhook address was set on your app'
+              : app
+                ? 'A live app secret was made on your account'
+                : 'A new live API key was made on your account',
         heading:
           data.how === 'app_live_access'
             ? 'Live access for your app'
-            : app
-              ? 'A new app secret'
-              : 'A new live API key',
+            : data.how === 'app_webhook_live'
+              ? 'A new live webhook address'
+              : app
+                ? 'A new app secret'
+                : 'A new live API key',
         preheader: 'If it wasn’t you, revoke it now.',
         blocks: [
           { kind: 'text', text: words[data.how] as string },
           {
             kind: 'text',
             text: app
-              ? 'If this wasn’t you, roll the secret or delete the app now under Developers, Apps, revoke the connection under Settings, Connected apps, and contact support@usetipme.xyz straight away.'
+              ? data.how === 'app_webhook_live'
+                ? 'If this wasn’t you, change the address back or delete the app now under Developers, Apps, and contact support@usetipme.xyz straight away.'
+                : 'If this wasn’t you, roll the secret or delete the app now under Developers, Apps, revoke the connection under Settings, Connected apps, and contact support@usetipme.xyz straight away.'
               : 'If this wasn’t you, revoke it now under Developers, API keys, and contact support@usetipme.xyz straight away.',
           },
         ],
         reason: app
-          ? 'You get this email each time an app secret is made or rolled, or your own app gets live access, on your TipMe account.'
+          ? 'You get this email each time an app secret is made or rolled, an app’s live webhook address is set, or your own app gets live access, on your TipMe account.'
           : 'You get this email each time a live API key is made or rolled on your TipMe account.',
       },
       ctx,

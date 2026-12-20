@@ -752,3 +752,141 @@ test("I-2 and I-4: an app's checkouts take no Pay while oauth_apps is off or the
   );
   assert.equal(rows[0].status, 'pending');
 });
+
+// ---- Fix round 2 (re-review 1 of #558) ----
+
+const liveHook = async (clientId) =>
+  (
+    await database.pool.query(
+      `SELECT e.url FROM webhook_endpoints e JOIN oauth_apps a ON a.id = e.app_id
+        WHERE a.client_id = $1 AND e.mode = 'live' AND e.deleted_at IS NULL`,
+      [clientId],
+    )
+  ).rows[0]?.url ?? null;
+const webhookNotices = async () =>
+  Number(
+    (
+      await database.pool.query(
+        `SELECT count(*) AS n FROM mail_messages WHERE type = 'developer_live_key_made'
+          AND dedupe_key LIKE 'developer_live_key_made:app_webhook:%'`,
+      )
+    ).rows[0].n,
+  );
+
+test('round 2: a live webhook address is set only with the emailed code, held 72 h after an email change, with a notice', async () => {
+  const { app } = await tobiApp({ reviewed: false });
+  const patch = (body) =>
+    call('PATCH', `/v1/me/developer/apps/${app.clientId}`, {
+      cookie: tobi.cookie,
+      body,
+    });
+  const before = await webhookNotices();
+  // A session alone: refused, and nothing changes.
+  await refused(
+    await patch({ webhookUrlLive: 'https://attacker.example.net/hook' }),
+    400,
+    'CODE_INVALID',
+  );
+  assert.equal(await liveHook(app.clientId), null);
+  // A public app made with a live webhook address needs the code too.
+  await refused(
+    await call('POST', '/v1/me/developer/apps', {
+      cookie: tobi.cookie,
+      body: appBody({
+        kind: 'public',
+        name: 'Phone Books',
+        webhookUrlLive: 'https://attacker.example.net/hook',
+      }),
+    }),
+    400,
+    'CODE_INVALID',
+  );
+  // Test mode is unchanged: no code.
+  assert.equal(
+    (await patch({ webhookUrlTest: 'https://books.example.com/test-hooks' }))
+      .status,
+    200,
+  );
+  // With the code: set, and the account is told (the host only).
+  const code = await liveCode(tobi, TOBI, '135790');
+  const set = await patch({
+    webhookUrlLive: 'https://hooks.example.com/tipme',
+    emailCode: code,
+  });
+  assert.equal(set.status, 200);
+  assert.equal(await liveHook(app.clientId), 'https://hooks.example.com/tipme');
+  assert.equal((await webhookNotices()) - before, 1);
+  // Changing it again needs a new code; the same address again, or removing it, doesn't.
+  await refused(
+    await patch({ webhookUrlLive: 'https://attacker.example.net/hook' }),
+    400,
+    'CODE_INVALID',
+  );
+  assert.equal(
+    (await patch({ webhookUrlLive: 'https://hooks.example.com/tipme' })).status,
+    200,
+  );
+  assert.equal(
+    (await patch({ name: 'Example Books 2' })).status,
+    200,
+    'other edits need no code',
+  );
+  assert.equal((await patch({ webhookUrlLive: null })).status, 200);
+  assert.equal(await liveHook(app.clientId), null);
+  // Held for 72 hours after an email change, even with a code.
+  const held = await liveCode(tobi, TOBI, '246802');
+  await database.pool.query(
+    `UPDATE users SET email_changed_at = now() WHERE id = (SELECT user_id FROM profiles WHERE id = $1)`,
+    [TOBI.id],
+  );
+  await refused(
+    await patch({
+      webhookUrlLive: 'https://hooks.example.com/tipme',
+      emailCode: held,
+    }),
+    409,
+    'LIVE_KEY_HELD',
+  );
+  assert.equal(await liveHook(app.clientId), null);
+});
+
+test('round 2: only a working app’s logo is served; a suspended, deleted or unsaved one is 404', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const upload = async () =>
+    (
+      await (
+        await fetch(`${stack.api}/v1/me/developer/apps/logo`, {
+          method: 'PUT',
+          headers: {
+            ...browserHeaders(tobi.cookie),
+            'content-type': 'image/png',
+          },
+          body: png,
+        })
+      ).json()
+    ).data.id;
+  const served = async (id) =>
+    (await fetch(`${stack.api}/v1/app-logos/${id}.webp`)).status;
+  const fresh = await upload();
+  // The form previews the picture itself and uploads it on save (round 2): an upload no app names
+  // isn't public.
+  assert.equal(await served(fresh), 404, 'not on an app yet');
+  const { app } = await tobiApp({ reviewed: false, logoUploadId: fresh });
+  const live = await fetch(`${stack.api}/v1/app-logos/${fresh}.webp`);
+  assert.equal(live.status, 200);
+  // Short-lived in caches, so a stop takes effect within minutes.
+  assert.doesNotMatch(live.headers.get('cache-control'), /immutable/);
+  await database.pool.query(
+    `UPDATE oauth_apps SET review_state = 'suspended', suspended_at = now() WHERE client_id = $1`,
+    [app.clientId],
+  );
+  assert.equal(await served(fresh), 404, 'suspended');
+  await database.pool.query(
+    `UPDATE oauth_apps SET review_state = 'draft', suspended_at = NULL, deleted_at = now() WHERE client_id = $1`,
+    [app.clientId],
+  );
+  assert.equal(await served(fresh), 404, 'deleted');
+});

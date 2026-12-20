@@ -289,7 +289,13 @@ export async function withLiveKeyCode<T>(
     notice: {
       name: string;
       last4: string;
-      how: 'app_secret_made' | 'app_secret_rolled' | 'app_live_access';
+      how:
+        | 'app_secret_made'
+        | 'app_secret_rolled'
+        | 'app_live_access'
+        | 'app_webhook_live';
+      /** app_webhook_live: the new address's host, never its path. */
+      host?: string;
       /** Unique per action, so one notice goes per action. */
       dedupe: string;
     };
@@ -315,6 +321,7 @@ export async function withLiveKeyCode<T>(
         name: input.notice.name,
         last4: input.notice.last4,
         how: input.notice.how,
+        ...(input.notice.host ? { host: input.notice.host } : {}),
       },
       dedupeKey: `developer_live_key_made:${input.notice.dedupe}`,
       now: input.now,

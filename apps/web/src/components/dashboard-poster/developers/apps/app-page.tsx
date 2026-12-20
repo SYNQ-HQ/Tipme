@@ -43,7 +43,7 @@ import {
   Word,
 } from '../parts';
 import { CodeStep } from '../key-sheets';
-import { AppFormBody } from './app-form';
+import { AppFormBody, LOGO_REFUSED } from './app-form';
 import { AppTile, ReviewTag, scopeCode, Soon } from './app-parts';
 
 // A2–A4 (boards approved 20 Dec 2026): one app's page, its tabs Settings, Credentials, Review and
@@ -179,6 +179,32 @@ function useAppCode() {
   };
 }
 
+/**
+ * Fix round 2 (N-1 ruling): a picked logo goes up only now, right before the app is made or saved, so an
+ * abandoned form leaves nothing behind. The 1-day purge (purgeOAuthLeftovers) only clears uploads
+ * whose save then failed. Returns the form with the logo's id, or the field's refusal.
+ */
+async function uploadPicked(
+  form: AppForm,
+): Promise<{ form: AppForm } | { error: string }> {
+  if (!form.logoFile) return { form };
+  const r = await developerAppsApi.uploadLogo(form.logoFile);
+  if (!r.ok)
+    return {
+      error:
+        r.code === 'INVALID_IMAGE' || r.code === 'IMAGE_TOO_LARGE'
+          ? LOGO_REFUSED
+          : refusal(r),
+    };
+  return { form: { ...form, logoUploadId: r.data.id, logoFile: null } };
+}
+
+/** Fix round 2: a live webhook address set or changed takes the emailed code; removing it doesn't. */
+const newLiveHook = (form: AppForm, was: string | null) => {
+  const next = form.webhookUrlLive.trim();
+  return next !== '' && next !== (was ?? '');
+};
+
 function tabOf(raw: string | null): AppTab {
   return TABS.some(([id]) => id === raw) ? (raw as AppTab) : 'settings';
 }
@@ -206,8 +232,16 @@ function NewApp() {
   const make = async (emailCode?: string) => {
     setBusy(true);
     setRefused('');
+    const logo = await uploadPicked(form);
+    if ('error' in logo) {
+      setBusy(false);
+      emailed.close();
+      setErrors({ logoUploadId: logo.error });
+      return;
+    }
+    setForm(logo.form);
     const r = await developerAppsApi.make({
-      ...bodyOf(form),
+      ...bodyOf(logo.form),
       ...(emailCode ? { emailCode } : {}),
     });
     setBusy(false);
@@ -230,9 +264,11 @@ function NewApp() {
     setErrors(fields);
     if (!Object.keys(fields).length) setRefused(refusal(r));
   };
-  // A server app's secret works live, so it is made only with the emailed code (fix round 1, I-1).
+  // A server app's secret works live, so it is made only with the emailed code (fix round 1, I-1); so is
+  // a live webhook address (fix round 2), as it gets connected accounts' live events.
+  const gated = form.kind === 'server' || newLiveHook(form, null);
   const submit = async () => {
-    if (form.kind === 'public') return make();
+    if (!gated) return make();
     setBusy(true);
     setRefused('');
     const refused = await emailed.ask();
@@ -295,7 +331,8 @@ function NewApp() {
         {emailed.open && (
           <CodeStep
             email={emailed.email}
-            purpose="app_make"
+            purpose={form.kind === 'server' ? 'app_make' : 'app_webhook'}
+            submit="Make app"
             code={emailed.code}
             setCode={emailed.setCode}
             error={emailed.error}
@@ -497,29 +534,56 @@ function Settings({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [secrets, setSecrets] = useState<Secret[] | null>(null);
-  const save = async () => {
+  const emailed = useAppCode();
+  useStepFocus(emailed.open ? 'code' : null);
+  const save = async (emailCode?: string) => {
     setBusy(true);
     setRefused('');
     setSaved(false);
+    const logo = await uploadPicked(form);
+    if ('error' in logo) {
+      setBusy(false);
+      emailed.close();
+      setErrors({ logoUploadId: logo.error });
+      return;
+    }
+    setForm(logo.form);
     // An edit never sends the kind (oauthAppUpdateSchema omits it).
-    const body: Partial<ReturnType<typeof bodyOf>> = bodyOf(
-      form,
-      app.description,
-    );
+    const body: Partial<ReturnType<typeof bodyOf>> & { emailCode?: string } =
+      bodyOf(logo.form, app.description);
     delete body.kind;
+    if (emailCode) body.emailCode = emailCode;
     const r = await developerAppsApi.update(app.clientId, body);
     setBusy(false);
     if (r.ok) {
       setErrors({});
+      emailed.close();
       onChange(r.data.app);
       setSaved(true);
       const made = secretsOf(r.data);
       if (made.length) setSecrets(made);
       return;
     }
+    if (emailCode && isCodeRefusal(r)) {
+      emailed.setError(
+        refusal(r.code === 'VALIDATION_FAILED' ? { code: 'CODE_INVALID' } : r),
+      );
+      return;
+    }
+    emailed.close();
     const fields = r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
     setErrors(fields);
     if (!Object.keys(fields).length) setRefused(refusal(r));
+  };
+  // A new live webhook address gets connected accounts' live events: the emailed code first (fix round 2).
+  const submit = async () => {
+    if (!newLiveHook(form, app.webhooks.live?.url ?? null)) return save();
+    setBusy(true);
+    setRefused('');
+    setSaved(false);
+    const refused = await emailed.ask();
+    setBusy(false);
+    if (refused) setRefused(refused);
   };
   const count = Object.keys(errors).length;
   const reviewed = app.reviewState === 'reviewed';
@@ -569,8 +633,8 @@ function Settings({
             </>
           }
           submit="Save changes"
-          busy={busy}
-          onSubmit={() => void save()}
+          busy={busy && !emailed.open}
+          onSubmit={() => void submit()}
           onCancel={() => {
             setForm(formOf(app));
             setErrors({});
@@ -588,6 +652,31 @@ function Settings({
           }
         />
       </Card>
+      <PosterSheet
+        open={emailed.open}
+        onClose={emailed.close}
+        busy={busy}
+        title="Check your email"
+        testId="dpa-code-sheet"
+      >
+        {emailed.open && (
+          <CodeStep
+            email={emailed.email}
+            purpose="app_webhook"
+            submit="Save changes"
+            code={emailed.code}
+            setCode={emailed.setCode}
+            error={emailed.error}
+            note={emailed.note}
+            busy={busy}
+            onSubmit={() => {
+              const code = emailed.ready();
+              if (code) void save(code);
+            }}
+            onResend={() => void emailed.resend()}
+          />
+        )}
+      </PosterSheet>
       <Card title="Delete this app">
         <p className="dpd-p">
           Every connection ends at once and the app gets

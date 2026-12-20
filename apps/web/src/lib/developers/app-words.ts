@@ -107,6 +107,11 @@ export interface AppForm {
   webhookUrlLive: string;
   /** An uploaded logo's id (fix round 1), or null: the tile shows the first letter. */
   logoUploadId: string | null;
+  /**
+   * A picked logo not uploaded yet (fix round 2, N-1 ruling): it goes up right before the app is saved,
+   * never on pick, so an abandoned form leaves nothing on the server.
+   */
+  logoFile?: File | null;
 }
 
 export const blankAppForm = (): AppForm => ({

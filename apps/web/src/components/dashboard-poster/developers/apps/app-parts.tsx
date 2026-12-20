@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { AppReviewState, PublicApiScope } from '@tipme/contracts';
 import { reviewTag } from '@/lib/developers/app-words';
 import { appLetter, appLogoSrc } from '@/lib/oauth/scope-words';
@@ -13,12 +13,18 @@ export function AppTile({
   name,
   tone,
   logo,
+  preview,
 }: {
   name: string;
   tone?: 'k' | 'w';
   logo?: string | null;
+  /** A picked file's local address (blob:), shown before it is uploaded on save (fix round 2). */
+  preview?: string | null;
 }) {
-  const src = appLogoSrc(logo);
+  // A logo that stops being served (a suspended or deleted app, fix round 2, N-3) falls back to the letter.
+  const [broken, setBroken] = useState<string | null>(null);
+  const served = appLogoSrc(logo);
+  const src = preview ?? (served && served !== broken ? served : null);
   return (
     <span
       className={`dpa-tile${tone ? ` ${tone}` : ''}${src ? ' img' : ''}`}
@@ -26,7 +32,15 @@ export function AppTile({
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- a small API-served logo, already 256 px
-        <img src={src} alt="" width={44} height={44} />
+        <img
+          src={src}
+          alt=""
+          width={44}
+          height={44}
+          onError={() => {
+            if (!preview) setBroken(src);
+          }}
+        />
       ) : (
         appLetter(name)
       )}

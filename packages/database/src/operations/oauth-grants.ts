@@ -1102,6 +1102,10 @@ const DAY_MS = 24 * HOUR_MS;
  * waiting change names that were uploaded more than a day ago, are deleted in batches. Grants stay
  * (Connected apps and the audit need them). A token another names as `replaced_by` loses that link
  * first. Runs from the public API's sweep; nothing is queued.
+ *
+ * Logo purge (fix round 2, N-1 ruling): intended cleanup of abandoned uploads only. The app form uploads
+ * the picked logo right before it saves the app (never on pick), so a logo is unnamed for a day only when
+ * that save failed or was abandoned. Unnamed logos are never served publicly (`publicAppLogo`, N-3).
  */
 export async function purgeOAuthLeftovers(
   db: Database,

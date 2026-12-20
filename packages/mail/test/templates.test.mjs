@@ -1750,3 +1750,37 @@ test('an app review email names the app, carries staff’s reason word for word,
     );
   }
 });
+
+test('fix round 2: a live webhook address set on an app sends the notice, naming only its host', () => {
+  const notice = renderMail(
+    'developer_live_key_made',
+    {
+      name: 'Example Books',
+      last4: 'uvwx',
+      how: 'app_webhook_live',
+      host: 'hooks.example.com',
+    },
+    ctx,
+  );
+  assert.equal(notice.subject, 'A live webhook address was set on your app');
+  assert.match(
+    notice.text,
+    /live webhook address for your app “Example Books” was set to hooks\.example\.com/,
+  );
+  assert.match(notice.text, /connected accounts’ live events/);
+  assert.match(notice.text, /Developers, Apps/);
+  assert.equal(notice.snapshot, null);
+  // The host only for this kind; never a path or query.
+  assert.throws(() =>
+    renderMail(
+      'developer_live_key_made',
+      {
+        name: 'x',
+        last4: 'h3Kd',
+        how: 'app_webhook_live',
+        host: 'a.example/x?y',
+      },
+      ctx,
+    ),
+  );
+});

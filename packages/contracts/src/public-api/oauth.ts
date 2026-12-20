@@ -203,17 +203,23 @@ const emailCode = z.string().regex(/^\d{6}$/);
 
 /**
  * Make an app. A server app gets a client secret that also works for live connections, so making one
- * needs the code emailed by `POST /v1/me/developer/keys/code`, like a live key (fix round 1, I-1).
+ * needs the code emailed by `POST /v1/me/developer/keys/code`, like a live key (fix round 1, I-1). So
+ * does making any app with a live webhook address, which gets connected accounts' live events (fix
+ * round 2).
  */
 export const oauthAppCreateSchema = oauthAppInputSchema
   .extend({ emailCode: emailCode.optional() })
   .strict();
 export type OAuthAppCreate = z.infer<typeof oauthAppCreateSchema>;
 
-/** An edit: any of the fields, except the kind (a server app can't lose its secret by an edit). */
+/**
+ * An edit: any of the fields, except the kind (a server app can't lose its secret by an edit). Adding
+ * or changing the live webhook address needs `emailCode`, the live key code (fix round 2).
+ */
 export const oauthAppUpdateSchema = oauthAppInputSchema
   .omit({ kind: true })
   .partial()
+  .extend({ emailCode: emailCode.optional() })
   .strict();
 export type OAuthAppUpdate = z.infer<typeof oauthAppUpdateSchema>;
 

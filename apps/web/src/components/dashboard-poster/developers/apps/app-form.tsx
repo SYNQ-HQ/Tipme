@@ -1,16 +1,19 @@
 'use client';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { PUBLIC_API_SCOPES } from '@tipme/contracts';
 import type { AppForm, AppFormField } from '@/lib/developers/app-words';
-import { developerAppsApi } from '@/lib/developers/developer-api';
-import { refusal } from '@/lib/developers/developer-words';
 import { SCOPE_WORDS } from '@/lib/oauth/scope-words';
 import { Choice, Field, Icon, Pill } from '../parts';
 import { AppTile, Soon } from './app-parts';
 
 // A2's form (board settingsForm): make or edit an app. The kind is chosen once, when the app is made
 // (an edit can't take a server app's secret away). The logo (fix round 1) goes up through the image
-// upload path and is re-encoded there; without one, people see the first letter.
+// upload path and is re-encoded there; without one, people see the first letter. Since fix round 2 it
+// goes up only when the app is saved (uploadPicked), never on pick.
+
+const LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const LOGO_MAX_BYTES = 5 * 1024 * 1024;
+export const LOGO_REFUSED = 'Use a JPEG, PNG or WebP picture under 5 MB.';
 
 export function AppFormBody({
   form,
@@ -38,21 +41,29 @@ export function AppFormBody({
 }) {
   const set = <K extends keyof AppForm>(key: K, value: AppForm[K]) =>
     setForm({ ...form, [key]: value });
-  const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState('');
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
-    setLogoBusy(true);
+  // The picked file is shown from the browser and uploaded on save (fix round 2, N-1 ruling).
+  const [picked, setPicked] = useState<{ file: File; url: string } | null>(
+    null,
+  );
+  const file = form.logoFile ?? null;
+  const preview = file && picked?.file === file ? picked.url : null;
+  // The local address is let go when another file is picked or the form closes.
+  useEffect(
+    () => () => {
+      if (picked) URL.revokeObjectURL(picked.url);
+    },
+    [picked],
+  );
+  const pick = (chosen: File | undefined) => {
+    if (!chosen) return;
+    if (!LOGO_TYPES.includes(chosen.type) || chosen.size > LOGO_MAX_BYTES) {
+      setLogoError(LOGO_REFUSED);
+      return;
+    }
     setLogoError('');
-    const r = await developerAppsApi.uploadLogo(file);
-    setLogoBusy(false);
-    if (r.ok) set('logoUploadId', r.data.id);
-    else
-      setLogoError(
-        r.code === 'INVALID_IMAGE' || r.code === 'IMAGE_TOO_LARGE'
-          ? 'Use a JPEG, PNG or WebP picture under 5 MB.'
-          : refusal(r),
-      );
+    setPicked({ file: chosen, url: URL.createObjectURL(chosen) });
+    set('logoFile', chosen);
   };
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -82,35 +93,40 @@ export function AppFormBody({
           Logo
         </span>
         <div className="dpa-logo" aria-labelledby="dpa-logo" role="group">
-          <AppTile name={form.name || '?'} logo={form.logoUploadId} />
+          <AppTile
+            name={form.name || '?'}
+            logo={form.logoUploadId}
+            preview={preview}
+          />
           <span className="dpa-logo-acts">
             <label className="dpd-pill ghost sm dpa-upload">
               <input
                 type="file"
                 className="dpa-file"
                 accept="image/jpeg,image/png,image/webp"
-                disabled={logoBusy}
                 aria-describedby="dpa-logo-hint"
                 onChange={(e) => {
-                  void upload(e.target.files?.[0]);
+                  pick(e.target.files?.[0]);
                   e.target.value = '';
                 }}
               />
-              {logoBusy
-                ? 'Uploading…'
-                : form.logoUploadId
-                  ? 'Change logo'
-                  : 'Upload logo'}
+              {form.logoUploadId || file ? 'Change logo' : 'Choose logo'}
             </label>
-            {form.logoUploadId && !logoBusy && (
-              <Pill tone="ghost" sm onClick={() => set('logoUploadId', null)}>
+            {(form.logoUploadId || file) && (
+              <Pill
+                tone="ghost"
+                sm
+                onClick={() =>
+                  setForm({ ...form, logoUploadId: null, logoFile: null })
+                }
+              >
                 Remove
               </Pill>
             )}
           </span>
           <span className="dpd-fhint" id="dpa-logo-hint">
-            Square works best: TipMe makes it 256 × 256. Without one, people see
-            your app’s first letter.
+            Square works best: TipMe makes it 256 × 256. It uploads when you
+            save. Without one, people see your app’s first letter.
           </span>
           {(logoError || errors.logoUploadId) && (
             <span className="dpd-err" role="alert">

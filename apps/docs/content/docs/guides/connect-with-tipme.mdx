@@ -148,7 +148,7 @@ An app works in test mode, and on its owner's own account in live, straight away
 | Not reviewed, or test | 60                                         |
 | Reviewed              | 600                                        |
 
-If TipMe suspends an app, all its tokens stop working, its open checkouts can't be paid and its queued webhooks stop.
+If TipMe suspends an app, all its tokens stop working, its open checkouts can't be paid and its queued webhooks stop. While the account that owns an app is suspended or deleted, its queued webhooks don't go out either. A suspended or deleted app's logo is no longer shown anywhere: people see its first letter.
 
 ### Failed payments
 
@@ -159,6 +159,8 @@ Live checkouts never return to `localhost`, even if your app lists a `localhost`
 ## Webhooks
 
 Add a test and a live webhook URL to your app. It receives events for the accounts connected to it, only for what each connection's scopes allow: tip events need `tips:read`, withdrawal events `payouts:read`, and checkout events `checkouts:write` (only for checkouts your app made). Each body carries `account`. Bodies never carry a message, email or phone number. See [Webhooks](/guides/webhooks).
+
+The live webhook URL receives every connected account's live events, so adding or changing it takes the same checks as a live API key: a code TipMe emails you, no change for 72 hours after your email changes, and an email naming the new address's host. Removing it, or changing the test URL, needs no code.
 
 When a connection ends, your app receives `app.authorization.revoked`:
 

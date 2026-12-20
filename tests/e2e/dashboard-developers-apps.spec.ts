@@ -234,6 +234,82 @@ test.describe('developers → apps', () => {
     expect(deleted).toBe('Example Books');
   });
 
+  test('fix round 2: the logo uploads only on save; a new live webhook address asks for the emailed code', async ({
+    page,
+  }, testInfo) => {
+    const LOGO = '0193f5a4-2222-7aaa-8bbb-123456789abc';
+    const LIVE = 'https://books.example.com/hooks/live';
+    let current = app();
+    let uploads = 0;
+    const patches: Record<string, unknown>[] = [];
+    await stub(page, {
+      overview: overview({}, true, true),
+      on: {
+        [`GET /apps/${CLIENT}`]: (route) => ok(route, current),
+        'PUT /apps/logo': (route) => {
+          uploads += 1;
+          return ok(route, { id: LOGO });
+        },
+        [`PATCH /apps/${CLIENT}`]: (route, body) => {
+          const sent = body as Record<string, unknown>;
+          patches.push(sent);
+          // As the API: a new live address without the code is refused; the same one again isn't.
+          if (
+            sent.webhookUrlLive &&
+            sent.webhookUrlLive !== current.webhooks.live?.url &&
+            !sent.emailCode
+          )
+            return refuse(route, 400, {
+              code: 'CODE_INVALID',
+              message: 'That code isn’t right.',
+            });
+          current = app({
+            logoUploadId: (sent.logoUploadId as string | null) ?? null,
+            webhooks: {
+              test: null,
+              live: sent.webhookUrlLive
+                ? { url: LIVE, secretLast4: 'wxyz' }
+                : null,
+            },
+          });
+          return ok(route, { app: current, webhookSecrets: {} });
+        },
+        'GET /apps': (route) => ok(route, list([])),
+      },
+    });
+    await signedIn(page, testInfo);
+    await page.goto(`${APPS}/${CLIENT}`);
+    await page.locator('input.dpa-file').setInputFiles(await logoFile(page));
+    // Picked, not uploaded: the tile previews the file from the browser (N-1 ruling).
+    await expect(page.locator('.dpa-logo .dpa-tile img')).toHaveAttribute(
+      'src',
+      /^blob:/,
+    );
+    expect(uploads).toBe(0);
+    await page.getByLabel('Webhook URL, live (optional)').fill(LIVE);
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const code = page.getByTestId('dpa-code-sheet');
+    await expect(code.getByLabel('Code')).toBeFocused();
+    await expect(code).toContainText('live webhook address');
+    await code.getByLabel('Code').fill('123456');
+    await code.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    expect(uploads).toBe(1);
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toMatchObject({
+      logoUploadId: LOGO,
+      webhookUrlLive: LIVE,
+      emailCode: '123456',
+    });
+    // The same address again, and a name edit, need no code.
+    await page.getByLabel('App name').fill('Example Ledger');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Saved.')).toBeVisible();
+    expect(patches).toHaveLength(2);
+    expect(patches[1].emailCode).toBeUndefined();
+    expect(uploads).toBe(1);
+  });
+
   test('a phone: no sideways scroll on the list and an app’s page', async ({
     page,
   }, testInfo) => {
@@ -258,3 +334,27 @@ test.describe('developers → apps', () => {
     await expectDevelopersAccessible(page);
   });
 });
+
+/** A small PNG made in the browser, for the logo's file chooser. */
+async function logoFile(page: Page) {
+  const base64 = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#5b2bd9';
+    g.fillRect(0, 0, 64, 64);
+    const blob = await new Promise<Blob>((done) =>
+      canvas.toBlob((b) => done(b!), 'image/png'),
+    );
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s);
+  });
+  return {
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(base64, 'base64'),
+  };
+}

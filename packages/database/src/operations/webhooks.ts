@@ -327,11 +327,15 @@ async function failPending(tx: Tx, endpointUuid: string): Promise<void> {
 
 /**
  * Fails the waiting deliveries of app endpoints (fix round 1): of one app when it is suspended (M-5),
- * or of every app while the `oauth_apps` switch is off (I-2). Returns how many.
+ * or of every app while the `oauth_apps` switch is off (I-2). `stoppedOwners` (fix round 2, N-2):
+ * only those of apps whose owner's account is suspended or deleted. Returns how many.
  */
 export async function failAppDeliveries(
   db: Database | Tx,
-  { appUuid }: { appUuid?: string } = {},
+  {
+    appUuid,
+    stoppedOwners = false,
+  }: { appUuid?: string; stoppedOwners?: boolean } = {},
 ): Promise<number> {
   const failed = await db.execute<{ id: string }>(sql`
     UPDATE ${webhookDeliveries} AS d
@@ -340,6 +344,12 @@ export async function failAppDeliveries(
       FROM ${webhookEndpoints} AS e
      WHERE e.id = d.endpoint_id AND d.status = 'pending' AND e.app_id IS NOT NULL
        ${appUuid ? sql`AND e.app_id = ${appUuid}` : sql``}
+       ${
+         stoppedOwners
+           ? sql`AND NOT EXISTS (SELECT 1 FROM ${oauthApps} a JOIN ${users} u ON u.id = a.owner_user_id
+                  WHERE a.id = e.app_id AND u.status = 'active' AND u.deleted_at IS NULL)`
+           : sql``
+       }
     RETURNING d.id`);
   return failed.rows.length;
 }
@@ -825,6 +835,9 @@ export async function claimDueWebhookDeliveries(
   },
 ): Promise<ClaimedWebhookDelivery[]> {
   if (modes.length === 0) return [];
+  // An app whose owner's account was suspended or deleted sends nothing more, even what was queued
+  // before (fix round 2, N-2), as a suspended app's queued deliveries stop (M-5).
+  if (apps) await failAppDeliveries(db, { stoppedOwners: true });
   const leased = new Date(now.getTime() + leaseMs);
   const claimed = await db.execute<{
     id: string;

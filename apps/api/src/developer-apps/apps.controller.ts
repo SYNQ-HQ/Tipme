@@ -29,7 +29,7 @@ import {
   type OAuthAppView,
 } from '@tipme/contracts';
 import {
-  appLogoFor,
+  publicAppLogo,
   createOAuthApp,
   deleteOAuthApp,
   findOwnerApp,
@@ -52,12 +52,7 @@ import {
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { held } from '../developer-dashboard/api-keys.controller.js';
-import {
-  readUpload,
-  reencodeTo,
-  sendImage,
-  withSlot,
-} from '../profiles/image-upload.js';
+import { readUpload, reencodeTo, withSlot } from '../profiles/image-upload.js';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import {
@@ -164,7 +159,8 @@ export class DeveloperAppsController {
         createOAuthApp(this.database.db, this.sealing, {
           ownerUserId: auth.userId,
           input,
-          ...(input.kind === 'server'
+          // A server app's secret, or a live webhook address (fix round 2), takes the live key gates.
+          ...(input.kind === 'server' || input.webhookUrlLive !== null
             ? { confirm: this.confirm(emailCode) }
             : {}),
         }),
@@ -180,12 +176,21 @@ export class DeveloperAppsController {
     @Param('clientId') raw: string,
     @Body(new ZodValidationPipe(oauthAppUpdateSchema)) body: OAuthAppUpdate,
   ): Promise<ApiDataResponse<OAuthAppSaved>> {
+    const { emailCode, ...patch } = body;
     return {
-      data: await updateOAuthApp(this.database.db, this.sealing, {
-        ownerUserId: auth.userId,
-        clientId: clientIdOf(raw),
-        patch: body,
-      }),
+      data: await held(() =>
+        updateOAuthApp(this.database.db, this.sealing, {
+          ownerUserId: auth.userId,
+          clientId: clientIdOf(raw),
+          patch,
+          // A new live webhook address gets every connected account's live events (fix round 2):
+          // the hold, the emailed code and the notice, as a client secret. A session alone is refused.
+          gateLiveWebhook: true,
+          ...(emailCode === undefined
+            ? {}
+            : { confirm: this.confirm(emailCode) }),
+        }),
+      ),
     };
   }
 
@@ -266,6 +271,15 @@ export class AppLogosController {
     @Res() response: Response,
   ): Promise<void> {
     const id = /^([0-9a-f-]{36})\.webp$/.exec(file)?.[1];
-    sendImage(response, id ? await appLogoFor(this.database.db, id) : null);
+    const bytes = id ? await publicAppLogo(this.database.db, id) : null;
+    if (!bytes) throw new CodedHttpException(404, 'NOT_FOUND');
+    // Five minutes, never immutable (fix round 2, N-3): a suspended or deleted app's logo stops
+    // being served, and caches let go of it soon after.
+    response
+      .status(200)
+      .setHeader('Content-Type', 'image/webp')
+      .setHeader('Cache-Control', 'public, max-age=300')
+      .setHeader('Content-Security-Policy', "default-src 'none'")
+      .end(bytes);
   }
 }

@@ -7051,6 +7051,10 @@
                   "description": {
                     "type": "string",
                     "maxLength": 1000
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 },
                 "additionalProperties": false

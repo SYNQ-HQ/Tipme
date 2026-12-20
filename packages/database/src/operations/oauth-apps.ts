@@ -37,6 +37,7 @@ import {
   oauthGrants,
   profiles,
   users,
+  webhookEndpoints,
 } from '../schema.js';
 import {
   developerLimits,
@@ -347,6 +348,35 @@ export async function appLogoFor(
 }
 
 /**
+ * A logo as the public route serves it (fix round 2, N-3): only while an app that works names it, as
+ * its logo or in its waiting changes (Ops sees those). A suspended or deleted app's logo, an upload no
+ * app names yet (the form previews its own copy and uploads on save) and a stopped owner's are null:
+ * the route answers 404 and every screen shows the app's first letter instead.
+ */
+export async function publicAppLogo(
+  db: Database,
+  id: string,
+): Promise<Buffer | null> {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)
+  )
+    return null;
+  const found = await db.execute<{ bytes: Buffer }>(sql`
+    SELECT l.bytes FROM ${oauthAppLogos} l
+      JOIN ${users} u ON u.id = l.owner_user_id
+     WHERE l.id = ${id} AND u.status = 'active' AND u.deleted_at IS NULL
+       AND EXISTS (
+         SELECT 1 FROM ${oauthApps} a
+          WHERE a.deleted_at IS NULL AND a.review_state <> 'suspended'
+            AND (a.logo_upload_id = l.id::text OR EXISTS (
+              SELECT 1 FROM ${oauthAppRevisions} r
+               WHERE r.app_id = a.id AND r.decided_at IS NULL
+                 AND r.logo_upload_id = l.id::text)))`);
+  const bytes = found.rows[0]?.bytes;
+  return bytes ? Buffer.from(bytes) : null;
+}
+
+/**
  * Makes an app under the owner's lock, counted against the plan's `oauth_apps` (deleted apps don't
  * count; APP_LIMIT_REACHED). A server app's secret and any webhook secrets are returned this once.
  */
@@ -426,19 +456,28 @@ export async function createOAuthApp(
       if (made) webhookSecrets[mode] = made;
     }
   };
-  if (secret && confirm)
+  // A live webhook address gets connected accounts' live events (fix round 2): gated as a secret is.
+  if ((secret || app.webhookUrlLive !== null) && confirm)
     await withLiveKeyCode(
       db,
       {
         userId: ownerUserId,
         confirm,
         now,
-        notice: {
-          name: app.name,
-          last4: secret.slice(-4),
-          how: 'app_secret_made',
-          dedupe: `app_secret:${clientId}:${now.toISOString()}`,
-        },
+        notice: secret
+          ? {
+              name: app.name,
+              last4: secret.slice(-4),
+              how: 'app_secret_made',
+              dedupe: `app_secret:${clientId}:${now.toISOString()}`,
+            }
+          : {
+              name: app.name,
+              last4: clientId.slice(-4),
+              how: 'app_webhook_live',
+              host: new URL(app.webhookUrlLive!).hostname,
+              dedupe: `app_webhook:${clientId}:${now.toISOString()}`,
+            },
       },
       run,
     );
@@ -491,11 +530,22 @@ export async function updateOAuthApp(
     ownerUserId,
     clientId,
     patch,
+    confirm,
+    gateLiveWebhook = false,
     now = new Date(),
   }: {
     ownerUserId: string;
     clientId: string;
     patch: OAuthAppUpdate;
+    /** The live key code, for adding or changing the live webhook address (fix round 2). */
+    confirm?: LiveKeyConfirm;
+    /**
+     * The dashboard's edits (fix round 2): adding or changing the live webhook address takes the
+     * live key gates (the hold, the code, the notice), as a client secret does. Without `confirm` such
+     * an edit is refused with CODE_INVALID and nothing changes. Removing it, or setting the same
+     * address again, needs nothing; nor do test webhooks.
+     */
+    gateLiveWebhook?: boolean;
     now?: Date;
   },
 ): Promise<OAuthAppSaved> {
@@ -505,11 +555,19 @@ export async function updateOAuthApp(
       'INVALID_INPUT',
       String(parsed.error.issues[0]?.path[0] ?? 'app'),
     );
-  const edit = parsed.data;
+  const { emailCode: _code, ...edit } = parsed.data;
+  void _code;
   const webhookSecrets: OAuthAppSaved['webhookSecrets'] = {};
-  await db.transaction(async (tx) => {
+  const liveChange = async (executor: Database | Tx, appUuid: string) =>
+    typeof edit.webhookUrlLive === 'string' &&
+    edit.webhookUrlLive !== (await liveWebhookUrl(executor, appUuid));
+  let gated = false;
+  const run = async (tx: Tx) => {
     await lockOwner(tx, ownerUserId);
     const app = await lockOwnApp(tx, ownerUserId, clientId);
+    // Checked again under the lock: a change the gate didn't see is refused.
+    if (gateLiveWebhook && !gated && (await liveChange(tx, app.uuid)))
+      throw new OperationError('CODE_INVALID');
     if (app.reviewState === 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
     await checkLogo(tx, ownerUserId, edit.logoUploadId);
@@ -603,9 +661,55 @@ export async function updateOAuthApp(
       });
       if (made) webhookSecrets[mode] = made;
     }
-  });
+  };
+  const [named] = gateLiveWebhook
+    ? await db
+        .select({ uuid: oauthApps.id, name: oauthApps.name })
+        .from(oauthApps)
+        .where(ownApp(ownerUserId, clientId))
+    : [];
+  if (gateLiveWebhook && !named)
+    throw new OperationError('OAUTH_APP_NOT_FOUND');
+  if (named && (await liveChange(db, named.uuid))) {
+    if (!confirm) throw new OperationError('CODE_INVALID');
+    gated = true;
+    await withLiveKeyCode(
+      db,
+      {
+        userId: ownerUserId,
+        confirm,
+        now,
+        notice: {
+          name: named.name,
+          last4: clientId.slice(-4),
+          how: 'app_webhook_live',
+          host: new URL(edit.webhookUrlLive as string).hostname,
+          dedupe: `app_webhook:${clientId}:${now.toISOString()}`,
+        },
+      },
+      run,
+    );
+  } else await db.transaction(run);
   const view = await readOwnView(db, ownerUserId, clientId);
   return { app: view!, clientSecret: null, webhookSecrets };
+}
+
+/** The app's live webhook address, or null (fix round 2). */
+async function liveWebhookUrl(
+  db: Database | Tx,
+  appUuid: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ url: webhookEndpoints.url })
+    .from(webhookEndpoints)
+    .where(
+      and(
+        eq(webhookEndpoints.appId, appUuid),
+        eq(webhookEndpoints.mode, 'live'),
+        isNull(webhookEndpoints.deletedAt),
+      ),
+    );
+  return row?.url ?? null;
 }
 
 /**
