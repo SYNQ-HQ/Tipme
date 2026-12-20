@@ -96,6 +96,7 @@ export const row = (n: number, status = 200): RequestLogRow => ({
     kind: 'secret',
     last4: 'k001',
   },
+  app: null,
 });
 
 export type Api = {
