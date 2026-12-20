@@ -79,7 +79,10 @@ export const viewOf = (
   {
     appName = null,
     sent = null,
-  }: { appName?: string | null; sent?: Pick<Words, 'supporterName'> | null } = {},
+  }: {
+    appName?: string | null;
+    sent?: Pick<Words, 'supporterName'> | null;
+  } = {},
 ): HostedCheckoutView => ({
   status: record.status,
   amountMinor: record.amountMinor.toString(),
