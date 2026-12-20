@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { OAuthAppView } from '../../packages/contracts/src';
 import { NOW, ok, refuse } from './developer-stubs';
 import { expectAccessible, fitsViewport } from './helpers';
-import { enrolOwner, openOpsLink, sql, takeGrantedOwners } from './ops-helpers';
+import { enrolOwner, sql, takeGrantedOwners } from './ops-helpers';
 import { posterOn } from './poster-preview';
 
 // Ops → Developers → Apps (public API step 8, boards A7–A8, plan Task 9): the review queue and one
@@ -139,7 +139,15 @@ test.describe('ops → developer apps', () => {
     const state = await holdApps(page, [app()]);
     await page.setViewportSize({ width: 1440, height: 900 });
     await enrolOwner(page, testInfo);
-    await openOpsLink(page, 'Developers');
+    // The poster menu: every screen under All, Developers in Platform while oauth_apps is on.
+    await page
+      .getByRole('navigation', { name: 'Admin' })
+      .getByRole('button', { name: /^All \d+$/ })
+      .click();
+    await page
+      .getByRole('dialog', { name: /^All \d+ screens$/ })
+      .getByRole('link', { name: 'Developers', exact: true })
+      .click();
     await page.waitForURL(/\/ops\/developers\/apps$/);
     await expect(
       page.getByText('Apps waiting for review:').first(),

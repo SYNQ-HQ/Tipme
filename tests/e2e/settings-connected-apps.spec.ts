@@ -130,7 +130,7 @@ test.describe('settings → connected apps', () => {
     await stubConnected(page, state);
     await openSecurity(page, testInfo);
     const part = page.locator('#connected-apps');
-    await expect(part.getByText('books.example.com')).toBeVisible();
+    await expect(part.getByText('books.example.com').first()).toBeVisible();
     await expect(
       part
         .getByRole('list', { name: 'What Example Books can do' })
@@ -161,7 +161,9 @@ test.describe('settings → connected apps', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openSecurity(page, testInfo);
     await expect(
-      page.locator('#connected-apps').getByText('Example Books'),
+      page
+        .locator('#connected-apps')
+        .getByRole('button', { name: 'Revoke Example Books' }),
     ).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
   });

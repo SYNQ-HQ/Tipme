@@ -81,6 +81,7 @@ test.describe('developers → apps', () => {
     await expect(nav(page).getByRole('link', { name: 'Apps' })).toHaveCount(0);
     api.overview = overview({}, true, true);
     await page.reload();
+    await expect(nav(page).getByRole('link', { name: 'Apps' })).toBeVisible();
     const names = await nav(page).getByRole('link').allTextContents();
     expect(names.indexOf('Apps')).toBe(names.indexOf('Button & links') - 1);
   });
@@ -232,7 +233,9 @@ test.describe('developers → apps', () => {
     await signedIn(page, testInfo);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(APPS);
-    await expect(page.getByText('Example Books')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Open Example Books' }),
+    ).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
     await page.goto(`${APPS}/${CLIENT}?tab=credentials`);
     await expect(page.getByText(CLIENT)).toBeVisible();

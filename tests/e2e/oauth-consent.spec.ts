@@ -62,7 +62,10 @@ async function stub(page: Page, api: Stub) {
         return route.fulfill({
           status: 404,
           json: { error: { code: 'NOT_FOUND' } },
-          headers: { 'access-control-allow-origin': WEB_ORIGIN },
+          headers: {
+            'access-control-allow-origin': WEB_ORIGIN,
+            'access-control-allow-credentials': 'true',
+          },
         });
       return ok(route, api.check);
     }
@@ -91,7 +94,9 @@ test.describe('consent screen', () => {
     // The page asks with the link's own query, untouched.
     expect(api.asked).toEqual([`?${QUERY}`]);
     await expect(page.getByText('Reviewed by TipMe')).toBeVisible();
-    await expect(page.getByText('books.example.com', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('books.example.com', { exact: true }),
+    ).toBeVisible();
     for (const words of [
       'See your public tip page',
       'See your tips',
@@ -174,7 +179,9 @@ test.describe('consent screen', () => {
     await expectAccessible(page);
   });
 
-  test('test mode, own app, and one new scope each say so', async ({ page }) => {
+  test('test mode, own app, and one new scope each say so', async ({
+    page,
+  }) => {
     const api: Stub = {
       check: { ...ASK, mode: 'test', app: { ...APP, reviewed: false } },
     };
@@ -187,7 +194,9 @@ test.describe('consent screen', () => {
       }),
     ).toBeVisible();
     await expect(page.getByText('Test mode: no real money.')).toBeVisible();
-    await expect(page.getByText('books.example.com (not checked yet)')).toBeVisible();
+    await expect(
+      page.getByText('books.example.com (not checked yet)'),
+    ).toBeVisible();
     await expect(page.getByText('Not yet reviewed by TipMe')).toBeVisible();
 
     api.check = { ...ASK, own: true, app: { ...APP, reviewed: false } };
@@ -212,7 +221,9 @@ test.describe('consent screen', () => {
     await expect(page.getByText('Already allowed')).toBeVisible();
   });
 
-  test('signed out: Sign in comes back to this exact request', async ({ page }) => {
+  test('signed out: Sign in comes back to this exact request', async ({
+    page,
+  }) => {
     await stub(page, { check: { view: 'signin', app: APP } });
     await page.goto(PAGE);
     await expect(
@@ -283,7 +294,10 @@ test.describe('consent screen', () => {
     api.check = { view: 'suspended', app: { name: 'Example Lookalike' } };
     await page.reload();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'TipMe has stopped this app' }),
+      page.getByRole('heading', {
+        level: 1,
+        name: 'TipMe has stopped this app',
+      }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Go to TipMe' })).toBeVisible();
     await expect(page.locator('a[href*="books.example.com"]')).toHaveCount(0);
