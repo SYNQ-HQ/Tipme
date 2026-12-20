@@ -179,9 +179,11 @@ export async function stub(page: Page, api: Api) {
 export function overview(
   over: Partial<DeveloperOverview['steps']> = {},
   live = true,
+  oauthApps = false,
 ): DeveloperOverview {
   return {
     modes: { test: true, live },
+    oauthApps,
     steps: {
       testKey: false,
       testCall: false,

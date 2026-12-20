@@ -64,6 +64,8 @@ const SCENES: Record<string, OpsScene> = {
   '/ops/plan-fees/waivers': 'lilac',
   '/ops/collect': 'ink',
   '/ops/split-accounts': 'purple',
+  // Developers (step 8): its own scene in Platform, between Split accounts and Switches.
+  '/ops/developers': 'ink',
   '/ops/switches': 'lilac',
   '/ops/providers': 'ink',
   '/ops/email': 'lilac',
@@ -126,6 +128,9 @@ const GROUP_OF: [string, OpsPosterGroupName][] = [
   ['/ops/plan-fees/waivers', 'Money'],
   ['/ops/collect', 'Money'],
   ['/ops/split-accounts', 'Money'],
+  // Ops → Developers (public API step 8; step 10 adds more beside Apps).
+  ['/ops/developers', 'Platform'],
+  ['/ops/developers/apps', 'Platform'],
   ['/ops/switches', 'Platform'],
   ['/ops/providers', 'Platform'],
   ['/ops/email', 'Platform'],

@@ -200,6 +200,8 @@ export interface RequestLogSummary {
 export interface DeveloperOverview {
   /** Which modes answer now: test while `developer_test_mode` is on, live while `developer_api` is. */
   modes: Record<ApiKeyMode, boolean>;
+  /** Connect with TipMe (step 8): Developers → Apps shows while the `oauth_apps` switch is on. */
+  oauthApps: boolean;
   steps: {
     testKey: boolean;
     testCall: boolean;

@@ -25,6 +25,7 @@ import {
   recoveryCodeRequestWords,
 } from '@/lib/email-code-words';
 import { apiFetch } from '@/lib/session-client';
+import { ConnectedApps } from './connected-apps';
 import { SettingsChapter } from './section';
 
 const ACCOUNT_CHANGED = ['account.changed'] as const;
@@ -656,6 +657,8 @@ export function SecuritySection() {
       <ContactDetails />
       <RecoveryEmailCard />
       <Devices />
+      {/* Public API step 8 (board A5): only while the oauth_apps switch is on. */}
+      <ConnectedApps />
     </SettingsChapter>
   );
 }

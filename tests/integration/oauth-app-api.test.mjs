@@ -205,6 +205,22 @@ test('after the address is proven, errors go back to the app', async () => {
     authorizeQuery(app.clientId, { scope: 'payouts:read' }),
   );
   assert.equal(extra.redirect, `${REDIRECT}?error=invalid_scope&state=xyz-123`);
+  // A decision on such a link issues nothing: the same error goes back to the app.
+  const decided = await decide(
+    authorizeQuery(app.clientId, { scope: 'tips:write' }),
+    'allow',
+  );
+  assert.equal(decided.status, 200);
+  assert.equal(
+    (await decided.json()).data.redirect,
+    `${REDIRECT}?error=invalid_scope&state=xyz-123`,
+  );
+  const noStateDecided = await decide(noState, 'allow');
+  assert.equal(noStateDecided.status, 200);
+  assert.equal(
+    (await noStateDecided.json()).data.redirect,
+    `${REDIRECT}?error=invalid_request`,
+  );
 });
 
 test('signed out: sign in first; suspended: the stopped page', async () => {

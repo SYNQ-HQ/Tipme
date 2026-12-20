@@ -57,6 +57,8 @@ export const RESERVED_HANDLES = [
   'logout',
   'me',
   'mock_checkout',
+  // Connect with TipMe's consent page (/oauth/authorize; public API step 8).
+  'oauth',
   'ops',
   'partners',
   'pay',

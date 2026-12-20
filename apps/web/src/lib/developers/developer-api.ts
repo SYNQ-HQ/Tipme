@@ -6,7 +6,13 @@ import type {
   ApiKeyRollRequest,
   ApiKeyView,
   ApiKeyWithSecret,
+  ConnectedAppView,
   DeveloperOverview,
+  OAuthAppInput,
+  OAuthAppList,
+  OAuthAppSaved,
+  OAuthAppUpdate,
+  OAuthAppView,
   DeveloperUsage,
   RequestLogPage,
   RequestLogSummary,
@@ -76,4 +82,43 @@ export const developerApi = {
     apiFetch<RequestLogSummary>(`${BASE}/requests/summary?mode=${mode}`),
   usage: (mode: ApiKeyMode) =>
     apiFetch<DeveloperUsage>(`${BASE}/usage?mode=${mode}`),
+};
+
+// Connect with TipMe (public API step 8): the owner's apps (boards A1–A4) and everyone's connected
+// apps (A5). A secret comes only in the answer that made it, straight to its reveal sheet.
+const APPS = `${BASE}/apps`;
+const app = (clientId: string) => `${APPS}/${encodeURIComponent(clientId)}`;
+
+export const developerAppsApi = {
+  list: () => apiFetch<OAuthAppList>(APPS),
+  read: (clientId: string) => apiFetch<OAuthAppView>(app(clientId)),
+  make: (body: OAuthAppInput) =>
+    apiFetch<OAuthAppSaved>(APPS, { method: 'POST', body }),
+  update: (clientId: string, body: OAuthAppUpdate) =>
+    apiFetch<OAuthAppSaved>(app(clientId), { method: 'PATCH', body }),
+  rollSecret: (clientId: string, body: { keepOld: boolean }) =>
+    apiFetch<OAuthAppSaved>(`${app(clientId)}/roll-secret`, {
+      method: 'POST',
+      body,
+    }),
+  sendForReview: (clientId: string, body: { note: string }) =>
+    apiFetch<OAuthAppView>(`${app(clientId)}/review`, { method: 'POST', body }),
+  remove: (clientId: string, name: string) =>
+    apiFetch<void>(app(clientId), { method: 'DELETE', body: { name } }),
+};
+
+const CONNECTED = '/v1/me/connected-apps';
+
+export const connectedAppsApi = {
+  list: () => apiFetch<ConnectedAppView[]>(CONNECTED),
+  revoke: (grant: string) =>
+    apiFetch<{ revoked: true }>(
+      `${CONNECTED}/${encodeURIComponent(grant)}/revoke`,
+      { method: 'POST', body: {} },
+    ),
+  remove: (grant: string) =>
+    apiFetch<{ removed: true }>(
+      `${CONNECTED}/${encodeURIComponent(grant)}/remove`,
+      { method: 'POST', body: {} },
+    ),
 };

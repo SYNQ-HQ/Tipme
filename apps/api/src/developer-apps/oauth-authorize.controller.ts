@@ -113,7 +113,9 @@ export class OAuthAuthorizeController {
   ): Promise<ApiDataResponse<AuthorizeCheck>> {
     const raw = rawOf(new URLSearchParams(body.query));
     const seen = await this.evaluate(raw, auth.userId, { issue: false });
-    if (seen.view !== 'ask' && seen.view !== 'auto') return { data: seen };
+    // Anything but ask, or an error already headed back to the app: nothing is issued.
+    if (seen.view !== 'ask' && !(seen.view === 'auto' && seen.redirect === ''))
+      return { data: seen };
     const query = authorizeQuerySchema.parse(raw);
     if (body.decision === 'cancel')
       return {

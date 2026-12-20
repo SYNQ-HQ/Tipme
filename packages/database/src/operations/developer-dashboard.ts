@@ -39,7 +39,7 @@ export async function developerOverview(
   userId: string,
   modes: Record<ApiKeyMode, boolean>,
   now = new Date(),
-): Promise<DeveloperOverview> {
+): Promise<Omit<DeveloperOverview, 'oauthApps'>> {
   const testKeys = and(eq(apiKeys.userId, userId), eq(apiKeys.mode, 'test'));
   const [testKey, testCall, testCheckoutPaid, testEndpoint, liveKey] =
     await Promise.all([

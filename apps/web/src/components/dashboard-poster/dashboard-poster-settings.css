@@ -1122,3 +1122,161 @@
     margin-left: 0;
   }
 }
+
+/* ---------- Connected apps (public API step 8, board A5: .aptile, .apconn, .apperm, .apempty) ---------- */
+.dpst .cna-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dpst .cna-app {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.dpst .cna-app:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.dpst .cna-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dpst .cna-tile {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 19px;
+}
+.dpst .cna-tile.k {
+  background: #0b0b0b;
+}
+.dpst .cna-tile.w {
+  background: #ffffff;
+  color: #0b0b0b;
+  box-shadow: inset 0 0 0 2px #0b0b0b;
+}
+.dps[data-theme='dark'] .dpst .cna-tile.k {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dpst .cna-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dpst .cna-txt b {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--fg);
+}
+.dpst .cna-txt small {
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.dpst .cna-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 800;
+  font-size: var(--text-xs);
+}
+.dpst .cna-tag.bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.dpst .cna-perm {
+  list-style: none;
+  margin: 0 0 0 56px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dpst .cna-perm li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 13px;
+}
+.dpst .cna-perm svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--hl);
+}
+.dpst .cna-perm li.pv {
+  background: var(--warnbg);
+}
+.dpst .cna-perm li.pv svg {
+  color: var(--warn);
+}
+.dpst .cna-empty,
+.dpst .cna-never {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dpst .cna-empty b,
+.dpst .cna-never b {
+  font-size: 16px;
+  color: var(--fg);
+}
+.dpst .cna-empty p,
+.dpst .cna-never p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+.dpst .cna-never {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--card2);
+}
+.dpst .cna-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.dpst .cna .cna-danger {
+  color: var(--bad);
+}
+@media (max-width: 700px) {
+  .dpst .cna-perm {
+    margin-left: 0;
+  }
+}

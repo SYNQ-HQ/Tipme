@@ -20,6 +20,9 @@ export function signedInLanding(
 ): string {
   if (result.hasProfile) return next;
   if (startsWithPath(next, '/ops')) return next;
+  // Connecting an app needs an account, not a page: back to the consent request (step 8).
+  if (next === '/oauth/authorize' || next.startsWith('/oauth/authorize?'))
+    return next;
   if (result.managesBusiness === true)
     return startsWithPath(next, '/dashboard/business') ||
       startsWithPath(next, '/statements')

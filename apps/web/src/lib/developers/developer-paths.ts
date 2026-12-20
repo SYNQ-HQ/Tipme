@@ -14,6 +14,12 @@ export const developerHref = {
   usage: `${DEVELOPERS}/usage`,
   /** Button & links (public API step 7, board B1). */
   button: `${DEVELOPERS}/button`,
+  /** Connect with TipMe (public API step 8, boards A1–A4). */
+  apps: `${DEVELOPERS}/apps`,
+  newApp: `${DEVELOPERS}/apps/new`,
+  /** One app's page; a tab other than Settings as ?tab=. */
+  app: (clientId: string, tab?: 'credentials' | 'review' | 'earnings') =>
+    `${DEVELOPERS}/apps/${encodeURIComponent(clientId)}${tab ? `?tab=${tab}` : ''}`,
 } as const;
 
 /** One of the Developers screens (or the endpoint page under Webhooks). */

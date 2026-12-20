@@ -48,3 +48,14 @@ test('anyone else without a page chooses a handle', () => {
   delete old.managesBusiness;
   assert.equal(signedInLanding(old, '/dashboard/business'), '/sign-up');
 });
+
+test('Connect with TipMe: a login with no page still goes back to the consent request', () => {
+  const request = '/oauth/authorize?client_id=app_x&state=s';
+  assert.equal(signedInLanding(result(), request), request);
+  assert.equal(
+    signedInLanding(result({ managesBusiness: true }), request),
+    request,
+  );
+  // Only that path.
+  assert.equal(signedInLanding(result(), '/oauth/authorize/x'), '/sign-up');
+});

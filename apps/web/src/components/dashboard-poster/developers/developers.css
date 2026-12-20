@@ -1658,3 +1658,167 @@
   flex-direction: column;
   justify-content: center;
 }
+
+/* ---------- Connect with TipMe: Developers → Apps (public API step 8, boards A1–A4; the board's
+   .apf rules: .aptile, .aphi, .apstate, .aptabs, .apsoon, .pbsoon, .apsteps, .aplogo, .apnosec,
+   .apcheck) ---------- */
+.dpd .dpa-tile {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.dpd .dpa-tile.k {
+  background: #0b0b0b;
+}
+.dpd .dpa-tile.w {
+  background: #ffffff;
+  color: #0b0b0b;
+  box-shadow: inset 0 0 0 2px #0b0b0b;
+}
+.dps[data-theme='dark'] .dpd .dpa-tile.k {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dpd .dpa-hi {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+.dpd .dpa-hi > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dpd .dpa-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--sub);
+}
+.dpd .dpa-state b {
+  color: var(--fg);
+}
+.dpd .dpa-tabs {
+  margin: 0 0 12px;
+}
+.dpd .dpa-tabs a {
+  min-height: 44px;
+  height: auto;
+}
+.dpd .dpa-later {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--pl);
+  color: var(--fg);
+  font-weight: 800;
+  font-size: var(--text-xs);
+}
+.dpd .dpa-soon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--sub);
+}
+.dpd .dpa-soon .dpa-later {
+  height: 24px;
+}
+.dpd .dpa-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.dpd .dpa-lab {
+  font-weight: 700;
+  font-size: 14px;
+}
+.dpd .dpa-logo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.dpd .dpa-nosec {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--card2);
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--sub);
+}
+.dpd .dpa-nosec b {
+  color: var(--fg);
+}
+.dpd .dpa-nosec svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  color: var(--hl);
+}
+.dpd .dpa-check {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dpd .dpa-check li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--sub);
+}
+.dpd .dpa-check li b {
+  display: block;
+  color: var(--fg);
+  font-size: 15px;
+}
+.dpd .dpa-check li svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  color: var(--ok);
+  stroke-width: 2.6;
+  margin-top: 1px;
+}
+.dpd .dpa-check li.no svg {
+  color: var(--bad);
+}
+.dpd .dpa-cid code {
+  overflow-wrap: anywhere;
+}
+.dpd .dpd-kv dd .dpd-mono + .dpd-mono {
+  margin-left: 6px;
+}
