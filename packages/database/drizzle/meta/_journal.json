@@ -1219,6 +1219,13 @@
       "when": 1797683960931,
       "tag": "0173_tip_link_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1797737837045,
+      "tag": "0174_changelog_developer_text",
+      "breakpoints": true
     }
   ]
 }

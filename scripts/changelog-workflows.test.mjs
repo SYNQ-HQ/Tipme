@@ -223,6 +223,24 @@ test('the PR template has a For users section with the hint, which on its own dr
   assert.ok(template.indexOf('## For users') < template.indexOf('## Evidence'));
 });
 
+// Public API step 13: a For developers section, also before Evidence; empty, it drafts no note.
+test('the PR template has a For developers section that on its own drafts no developer note', async () => {
+  const template = readFileSync('.github/PULL_REQUEST_TEMPLATE.md', 'utf8');
+  assert.match(
+    template,
+    /^## For developers\n<!-- [^\n]*docs\.usetipme\.xyz[^\n]*-->\n/m,
+  );
+  assert.ok(
+    template.indexOf('## For developers') < template.indexOf('## Evidence'),
+  );
+  const { draftFromPullRequest } =
+    await import('../packages/contracts/dist/index.js');
+  assert.equal(
+    draftFromPullRequest({ title: 't', body: template }).developerText,
+    null,
+  );
+});
+
 test('a workflow that checks out the repo and sets up Node without pnpm turns the pnpm cache off', () => {
   // setup-node@v5 caches for the packageManager in package.json (pnpm) on its own, and fails when
   // pnpm was never installed: every changelog draft failed this way after train 3 merged.

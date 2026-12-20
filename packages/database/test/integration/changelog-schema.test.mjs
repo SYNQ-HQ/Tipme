@@ -243,3 +243,50 @@ test('role_permissions_known accepts both new permissions and still refuses an u
   assert.match(rows[0].def, /changelog\.edit/);
   assert.match(rows[0].def, /changelog\.publish/);
 });
+
+// Public API step 13: the "For developers" note, working and published, each null or 1–1,000
+// characters. Expand-only: entries without a note are unchanged.
+test('developer_text and published_developer_text take null or 1–1,000 characters, never empty', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  await insertEntry(database, { developer_text: null });
+  await insertEntry(database, {
+    pr_number: 141,
+    developer_text: '😀'.repeat(1000),
+  });
+  await insertEntry(database, {
+    pr_number: 142,
+    developer_text: 'Webhooks: `data.object`.',
+    published_developer_text: 'Webhooks: `data.object`.',
+    published_audience: 'staff',
+    published_revision: 1,
+  });
+  const { rows } = await database.pool.query(
+    `SELECT pr_number, developer_text IS NULL AS none, published_developer_text IS NULL AS unpublished
+       FROM changelog_entries ORDER BY pr_number`,
+  );
+  assert.deepEqual(rows, [
+    { pr_number: 140, none: true, unpublished: true },
+    { pr_number: 141, none: false, unpublished: true },
+    { pr_number: 142, none: false, unpublished: false },
+  ]);
+  for (const [column, value, constraint] of [
+    ['developer_text', '', 'changelog_entries_developer_text'],
+    ['developer_text', 'x'.repeat(1001), 'changelog_entries_developer_text'],
+    [
+      'published_developer_text',
+      '',
+      'changelog_entries_published_developer_text',
+    ],
+    [
+      'published_developer_text',
+      'x'.repeat(1001),
+      'changelog_entries_published_developer_text',
+    ],
+  ])
+    assert.equal(
+      await failure(insertEntry(database, { pr_number: 150, [column]: value })),
+      constraint,
+      `${column} ${value.length}`,
+    );
+});
