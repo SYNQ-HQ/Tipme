@@ -81,7 +81,7 @@ export const viewOf = (
   // Only once paid; the receipt's token stays in the tab that paid.
   tipId: record.receiptTipId,
   // Only on an app's checkout, so a key's page reads exactly as before.
-  ...(record.grantUuid !== null
+  ...(record.grantUuid
     ? {
         appFee: appFee
           ? {

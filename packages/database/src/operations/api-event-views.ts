@@ -123,7 +123,7 @@ export function publicLiveCheckout(
     tip: record.tipPublicId,
     // App fees (step 9): only on an app's checkout, so a key's reads and events are unchanged. The
     // fee fixed on the quote once the supporter pressed Pay; null before, and when none applies.
-    ...(record.grantUuid !== null
+    ...(record.grantUuid
       ? {
           app_fee:
             record.quoteAppFeeMinor !== null && record.quoteAppFeeMinor > 0n
