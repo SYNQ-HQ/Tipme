@@ -40,7 +40,12 @@ test('every route the public app answers is documented, and nothing else is', ()
   for (const [path, item] of Object.entries(document.paths))
     for (const method of Object.keys(item))
       documented.add(`${method.toUpperCase()} ${path}`);
-  assert.deepEqual([...documented].sort(), [...registeredRoutes()].sort());
+  // GitHub secret scanning's endpoint (step 10) is GitHub's, not part of the API: served, not documented.
+  const served = [...registeredRoutes()].filter(
+    (route) => route !== 'POST /github/secret-scanning',
+  );
+  assert.ok(registeredRoutes().has('POST /github/secret-scanning'));
+  assert.deepEqual([...documented].sort(), served.sort());
   assert.ok(documented.has('GET /v1/me'));
   assert.ok(documented.has('GET /v1/pages/{handle}'));
 });

@@ -18,6 +18,7 @@ import { HealthController } from '../health/health.controller.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LOGGER } from '../tokens.js';
 import {
+  GITHUB_ENDPOINT,
   OAUTH_ENDPOINT,
   PUBLIC_ACCESS,
   type PublicAccessRule,
@@ -40,6 +41,9 @@ export function accessRuleOf(
   if (context.getClass() === HealthController) return null;
   // The OAuth token and revoke endpoints (step 8) authenticate the app themselves (oauth-client.ts).
   if (reflector.get<string | undefined>(OAUTH_ENDPOINT, context.getHandler()))
+    return null;
+  // GitHub secret scanning (step 10) checks GitHub's signature itself, whatever the switches say.
+  if (reflector.get<boolean | undefined>(GITHUB_ENDPOINT, context.getClass()))
     return null;
   // Fail closed: a public route always says who may call it.
   throw new PublicApiException('NOT_FOUND');

@@ -73,3 +73,5 @@ export class GithubScanningKeys {
     }
   }
 }
+
+export const GITHUB_SCANNING_KEYS = Symbol('GITHUB_SCANNING_KEYS');
