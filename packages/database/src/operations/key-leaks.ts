@@ -3,7 +3,11 @@ import { parseApiKey, type KeyAlertOutcome } from '@tipme/contracts';
 import { and, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { apiKeys, developerKeyAlerts, users } from '../schema.js';
-import { findApiKeyByHash, hashApiKey } from './api-keys.js';
+import {
+  findApiKeyByHash,
+  hashApiKey,
+  queueSecretKeyInBrowserMailIn,
+} from './api-keys.js';
 import { recordAudit } from './audit.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
@@ -184,6 +188,26 @@ export async function recordBrowserLeak(
     })
     .returning({ id: developerKeyAlerts.id });
   return inserted.length > 0;
+}
+
+/**
+ * A secret key refused from a browser: its owner's email (once a day, as before) and the leak alert
+ * (decision 8) in one transaction, so staff see exactly the refusals the owner was told about.
+ */
+export async function refuseBrowserKey(
+  db: Database,
+  sealing: MailSealing,
+  input: { keyUuid: string; now?: Date },
+): Promise<boolean> {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const queued = await queueSecretKeyInBrowserMailIn(tx, sealing, {
+      keyUuid: input.keyUuid,
+      now,
+    });
+    if (queued) await recordBrowserLeak(tx, { keyUuid: input.keyUuid, now });
+    return queued;
+  });
 }
 
 /** Alerts are kept one year (decision 9): deletes older ones, in batches. Returns how many. */

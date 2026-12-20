@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  queueSecretKeyInBrowserMail,
+  refuseBrowserKey,
   type ApiKeyRecord,
   type MailSealing,
 } from '@tipme/database';
@@ -38,7 +38,8 @@ export class KeyLeakAlerts {
       } catch {
         // Redis can't answer: the mail queue's dedupe key still sends one a day.
       }
-      await queueSecretKeyInBrowserMail(this.database.db, this.sealing, {
+      // Step 10: the mail and the staff's leak alert (Ops → Developers → Leak alerts) together.
+      await refuseBrowserKey(this.database.db, this.sealing, {
         keyUuid: key.uuid,
       });
       // Only once the mail is queued (review of #542, M5): a failed queue tries again next call.

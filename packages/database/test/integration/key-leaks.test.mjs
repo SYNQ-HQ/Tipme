@@ -7,6 +7,7 @@ import {
   findApiKeyByHash,
   mailSealing,
   recordBrowserLeak,
+  refuseBrowserKey,
   recordGithubLeak,
   rollApiKey,
 } from '../../dist/index.js';
@@ -238,4 +239,29 @@ test('a browser refusal becomes one alert a key a UTC day', async (t) => {
     now: new Date('2026-12-21T00:00:01Z'),
   });
   assert.equal((await alerts()).length, 2);
+});
+
+test("refuseBrowserKey queues the owner's email and records the alert together, once a day", async (t) => {
+  const { database, q, make, alerts } = await setup(t);
+  const { id } = await make();
+  const [{ id: uuid }] = await q(
+    'SELECT id FROM api_keys WHERE public_id = $1',
+    [id],
+  );
+  assert.equal(
+    await refuseBrowserKey(database.db, sealing, { keyUuid: uuid, now: NOW }),
+    true,
+  );
+  await refuseBrowserKey(database.db, sealing, {
+    keyUuid: uuid,
+    now: new Date(NOW.getTime() + 60_000),
+  });
+  assert.deepEqual(
+    (await alerts()).map((a) => a.outcome),
+    ['refused_browser'],
+  );
+  const mails = await q(
+    `SELECT id FROM mail_messages WHERE type = 'api_key_used_in_browser'`,
+  );
+  assert.equal(mails.length, 1);
 });

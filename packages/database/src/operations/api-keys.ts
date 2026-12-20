@@ -648,8 +648,19 @@ export async function queueSecretKeyInBrowserMail(
   sealing: MailSealing,
   input: { keyUuid: string; now?: Date },
 ): Promise<boolean> {
+  return db.transaction((tx) =>
+    queueSecretKeyInBrowserMailIn(tx, sealing, input),
+  );
+}
+
+/** The same, inside the caller's transaction (step 10 records the leak alert with it). */
+export async function queueSecretKeyInBrowserMailIn(
+  tx: Tx,
+  sealing: MailSealing,
+  input: { keyUuid: string; now?: Date },
+): Promise<boolean> {
   const now = input.now ?? new Date();
-  return db.transaction(async (tx) => {
+  {
     const [row] = await tx
       .select({
         userId: apiKeys.userId,
@@ -678,7 +689,7 @@ export async function queueSecretKeyInBrowserMail(
       now,
     });
     return true;
-  });
+  }
 }
 
 export interface ApiKeyRecord {
