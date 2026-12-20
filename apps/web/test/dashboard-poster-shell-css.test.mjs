@@ -233,14 +233,85 @@ test('a visible focus ring on the purple scene and the dark theme (review I3)', 
 
 test('Test mode is the reference’s .proto chip on one line; its detail stays out of the row', () => {
   const pill = rule('.dps .test-pill summary');
-  assert.equal(pill.get('background'), 'var(--warnbg)');
-  assert.equal(pill.get('color'), 'var(--warn)');
   assert.equal(pill.get('font-weight'), '800');
   assert.equal(pill.get('font-size'), '12.5px');
   assert.equal(pill.get('white-space'), 'nowrap');
   // Like the reference's short .proto chip: the detail never widens the top row (it overflowed at
   // 1440px); the open chip's sentence still says what test mode means.
   assert.equal(rule('.dps .test-pill__detail').get('display'), 'none');
+});
+
+/** WCAG 2.x contrast of two #rrggbb colours. */
+function contrast(a, b) {
+  const lum = (hex) =>
+    [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** #rrggbb or rgba(r, g, b, a) → [r, g, b, a]. */
+function rgba(value) {
+  if (value.startsWith('#'))
+    return [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)).concat(1);
+  const [r, g, b, a = 1] = value.match(/[\d.]+/g).map(Number);
+  return [r, g, b, a];
+}
+const hex = ([r, g, b]) =>
+  `#${[r, g, b].map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}`;
+/** `top` laid over the opaque `under`. */
+const over = (top, under) => {
+  const [r, g, b, a] = rgba(top);
+  const u = rgba(under);
+  return hex([
+    r * a + u[0] * (1 - a),
+    g * a + u[1] * (1 - a),
+    b * a + u[2] * (1 - a),
+  ]);
+};
+
+test('Test mode reads 4.5:1 wherever it sits: every scene, light and dark (review of #554, I2)', () => {
+  // The pill takes its pair from the ground it sits on, not the theme.
+  const pill = rule('.dps .test-pill summary');
+  assert.equal(pill.get('background'), 'var(--test-pill-bg)');
+  assert.equal(pill.get('color'), 'var(--test-pill-fg)');
+  // The cascade, in the sheet's order: the frame's light tokens, dark, then a scene's own (each
+  // scene block sits after the dark one, so a scene's tokens win in both themes).
+  const blocks = {
+    light: rule('.dps'),
+    dark: rule(".dps[data-theme='dark']"),
+    purple: rule(".dps[data-scene='purple']"),
+    lilac: rule(".dps[data-scene='lilac']"),
+    ink: rule(".dps[data-scene='ink']"),
+  };
+  const token = (scene, theme, name) =>
+    (scene && blocks[scene].get(name)) ||
+    (theme === 'dark' && blocks.dark.get(name)) ||
+    blocks.light.get(name);
+  const seen = [];
+  for (const theme of ['light', 'dark'])
+    for (const scene of [null, 'purple', 'lilac', 'ink']) {
+      const ground = token(scene, theme, '--bg');
+      const tint = over(token(scene, theme, '--test-pill-bg'), ground);
+      const ink = token(scene, theme, '--test-pill-fg');
+      const ratio = contrast(over(ink, tint), tint);
+      seen.push(`${scene ?? 'base'} ${theme}: ${ratio.toFixed(2)}`);
+      assert.ok(
+        ratio >= 4.5,
+        `${scene ?? 'base'} ${theme}: ${ink} on ${tint} = ${ratio.toFixed(2)}`,
+      );
+    }
+  // The pairs, so a change is deliberate: the light tint with the darker warn ink (the Giving
+  // set-up's #9a4405), or the reference's amber on its dark tint.
+  assert.equal(blocks.light.get('--test-pill-fg'), '#9a4405');
+  assert.equal(blocks.purple.get('--test-pill-fg'), '#9a4405');
+  assert.equal(blocks.lilac.get('--test-pill-fg'), '#9a4405');
+  assert.equal(blocks.dark.get('--test-pill-fg'), '#fbbf24');
+  assert.equal(blocks.ink.get('--test-pill-fg'), '#fbbf24');
+  // The reference's #b45309 on the light tint was 4.46:1.
+  assert.ok(contrast('#b45309', '#fdf0dc') < 4.5);
 });
 
 test('the shell’s reminders are the reference’s banners: icon, words and a black pill', () => {

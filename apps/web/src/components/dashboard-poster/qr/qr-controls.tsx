@@ -9,6 +9,8 @@ import { CARD_COLOURS, CODE_COLOURS } from '@/lib/qr-look';
 import { shake } from '../effects';
 import { NavIcon, type NavIconName } from '../nav-icons';
 import type { useQr } from '@/app/dashboard/qr/use-qr';
+import { developerHref } from '@/lib/developers/developer-paths';
+import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 
 type Model = ReturnType<typeof useQr>;
 
@@ -55,6 +57,8 @@ export function QrControls({
   copyLink: () => void;
   onPrint: () => void;
 }) {
+  // Only in the poster dashboard; the link shows only while Developers does.
+  const developersOpen = useDeveloperOpen();
   const {
     id,
     profile,
@@ -305,6 +309,16 @@ export function QrControls({
             <Action tone="plain" icon="down" onClick={downloadSvg}>
               SVG for print
             </Action>
+          )}
+          {/* Public API step 7: the tip button builder opens on its QR tab, with a way back here. */}
+          {developersOpen && (
+            <Link
+              className="dpq-pill dpq-pill-plain"
+              href={`${developerHref.button}?from=qr&tab=qr`}
+            >
+              <NavIcon name="code" />
+              Tip button for your website
+            </Link>
           )}
           <Action tone="plain" icon="print" onClick={onPrint}>
             Print card

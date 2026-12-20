@@ -213,8 +213,7 @@ function Home({ ctx }: { ctx: DevContext }) {
           </Card>
           <Card title="Coming later">
             <p className="dpd-p">
-              Apps that connect to other TipMe accounts, and a tip button and
-              link builder, come in later steps.
+              Apps that connect to other TipMe accounts come in a later step.
             </p>
           </Card>
         </div>

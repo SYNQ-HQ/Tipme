@@ -51,7 +51,7 @@ test('a recipient’s CSV has the 10% amounts and status, never message text', a
   const [header, line, end] = csv.split('\r\n');
   assert.equal(
     header,
-    'Date (Lagos),From,Tip (NGN),"TipMe fee, processing included (NGN)",You received (NGN),Status,Reference ends,At a business,Note tags,Note',
+    'Date (Lagos),From,Tip (NGN),"TipMe fee, processing included (NGN)",You received (NGN),Status,Reference ends,At a business,Note tags,Note,Source tag',
   );
   const cells = line.split(',');
   // A supporter's name can never run as a spreadsheet formula.
@@ -59,8 +59,8 @@ test('a recipient’s CSV has the 10% amounts and status, never message text', a
   // ₦2,500.50: TipMe's 7% on Free = ₦175.04 (processing included), Ada receives ₦2,325.46.
   assert.deepEqual(cells.slice(2, 6), ['2500.50', '175.04', '2325.46', 'Paid']);
   assert.equal(cells[6], reference.slice(-6));
-  // Not made at a business: the three business cells are empty.
-  assert.deepEqual(cells.slice(7), ['', '', '']);
+  // Not made at a business: the three business cells are empty; no link tag.
+  assert.deepEqual(cells.slice(7), ['', '', '', '']);
   assert.equal(end, '');
   assert.equal(csv.includes('secret'), false);
 });
@@ -141,7 +141,7 @@ test('the tips CSV names the business a tip was made at and the note written abo
     byTip
       .get(noted)
       .endsWith(
-        ',The Yellow Chilli · Victoria Island,Friendly; Went the extra mile,"Fixed our order, fast."',
+        ',The Yellow Chilli · Victoria Island,Friendly; Went the extra mile,"Fixed our order, fast.",',
       ),
     byTip.get(noted),
   );
@@ -149,7 +149,7 @@ test('the tips CSV names the business a tip was made at and the note written abo
   assert.ok(
     byTip
       .get(removed)
-      .endsWith(',The Yellow Chilli · Victoria Island,,Removed by TipMe'),
+      .endsWith(',The Yellow Chilli · Victoria Island,,Removed by TipMe,'),
     byTip.get(removed),
   );
   assert.equal(csv.includes('held back'), false);

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import type { CampaignList, CampaignResults } from '@tipme/contracts';
-import { Money } from '@/components/money';
+import { Amount } from '../hidden-amount';
 import { campaignLink } from '@/lib/campaign-link';
 import { resultWords, rowSub } from '@/lib/poster-campaigns';
 import { NavIcon } from '../nav-icons';
@@ -20,7 +20,7 @@ function Cells({ results }: { results: CampaignResults }) {
         {w.receivedMinor === null ? (
           <span className="dpc-fewer">Fewer than 3</span>
         ) : (
-          <Money minor={w.receivedMinor} />
+          <Amount minor={w.receivedMinor} />
         )}
       </td>
     </>

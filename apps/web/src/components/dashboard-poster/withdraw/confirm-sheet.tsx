@@ -10,6 +10,7 @@ import { Money } from '@/components/money';
 import { formatNaira } from '@/lib/demo-amount';
 import {
   confirmRows,
+  type ConfirmRow,
   WITHDRAW_HOLD_MS,
   WITHDRAW_TIMING,
 } from '@/lib/poster-withdraw';
@@ -17,6 +18,7 @@ import { OFFLINE_WITHDRAW } from '@/lib/poster-home';
 import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
 import { bankLabel } from '@/lib/withdrawal-bank';
 import { buzz } from '../effects';
+import { Amount } from '../hidden-amount';
 import { PosterSheet } from '../poster-sheet';
 import { playSound } from '../sound-toggle';
 import { ghostHold, hintDone, HintTip, useHint } from '../hints';
@@ -130,20 +132,7 @@ export function ConfirmSheet({
           <Money minor={chosen} />
         </div>
       </div>
-      <dl className="dpw-kv">
-        {rows.map((row) => (
-          <div className="dpw-kv-row" key={row.label}>
-            <dt>{row.label}</dt>
-            <dd>
-              {'minor' in row.value ? (
-                <Money minor={row.value.minor} />
-              ) : (
-                row.value.text
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <ConfirmRowsList rows={rows} />
       {parts > 1 && (
         <p className="dpw-note" data-testid="withdraw-split-hint">
           {WITHDRAW_SPLIT_COPY.mayArrive(parts)}
@@ -199,5 +188,33 @@ export function ConfirmSheet({
         less.
       </p>
     </PosterSheet>
+  );
+}
+
+/**
+ * The confirm sheet's rows. What the person chose (what they'll receive, its fee) stays so they can
+ * check it before money moves; what is left in the balance hides with Hide balance on, as it tells
+ * the balance (G2 round 2).
+ */
+export function ConfirmRowsList({ rows }: { rows: ConfirmRow[] }) {
+  return (
+    <dl className="dpw-kv">
+      {rows.map((row) => (
+        <div className="dpw-kv-row" key={row.label}>
+          <dt>{row.label}</dt>
+          <dd>
+            {'minor' in row.value ? (
+              row.balance ? (
+                <Amount minor={row.value.minor} />
+              ) : (
+                <Money minor={row.value.minor} />
+              )
+            ) : (
+              row.value.text
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

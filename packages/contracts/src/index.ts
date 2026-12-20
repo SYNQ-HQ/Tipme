@@ -6,6 +6,7 @@ export * from './jobs.js';
 export * from './provider-names.js';
 export * from './webhooks.js';
 export * from './checkout.js';
+export * from './tip-link.js';
 export * from './payment-accounts.js';
 export * from './payment-countries.js';
 export * from './auth.js';

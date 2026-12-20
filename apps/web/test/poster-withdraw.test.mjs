@@ -232,7 +232,12 @@ test('confirmRows: where, when, the fee, what arrives and what is left, in order
     { label: 'Arrives', value: { text: 'Usually within about 30 minutes' } },
     { label: 'Transfer fee', value: { minor: 5_000n } },
     { label: 'You’ll receive', value: { minor: 995_000n } },
-    { label: 'Left in your balance', value: { minor: 50_000n } },
+    // It tells the balance, so it hides with Hide balance on (G2 round 2).
+    {
+      label: 'Left in your balance',
+      value: { minor: 50_000n },
+      balance: true,
+    },
   ]);
   const tipme = confirmRows({
     bank: 'GTBank ••6789',

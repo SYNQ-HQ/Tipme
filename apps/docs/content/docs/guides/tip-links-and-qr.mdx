@@ -17,9 +17,23 @@ Put it in a bio, a video description, an email signature or on a menu. Supporter
 
 In your TipMe dashboard, **My QR** makes a QR code for your page that you can download and print: for a counter, a table, a stage or a receipt.
 
+## A starting amount and a source tag
+
+<Callout title="Not open yet">
+  These two link words are being opened step by step and may not work on
+  usetipme.xyz yet. Details may change before they open.
+</Callout>
+
+```txt
+https://usetipme.xyz/@yourhandle?amount=5000&src=menu
+```
+
+- **`?amount=`** is a starting amount in whole naira. The tip page starts on it when it is at least your page's minimum (₦2,000 on most pages), and the supporter can still change it. Anything else, like `500`, `5e3` or `5000.50`, is ignored and the page starts as usual.
+- **`?src=`** is a source tag, so you can tell which link or poster a tip came from: letters, numbers and dashes, up to 32, starting and ending with a letter or number (`menu`, `table-4`). Capitals are kept in lower case, so `?src=Menu` is `menu`. You see it on the tip in **Tips**, in the CSV export and as `tag` on the tip in the API. Supporters never see it. A tag that doesn't fit the rule is dropped and the tip goes through.
+- **`src=qr`** still counts the visit as a QR scan, as your My QR code does.
+
+**Developers → Button & links** in your dashboard makes these links and their QR codes for you.
+
 ## Coming soon
 
-- **A preset amount in the link**, so a link can open with an amount already chosen.
-- **A source tag**, so you can tell which link or poster a tip came from.
-
-Details on these may change before they open.
+Links for business and Giving pages.

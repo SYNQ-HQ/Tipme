@@ -652,3 +652,7 @@
     animation: none;
   }
 }
+/* "Tip button for your website" (public API step 7) is a link drawn as a pill. */
+.dpq a.dpq-pill {
+  text-decoration: none;
+}

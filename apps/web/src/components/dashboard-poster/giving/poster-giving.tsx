@@ -30,7 +30,6 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { GivingRing } from '@/components/giving/giving-ring';
-import { Money } from '@/components/money';
 import { formatNaira } from '@/lib/demo-amount';
 import { givingHref } from '@/lib/giving/dashboard-api';
 import {
@@ -66,6 +65,13 @@ import {
   JoinSlip,
   type JoinHandle,
 } from './poster-giving-states';
+import {
+  Amount,
+  AmountText,
+  HIDDEN_DIGITS,
+  HiddenDigits,
+  useAmountsHidden,
+} from '../hidden-amount';
 
 // The poster Giving home behind the dashboard_poster switch: the Giving board's G1 (15 Dec 2026) on
 // the ink scene. Presentation only: every read, role check, number and action is today's
@@ -343,7 +349,12 @@ function Loaded({
   );
   const total = shown ? nairaBig(shown.totalMinor, counted) : '';
   // Sized for the final figure, so the count-up never changes the type size on its way.
-  const digits = shown ? formatNaira(shown.totalMinor).length - 1 : 1;
+  const hidden = useAmountsHidden();
+  const digits = !shown
+    ? 1
+    : hidden
+      ? HIDDEN_DIGITS.length
+      : formatNaira(shown.totalMinor).length - 1;
   const quick = quickLinks(organisation);
 
   return (
@@ -362,7 +373,7 @@ function Loaded({
             style={{ '--n': digits + 0.6 } as CSSProperties}
           >
             <span className="dpg-cur">₦</span>
-            {shown && <span>{total}</span>}
+            {shown && (hidden ? <HiddenDigits /> : <span>{total}</span>)}
           </div>
         )}
         {shown && (
@@ -454,7 +465,7 @@ function Loaded({
             <Stamp label={COPY.cards.count} value={String(shown.count)} />
             <Stamp
               label={COPY.cards.average}
-              value={<Money minor={shown.averageMinor} />}
+              value={<Amount minor={shown.averageMinor} />}
             />
             {money && (
               <PaidOutStamp organisationId={organisation.id} period={period} />
@@ -494,7 +505,10 @@ function Loaded({
               id: gift.id,
               content: (
                 <>
-                  {gift.category} <b>{formatNaira(gift.amountMinor)}</b>
+                  {gift.category}{' '}
+                  <b>
+                    <Amount minor={gift.amountMinor} />
+                  </b>
                 </>
               ),
             }))}
@@ -568,7 +582,7 @@ function PaidOutStamp({
           label={PAID.title}
           value={
             data ? (
-              <Money minor={data.paidOutMinor} />
+              <Amount minor={data.paidOutMinor} />
             ) : (
               <>
                 <span aria-hidden="true">…</span>
@@ -614,8 +628,10 @@ function Overview({
   organisation: GivingOrganisationDetail;
   data: GivingOverview;
 }) {
-  const tally = (t: { count: number; totalMinor: string }) =>
-    COPY.tally(formatNaira(t.totalMinor), t.count);
+  // Its amounts hide with Hide balance (G2 fix round 1).
+  const tally = (t: { count: number; totalMinor: string }) => (
+    <AmountText text={COPY.tally(formatNaira(t.totalMinor), t.count)} />
+  );
   const branches = data.byBranch ?? [];
   const topBranch = Math.max(
     1,
@@ -642,6 +658,7 @@ function Overview({
                   totalMinor: row.totalMinor,
                   count: row.count,
                 }))}
+                amount={(minor) => <Amount minor={minor} />}
               />
             </div>
             <div className="dpg-c5 dpg-card dp-rv">
@@ -689,9 +706,7 @@ function Overview({
                   >
                     <div>
                       <span>{row.name}</span>
-                      <span className="dp-num">
-                        {COPY.tally(formatNaira(row.totalMinor), row.count)}
-                      </span>
+                      <span className="dp-num">{tally(row)}</span>
                     </div>
                     <i
                       aria-hidden="true"
@@ -729,7 +744,7 @@ function Overview({
                     {gift.branch ? ` · ${gift.branch}` : ''}
                   </small>
                 </span>
-                <Money minor={gift.amountMinor} className="dpg-pill-a" />
+                <Amount minor={gift.amountMinor} className="dpg-pill-a" />
               </Link>
             </li>
           ))}
@@ -770,7 +785,7 @@ function GivingBars({ trend }: { trend: GivingOverview['trend'] }) {
               : undefined
           }
         >
-          {tip?.say}
+          {tip && <AmountText text={tip.say} />}
         </div>
         {bars.map((bar, index) => (
           <span
@@ -795,7 +810,9 @@ function GivingBars({ trend }: { trend: GivingOverview['trend'] }) {
         {COPY.trendCaption}
         <ul>
           {bars.map((bar) => (
-            <li key={bar.key}>{bar.say}</li>
+            <li key={bar.key}>
+              <AmountText text={bar.say} />
+            </li>
           ))}
         </ul>
       </figcaption>
@@ -950,3 +967,6 @@ function Setup({
     </div>
   );
 }
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Overview as GivingOverviewView };

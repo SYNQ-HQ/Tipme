@@ -13,6 +13,8 @@ import {
   madeOn,
   maskEmail,
   maskKey,
+  maskSecret,
+  offSince,
   meterTone,
   planName,
   refusal,
@@ -32,6 +34,23 @@ const NOW = new Date('2026-12-17T11:30:00Z'); // 12:30 in Lagos
 test('a key is its prefix, four dots and its last four (D2 notes)', () => {
   assert.equal(maskKey('tm_live_sk_', 'h3Kd'), 'tm_live_sk_••••h3Kd');
   assert.equal(maskKey('tm_test_pk_', 'AbC9'), 'tm_test_pk_••••AbC9');
+});
+
+test('a signing secret is its prefix, four dots and its last four, when known (review of #545)', () => {
+  assert.equal(maskSecret('Ab9z'), 'tm_whsec_••••Ab9z');
+  // An endpoint whose last 4 isn't known yet: the dots alone, as before.
+  assert.equal(maskSecret(null), 'tm_whsec_••••');
+});
+
+test('when an endpoint went off: only while it is off and the moment is known (review of #545)', () => {
+  const off = { enabled: false, disabledAt: '2026-12-17T09:41:00Z' };
+  assert.equal(offSince(off, NOW), 'Today, 10:41');
+  assert.equal(
+    offSince({ ...off, disabledAt: '2026-12-15T12:05:00Z' }, NOW),
+    '15 Dec 2026, 13:05',
+  );
+  assert.equal(offSince({ ...off, disabledAt: null }, NOW), null);
+  assert.equal(offSince({ ...off, enabled: true }, NOW), null);
 });
 
 test('last used: today, yesterday, a date, or not yet', () => {

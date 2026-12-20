@@ -49,10 +49,15 @@ type Read =
 export function DevelopersFrame({
   tab,
   testId,
+  loadingLabel = 'Loading Developers',
+  failedTitle = 'Developers didn’t load.',
   children,
 }: {
   tab: DevTab;
   testId: string;
+  /** A screen's own words for D1.6 and D1.7 (Button & links says its own name). */
+  loadingLabel?: string;
+  failedTitle?: string;
   children: (ctx: DevContext) => ReactNode;
 }) {
   const [read, setRead] = useState<Read>({ kind: 'loading' });
@@ -92,9 +97,9 @@ export function DevelopersFrame({
       >
         <Head pre={sub} chip="Developers" />
         {read.kind === 'loading' ? (
-          <LoadingCard label="Loading Developers" />
+          <LoadingCard label={loadingLabel} />
         ) : (
-          <Failed title="Developers didn’t load." onRetry={reloadOverview} />
+          <Failed title={failedTitle} onRetry={reloadOverview} />
         )}
       </div>
     );

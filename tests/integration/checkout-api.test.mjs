@@ -130,6 +130,27 @@ test('a double tap creates one tip with the same token and checkout URL', async 
   );
 });
 
+test('a tip link’s tag is kept beside the tip; a malformed one is dropped (public API step 7)', async () => {
+  const tagged = await intent(stack.api, {
+    quoteId: (await quote(stack.api)).body.data.quoteId,
+    tag: 'menu',
+  });
+  assert.equal(tagged.status, 201);
+  // Lenient like `campaign`: a tag that breaks the rule never refuses the tip.
+  const bad = await intent(stack.api, {
+    quoteId: (await quote(stack.api)).body.data.quoteId,
+    tag: 'Menu page!',
+  });
+  assert.equal(bad.status, 201);
+  const { rows } = await database.pool.query(
+    `SELECT tip_id, tag FROM tip_link_tags WHERE tip_id = ANY($1::uuid[])`,
+    [[tagged.body.data.tipId, bad.body.data.tipId]],
+  );
+  assert.deepEqual(rows, [{ tip_id: tagged.body.data.tipId, tag: 'menu' }]);
+  // Never in the supporter's answer.
+  assert.doesNotMatch(JSON.stringify(tagged.body), /menu/);
+});
+
 test('the same key with a different body is a conflict', async () => {
   const { body: q } = await quote(stack.api);
   const key = randomUUID();
@@ -332,6 +353,33 @@ test('a pretend payment that succeeds returns to a paid receipt', async () => {
   // The reference alone never yields the receipt token: the tab that tipped already holds it.
   assert.equal(body.data.returnUrl, `${WEB}/tip/${tip.tipId}`);
   assert.equal(await stateOf(stack.api, tip.tipId, tip.statusToken), 'paid');
+});
+
+test('the paid receipt carries the public tip id only while developer_api is on (public API step 7)', async () => {
+  const minted = async (tipId) =>
+    (
+      await database.pool.query(
+        'SELECT count(*)::int AS n FROM api_tip_ids WHERE tip_id = $1',
+        [tipId],
+      )
+    ).rows[0].n;
+  const view = async (tip) =>
+    (await (await statusOf(stack.api, tip.tipId, tip.statusToken)).json()).data;
+  const tip = await tipFor(stack.api);
+  await pretend(stack.api, tip.reference, 'succeed');
+  try {
+    await setSwitch(database.pool, 'developer_api', false);
+    const off = await view(tip);
+    assert.equal(off.state, 'paid');
+    assert.equal('publicId' in off, false);
+    assert.equal(await minted(tip.tipId), 0);
+    await setSwitch(database.pool, 'developer_api', true);
+    const on = await view(tip);
+    assert.match(on.publicId, /^tip_[0-9A-Za-z]{24}$/);
+    assert.equal(await minted(tip.tipId), 1);
+  } finally {
+    await setSwitch(database.pool, 'developer_api', false);
+  }
 });
 
 test('a declined pretend payment shows declined', async () => {

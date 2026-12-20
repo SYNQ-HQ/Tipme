@@ -31,6 +31,7 @@ const tip = (extra = {}) => ({
   source: 'tipme',
   key: null,
   checkout: null,
+  tag: null,
   created_at: '2026-12-17T10:00:00.000Z',
   paid_at: '2026-12-17T10:00:01.000Z',
   ...extra,

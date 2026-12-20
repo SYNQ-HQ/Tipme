@@ -207,6 +207,8 @@ export function PaymentAccountSetup({
     <Card className="settings-section">
       {/* Once set up, the partner's page belongs to step 3 (review M3b). */}
       {!started && <p className="tm-hint">{copy.intro}</p>}
+      {/* In test mode, step 1 keeps saying so once set up (G2 #3: not step 3's line any more). */}
+      {started && copy.testLine && <p className="tm-hint">{copy.testLine}</p>}
       {pending && (
         <Slip title="We’re checking your account">
           We couldn’t confirm your payment account yet. TipMe support will check
@@ -281,7 +283,7 @@ export function PaymentAccountSetup({
 /**
  * Step 3, Confirm who you are: what is still needed, and the old card's Continue setup (the same
  * request, which for an account that exists only opens the partner's page again). It is always
- * there for an account that exists (review I2): Home's "Finish setting up payments" sends here.
+ * there for an account that exists (review I2): Home's "Confirm who you are" reminder sends here.
  * Done, the old "Ready to receive tips". Words: the card's existing intro, no new ones (M3b).
  */
 export function PaymentAccountConfirm({
@@ -315,7 +317,7 @@ export function PaymentAccountConfirm({
           {waiting ? (
             <p role="status">This page updates when it’s done.</p>
           ) : (
-            <p className="tm-hint">{copy.intro}</p>
+            <p className="tm-hint">{copy.confirmIntro}</p>
           )}
           {onboardingRequirements(account.requirementsDue).length > 0 && (
             <p className="tm-hint">

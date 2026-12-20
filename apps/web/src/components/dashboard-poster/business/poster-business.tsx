@@ -16,7 +16,6 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { OwnPageCard } from '@/components/business/own-page-card';
 import { VerifiedMoment } from '@/components/business/verified-moment';
 import { WaitingSteps } from '@/components/business/waiting-steps';
-import { Money } from '@/components/money';
 import { useWebOrigin } from '@/lib/business/codes-api';
 import {
   currentWeek,
@@ -51,6 +50,12 @@ import {
   useStaff,
   useWeekAcross,
 } from './use-business-poster';
+import {
+  Amount,
+  AmountText,
+  HiddenDigits,
+  useAmountsHidden,
+} from '../hidden-amount';
 
 const STATUS_WORDS: Record<BusinessStatus, string> = {
   pending: 'Waiting to be verified',
@@ -384,7 +389,7 @@ function PlaceWeekHead({
       </h3>
       {head.naira !== null && (
         <b className="dp-num">
-          <Money minor={head.naira} />
+          <Amount minor={head.naira} />
         </b>
       )}
       <p>
@@ -437,6 +442,7 @@ function Home({
   // Money is the headline (owner, 13 Dec 2026): the business's week in naira, with the tip count
   // under it; the count alone when there is no naira to show. The count-up runs in whole naira.
   const naira = headline === 'loading' ? null : headline;
+  const hidden = useAmountsHidden();
   const counted = useCountUp(
     naira !== null
       ? Number(BigInt(naira) / BigInt(100))
@@ -481,7 +487,11 @@ function Home({
             {naira !== null ? (
               <>
                 <span className="dpb-cur">₦</span>
-                <span>{nairaBig(naira, counted)}</span>
+                {hidden ? (
+                  <HiddenDigits />
+                ) : (
+                  <span>{nairaBig(naira, counted)}</span>
+                )}
               </>
             ) : (
               <>
@@ -532,7 +542,7 @@ function Home({
                 <Stamp
                   key={place.id}
                   label={`#${index + 1} ${place.name}`}
-                  value={stamp.value}
+                  value={<AmountText text={stamp.value} />}
                   change={{ text: stamp.note, tone: '' }}
                   onClick={() => openPlaceWeek(business.id, place.id)}
                 />
@@ -707,7 +717,7 @@ function Staff({
                     {row.amount === 'private' ? (
                       'Private'
                     ) : (
-                      <Money minor={row.amount.minor} />
+                      <Amount minor={row.amount.minor} />
                     )}
                   </span>
                 )}
@@ -719,3 +729,6 @@ function Staff({
     </>
   );
 }
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Home as BusinessWeekHome };

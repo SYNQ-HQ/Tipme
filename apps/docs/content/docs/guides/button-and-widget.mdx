@@ -1,44 +1,138 @@
 ---
 title: Tip button and widget
-description: Put a tip button on any site with one line, no sign-in and no code on your server.
+description: Put a tip button on any site with one snippet, no sign-in and no code on your server.
 ---
 
-<Callout title="Coming soon">
-  The button, the widget and their builder are not available yet. Until then,
-  link to your TipMe page: see [Tip links and QR
-  codes](/guides/tip-links-and-qr).
+<Callout title="Not open yet">
+  The button and its builder are being opened step by step, and are not
+  available on usetipme.xyz yet. Until then, link to your TipMe page: see [Tip
+  links and QR codes](/guides/tip-links-and-qr). Details on this page may change
+  before it opens.
 </Callout>
 
-## How it will work
+## Get your snippet
 
-You will pick a style in your dashboard (Developers → Button & links), choose a label and amounts, and copy one of these:
+In your TipMe dashboard, open **Developers → Button & links**. Pick a style, see it on a light or dark site, and copy one thing. You need no keys and there is no test mode: the button opens your real tip page, so tips through it are real. Nothing is saved: the snippet carries every choice.
 
-- **A script tag** that draws a button and opens your tip page in a new tab or a popup:
+There are three styles:
 
-  ```html
-  <script
-    src="https://usetipme.xyz/embed.js"
-    data-handle="yourhandle"
-    async
-  ></script>
-  ```
+- **Classic button**: a button with your words (up to 30 characters), in purple, black or white.
+- **Small badge**: "Tip on tipme", for a footer or a sidebar, in the same three colours.
+- **Inline card**: your name, photo and amounts, with a Tip button.
 
-- **An iframe**, for sites that block scripts:
+Purple and black carry a thin white ring and white carries a black one, so all three read on light and dark sites.
 
-  ```html
-  <iframe
-    src="https://usetipme.xyz/embed/yourhandle"
-    title="Tip yourhandle on TipMe"
-  ></iframe>
-  ```
+## The script snippet
 
-The dashboard will give you the exact snippet, including its integrity hash.
+```html
+<a
+  href="https://usetipme.xyz/@yourhandle"
+  data-tipme="yourhandle"
+  data-style="button"
+  data-label="Tip Ada"
+>
+  Tip Ada on TipMe</a
+>
+<script
+  src="https://usetipme.xyz/embed/v1.js"
+  integrity="sha384-…"
+  crossorigin="anonymous"
+  async
+></script>
+```
+
+- The script turns the link into the button. If scripts are blocked, the plain link still works.
+- **Keep the integrity hash.** It lets browsers refuse a changed file. The file at `/embed/v1.js` never changes; a new version gets a new address. Copy the whole snippet from the dashboard, which has the real hash.
+- `data-style` is `button`, `badge` or `card`. `data-colour` is `purple` (the default), `black` or `white`. `data-amounts` lists the card's amounts in whole naira, from your page's own amounts.
+
+## The iframe snippet
+
+For sites that block scripts:
+
+```html
+<iframe
+  src="https://usetipme.xyz/embed/yourhandle?style=card&amp;amounts=2000,5000,10000"
+  title="Tip Ada on TipMe"
+  width="380"
+  height="330"
+  style="border:0"
+  loading="lazy"
+  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"
+></iframe>
+```
+
+The card's amounts sit 3 to a row: with 4 amounts make the frame `390` high. The frame shows the button, badge or card and nothing else. It can't take payment: tipping opens TipMe in a new window. `allow-same-origin` keeps the frame on TipMe's own address, so it can check where a message came from; it can't reach your page.
+
+## What happens on a tap
+
+On a computer the normal TipMe tip page opens in a popup; on a phone, or if the popup is blocked, in a new tab. The amount, message and checkout happen there, never inside your page.
+
+If your page isn't taking tips, the button stays on the site and says "Tips are paused here." It works again once your page does; the frame can take up to 5 minutes to catch up, either way. A handle with no live page shows "No tip page here."
+
+## Knowing a tip was paid
+
+When the tip goes through, the page that opened TipMe may receive one message, `tipme:paid`:
+
+```js
+window.addEventListener('message', (event) => {
+  if (event.origin !== 'https://usetipme.xyz') return;
+  if (event.data?.type !== 'tipme:paid') return;
+  // { type: 'tipme:paid', tip: 'tip_…', amount: '500000', currency: 'NGN' }
+  showThanks(event.data.amount);
+});
+```
+
+- Check `event.origin` before you read anything.
+- `amount` is in kobo, as a string. There are no names, messages or emails in it.
+- **It is not proof of payment.** It is sent once, best effort, and anyone can post a message. If you need proof, read the tip with `GET /v1/tips/{id}` or wait for the `tip.paid` webhook.
 
 ## What it never does
 
-- **No payment inside your page.** The button opens the normal TipMe tip page, so card details are only ever entered on TipMe's checkout.
-- **No tracking.** The widget sets no cookies, loads no analytics or third-party code, stores nothing on the device and sends no supporter details to your page.
+- **No payment inside your page.** Card details are only ever entered on TipMe's checkout.
+- **No tracking.** The button and the frame set no cookies, load no analytics or third-party code, store nothing on the visitor's device and send no supporter details to your page.
 
-When a tip goes through, your page may receive one message, `tipme:paid`, with the tip id and amount, never names.
+## A full example page
 
-Details on this page may change before it opens.
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Weekend jollof</title>
+  </head>
+  <body>
+    <article>
+      <h1>Weekend jollof, slow and smoky</h1>
+      <p>If this recipe made your weekend, you can say thanks.</p>
+      <a
+        href="https://usetipme.xyz/@yourhandle"
+        data-tipme="yourhandle"
+        data-style="button"
+        data-label="Tip Ada"
+      >
+        Tip Ada on TipMe</a
+      >
+    </article>
+    <p id="thanks" hidden>Thank you for the tip!</p>
+    <script
+      src="https://usetipme.xyz/embed/v1.js"
+      integrity="sha384-…"
+      crossorigin="anonymous"
+      async
+    ></script>
+    <script>
+      window.addEventListener('message', (event) => {
+        if (event.origin !== 'https://usetipme.xyz') return;
+        if (event.data?.type !== 'tipme:paid') return;
+        document.getElementById('thanks').hidden = false;
+      });
+    </script>
+  </body>
+</html>
+```
+
+Replace `yourhandle`, the words and the hash with the ones from your dashboard.
+
+## Coming soon
+
+Buttons for business and Giving pages, and your own colours and sizes.

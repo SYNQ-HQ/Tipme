@@ -181,7 +181,8 @@ export function ownerAttention({
         profile.emailVerified
           ? {
               id: 'set_up_payments',
-              title: 'Set up payments to start receiving tips',
+              // G2 #4: each payment reminder is named after the Getting paid step it opens.
+              title: 'Set up your payment account',
               body: cantTip(
                 'Supporters can’t tip you until this is done. It takes a few minutes.',
                 'It takes a few minutes to set up.',
@@ -205,9 +206,11 @@ export function ownerAttention({
       );
     else if (!(status === 'ACTIVE' && payments.chargesEnabled)) {
       const left = onboardingRequirements(payments.requirementsDue).length;
+      const onlyBank = left === 0 && needsBankAccount(payments.requirementsDue);
       items.push({
         id: 'finish_payments',
-        title: 'Finish setting up payments',
+        // Step 3's name, or step 2's when only the bank is left (it opens the bank card).
+        title: onlyBank ? 'Add your bank account' : 'Confirm who you are',
         body:
           left > 0
             ? cantTip(
@@ -220,10 +223,9 @@ export function ownerAttention({
                   'Supporters can’t tip you until your payment account is complete.',
                   'Your payment account isn’t complete yet.',
                 ),
-        action:
-          left === 0 && needsBankAccount(payments.requirementsDue)
-            ? { href: `${SETTINGS}#get-paid`, label: 'Add bank account' }
-            : { href: `${SETTINGS}#payments`, label: 'Continue setup' },
+        action: onlyBank
+          ? { href: `${SETTINGS}#get-paid`, label: 'Add bank account' }
+          : { href: `${SETTINGS}#payments`, label: 'Continue setup' },
         navHref: SETTINGS,
       });
     }

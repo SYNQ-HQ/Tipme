@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { Money } from '@/components/money';
 import { ringSegments } from '@/lib/giving/dashboard-period';
@@ -9,11 +10,14 @@ const R = 15.915494; // A circle 100 units round, so a dash length is a percenta
  * Giving by category as a ring and a list (spec §6.5). The ring is decoration for sighted readers:
  * every value is in the list beside it, named in words with its amount, count and share, so
  * nothing is said by colour alone. The largest category is TipMe purple; the rest are tints.
+ * `amount` draws each total (the poster's hides with Hide balance); today's page shows it as Money.
  */
 export function GivingRing({
   rows,
+  amount = (minor) => <Money minor={minor} />,
 }: {
   rows: { key: string; name: string; totalMinor: string; count: number }[];
+  amount?: (minor: string) => ReactNode;
 }) {
   const segments = ringSegments(rows.map((row) => row.totalMinor));
   return (
@@ -49,7 +53,7 @@ export function GivingRing({
             />
             <span className="giving-ring__name">{row.name}</span>
             <span className="giving-ring__value">
-              <Money minor={row.totalMinor} />
+              {amount(row.totalMinor)}
               <small>
                 {' · '}
                 {COPY.giftCount(row.count)} ·{' '}

@@ -8,11 +8,11 @@ import type {
   WeeklyReportData,
 } from '@tipme/contracts';
 import { usePanel } from '@/components/dashboard/use-panel';
-import { formatNaira } from '@/lib/demo-amount';
 import { monthNameOf } from '@/lib/month-share';
 import { apiFetch } from '@/lib/session-client';
 import { LowerIcon } from './icons';
 import { useCountUp } from './use-count-up';
+import { Amount } from '../hidden-amount';
 
 /** A recap is "ready" on Home for 14 days after it is made (as today's RecapTeaser). */
 const RECAP_FRESH_MS = 14 * 86_400_000;
@@ -72,7 +72,9 @@ function RecapRow() {
           Your {monthNameOf(recap.month).split(' ')[0]} recap is ready ·{' '}
           {tips(recap.tipCount)}
         </small>
-        <b className="dp-num">{formatNaira(recap.totalNetMinor)}</b>
+        <b className="dp-num">
+          <Amount minor={recap.totalNetMinor} />
+        </b>
       </span>
       <LowerIcon name="chev" />
     </Link>
@@ -131,7 +133,7 @@ export function AllTimeCard({
                   {weekLabel} · {tips(latestWeek.data.tipCount)}
                 </small>
                 <b className="dp-num">
-                  {formatNaira(latestWeek.data.totalNetMinor)}
+                  <Amount minor={latestWeek.data.totalNetMinor} />
                 </b>
               </span>
               <LowerIcon name="chev" />

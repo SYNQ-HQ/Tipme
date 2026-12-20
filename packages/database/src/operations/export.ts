@@ -18,6 +18,8 @@ const HEADER = [
   'At a business',
   'Note tags',
   'Note',
+  // The tip link's source tag (public API step 7): which link, button or QR code it came from.
+  'Source tag',
 ];
 
 const TAG_LABELS: ReadonlyMap<string, string> = new Map(
@@ -57,6 +59,7 @@ export function exportMyTipsCsv(
       tags: string[] | null;
       body: string | null;
       outcome: string | null;
+      link_tag: string | null;
     }>(sql`
       SELECT to_char(COALESCE(t.completed_at, t.created_at) AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD HH24:MI') AS at,
              t.payer_display_label AS label, t.gross_minor::text AS gross,
@@ -64,7 +67,8 @@ export function exportMyTipsCsv(
              q.recipient_net_minor::text AS net, t.status::text AS status,
              (SELECT a.provider_reference FROM payment_attempts a WHERE a.intent_id = t.intent_id
                ORDER BY a.created_at DESC LIMIT 1) AS reference,
-             b.name AS business, l.name AS location, n.tags, n.body, f.outcome
+             b.name AS business, l.name AS location, n.tags, n.body, f.outcome,
+             lt.tag AS link_tag
         FROM tips t
         JOIN payment_intents i ON i.id = t.intent_id
         JOIN tip_quotes q ON q.id = i.quote_id
@@ -72,6 +76,7 @@ export function exportMyTipsCsv(
         LEFT JOIN businesses b ON b.id = l.business_id
         LEFT JOIN business_notes n ON n.tip_id = t.id
         LEFT JOIN business_note_flags f ON f.tip_id = t.id
+        LEFT JOIN tip_link_tags lt ON lt.tip_id = t.id
        WHERE t.profile_id = ${profileId}
          AND (t.status IN ('SUCCEEDED', 'PENDING_VERIFICATION')
               OR (t.status = 'AWAITING_PAYMENT' AND EXISTS (
@@ -106,6 +111,7 @@ export function exportMyTipsCsv(
                 .map((tag) => TAG_LABELS.get(tag) ?? tag)
                 .join('; '),
           removed ? 'Removed by TipMe' : (row.body ?? ''),
+          row.link_tag ?? '',
         ]
           .map(csvCell)
           .join(','),

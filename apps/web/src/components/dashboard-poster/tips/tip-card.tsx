@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { MyTipRow } from '@tipme/contracts';
-import { Money } from '@/components/money';
+import { Amount, maskAmounts, useAmountsHidden } from '../hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
 import { tipWhen } from '@/lib/poster-tips';
 
@@ -65,7 +65,9 @@ export function TipCard({
     rope ? {} : { '--r': `${tip.note ? tilt : tilt / 2}deg` }
   ) as CSSProperties;
   const status = STATE_WORDS[tip.state];
-  const label = `${formatNaira(tip.grossMinor)} tip from ${tip.supporterLabel ?? 'Anonymous supporter'}, ${when}${status ? `, ${status}` : ''}`;
+  const hidden = useAmountsHidden();
+  const named = `${formatNaira(tip.grossMinor)} tip from ${tip.supporterLabel ?? 'Anonymous supporter'}, ${when}${status ? `, ${status}` : ''}`;
+  const label = hidden ? maskAmounts(named) : named;
   const noteId = `dpt-note-${tip.tipId}`;
   const base = `dpt-card${rope ? ' dpt-rcard' : ''}`;
   if (tip.note)
@@ -81,7 +83,7 @@ export function TipCard({
         onClick={(e) => onOpen(tip.tipId, e.currentTarget)}
       >
         <span className="a">
-          <Money minor={tip.grossMinor} />
+          <Amount minor={tip.grossMinor} />
           <Tag state={tip.state} />
         </span>
         <q id={noteId}>{tip.note}</q>
@@ -101,7 +103,7 @@ export function TipCard({
       onClick={(e) => onOpen(tip.tipId, e.currentTarget)}
     >
       <b>
-        <Money minor={tip.grossMinor} />
+        <Amount minor={tip.grossMinor} />
       </b>
       from {tip.supporterLabel ?? 'Anonymous supporter'}
       <span>{when}</span>

@@ -8,6 +8,7 @@ import { playSound } from '../sound-toggle';
 import { burst } from './burst';
 import { countTo, flyCoins } from './money-act';
 import { hintMomentClosed } from '../hints';
+import { AmountText, HiddenAmount, HIDDEN_DIGITS } from '../hidden-amount';
 
 /** The reference's beat: coins leave 600ms after the act opens, and the balance counts 1.5s. */
 const TIP_FLIGHT_AT_MS = 600;
@@ -30,16 +31,20 @@ export interface LandedTip {
  * counts up to the balance Home has now read; then black, "You got tipped.", the note with the
  * name, the burst, the TIPPED stamp, the kaching and the shake. Opened only by a tip the API says
  * is paid (poster-home.tsx). Reduced motion shows the end at once; lite has no coins or burst.
+ * With Hide balance on (`hidden`), the tip and the balance are the hidden stand-in: nothing counts
+ * and no real figure is written (G2 fix round 1).
  */
 export function TipAct({
   tip,
   toMinor,
+  hidden = false,
   lite,
   onClose,
 }: {
   tip: LandedTip;
   /** The balance Home reads now (it may arrive a moment after the act opens). */
   toMinor: bigint;
+  hidden?: boolean;
   lite: boolean;
   onClose: () => void;
 }) {
@@ -146,19 +151,36 @@ export function TipAct({
           <h2 id={titleId} className="dp-hi" aria-live="polite">
             {words.title}
           </h2>
-          <div className="dpw-lbig">
-            <span className="dpw-cur">₦</span>
-            {formatNaira(tip.grossMinor).replace(/^₦/, '')}
-          </div>
+          {hidden ? (
+            <div className="dpw-lbig dp-hidden">
+              <span className="dp-sr sr-only">Amount hidden</span>
+              <span className="dp-amt" aria-hidden="true">
+                <span className="dpw-cur">₦</span>
+                {HIDDEN_DIGITS}
+              </span>
+            </div>
+          ) : (
+            <div className="dpw-lbig">
+              <span className="dpw-cur">₦</span>
+              {formatNaira(tip.grossMinor).replace(/^₦/, '')}
+            </div>
+          )}
           <div className="dpw-wire">
             <div className="dpw-node" ref={src}>
               <small>{words.from}</small>
-              <b>{formatNaira(tip.grossMinor)}</b>
+              <b>{hidden ? <HiddenAmount /> : formatNaira(tip.grossMinor)}</b>
             </div>
             <i className="dpw-mid" aria-hidden="true" />
             <div className="dpw-node dpw-slip dp-paper" ref={dst}>
               <small>Your TipMe balance</small>
-              <b ref={dstFigure}>{formatNaira(tip.fromMinor)}</b>
+              {/* Hidden, the figure has no ref: the count and the late read never write it. */}
+              {hidden ? (
+                <b>
+                  <HiddenAmount />
+                </b>
+              ) : (
+                <b ref={dstFigure}>{formatNaira(tip.fromMinor)}</b>
+              )}
             </div>
           </div>
           {landed && (
@@ -168,12 +190,14 @@ export function TipAct({
           )}
           <p className="dpw-lsay" aria-live="polite">
             {at === -1 ? (
-              words.say
+              <AmountText text={words.say} />
             ) : (
               <>
-                {words.say.slice(0, at)}
-                <em>{words.em}</em>
-                {words.say.slice(at + words.em.length)}
+                <AmountText text={words.say.slice(0, at)} />
+                <em>
+                  <AmountText text={words.em} />
+                </em>
+                <AmountText text={words.say.slice(at + words.em.length)} />
               </>
             )}
           </p>

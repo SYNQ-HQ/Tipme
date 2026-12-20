@@ -38,7 +38,7 @@ export async function refuseWhileMoneyIsTheirs(
 /**
  * Clears role, bio, craft, note, avatar_path, every cover_* column, links ([]), socials ({}),
  * thanks_line/style (null), thanks_signed (false); deletes supporters, tip_campaigns of the page's
- * campaigns, campaigns, monthly_recaps, profile_avatars, cover renditions, profile_covers and
+ * campaigns, tip_link_tags of the page's tips, campaigns, monthly_recaps, profile_avatars, cover renditions, profile_covers and
  * Studio data. Returns the object keys to remove after commit. Never touches handle,
  * display_name, page_state or anything outside page content.
  *
@@ -75,6 +75,10 @@ export async function erasePageContent(
   // Pro insights: campaign names and recaps are the person's own; the tips stay.
   await tx.execute(
     sql`DELETE FROM tip_campaigns WHERE campaign_id IN (SELECT id FROM campaigns WHERE profile_id = ${profileId})`,
+  );
+  // Link source tags (public API step 7) are the person's own labels too; the tips stay.
+  await tx.execute(
+    sql`DELETE FROM tip_link_tags WHERE tip_id IN (SELECT id FROM tips WHERE profile_id = ${profileId})`,
   );
   await tx.delete(campaigns).where(eq(campaigns.profileId, profileId));
   await tx.delete(monthlyRecaps).where(eq(monthlyRecaps.profileId, profileId));

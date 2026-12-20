@@ -21,6 +21,7 @@ import { PosterNewAccounts } from './money-total';
 import { HoldCircle } from './hold-circle';
 import { hintDone, HintTip, playOnce, useHint } from '../hints';
 import { HINT_WORDS } from '@/lib/dashboard-hints';
+import { Amount, AmountText, Hideable } from '../hidden-amount';
 
 /** The amount field's ref, and the page's own (focus back after a blocked send). */
 function bothRefs(
@@ -213,16 +214,20 @@ export function AmountPanel({
               choose(q.minor);
             }}
           >
-            {q.label}
+            <AmountText text={q.label} />
           </button>
         ))}
       </div>
       <p id={hintId} className="dpw-hint" data-bad={hint.bad || undefined}>
-        {hint.text}
+        <Hideable>{hint.text}</Hideable>
       </p>
       {/* What can go now, and what is arriving or on hold, are the total's line and parts above
           (flow fixes #9); a new account's rules are one box (#12). */}
-      {feeLine && <p className="dpw-fine">{feeLine}</p>}
+      {feeLine && (
+        <p className="dpw-fine">
+          <Hideable>{feeLine}</Hideable>
+        </p>
+      )}
       <PosterNewAccounts
         box={newAccountsBox(collect, {
           availableMinor: summary.availableMinor,
@@ -235,8 +240,12 @@ export function AmountPanel({
         </p>
       )}
       {state.extraNotices.map((notice) => (
-        <Banner key={notice.title} icon="info" title={notice.title}>
-          {notice.body}
+        <Banner
+          key={notice.title}
+          icon="info"
+          title={<Hideable>{notice.title}</Hideable>}
+        >
+          <Hideable>{notice.body}</Hideable>
         </Banner>
       ))}
       <HoldCircle
@@ -287,7 +296,9 @@ export function WithdrawOutcome({
           <div className="dp-banner-txt">
             <b>Withdrawal requested</b>
             <small>
-              <span className="money">{done.amount}</span>
+              <span className="money">
+                <AmountText text={done.amount} />
+              </span>
               {copy.withdrawDoneSuffix}{' '}
               <Link href="/dashboard">Back to your dashboard</Link>
               {done.parts && (
@@ -295,7 +306,10 @@ export function WithdrawOutcome({
                   <span className="dpw-split" data-testid="withdraw-split-done">
                     {WITHDRAW_SPLIT_COPY.mayArrive(done.parts.length)}
                   </span>
-                  <PartList parts={done.parts} />
+                  <PartList
+                    parts={done.parts}
+                    amount={(minor) => <Amount minor={minor} />}
+                  />
                 </>
               )}
             </small>
@@ -305,8 +319,12 @@ export function WithdrawOutcome({
       {unsure && (
         <div className="dpw-unsure" role="status">
           <span className="dpw-tag dpw-tag-warn">Not confirmed</span>
-          <b>{unsure.title}</b>
-          <p>{unsure.body}</p>
+          <b>
+            <Hideable>{unsure.title}</Hideable>
+          </b>
+          <p>
+            <Hideable>{unsure.body}</Hideable>
+          </p>
         </div>
       )}
     </>

@@ -1,6 +1,7 @@
 import type { ShareDisclosure, TipBusinessNote } from './business.js';
 import { z } from 'zod';
 import { SUPPORTER_KEY_PATTERN } from './supporters.js';
+import { tipLinkTag } from './tip-link.js';
 import type { ThanksSlip } from './thanks.js';
 
 /** Guest checkout wire shapes. Amounts travel as decimal strings of minor units; NGN only (illustrative). */
@@ -100,6 +101,19 @@ export const tipIntentRequestSchema = z
           : undefined,
       )
       .meta({ type: 'string' }),
+    /**
+     * The tip link's source tag (`?src=`, public API step 7): kept beside the tip for the page owner
+     * only. Lenient like `campaign`: a malformed one is dropped here, never a refusal, and it is not
+     * part of the request fingerprint.
+     */
+    tag: z
+      .unknown()
+      .optional()
+      .transform((value) => tipLinkTag(value) ?? undefined)
+      .meta({
+        type: 'string',
+        pattern: '^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$',
+      }),
   })
   .strict();
 export type TipIntentRequest = z.infer<typeof tipIntentRequestSchema>;
@@ -175,6 +189,13 @@ export interface TipStatusView {
    * open (7 days, once). Never carries the note.
    */
   businessNote?: TipBusinessNote;
+  /**
+   * Public API step 7: the tip's public id (`tip_…`, the id `GET /v1/tips` uses), only once it is
+   * paid and only while the developer API is open (developer_api). The receipt sends it to the tip
+   * button's page in `tipme:paid`; never the internal id.
+   * Older APIs send nothing.
+   */
+  publicId?: string;
   /**
    * Public API step 3: a tip paid through a developer's hosted checkout, once final, links back to the
    * developer's registered return URL with `checkout_id=chk_…`. Absent for every other tip.

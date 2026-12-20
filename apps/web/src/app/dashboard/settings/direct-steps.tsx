@@ -12,8 +12,9 @@ const STATE_WORDS: Record<DirectStep['state'], string> = {
 
 /**
  * The direct page's three Getting paid steps (audit #13), numbered, each with its state. A later
- * step says which one it waits for and shows nothing else, so only the current step's action is
- * out. Keeps the #payments id the setup links use; the bank card inside keeps #get-paid.
+ * step says which one it waits for and shows nothing else (unless it keeps its card open, as step 3
+ * waiting for the bank does), so only the current step's action is primary. Keeps the #payments
+ * id the setup links use; the bank card inside keeps #get-paid.
  *
  * `plain` draws the same tree with no heads, no list semantics and no id: the cards as they were
  * before the steps (the account loading, failed, or none to set up). The tree never changes shape
@@ -70,7 +71,11 @@ export function DirectSteps({
           <div
             className="direct-step__body"
             hidden={
-              (!plain && step.state === 'later' && !open?.(step)) || undefined
+              (!plain &&
+                step.state === 'later' &&
+                !step.keepOpen &&
+                !open?.(step)) ||
+              undefined
             }
           >
             {body(step)}

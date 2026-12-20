@@ -32,6 +32,7 @@ export function PosterSheet({
   testId,
   busy = false,
   held = false,
+  onHeldDismiss,
 }: {
   open: boolean;
   onClose: () => void;
@@ -49,13 +50,20 @@ export function PosterSheet({
    * the swipe do nothing, and there is no close button.
    */
   held?: boolean;
+  /**
+   * Escape, the backdrop or the swipe on a held sheet: the caller asks in the sheet instead
+   * (a secret not yet copied: owner, 19 Dec 2026). The sheet stays open either way.
+   */
+  onHeldDismiss?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const madeId = useId();
   const titleId = labelledBy ?? madeId;
   const heldFromBefore = useRef(false);
   const close = () => {
-    if (!busy && !held) onClose();
+    if (busy) return;
+    if (held) onHeldDismiss?.();
+    else onClose();
   };
 
   useEffect(() => {
@@ -124,6 +132,7 @@ export function PosterSheet({
       // Escape while a send is in flight, or on a held sheet: stay open.
       onCancel={(e) => {
         if (busy || held) e.preventDefault();
+        if (!busy && held) onHeldDismiss?.();
       }}
       // A click on the backdrop lands on the dialog itself.
       onClick={(e) => {
@@ -131,7 +140,10 @@ export function PosterSheet({
       }}
       onKeyDownCapture={(e) => {
         if (heldFromBefore.current && e.repeat) e.preventDefault();
-        if (held && e.key === 'Escape') e.preventDefault();
+        if (held && e.key === 'Escape') {
+          e.preventDefault();
+          if (!busy && !e.repeat) onHeldDismiss?.();
+        }
       }}
       onKeyUpCapture={() => {
         heldFromBefore.current = false;

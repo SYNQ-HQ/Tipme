@@ -133,7 +133,7 @@ test('a rejected bank is to do again', () => {
     states(
       directGetPaidSteps({ account: account('ONBOARDING'), bank: 'rejected' }),
     ),
-    ['done', 'todo', 'waiting'],
+    ['done', 'todo', 'later'],
   );
 });
 
@@ -249,7 +249,7 @@ const confirm = (status, requirementsDue, props = {}) =>
     }),
   );
 
-// Review I2: Home's "Finish setting up payments" sends to #payments; it must find the button.
+// Review I2: Home’s "Confirm who you are" reminder sends to #payments; it must find the button.
 test('every reminder that sends to #payments reaches a visible Continue setup', () => {
   for (const requirementsDue of [
     [],
@@ -265,9 +265,9 @@ test('every reminder that sends to #payments reaches a visible Continue setup', 
         });
         if (item.action?.href !== '/dashboard/settings#payments') continue;
         const step = directGetPaidSteps({ account: acct, bank })[2];
-        assert.notEqual(
-          step.state,
-          'later',
+        // A later step 3 (waiting for the bank) still keeps its body, and so the button, out.
+        assert.ok(
+          step.state !== 'later' || step.keepOpen,
           `${status} ${requirementsDue} ${bank}`,
         );
         const html = confirm(status, requirementsDue, {
@@ -275,6 +275,49 @@ test('every reminder that sends to #payments reaches a visible Continue setup', 
         });
         assert.match(html, /<button[^>]*>Continue setup<\/button>/);
       }
+});
+
+// G2 #3 (owner, 18 Dec 2026): nothing left to give but the bank, step 3 says it waits for step 2,
+// not "Waiting", and keeps its Continue setup (secondary: step 2 is the current one).
+test('only the bank is missing: step 3 is after step 2 and stays open', () => {
+  for (const bank of ['none', 'rejected', 'pending_review'])
+    for (const requirementsDue of [[], ['payout_destination']]) {
+      const steps = directGetPaidSteps({
+        account: account('ONBOARDING', { requirementsDue }),
+        bank,
+      });
+      assert.equal(steps[2].state, 'later', `${bank} ${requirementsDue}`);
+      assert.equal(steps[2].after, 2);
+      assert.equal(steps[2].keepOpen, true);
+    }
+  // Step 1's own wait keeps its "After step 1", closed.
+  const early = directGetPaidSteps({
+    account: account('CREATING'),
+    bank: 'none',
+  });
+  assert.equal(early[2].after, 1);
+  assert.equal(early[2].keepOpen, undefined);
+  // With the bank done (or not known yet), step 3 is the partner's check: Waiting.
+  for (const bank of ['usable', null, 'failed'])
+    assert.equal(
+      directGetPaidSteps({ account: account('ONBOARDING'), bank })[2].state,
+      'waiting',
+    );
+  const html = draw(
+    directGetPaidSteps({ account: account('ONBOARDING'), bank: 'none' }),
+  );
+  assert.match(html, /After step 2/);
+  assert.doesNotMatch(html, />Waiting</);
+  assert.match(html, /<div class="direct-step__body">\s*<p>body 3<\/p>/);
+  // The card behind it: Continue setup, secondary.
+  assert.match(
+    read('src/app/dashboard/settings/direct-get-paid-steps.tsx'),
+    /primary=\{current\?\.n === 3\}/,
+  );
+  assert.match(
+    confirm('ONBOARDING', [], { waiting: false, primary: false }),
+    /tm-button--secondary[^>]*>Continue setup/,
+  );
 });
 
 test('Continue setup is primary only on the current step', () => {
@@ -315,6 +358,51 @@ test('step 1 done drops the intro about the partner’s page', () => {
   assert.match(setup(null), /secure page/);
   assert.doesNotMatch(setup('ONBOARDING'), /secure page/);
   assert.match(setup('ONBOARDING'), /Your payment account is set up\./);
+});
+
+// G2 #3 (owner, 18 Dec 2026): the test-mode line belongs to step 1, not "Confirm who you are".
+test('in test mode, the sandbox line is in step 1 and never in step 3', () => {
+  const sandbox = (status, props = {}) => ({
+    payment,
+    account: { ...account(status), environment: 'sandbox' },
+    ...props,
+  });
+  for (const waiting of [false, true]) {
+    const three = renderToStaticMarkup(
+      createElement(
+        PaymentAccountConfirm,
+        sandbox('ONBOARDING', { waiting, primary: !waiting }),
+      ),
+    );
+    assert.doesNotMatch(three, /Sandbox only|no real money/i);
+    assert.match(three, /Continue setup/);
+  }
+  assert.match(
+    renderToStaticMarkup(
+      createElement(
+        PaymentAccountConfirm,
+        sandbox('RESTRICTED', { waiting: false, primary: true }),
+      ),
+    ),
+    /You’ll finish setting it up on our payment partner’s secure page\./,
+  );
+  // Step 1 says it, before and after the account is set up.
+  for (const status of [null, 'ONBOARDING'])
+    assert.match(
+      renderToStaticMarkup(createElement(PaymentAccountSetup, sandbox(status))),
+      /Sandbox only: no real money moves\./,
+      String(status),
+    );
+  // A live account's step 1 never does.
+  assert.doesNotMatch(
+    renderToStaticMarkup(
+      createElement(PaymentAccountSetup, {
+        payment,
+        account: { ...account('ONBOARDING'), environment: 'live' },
+      }),
+    ),
+    /Sandbox|test/i,
+  );
 });
 
 // Review M6: a #get-paid link opens the bank card even before step 1.

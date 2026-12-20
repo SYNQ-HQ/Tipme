@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Lamp, Slip } from '@tipme/ui';
 import { Money } from '@/components/money';
 import type { ExtraNotice, PartView } from '@/lib/withdraw-state';
@@ -8,13 +9,20 @@ import type { ExtraNotice, PartView } from '@/lib/withdraw-state';
  * A request paid as more than one payment (spec §6): each part's amount and state, amounts only.
  * The lamp is decoration; the words carry the state.
  */
-export function PartList({ parts }: { parts: PartView[] }) {
+export function PartList({
+  parts,
+  amount = (minor) => <Money minor={minor} />,
+}: {
+  parts: PartView[];
+  /** How an amount is drawn: the poster passes its hideable Amount (Hide balance). */
+  amount?: (minor: string) => ReactNode;
+}) {
   return (
     <ul className="withdraw__parts" aria-label="Payments">
       {parts.map((part, index) => (
         <li key={index}>
           <Lamp tone={part.tone} />
-          <Money minor={part.amountMinor} /> {part.words}
+          {amount(part.amountMinor)} {part.words}
         </li>
       ))}
     </ul>

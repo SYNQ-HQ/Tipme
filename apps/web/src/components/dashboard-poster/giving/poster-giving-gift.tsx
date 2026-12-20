@@ -28,6 +28,12 @@ import { Chip } from '../chip';
 import { useCountUp } from '../lower/use-count-up';
 import { NavIcon } from '../nav-icons';
 import { PosterSticker } from '../poster-sticker';
+import {
+  AmountText,
+  HIDDEN_DIGITS,
+  HiddenDigits,
+  useAmountsHidden,
+} from '../hidden-amount';
 
 // The poster Gift detail behind the dashboard_poster switch: the Giving board's G4 (15 Dec 2026),
 // L1 calm with the gift printed on a clipped paper slip, on the base scene in light and dark.
@@ -247,7 +253,10 @@ function Slip({
 }) {
   const counted = useCountUp(Number(BigInt(gift.amountMinor) / BigInt(100)));
   // Sized for the final figure, so the count-up never changes the type size on its way.
-  const digits = formatNaira(gift.amountMinor).length - 1;
+  const hidden = useAmountsHidden();
+  const digits = hidden
+    ? HIDDEN_DIGITS.length
+    : formatNaira(gift.amountMinor).length - 1;
   return (
     <article className="dp-paper dpgd-paper dp-rv">
       <h1 className="dpgd-h1">
@@ -256,11 +265,22 @@ function Slip({
           data-testid="giving-gift-amount"
           style={{ '--n': digits + 0.6 } as CSSProperties}
         >
-          <span aria-hidden="true">
-            <span className="dpgd-cur">₦</span>
-            {nairaBig(gift.amountMinor, counted)}
-          </span>
-          <Money minor={gift.amountMinor} className="dp-sr" />
+          {hidden ? (
+            <>
+              <span className="dpgd-cur" aria-hidden="true">
+                ₦
+              </span>
+              <HiddenDigits />
+            </>
+          ) : (
+            <>
+              <span aria-hidden="true">
+                <span className="dpgd-cur">₦</span>
+                {nairaBig(gift.amountMinor, counted)}
+              </span>
+              <Money minor={gift.amountMinor} className="dp-sr" />
+            </>
+          )}
         </span>
         <span className="dp-sr"> · </span>
         <span className="dpgd-cat">{gift.category}</span>
@@ -293,7 +313,7 @@ function Slip({
       </dl>
       {priced && (
         <p className="dpgd-fee" data-testid="giving-gift-fee">
-          {feeLine(gift.settlement)}
+          <AmountText text={feeLine(gift.settlement)} />
         </p>
       )}
     </article>
@@ -380,3 +400,6 @@ function Timeline({
     </section>
   );
 }
+
+/** For the Hide balance render tests (G2 round 2). */
+export { Slip as GiftSlip };

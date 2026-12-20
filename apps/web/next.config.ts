@@ -5,11 +5,7 @@ import { withSentryConfig } from '@sentry/nextjs/config';
 import { buildVersion } from './src/lib/build-version';
 import { nextCompresses } from './src/lib/edge-compression';
 import { parseProductionLaunchAt } from './src/lib/production-launch';
-import {
-  PUBLIC_PAGE_SOURCE,
-  STUDIO_PREVIEW_SOURCE,
-  securityHeaders,
-} from './src/lib/security-headers';
+import { routeHeaders } from './src/lib/security-headers';
 
 // Validate this at build/start time so a malformed production launch cannot silently expose or
 // indefinitely hide the site. The request-time gate reads the same server-only value.
@@ -37,25 +33,8 @@ if (
   );
 }
 
-// The site-wide headers, and the public page's, which may also frame a Page Studio video.
+// Security headers by path (src/lib/security-headers.ts): only /embed/… may be framed by any site.
 const dev = process.env.NODE_ENV === 'development';
-const siteHeaders = securityHeaders({
-  apiOrigin: apiUrl.origin,
-  dev,
-  frames: false,
-});
-const publicPageHeaders = securityHeaders({
-  apiOrigin: apiUrl.origin,
-  dev,
-  frames: true,
-});
-// Page Studio's preview: only this site may frame it (the editor's live preview).
-const studioPreviewHeaders = securityHeaders({
-  apiOrigin: apiUrl.origin,
-  dev,
-  frames: false,
-  framedBySelf: true,
-});
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -86,12 +65,7 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
-    // When two entries set one header for a path, the later one wins: the public page's last.
-    return [
-      { source: '/:path*', headers: siteHeaders },
-      { source: PUBLIC_PAGE_SOURCE, headers: publicPageHeaders },
-      { source: STUDIO_PREVIEW_SOURCE, headers: studioPreviewHeaders },
-    ];
+    return routeHeaders({ apiOrigin: apiUrl.origin, dev });
   },
   // How it works is a section of Home now (the owner, 3 Nov 2026); old links land on it.
   async redirects() {
