@@ -1,5 +1,8 @@
 import {
   OPS_KEY_ALERT_PAGE,
+  OPS_KEY_LOOKUP_MAX,
+  type OpsKeyLookupQuery,
+  type OpsKeyRevokeReason,
   type ApiKeyKind,
   type ApiKeyMode,
   type ApiKeyRevokedReason,
@@ -18,8 +21,11 @@ import {
 } from '@tipme/contracts';
 import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { developerKeyAlerts } from '../schema.js';
+import { apiKeys, developerKeyAlerts } from '../schema.js';
 import { recordAudit } from './audit.js';
+import { ownerEmail } from './key-leaks.js';
+import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { withAuditChange } from './staff.js';
 import { maskEmail } from './email-address.js';
 
 /*
@@ -450,5 +456,115 @@ export async function markKeyAlertHandled(
       now,
     });
     return 'handled';
+  });
+}
+
+/** Board O2: keys by how they start and their last four (case-sensitive), or by key id. */
+export async function findKeysForStaff(
+  db: Run,
+  query: OpsKeyLookupQuery,
+  now: Date = new Date(),
+): Promise<OpsKeyRow[]> {
+  let where: SQL;
+  if ('keyId' in query) where = sql`k.public_id = ${query.keyId}`;
+  else {
+    const [, mode, kind] = /^tm_(test|live)_(sk|pk)_$/.exec(query.start)!;
+    where = sql`k.mode = ${mode} AND k.kind = ${kind === 'sk' ? 'secret' : 'publishable'}
+                AND k.last4 = ${query.last4} COLLATE "C"`;
+  }
+  const found = await rows<StaffKeyRecord>(
+    db,
+    sql`SELECT ${STAFF_KEY_COLUMNS}
+        FROM api_keys k LEFT JOIN profiles p ON p.user_id = k.user_id
+        WHERE ${where}
+        ORDER BY k.created_at DESC, k.id DESC
+        LIMIT ${OPS_KEY_LOOKUP_MAX}`,
+  );
+  // Each key's last 24 hours, in its own mode.
+  const from = new Date(now.getTime() - DAY_MS);
+  const out: OpsKeyRow[] = [];
+  for (const mode of ['live', 'test'] as const) {
+    const mine = found.filter((k) => k.mode === mode);
+    const counts = await keyCounts(
+      db,
+      mine.map((k) => k.uuid),
+      mode,
+      from,
+      now,
+    );
+    for (const record of mine)
+      out.push(toKeyRow(record, counts.get(record.uuid)!, now));
+  }
+  const order = new Map(found.map((k, i) => [k.public_id, i]));
+  return out.sort((a, b) => order.get(a.keyId)! - order.get(b.keyId)!);
+}
+
+/**
+ * Decision 3: one person with `developers.manage`, a reason and a fresh code revokes a key at once.
+ * Audited with the note; the owner is always emailed (to a verified address), the note word for word.
+ * A key already revoked, or rolled out and past its overlap, is left as it is.
+ */
+export async function staffRevokeApiKey(
+  db: Database,
+  sealing: MailSealing,
+  input: {
+    keyId: string;
+    staffUserId: string;
+    reason: OpsKeyRevokeReason;
+    note: string;
+    now?: Date;
+  },
+): Promise<'revoked' | 'already' | 'not_found'> {
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const [key] = await tx
+      .select({
+        id: apiKeys.id,
+        userId: apiKeys.userId,
+        name: apiKeys.name,
+        mode: apiKeys.mode,
+        last4: apiKeys.last4,
+        revokedAt: apiKeys.revokedAt,
+        expiresAt: apiKeys.expiresAt,
+      })
+      .from(apiKeys)
+      .where(eq(apiKeys.publicId, input.keyId))
+      .for('update');
+    if (!key) return 'not_found';
+    if (key.revokedAt || (key.expiresAt && key.expiresAt <= now))
+      return 'already';
+    await tx
+      .update(apiKeys)
+      .set({
+        revokedAt: now,
+        revokedBy: input.staffUserId,
+        revokedReason: input.reason,
+      })
+      .where(eq(apiKeys.id, key.id));
+    await recordAudit(tx, {
+      staffUserId: input.staffUserId,
+      action: 'api_key.staff_revoke',
+      permission: 'developers.manage',
+      subjectType: 'api_key',
+      subjectId: input.keyId,
+      reason: withAuditChange(input.note, { reason: input.reason }),
+      now,
+    });
+    const email = await ownerEmail(tx, key.userId);
+    if (email)
+      await enqueueMail(tx, sealing, {
+        type: 'api_key_revoked_by_staff',
+        to: email,
+        userId: key.userId,
+        data: {
+          name: key.name,
+          mode: key.mode,
+          last4: key.last4,
+          reason: input.note,
+        },
+        dedupeKey: `api_key_revoked_by_staff:${key.id}`,
+        now,
+      });
+    return 'revoked';
   });
 }

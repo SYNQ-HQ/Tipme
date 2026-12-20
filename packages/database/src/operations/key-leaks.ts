@@ -44,7 +44,10 @@ const keptSource = (source: string | null): string | null =>
   source !== null && /^[a-z0-9_.:-]{1,40}$/i.test(source) ? source : null;
 
 /** The owner's verified address, or null. */
-async function ownerEmail(tx: Tx, userId: string): Promise<string | null> {
+export async function ownerEmail(
+  tx: Tx,
+  userId: string,
+): Promise<string | null> {
   const [row] = await tx
     .select({ email: users.email })
     .from(users)

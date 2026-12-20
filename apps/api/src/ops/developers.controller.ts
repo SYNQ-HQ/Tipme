@@ -8,34 +8,57 @@ import {
   Param,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
+  API_KEY_PUBLIC_ID_PATTERN,
+  DEVELOPER_LIMITS_CHANGE,
+  opsDeveloperLimitsChangeSchema,
+  opsKeyLookupQuerySchema,
+  opsKeyRevokeSchema,
   opsDeveloperOverviewQuerySchema,
   opsKeyAlertHandledSchema,
   opsKeyAlertListQuerySchema,
   type ApiDataResponse,
+  type OpsActedAlone,
+  type OpsDeveloperLimits,
+  type OpsDeveloperLimitsChangeRequest,
   type OpsDeveloperOverview,
+  type OpsKeyLookupQuery,
+  type OpsKeyRevokeRequest,
+  type OpsKeyRow,
+  type OpsSeriousPending,
   type OpsKeyAlertHandledRequest,
   type OpsKeyAlertList,
 } from '@tipme/contracts';
 import {
+  findKeysForStaff,
   listKeyAlerts,
   markKeyAlertHandled,
+  opsDeveloperLimits,
   opsDeveloperOverview,
+  requestSeriousAction,
+  staffRevokeApiKey,
+  type MailSealing,
+  type SeriousActionServices,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
 import type { Redis } from 'ioredis';
 import type { z } from 'zod';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { REDIS } from '../infra/infra.module.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { FeatureSwitches } from '../switches/feature-switches.service.js';
 import { LOGGER } from '../tokens.js';
 import { FreshCode } from './fresh-code.guard.js';
 import { CurrentOps, type OpsContext } from './ops.guard.js';
 import { OpsPermission } from './permission.decorator.js';
+import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
 
 /** The overview is counted again at most once a minute (board O1: "Counted again every minute"). */
 export const OVERVIEW_CACHE_SECONDS = 60;
@@ -56,6 +79,8 @@ export class OpsDevelopersController {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(LOGGER) private readonly logger: Logger,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
+    @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
   ) {}
 
   /** Board O1: one mode and window; the counts are kept a minute in Redis, the switch read live. */
@@ -121,5 +146,90 @@ export class OpsDevelopersController {
     if (result === 'not_found')
       throw new CodedHttpException(404, 'KEY_ALERT_NOT_FOUND');
     return { data: { result } };
+  }
+
+  /** Board O2: by how a key starts and its last four, or by key id; at most 20, newest first. */
+  @Get('keys')
+  @Header('Cache-Control', 'private, no-store')
+  @OpsPermission('developers.view', 'developers.manage')
+  async keys(
+    @Query(new ZodValidationPipe(opsKeyLookupQuerySchema))
+    query: OpsKeyLookupQuery,
+  ): Promise<ApiDataResponse<OpsKeyRow[]>> {
+    return { data: await findKeysForStaff(this.database.db, query) };
+  }
+
+  /** Decision 3: one person, a reason, a note and a fresh code; the owner is always emailed. */
+  @Post('keys/:keyId/revoke')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('developers.manage')
+  async revoke(
+    @CurrentOps() ops: OpsContext,
+    @Param('keyId') keyId: string,
+    @Body(new ZodValidationPipe(opsKeyRevokeSchema)) body: OpsKeyRevokeRequest,
+  ): Promise<ApiDataResponse<{ result: 'revoked' | 'already' }>> {
+    if (!API_KEY_PUBLIC_ID_PATTERN.test(keyId))
+      throw new CodedHttpException(404, 'API_KEY_NOT_FOUND');
+    const result = await staffRevokeApiKey(this.database.db, this.sealing, {
+      keyId,
+      staffUserId: ops.userId,
+      reason: body.reason,
+      note: body.note,
+    });
+    if (result === 'not_found')
+      throw new CodedHttpException(404, 'API_KEY_NOT_FOUND');
+    return { data: { result } };
+  }
+
+  /** Board O3: every plan's limits, past changes and waiting requests. */
+  @Get('limits')
+  @Header('Cache-Control', 'private, no-store')
+  @OpsPermission('developers.view', 'developers.manage')
+  async limits(): Promise<ApiDataResponse<OpsDeveloperLimits>> {
+    return { data: await opsDeveloperLimits(this.database.db) };
+  }
+
+  /**
+   * Decision 5: one limit of one plan, as the serious action `developer_limits.change` (a second
+   * person approves; a lone holder acts alone with the alert). Reaches new calls within a minute.
+   */
+  @Post('limits')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('developers.manage')
+  async changeLimit(
+    @CurrentOps() ops: OpsContext,
+    @Body(new ZodValidationPipe(opsDeveloperLimitsChangeSchema))
+    body: OpsDeveloperLimitsChangeRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<
+    ApiDataResponse<(OpsDeveloperLimits & OpsActedAlone) | OpsSeriousPending>
+  > {
+    const answer = pendingOr(
+      await requestSeriousAction(this.database.db, {
+        name: DEVELOPER_LIMITS_CHANGE,
+        payload: {
+          plan: body.plan,
+          name: body.name,
+          value: body.value,
+          ...(body.confirmLargeChange ? { confirmLargeChange: true } : {}),
+        },
+        actorId: ops.userId,
+        grantId: ops.grantId,
+        reason: body.reason,
+        services: this.services,
+      }),
+      response,
+    );
+    if ('pending' in answer) return { data: answer.pending };
+    return {
+      data: {
+        ...(await opsDeveloperLimits(this.database.db)),
+        ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
+      },
+    };
   }
 }

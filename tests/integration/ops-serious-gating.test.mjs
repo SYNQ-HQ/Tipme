@@ -663,6 +663,20 @@ const wired = {
     };
   },
   // TipMe's fee per plan (owner, 18 Nov 2026): one basis point below the rates in force.
+  // Public API step 10: one plan's API limit, one more than the value in force each time.
+  'developer_limits.change': async () => {
+    const now = async () => {
+      const [row] = await q(
+        `SELECT value FROM developer_limits WHERE plan = 'pro' AND name = 'requests_per_day'`,
+      );
+      return row ? row.value : 50_000;
+    };
+    const next = (await now()) + 1;
+    return {
+      payload: { plan: 'pro', name: 'requests_per_day', value: next },
+      happened: async () => (await now()) === next,
+    };
+  },
   'plan_fees.change': async () => {
     const latest = async () => {
       const [row] = await q(

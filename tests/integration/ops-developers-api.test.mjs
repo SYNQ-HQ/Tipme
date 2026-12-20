@@ -222,3 +222,142 @@ test('a browser refusal twice in a day records one alert', async () => {
     [['browser', 'refused_browser', true]],
   );
 });
+
+test('key lookup: by start and last four (that mode and kind, case-sensitive), by key id, at most 20', async () => {
+  const live = await liveKey('Shop server');
+  const last4 = live.key.slice(-4);
+  const viewer = await without('developers.manage');
+  const found = await get(
+    `/keys?start=tm_live_sk_&last4=${encodeURIComponent(last4)}`,
+    viewer,
+  );
+  assert.equal(found.status, 200);
+  const rows = (await found.json()).data;
+  assert.deepEqual(
+    rows.map((r) => [r.keyId, r.start, r.last4, r.ownerHandle, r.state]),
+    [[live.id, 'tm_live_sk_', last4, ADA.handle, 'working']],
+  );
+  assert.doesNotMatch(JSON.stringify(rows), new RegExp(live.key));
+  assert.doesNotMatch(JSON.stringify(rows), /@example\.com/);
+  // Another kind or mode with the same last four: nothing.
+  for (const start of ['tm_live_pk_', 'tm_test_sk_'])
+    assert.deepEqual(
+      (await (await get(`/keys?start=${start}&last4=${last4}`, viewer)).json())
+        .data,
+      [],
+      start,
+    );
+  // Case matters.
+  const flipped = [...last4]
+    .map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()))
+    .join('');
+  if (flipped !== last4)
+    assert.deepEqual(
+      (
+        await (
+          await get(`/keys?start=tm_live_sk_&last4=${flipped}`, viewer)
+        ).json()
+      ).data,
+      [],
+    );
+  const byId = (await (await get(`/keys?keyId=${live.id}`, viewer)).json())
+    .data;
+  assert.equal(byId[0].keyId, live.id);
+  // A whole key, or both ways at once, is refused.
+  assert.equal(
+    (
+      await get(
+        `/keys?start=tm_live_sk_&last4=${encodeURIComponent(live.key)}`,
+        viewer,
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await get(
+        `/keys?keyId=${live.id}&start=tm_live_sk_&last4=${last4}`,
+        viewer,
+      )
+    ).status,
+    400,
+  );
+  // 21 matches: the 20 newest.
+  for (let i = 0; i < 21; i += 1)
+    await q(
+      `INSERT INTO api_keys (id, public_id, user_id, name, mode, kind, secret_hash, last4, scopes, created_at)
+       VALUES (gen_random_uuid(), $1, $2, 'Bulk', 'test', 'secret', $3, 'Zz99', ARRAY['pages:read'], now() - make_interval(secs => $4))`,
+      [
+        `key_${randomUUID().replaceAll('-', '').slice(0, 24)}`,
+        ADA.userId,
+        Buffer.from(
+          randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', ''),
+          'hex',
+        ),
+        i,
+      ],
+    );
+  const many = (
+    await (await get('/keys?start=tm_test_sk_&last4=Zz99', viewer)).json()
+  ).data;
+  assert.equal(many.length, 20);
+});
+
+test('staff revoke: developers.manage, a reason and a note; once, one email, the key stops at once', async () => {
+  const live = await liveKey();
+  const viewer = await without('developers.manage');
+  const body = { reason: 'leaked', note: 'Found in a public gist.' };
+  assert.equal(
+    (await post(`/keys/${live.id}/revoke`, viewer, body)).status,
+    403,
+  );
+  const staff = await owner();
+  assert.equal(
+    (await post(`/keys/${live.id}/revoke`, staff, { reason: 'leaked' })).status,
+    400,
+    'the note is needed',
+  );
+  assert.equal(
+    (
+      await post(`/keys/${live.id}/revoke`, staff, {
+        ...body,
+        reason: 'github',
+      })
+    ).status,
+    400,
+    'github is not a staff reason',
+  );
+  const done = await post(`/keys/${live.id}/revoke`, staff, body);
+  assert.equal(done.status, 200);
+  assert.deepEqual((await done.json()).data, { result: 'revoked' });
+  const again = await post(`/keys/${live.id}/revoke`, staff, body);
+  assert.deepEqual((await again.json()).data, { result: 'already' });
+  assert.equal(
+    (await post(`/keys/key_${'0'.repeat(24)}/revoke`, staff, body)).status,
+    404,
+  );
+  const [row] = await q(
+    'SELECT revoked_at, revoked_by, revoked_reason FROM api_keys WHERE id = $1',
+    [live.uuid],
+  );
+  assert.ok(row.revoked_at);
+  assert.ok(row.revoked_by);
+  assert.equal(row.revoked_reason, 'leaked');
+  const mails = await q(
+    `SELECT type FROM mail_messages WHERE type = 'api_key_revoked_by_staff'`,
+  );
+  assert.equal(mails.length, 1);
+  const audits = await q(
+    `SELECT subject_id, reason FROM audit_events WHERE action = 'api_key.staff_revoke'`,
+  );
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].subject_id, live.id);
+  assert.ok(audits[0].reason.startsWith('Found in a public gist.'));
+  // The public API reads the key from the database on every call: it no longer works.
+  const found = await db.findApiKeyByHash(database.db, db.hashApiKey(live.key));
+  assert.ok(found.revokedAt);
+  const shown = (await (await get(`/keys?keyId=${live.id}`, staff)).json())
+    .data;
+  assert.equal(shown[0].state, 'revoked');
+  assert.equal(shown[0].revokedReason, 'leaked');
+});

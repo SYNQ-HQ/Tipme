@@ -203,6 +203,7 @@ export * from './operations/giving-settlement-view.js';
 export * from './operations/api-keys.js';
 export * from './operations/key-leaks.js';
 export * from './operations/developer-ops.js';
+export * from './operations/developer-limits.js';
 export * from './operations/developer-key-codes.js';
 export * from './operations/developer-dashboard.js';
 export * from './operations/api-idempotency.js';

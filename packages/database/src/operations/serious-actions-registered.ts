@@ -155,6 +155,7 @@ import {
 } from './collect-transfers.js';
 import { acting, servicesOf } from './serious-actions-acting.js';
 import { registerGivingRouteActions } from './serious-actions-giving-route.js';
+import { registerDeveloperLimitActions } from './serious-actions-developer-limits.js';
 import { registerGivingSettlementActions } from './serious-actions-giving-settlement.js';
 import {
   qualifiedApprovers,
@@ -2203,6 +2204,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(referralReassign);
   // Giving phase 2: each slice registers its own actions in its own file.
   registerGivingRouteActions();
+  registerDeveloperLimitActions();
   registerGivingSettlementActions();
 }
 
