@@ -47,6 +47,8 @@ for (const slug of PAGES.filter(
   (s) =>
     s !== 'guides/tip-links-and-qr' &&
     s !== 'guides/connect-with-tipme' &&
+    // Step 9 round 3: app fees and their withdrawal are built (owner, 21 Dec 2026); only "Not open yet".
+    s !== 'guides/app-fees' &&
     s !== 'whats-new',
 )) {
   test(`${slug} marks what is not built as Coming soon`, () => {
@@ -99,6 +101,10 @@ test('app fees are not open yet, name both errors and give no cap number', () =>
   assert.match(text, /APP_FEE_TOO_HIGH/);
   assert.match(text, /set by TipMe/);
   assert.doesNotMatch(text, /cap (of|is) \d|\b10%/);
+  // Withdrawing is built (owner, 21 Dec 2026: "move app fees like tip shares").
+  assert.doesNotMatch(text, /Coming soon/);
+  assert.match(text, /₦50 withdrawal fee/);
+  assert.match(text, /smallest withdrawal is ₦2,000/);
 });
 
 // The docs build with WHATS_NEW_FEED_URL set (the Deploy docs workflow) replaces the committed page
