@@ -49,7 +49,7 @@ test('the words: masked keys, error rates and big cuts', () => {
 
 // The pills under each Developers head (step 8's Apps, step 10's four): who may read each, Apps only
 // while the oauth_apps switch is on, and Overview current on its own page only.
-test('the Developers tabs: Overview, Key lookup, Limits, Leak alerts, then Apps while it is on', async () => {
+test('the Developers tabs: Overview, Key lookup, Limits, Leak alerts, App fees, then Apps while it is on', async () => {
   const { developersTabs, developersTabCurrent } =
     await import('../src/lib/developers/ops-developers-tabs.ts');
   const labels = (permissions, oauthApps) =>
@@ -59,12 +59,14 @@ test('the Developers tabs: Overview, Key lookup, Limits, Leak alerts, then Apps 
     'Key lookup',
     'Limits',
     'Leak alerts',
+    'App fees',
   ]);
   assert.deepEqual(labels(['developers.manage'], true), [
     'Overview',
     'Key lookup',
     'Limits',
     'Leak alerts',
+    'App fees',
     'Apps',
   ]);
   assert.deepEqual(labels(['issues.view'], true), []);

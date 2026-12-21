@@ -1233,18 +1233,35 @@ export async function findAppForOps(
   ownerPlan: 'free' | 'pro' | 'business_pro';
   ownerSince: string | null;
   history: OpsAppHistoryEntry[];
+  /** Step 9, board F9: the app's id (for its rate), its fee, and any custom TipMe rate. */
+  appFees: {
+    appId: string;
+    fee: AppFeeSetting;
+    customFeeBps: number | null;
+    agreement: string | null;
+  };
 } | null> {
   const [row] = await db
     .select({
       ...viewColumns,
       ownerHandle: profiles.handle,
       ownerSince: profiles.createdAt,
+      feeAppId: oauthApps.id,
+      customFeeBps: oauthApps.customFeeBps,
+      customFeeAgreement: oauthApps.customFeeAgreement,
     })
     .from(oauthApps)
     .leftJoin(profiles, eq(profiles.userId, oauthApps.ownerUserId))
     .where(and(eq(oauthApps.clientId, clientId), isNull(oauthApps.deletedAt)));
   if (!row) return null;
-  const { ownerHandle, ownerSince, ...rest } = row;
+  const {
+    ownerHandle,
+    ownerSince,
+    feeAppId,
+    customFeeBps,
+    customFeeAgreement,
+    ...rest
+  } = row;
   const [view] = await viewsOf(db, [rest as unknown as ViewRow]);
   return {
     app: view!,
@@ -1252,6 +1269,16 @@ export async function findAppForOps(
     ownerPlan: await developerPlanOf(db, row.ownerUserId),
     ownerSince: ownerSince ? ownerSince.toISOString() : null,
     history: await appHistory(db, clientId),
+    appFees: {
+      appId: feeAppId,
+      fee: feeSettingOf({
+        kind: rest.feeKind,
+        bps: rest.feeBps,
+        amountMinor: rest.feeAmountMinor,
+      }),
+      customFeeBps,
+      agreement: customFeeAgreement,
+    },
   };
 }
 

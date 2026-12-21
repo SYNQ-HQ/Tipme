@@ -18,6 +18,7 @@ import {
   useSlam,
 } from '@/components/ops/ops-poster-parts';
 import { ReasonAction } from '@/components/ops/reason-action';
+import { AppRate, type AppFeesFacts } from './app-rate';
 import { reviewTag } from '@/lib/developers/app-words';
 import { appLetter, appLogoSrc } from '@/lib/oauth/scope-words';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
@@ -62,6 +63,8 @@ interface OpsApp {
     staff: string | null;
     reason: string | null;
   }[];
+  /** Step 9, board F9: the app's id, fee and custom TipMe rate. */
+  appFees: AppFeesFacts;
 }
 
 const HISTORY_WORDS: Record<OpsApp['history'][number]['action'], string> = {
@@ -218,6 +221,12 @@ export function PosterApps() {
       live = false;
     };
   }, [opened]);
+  // After a custom rate change: read the app again, keeping the sheet as it is.
+  const refreshDetail = async () => {
+    if (!opened) return;
+    const r = await opsFetch<OpsApp>(`${BASE}/${encodeURIComponent(opened)}`);
+    if (r.ok) setDetail(r.data);
+  };
 
   const act = async (
     action: Action,
@@ -489,6 +498,12 @@ export function PosterApps() {
                 Changes waiting: the facts above are the new ones. The reviewed
                 version keeps working until you decide.
               </p>
+            )}
+            {detail.appFees && (
+              <AppRate
+                facts={detail.appFees}
+                onChanged={() => void refreshDetail()}
+              />
             )}
             {app.reviewNote && (
               <>
