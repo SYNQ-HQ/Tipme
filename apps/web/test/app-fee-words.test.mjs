@@ -136,5 +136,8 @@ test('F1: a raise says who must allow it again; a cut or no change says nothing'
     null,
   );
   assert.equal(feeRaisedLine(undefined, { kind: 'percent', bps: 500 }), null);
-  assert.equal(feeRaisedLine({ kind: 'none' }, { kind: 'percent', bps: 500 }), null);
+  assert.equal(
+    feeRaisedLine({ kind: 'none' }, { kind: 'percent', bps: 500 }),
+    null,
+  );
 });
