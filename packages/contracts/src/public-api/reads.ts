@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publicApiAppFeeSchema } from './app-fees.js';
 import { publicApiCheckoutSchema } from './checkouts.js';
 import { API_KEY_MODES } from './keys.js';
 import { PUBLIC_API_SCOPES } from './scopes.js';
@@ -66,6 +67,11 @@ export const publicApiTipSchema = z.object({
   business_share: minor,
   /** What you receive: amount − fee − business_share. */
   net: minor,
+  /**
+   * A connected app's own fee, paid by the supporter on top of the tip (step 9): only on tips made
+   * through an app's checkout (`source: "app"`); null when that tip carried none. Never from `net`.
+   */
+  app_fee: publicApiAppFeeSchema.optional(),
   currency: z.literal('NGN'),
   /** The name the supporter chose to show; null when they tipped anonymously. */
   supporter_name: z.string().nullable(),

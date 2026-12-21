@@ -1013,6 +1013,30 @@
                                         "type": "string",
                                         "pattern": "^\\d{1,15}$"
                                       },
+                                      "app_fee": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "amount": {
+                                                "type": "string",
+                                                "pattern": "^\\d{1,12}$"
+                                              },
+                                              "currency": {
+                                                "type": "string",
+                                                "const": "NGN"
+                                              }
+                                            },
+                                            "required": [
+                                              "amount",
+                                              "currency"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "currency": {
                                         "type": "string",
                                         "const": "NGN"
@@ -1545,6 +1569,30 @@
                                     "net": {
                                       "type": "string",
                                       "pattern": "^\\d{1,15}$"
+                                    },
+                                    "app_fee": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "amount": {
+                                              "type": "string",
+                                              "pattern": "^\\d{1,12}$"
+                                            },
+                                            "currency": {
+                                              "type": "string",
+                                              "const": "NGN"
+                                            }
+                                          },
+                                          "required": [
+                                            "amount",
+                                            "currency"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     },
                                     "currency": {
                                       "type": "string",
@@ -2523,6 +2571,30 @@
                             "type": "string",
                             "pattern": "^\\d{1,15}$"
                           },
+                          "app_fee": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "string",
+                                    "pattern": "^\\d{1,12}$"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "const": "NGN"
+                                  }
+                                },
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "currency": {
                             "type": "string",
                             "const": "NGN"
@@ -2716,6 +2788,30 @@
                         "net": {
                           "type": "string",
                           "pattern": "^\\d{1,15}$"
+                        },
+                        "app_fee": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^\\d{1,12}$"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "const": "NGN"
+                                }
+                              },
+                              "required": [
+                                "amount",
+                                "currency"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "currency": {
                           "type": "string",

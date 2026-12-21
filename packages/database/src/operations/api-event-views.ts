@@ -44,6 +44,15 @@ export function publicLiveTip(
     fee: tip.feeMinor.toString(),
     business_share: tip.shareMinor.toString(),
     net: tip.netMinor.toString(),
+    // Step 9: only on a tip made through an app's checkout, as on its checkout read.
+    ...(tip.checkoutPublicId && !tip.keyPublicId
+      ? {
+          app_fee:
+            tip.appFeeMinor && tip.appFeeMinor > 0n
+              ? { amount: tip.appFeeMinor.toString(), currency: 'NGN' as const }
+              : null,
+        }
+      : {}),
     currency: 'NGN',
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),

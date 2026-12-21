@@ -101,7 +101,7 @@ async function connected({ mode = 'live', allowedBps = 500 } = {}) {
       privacyUrl: 'https://books.example.com/privacy',
       redirectUris: [REDIRECT],
       returnUrls: [RETURN],
-      scopes: ['pages:read', 'checkouts:write'],
+      scopes: ['pages:read', 'tips:read', 'checkouts:write'],
       webhookUrlTest: null,
       webhookUrlLive: null,
       description: '',
@@ -304,6 +304,21 @@ test('the hosted page shows the fee and total; Pay charges tip + fee; the paid c
   const read = (await (await readCheckout(token, made.data.id)).json()).data;
   assert.deepEqual(read.app_fee, { amount: '15000', currency: 'NGN' });
   assert.equal(read.amount, '500000');
+  // The tip read carries the app's fee too; the recipient's numbers are the tip's alone.
+  const tipRead = (
+    await (
+      await fetch(`${pub.api}/v1/tips/${read.tip}`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+    ).json()
+  ).data;
+  assert.equal(tipRead.source, 'app');
+  assert.deepEqual(tipRead.app_fee, { amount: '15000', currency: 'NGN' });
+  assert.equal(tipRead.amount, '500000');
+  assert.equal(
+    BigInt(tipRead.fee) + BigInt(tipRead.business_share) + BigInt(tipRead.net),
+    500000n,
+  );
   // The receipt shows the tip, the app's fee and what the supporter paid (board F6).
   const receipt = (
     await (
