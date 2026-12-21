@@ -24,6 +24,7 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   notInArray,
   or,
@@ -213,7 +214,8 @@ async function viewsOf(
     return {
       clientId: row.clientId,
       name: row.name,
-      logoUploadId: row.logoUploadId,
+      // A deleted app's logo is no longer served (round 5, N-3): its initials show.
+      logoUploadId: row.deletedAt ? null : row.logoUploadId,
       kind: row.kind,
       website: row.website,
       privacyUrl: row.privacyUrl,
@@ -260,6 +262,8 @@ async function viewsOf(
       webhooks: endpoints.get(row.uuid) ?? { test: null, live: null },
       connections: { live: count('live'), test: count('test') },
       createdAt: row.createdAt.toISOString(),
+      // Round 5 (N-3): only a deleted app still holding money is ever read (see deletedWithMoney).
+      ...(row.deletedAt ? { deletedAt: row.deletedAt.toISOString() } : {}),
     };
   });
 }
@@ -528,17 +532,59 @@ export async function listOwnerApps(
   const limits = await developerLimits(db, plan);
   return {
     apps: await viewsOf(db, rows as unknown as ViewRow[]),
+    deleted: await viewsOf(db, await deletedWithMoney(db, ownerUserId)),
     plan,
     limit: limits.oauth_apps,
   };
 }
 
-/** One of the owner's apps, or null (another account's reads as none). */
-export const findOwnerApp = (
+/**
+ * Round 5 (N-3): the owner's deleted apps that still have money with them (newest first). Deletion
+ * is refused while an app has money (I-4), but a payment already under way, or a lost dispute
+ * after, can still land on it; its owner must still see that and withdraw it, so these stay readable
+ * (App earnings only) until nothing is left. Optionally one app, by its client id.
+ */
+async function deletedWithMoney(
+  db: Database | Tx,
+  ownerUserId: string,
+  clientId?: string,
+): Promise<ViewRow[]> {
+  const rows = (await db
+    .select(viewColumns)
+    .from(oauthApps)
+    .where(
+      and(
+        eq(oauthApps.ownerUserId, ownerUserId),
+        isNotNull(oauthApps.deletedAt),
+        clientId === undefined ? undefined : eq(oauthApps.clientId, clientId),
+      ),
+    )
+    .orderBy(
+      desc(oauthApps.deletedAt),
+      desc(oauthApps.id),
+    )) as unknown as ViewRow[];
+  const kept: ViewRow[] = [];
+  for (const row of rows)
+    if (await appHasEarnings(db, row.uuid)) kept.push(row);
+  return kept;
+}
+
+/**
+ * One of the owner's apps, or null (another account's reads as none). A deleted app reads only
+ * while it still has money with it (round 5, N-3), marked by `deletedAt`.
+ */
+export async function findOwnerApp(
   db: Database,
   ownerUserId: string,
   clientId: string,
-): Promise<OAuthAppView | null> => readOwnView(db, ownerUserId, clientId);
+): Promise<OAuthAppView | null> {
+  const live = await readOwnView(db, ownerUserId, clientId);
+  if (live) return live;
+  const [row] = await deletedWithMoney(db, ownerUserId, clientId);
+  if (!row) return null;
+  const [view] = await viewsOf(db, [row]);
+  return view ?? null;
+}
 
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
@@ -812,7 +858,10 @@ export async function rollOAuthAppSecret(
 }
 
 /** Whether the app has any money: App earnings not ₦0, or any of its money still moving. */
-async function appHasEarnings(tx: Tx, oauthAppId: string): Promise<boolean> {
+async function appHasEarnings(
+  tx: Database | Tx,
+  oauthAppId: string,
+): Promise<boolean> {
   const balance = await appBalanceIn(tx, oauthAppId);
   if (
     balance.balanceMinor !== 0n ||

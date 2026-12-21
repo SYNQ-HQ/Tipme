@@ -99,7 +99,7 @@ function CapRows({ data }: { data: OpsAppFees }) {
             : !cap
               ? 'Off · can’t be turned on until both above are set'
               : !data.sandbox
-                ? 'Off · can’t be turned on until the sandbox test is recorded'
+                ? 'Off · in production, can’t be turned on until the sandbox test is recorded'
                 : 'Off · can be turned on (money switch, two people)'}
         </dd>
       </div>
@@ -178,7 +178,7 @@ function SandboxCard({
               </>
             ) : (
               <>
-                <b>Not recorded</b> · the switch stays off until it is
+                <b>Not recorded</b> · needed to turn app fees on in production
               </>
             )}
           </dd>
@@ -239,7 +239,8 @@ function SandboxCard({
             />
             <p className="ops-mute">
               Serious action app_fee_sandbox.confirm: a second person with
-              fees.manage approves. The switch can’t go on until then.
+              fees.manage approves. In production the switch can’t go on until
+              then; staging doesn’t need it.
             </p>
             {problem && (
               <p role="alert" className="ops-error">

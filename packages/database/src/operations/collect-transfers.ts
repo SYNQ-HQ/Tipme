@@ -17,6 +17,7 @@ import {
   eq,
   inArray,
   isNull,
+  like,
   lte,
   or,
   sql,
@@ -198,8 +199,13 @@ export async function scheduleAppFeeTransfer(
     .onConflictDoNothing();
 }
 
-/** A repaid shortfall's posting key: one per app share it takes from (review I-9). */
-export const appFeeRepayKey = (tipId: string) => `app_fee_repay.${tipId}`;
+/**
+ * A repaid shortfall's posting key (review I-9): the first take from an app share is
+ * `app_fee_repay.<tipId>`, each later take from what is left of it `app_fee_repay.<tipId>.<n>`
+ * (round 5, N-2), so a share partly used for one loss still repays the next.
+ */
+export const appFeeRepayKey = (tipId: string, n = 0) =>
+  n === 0 ? `app_fee_repay.${tipId}` : `app_fee_repay.${tipId}.${n}`;
 
 /**
  * Review I-9: what TipMe has covered of an app's parts of lost disputes (each loss's `app_payable`
@@ -228,7 +234,7 @@ async function appShortfallOwed(tx: Tx, oauthAppId: string): Promise<bigint> {
 /**
  * Review I-9: when TipMe covered part of an app's share of a lost dispute (the app went below zero),
  * the app's fees still held for it repay TipMe first, oldest first: each is taken (cancelled, or
- * reduced) and its held money booked back to TipMe's own (`app_fee_repay.<tipId>`), so it never
+ * reduced) and its held money booked back to TipMe's own (`app_fee_repay.<tipId>[.<n>]`), so it never
  * moves to the owner's account while TipMe is still out of pocket. Once that is cleared, fees move
  * to the owner as usual. Only shares proven unmoved; one being claimed for a send right now is
  * skipped (and moves). Call under the app row's lock (a lost dispute, a fee's payment). Returns
@@ -257,12 +263,21 @@ export async function repayAppShortfall(
   for (const share of shares) {
     if (owed <= 0n) break;
     if (share.tipId === null) continue;
-    const key = appFeeRepayKey(share.tipId);
-    const [booked] = await tx
-      .select({ id: ledgerTransactions.id })
+    // A share already partly taken for an earlier loss repays again from what is left of it (its
+    // amount is already reduced), under the next key (round 5, N-2).
+    const [taken] = await tx
+      .select({ n: sql<number>`count(*)::int` })
       .from(ledgerTransactions)
-      .where(eq(ledgerTransactions.operationKey, key));
-    if (booked) continue;
+      .where(
+        or(
+          eq(ledgerTransactions.operationKey, appFeeRepayKey(share.tipId)),
+          like(
+            ledgerTransactions.operationKey,
+            `${appFeeRepayKey(share.tipId)}.%`,
+          ),
+        ),
+      );
+    const key = appFeeRepayKey(share.tipId, taken?.n ?? 0);
     const take = owed < share.amountMinor ? owed : share.amountMinor;
     const took =
       take === share.amountMinor

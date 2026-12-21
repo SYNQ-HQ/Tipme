@@ -114,7 +114,7 @@ async function open(
 const sheet = (page: Page) => page.getByTestId('dpa-withdraw-sheet');
 
 /** Phone and desktop photos for the PR when APP_FEES_SCREENS names a folder (round 4). */
-async function photos(page: Page, name: string) {
+async function photos(page: Page, name: string, fullPage = false) {
   const dir = process.env.APP_FEES_SCREENS;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
@@ -126,6 +126,7 @@ async function photos(page: Page, name: string) {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: `${dir}/${name}-${label}.png`,
+      fullPage,
       animations: 'disabled',
       caret: 'hide',
     });
@@ -513,5 +514,47 @@ test.describe('developers → app fees', () => {
       .getByRole('textbox', { name: 'Percent' })
       .scrollIntoViewIfNeeded();
     await photos(page, 'f1-above-cap');
+  });
+
+  test('N-3 (round 5): a deleted app with App earnings is listed as Deleted app and opens its App earnings only', async ({
+    page,
+  }, testInfo) => {
+    const gone = app({ deletedAt: NOW, connections: { live: 0, test: 0 } });
+    await stub(page, {
+      overview: overview({}, true, true),
+      on: {
+        'GET /apps': (route) =>
+          ok(route, {
+            apps: [],
+            deleted: [gone],
+            plan: 'free',
+            limit: 2,
+          }),
+        [`GET /apps/${CLIENT}`]: (route) => ok(route, gone),
+        [`GET /apps/${CLIENT}/earnings`]: (route) => ok(route, view()),
+      },
+    });
+    await signedIn(page, testInfo);
+    await page.goto('/dashboard/developers/apps');
+    const earnings = page.getByTestId('dpa-deleted-apps');
+    await expect(
+      earnings.getByRole('link', { name: 'Open Example Books' }),
+    ).toBeVisible();
+    await expect(earnings.getByText('Deleted app')).toBeVisible();
+    // Not counted against the plan.
+    await expect(page.getByText('0 of 2')).toBeVisible();
+    await expectDevelopersAccessible(page);
+    await photos(page, 'n3-deleted-list', true);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await earnings.getByRole('link', { name: /Open/ }).click();
+    await expect(page).toHaveURL(/tab=earnings/);
+    const appPage = page.getByTestId('developers-app');
+    await expect(appPage.getByText('Ready to withdraw:')).toBeVisible();
+    await expect(appPage.getByText('Deleted app')).toBeVisible();
+    const tabs = page.getByRole('navigation', { name: 'Example Books' });
+    await expect(tabs.getByRole('link')).toHaveText(['App earnings']);
+    await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+    await expectDevelopersAccessible(page);
+    await photos(page, 'n3-deleted-earnings');
   });
 });

@@ -886,6 +886,65 @@ test('I-9: fees already waiting when TipMe covers a shortfall repay it first', a
   assert.equal((await balanceOf(app.appId)).balanceMinor, 0n);
 });
 
+test('N-2 (round 5): a fee partly used to repay one loss still repays the next loss from what is left', async () => {
+  const app = await connectedApp();
+  const first = await paidTip(app);
+  const second = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, first);
+  await moveFee(app, second);
+  const out = await withdraw(app, 2n * APP_NET);
+  await payoutOutcome(out.payoutId, 'paid');
+  // One fee still waiting: it is what repays TipMe.
+  const waiting = await paidTip(app, at(2 * HOUR));
+  const loseHalf = async (tip, now) => {
+    const disputed = TOTAL / 2n;
+    await apply(disputeEvent(tip, { amountMinor: disputed }), now);
+    await apply(
+      disputeEvent(tip, {
+        amountMinor: disputed,
+        eventType: 'dispute.updated',
+        status: 'lost',
+        occurredAt: now,
+      }),
+      now,
+    );
+    return (disputed * APP_NET) / (await paidOf(tip));
+  };
+  const waitingRow = async () =>
+    (await appRows(app.appId)).find(
+      (r) => r.tip_id === waiting.tipId && r.kind === 'share',
+    );
+  const repaidFrom = async () =>
+    (
+      await q(
+        `SELECT COALESCE(SUM(e.amount_minor), 0)::text AS total
+           FROM ledger_entries e
+           JOIN ledger_transactions t ON t.id = e.transaction_id
+           JOIN ledger_accounts a ON a.id = e.account_id
+          WHERE t.operation_key LIKE $1 AND a.code = 'held_for_recipients' AND e.side = 'credit'`,
+        [`app_fee_repay.${waiting.tipId}%`],
+      )
+    )[0].total;
+  const part1 = await loseHalf(first, at(7 * HOUR));
+  assert.ok(part1 > 0n && part1 < APP_NET, 'the first loss uses only part');
+  assert.equal(BigInt((await waitingRow()).amount), APP_NET - part1);
+  assert.equal(BigInt(await repaidFrom()), part1);
+  // The second loss takes what is left of the same fee before anything goes to the owner.
+  const part2 = await loseHalf(second, at(8 * HOUR));
+  const take2 = part2 < APP_NET - part1 ? part2 : APP_NET - part1;
+  assert.equal(BigInt(await repaidFrom()), part1 + take2);
+  const row = await waitingRow();
+  if (take2 === APP_NET - part1) assert.equal(row.status, 'cancelled');
+  else assert.equal(BigInt(row.amount), APP_NET - part1 - take2);
+  // Nothing of that fee moves to the owner while TipMe is still out of pocket.
+  await waitOver(waiting);
+  const { provider, state } = partner();
+  await release(at(9 * HOUR));
+  await run(provider, at(9 * HOUR));
+  assert.equal(state.sends.length, 0);
+});
+
 test('I-10: releasing a closed dispute’s hold releases the person’s share, not the app’s', async () => {
   const app = await connectedApp();
   const tip = await paidTip(app);
@@ -1111,4 +1170,40 @@ test('F3: a withdrawal that came back is named in the view until the next one is
   // A new withdrawal replaces it.
   await withdraw(app, APP_NET);
   assert.equal((await read()).returned, null);
+});
+
+test('N-3 (round 5): money landing on a deleted app stays visible and withdrawable by its owner', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  // The owner deleted it while a supporter was already paying (the payment lands after).
+  await q(`UPDATE oauth_apps SET deleted_at = $2 WHERE id = $1`, [
+    app.appId,
+    at(HOUR),
+  ]);
+  const owner = await userOf(TOBI);
+  const list = await ops.listOwnerApps(database.db, owner);
+  assert.equal(
+    list.apps.some((a) => a.clientId === app.clientId),
+    false,
+    'not among the apps the plan counts',
+  );
+  const deleted = list.deleted.find((a) => a.clientId === app.clientId);
+  assert.ok(deleted, 'listed as a deleted app with App earnings');
+  assert.equal(typeof deleted.deletedAt, 'string');
+  const view = await ops.findOwnerApp(database.db, owner, app.clientId);
+  assert.equal(view?.clientId, app.clientId);
+  assert.equal(typeof view?.deletedAt, 'string');
+  const earnings = await ops.appEarnings(database.db, {
+    clientId: app.clientId,
+    ownerUserId: owner,
+  });
+  assert.equal(earnings?.readyMinor, String(APP_NET));
+  const out = await withdraw(app, APP_NET);
+  await payoutOutcome(out.payoutId, 'paid');
+  // Nothing left: it is gone from the list, as a deleted app is.
+  const after = await ops.listOwnerApps(database.db, owner);
+  assert.equal(after.deleted.length, 0);
+  assert.equal(await ops.findOwnerApp(database.db, owner, app.clientId), null);
 });

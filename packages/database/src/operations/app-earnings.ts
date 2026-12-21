@@ -64,7 +64,10 @@ type Row = {
   waiting: boolean;
 };
 
-/** The app, if this person owns it and it isn't deleted. */
+/**
+ * The app, if this person owns it. A deleted one too (round 5, N-3): money can still land on it after
+ * deletion (a payment already under way, a lost dispute), and its owner must see and withdraw that.
+ */
 async function ownedApp(
   db: Database,
   input: { clientId: string; ownerUserId: string },
@@ -76,7 +79,6 @@ async function ownedApp(
       and(
         eq(oauthApps.clientId, input.clientId),
         eq(oauthApps.ownerUserId, input.ownerUserId),
-        isNull(oauthApps.deletedAt),
       ),
     );
   return app ?? null;

@@ -453,7 +453,7 @@ const messages: Record<ApiErrorCode, string> = {
     'App fees can’t be turned on until the app fee cap is set in Ops → Developers → App fees.',
   APP_FEE_CHANGED: 'The app’s fee changed. Check the new total, then pay.',
   APP_FEE_SANDBOX_NOT_PASSED:
-    'App fees can’t be turned on until the sandbox test is recorded as passed in Ops → Developers → App fees.',
+    'In production, app fees can’t be turned on until the sandbox test is recorded as passed in Ops → Developers → App fees.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */

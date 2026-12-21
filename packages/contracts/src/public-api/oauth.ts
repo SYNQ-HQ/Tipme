@@ -354,10 +354,21 @@ export interface OAuthAppView {
    */
   fee?: AppFeeSetting;
   feesOpen?: boolean;
+  /**
+   * Round 5 (N-3): when the owner deleted the app, only while money is still with it (App earnings
+   * not ₦0, or a fee or withdrawal still moving: a payment already under way, or a later lost
+   * dispute). Only its App earnings work; it shows as "Deleted app". Absent on a live app.
+   */
+  deletedAt?: string;
 }
 
 export interface OAuthAppList {
   apps: OAuthAppView[];
+  /**
+   * Round 5 (N-3): deleted apps that still have money with them, so their owner can see it and
+   * withdraw it. Not counted against the plan's limit. Optional: the web deploys first.
+   */
+  deleted?: OAuthAppView[];
   plan: 'free' | 'pro' | 'business_pro';
   /** Apps the plan allows (the oauth_apps limit). */
   limit: number;

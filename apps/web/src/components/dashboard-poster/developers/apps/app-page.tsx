@@ -515,31 +515,39 @@ function AppHead({
         acts={acts}
         stamps={stamps}
         after={
-          <div className="dpa-state">
-            <ReviewTag
-              state={app.reviewState}
-              changes={app.pendingRevision !== null}
-            />
-            <span>
-              <b>{app.connections.live}</b> live · <b>{app.connections.test}</b>{' '}
-              test connections
-            </span>
-          </div>
+          app.deletedAt ? (
+            <div className="dpa-state">
+              <span className="dpd-tag">Deleted app</span>
+            </div>
+          ) : (
+            <div className="dpa-state">
+              <ReviewTag
+                state={app.reviewState}
+                changes={app.pendingRevision !== null}
+              />
+              <span>
+                <b>{app.connections.live}</b> live ·{' '}
+                <b>{app.connections.test}</b> test connections
+              </span>
+            </div>
+          )
         }
       />
       <nav className="dpd-nav dpa-tabs" aria-label={app.name}>
-        {TABS.map(([id, label]) => (
-          <a
-            key={id}
-            href={developerHref.app(
-              app.clientId,
-              id === 'settings' ? undefined : id,
-            )}
-            aria-current={id === tab ? 'page' : undefined}
-          >
-            {label}
-          </a>
-        ))}
+        {(app.deletedAt ? TABS.filter(([id]) => id === 'earnings') : TABS).map(
+          ([id, label]) => (
+            <a
+              key={id}
+              href={developerHref.app(
+                app.clientId,
+                id === 'settings' ? undefined : id,
+              )}
+              aria-current={id === tab ? 'page' : undefined}
+            >
+              {label}
+            </a>
+          ),
+        )}
       </nav>
     </>
   );
@@ -562,7 +570,9 @@ function AppBody({
     return <Credentials app={app} back={back} onChange={onChange} />;
   if (tab === 'review')
     return <Review app={app} back={back} onChange={onChange} />;
-  if (tab === 'earnings') return <EarningsTab app={app} back={back} />;
+  // A deleted app still holding money (round 5, N-3) opens only its App earnings.
+  if (tab === 'earnings' || app.deletedAt)
+    return <EarningsTab app={app} back={back} />;
   return <Settings app={app} back={back} onChange={onChange} reload={reload} />;
 }
 

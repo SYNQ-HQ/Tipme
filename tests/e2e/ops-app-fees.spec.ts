@@ -177,8 +177,11 @@ test.describe('ops → developers → app fees', () => {
     });
     await expect(page.getByText('Not recorded')).toBeVisible();
     await expect(
+      page.getByText('needed to turn app fees on in production'),
+    ).toBeVisible();
+    await expect(
       page.getByText(
-        'Off · can’t be turned on until the sandbox test is recorded',
+        'Off · in production, can’t be turned on until the sandbox test is recorded',
       ),
     ).toBeVisible();
     await expect(card.first()).toBeVisible();

@@ -21,9 +21,10 @@ import {
 const key = Buffer.from(OPS_TOTP_KEY, 'base64');
 const sealing = ops.mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64'));
 const REASON = 'Test-only cap for the build';
-const services = () => ({
+const services = (more = {}) => ({
   sealing,
   authCodeSecret: 'test-auth-code-secret-of-enough-length',
+  ...more,
 });
 
 let database;
@@ -183,6 +184,40 @@ test('no cap at first: the switch refuses to turn on; a cap waits for a second p
     `SELECT enabled FROM feature_switches WHERE key = 'developer_app_fees'`,
   );
   assert.equal(on.enabled, true);
+});
+
+test('N-1 (round 5): the sandbox record gates the switch only in production; staging turns it on without one', async () => {
+  const lone = await person();
+  const set = await ask(lone, 'app_fee_cap.change', {
+    capBps: 1234,
+    processingPayer: 'app',
+  });
+  assert.equal(set.state, 'ran');
+  const enabled = async () =>
+    (
+      await q(
+        `SELECT enabled FROM feature_switches WHERE key = 'developer_app_fees'`,
+      )
+    )[0]?.enabled ?? false;
+  const switchOn = (more) =>
+    ops.requestSeriousAction(database.db, {
+      name: 'feature_switch.set',
+      payload: { key: 'developer_app_fees', on: true },
+      actorId: lone,
+      grantId: people.get(lone).grantId,
+      reason: REASON,
+      services: services(more),
+    });
+  // Production (and a caller that doesn't say, so production by default): no record, no switch.
+  await assert.rejects(switchOn({ production: true }), {
+    code: 'APP_FEE_SANDBOX_NOT_PASSED',
+  });
+  await assert.rejects(switchOn({}), { code: 'APP_FEE_SANDBOX_NOT_PASSED' });
+  assert.equal(await enabled(), false);
+  // Staging (not a production copy): the switch turns on so the sandbox test (Task 11) can run.
+  const ran = await switchOn({ production: false });
+  assert.equal(ran.state, 'ran', JSON.stringify(ran));
+  assert.equal(await enabled(), true);
 });
 
 test('a lone holder acts alone; the same cap again is refused', async () => {

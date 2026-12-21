@@ -2173,6 +2173,7 @@ const featureSwitchSet = acting<{ key: string; on: boolean }>({
       staffUserId: context.actorId,
       approvedBy: context.approverId ?? null,
       reason: context.reason,
+      production: context.services?.production ?? true,
       now: context.now,
     }).then((set) => ({ ...set, featureSwitchChanged: true as const })),
 });
