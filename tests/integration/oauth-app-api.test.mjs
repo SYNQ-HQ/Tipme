@@ -531,6 +531,60 @@ test('ask, allow, then straight back while nothing new is asked; a new scope ask
   ]);
 });
 
+test('app fees (F5): the screen shows the fee to a You collect person; a raise asks again with New', async () => {
+  const q = (text, values = []) => database.pool.query(text, values);
+  const [{ collection_mode: modeBefore }] = (
+    await q('SELECT collection_mode FROM profiles WHERE handle = $1', [
+      ADA.handle,
+    ])
+  ).rows;
+  await q(`UPDATE profiles SET collection_mode = 'collect' WHERE handle = $1`, [
+    ADA.handle,
+  ]);
+  await q(
+    `INSERT INTO app_fee_cap_settings (id, cap_bps, processing_payer, effective_from, reason)
+     VALUES (gen_random_uuid(), 1000, 'app', clock_timestamp() - interval '1 second', 'Test-only cap.')`,
+  );
+  await setSwitch(database.pool, 'developer_app_fees', true);
+  try {
+    const { app } = await tobiApp({ fee: { kind: 'percent', bps: 500 } });
+    const query = authorizeQuery(app.clientId);
+    const asked = await check(query);
+    assert.equal(asked.view, 'ask');
+    assert.deepEqual(asked.fee, { kind: 'percent', bps: 500, isNew: false });
+    assert.equal((await decide(query, 'allow')).status, 200);
+    const [grant] = (
+      await q(
+        `SELECT allowed_fee_kind, allowed_fee_bps FROM oauth_grants WHERE revoked_at IS NULL`,
+      )
+    ).rows;
+    assert.deepEqual(grant, {
+      allowed_fee_kind: 'percent',
+      allowed_fee_bps: 500,
+    });
+    // Nothing new: straight back.
+    assert.equal((await check(query)).view, 'again');
+    // The app raises its fee: the screen again, the fee marked new.
+    await q(`UPDATE oauth_apps SET fee_bps = 700 WHERE client_id = $1`, [
+      app.clientId,
+    ]);
+    const raised = await check(query);
+    assert.equal(raised.view, 'ask');
+    assert.deepEqual(raised.fee, { kind: 'percent', bps: 700, isNew: true });
+    // A cut needs nothing.
+    await q(`UPDATE oauth_apps SET fee_bps = 300 WHERE client_id = $1`, [
+      app.clientId,
+    ]);
+    assert.equal((await check(query)).view, 'again');
+  } finally {
+    await setSwitch(database.pool, 'developer_app_fees', false);
+    await q(`UPDATE profiles SET collection_mode = $2 WHERE handle = $1`, [
+      ADA.handle,
+      modeBefore,
+    ]);
+  }
+});
+
 test('a decision for an app suspended after the check is the stopped page', async () => {
   const { app } = await tobiApp();
   const query = authorizeQuery(app.clientId);

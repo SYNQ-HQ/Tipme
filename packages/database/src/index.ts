@@ -130,6 +130,7 @@ export * from './operations/fee-waiver-pause.js';
 export * from './operations/fee-waiver-notices.js';
 export * from './operations/card-cost-settings.js';
 export * from './operations/ops-app-fees.js';
+export * from './operations/app-fee-consent.js';
 export * from './operations/app-fee-settings.js';
 export * from './operations/collect-settings.js';
 export * from './operations/collection-mode.js';

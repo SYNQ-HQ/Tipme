@@ -46,6 +46,8 @@ import {
   withLiveKeyCode,
 } from './api-keys.js';
 import type { LiveKeyConfirm } from './developer-key-codes.js';
+import type { AppFeeSetting } from '@tipme/domain';
+import { appFeesOpen, feeColumnsOf, feeSettingOf } from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
 import { maskEmail } from './email-address.js';
 import { OperationError } from './errors.js';
@@ -145,6 +147,9 @@ const viewColumns = {
   clientSecretLast4: oauthApps.clientSecretLast4,
   clientSecretMadeAt: oauthApps.clientSecretMadeAt,
   createdAt: oauthApps.createdAt,
+  feeKind: oauthApps.feeKind,
+  feeBps: oauthApps.feeBps,
+  feeAmountMinor: oauthApps.feeAmountMinor,
 };
 type ViewRow = OAuthAppRecord & {
   description: string;
@@ -155,6 +160,9 @@ type ViewRow = OAuthAppRecord & {
   clientSecretLast4: string | null;
   clientSecretMadeAt: Date | null;
   createdAt: Date;
+  feeKind: string;
+  feeBps: number | null;
+  feeAmountMinor: bigint | null;
 };
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
@@ -167,6 +175,8 @@ async function viewsOf(
 ): Promise<OAuthAppView[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.uuid);
+  // App fees (step 9, F1): whether fees are open (switch and a cap), never the cap itself.
+  const feesOpen = await appFeesOpen(db, now);
   const [revisions, endpoints, counts] = await Promise.all([
     db
       .select()
@@ -203,6 +213,12 @@ async function viewsOf(
       returnUrls: row.returnUrls,
       scopes: row.scopes,
       description: row.description,
+      fee: feeSettingOf({
+        kind: row.feeKind,
+        bps: row.feeBps,
+        amountMinor: row.feeAmountMinor,
+      }),
+      feesOpen,
       reviewState: row.reviewState,
       reviewNote: row.reviewNote,
       reviewSentAt: iso(row.reviewSentAt),
@@ -435,6 +451,7 @@ export async function createOAuthApp(
       returnUrls: app.returnUrls,
       scopes: app.scopes,
       description: app.description,
+      ...(app.fee ? appFeeColumnsOf(app.fee) : {}),
       clientSecretHash: secret ? hashApiKey(secret) : null,
       clientSecretLast4: secret ? secret.slice(-4) : null,
       clientSecretMadeAt: secret ? now : null,
@@ -644,6 +661,9 @@ export async function updateOAuthApp(
         ...(edit.description !== undefined
           ? { description: edit.description }
           : {}),
+        // App fees (step 9, decision 3): grants keep the fee each person allowed; a raise shows
+        // the consent screen again at their next connection, a cut applies at once (min).
+        ...(edit.fee !== undefined ? appFeeColumnsOf(edit.fee) : {}),
         updatedAt: now,
       })
       .where(eq(oauthApps.id, app.uuid));
@@ -1330,4 +1350,14 @@ export async function mailAppDecision(
     dedupeKey: `developer_app_review:${decision.appUuid}:${kind}:${now.toISOString()}`,
     now,
   });
+}
+
+/** The app's own fee columns for a fee setting (step 9). */
+function appFeeColumnsOf(fee: AppFeeSetting): {
+  feeKind: string;
+  feeBps: number | null;
+  feeAmountMinor: bigint | null;
+} {
+  const { kind, bps, amountMinor } = feeColumnsOf(fee);
+  return { feeKind: kind, feeBps: bps, feeAmountMinor: amountMinor };
 }

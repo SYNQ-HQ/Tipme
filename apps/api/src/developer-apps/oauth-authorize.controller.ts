@@ -27,6 +27,7 @@ import {
   issueCode,
   ownPageOf,
   resolveSession,
+  consentFeeOf,
   startGrant,
   withLiveKeyCode,
   type Database,
@@ -184,11 +185,18 @@ export class OAuthAuthorizeController {
   ): Promise<string> {
     const app = await findAppByClientId(db, query.client_id);
     if (!app) throw new Error('app vanished');
+    // App fees (step 9): what this person allows now (the screen showed it), stored on the grant.
+    const fee = await consentFeeOf(db, {
+      appUuid: app.uuid,
+      userId,
+      mode: query.mode,
+    });
     const grant = await startGrant(db, {
       app,
       userId,
       mode: query.mode,
       scopes: query.scope,
+      ...(fee.fee ? { allowedFee: fee.allow } : {}),
     });
     const code = await issueCode(db, {
       grantUuid: grant.uuid,
@@ -273,8 +281,19 @@ export class OAuthAuthorizeController {
     // Fix round 1 (I-1): your own app into your own live account always shows the screen, with the
     // emailed code, never straight back.
     const liveCode = own && query.mode === 'live';
+    // App fees (step 9, decision 3): a fee new or higher than the one allowed shows the screen.
+    const fee = await consentFeeOf(db, {
+      appUuid: app.uuid,
+      userId,
+      mode: query.mode,
+    });
     // Decision 7: nothing new to ask: straight back; the page posts Allow for the code.
-    if (!liveCode && had && query.scope.every((scope) => had.includes(scope)))
+    if (
+      !liveCode &&
+      !fee.raised &&
+      had &&
+      query.scope.every((scope) => had.includes(scope))
+    )
       return { view: 'again', app: appView(app) };
     const page = await ownPageOf(db, userId);
     return {
@@ -288,6 +307,7 @@ export class OAuthAuthorizeController {
         id,
         status: had ? (had.includes(id) ? 'had' : 'new') : 'ask',
       })),
+      fee: fee.fee,
     };
   }
 }

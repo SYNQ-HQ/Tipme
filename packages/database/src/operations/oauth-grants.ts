@@ -41,7 +41,9 @@ import {
   tips,
   users,
 } from '../schema.js';
+import type { AppFeeSetting } from '@tipme/domain';
 import { API_KEY_PAUSE_MS } from './api-checkouts.js';
+import { feeColumnsOf } from './app-fee-settings.js';
 import { developerLimits, developerPlanOf, hashApiKey } from './api-keys.js';
 import { openIssue } from './issues.js';
 import { expireGrantTestCheckouts } from './developer-test.js';
@@ -101,15 +103,22 @@ export async function startGrant(
     userId,
     mode,
     scopes,
+    allowedFee,
     now = new Date(),
   }: {
     app: Pick<OAuthAppRecord, 'uuid'>;
     userId: string;
     mode: ApiKeyMode;
     scopes: PublicApiScope[];
+    /**
+     * App fees (step 9, decision 3): the fee the person allowed on the consent screen. Omitted (no
+     * screen shown), the grant keeps the fee it had.
+     */
+    allowedFee?: AppFeeSetting;
     now?: Date;
   },
 ): Promise<GrantRecord> {
+  const allowed = allowedFee ? allowedColumnsOf(allowedFee) : null;
   const run = async (tx: Tx): Promise<GrantRecord> => {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`oauth_grant:${app.uuid}:${userId}:${mode}`}, 0))`,
@@ -130,6 +139,11 @@ export async function startGrant(
         ),
       );
     if (active) {
+      if (allowed)
+        await tx
+          .update(oauthGrants)
+          .set(allowed)
+          .where(eq(oauthGrants.id, active.uuid));
       const widens = scopes.some((scope) => !active.scopes.includes(scope));
       if (widens)
         await tx
@@ -153,6 +167,7 @@ export async function startGrant(
       mode,
       scopes: [...scopes],
       allowedAt: now,
+      ...(allowed ?? {}),
       createdAt: now,
       // A card-testing pause still running on an ended grant of this app and account carries over
       // (fix round 1, I-4), so revoking and connecting again never dodges it.
@@ -1155,4 +1170,18 @@ export async function purgeOAuthLeftovers(
     ) RETURNING id`);
   totals.logos = logos.rows.length;
   return totals;
+}
+
+/** The grant's allowed-fee columns for a fee setting (step 9). */
+function allowedColumnsOf(fee: AppFeeSetting): {
+  allowedFeeKind: string;
+  allowedFeeBps: number | null;
+  allowedFeeAmountMinor: bigint | null;
+} {
+  const { kind, bps, amountMinor } = feeColumnsOf(fee);
+  return {
+    allowedFeeKind: kind,
+    allowedFeeBps: bps,
+    allowedFeeAmountMinor: amountMinor,
+  };
 }
