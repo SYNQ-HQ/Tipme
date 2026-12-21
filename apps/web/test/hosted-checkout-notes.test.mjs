@@ -4,6 +4,7 @@ import {
   paidHere,
   payNoteOf,
   payBodyOf,
+  payFeeOf,
   payWordsOf,
   SHARE_LINK,
   tipFromOf,
@@ -227,4 +228,20 @@ test('“Tip from” is what the supporter left once Pay is pressed, never the s
     tipFromOf({ status: 'paying', supporterName: 'Tobi' }, '', false),
     'Tobi',
   );
+});
+
+// Round 7 (re-review R6-1): Pay carries `appFeeMinor` only when the page showed a fee. With none
+// it is left out (the API reads absent as '0'), so a web deployed before an API without the field
+// still pays app checkouts with no fee.
+test('Pay sends the app fee only when the page showed one', () => {
+  const fee = {
+    appName: 'Example Books',
+    feeMinor: '25000',
+    totalMinor: '525000',
+  };
+  assert.deepEqual(payFeeOf({ appFee: fee }), { appFeeMinor: '25000' });
+  assert.deepEqual(payFeeOf({ appFee: null }), {});
+  assert.deepEqual(payFeeOf({}), {});
+  assert.deepEqual(payFeeOf(null), {});
+  assert.deepEqual(payFeeOf({ appFee: { ...fee, feeMinor: '0' } }), {});
 });

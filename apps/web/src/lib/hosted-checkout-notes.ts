@@ -177,6 +177,17 @@ export function payBodyOf(
 }
 
 /**
+ * Step 9 (review I-2; round 7, R6-1): the app's fee Pay sends, only when the page showed one. With
+ * none it is left out: the API reads absent as no fee, and an API without the field still takes Pay.
+ */
+export function payFeeOf(
+  view: { appFee?: { feeMinor: string } | null } | null,
+): { appFeeMinor?: string } {
+  const fee = view?.appFee?.feeMinor;
+  return fee && fee !== '0' ? { appFeeMinor: fee } : {};
+}
+
+/**
  * What Pay sends from C1's fields: each as left, trimmed. An empty one is sent empty, so the tip
  * has none (the site's own words are used only when a page sends nothing at all).
  */

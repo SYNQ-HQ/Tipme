@@ -925,6 +925,30 @@ test.describe('the hosted checkout page, app fees', () => {
     await lookOf(page);
   });
 
+  test('round 7 (R6-1): an app’s checkout with no fee sends Pay without appFeeMinor', async ({
+    page,
+  }) => {
+    await reads(page, view({ appName: 'Example Books', appFee: null }));
+    let sent: unknown = null;
+    await page.route('**/v1/hosted-checkouts/*/pay', async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({ status: 204, headers: cors(route) });
+      sent = route.request().postDataJSON();
+      return fail(route, 409, 'TIP_NOT_PAYABLE');
+    });
+    await page.goto(`/checkout/${ID}`);
+    await frame(page);
+    await expect(card(page)).not.toContainText('’s fee');
+    await card(page).getByRole('button', { name: /^Pay/ }).click();
+    // Exactly the words, as a key's checkout sends: an API without the field still takes it.
+    await expect
+      .poll(() => sent)
+      .toEqual({
+        supporterName: 'Tobi',
+        message: 'Loved the stream tonight',
+      });
+  });
+
   test('F6 (step 9): an app’s fee sits under the tip, the total is tip + fee, and Pay sends the fee shown', async ({
     page,
   }) => {
