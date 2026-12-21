@@ -219,3 +219,4 @@ export * from './operations/webhook-address.js';
 export * from './operations/oauth-apps.js';
 export * from './operations/oauth-grants.js';
 export * from './operations/webhooks.js';
+export * from './operations/app-earnings.js';

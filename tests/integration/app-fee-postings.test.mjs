@@ -354,3 +354,171 @@ test('a lost dispute after the app withdrew leaves its balance below zero and op
   assert.equal(issues[0].subject.tipId, tip.tipId);
   assert.equal(issues[0].subject.oauthAppId, app.appId);
 });
+
+/* Task 6 (F2, F4): App earnings reads, the owner's only. */
+
+const tobiUserId = async () =>
+  (await q('SELECT user_id FROM profiles WHERE id = $1', [TOBI.id]))[0].user_id;
+const clientOf = async (appId) =>
+  (await q('SELECT client_id FROM oauth_apps WHERE id = $1', [appId]))[0]
+    .client_id;
+const earnings = async (app, now = at(HOUR), ownerUserId) =>
+  ops.appEarnings(database.db, {
+    clientId: await clientOf(app.appId),
+    ownerUserId: ownerUserId ?? (await tobiUserId()),
+    now,
+  });
+
+test('App earnings: a fee is Waiting until the tip’s share is released, then Ready; only the owner reads it', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  const shares = await q(
+    `SELECT status, release_after FROM collect_transfers WHERE tip_id = $1 AND kind = 'share'`,
+    [tip.tipId],
+  );
+  assert.equal(shares.length, 1);
+  // A day's wait on the share (as for a page with no clean days yet).
+  await q(
+    `UPDATE collect_transfers SET release_after = $2 WHERE tip_id = $1 AND kind = 'share'`,
+    [tip.tipId, at(DAY)],
+  );
+  const waiting = await earnings(app);
+  assert.equal(waiting.open, false, 'the switch is off in this test');
+  assert.equal(waiting.balanceMinor, String(FEE - PROCESSING));
+  assert.equal(waiting.waitingMinor, String(FEE - PROCESSING));
+  assert.equal(waiting.readyMinor, '0');
+  assert.equal(waiting.heldMinor, '0');
+  assert.equal(waiting.belowZero, false);
+  assert.equal(waiting.minimumMinor, '200000');
+  assert.equal(waiting.withdrawalFeeMinor, '5000');
+  assert.deepEqual(
+    waiting.latest.map((line) => [
+      line.state,
+      line.handle,
+      line.tipMinor,
+      line.feeMinor,
+      line.processingMinor,
+      line.netMinor,
+    ]),
+    [
+      [
+        'waiting',
+        ADA.handle,
+        String(TIP),
+        String(FEE),
+        String(PROCESSING),
+        String(FEE - PROCESSING),
+      ],
+    ],
+  );
+  // Past the share's release time: Ready.
+  const later = at(DAY + MIN);
+  const ready = await earnings(app, later);
+  assert.equal(ready.readyMinor, String(FEE - PROCESSING));
+  assert.equal(ready.waitingMinor, '0');
+  assert.equal(ready.latest[0].state, 'ready');
+  // Someone else's account: nothing (the route answers 404).
+  const [{ user_id: adaUser }] = await q(
+    'SELECT user_id FROM profiles WHERE id = $1',
+    [ADA.id],
+  );
+  assert.equal(await earnings(app, later, adaUser), null);
+  assert.equal(
+    await ops.appFeeLines(database.db, {
+      clientId: await clientOf(app.appId),
+      ownerUserId: adaUser,
+    }),
+    null,
+  );
+});
+
+test('App earnings: an open dispute holds the fee; a loss after a withdrawal is below zero, its cause named', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  assert.equal(
+    (await apply(disputeEvent(tip, { amountMinor: TOTAL }))).outcome,
+    'opened',
+  );
+  const held = await earnings(app);
+  assert.equal(held.heldMinor, String(FEE - PROCESSING));
+  assert.equal(held.waitingMinor, '0');
+  assert.deepEqual(held.held, { feeMinor: String(FEE), handle: ADA.handle });
+  // Withdrawn, then lost.
+  await database.db.transaction((tx) =>
+    postLedgerTransaction(tx, {
+      operationType: 'payout',
+      operationKey: `test-app-payout.${app.appId}`,
+      currency: 'NGN',
+      lines: buildPayoutPosting({
+        amountMinor: FEE - PROCESSING,
+        oauthAppId: app.appId,
+      }),
+    }),
+  );
+  assert.equal(
+    (
+      await apply(
+        disputeEvent(tip, {
+          eventType: 'dispute.updated',
+          status: 'lost',
+          occurredAt: at(2 * HOUR),
+        }),
+        at(2 * HOUR),
+      )
+    ).outcome,
+    'lost',
+  );
+  const below = await earnings(app, at(3 * HOUR));
+  assert.equal(below.belowZero, true);
+  assert.equal(below.readyMinor, String(-(FEE - PROCESSING)));
+  assert.equal(below.heldMinor, '0');
+  assert.equal(below.belowZeroCause.tipAmountMinor, String(TIP));
+  assert.equal(below.belowZeroCause.feeMinor, String(FEE));
+  const page = await ops.appFeeLines(database.db, {
+    clientId: await clientOf(app.appId),
+    ownerUserId: await tobiUserId(),
+  });
+  assert.equal(page.lines.length, 1);
+  assert.equal(page.lines[0].state, 'charged_back');
+  assert.equal(page.lines[0].netMinor, String(-(FEE - PROCESSING)));
+  assert.equal(page.nextCursor, null);
+  const csv = await ops.appFeeLinesCsv(database.db, {
+    clientId: await clientOf(app.appId),
+    ownerUserId: await tobiUserId(),
+  });
+  const [header, row] = csv.trim().split('\n');
+  assert.equal(
+    header,
+    'When,Tip,Page,Tip amount (NGN),Your fee (NGN),Processing (NGN),You get (NGN),State',
+  );
+  assert.match(
+    row,
+    new RegExp(
+      `,${ADA.handle},10000\\.00,500\\.00,10\\.00,-490\\.00,"Chargeback, fee taken back"$`,
+    ),
+  );
+});
+
+test('App earnings: fee lines page newest first', async () => {
+  const app = await connectedApp();
+  await paidTip(app, at(0));
+  await paidTip(app, at(10 * MIN));
+  const ownerUserId = await tobiUserId();
+  const clientId = await clientOf(app.appId);
+  const one = await ops.appFeeLines(database.db, {
+    clientId,
+    ownerUserId,
+    limit: 1,
+  });
+  assert.equal(one.lines.length, 1);
+  assert.ok(one.nextCursor);
+  const two = await ops.appFeeLines(database.db, {
+    clientId,
+    ownerUserId,
+    limit: 1,
+    cursor: one.nextCursor,
+  });
+  assert.equal(two.lines.length, 1);
+  assert.ok(two.lines[0].at < one.lines[0].at, 'newest first');
+  assert.equal(two.nextCursor, null);
+});

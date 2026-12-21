@@ -585,6 +585,26 @@ test('app fees (F5): the screen shows the fee to a You collect person; a raise a
   }
 });
 
+test('App earnings (F2, F4): the owner reads zeros before any fee and the CSV header; anyone else 404', async () => {
+  const { app } = await tobiApp();
+  const base = `/v1/me/developer/apps/${app.clientId}/earnings`;
+  const read = await call('GET', base, { cookie: tobi.cookie });
+  assert.equal(read.status, 200);
+  const { data } = await read.json();
+  assert.equal(data.open, false);
+  assert.equal(data.readyMinor, '0');
+  assert.equal(data.balanceMinor, '0');
+  assert.deepEqual(data.latest, []);
+  const fees = await call('GET', `${base}/fees`, { cookie: tobi.cookie });
+  assert.deepEqual((await fees.json()).data, { lines: [], nextCursor: null });
+  const csv = await call('GET', `${base}/fees.csv`, { cookie: tobi.cookie });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.match(await csv.text(), /^\ufeff?When,Tip,Page,/);
+  for (const path of [base, `${base}/fees`, `${base}/fees.csv`])
+    await refused(await call('GET', path), 404, 'OAUTH_APP_NOT_FOUND');
+});
+
 test('a decision for an app suspended after the check is the stopped page', async () => {
   const { app } = await tobiApp();
   const query = authorizeQuery(app.clientId);

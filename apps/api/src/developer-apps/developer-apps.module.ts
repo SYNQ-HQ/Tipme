@@ -5,6 +5,7 @@ import {
   AppLogosController,
   DeveloperAppsController,
 } from './apps.controller.js';
+import { AppEarningsController } from './app-earnings.controller.js';
 import { ConnectedAppsController } from './connected-apps.controller.js';
 import { OAuthAuthorizeController } from './oauth-authorize.controller.js';
 import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
@@ -19,6 +20,7 @@ import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
     DeveloperAppsController,
     ConnectedAppsController,
     AppLogosController,
+    AppEarningsController,
   ],
   providers: [DeveloperOpenGuard, OAuthAppsOpenGuard, mailSealingProvider],
 })
