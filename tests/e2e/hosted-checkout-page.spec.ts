@@ -705,3 +705,49 @@ test('a real checkout: Pay, the pretend partner, the receipt’s Back, then alre
   await other.context().close();
   await context.close();
 });
+
+test.describe('the hosted checkout page, app fees', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await lookOf(page);
+  });
+
+  test('F6 (step 9): an app’s fee sits under the tip, the total is tip + fee, and Pay sends the fee shown', async ({
+    page,
+  }) => {
+    await reads(
+      page,
+      view({
+        appFee: {
+          appName: 'Example Books',
+          feeMinor: '25000',
+          totalMinor: '525000',
+        },
+      }),
+    );
+    let sent: unknown = null;
+    await page.route('**/v1/hosted-checkouts/*/pay', async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({ status: 204, headers: cors(route) });
+      sent = route.request().postDataJSON();
+      return fail(route, 409, 'APP_FEE_CHANGED');
+    });
+    await page.goto(`/checkout/${ID}`);
+    await frame(page);
+    await expect(card(page)).toContainText('Example Books’s fee');
+    await expect(card(page)).toContainText('added by the app, not TipMe');
+    await expect(card(page).locator('.tpr-pay__fee')).toContainText('₦250');
+    await expect(card(page).locator('.tpr-pay__tot')).toContainText('₦5,250');
+    await atBothWidths(page, 'f6-fee');
+    await card(page).getByRole('button', { name: /^Pay/ }).click();
+    await expect.poll(() => sent).toEqual({ appFeeMinor: '25000' });
+    // Round 4 (I-2): a fee changed since the page loaded: nothing charged, read the new total.
+    await expect(page.getByText('The app’s fee changed')).toBeVisible();
+    await expect(
+      page.getByText(
+        'You haven’t been charged. Check the new total, then pay.',
+      ),
+    ).toBeVisible();
+    await noPartnerName(page);
+  });
+});

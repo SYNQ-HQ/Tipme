@@ -619,6 +619,13 @@ const CASES = [
     },
     'TipMe rate for app …00a1b2: 3% → the plan’s rate',
   ],
+  // Approved default 9: the record that the app fees sandbox test passed, with its note.
+  [
+    'app_fee_sandbox.passed',
+    A,
+    { to: { note: 'All steps passed.' }, approvedBy: B },
+    'App fees sandbox test recorded as passed (“All steps passed.”); approved by staff …00c3d4',
+  ],
 ];
 
 const SUMMARY = 'Refund ₦5,000 on Pro payment …9f3e21';

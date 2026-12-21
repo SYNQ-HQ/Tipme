@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Inject,
@@ -7,10 +8,11 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import type {
-  ApiDataResponse,
-  HostedCheckoutPayment,
-  HostedCheckoutView,
+import {
+  hostedCheckoutPaySchema,
+  type ApiDataResponse,
+  type HostedCheckoutPayment,
+  type HostedCheckoutView,
 } from '@tipme/contracts';
 import {
   API_CHECKOUT_ID,
@@ -155,15 +157,23 @@ export class HostedCheckoutController {
   async pay(
     @Param('id') id: string,
     @Req() request: Pick<Request, 'ip'>,
+    @Body() body: unknown,
   ): Promise<ApiDataResponse<HostedCheckoutPayment>> {
     await this.open();
     if (!API_CHECKOUT_ID.test(id)) throw new NotFoundException();
+    // Review I-2: the fee the page showed. An older page sends no body: only a payment with no
+    // app fee goes ahead then.
+    const parsed = hostedCheckoutPaySchema.safeParse(
+      body && typeof body === 'object' ? body : {},
+    );
+    if (!parsed.success) throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    const shownFeeMinor = parsed.data.appFeeMinor ?? '0';
     // One press at a time per checkout (review of #526): a press may give its claim back only while
     // no other press can be writing an intent for the same quote, or one checkout could make two
     // tips. Every press, replays included, runs under this lock.
     const token = await this.lock(id);
     try {
-      return await this.payLocked(id, request.ip);
+      return await this.payLocked(id, request.ip, shownFeeMinor);
     } finally {
       await this.redis.eval(RELEASE, 1, this.lockKey(id), token).catch(() => 0);
     }
@@ -203,6 +213,7 @@ export class HostedCheckoutController {
   private async payLocked(
     id: string,
     ip: string | undefined,
+    shownFeeMinor: string,
   ): Promise<ApiDataResponse<HostedCheckoutPayment>> {
     const db = this.database.db;
     let record = await findApiCheckout(db, id);
@@ -226,11 +237,10 @@ export class HostedCheckoutController {
     for (let attempt = 0; ; attempt++) {
       if (record.status === 'pending') {
         // App fees (step 9): an app's checkout is quoted with its app, so the fee is fixed on the
-        // quote. The page showed the fee priced the same way a moment ago (hostedAppFeeOf).
+        // quote. The page sent the fee it showed (review I-2).
         const feesOn =
           record.grantUuid !== null &&
           (await featureOn(db, 'developer_app_fees'));
-        const shownFee = await this.appFeeOf(record);
         const quote = await this.checkout.quote(
           {
             handle: record.handle,
@@ -249,17 +259,19 @@ export class HostedCheckoutController {
             : {},
         );
         // The supporter pays exactly what the page showed, or nothing (review of #526): the tip,
-        // plus the app's fee when the page showed one. A fee that changed between the two (the cap
-        // lowered, the switch turned off, a recipient decided) is refused; the page then reads again.
+        // plus the app's fee the page showed and sent (review I-2). A fee that changed since (the
+        // app's setting raised within what was allowed, the cap moved, the switch turned off, a
+        // recipient decided) is refused; the page then reads again and shows the fee as it is.
         const shown = record.amountMinor.toString();
         const fee = quote.appFee?.feeMinor ?? '0';
         if (
           quote.tipMinor !== shown ||
-          fee !== (shownFee?.feeMinor ?? 0n).toString() ||
           quote.payerTotalMinor !==
             (record.amountMinor + BigInt(fee)).toString()
         )
           throw new CodedHttpException(409, 'TIP_NOT_PAYABLE');
+        if (fee !== shownFeeMinor)
+          throw new CodedHttpException(409, 'APP_FEE_CHANGED');
         record =
           (await claimApiCheckout(db, id, quote.quoteId, new Date())).record ??
           null;

@@ -29,7 +29,8 @@ import { openIssue } from './issues.js';
  */
 
 const WINDOW_MS = 3 * 24 * 3_600_000;
-const COLLECT_GROUP = /^tipme-(collect|gift-transfer)-/;
+// M-6: app-fee shares (`tipme-appfee-<tipId>`, step 9) are You collect transfers too.
+const COLLECT_GROUP = /^tipme-(collect|gift-transfer|appfee)-/;
 
 export interface CollectReconReader {
   name: string;

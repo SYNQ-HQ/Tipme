@@ -178,10 +178,14 @@ const PERCENT = (bps) => ({ app_fee: { kind: 'percent', bps } });
 
 const hosted = (id) =>
   fetch(`${app.api}/v1/hosted-checkouts/${id}`, { headers: { origin: WEB } });
-const pay = (id) =>
+const pay = (id, body) =>
   fetch(`${app.api}/v1/hosted-checkouts/${id}/pay`, {
     method: 'POST',
-    headers: { origin: WEB },
+    headers: {
+      origin: WEB,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
 const pretend = (checkoutUrl, outcome) =>
   fetch(
@@ -248,7 +252,7 @@ test('a person who allowed no fee: unavailable', async () => {
   await refused(await create(token, PERCENT(100)), 422, 'APP_FEE_UNAVAILABLE');
 });
 
-test('an API key can’t ask for an app fee, live or test; a test token’s fee is ignored', async () => {
+test('an API key can’t ask for an app fee, live or test', async () => {
   await cap();
   for (const mode of ['live', 'test']) {
     const { key } = await createApiKey(database.db, {
@@ -261,10 +265,55 @@ test('an API key can’t ask for an app fee, live or test; a test token’s fee 
     });
     await refused(await create(key, PERCENT(100)), 422, 'APP_FEE_UNAVAILABLE');
   }
+});
+
+test('F5 (round 4): a test checkout carries the app fee as test money; the pretend page shows it; the test tip reads it', async () => {
+  await cap();
   const { token } = await connected({ mode: 'test' });
+  // Above the allowed 5% is refused, as live.
+  await refused(await create(token, PERCENT(600)), 422, 'APP_FEE_TOO_HIGH');
   const made = await create(token, PERCENT(300));
   assert.equal(made.status, 201);
-  assert.equal((await made.json()).data.mode, 'test');
+  const checkout = (await made.json()).data;
+  assert.equal(checkout.mode, 'test');
+  assert.deepEqual(checkout.app_fee, { amount: '15000', currency: 'NGN' });
+  const page = await fetch(`${app.api}/v1/test-checkouts/${checkout.id}`, {
+    headers: { origin: WEB },
+  });
+  const view = (await page.json()).data;
+  assert.deepEqual(view.appFee, {
+    appName: 'Example Books',
+    feeMinor: '15000',
+    totalMinor: '515000',
+  });
+  const paid = await fetch(`${app.api}/v1/test-checkouts/${checkout.id}`, {
+    method: 'POST',
+    headers: { origin: WEB, 'content-type': 'application/json' },
+    body: JSON.stringify({ outcome: 'pay' }),
+  });
+  assert.equal(paid.status, 200);
+  const read = (await (await readCheckout(token, checkout.id)).json()).data;
+  const tip = await fetch(`${pub.api}/v1/tips/${read.tip}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const tipData = (await tip.json()).data;
+  assert.deepEqual(tipData.app_fee, { amount: '15000', currency: 'NGN' });
+  // The tip itself is priced as before: the fee is on top, never from net.
+  assert.equal(tipData.amount, '500000');
+  // No fee asked: the app's setting (5%), cut to what Ada allowed.
+  const plain = (await (await create(token)).json()).data;
+  assert.deepEqual(plain.app_fee, { amount: '25000', currency: 'NGN' });
+  // A key's test checkout is unchanged (no app_fee field).
+  const { key } = await createApiKey(database.db, {
+    userId: ADA.userId,
+    name: 'Shop test',
+    mode: 'test',
+    kind: 'secret',
+    scopes: ['checkouts:write'],
+    returnUrls: [RETURN],
+  });
+  const keyMade = (await (await create(key)).json()).data;
+  assert.equal('app_fee' in keyMade, false);
 });
 
 test('the hosted page shows the fee and total; Pay charges tip + fee; the paid checkout reads it', async () => {
@@ -278,7 +327,7 @@ test('the hosted page shows the fee and total; Pay charges tip + fee; the paid c
     feeMinor: '15000',
     totalMinor: '515000',
   });
-  const response = await pay(made.data.id);
+  const response = await pay(made.data.id, { appFeeMinor: '15000' });
   assert.equal(response.status, 201);
   const { data } = await response.json();
   const [quote] = (
@@ -369,4 +418,27 @@ test('no asked fee: the app’s setting cut to the allowed fee; none for a direc
     )
   ).rows;
   assert.deepEqual(quote, { app_fee_minor: '0', payer_total_minor: '500000' });
+});
+
+test('I-2: Pay charges only the fee the page showed; a fee raised since is refused for the page to read again', async () => {
+  const { token } = await connected({ allowedBps: 500 });
+  await cap();
+  await database.pool.query(`UPDATE oauth_apps SET fee_bps = 200`);
+  const made = await (await create(token)).json();
+  const shown = (await (await hosted(made.data.id)).json()).data.appFee;
+  assert.equal(shown.feeMinor, '10000');
+  // The owner raises the setting back to 5%, within what Ada allowed, so it applies at once.
+  await database.pool.query(`UPDATE oauth_apps SET fee_bps = 500`);
+  await refused(
+    await pay(made.data.id, { appFeeMinor: shown.feeMinor }),
+    409,
+    'APP_FEE_CHANGED',
+  );
+  // No fee sent: a fee the supporter may not have seen is never charged.
+  await refused(await pay(made.data.id), 409, 'APP_FEE_CHANGED');
+  // The page reads again and shows ₦250; Pay with that charges it.
+  const again = (await (await hosted(made.data.id)).json()).data.appFee;
+  assert.equal(again.feeMinor, '25000');
+  const response = await pay(made.data.id, { appFeeMinor: again.feeMinor });
+  assert.equal(response.status, 201);
 });

@@ -184,7 +184,7 @@ export function HostedCheckoutView() {
   const pay = async () => {
     setBusy(true);
     setNote(null);
-    const result = await hostedCheckoutPay(id);
+    const result = await hostedCheckoutPay(id, view?.appFee?.feeMinor ?? '0');
     if (result.ok) {
       try {
         // The receipt token stays in this tab: it never travels through the payment partner's pages.

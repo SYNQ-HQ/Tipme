@@ -439,6 +439,8 @@ const messages: Record<ApiErrorCode, string> = {
     'You have as many apps as your plan allows. Delete one you no longer use first.',
   OAUTH_APP_NOT_FOUND: 'We couldn’t find that app.',
   OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
+  OAUTH_APP_HAS_EARNINGS:
+    'You can’t delete this app while it has App earnings. Withdraw what’s ready and wait for fees on their way. Once App earnings read ₦0, you can delete it.',
   // Ops → Developers (public API step 10).
   KEY_ALERT_NOT_FOUND: 'We couldn’t find that alert.',
   DEVELOPER_LIMITS_CONFIRM_REQUIRED:
@@ -449,6 +451,9 @@ const messages: Record<ApiErrorCode, string> = {
     'That’s above the cap TipMe sets. Lower it to the cap or under.',
   APP_FEE_CAP_NOT_SET:
     'App fees can’t be turned on until the app fee cap is set in Ops → Developers → App fees.',
+  APP_FEE_CHANGED: 'The app’s fee changed. Check the new total, then pay.',
+  APP_FEE_SANDBOX_NOT_PASSED:
+    'App fees can’t be turned on until the sandbox test is recorded as passed in Ops → Developers → App fees.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -895,6 +900,7 @@ const operationErrors: Partial<
   APP_LIMIT_REACHED: { status: 403, code: 'APP_LIMIT_REACHED' },
   OAUTH_APP_NOT_FOUND: { status: 404, code: 'OAUTH_APP_NOT_FOUND' },
   OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
+  OAUTH_APP_HAS_EARNINGS: { status: 409, code: 'OAUTH_APP_HAS_EARNINGS' },
   // Ops → Developers (public API step 10).
   DEVELOPER_LIMITS_CONFIRM_REQUIRED: {
     status: 400,
@@ -904,6 +910,10 @@ const operationErrors: Partial<
   APP_FEE_UNAVAILABLE: { status: 422, code: 'APP_FEE_UNAVAILABLE' },
   APP_FEE_TOO_HIGH: { status: 422, code: 'APP_FEE_TOO_HIGH' },
   APP_FEE_CAP_NOT_SET: { status: 409, code: 'APP_FEE_CAP_NOT_SET' },
+  APP_FEE_SANDBOX_NOT_PASSED: {
+    status: 409,
+    code: 'APP_FEE_SANDBOX_NOT_PASSED',
+  },
 };
 
 function classify(exception: unknown): {

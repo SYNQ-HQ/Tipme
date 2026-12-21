@@ -94,3 +94,17 @@ test('only the tab holding the receipt’s token paid the tip', () => {
   };
   assert.equal(paidHere(throwing, tipId), false);
 });
+
+// Step 9 (review I-2): the app's fee changed between the page and Pay: nothing charged, the page
+// shows the new total and Pay carries on with it.
+test('an app fee that changed: the amber note, and the page shows the new total', () => {
+  const note = payNoteOf('APP_FEE_CHANGED', 'shop.example.com');
+  assert.equal(note.tone, 'warn');
+  assert.equal(note.title, 'The app’s fee changed');
+  assert.equal(
+    note.body,
+    'You haven’t been charged. Check the new total, then pay.',
+  );
+  assert.equal(note.dead, undefined);
+  assert.equal(note.carryOn, true);
+});

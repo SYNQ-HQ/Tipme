@@ -128,6 +128,8 @@ export interface TestCheckoutView {
   supporterName: string | null;
   returnUrl: string | null;
   expiresAt: string;
+  /** Board F5 (round 4): an app's fee on top, as test money; null with none. */
+  appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
 }
 
 /**
@@ -165,6 +167,21 @@ export interface HostedCheckoutView {
    */
   appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
 }
+
+/**
+ * Pay's body (step 9, review I-2): the app's fee the page showed, in kobo ('0' or absent with none).
+ * Pay charges exactly that fee or refuses (`TIP_NOT_PAYABLE`, the page then reads again): never a
+ * fee the supporter didn't see. Absent, only a payment with no app fee goes ahead.
+ */
+export const hostedCheckoutPaySchema = z
+  .object({
+    appFeeMinor: z
+      .string()
+      .regex(/^(0|[1-9][0-9]{0,14})$/)
+      .optional(),
+  })
+  .strict();
+export type HostedCheckoutPay = z.infer<typeof hostedCheckoutPaySchema>;
 
 /**
  * What Pay answers (app API `POST /v1/hosted-checkouts/:id/pay`): the same as `/v1/tip-intents`,

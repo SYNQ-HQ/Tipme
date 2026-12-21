@@ -7,6 +7,8 @@
 import type {
   AppFeeSetting,
   OpsAppEarnings,
+  OpsAppFeeSandboxRecord,
+  OpsAppFeeSandboxWaiting,
   OpsAppFeeWaiting,
   OpsAppFees,
   OpsAppRateWaiting,
@@ -25,10 +27,13 @@ import {
 } from '../schema.js';
 import {
   APP_FEE_CAP_CHANGE_ACTION,
+  APP_FEE_SANDBOX_CONFIRM_ACTION,
   DEVELOPER_APP_RATE_CHANGE_ACTION,
   appFeeCapHistory,
   appFeeCapInForce,
+  appFeeSandboxPassed,
   checkedAppFeeCapPayload,
+  checkedAppFeeSandboxPayload,
   checkedAppRatePayload,
   feeSettingOf,
 } from './app-fee-settings.js';
@@ -41,7 +46,9 @@ import { featureOn } from './feature-switches.js';
 async function waitingOf(
   db: Database | Tx,
   action:
-    typeof APP_FEE_CAP_CHANGE_ACTION | typeof DEVELOPER_APP_RATE_CHANGE_ACTION,
+    | typeof APP_FEE_CAP_CHANGE_ACTION
+    | typeof DEVELOPER_APP_RATE_CHANGE_ACTION
+    | typeof APP_FEE_SANDBOX_CONFIRM_ACTION,
   actorId: string | null,
 ) {
   const rows = await db
@@ -92,6 +99,49 @@ async function waitingCap(
   return null;
 }
 
+async function waitingSandbox(
+  db: Database | Tx,
+  actorId: string | null,
+): Promise<OpsAppFeeSandboxWaiting | null> {
+  for (const row of await waitingOf(
+    db,
+    APP_FEE_SANDBOX_CONFIRM_ACTION,
+    actorId,
+  )) {
+    try {
+      return {
+        ...row.who,
+        ...checkedAppFeeSandboxPayload({ note: row.payload.note }),
+      };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/** Approved default 9: the latest sandbox record, with who recorded and approved it (masked). */
+async function sandboxRecord(
+  db: Database | Tx,
+): Promise<OpsAppFeeSandboxRecord | null> {
+  const row = await appFeeSandboxPassed(db);
+  if (!row) return null;
+  const emailOf = async (id: string | null) => {
+    if (!id) return null;
+    const [user] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, id));
+    return user?.email ? maskEmail(user.email) : '';
+  };
+  return {
+    confirmedBy: (await emailOf(row.confirmedBy)) ?? '',
+    approvedBy: await emailOf(row.approvedBy),
+    confirmedAt: row.createdAt.toISOString(),
+    note: row.note,
+  };
+}
+
 async function waitingRates(
   db: Database | Tx,
   actorId: string | null,
@@ -136,13 +186,16 @@ export async function opsAppFees(
   actorId: string | null = null,
   now: Date = new Date(),
 ): Promise<OpsAppFees> {
-  const [cap, history, waiting, rates, switchOn] = await Promise.all([
-    appFeeCapInForce(db, now),
-    appFeeCapHistory(db, 20),
-    waitingCap(db, actorId),
-    waitingRates(db, actorId),
-    featureOn(db, 'developer_app_fees'),
-  ]);
+  const [cap, history, waiting, rates, switchOn, sandbox, sandboxWaiting] =
+    await Promise.all([
+      appFeeCapInForce(db, now),
+      appFeeCapHistory(db, 20),
+      waitingCap(db, actorId),
+      waitingRates(db, actorId),
+      featureOn(db, 'developer_app_fees'),
+      sandboxRecord(db),
+      waitingSandbox(db, actorId),
+    ]);
   const earning = db
     .selectDistinct({ appId: ledgerAccounts.oauthAppId })
     .from(ledgerAccounts)
@@ -205,6 +258,8 @@ export async function opsAppFees(
     waiting,
     rates,
     switchOn,
+    sandbox,
+    sandboxWaiting,
     apps,
   };
 }
@@ -289,7 +344,7 @@ export async function opsAppEarnings(
         sql`${ledgerEntries.id} DESC`,
       )
       .limit(200);
-    lines = rows.map((row) => ({
+    const ledger: NonNullable<OpsAppEarnings['lines']> = rows.map((row) => ({
       at: row.at.toISOString(),
       kind: kindOf(String(row.operationType), row.operationKey, row.side),
       tip: row.tipId,
@@ -297,6 +352,31 @@ export async function opsAppEarnings(
       amountMinor: row.amountMinor.toString(),
       direction: row.side === 'credit' ? 'credit' : 'debit',
     }));
+    // F10 (round 4): a refund posts nothing to app_payable (the fee is kept), so its line is read
+    // from the refund itself, for ₦0, as the board draws "Refund of … by staff: app fee kept".
+    const refunds = await db.execute<{ tip_id: string; at: string | Date }>(sql`
+      SELECT t.id AS tip_id, min(COALESCE(r.sent_at, r.created_at)) AS at
+        FROM tip_refunds r
+        JOIN tips t ON t.id = r.tip_id
+        JOIN payment_intents i ON i.id = t.intent_id
+        JOIN tip_quotes q ON q.id = i.quote_id
+       WHERE q.app_id = ${appId} AND q.app_fee_minor > 0 AND r.status <> 'FAILED'
+       GROUP BY t.id
+       ORDER BY at DESC
+       LIMIT 200`);
+    const kept: NonNullable<OpsAppEarnings['lines']> = refunds.rows.map(
+      (row) => ({
+        at: new Date(row.at).toISOString(),
+        kind: 'refund_kept',
+        tip: row.tip_id,
+        payout: null,
+        amountMinor: '0',
+        direction: 'credit',
+      }),
+    );
+    lines = [...ledger, ...kept]
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+      .slice(0, 200);
   }
   return {
     app: {

@@ -17601,6 +17601,10 @@
                   "emailCode": {
                     "type": "string",
                     "pattern": "^\\d{6}$"
+                  },
+                  "feeToken": {
+                    "type": "string",
+                    "maxLength": 100
                   }
                 },
                 "required": [
@@ -21965,6 +21969,72 @@
                   "reason",
                   "capBps",
                   "processingPayer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "fees.manage"
+      }
+    },
+    "/v1/ops/developers/app-fees/sandbox": {
+      "post": {
+        "operationId": "OpsAppFees.recordSandbox",
+        "tags": [
+          "OpsAppFees"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason",
+                  "note"
                 ],
                 "additionalProperties": false
               }
@@ -34883,13 +34953,16 @@
                   "APP_LIMIT_REACHED",
                   "OAUTH_APP_NOT_FOUND",
                   "OAUTH_APP_STATE",
+                  "OAUTH_APP_HAS_EARNINGS",
                   "LIVE_KEY_HELD",
                   "WEBHOOK_TEST_LIMIT",
                   "KEY_ALERT_NOT_FOUND",
                   "DEVELOPER_LIMITS_CONFIRM_REQUIRED",
                   "APP_FEE_UNAVAILABLE",
                   "APP_FEE_TOO_HIGH",
-                  "APP_FEE_CAP_NOT_SET"
+                  "APP_FEE_CAP_NOT_SET",
+                  "APP_FEE_CHANGED",
+                  "APP_FEE_SANDBOX_NOT_PASSED"
                 ]
               },
               "message": {

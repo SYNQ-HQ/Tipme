@@ -215,6 +215,15 @@ const appRate = (value: unknown): string => {
   return bps === null || bps === undefined ? 'the plan’s rate' : pct(bps);
 };
 
+/** The sandbox record's note (approved default 9), as staff wrote it. */
+const sandboxNote = (value: unknown): string => {
+  const note =
+    typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>).note
+      : null;
+  return typeof note === 'string' ? note : '';
+};
+
 /** Each known action's record, as a sentence. */
 const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
   'feature_switch.set': (c, s) =>
@@ -500,6 +509,12 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
   'developer_app_rate.changed': (c, s) =>
     parts(
       `TipMe rate for app ${short(s)}: ${appRate(c.from)} → ${appRate(c.to)}`,
+      approved(c),
+    ),
+  // Approved default 9: the record that the app fees sandbox test passed, with its note.
+  'app_fee_sandbox.passed': (c) =>
+    parts(
+      `App fees sandbox test recorded as passed (“${sandboxNote(c.to)}”)`,
       approved(c),
     ),
 };

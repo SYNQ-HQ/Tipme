@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import type {
   AppEarningsView,
@@ -87,6 +88,7 @@ function view(over: Partial<AppEarningsView> = {}): AppEarningsView {
     },
     latest: [line(), line({ tip: 'tip_2', handle: 'tobi', state: 'waiting' })],
     belowZeroCause: null,
+    returned: null,
     held: null,
     ...over,
   };
@@ -110,6 +112,25 @@ async function open(
 }
 
 const sheet = (page: Page) => page.getByTestId('dpa-withdraw-sheet');
+
+/** Phone and desktop photos for the PR when APP_FEES_SCREENS names a folder (round 4). */
+async function photos(page: Page, name: string) {
+  const dir = process.env.APP_FEES_SCREENS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  for (const [width, height, label] of [
+    [390, 844, 'phone'],
+    [1440, 900, 'desktop'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: `${dir}/${name}-${label}.png`,
+      animations: 'disabled',
+      caret: 'hide',
+    });
+  }
+}
 
 /** Press and hold the sheet's Hold to withdraw until it fills (useHold, 900 ms). */
 async function holdToWithdraw(page: Page) {
@@ -419,5 +440,78 @@ test.describe('developers → app fees', () => {
     // under it mid-hold), so the hold finishes.
     await holdToWithdraw(page);
     await expect(sheet(page).getByText('SENT')).toBeVisible();
+  });
+
+  test('F3 (round 4): a withdrawal that came back opens “It came back”; Try again goes to the amount', async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, {
+      on: {
+        [`GET /apps/${CLIENT}/earnings`]: (route) =>
+          ok(route, view({ returned: { amountMinor: '2000000', at: NOW } })),
+      },
+    });
+    await page.getByRole('button', { name: 'Withdraw' }).click();
+    await expect(
+      sheet(page).getByRole('heading', { name: 'It came back' }),
+    ).toBeVisible();
+    await expect(sheet(page)).toContainText('Your bank sent the ₦20,000 back');
+    await expect(sheet(page)).toContainText(
+      'It’s in App earnings again, and the ₦50 fee was returned.',
+    );
+    await expect(
+      sheet(page).getByRole('link', { name: 'Check my bank' }),
+    ).toHaveAttribute('href', '/dashboard/settings#get-paid');
+    await expectDevelopersAccessible(page);
+    await photos(page, 'f3-came-back');
+    await sheet(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(sheet(page).getByLabel('Amount')).toBeVisible();
+  });
+
+  test('F1 (round 4): a percent above the cap is marked with the board’s words; the cap is never shown', async ({
+    page,
+  }, testInfo) => {
+    const patches: unknown[] = [];
+    await open(page, testInfo, {
+      on: {
+        [`GET /apps/${CLIENT}`]: (route) =>
+          ok(
+            route,
+            app({ fee: { kind: 'percent', bps: 500 }, feesOpen: true }),
+          ),
+        [`PATCH /apps/${CLIENT}`]: (route, body) => {
+          patches.push(body);
+          return refuse(route, 422, {
+            code: 'APP_FEE_TOO_HIGH',
+            message:
+              'That’s above the cap TipMe sets. Lower it to the cap or under.',
+          });
+        },
+      },
+    });
+    await page.goto(`/dashboard/developers/apps/${CLIENT}`);
+    await page.getByRole('textbox', { name: 'Percent' }).fill('15');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Check the field marked below.')).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: 'Percent' }),
+    ).toHaveAttribute('aria-invalid', 'true');
+    await expect(
+      page.getByText(
+        'That’s above the cap TipMe sets. Lower it to the cap or under.',
+      ),
+    ).toBeVisible();
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toMatchObject({ fee: { kind: 'percent', bps: 1500 } });
+    // The cap's number never shows: only "set in Ops".
+    await expect(page.locator('.dpa-fee')).not.toContainText(
+      /\d+(\.\d+)?%\s*cap/,
+    );
+    await expect(page.locator('.dpa-fee')).toContainText('set in Ops');
+    await expectDevelopersAccessible(page);
+    await page
+      .getByRole('textbox', { name: 'Percent' })
+      .scrollIntoViewIfNeeded();
+    await photos(page, 'f1-above-cap');
   });
 });

@@ -687,6 +687,16 @@ const wired = {
       happened: async () => (await now()) === next,
     };
   },
+  // Public API step 9 (approved default 9): the sandbox test record, one more each time.
+  'app_fee_sandbox.confirm': async () => {
+    const count = async () =>
+      (await q(`SELECT count(*)::int AS n FROM app_fee_sandbox_tests`))[0].n;
+    const next = (await count()) + 1;
+    return {
+      payload: { note: `Sandbox run ${next}: passed.` },
+      happened: async () => (await count()) === next,
+    };
+  },
   // Public API step 9: an app's TipMe rate, flipping between 300 and 400 bps.
   'developer_app_rate.change': async () => {
     const [{ user_id: owner }] = await q(

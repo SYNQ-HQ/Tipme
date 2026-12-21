@@ -25,12 +25,14 @@ import {
   ilike,
   inArray,
   isNull,
+  notInArray,
   or,
   sql,
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   auditEvents,
+  collectTransfers,
   oauthAppLogos,
   oauthAppRevisions,
   oauthApps,
@@ -47,8 +49,14 @@ import {
 } from './api-keys.js';
 import type { LiveKeyConfirm } from './developer-key-codes.js';
 import type { AppFeeSetting } from '@tipme/domain';
-import { appFeesOpen, feeColumnsOf, feeSettingOf } from './app-fee-settings.js';
+import {
+  appFeeCapInForce,
+  appFeesOpen,
+  feeColumnsOf,
+  feeSettingOf,
+} from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
+import { appBalanceIn } from './balance.js';
 import { maskEmail } from './email-address.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -422,6 +430,7 @@ export async function createOAuthApp(
   const run = async (tx: Tx) => {
     await lockOwner(tx, ownerUserId);
     await checkLogo(tx, ownerUserId, app.logoUploadId);
+    if (app.fee) await refuseAboveCap(tx, app.fee, now);
     const [{ held }] = (await tx
       .select({ held: sql<number>`count(*)::int` })
       .from(oauthApps)
@@ -588,6 +597,7 @@ export async function updateOAuthApp(
     if (app.reviewState === 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
     await checkLogo(tx, ownerUserId, edit.logoUploadId);
+    if (edit.fee !== undefined) await refuseAboveCap(tx, edit.fee, now);
     const [open] = await tx
       .select()
       .from(oauthAppRevisions)
@@ -801,6 +811,28 @@ export async function rollOAuthAppSecret(
   return { app: view!, clientSecret: secret, webhookSecrets: {} };
 }
 
+/** Whether the app has any money: App earnings not ₦0, or any of its money still moving. */
+async function appHasEarnings(tx: Tx, oauthAppId: string): Promise<boolean> {
+  const balance = await appBalanceIn(tx, oauthAppId);
+  if (
+    balance.balanceMinor !== 0n ||
+    balance.heldMinor !== 0n ||
+    balance.reservedMinor !== 0n
+  )
+    return true;
+  const [moving] = await tx
+    .select({ id: collectTransfers.id })
+    .from(collectTransfers)
+    .where(
+      and(
+        eq(collectTransfers.oauthAppId, oauthAppId),
+        notInArray(collectTransfers.status, ['paid', 'cancelled']),
+      ),
+    )
+    .limit(1);
+  return Boolean(moving);
+}
+
 /**
  * Deletes an app: every connection ends at once (each app gets `app.authorization.revoked` with
  * reason `deleted`), its open checkouts expire, and its client id never works again. Its endpoints
@@ -818,6 +850,12 @@ export async function deleteOAuthApp(
     // A suspended app stays, for Ops and the audit (fix round 1, M-4): its owner can't delete it away.
     if (app.reviewState === 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
+    // App fees (review I-4, Ruling: refuse, the simpler way): an app whose App earnings aren't ₦0
+    // stays, so its money stays readable and withdrawable and a deficit never escapes: money
+    // Ready, fees still on their way to the owner, a withdrawal or a transfer back in flight, or
+    // a balance below zero. Under the app row's lock, which withdrawals and disputes take too.
+    if (await appHasEarnings(tx, app.uuid))
+      throw new OperationError('OAUTH_APP_HAS_EARNINGS');
     await revokeGrantsIn(tx, {
       where: and(
         eq(oauthGrants.appId, app.uuid),
@@ -1380,6 +1418,22 @@ export async function mailAppDecision(
 }
 
 /** The app's own fee columns for a fee setting (step 9). */
+/**
+ * Board F1 (round 4): a percent above the cap in force is refused (APP_FEE_TOO_HIGH, "That’s above
+ * the cap TipMe sets. Lower it to the cap or under."). A fixed fee is never refused: on a small tip
+ * it is cut to the cap at checkout (approved default 5). With no cap stored, fees aren't open and
+ * nothing is compared.
+ */
+async function refuseAboveCap(
+  tx: Tx,
+  fee: AppFeeSetting,
+  now: Date,
+): Promise<void> {
+  if (fee.kind !== 'percent') return;
+  const cap = await appFeeCapInForce(tx, now);
+  if (cap && fee.bps > cap.capBps) throw new OperationError('APP_FEE_TOO_HIGH');
+}
+
 function appFeeColumnsOf(fee: AppFeeSetting): {
   feeKind: string;
   feeBps: number | null;

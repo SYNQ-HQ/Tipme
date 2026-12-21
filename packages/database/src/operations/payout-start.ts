@@ -606,8 +606,9 @@ async function claimStart(
 /**
  * Takes an unspent top-up for this account, if one is free. The profile lock makes two payouts
  * choose in turn. It is only spent once a payout is paid, so a failed payout leaves it for the next.
+ * Exported for the lock's test.
  */
-function claimFeeCredit(
+export function claimFeeCredit(
   db: Database,
   payout: Payout,
   accountRef: string,
@@ -616,13 +617,21 @@ function claimFeeCredit(
   return guarded(() =>
     db.transaction(async (tx) => {
       // The lock a withdrawal takes: the person's profile, the business (R2-B), or the
-      // organisation (Giving slice 3b).
-      if (payout.oauthAppId !== null)
+      // organisation (Giving slice 3b). An app's App earnings leave its owner's receive-only
+      // account, as their tips do, so it takes that account's lock, the owner's profile (review
+      // I-11): their two payouts never claim the same top-up. Then the app row.
+      if (payout.oauthAppId !== null) {
+        await tx.execute(sql`
+          SELECT op.id FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
+           WHERE oa.id = ${payout.oauthAppId}
+           ORDER BY op.created_at, op.id LIMIT 1
+             FOR UPDATE OF op`);
         await tx
           .select({ id: oauthApps.id })
           .from(oauthApps)
           .where(eq(oauthApps.id, payout.oauthAppId))
           .for('update');
+      }
       const owner = payout.oauthAppId === null ? payoutOwnerOf(payout) : null;
       switch (owner ? ownerKind(owner) : null) {
         case 'business':

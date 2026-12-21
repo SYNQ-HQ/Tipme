@@ -50,6 +50,7 @@ export interface ConsentFeeLine {
 export function consentFeeLine(
   appName: string,
   fee: AuthorizeFee | null | undefined,
+  { test = false }: { test?: boolean } = {},
 ): ConsentFeeLine | null {
   if (!fee) return null;
   if ('none' in fee)
@@ -72,6 +73,14 @@ export function consentFeeLine(
       say: `Until you allow it, tips to you keep the ${words(fee.was)} fee. Your other permissions stay as they are.`,
     };
   }
+  // Board F5 "Test mode" (round 4): test tips carry the fee as test money; no one pays it.
+  if (test)
+    return {
+      tone: 'fee',
+      title: `Adds ${words(setting)} to each test tip`,
+      isNew: fee.isNew,
+      say: 'Test tips use no real money, so no one pays it.',
+    };
   const example = feeExample(setting)!;
   const pays = koboWords(example.paysMinor);
   return {

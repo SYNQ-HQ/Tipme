@@ -5,6 +5,7 @@ import {
   blankAppForm,
   connectionsLine,
   fieldErrors,
+  formErrorsOf,
   limitWords,
   markedLine,
   reviewTag,
@@ -128,4 +129,15 @@ test('fix round 1: the uploaded logo goes in the body, and a refused logo is mar
   assert.deepEqual(Object.keys(fieldErrors(['logoUploadId'])), [
     'logoUploadId',
   ]);
+});
+
+test('F1: a fee above the cap marks the fee field with the board’s words; other refusals mark none', () => {
+  assert.deepEqual(formErrorsOf({ code: 'APP_FEE_TOO_HIGH' }), {
+    fee: 'That’s above the cap TipMe sets. Lower it to the cap or under.',
+  });
+  assert.deepEqual(
+    formErrorsOf({ code: 'VALIDATION_FAILED', fields: ['name'] }),
+    fieldErrors(['name']),
+  );
+  assert.deepEqual(formErrorsOf({ code: 'OAUTH_APP_STATE' }), {});
 });

@@ -24,6 +24,7 @@ import {
   appEarnings,
   appFeeLines,
   appFeeLinesCsv,
+  myProfileId,
   requestAppEarningsWithdrawal,
 } from '@tipme/database';
 import type { Response } from 'express';
@@ -34,15 +35,17 @@ import {
   SessionGuard,
   type AuthContext,
 } from '../auth/session.guard.js';
-import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
+import {
+  PARTNER_QUOTE_CACHE,
+  type RedisPartnerQuoteCache,
+} from '../infra/partner-quote-cache.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import {
   PAYOUT_PROVIDERS_TOKEN,
   type PayoutProviderSet,
 } from '../checkout/payment-provider.provider.js';
-import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
 
 const clientIdOf = (raw: string): string => {
   if (!OAUTH_CLIENT_ID_PATTERN.test(raw))
@@ -60,13 +63,31 @@ const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
  * out with.
  */
 @Controller('v1/me/developer/apps/:clientId/earnings')
-@UseGuards(DeveloperOpenGuard, OAuthAppsOpenGuard, SessionGuard, CsrfGuard)
+// M-3 (round 4 ruling): no DeveloperOpenGuard / OAuthAppsOpenGuard here. Money already earned stays
+// readable and withdrawable whatever those switches say, as with developer_app_fees going off.
+// The owner’s You collect limits still apply inside the withdrawal.
+@UseGuards(SessionGuard, CsrfGuard)
 export class AppEarningsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(PAYOUT_PROVIDERS_TOKEN)
     private readonly providers: PayoutProviderSet,
+    @Inject(PARTNER_QUOTE_CACHE)
+    private readonly partnerCache: RedisPartnerQuoteCache,
   ) {}
+
+  /**
+   * M-9: an app payout spends from the owner's own receive-only account, so the owner's withdrawal
+   * quote must ask the partner again (as a tip withdrawal does, dashboard.controller.ts).
+   */
+  private async invalidateQuotes(userId: string): Promise<void> {
+    const profileId = await myProfileId(this.database.db, userId);
+    await Promise.all(
+      [this.providers.active, ...this.providers.withdrawOnly].map((provider) =>
+        this.partnerCache.invalidate({ provider: provider.name, profileId }),
+      ),
+    );
+  }
 
   /** F3: withdraw App earnings (the ₦50 fee from the amount, ₦2,000 at least). */
   @Post('withdrawals')
@@ -83,18 +104,19 @@ export class AppEarningsController {
       data: 'idempotency-key',
     });
     const active = this.providers.active;
-    return {
-      data: await requestAppEarningsWithdrawal(this.database.db, {
-        clientId,
-        ownerUserId: auth.userId,
-        amountMinor: BigInt(body.amountMinor),
-        idempotencyKey: key,
-        provider: {
-          name: active.name,
-          ...(active.capabilities ? { capabilities: active.capabilities } : {}),
-        },
-      }),
-    };
+    await this.invalidateQuotes(auth.userId);
+    const result = await requestAppEarningsWithdrawal(this.database.db, {
+      clientId,
+      ownerUserId: auth.userId,
+      amountMinor: BigInt(body.amountMinor),
+      idempotencyKey: key,
+      provider: {
+        name: active.name,
+        ...(active.capabilities ? { capabilities: active.capabilities } : {}),
+      },
+    });
+    await this.invalidateQuotes(auth.userId);
+    return { data: result };
   }
 
   @Get()

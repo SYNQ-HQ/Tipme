@@ -5,6 +5,7 @@ import * as ops from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { UncertainProviderOutcomeError } from '../../packages/payments/dist/index.js';
 import { setSwitch } from './helpers.mjs';
+import { eq } from '../../packages/database/node_modules/drizzle-orm/index.js';
 
 /*
  * Public API step 9, the owner's decision of 21 Dec 2026 ("move app fees like tip shares"): an app's
@@ -576,6 +577,15 @@ test('a refund keeps the fee: the app’s share is untouched and still moves', a
     0,
   );
   assert.equal((await balanceOf(app.appId)).availableMinor, APP_NET);
+  // F10 (round 4): staff see the refund as its own line, "fee kept", for ₦0.
+  const ops10 = await ops.opsAppEarnings(database.db, app.appId, {
+    lines: true,
+  });
+  const kept = ops10.lines.filter((l) => l.kind === 'refund_kept');
+  assert.deepEqual(
+    kept.map(({ tip: t, amountMinor, payout }) => ({ t, amountMinor, payout })),
+    [{ t: tip.tipId, amountMinor: '0', payout: null }],
+  );
 });
 
 test('withdraw: a normal payout from the owner’s account that touches only app_payable; a failure gives it all back', async () => {
@@ -691,9 +701,414 @@ test('a loss after the owner withdrew: below zero blocks withdrawals; a new fee 
     1,
   );
   assert.equal(await refusal(withdraw(app, 200_000n)), 'BALANCE_BELOW_ZERO');
-  // The next fee fills the hole: back to zero, no longer below.
+  // The next fee fills the hole: back to zero, no longer below. It repays TipMe, so it stays
+  // with TipMe (review I-9) rather than moving to the owner.
   const next = await paidTip(app, at(7 * HOUR));
-  await moveFee(app, next, at(8 * HOUR));
+  assert.equal(
+    (await appRows(app.appId)).find((r) => r.tip_id === next.tipId).status,
+    'cancelled',
+  );
   assert.equal((await balanceOf(app.appId)).balanceMinor, 0n);
   assert.notEqual(await refusal(withdraw(app, 200_000n)), 'BALANCE_BELOW_ZERO');
+});
+
+/* ------------------------------------------------------------------ fix round 4 (review) */
+
+/** The supporter's whole payment on the tip: what a lost dispute is shared out against. */
+const paidOf = async (tip) =>
+  (await linesOf(`payment.${tip.attemptId}`))
+    .filter((l) => l.side === 'debit')
+    .reduce((sum, l) => sum + BigInt(l.amount), 0n);
+const adaShare = async (tip) =>
+  (
+    await q(
+      `SELECT id, status, review_reason, amount_minor::text AS amount FROM collect_transfers
+        WHERE tip_id = $1 AND kind = 'share' AND oauth_app_id IS NULL`,
+      [tip.tipId],
+    )
+  )[0];
+
+test('I-7: a staff hold on the tip’s share holds its app fee; releasing it releases both', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  const share = await adaShare(tip);
+  assert.equal(
+    await ops.holdCollectTransfer(database.db, {
+      transferId: share.id,
+      now: at(10 * MIN),
+    }),
+    true,
+  );
+  await waitOver(tip);
+  assert.equal(await release(at(HOUR)), 0, 'the app fee is held with the tip');
+  assert.equal((await appRows(app.appId))[0].status, 'waiting');
+  assert.equal(
+    await ops.retryCollectTransfer(database.db, {
+      transferId: share.id,
+      now: at(2 * HOUR),
+    }),
+    'waiting',
+  );
+  assert.equal(await release(at(2 * HOUR)), 1, 'released: the app fee moves');
+  assert.equal((await appRows(app.appId))[0].status, 'ready');
+});
+
+test('I-7: a tip whose wait was extended keeps its app fee waiting too', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await waitOver(tip);
+  await q(
+    `UPDATE collect_transfers SET release_after = $2
+      WHERE tip_id = $1 AND oauth_app_id IS NULL AND kind = 'share'`,
+    [tip.tipId, at(DAY)],
+  );
+  assert.equal(await release(at(HOUR)), 0);
+  assert.equal(await release(at(DAY + MIN)), 1);
+});
+
+test('I-7: a same-bank review or a name recheck on the person tipped holds the app fee', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await waitOver(tip);
+  await q(`UPDATE profiles SET collect_name_recheck_at = $2 WHERE id = $1`, [
+    ADA.id,
+    at(0),
+  ]);
+  assert.equal(await release(at(HOUR)), 0);
+  await q(`UPDATE profiles SET collect_name_recheck_at = NULL WHERE id = $1`, [
+    ADA.id,
+  ]);
+  await q(
+    `UPDATE collect_transfers SET status = 'review', review_reason = 'same_bank'
+      WHERE tip_id = $1 AND oauth_app_id IS NULL AND kind = 'share'`,
+    [tip.tipId],
+  );
+  assert.equal(await release(at(HOUR)), 0);
+});
+
+test('I-8: a partial lost dispute takes the app’s part in proportion, never from the person tipped', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  const paid = await paidOf(tip);
+  const before = BigInt((await adaShare(tip)).amount);
+  const disputed = TOTAL / 2n;
+  const appPart = (disputed * APP_NET) / paid;
+  assert.ok(appPart > 0n);
+  assert.equal(
+    (await apply(disputeEvent(tip, { amountMinor: disputed }), at(2 * HOUR)))
+      .outcome,
+    'opened',
+  );
+  await apply(
+    disputeEvent(tip, {
+      amountMinor: disputed,
+      eventType: 'dispute.updated',
+      status: 'lost',
+      occurredAt: at(3 * HOUR),
+    }),
+    at(3 * HOUR),
+  );
+  const [row] = await appRows(app.appId);
+  assert.equal(BigInt(row.amount), APP_NET - appPart, 'the app gives its part');
+  assert.equal(
+    BigInt((await adaShare(tip)).amount),
+    before - (disputed - appPart),
+    'the person gives only the rest',
+  );
+  assert.equal((await balanceOf(app.appId)).balanceMinor, APP_NET - appPart);
+});
+
+test('I-9: after TipMe covered a shortfall, the next fees repay TipMe first, then move to the owner', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  const out = await withdraw(app, APP_NET);
+  await payoutOutcome(out.payoutId, 'paid');
+  await lose(tip);
+  assert.equal((await balanceOf(app.appId)).balanceMinor, -APP_NET);
+  // The next fee stays with TipMe: it repays what TipMe covered, and nothing is sent.
+  const next = await paidTip(app, at(7 * HOUR));
+  const repaid = await linesOf(`app_fee_repay.${next.tipId}`);
+  assert.deepEqual(repaid, [
+    {
+      code: 'held_for_recipients',
+      app: app.appId,
+      profile: null,
+      side: 'credit',
+      amount: String(APP_NET),
+    },
+    {
+      code: 'platform_clearing',
+      app: null,
+      profile: null,
+      side: 'debit',
+      amount: String(APP_NET),
+    },
+  ]);
+  const nextRow = (await appRows(app.appId)).find(
+    (r) => r.tip_id === next.tipId,
+  );
+  assert.equal(nextRow.status, 'cancelled');
+  await waitOver(next);
+  const { provider, state } = partner();
+  await release(at(8 * HOUR));
+  await run(provider, at(8 * HOUR));
+  assert.equal(state.sends.length, 0);
+  const balance = await balanceOf(app.appId);
+  assert.equal(balance.balanceMinor, 0n);
+  assert.equal(balance.heldMinor, 0n);
+  // Cleared: the fee after that moves to the owner in full.
+  const third = await paidTip(app, at(9 * HOUR));
+  assert.deepEqual(await linesOf(`app_fee_repay.${third.tipId}`), []);
+  const { state: s3 } = await moveFee(app, third, at(10 * HOUR));
+  assert.equal(s3.sends[0].amountMinor, APP_NET);
+});
+
+test('I-9: fees already waiting when TipMe covers a shortfall repay it first', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  const out = await withdraw(app, APP_NET);
+  await payoutOutcome(out.payoutId, 'paid');
+  const waitingTip = await paidTip(app, at(2 * HOUR));
+  await lose(tip);
+  const repaid = await linesOf(`app_fee_repay.${waitingTip.tipId}`);
+  assert.equal(repaid.length, 2);
+  const row = (await appRows(app.appId)).find(
+    (r) => r.tip_id === waitingTip.tipId && r.kind === 'share',
+  );
+  assert.equal(row.status, 'cancelled');
+  assert.equal((await balanceOf(app.appId)).balanceMinor, 0n);
+});
+
+test('I-10: releasing a closed dispute’s hold releases the person’s share, not the app’s', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  assert.equal(
+    (await apply(disputeEvent(tip), at(2 * HOUR))).outcome,
+    'opened',
+  );
+  await apply(
+    disputeEvent(tip, {
+      eventType: 'dispute.closed',
+      status: 'closed',
+      occurredAt: at(3 * HOUR),
+    }),
+    at(3 * HOUR),
+  );
+  await ops.runDisputeSteps(database.db, { now: at(3 * HOUR) });
+  const held = await adaShare(tip);
+  assert.equal(held.status, 'review');
+  const [dispute] = await q(
+    `SELECT id FROM disputes WHERE partner_dispute_id = $1`,
+    [tip.disputeRef],
+  );
+  await database.db.transaction((tx) =>
+    ops.releaseDisputeHold(tx, { disputeId: dispute.id, now: at(4 * HOUR) }),
+  );
+  assert.notEqual((await adaShare(tip)).status, 'review');
+  await waitOver(tip);
+  assert.ok((await release(at(5 * HOUR))) >= 1);
+  assert.equal((await appRows(app.appId))[0].status, 'ready');
+});
+
+test('I-12: a loss while a withdrawal is in flight opens the below-zero issue', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  await withdraw(app, APP_NET);
+  await lose(tip);
+  assert.equal(
+    (await q(`SELECT 1 FROM issues WHERE kind = 'balance_below_zero'`)).length,
+    1,
+  );
+});
+
+test('I-6: App earnings withdrawals obey the owner’s You collect limits and share their daily total', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  // A first withdrawal cap below the amount.
+  const settings = (firstCap, from) =>
+    q(
+      `INSERT INTO collect_settings (id, cap_minor, cap_days, reminder_days, delay_hours, delay_for_days,
+         first_withdrawal_cap_minor, new_daily_limit_minor, new_daily_limit_days,
+         reserve_warning_minor, reserve_critical_minor, effective_from, reason)
+       VALUES ($1, 5000000, 14, ARRAY[3], 0, 0, $2, 20000000, 90, 2, 1, $3, 'Test')`,
+      [randomUUID(), firstCap, from],
+    );
+  await settings(200_000, at(-2 * DAY));
+  assert.equal(await refusal(withdraw(app, APP_NET)), 'WITHDRAWAL_FIRST_CAP');
+  // Tobi's tip withdrawals today leave ₦1,000 of the ₦200k day.
+  await q(
+    `INSERT INTO payouts (id, profile_id, amount_minor, currency, status, idempotency_key,
+       request_fingerprint)
+     VALUES ($1, $2, 19900000, 'NGN', 'PAID', $3, $3)`,
+    [randomUUID(), TOBI.id, randomUUID()],
+  );
+  assert.equal(await refusal(withdraw(app, APP_NET)), 'WITHDRAWAL_DAILY_LIMIT');
+  await q(`DELETE FROM payouts WHERE profile_id = $1`, [TOBI.id]);
+  // And an app withdrawal counts against the owner’s own day and first withdrawal.
+  await settings(5_000_000, at(-DAY));
+  await withdraw(app, APP_NET);
+  const room = await database.db.transaction((tx) =>
+    ops.collectWithdrawalRoom(tx, TOBI.id, new Date()),
+  );
+  assert.equal(room.firstCapMinor, null, 'no longer a first withdrawal');
+  assert.equal(room.dailyLeftMinor, 20_000_000n - APP_NET);
+});
+
+test('M-4: the last of App earnings under ₦2,000 can still be withdrawn in full', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  const first = await withdraw(app, 200_000n);
+  await payoutOutcome(first.payoutId, 'paid');
+  const left = APP_NET - 200_000n; // ₦450
+  assert.equal(await refusal(withdraw(app, 20_000n)), 'WITHDRAWAL_TOO_SMALL');
+  assert.equal(await refusal(withdraw(app, left)), 'accepted');
+});
+
+test('I-4: an app with App earnings, fees on their way or below zero can’t be deleted', async () => {
+  const app = await connectedApp();
+  const owner = await userOf(TOBI);
+  const del = () =>
+    refusal(ops.deleteOAuthApp(database.db, owner, app.clientId, at(HOUR)));
+  const tip = await paidTip(app);
+  assert.equal(await del(), 'OAUTH_APP_HAS_EARNINGS', 'a fee still waiting');
+  await ownerVerified();
+  await moveFee(app, tip);
+  assert.equal(await del(), 'OAUTH_APP_HAS_EARNINGS', 'Ready to withdraw');
+  const out = await withdraw(app, APP_NET);
+  assert.equal(await del(), 'OAUTH_APP_HAS_EARNINGS', 'a withdrawal in flight');
+  await payoutOutcome(out.payoutId, 'paid');
+  await lose(tip);
+  assert.equal(await del(), 'OAUTH_APP_HAS_EARNINGS', 'below zero');
+  // Filled again by a new fee (which repays TipMe): nothing left, so it can go.
+  await paidTip(app, at(7 * HOUR));
+  assert.equal(await del(), 'accepted');
+});
+
+test('I-11: an app payout takes the owner’s account lock to claim a fee top-up, as their tip payouts do', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  const out = await withdraw(app, APP_NET);
+  await q(
+    `INSERT INTO provider_fee_credits (account_reference, provider, currency, amount_minor,
+       transfer_reference, payout_id)
+     VALUES ($1, 'bachs', 'NGN', 5000, 'tr_fee_1', $2)`,
+    [TOBI_ACCOUNT, out.payoutId],
+  );
+  const [payout] = await database.db
+    .select()
+    .from(ops.schema.payouts)
+    .where(eq(ops.schema.payouts.id, out.payoutId));
+  // Tobi's own tip payout is choosing a top-up on the same account: it holds his profile.
+  const held = await database.pool.connect();
+  try {
+    await held.query('BEGIN');
+    await held.query('SELECT 1 FROM profiles WHERE id = $1 FOR UPDATE', [
+      TOBI.id,
+    ]);
+    let done = false;
+    const claim = ops
+      .claimFeeCredit(database.db, payout, TOBI_ACCOUNT, 5_000n)
+      .then((ref) => {
+        done = true;
+        return ref;
+      });
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(done, false, 'waits for the account’s lock');
+    await held.query('COMMIT');
+    assert.equal(await claim, 'tr_fee_1');
+  } finally {
+    held.release();
+  }
+});
+
+test('M-5: F2 says set up only when the receive-only account takes manual payouts, as Withdraw needs', async () => {
+  const app = await connectedApp();
+  await ownerVerified();
+  await q(
+    `UPDATE payment_accounts SET manual_payouts_at = NULL WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  const owner = await userOf(TOBI);
+  const read = () =>
+    ops.appEarnings(database.db, {
+      clientId: app.clientId,
+      ownerUserId: owner,
+      now: at(HOUR),
+    });
+  assert.equal((await read()).payout.setupNeeded, true);
+  await q(
+    `UPDATE payment_accounts SET manual_payouts_at = $2 WHERE profile_id = $1`,
+    [TOBI.id, at(-DAY)],
+  );
+  assert.equal((await read()).payout.setupNeeded, false);
+});
+
+test('M-6: recon reports an app-fee transfer the partner lists that TipMe never moved', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await waitOver(tip);
+  await release(at(HOUR));
+  const { provider, state } = partner();
+  await run(provider, at(HOUR));
+  assert.equal((await appRows(app.appId))[0].status, 'paid');
+  const stray = `tipme-appfee-${randomUUID()}`;
+  state.listed.push({
+    transferRef: 'tr_stray',
+    status: 'paid',
+    amountMinor: APP_NET,
+    currency: 'NGN',
+    group: stray,
+    accountRef: TOBI_ACCOUNT,
+  });
+  await ops.reconcileCollect(database.db, {
+    provider: { ...provider, listDisputes: async () => [] },
+    day: new Date(),
+  });
+  const raised = await q(
+    `SELECT dedupe_key FROM issues WHERE kind = 'collect_recon_mismatch' ORDER BY dedupe_key`,
+  );
+  assert.deepEqual(
+    raised.map((r) => r.dedupe_key),
+    [`collect_recon.transfer.${stray}.extra`],
+  );
+});
+
+test('F3: a withdrawal that came back is named in the view until the next one is made', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  const owner = await userOf(TOBI);
+  const read = () =>
+    ops.appEarnings(database.db, {
+      clientId: app.clientId,
+      ownerUserId: owner,
+    });
+  assert.equal((await read()).returned, null);
+  const first = await withdraw(app, APP_NET);
+  assert.equal((await read()).returned, null, 'on its way, not back');
+  await payoutOutcome(first.payoutId, 'failed');
+  const view = await read();
+  assert.equal(view.returned.amountMinor, String(APP_NET));
+  assert.equal(typeof view.returned.at, 'string');
+  // A new withdrawal replaces it.
+  await withdraw(app, APP_NET);
+  assert.equal((await read()).returned, null);
 });

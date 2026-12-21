@@ -153,8 +153,31 @@ test('no cap at first: the switch refuses to turn on; a cap waits for a second p
     `SELECT action FROM audit_events WHERE action = 'app_fee_cap.changed'`,
   );
   assert.ok(audit);
-  // With a cap and the processing payer stored, the switch turns on (owner, 21 Dec 2026: App
-  // earnings move like tip shares and are withdrawn, so the switch is built).
+  // A cap and the payer are not enough (approved default 9): the sandbox test must be recorded
+  // as passed first, by a second person too, with who, when and a note.
+  await assert.rejects(turnOn(asker), { code: 'APP_FEE_SANDBOX_NOT_PASSED' });
+  assert.equal((await ops.opsAppFees(database.db, asker)).sandbox, null);
+  const passed = await ask(asker, 'app_fee_sandbox.confirm', {
+    note: 'Pretend partner sandbox: fee moved, withdrawn, chargeback taken back.',
+  });
+  assert.equal(passed.state, 'pending');
+  const waiting = (await ops.opsAppFees(database.db, approver)).sandboxWaiting;
+  assert.equal(waiting.requestId, passed.requestId);
+  assert.equal(waiting.mine, false);
+  await assert.rejects(turnOn(asker), { code: 'APP_FEE_SANDBOX_NOT_PASSED' });
+  // A third person, so no code is used twice in one 30-second step.
+  const second = await person();
+  await approve(passed.requestId, second);
+  const record = (await ops.opsAppFees(database.db, asker)).sandbox;
+  assert.equal(
+    record.note,
+    'Pretend partner sandbox: fee moved, withdrawn, chargeback taken back.',
+  );
+  assert.match(record.confirmedBy, /@example\.com$/);
+  assert.match(record.approvedBy, /@example\.com$/);
+  assert.ok(Date.parse(record.confirmedAt));
+  // With a cap, the processing payer and the sandbox record stored, the switch turns on (owner,
+  // 21 Dec 2026: App earnings move like tip shares and are withdrawn, so the switch is built).
   await turnOn(asker);
   const [on] = await q(
     `SELECT enabled FROM feature_switches WHERE key = 'developer_app_fees'`,
@@ -262,6 +285,36 @@ test('the App fees routes: F8 starts Not set; a cap request waits; F10 reads an 
   });
   assert.ok(!Number.isNaN(Date.parse(requestedAt)));
   assert.ok(!requestedBy.includes('@example.com'), 'a masked email only');
+  // Approved default 9: the sandbox record is asked for the same way, and waits too.
+  assert.equal(waiting.sandbox, null);
+  const sandbox = await fetch(
+    `${stack.api}/v1/ops/developers/app-fees/sandbox`,
+    {
+      method: 'POST',
+      headers: browserHeaders(session.cookie),
+      body: JSON.stringify({
+        note: 'Sandbox run 1: all steps passed.',
+        reason: REASON,
+      }),
+    },
+  );
+  assert.equal(sandbox.status, 202, await sandbox.clone().text());
+  const asked2 = (
+    await (
+      await fetch(`${stack.api}/v1/ops/developers/app-fees`, {
+        headers: browserHeaders(session.cookie),
+      })
+    ).json()
+  ).data;
+  assert.equal(asked2.sandbox, null);
+  assert.equal(asked2.sandboxWaiting.note, 'Sandbox run 1: all steps passed.');
+  assert.equal(asked2.sandboxWaiting.mine, true);
+  const empty = await fetch(`${stack.api}/v1/ops/developers/app-fees/sandbox`, {
+    method: 'POST',
+    headers: browserHeaders(session.cookie),
+    body: JSON.stringify({ note: '', reason: REASON }),
+  });
+  assert.equal(empty.status, 400);
   const bad = await fetch(`${stack.api}/v1/ops/developers/app-fees/cap`, {
     method: 'POST',
     headers: browserHeaders(session.cookie),

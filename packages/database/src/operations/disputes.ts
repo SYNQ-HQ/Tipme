@@ -44,6 +44,7 @@ import {
   matchCollectAttempt,
   reduceUnsentShare,
   releaseHeldShare,
+  repayAppShortfall,
   sharePosition,
   takeUnsentShare,
   type SharePosition,
@@ -723,12 +724,22 @@ async function settleLost(
     return 'waiting_back';
   }
 
+  // App fees (review I-8, plan Task 5): the app's part comes first, in proportion to its fee in
+  // what the supporter paid, so the person tipped (and the business) never give any of it; they
+  // share only what is left of the disputed amount. Locks the app row.
+  const appPart = await appDisputePart(tx, {
+    paymentId: payment.id,
+    disputedMinor: row.amountMinor,
+    roomMinor: row.amountMinor,
+  });
+  const othersMinor = row.amountMinor - (appPart?.amountMinor ?? 0n);
+
   // The person's part: what it will be, before anything changes.
   let personMinor = 0n;
   let takeHeld: CollectTransferRow | null = null;
   if (position.state === 'held') {
     const recovery = disputeRecovery({
-      disputedMinor: row.amountMinor,
+      disputedMinor: othersMinor,
       netMinor: position.row.amountMinor,
       share: { state: 'held', heldMinor: position.row.amountMinor },
     });
@@ -740,7 +751,7 @@ async function settleLost(
     // What a refund of this tip already took back is TipMe's to use first (RC1).
     const fromRefund = min(
       refunds.heldMinor,
-      min(row.amountMinor, moved.amountMinor),
+      min(othersMinor, moved.amountMinor),
     );
     personMinor = fromRefund;
     const [back] = await tx
@@ -757,14 +768,14 @@ async function settleLost(
       if (back.status !== 'paid')
         return waiting(tx, row, now, 'the transfer back is not paid yet');
       personMinor = fromRefund + back.amountMinor;
-    } else if (fromRefund < min(row.amountMinor, moved.amountMinor)) {
+    } else if (fromRefund < min(othersMinor, moved.amountMinor)) {
       // The same cap as on open: this tip's share, at most what is still in the balance.
       const inBalance =
         row.shareStep === 'balance'
           ? row.heldMinor
           : await fromMovedShare(tx, row, moved);
       const recovery = disputeRecovery({
-        disputedMinor: row.amountMinor - fromRefund,
+        disputedMinor: othersMinor - fromRefund,
         netMinor: moved.amountMinor - fromRefund,
         share: { state: 'moved', inBalanceMinor: inBalance },
       });
@@ -803,7 +814,7 @@ async function settleLost(
   }
 
   // The business's part (R3), up to what is still disputed.
-  const left = row.amountMinor - personMinor;
+  const left = othersMinor - personMinor;
   let businessMinor = 0n;
   let takeSweep: ShareSweepRow | null = null;
   let absorbedBusiness: bigint | null = null;
@@ -859,16 +870,11 @@ async function settleLost(
     }
   }
 
-  // App fees (owner, 21 Dec 2026): the app's part, from what is left after the person's and the
-  // business's. Still held for it: taken from there. Moved to its owner's account: taken back from
-  // there by a `back` transfer first (as a tip's share), and only what isn't there any more is
-  // TipMe's to cover and the app's to owe (below zero). Decided before anything changes.
-  const appStep = await appDisputeStep(tx, {
-    row,
-    paymentId: payment.id,
-    roomMinor: row.amountMinor - personMinor - businessMinor,
-    now,
-  });
+  // App fees (owner, 21 Dec 2026): the app's part (worked out above). Still held for it: taken from
+  // there. Moved to its owner's account: taken back from there by a `back` transfer first (as a
+  // tip's share), and only what isn't there any more is TipMe's to cover and the app's to owe
+  // (below zero). Decided before anything changes.
+  const appStep = await appDisputeStep(tx, { row, part: appPart, now });
   if (appStep.kind === 'wait') return appStep.result;
 
   // Everything is known: take what is held, and book the loss, together.
@@ -1001,9 +1007,14 @@ async function settleLost(
       ...(app ? { app } : {}),
     }),
   });
+  // Review I-9: what TipMe just covered is repaid first from the app's fees still held for it.
+  if (app && app.amountMinor > app.heldMinor)
+    await repayAppShortfall(tx, { oauthAppId: app.oauthAppId, now });
   // Taken after the app withdrew it: its App earnings read below zero and its withdrawals stop.
-  // Nothing is collected automatically; staff are told once.
-  if (app && (await appBalanceIn(tx, app.oauthAppId)).balanceMinor < 0n)
+  // Nothing is collected automatically; staff are told once. A withdrawal still in flight counts as
+  // gone (review I-12): once paid it leaves the app below zero, so staff hear now.
+  const after = app ? await appBalanceIn(tx, app.oauthAppId) : null;
+  if (app && after && after.balanceMinor - after.reservedMinor < 0n)
     await openIssue(tx, {
       dedupeKey: `balance_below_zero.dispute_loss.${row.id}.${app.oauthAppId}`,
       kind: 'balance_below_zero',
@@ -1049,13 +1060,13 @@ type AppDisputeStep =
  */
 async function appDisputeStep(
   tx: Tx,
-  i: { row: DisputeRow; paymentId: string; roomMinor: bigint; now: Date },
+  i: {
+    row: DisputeRow;
+    part: { oauthAppId: string; amountMinor: bigint } | null;
+    now: Date;
+  },
 ): Promise<AppDisputeStep> {
-  const part = await appDisputePart(tx, {
-    paymentId: i.paymentId,
-    disputedMinor: i.row.amountMinor,
-    roomMinor: i.roomMinor,
-  });
+  const part = i.part;
   if (!part) return { kind: 'none' };
   const [share] = await tx
     .select()

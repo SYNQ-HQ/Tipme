@@ -13,6 +13,7 @@ import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   feeFreeCredits,
+  oauthApps,
   paymentAttempts,
   paymentIntents,
   providerEvents,
@@ -28,6 +29,7 @@ import { enqueueOutbox } from './outbox.js';
 import { recordTransition } from './transitions.js';
 import { scheduleCollectSweep, scheduleShareSweep } from './share-transfers.js';
 import {
+  repayAppShortfall,
   scheduleAppFeeTransfer,
   scheduleCollectTransfer,
 } from './collect-transfers.js';
@@ -454,7 +456,7 @@ async function apply(
       environment: collectEnvironment(event),
     });
     // App fees (owner, 21 Dec 2026): the app's part moves to its owner's account like the share.
-    if (appFee && appFee.feeMinor > appFee.processingMinor)
+    if (appFee && appFee.feeMinor > appFee.processingMinor) {
       await scheduleAppFeeTransfer(tx, {
         tipId: tip.id,
         oauthAppId: appFee.oauthAppId,
@@ -464,6 +466,15 @@ async function apply(
         settledAt: now,
         environment: collectEnvironment(event),
       });
+      // Review I-9: while TipMe is still out of what it covered of a lost dispute for this app,
+      // the new fee repays it first (under the app row's lock, as the dispute takes it).
+      await tx
+        .select({ id: oauthApps.id })
+        .from(oauthApps)
+        .where(eq(oauthApps.id, appFee.oauthAppId))
+        .for('update');
+      await repayAppShortfall(tx, { oauthAppId: appFee.oauthAppId, now });
+    }
     if (share)
       await scheduleCollectSweep(tx, {
         tipId: tip.id,

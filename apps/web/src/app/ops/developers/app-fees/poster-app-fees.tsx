@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   APP_FEE_PROCESSING_PAYERS,
+  APP_FEE_SANDBOX_NOTE_MAX,
   appFeeWords,
   bpsWords,
   koboWords,
@@ -36,7 +37,11 @@ import {
   type CapForm,
 } from '@/lib/developers/ops-app-fee-words';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
-import { changeAppFeeCap, loadAppFees } from '@/lib/ops-developers-api';
+import {
+  changeAppFeeCap,
+  loadAppFees,
+  recordAppFeeSandbox,
+} from '@/lib/ops-developers-api';
 import { LockedPage } from '../developers-poster-parts';
 
 // Ops → Developers → App fees (public API step 9, board F8): the most an app may add to a tip and
@@ -91,12 +96,175 @@ function CapRows({ data }: { data: OpsAppFees }) {
         <dd>
           {data.switchOn
             ? 'On'
-            : cap
-              ? 'Off · can be turned on (money switch, two people)'
-              : 'Off · can’t be turned on until both above are set'}
+            : !cap
+              ? 'Off · can’t be turned on until both above are set'
+              : !data.sandbox
+                ? 'Off · can’t be turned on until the sandbox test is recorded'
+                : 'Off · can be turned on (money switch, two people)'}
         </dd>
       </div>
     </dl>
+  );
+}
+
+// Approved default 9: developer_app_fees stays off until a person records that the sandbox test
+// passed (app_fee_sandbox.confirm, two people). Builders never set it; the owner runs the test.
+function SandboxCard({
+  data,
+  manage,
+  onDone,
+}: {
+  data: OpsAppFees;
+  manage: boolean;
+  onDone: (said: Said) => void;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const record = data.sandbox ?? null;
+  const waiting = data.sandboxWaiting ?? null;
+  const send = async () => {
+    if (!note.trim() || !why.trim()) {
+      setProblem('Write what you checked and why.');
+      return;
+    }
+    setBusy(true);
+    setProblem('');
+    const answer = await recordAppFeeSandbox({
+      note: note.trim(),
+      reason: why.trim(),
+    });
+    setBusy(false);
+    if (answer.kind === 'refused') {
+      setProblem(answer.message ?? 'That didn’t go through. Nothing changed.');
+      return;
+    }
+    setOpen(false);
+    onDone(
+      answer.kind === 'waiting'
+        ? {
+            tone: 'neutral',
+            title: 'Sent',
+            text: 'A second person with fees.manage approves it in Approvals.',
+          }
+        : {
+            tone: 'success',
+            title: 'Recorded',
+            text: 'The sandbox test is recorded as passed.',
+          },
+    );
+  };
+  return (
+    <OpsCard title="Sandbox test">
+      <dl className="ops-kv">
+        <div>
+          <dt>Status</dt>
+          <dd>
+            {record ? (
+              <>
+                <b>Passed</b> · recorded by {record.confirmedBy}
+                {record.approvedBy
+                  ? `, approved by ${record.approvedBy}`
+                  : ''}, {when(record.confirmedAt)}
+              </>
+            ) : waiting ? (
+              <>
+                <b>Waiting for a second person</b> · sent by{' '}
+                {waiting.mine ? 'you' : waiting.requestedBy || 'staff'},{' '}
+                {when(waiting.requestedAt)}
+              </>
+            ) : (
+              <>
+                <b>Not recorded</b> · the switch stays off until it is
+              </>
+            )}
+          </dd>
+        </div>
+        {(record || waiting) && (
+          <div>
+            <dt>Note</dt>
+            <dd>“{record ? record.note : waiting!.note}”</dd>
+          </div>
+        )}
+      </dl>
+      {manage && !waiting && (
+        <div className="ops-acts">
+          <button
+            type="button"
+            className="dp-pill ops-pill-chip"
+            onClick={() => {
+              setNote('');
+              setWhy('');
+              setProblem('');
+              setOpen(true);
+            }}
+          >
+            {record ? 'Record a new test…' : 'Record the test as passed…'}
+          </button>
+        </div>
+      )}
+      <PosterSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        busy={busy}
+        title="Record the sandbox test"
+        testId="ops-app-fee-sandbox"
+      >
+        {open && (
+          <div className="ops-dps-page ops-dev-form">
+            <label htmlFor={`${id}-note`}>
+              <b>What did the test check?</b>
+            </label>
+            <textarea
+              id={`${id}-note`}
+              className="ops-inp ops-why"
+              maxLength={APP_FEE_SANDBOX_NOTE_MAX}
+              rows={3}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <label htmlFor={`${id}-why`}>
+              <b>Why?</b>
+            </label>
+            <textarea
+              id={`${id}-why`}
+              className="ops-inp ops-why"
+              maxLength={500}
+              rows={2}
+              value={why}
+              onChange={(event) => setWhy(event.target.value)}
+            />
+            <p className="ops-mute">
+              Serious action app_fee_sandbox.confirm: a second person with
+              fees.manage approves. The switch can’t go on until then.
+            </p>
+            {problem && (
+              <p role="alert" className="ops-error">
+                <strong>Not sent.</strong> {problem}
+              </p>
+            )}
+            <div className="ops-acts">
+              <HoldPill
+                label="Hold to send for approval"
+                name="Hold to send for approval: the sandbox test passed"
+                onDone={() => void send()}
+              />
+              <button
+                type="button"
+                className="dp-pill ops-pill-chip"
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </PosterSheet>
+    </OpsCard>
   );
 }
 
@@ -388,6 +556,17 @@ export function PosterAppFees() {
           <CapRows data={data} />
         </OpsCard>
       )}
+      {data && (
+        <SandboxCard
+          data={data}
+          manage={manage}
+          onDone={(next) => {
+            setSaid(next);
+            if (next.tone === 'success') fire('RECORDED');
+            reload();
+          }}
+        />
+      )}
       {data && !data.current && !waiting && (
         <OpsCard title="Why it’s empty">
           <p>
@@ -402,7 +581,7 @@ export function PosterAppFees() {
           {over.length === 0 ? (
             <p>
               None. An app whose fee is above a new cap is cut to the cap on new
-              checkouts, and its owner is emailed.
+              checkouts.
             </p>
           ) : (
             <ul className="ops-list">

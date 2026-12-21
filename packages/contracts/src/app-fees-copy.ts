@@ -12,18 +12,26 @@ import type { OpsPermission } from './ops-catalogue.js';
 export const APP_FEE_CAP_CHANGE = 'app_fee_cap.change';
 /** A custom TipMe rate on one app's tips (decision 10): two people. */
 export const DEVELOPER_APP_RATE_CHANGE = 'developer_app_rate.change';
+/**
+ * Approved default 9: the record that the app fees sandbox test passed (who, when, a note), without
+ * which `developer_app_fees` stays off: two people, as the cap. Staff record it; never the builder.
+ */
+export const APP_FEE_SANDBOX_CONFIRM = 'app_fee_sandbox.confirm';
 
 export const APP_FEE_SERIOUS_ACTIONS = [
   APP_FEE_CAP_CHANGE,
   DEVELOPER_APP_RATE_CHANGE,
+  APP_FEE_SANDBOX_CONFIRM,
 ] as const;
 export const APP_FEE_SERIOUS_ACTION_WORDS = {
   'app_fee_cap.change': 'Set the app fee cap and who pays processing on it',
   'developer_app_rate.change': 'Set a custom TipMe rate for an app',
+  'app_fee_sandbox.confirm': 'Record that the app fees sandbox test passed',
 } as const satisfies Record<(typeof APP_FEE_SERIOUS_ACTIONS)[number], string>;
 export const APP_FEE_SERIOUS_ACTION_PERMISSIONS = {
   'app_fee_cap.change': 'fees.manage',
   'developer_app_rate.change': 'fees.manage',
+  'app_fee_sandbox.confirm': 'fees.manage',
 } as const satisfies Record<
   (typeof APP_FEE_SERIOUS_ACTIONS)[number],
   OpsPermission

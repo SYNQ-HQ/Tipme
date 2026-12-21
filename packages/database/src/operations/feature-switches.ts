@@ -24,7 +24,7 @@ import {
   featureSwitchChanges,
   featureSwitches,
 } from '../schema.js';
-import { appFeeCapInForce } from './app-fee-settings.js';
+import { appFeeCapInForce, appFeeSandboxPassed } from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -260,16 +260,16 @@ export async function setFeatureSwitch(
   if (!isFeatureSwitch(input.key) || typeof input.on !== 'boolean')
     throw new OperationError('INVALID_INPUT');
   const key = input.key;
-  // App fees (step 9, decision 8): no app fee without a cap and a processing payer, both open money
-  // items the owner sets in Ops (F8). Until a cap is stored the switch can't turn on;
-  // checked first so staff see the cap is missing, then SWITCH_NOT_BUILT while App earnings have no
-  // withdrawal.
-  if (
-    input.on &&
-    key === 'developer_app_fees' &&
-    !(await appFeeCapInForce(tx, input.now))
-  )
-    throw new OperationError('APP_FEE_CAP_NOT_SET');
+  // App fees (step 9, decision 8 and approved default 9): no app fee without a cap and a processing
+  // payer, both open money items the owner sets in Ops (F8), and a record that the sandbox test
+  // passed (staff, two people). Until both are stored the switch can't turn on; the cap is checked
+  // first so staff see what is missing in order.
+  if (input.on && key === 'developer_app_fees') {
+    if (!(await appFeeCapInForce(tx, input.now)))
+      throw new OperationError('APP_FEE_CAP_NOT_SET');
+    if (!(await appFeeSandboxPassed(tx)))
+      throw new OperationError('APP_FEE_SANDBOX_NOT_PASSED');
+  }
   if (input.on && !featureSwitchBuilt(key))
     throw new OperationError('SWITCH_NOT_BUILT');
   const [row] = await tx

@@ -167,10 +167,14 @@ test('the money switch: developer_app_fees, off, no variable', () => {
   assert.equal(entry.seed, undefined);
 });
 
-test('the cap and an app’s rate are two-person actions needing fees.manage', () => {
+test('the cap, an app’s rate and the sandbox record are two-person actions needing fees.manage', () => {
   assert.deepEqual(
     [...APP_FEE_SERIOUS_ACTIONS],
-    ['app_fee_cap.change', 'developer_app_rate.change'],
+    [
+      'app_fee_cap.change',
+      'developer_app_rate.change',
+      'app_fee_sandbox.confirm',
+    ],
   );
   for (const action of APP_FEE_SERIOUS_ACTIONS) {
     assert.ok(SERIOUS_ACTIONS.includes(action), action);
@@ -183,6 +187,10 @@ test('the cap and an app’s rate are two-person actions needing fees.manage', (
   assert.equal(
     SERIOUS_ACTION_WORDS['developer_app_rate.change'],
     'Set a custom TipMe rate for an app',
+  );
+  assert.equal(
+    SERIOUS_ACTION_WORDS['app_fee_sandbox.confirm'],
+    'Record that the app fees sandbox test passed',
   );
 });
 

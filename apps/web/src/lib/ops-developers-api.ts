@@ -89,6 +89,10 @@ export const changeAppFeeCap = (body: {
   reason: string;
 }) => opsAct<OpsAppFees>(`${BASE}/app-fees/cap`, { method: 'POST', body });
 
+/** Approved default 9: record that the app fees sandbox test passed (two people). */
+export const recordAppFeeSandbox = (body: { note: string; reason: string }) =>
+  opsAct<OpsAppFees>(`${BASE}/app-fees/sandbox`, { method: 'POST', body });
+
 export const loadAppEarnings = (appId: string) =>
   opsFetch<OpsAppEarnings>(`${BASE}/app-fees/${encodeURIComponent(appId)}`);
 

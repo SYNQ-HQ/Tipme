@@ -1,7 +1,12 @@
 import type { AppFeePayer, AppFeeSetting } from '@tipme/domain';
 import { and, desc, eq, lte, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { appFeeCapSettings, approvalRequests, oauthApps } from '../schema.js';
+import {
+  appFeeCapSettings,
+  appFeeSandboxTests,
+  approvalRequests,
+  oauthApps,
+} from '../schema.js';
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { featureOn } from './feature-switches.js';
@@ -19,6 +24,84 @@ import { withAuditChange } from './staff.js';
 
 export const APP_FEE_CAP_CHANGE_ACTION = 'app_fee_cap.change';
 export const DEVELOPER_APP_RATE_CHANGE_ACTION = 'developer_app_rate.change';
+export const APP_FEE_SANDBOX_CONFIRM_ACTION = 'app_fee_sandbox.confirm';
+
+/** The longest note on a sandbox test record (the table's check). */
+const SANDBOX_NOTE_MAX = 500;
+
+export interface AppFeeSandboxRow {
+  id: string;
+  note: string;
+  confirmedBy: string;
+  approvedBy: string | null;
+  createdAt: Date;
+}
+
+/**
+ * Approved default 9: the latest record that the app fees sandbox test passed, or null. The switch
+ * can't turn on without one; staff record it (two people), never the build.
+ */
+export async function appFeeSandboxPassed(
+  db: Database | Tx,
+): Promise<AppFeeSandboxRow | null> {
+  const [row] = await db
+    .select({
+      id: appFeeSandboxTests.id,
+      note: appFeeSandboxTests.note,
+      confirmedBy: appFeeSandboxTests.confirmedBy,
+      approvedBy: appFeeSandboxTests.approvedBy,
+      createdAt: appFeeSandboxTests.createdAt,
+    })
+    .from(appFeeSandboxTests)
+    .orderBy(desc(appFeeSandboxTests.createdAt), desc(appFeeSandboxTests.id))
+    .limit(1);
+  return row ?? null;
+}
+
+/** The sandbox record's payload: a note of what was checked, 1–500 characters. */
+export function checkedAppFeeSandboxPayload(payload: { note: unknown }): {
+  note: string;
+} {
+  const note = typeof payload.note === 'string' ? payload.note.trim() : '';
+  if (note.length < 1 || note.length > SANDBOX_NOTE_MAX)
+    throw new OperationError('INVALID_INPUT');
+  return { note };
+}
+
+/** Stores the record, audited, inside its serious action. */
+export async function recordAppFeeSandboxPassed(
+  tx: Tx,
+  input: {
+    note: string;
+    actorId: string;
+    approvedBy: string | null;
+    reason: string;
+    now: Date;
+  },
+): Promise<void> {
+  const { note } = checkedAppFeeSandboxPayload(input);
+  const id = newId();
+  await tx.insert(appFeeSandboxTests).values({
+    id,
+    note,
+    confirmedBy: input.actorId,
+    approvedBy: input.approvedBy,
+    reason: input.reason,
+    createdAt: input.now,
+  });
+  await recordAudit(tx, {
+    staffUserId: input.actorId,
+    action: 'app_fee_sandbox.passed',
+    permission: 'fees.manage',
+    subjectType: 'app_fee_sandbox_tests',
+    subjectId: id,
+    reason: withAuditChange(input.reason, {
+      to: { note },
+      approvedBy: input.approvedBy,
+    }),
+    now: input.now,
+  });
+}
 
 export interface AppFeeCapRow {
   id: string;

@@ -289,20 +289,24 @@ test('a whole lost dispute takes back the app’s part; TipMe absorbs only the r
   );
 });
 
-test('a partial dispute Ada’s held share covers leaves the app untouched (her recovery is unchanged)', async () => {
+test('I-8: a partial lost dispute takes the app’s part in proportion first; Ada gives only the rest', async () => {
   const app = await connectedApp();
   const tip = await paidTip(app);
-  const disputeId = await lose(tip, TOTAL / 2n);
+  const disputed = TOTAL / 2n;
+  const disputeId = await lose(tip, disputed);
   const lines = await balanced(`dispute_loss.${disputeId}`);
+  // Round 4 (review I-8): the app's part is never taken from the recipient, even when her held
+  // share could cover the whole loss.
+  const appPart = (disputed * (FEE - PROCESSING)) / TOTAL;
   assert.equal(
-    lines.find((l) => l.code === 'app_payable'),
-    undefined,
+    lines.find((l) => l.code === 'app_payable').amount,
+    String(appPart),
   );
   assert.equal(
     lines.find((l) => l.code === 'held_for_recipients').amount,
-    String(TOTAL / 2n),
+    String(disputed - appPart),
   );
-  assert.equal(await appBalance(app.appId), FEE - PROCESSING);
+  assert.equal(await appBalance(app.appId), FEE - PROCESSING - appPart);
 });
 
 test('past what Ada can give back, the app gives its part in proportion; TipMe absorbs the rest', async () => {

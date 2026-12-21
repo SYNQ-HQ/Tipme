@@ -48,6 +48,14 @@ export function payNoteOf(code: string, host: string | null): PayNote {
         title: 'Tips can’t be taken here right now',
         body: 'You haven’t been charged. Please try again later.',
       };
+    // Step 9 (review I-2): the app's fee changed since the page read it. The page reads again.
+    case 'APP_FEE_CHANGED':
+      return {
+        tone: 'warn',
+        title: 'The app’s fee changed',
+        body: 'You haven’t been charged. Check the new total, then pay.',
+        carryOn: true,
+      };
     case 'TIP_NOT_PAYABLE':
       return {
         tone: 'calm',

@@ -1830,6 +1830,84 @@
       },
       "isRLSEnabled": false
     },
+    "public.app_fee_sandbox_tests": {
+      "name": "app_fee_sandbox_tests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed_by": {
+          "name": "confirmed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "app_fee_sandbox_tests_confirmed_by_users_id_fk": {
+          "name": "app_fee_sandbox_tests_confirmed_by_users_id_fk",
+          "tableFrom": "app_fee_sandbox_tests",
+          "tableTo": "users",
+          "columnsFrom": ["confirmed_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "app_fee_sandbox_tests_approved_by_users_id_fk": {
+          "name": "app_fee_sandbox_tests_approved_by_users_id_fk",
+          "tableFrom": "app_fee_sandbox_tests",
+          "tableTo": "users",
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "app_fee_sandbox_tests_note": {
+          "name": "app_fee_sandbox_tests_note",
+          "value": "char_length(\"app_fee_sandbox_tests\".\"note\") BETWEEN 1 AND 500"
+        },
+        "app_fee_sandbox_tests_reason": {
+          "name": "app_fee_sandbox_tests_reason",
+          "value": "char_length(\"app_fee_sandbox_tests\".\"reason\") > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.approval_requests": {
       "name": "approval_requests",
       "schema": "",
@@ -5563,6 +5641,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "app_fee_minor": {
+          "name": "app_fee_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -5699,6 +5783,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "dev_test_checkouts_app_fee": {
+          "name": "dev_test_checkouts_app_fee",
+          "value": "\"dev_test_checkouts\".\"app_fee_minor\" IS NULL OR \"dev_test_checkouts\".\"app_fee_minor\" > 0"
+        },
         "dev_test_checkouts_status": {
           "name": "dev_test_checkouts_status",
           "value": "\"dev_test_checkouts\".\"status\" IN ('pending', 'paid', 'failed', 'expired')"

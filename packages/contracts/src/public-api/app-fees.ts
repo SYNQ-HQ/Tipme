@@ -57,6 +57,20 @@ export const opsAppFeeCapChangeSchema = opsReasonSchema
   .strict();
 export type OpsAppFeeCapChange = z.infer<typeof opsAppFeeCapChangeSchema>;
 
+/** The longest note on the sandbox test record. */
+export const APP_FEE_SANDBOX_NOTE_MAX = 500;
+
+/**
+ * `POST /v1/ops/developers/app-fees/sandbox` (approved default 9): record that the app fees sandbox
+ * test passed, with a note of what was checked. A serious action, as the cap.
+ */
+export const opsAppFeeSandboxSchema = opsReasonSchema
+  .extend({
+    note: z.string().trim().min(1).max(APP_FEE_SANDBOX_NOTE_MAX),
+  })
+  .strict();
+export type OpsAppFeeSandbox = z.infer<typeof opsAppFeeSandboxSchema>;
+
 /**
  * `POST /v1/ops/developers/apps/:id/rate` (F9): TipMe's rate on this app's tips, within the plan-fee
  * bounds (never below 2%), or null to go back to the plan rate. `agreement` names the signed deal.
@@ -123,6 +137,11 @@ export interface AppEarningsView {
   } | null;
   /** A fee held while a dispute is open (the newest one). */
   held: { feeMinor: string; handle: string } | null;
+  /**
+   * F3 "It came back": the newest withdrawal, when the bank sent it back, with what returned to
+   * App earnings (the amount and the ₦50 fee) and when it was asked for; null otherwise.
+   */
+  returned: { amountMinor: string; at: string } | null;
 }
 
 /** One fee, tip by tip (F4). Never the supporter's name or message. */
@@ -189,6 +208,13 @@ export interface OpsAppFees {
   rates: OpsAppRateWaiting[];
   /** The switch's state, so the page can say fees are off. */
   switchOn: boolean;
+  /**
+   * Approved default 9: the latest record that the sandbox test passed (masked emails), or null:
+   * `developer_app_fees` can't turn on without one. Optional: the web deploys first.
+   */
+  sandbox?: OpsAppFeeSandboxRecord | null;
+  /** A sandbox record waiting for a second person; null when none waits. */
+  sandboxWaiting?: OpsAppFeeSandboxWaiting | null;
   apps: {
     appId: string;
     clientId: string;
@@ -211,6 +237,19 @@ interface OpsWaitingWho {
   requestedAt: string;
   /** The reader asked for it: they may cancel it, and someone else approves it. */
   mine: boolean;
+}
+
+/** The sandbox test recorded as passed: who recorded it, who approved, when, and the note. */
+export interface OpsAppFeeSandboxRecord {
+  confirmedBy: string;
+  approvedBy: string | null;
+  confirmedAt: string;
+  note: string;
+}
+
+/** A sandbox record waiting for a second person. */
+export interface OpsAppFeeSandboxWaiting extends OpsWaitingWho {
+  note: string;
 }
 
 /** A cap request waiting for a second person (F8). */

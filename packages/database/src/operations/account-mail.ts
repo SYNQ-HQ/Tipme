@@ -11,6 +11,7 @@ import {
   approvalRequests,
   businesses,
   businessManagers,
+  oauthApps,
   paymentAttempts,
   payouts,
   profiles,
@@ -328,10 +329,29 @@ export function mailForDomainEvent(
           amount: payouts.amountMinor,
           groupId: payouts.withdrawalGroupId,
           organisationId: payouts.organisationId,
+          oauthAppId: payouts.oauthAppId,
         })
         .from(payouts)
         .where(eq(payouts.id, payoutId));
       if (!payout) return;
+      // Public API step 9 (review I-5): an app's App earnings withdrawal tells the app's owner (also
+      // after the app is deleted: the money was theirs). Never split into parts.
+      if (payout.oauthAppId !== null) {
+        const [app] = await db
+          .select({ ownerUserId: oauthApps.ownerUserId })
+          .from(oauthApps)
+          .where(eq(oauthApps.id, payout.oauthAppId));
+        if (!app) return;
+        const type =
+          name === 'payout.paid' ? 'withdrawal_paid' : 'withdrawal_failed';
+        await mailOwner(db, sealing, {
+          userId: app.ownerUserId,
+          type,
+          data: { amountMinor: payout.amount.toString() },
+          dedupeKey: `${type}.${payoutId}`,
+        });
+        return;
+      }
       // An organisation's withdrawal tells its owner and the admin who asked, not a person.
       if (payout.organisationId !== null)
         return tellOrganisationWithdrawalOutcome(db, sealing, {

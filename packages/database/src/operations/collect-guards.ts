@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { COLLECT_COPY } from '@tipme/contracts';
 import { lagosDayStart, lagosDayWords } from '@tipme/domain';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { notifications, profiles, tipQuotes } from '../schema.js';
 import { disputeReviewSql, heldParts, refundHeldSql } from './balance.js';
@@ -86,6 +86,15 @@ interface Facts {
   withdrawals: number;
 }
 
+/**
+ * A person's own withdrawals from their receive-only account, as payouts aliased `o`: their tips',
+ * and (public API step 9, approved default Q7, review I-6) the App earnings of the apps they own,
+ * which leave the same account under the same limits and count against the same day.
+ */
+const ownPayouts = (profile: SQL): SQL => sql`(o.profile_id = ${profile}
+  OR o.oauth_app_id IN (SELECT oa.id FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
+                         WHERE op.id = ${profile}))`;
+
 const msOf = (text: string | null) => (text ? new Date(Number(text)) : null);
 
 async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
@@ -117,7 +126,7 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
                 WHERE c.profile_id = profiles.id AND c.kind = 'share' AND c.status IN ${HELD_SHARE})))
              * 1000)::bigint::text AS waiting_ms,
            (SELECT count(*)::int FROM payouts o
-             WHERE o.profile_id = profiles.id AND o.status <> 'FAILED'
+             WHERE ${ownPayouts(sql`profiles.id`)} AND o.status <> 'FAILED'
                AND (profiles.collect_verified_at IS NULL
                     OR o.created_at >= profiles.collect_verified_at)) AS withdrawals
       FROM profiles
@@ -325,7 +334,7 @@ export async function collectWithdrawalRoom(
   const result = await tx.execute<{ spent: string }>(sql`
     SELECT COALESCE(SUM(o.amount_minor + o.user_fee_minor), 0)::text AS spent
       FROM payouts o
-     WHERE o.profile_id = ${profileId} AND o.status <> 'FAILED'
+     WHERE ${ownPayouts(sql`${profileId}::uuid`)} AND o.status <> 'FAILED'
        AND o.created_at >= ${start.toISOString()}::timestamptz
        AND o.created_at < ${end.toISOString()}::timestamptz`);
   const spent = BigInt(result.rows[0]?.spent ?? '0');

@@ -23,6 +23,8 @@ export type OperationErrorCode =
   | 'APP_LIMIT_REACHED'
   | 'OAUTH_APP_NOT_FOUND'
   | 'OAUTH_APP_STATE'
+  // App fees (step 9, review I-4): an app with App earnings, fees on their way or below zero.
+  | 'OAUTH_APP_HAS_EARNINGS'
   // The dashboard's key routes (step 6a): not one of the caller's working keys; a 24-hour roll while
   // another of that mode and kind runs; live keys held after an email change (`detail`: until when);
   // too many wrong live key codes.
@@ -42,6 +44,8 @@ export type OperationErrorCode =
   | 'APP_FEE_UNAVAILABLE'
   | 'APP_FEE_TOO_HIGH'
   | 'APP_FEE_CAP_NOT_SET'
+  // Approved default 9: `developer_app_fees` on before the sandbox test is recorded as passed.
+  | 'APP_FEE_SANDBOX_NOT_PASSED'
   | 'FEE_WAIVER_CONFIRM_REQUIRED'
   | 'PRO_PRICE_NOT_SET'
   | 'PRO_PRICE_CHANGED'

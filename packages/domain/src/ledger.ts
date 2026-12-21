@@ -778,6 +778,25 @@ export function buildDisputeLossPosting(input: {
 }
 
 /**
+ * App fees (public API step 9, review I-9): what TipMe covered of an app's part of a lost dispute
+ * (`platform_clearing` credited, the app below zero) is repaid out of the app's next fees while they
+ * are still held for it: that held money goes back to TipMe's own instead of moving to the owner's
+ * account. `app_payable` is untouched (the fee's own credit already counts against the deficit).
+ */
+export function buildAppShortfallRepayPosting(input: {
+  oauthAppId: string;
+  amountMinor: bigint;
+}): LedgerLine[] {
+  requirePositive(input.amountMinor, 'a repaid shortfall');
+  if (!input.oauthAppId)
+    throw new RangeError('a repaid shortfall names its app');
+  return [
+    heldLine('credit', input.amountMinor, { oauthAppId: input.oauthAppId }),
+    line('platform_clearing', 'debit', input.amountMinor),
+  ];
+}
+
+/**
  * Giving phase 2 (slice 1, C3): a gift collected on TipMe's own account. The giver pays the amount
  * A; the organisation pays TipMe's fee F all-in out of it (the gift's snapshot) and is owed the rest,
  * O = A - F, held for it until it is transferred on. The partner keeps its actual fee P from what it

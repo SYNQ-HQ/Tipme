@@ -9,8 +9,8 @@ import {
   type AppFeeLinePage,
   type AppFeeLineState,
 } from '@tipme/contracts';
-import { FEE_POLICY_V1 } from '@tipme/domain';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { belowWithdrawalMinimum, FEE_POLICY_V1 } from '@tipme/domain';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   oauthApps,
@@ -22,6 +22,10 @@ import {
 } from '../schema.js';
 import { appFeesOpen } from './app-fee-settings.js';
 import { appBalanceIn } from './balance.js';
+import {
+  collectWithdrawalRoom,
+  refuseOverCollectLimits,
+} from './collect-guards.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
 import { enqueueOutbox } from './outbox.js';
@@ -161,7 +165,9 @@ const creditOf = (line: AppFeeLine): bigint =>
 
 /**
  * The owner's current bank and whether it is checked (You collect name check), for F2 and F3, and
- * whether they still need to set up: verified for You collect, with a receive-only account.
+ * whether they still need to set up: verified for You collect, with a receive-only account that
+ * takes manual payouts (M-5, as Withdraw needs). The read has no payout provider, so the provider
+ * and environment are checked by Withdraw alone.
  */
 async function ownerPayout(
   db: Database,
@@ -170,7 +176,10 @@ async function ownerPayout(
   const result = await db.execute(sql`
     SELECT d.bank_name, d.account_last4, d.status, d.name_check, p.display_name,
            (p.collect_verified_at IS NOT NULL
-            AND EXISTS (SELECT 1 FROM payment_accounts pa WHERE pa.profile_id = p.id)) AS set_up
+            AND EXISTS (SELECT 1 FROM payment_accounts pa
+                         WHERE pa.profile_id = p.id
+                           AND pa.provider_account_reference IS NOT NULL
+                           AND pa.manual_payouts_at IS NOT NULL)) AS set_up
       FROM profiles p
       LEFT JOIN payout_destinations d ON d.profile_id = p.id AND d.replaced_at IS NULL
      WHERE p.user_id = ${ownerUserId}
@@ -215,10 +224,14 @@ export async function appEarnings(
     await Promise.all([
       appFeesOpen(db, now),
       appBalanceIn(db, app.id),
-      // Every fee still Waiting or Held is recent: the newest 500 cover them by far.
+      // M-8: Waiting and Held are summed over the newest 500 fee lines only. A fee is Waiting or
+      // Held for days, not months, so the newest 500 cover them by far today; an app taking more
+      // than 500 fees inside one hold window would under-count both (the balance itself is exact,
+      // from the ledger). Move these sums into SQL before any app gets near that.
       feeRows(db, app.id, now, { limit: 500 }),
       ownerPayout(db, app.ownerUserId),
     ]);
+  const returned = await lastReturned(db, app.id);
   const lines = rows.map(lineOf);
   const sum = (state: AppFeeLineState) =>
     lines
@@ -260,6 +273,37 @@ export async function appEarnings(
     held: heldLine
       ? { feeMinor: heldLine.feeMinor, handle: heldLine.handle }
       : null,
+    returned,
+  };
+}
+
+/**
+ * F3 "It came back" (round 4): the app's newest withdrawal, when the bank sent it back (FAILED or
+ * REVERSED); null once a newer one is made. The amount is what went back into App earnings: the
+ * payout and the ₦50 fee the owner paid.
+ */
+async function lastReturned(
+  db: Database,
+  appId: string,
+): Promise<AppEarningsView['returned']> {
+  const [last] = await db
+    .select({
+      status: payouts.status,
+      amountMinor: payouts.amountMinor,
+      userFeeMinor: payouts.userFeeMinor,
+      feePayer: payouts.feePayer,
+      createdAt: payouts.createdAt,
+    })
+    .from(payouts)
+    .where(eq(payouts.oauthAppId, appId))
+    .orderBy(desc(payouts.createdAt), desc(payouts.id))
+    .limit(1);
+  if (!last || (last.status !== 'FAILED' && last.status !== 'REVERSED'))
+    return null;
+  const fee = last.feePayer === 'user' ? (last.userFeeMinor ?? 0n) : 0n;
+  return {
+    amountMinor: (BigInt(last.amountMinor) + fee).toString(),
+    at: new Date(last.createdAt).toISOString(),
   };
 }
 
@@ -382,9 +426,6 @@ const withdrawalOf = (
   bank,
 });
 
-/** The ₦2,000 minimum withdrawal: the smallest tip (owner, 14 Nov 2026), as tips. */
-const MINIMUM_MINOR = FEE_POLICY_V1.minTipMinor;
-
 /** The owner's page: whose verification, account and bank the app's money uses. */
 async function ownerProfileOf(tx: Tx, ownerUserId: string) {
   const [profile] = await tx
@@ -469,6 +510,16 @@ export function requestAppEarningsWithdrawal(
       input.provider.capabilities?.connectedAccounts === false;
     const environment = bachsEnvironment(input.provider.name);
     return db.transaction(async (tx) => {
+      // The owner's profile first, the lock their tip withdrawals take (review I-6, I-11): both
+      // leave the same receive-only account under the same daily limit, so they choose in turn.
+      // Then the app row, which a lost dispute takes too.
+      const owner = await ownerProfileOf(tx, app.ownerUserId);
+      if (owner)
+        await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(eq(profiles.id, owner.id))
+          .for('update');
       await tx
         .select({ id: oauthApps.id })
         .from(oauthApps)
@@ -476,7 +527,6 @@ export function requestAppEarningsWithdrawal(
         .for('update');
       const afterLock = await replay(tx);
       if (afterLock) return afterLock;
-      const owner = await ownerProfileOf(tx, app.ownerUserId);
       if (!owner || owner.verifiedAt === null)
         throw new OperationError('PAYOUT_SETUP_NEEDED');
       // A legal name support changed is checked by the payment partner again first, as for tips.
@@ -544,10 +594,18 @@ export function requestAppEarningsWithdrawal(
       // Below zero after a lost dispute: nothing leaves until new fees fill it (plan decision 7).
       if (balance.balanceMinor - balance.reservedMinor < 0n)
         throw new OperationError('BALANCE_BELOW_ZERO');
-      if (input.amountMinor < MINIMUM_MINOR)
-        throw new OperationError('WITHDRAWAL_TOO_SMALL');
       if (input.amountMinor > balance.availableMinor)
         throw new OperationError('INSUFFICIENT_BALANCE');
+      // Approved default Q7 (review I-6): the owner's You collect limits until app limits exist,
+      // the first-withdrawal cap and the day's limit, counted with their tip withdrawals.
+      refuseOverCollectLimits(
+        input.amountMinor,
+        await collectWithdrawalRoom(tx, owner.id, new Date()),
+      );
+      // The smallest tip is the smallest withdrawal, except to take all that is left (review M-4),
+      // as for tips: nobody is left with money they can't withdraw.
+      if (belowWithdrawalMinimum(input.amountMinor, balance.availableMinor))
+        throw new OperationError('WITHDRAWAL_TOO_SMALL');
       if (input.amountMinor <= WITHDRAWAL_FEE_MINOR)
         throw new OperationError('WITHDRAWAL_BELOW_FEE');
       const payoutId = newId();

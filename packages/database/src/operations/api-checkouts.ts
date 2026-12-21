@@ -798,6 +798,46 @@ export async function checkApiCheckoutAppFee(
 }
 
 /**
+ * Board F5 (round 4): an app's test checkout carries its fee as test money, priced as Pay's quote
+ * would price it now (the app's setting or the asked fee, cut to the person's allowed fee and the
+ * cap; only to a recipient TipMe collects for, with the switch on). Fixed when the checkout is made:
+ * test mode has no Pay quote. An asked fee is checked first, as live (`checkApiCheckoutAppFee`).
+ */
+export async function testCheckoutAppFee(
+  db: Database | Tx,
+  input: {
+    grantUuid: string;
+    profileId: string;
+    amountMinor: bigint;
+    asked: AppFeeSetting | null;
+    feesOn: boolean;
+    now: Date;
+  },
+): Promise<bigint | null> {
+  if (input.asked !== null)
+    await checkApiCheckoutAppFee(db, { ...input, asked: input.asked });
+  if (!input.feesOn) return null;
+  if ((await collectionModeOf(db, input.profileId)) !== 'collect') return null;
+  const [grant] = await db
+    .select({ appId: oauthGrants.appId })
+    .from(oauthGrants)
+    .where(eq(oauthGrants.id, input.grantUuid));
+  if (!grant) return null;
+  const priced = await priceQuoteAppFee(
+    db,
+    {
+      appId: grant.appId,
+      grantId: input.grantUuid,
+      asked: input.asked,
+      feesOn: true,
+    },
+    input.amountMinor,
+    input.now,
+  );
+  return priced ? priced.feeMinor : null;
+}
+
+/**
  * App fees (step 9, board F6): the fee TipMe's hosted page shows before Pay, priced exactly as Pay's
  * quote will price it (the app's setting or the asked fee, cut to the person's allowed fee and the
  * cap in force; only to a recipient TipMe collects for, with the switch on). Once Pay claimed a

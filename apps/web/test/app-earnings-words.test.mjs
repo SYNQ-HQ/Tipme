@@ -34,6 +34,7 @@ const view = (over = {}) => ({
     },
   ],
   belowZeroCause: null,
+  returned: null,
   held: null,
   ...over,
 });

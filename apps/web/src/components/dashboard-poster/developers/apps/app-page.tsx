@@ -15,7 +15,7 @@ import { madeOn, refusal } from '@/lib/developers/developer-words';
 import {
   blankAppForm,
   bodyOf,
-  fieldErrors,
+  formErrorsOf,
   formOf,
   markedLine,
   reviewWords,
@@ -262,7 +262,7 @@ function NewApp() {
       return;
     }
     emailed.close();
-    const fields = r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
+    const fields = formErrorsOf(r);
     setErrors(fields);
     if (!Object.keys(fields).length) setRefused(refusal(r));
   };
@@ -625,7 +625,7 @@ function Settings({
       return;
     }
     emailed.close();
-    const fields = r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
+    const fields = formErrorsOf(r);
     setErrors(fields);
     if (!Object.keys(fields).length) setRefused(refusal(r));
   };

@@ -126,6 +126,9 @@ test('raising the fee keeps the grant’s 5% and asks again with New; lowering n
   // A fixed fee a ₦5,000 tip would pay more under (₦300 > 5% of ₦5,000) is a raise.
   await setFee({ kind: 'fixed', amount: '30000' });
   assert.equal((await consent()).raised, true);
+  // Review I-1: so is a fixed ₦200, less on ₦5,000 but 10% of a ₦2,000 tip: another kind.
+  await setFee({ kind: 'fixed', amount: '20000' });
+  assert.equal((await consent()).raised, true);
 });
 
 test('a direct recipient: no fee on tips to them, and nothing allowed', async (t) => {
@@ -137,12 +140,18 @@ test('a direct recipient: no fee on tips to them, and nothing allowed', async (t
     fee: { none: 'route' },
     raised: false,
     allow: { kind: 'none' },
+    token: null,
   });
 });
 
-test('test mode, app fees closed, or no fee set: nothing to ask', async (t) => {
+test('app fees closed, or no fee set: nothing to ask; test mode shows the fee (board F5, round 4)', async (t) => {
   const { q, consent, setFee } = await setup(t);
-  assert.equal((await consent(undefined, 'test')).fee, null);
+  // Round 4: test checkouts carry the fee as test money, so the test screen shows it as live does.
+  assert.deepEqual((await consent(undefined, 'test')).fee, {
+    kind: 'percent',
+    bps: 500,
+    isNew: false,
+  });
   await q(
     `UPDATE feature_switches SET enabled = false WHERE key = 'developer_app_fees'`,
   );

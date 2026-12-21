@@ -141,3 +141,19 @@ test('F1: a raise says who must allow it again; a cut or no change says nothing'
     null,
   );
 });
+
+test('F5 test mode: the board’s test line, with no money paid', () => {
+  assert.deepEqual(
+    consentFeeLine(
+      'Example Books',
+      { kind: 'percent', bps: 500, isNew: false },
+      { test: true },
+    ),
+    {
+      tone: 'fee',
+      title: 'Adds 5% to each test tip',
+      isNew: false,
+      say: 'Test tips use no real money, so no one pays it.',
+    },
+  );
+});

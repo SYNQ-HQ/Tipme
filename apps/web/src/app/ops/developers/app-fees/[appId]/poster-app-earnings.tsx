@@ -19,8 +19,8 @@ import { LockedPage } from '../../developers-poster-parts';
 
 // Ops → Developers → App fees → one app (public API step 9, board F10): what TipMe owes the app,
 // line by line from its app_payable ledger account. Lines need collect.view, as You collect money
-// screens do. No staff action moves App earnings here. A staff refund writes no app line (the fee is
-// kept), so refunds don't show as lines.
+// screens do. No staff action moves App earnings here. A staff refund writes no app_payable entry
+// (the fee is kept); round 4 reads it from the refund, a ₦0 "app fee kept" line, as the board draws.
 
 const STICKER = { kind: 'heart', tilt: -10 } as const;
 

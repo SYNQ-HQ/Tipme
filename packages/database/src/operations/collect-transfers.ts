@@ -4,6 +4,7 @@ import {
   recordedProviderName,
 } from '@tipme/contracts';
 import {
+  buildAppShortfallRepayPosting,
   buildCollectReturnPosting,
   buildCollectTransferPosting,
   canTransition,
@@ -27,6 +28,7 @@ import {
   givingOrganisations,
   issues,
   type IssueSubject,
+  ledgerTransactions,
   tipRefunds,
   paymentAttempts,
   paymentIntents,
@@ -194,6 +196,103 @@ export async function scheduleAppFeeTransfer(
       nextTryAt: i.settledAt,
     })
     .onConflictDoNothing();
+}
+
+/** A repaid shortfall's posting key: one per app share it takes from (review I-9). */
+export const appFeeRepayKey = (tipId: string) => `app_fee_repay.${tipId}`;
+
+/**
+ * Review I-9: what TipMe has covered of an app's parts of lost disputes (each loss's `app_payable`
+ * debit less what was held for the app and taken from there) and not yet had back from its fees.
+ */
+async function appShortfallOwed(tx: Tx, oauthAppId: string): Promise<bigint> {
+  const result = await tx.execute<{ owed: string }>(sql`
+    SELECT (
+      COALESCE((SELECT SUM(CASE WHEN a.code = 'app_payable' THEN e.amount_minor ELSE -e.amount_minor END)
+         FROM ledger_entries e
+         JOIN ledger_accounts a ON a.id = e.account_id
+         JOIN ledger_transactions x ON x.id = e.transaction_id
+        WHERE x.operation_key LIKE 'dispute_loss.%' AND e.oauth_app_id = ${oauthAppId}
+          AND ((a.code = 'app_payable' AND e.side = 'debit')
+               OR (a.code = 'held_for_recipients' AND e.side = 'credit'))), 0)
+      - COALESCE((SELECT SUM(e.amount_minor)
+         FROM ledger_entries e
+         JOIN ledger_accounts a ON a.id = e.account_id
+         JOIN ledger_transactions x ON x.id = e.transaction_id
+        WHERE x.operation_key LIKE 'app_fee_repay.%' AND e.oauth_app_id = ${oauthAppId}
+          AND a.code = 'held_for_recipients' AND e.side = 'credit'), 0)
+    )::text AS owed`);
+  return BigInt(result.rows[0]?.owed ?? '0');
+}
+
+/**
+ * Review I-9: when TipMe covered part of an app's share of a lost dispute (the app went below zero),
+ * the app's fees still held for it repay TipMe first, oldest first: each is taken (cancelled, or
+ * reduced) and its held money booked back to TipMe's own (`app_fee_repay.<tipId>`), so it never
+ * moves to the owner's account while TipMe is still out of pocket. Once that is cleared, fees move
+ * to the owner as usual. Only shares proven unmoved; one being claimed for a send right now is
+ * skipped (and moves). Call under the app row's lock (a lost dispute, a fee's payment). Returns
+ * what was repaid.
+ */
+export async function repayAppShortfall(
+  tx: Tx,
+  i: { oauthAppId: string; now: Date },
+): Promise<bigint> {
+  let owed = await appShortfallOwed(tx, i.oauthAppId);
+  if (owed <= 0n) return 0n;
+  const shares = await tx
+    .select()
+    .from(collectTransfers)
+    .where(
+      and(
+        eq(collectTransfers.oauthAppId, i.oauthAppId),
+        eq(collectTransfers.kind, 'share'),
+        isNull(collectTransfers.sentAt),
+        inArray(collectTransfers.status, ['waiting', 'ready', 'review']),
+      ),
+    )
+    .orderBy(asc(collectTransfers.createdAt), asc(collectTransfers.id))
+    .for('update', { skipLocked: true });
+  let repaid = 0n;
+  for (const share of shares) {
+    if (owed <= 0n) break;
+    if (share.tipId === null) continue;
+    const key = appFeeRepayKey(share.tipId);
+    const [booked] = await tx
+      .select({ id: ledgerTransactions.id })
+      .from(ledgerTransactions)
+      .where(eq(ledgerTransactions.operationKey, key));
+    if (booked) continue;
+    const take = owed < share.amountMinor ? owed : share.amountMinor;
+    const took =
+      take === share.amountMinor
+        ? await takeUnsentShare(tx, {
+            transferId: share.id,
+            to: 'cancelled',
+            reviewReason: 'dispute',
+            now: i.now,
+          })
+        : await reduceUnsentShare(tx, {
+            transferId: share.id,
+            byMinor: take,
+            now: i.now,
+          });
+    if (!took) continue;
+    await postLedgerTransaction(tx, {
+      operationType: 'collect_transfer',
+      operationKey: key,
+      currency: share.currency,
+      tipId: share.tipId,
+      traceId: null,
+      lines: buildAppShortfallRepayPosting({
+        oauthAppId: i.oauthAppId,
+        amountMinor: take,
+      }),
+    });
+    owed -= take;
+    repaid += take;
+  }
+  return repaid;
 }
 
 /**
@@ -574,6 +673,7 @@ export function releaseWaitingTransfers(
                          WHERE go.id = w.organisation_id AND go.giving_route = 'direct')))
              AND ${scope}
              AND ${canReceive('w')}
+             AND (w.oauth_app_id IS NULL OR NOT ${tipShareStillWaiting('w', now)})
         ) a
        WHERE c.id = a.id AND c.status = 'waiting' AND a.reference IS NOT NULL
          AND (c.sent_at IS NULL OR c.account_reference IS NOT NULL)
@@ -650,7 +750,44 @@ function canReceive(alias: string): SQL {
                AND ${tipCanReceive(alias, sql`${c}.profile_id`)})
     OR (${c}.gift_id IS NOT NULL AND ${giftCanReceive(alias)})
     OR (${c}.oauth_app_id IS NOT NULL
-        AND ${tipCanReceive(alias, appOwnerProfile(alias))}))`;
+        AND ${tipCanReceive(alias, appOwnerProfile(alias))}
+        AND NOT ${tipShareHeld(alias)}))`;
+}
+
+/**
+ * Plan decision 5 (review I-7): an app's fee follows the tip it came with, so any hold on that
+ * tip's own share holds the fee too, and releasing the hold releases both: staff's manual check, a
+ * dispute's or a shared bank account's review of the share, and a name recheck or a shared bank
+ * account on the person tipped. Not a refund's review (a refund keeps the fee), nor a partner's
+ * refusal of the share's send (a transfer problem, not a hold). That the person tipped has no
+ * bank or verification yet is not a hold either: the fee is the app owner's, and moves.
+ */
+function tipShareHeld(alias: string): SQL {
+  const c = sql.raw(alias);
+  return sql`EXISTS (
+      SELECT 1 FROM collect_transfers t
+        JOIN profiles tp ON tp.id = t.profile_id
+       WHERE t.tip_id = ${c}.tip_id AND t.kind = 'share' AND t.oauth_app_id IS NULL
+         AND ((t.status = 'review' AND t.review_reason IN ('dispute', 'same_bank', 'staff'))
+              OR tp.collect_name_recheck_at IS NOT NULL
+              OR EXISTS (SELECT 1 FROM collect_transfers r
+                          WHERE r.profile_id = tp.id AND r.status = 'review'
+                            AND r.review_reason = 'same_bank')
+              OR EXISTS (SELECT 1 FROM issues s
+                          WHERE s.kind = 'collect_same_bank' AND s.status = 'open'
+                            AND s.subject->>'profileId' = tp.id::text)))`;
+}
+
+/**
+ * Review I-7: the tip's own share still waiting out a later time than the fee's (its wait was
+ * extended after payment) keeps the fee waiting with it. Read at release, as `release_after` is.
+ */
+function tipShareStillWaiting(alias: string, now: string): SQL {
+  const c = sql.raw(alias);
+  return sql`EXISTS (
+      SELECT 1 FROM collect_transfers t
+       WHERE t.tip_id = ${c}.tip_id AND t.kind = 'share' AND t.oauth_app_id IS NULL
+         AND t.status = 'waiting' AND t.release_after > ${now}::timestamptz)`;
 }
 
 /**

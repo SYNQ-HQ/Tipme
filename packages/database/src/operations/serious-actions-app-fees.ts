@@ -7,7 +7,11 @@
  */
 import {
   APP_FEE_CAP_CHANGE_ACTION,
+  APP_FEE_SANDBOX_CONFIRM_ACTION,
   appFeeCapInForce,
+  appFeeSandboxPassed,
+  checkedAppFeeSandboxPayload,
+  recordAppFeeSandboxPassed,
   appRateOf,
   checkedAppFeeCapPayload,
   checkedAppRatePayload,
@@ -78,7 +82,32 @@ const developerAppRateChange = acting<{
   },
 });
 
+/**
+ * Approved default 9: the record that the app fees sandbox test passed. Two people, as the cap; pinned
+ * on the latest record, so a record made while one waited makes it stale.
+ */
+const appFeeSandboxConfirm = acting<{ note: string }>({
+  name: APP_FEE_SANDBOX_CONFIRM_ACTION,
+  permission: 'fees.manage',
+  target: () => 'app_fee_sandbox',
+  current: async (tx) => ({ id: (await appFeeSandboxPassed(tx))?.id ?? null }),
+  describe: async (_tx, payload) =>
+    `Record that the app fees sandbox test passed: ${checkedAppFeeSandboxPayload(payload).note}`,
+  act: async (tx, payload, context) => {
+    const to = checkedAppFeeSandboxPayload(payload);
+    await recordAppFeeSandboxPassed(tx, {
+      ...to,
+      actorId: context.actorId,
+      approvedBy: context.approverId ?? null,
+      reason: context.reason,
+      now: context.now,
+    });
+    return to;
+  },
+});
+
 export function registerAppFeeActions(): void {
   registerSeriousAction(appFeeCapChange);
   registerSeriousAction(developerAppRateChange);
+  registerSeriousAction(appFeeSandboxConfirm);
 }

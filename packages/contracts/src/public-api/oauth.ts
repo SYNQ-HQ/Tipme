@@ -435,6 +435,11 @@ export type AuthorizeCheck =
        * closed). Optional: the web deploys first.
        */
       fee?: AuthorizeFee | null;
+      /**
+       * Step 9 (review I-1): the token of the fee shown, sent back with Allow. Allow stores the fee
+       * only while it still matches the app's fee; otherwise the screen comes back with the new one.
+       */
+      feeToken?: string | null;
     };
 
 /** The consent page's choice; the link's query is checked again, never trusted. */
@@ -444,6 +449,8 @@ export const authorizeDecideSchema = z
     decision: z.enum(['allow', 'cancel']),
     /** Allowing your own app into your live account: the emailed live key code (fix round 1, I-1). */
     emailCode: emailCode.optional(),
+    /** Step 9 (review I-1): the `feeToken` of the screen the person allowed. */
+    feeToken: z.string().max(100).optional(),
   })
   .strict();
 export type AuthorizeDecide = z.infer<typeof authorizeDecideSchema>;

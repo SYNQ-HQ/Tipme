@@ -85,8 +85,20 @@ export function TestCheckoutView() {
       {view && (
         <>
           <p className="mock-provider__amount">
-            <Money code minor={Number(view.amountMinor)} />
+            <Money
+              code
+              minor={Number(view.appFee?.totalMinor ?? view.amountMinor)}
+            />
           </p>
+          {view.appFee && (
+            // Board F5 (round 4): an app's fee on top, as test money.
+            <p data-testid="test-checkout-app-fee">
+              Tip <Money minor={Number(view.amountMinor)} /> ·{' '}
+              {view.appFee.appName}’s fee{' '}
+              <Money minor={Number(view.appFee.feeMinor)} />, added by the app,
+              not TipMe
+            </p>
+          )}
           <p>
             {`To ${view.recipientDisplayName}, via TipMe`}
             {view.supporterName ? ` · from ${view.supporterName}` : ''}

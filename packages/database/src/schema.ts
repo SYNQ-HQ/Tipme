@@ -4271,6 +4271,35 @@ export const appFeeCapSettings = pgTable(
   ],
 );
 
+/**
+ * Approved default 9 (public API step 9): the record that the app fees sandbox test passed, a
+ * two-person serious action (`app_fee_sandbox.confirm`): who recorded it, who approved, when, and a
+ * note of what was checked. `developer_app_fees` can't turn on while none exists. Staff only.
+ */
+export const appFeeSandboxTests = pgTable(
+  'app_fee_sandbox_tests',
+  {
+    id: uuid('id').primaryKey(),
+    note: text('note').notNull(),
+    confirmedBy: uuid('confirmed_by')
+      .notNull()
+      .references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'app_fee_sandbox_tests_note',
+      sql`char_length(${table.note}) BETWEEN 1 AND 500`,
+    ),
+    check(
+      'app_fee_sandbox_tests_reason',
+      sql`char_length(${table.reason}) > 0`,
+    ),
+  ],
+);
+
 export const PRO_PERIOD_STATUSES = [
   'SCHEDULED',
   'ACTIVE',
@@ -6625,8 +6654,15 @@ export const devTestCheckouts = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     createdAt: createdAt(),
+    // Public API step 9 (board F5, round 4): an app's fee on a test checkout, as test money, fixed
+    // when the checkout is made (there is no Pay quote in test mode). Null: none.
+    appFeeMinor: bigint('app_fee_minor', { mode: 'bigint' }),
   },
   (table) => [
+    check(
+      'dev_test_checkouts_app_fee',
+      sql`${table.appFeeMinor} IS NULL OR ${table.appFeeMinor} > 0`,
+    ),
     check(
       'dev_test_checkouts_status',
       sql`${table.status} IN ('pending', 'paid', 'failed', 'expired')`,

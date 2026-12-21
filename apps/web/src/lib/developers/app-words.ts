@@ -225,6 +225,19 @@ export function fieldErrors(
   return out;
 }
 
+/** Board F1: a percent fee above the cap TipMe sets (the cap's number is never shown). */
+export const ABOVE_CAP_WORDS =
+  'That’s above the cap TipMe sets. Lower it to the cap or under.';
+
+/** The fields a refused save marks: VALIDATION_FAILED's fields, or the fee above the cap (F1). */
+export function formErrorsOf(r: {
+  code?: string;
+  fields?: readonly string[];
+}): Partial<Record<AppFormField, string>> {
+  if (r.code === 'APP_FEE_TOO_HIGH') return { fee: ABOVE_CAP_WORDS };
+  return r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
+}
+
 /** "Check the 4 fields marked below." */
 export const markedLine = (count: number) =>
   count === 1

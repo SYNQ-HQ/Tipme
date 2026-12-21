@@ -30,11 +30,13 @@ import {
   consentFeeOf,
   startGrant,
   withLiveKeyCode,
+  type ConsentFee,
   type Database,
   type MailSealing,
   type OAuthAppRecord,
   type Tx,
 } from '@tipme/database';
+import type { AppFeeSetting } from '@tipme/domain';
 import type { Request } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { readCookie, SESSION_COOKIE } from '../auth/cookies.js';
@@ -125,10 +127,21 @@ export class OAuthAuthorizeController {
     @Body(new ZodValidationPipe(authorizeDecideSchema)) body: AuthorizeDecide,
   ): Promise<ApiDataResponse<AuthorizeCheck>> {
     const raw = rawOf(new URLSearchParams(body.query));
-    const seen = await this.evaluate(raw, auth.userId);
+    const { check: seen, fee } = await this.evaluateWithFee(raw, auth.userId);
     // Anything but the screen, or nothing new to ask: nothing is issued.
     if (seen.view !== 'ask' && seen.view !== 'again') return { data: seen };
     const query = authorizeQuerySchema.parse(raw);
+    // App fees (review I-1): Allow on the screen stores exactly the fee it showed. A fee changed
+    // since (or no token) shows the screen again with the fee as it is now; nothing is stored.
+    // Straight back (`again`, no screen) never changes the fee the person allowed.
+    const allowedFee = seen.view === 'ask' && fee?.fee ? fee.allow : undefined;
+    if (
+      body.decision === 'allow' &&
+      seen.view === 'ask' &&
+      fee?.token &&
+      body.feeToken !== fee.token
+    )
+      return { data: seen };
     if (body.decision === 'cancel')
       return {
         data: {
@@ -164,7 +177,7 @@ export class OAuthAuthorizeController {
               dedupe: `app_live_access:${seen.app.clientId}:${auth.userId}:${now.toISOString()}`,
             },
           },
-          (tx) => this.codeFor(query, auth.userId, tx),
+          (tx) => this.codeFor(query, auth.userId, allowedFee, tx),
         ),
       );
       return { data: { view: 'auto', redirect } };
@@ -172,7 +185,7 @@ export class OAuthAuthorizeController {
     return {
       data: {
         view: 'auto',
-        redirect: await this.codeFor(query, auth.userId),
+        redirect: await this.codeFor(query, auth.userId, allowedFee),
       },
     };
   }
@@ -181,22 +194,18 @@ export class OAuthAuthorizeController {
   private async codeFor(
     query: ReturnType<typeof authorizeQuerySchema.parse>,
     userId: string,
+    /** App fees (step 9): the fee the screen showed and the person allowed; none: kept as it is. */
+    allowedFee: AppFeeSetting | undefined,
     db: Database | Tx = this.database.db,
   ): Promise<string> {
     const app = await findAppByClientId(db, query.client_id);
     if (!app) throw new Error('app vanished');
-    // App fees (step 9): what this person allows now (the screen showed it), stored on the grant.
-    const fee = await consentFeeOf(db, {
-      appUuid: app.uuid,
-      userId,
-      mode: query.mode,
-    });
     const grant = await startGrant(db, {
       app,
       userId,
       mode: query.mode,
       scopes: query.scope,
-      ...(fee.fee ? { allowedFee: fee.allow } : {}),
+      ...(allowedFee ? { allowedFee } : {}),
     });
     const code = await issueCode(db, {
       grantUuid: grant.uuid,
@@ -211,6 +220,24 @@ export class OAuthAuthorizeController {
   private async evaluate(
     raw: RawQuery,
     userId: string | null,
+  ): Promise<AuthorizeCheck> {
+    return (await this.evaluateWithFee(raw, userId)).check;
+  }
+
+  /** `evaluate`, with the consent fee it read (null where it read none). */
+  private async evaluateWithFee(
+    raw: RawQuery,
+    userId: string | null,
+  ): Promise<{ check: AuthorizeCheck; fee: ConsentFee | null }> {
+    const fee: { read: ConsentFee | null } = { read: null };
+    const check = await this.evaluateCheck(raw, userId, fee);
+    return { check, fee: fee.read };
+  }
+
+  private async evaluateCheck(
+    raw: RawQuery,
+    userId: string | null,
+    out: { read: ConsentFee | null },
   ): Promise<AuthorizeCheck> {
     const db = this.database.db;
     // Decision 8: an unknown app, an unregistered redirect URI, no S256 challenge or another
@@ -287,6 +314,7 @@ export class OAuthAuthorizeController {
       userId,
       mode: query.mode,
     });
+    out.read = fee;
     // Decision 7: nothing new to ask: straight back; the page posts Allow for the code.
     if (
       !liveCode &&
@@ -308,6 +336,7 @@ export class OAuthAuthorizeController {
         status: had ? (had.includes(id) ? 'had' : 'new') : 'ask',
       })),
       fee: fee.fee,
+      feeToken: fee.token,
     };
   }
 }

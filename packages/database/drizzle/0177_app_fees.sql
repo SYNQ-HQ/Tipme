@@ -4,7 +4,8 @@
 -- it (payer_total = tip + app fee; TipMe's fee and the net stay priced on the tip). App earnings are a
 -- fourth payable owner (oauth_app_id) on ledger_accounts, ledger_entries and payouts.
 -- app_fee_cap_settings holds the cap and the processing payer: NO seed row (open money items until the
--- owner's margin check). Every existing row reads no fee.
+-- owner's margin check). Every existing row reads no fee. app_fee_sandbox_tests holds the record that the
+-- sandbox test passed (approved default 9): none until staff record it, and the switch stays off till then.
 -- collect_transfers gains oauth_app_id (owner 21 Dec 2026, "move app fees like tip shares"): an app's fee
 -- on a tip moves to the app owner's receive-only account as its own share (`tipme-appfee-<tipId>`), and a
 -- lost dispute takes it back with a `back` row (`tipme-appfee-back-<disputeId>`).
@@ -20,6 +21,17 @@ CREATE TABLE "app_fee_cap_settings" (
 	CONSTRAINT "app_fee_cap_settings_cap_bps" CHECK ("app_fee_cap_settings"."cap_bps" BETWEEN 1 AND 10000),
 	CONSTRAINT "app_fee_cap_settings_payer" CHECK ("app_fee_cap_settings"."processing_payer" IN ('app', 'tipme')),
 	CONSTRAINT "app_fee_cap_settings_reason" CHECK (char_length("app_fee_cap_settings"."reason") > 0)
+);
+--> statement-breakpoint
+CREATE TABLE "app_fee_sandbox_tests" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"note" text NOT NULL,
+	"confirmed_by" uuid NOT NULL,
+	"approved_by" uuid,
+	"reason" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "app_fee_sandbox_tests_note" CHECK (char_length("app_fee_sandbox_tests"."note") BETWEEN 1 AND 500),
+	CONSTRAINT "app_fee_sandbox_tests_reason" CHECK (char_length("app_fee_sandbox_tests"."reason") > 0)
 );
 --> statement-breakpoint
 ALTER TABLE "ledger_accounts" DROP CONSTRAINT "ledger_accounts_identity";--> statement-breakpoint
@@ -47,6 +59,8 @@ ALTER TABLE "tip_quotes" ADD COLUMN "app_fee_processing_payer" text;--> statemen
 ALTER TABLE "app_fee_cap_settings" ADD CONSTRAINT "app_fee_cap_settings_set_by_users_id_fk" FOREIGN KEY ("set_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "app_fee_cap_settings" ADD CONSTRAINT "app_fee_cap_settings_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "app_fee_cap_settings_effective_from" ON "app_fee_cap_settings" USING btree ("effective_from");--> statement-breakpoint
+ALTER TABLE "app_fee_sandbox_tests" ADD CONSTRAINT "app_fee_sandbox_tests_confirmed_by_users_id_fk" FOREIGN KEY ("confirmed_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_fee_sandbox_tests" ADD CONSTRAINT "app_fee_sandbox_tests_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ledger_accounts" ADD CONSTRAINT "ledger_accounts_oauth_app_id_oauth_apps_id_fk" FOREIGN KEY ("oauth_app_id") REFERENCES "public"."oauth_apps"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payouts" ADD CONSTRAINT "payouts_oauth_app_id_oauth_apps_id_fk" FOREIGN KEY ("oauth_app_id") REFERENCES "public"."oauth_apps"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tip_quotes" ADD CONSTRAINT "tip_quotes_app_id_oauth_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."oauth_apps"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -82,6 +96,8 @@ ALTER TABLE "collect_transfers" ADD CONSTRAINT "collect_transfers_owner" CHECK (
         OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL AND oauth_app_id IS NULL)
         OR (kind IN ('share', 'back') AND oauth_app_id IS NOT NULL AND tip_id IS NOT NULL AND profile_id IS NULL AND business_id IS NULL AND gift_id IS NULL AND organisation_id IS NULL AND refund_id IS NULL));
 --> statement-breakpoint
+ALTER TABLE "dev_test_checkouts" ADD COLUMN "app_fee_minor" bigint;--> statement-breakpoint
+ALTER TABLE "dev_test_checkouts" ADD CONSTRAINT "dev_test_checkouts_app_fee" CHECK ("dev_test_checkouts"."app_fee_minor" IS NULL OR "dev_test_checkouts"."app_fee_minor" > 0);--> statement-breakpoint
 -- An entry's app is its account's, as a business's (tipme_entry_business, 0082) and an organisation's
 -- (tipme_entry_organisation, 0152) are. Hand-written below the generated part.
 CREATE FUNCTION tipme_entry_oauth_app() RETURNS trigger LANGUAGE plpgsql AS $$

@@ -83,6 +83,15 @@ export function publicTestTip(
     fee: tip.feeMinor.toString(),
     business_share: '0',
     net: tip.netMinor.toString(),
+    // Step 9 (F5, round 4): an app's test tip carries its fee as test money, as live does.
+    ...(tip.keyPublicId
+      ? {}
+      : {
+          app_fee:
+            tip.appFeeMinor && tip.appFeeMinor > 0n
+              ? { amount: tip.appFeeMinor.toString(), currency: 'NGN' as const }
+              : null,
+        }),
     currency: 'NGN',
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),
@@ -166,6 +175,18 @@ export function publicTestCheckout(
     expires_at: record.expiresAt.toISOString(),
     created_at: record.createdAt.toISOString(),
     tip: record.tipPublicId,
+    // Step 9 (F5, round 4): only on an app's checkout. Test money, fixed when it was made.
+    ...(record.grantUuid
+      ? {
+          app_fee:
+            record.appFeeMinor && record.appFeeMinor > 0n
+              ? {
+                  amount: record.appFeeMinor.toString(),
+                  currency: 'NGN' as const,
+                }
+              : null,
+        }
+      : {}),
   };
 }
 

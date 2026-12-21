@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildAppShortfallRepayPosting,
   buildCollectTransferPosting,
   buildCollectPaymentPosting,
   buildDisputeLossPosting,
@@ -277,5 +278,31 @@ test('a lost dispute takes the app’s part from app_payable; TipMe absorbs only
         app: { oauthAppId: '', amountMinor: 10n },
       }),
     RangeError,
+  );
+});
+
+// Review I-9: a later fee held for the app repays what TipMe covered of a lost dispute, out of the
+// app's held money into TipMe's own; app_payable is untouched (the fee's credit already counts).
+test('a repaid shortfall moves the app’s held money back to TipMe’s own', () => {
+  const lines = buildAppShortfallRepayPosting({
+    oauthAppId: APP,
+    amountMinor: 24_500n,
+  });
+  assert.ok(isBalanced(lines));
+  assert.deepEqual(lines, [
+    {
+      account: 'held_for_recipients',
+      side: 'credit',
+      amountMinor: 24_500n,
+      oauthAppId: APP,
+    },
+    { account: 'platform_clearing', side: 'debit', amountMinor: 24_500n },
+  ]);
+  assert.equal(
+    lines.some((l) => l.account === 'app_payable'),
+    false,
+  );
+  assert.throws(() =>
+    buildAppShortfallRepayPosting({ oauthAppId: APP, amountMinor: 0n }),
   );
 });

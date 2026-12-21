@@ -13,8 +13,10 @@ import {
 import type { Response } from 'express';
 import {
   APP_FEE_CAP_CHANGE,
+  APP_FEE_SANDBOX_CONFIRM,
   DEVELOPER_APP_RATE_CHANGE,
   opsAppFeeCapChangeSchema,
+  opsAppFeeSandboxSchema,
   opsAppRateChangeSchema,
   type ApiDataResponse,
   type OpsActedAlone,
@@ -81,6 +83,43 @@ export class OpsAppFeesController {
       await requestSeriousAction(this.database.db, {
         name: APP_FEE_CAP_CHANGE,
         payload: { capBps: body.capBps, processingPayer: body.processingPayer },
+        actorId: ops.userId,
+        grantId: ops.grantId,
+        reason: body.reason,
+        services: this.services,
+      }),
+      response,
+    );
+    if ('pending' in answer) return { data: answer.pending };
+    return {
+      data: {
+        ...(await opsAppFees(this.database.db, ops.userId)),
+        ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
+      },
+    };
+  }
+
+  /**
+   * Approved default 9: record that the app fees sandbox test passed (who, when, a note), a serious
+   * action as the cap. `developer_app_fees` can't turn on without it.
+   */
+  @Post('app-fees/sandbox')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('fees.manage')
+  async recordSandbox(
+    @CurrentOps() ops: OpsContext,
+    @Body(new ZodValidationPipe(opsAppFeeSandboxSchema))
+    body: z.infer<typeof opsAppFeeSandboxSchema>,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<
+    ApiDataResponse<(OpsAppFees & OpsActedAlone) | OpsSeriousPending>
+  > {
+    const answer = pendingOr(
+      await requestSeriousAction(this.database.db, {
+        name: APP_FEE_SANDBOX_CONFIRM,
+        payload: { note: body.note },
         actorId: ops.userId,
         grantId: ops.grantId,
         reason: body.reason,

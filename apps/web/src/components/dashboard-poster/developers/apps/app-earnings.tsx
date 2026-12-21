@@ -92,7 +92,8 @@ type Step =
   | { at: 'amount'; error: string | null }
   | { at: 'sending'; amountMinor: string }
   | { at: 'sent'; done: AppEarningsWithdrawal }
-  | { at: 'below' };
+  | { at: 'below' }
+  | { at: 'returned' };
 
 /**
  * F3: Withdraw opens the sheet (amount, what arrives, the bank, Hold to withdraw). Below zero it
@@ -126,7 +127,13 @@ function Withdraw({
   const start = () => {
     setTyped('');
     setKey(crypto.randomUUID());
-    setStep(view.belowZero ? { at: 'below' } : { at: 'amount', error: null });
+    setStep(
+      view.belowZero
+        ? { at: 'below' }
+        : view.returned
+          ? { at: 'returned' }
+          : { at: 'amount', error: null },
+    );
     setOpen(true);
   };
   const close = () => {
@@ -163,9 +170,50 @@ function Withdraw({
         open={open}
         onClose={close}
         busy={busy}
-        title={step.at === 'sent' ? 'On its way' : 'Withdraw App earnings'}
+        title={
+          step.at === 'sent'
+            ? 'On its way'
+            : step.at === 'returned'
+              ? 'It came back'
+              : 'Withdraw App earnings'
+        }
         testId="dpa-withdraw-sheet"
       >
+        {step.at === 'returned' && view.returned && (
+          <Slip
+            tone="error"
+            title={
+              <>
+                Your bank sent the{' '}
+                <span className="money">
+                  {formatNaira(view.returned.amountMinor)}
+                </span>{' '}
+                back
+              </>
+            }
+            actions={
+              <>
+                <Pill tone="k" sm href="/dashboard/settings#get-paid">
+                  Check my bank
+                </Pill>
+                <Pill
+                  tone="ghost"
+                  sm
+                  onClick={() => setStep({ at: 'amount', error: null })}
+                >
+                  Try again
+                </Pill>
+              </>
+            }
+          >
+            It’s in App earnings again, and the{' '}
+            <span className="money">
+              {formatNaira(view.withdrawalFeeMinor)}
+            </span>{' '}
+            fee was returned. Check the bank on your TipMe account, then try
+            again.
+          </Slip>
+        )}
         {step.at === 'below' && (
           <Slip
             tone="error"
