@@ -78,8 +78,18 @@ export async function consentFeeOf(
   return {
     fee:
       setting.kind === 'percent'
-        ? { kind: 'percent', bps: setting.bps, isNew }
-        : { kind: 'fixed', amount: setting.amount, isNew },
+        ? {
+            kind: 'percent',
+            bps: setting.bps,
+            isNew,
+            ...(isNew ? { was: allowed } : {}),
+          }
+        : {
+            kind: 'fixed',
+            amount: setting.amount,
+            isNew,
+            ...(isNew ? { was: allowed } : {}),
+          },
     raised,
     allow: setting,
   };

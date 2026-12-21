@@ -4,7 +4,8 @@ import { PUBLIC_API_SCOPES } from '@tipme/contracts';
 import type { AppForm, AppFormField } from '@/lib/developers/app-words';
 import { SCOPE_WORDS } from '@/lib/oauth/scope-words';
 import { Choice, Field, Icon, Pill } from '../parts';
-import { AppTile, Soon } from './app-parts';
+import { AppTile } from './app-parts';
+import { AppFeeFields } from './app-fee-fields';
 
 // A2's form (board settingsForm): make or edit an app. The kind is chosen once, when the app is made
 // (an edit can't take a server app's secret away). The logo (fix round 1) goes up through the image
@@ -289,13 +290,12 @@ export function AppFormBody({
           />
         )}
       </Field>
-      <div className="dpd-field">
-        <span className="dpa-lab">App fee</span>
-        <Soon>
-          Add your own fee on top of tips, shown to supporters before they pay.
-          Not yet.
-        </Soon>
-      </div>
+      <AppFeeFields
+        fee={form.fee}
+        open={form.feesOpen}
+        error={errors.fee}
+        onChange={(fee) => set('fee', fee)}
+      />
       <div className="dpd-btns">
         <Pill tone="p" type="submit" busy={busy}>
           {submit}

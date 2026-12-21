@@ -111,6 +111,11 @@ export interface MyTipDetail {
    * doesn't change it. A fee-free credit is not a waiver, so it is false for one.
    */
   feeCoveredByTipMe: boolean;
+  /**
+   * Public API step 9 (F7): the app the tip came through (a connection's checkout), and its fee,
+   * paid by the supporter on top: never from the tip. Null when it didn't come through an app.
+   */
+  app?: { name: string; feeMinor: string } | null;
   proof: {
     verified: boolean;
     provider: string | null;

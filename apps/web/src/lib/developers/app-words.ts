@@ -4,6 +4,7 @@ import type {
   OAuthAppView,
   PublicApiScope,
 } from '@tipme/contracts';
+import { feeFormOf, feeSettingOfForm, type FeeForm } from './app-fee-words.ts';
 
 // Developers → Apps (public API step 8, boards A1–A4, artifact WuaZC9HXBo6ezBisVDKGG3 #/apps,
 // approved 20 Dec 2026): the words and the form's conversions, pure so node --test can run them.
@@ -112,6 +113,10 @@ export interface AppForm {
    * never on pick, so an abandoned form leaves nothing on the server.
    */
   logoFile?: File | null;
+  /** Public API step 9 (F1): the app's fee as typed. */
+  fee: FeeForm;
+  /** Whether app fees are open (switch on and TipMe's cap set): closed, the fee can't be set. */
+  feesOpen: boolean;
 }
 
 export const blankAppForm = (): AppForm => ({
@@ -125,6 +130,8 @@ export const blankAppForm = (): AppForm => ({
   webhookUrlTest: '',
   webhookUrlLive: '',
   logoUploadId: null,
+  fee: { kind: 'none', percent: '', naira: '' },
+  feesOpen: false,
 });
 
 export function formOf(app: OAuthAppView): AppForm {
@@ -139,6 +146,8 @@ export function formOf(app: OAuthAppView): AppForm {
     webhookUrlTest: app.webhooks.test?.url ?? '',
     webhookUrlLive: app.webhooks.live?.url ?? '',
     logoUploadId: app.logoUploadId,
+    fee: feeFormOf(app.fee),
+    feesOpen: app.feesOpen ?? false,
   };
 }
 
@@ -164,6 +173,11 @@ export function bodyOf(form: AppForm, description = ''): OAuthAppInput {
     webhookUrlTest: orNull(form.webhookUrlTest),
     webhookUrlLive: orNull(form.webhookUrlLive),
     description,
+    // Step 9 (F1): sent only while fees are open. A fee that isn't one goes as 0 bps, which the API
+    // refuses on the fee field, so the form marks it with the board's words.
+    ...(form.feesOpen
+      ? { fee: feeSettingOfForm(form.fee) ?? { kind: 'percent', bps: 0 } }
+      : {}),
   };
 }
 
@@ -176,7 +190,8 @@ export type AppFormField =
   | 'returnUrls'
   | 'scopes'
   | 'webhookUrlTest'
-  | 'webhookUrlLive';
+  | 'webhookUrlLive'
+  | 'fee';
 
 /** The board's words under each field the API refused (A2.3). */
 export const FIELD_WORDS: Record<AppFormField, string> = {
@@ -192,6 +207,7 @@ export const FIELD_WORDS: Record<AppFormField, string> = {
   scopes: 'Pick at least one.',
   webhookUrlTest: 'Use an address that starts with https://.',
   webhookUrlLive: 'Live webhooks need https and a public address.',
+  fee: 'Use a percent above 0 with up to two decimals, like 2.5, or whole naira.',
 };
 
 const FIELDS = new Set<string>(Object.keys(FIELD_WORDS));

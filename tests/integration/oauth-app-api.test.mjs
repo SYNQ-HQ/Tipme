@@ -564,13 +564,30 @@ test('app fees (F5): the screen shows the fee to a You collect person; a raise a
     });
     // Nothing new: straight back.
     assert.equal((await check(query)).view, 'again');
-    // The app raises its fee: the screen again, the fee marked new.
-    await q(`UPDATE oauth_apps SET fee_bps = 700 WHERE client_id = $1`, [
-      app.clientId,
-    ]);
+    // The app raises its fee from Settings (F1): not a reviewed field, so it saves at once; the
+    // view says fees are open.
+    const saved = await call('PATCH', `/v1/me/developer/apps/${app.clientId}`, {
+      cookie: tobi.cookie,
+      body: { fee: { kind: 'percent', bps: 700 } },
+    });
+    assert.equal(saved.status, 200);
+    const view = (
+      await (
+        await call('GET', `/v1/me/developer/apps/${app.clientId}`, {
+          cookie: tobi.cookie,
+        })
+      ).json()
+    ).data;
+    assert.deepEqual(view.fee, { kind: 'percent', bps: 700 });
+    assert.equal(view.feesOpen, true);
     const raised = await check(query);
     assert.equal(raised.view, 'ask');
-    assert.deepEqual(raised.fee, { kind: 'percent', bps: 700, isNew: true });
+    assert.deepEqual(raised.fee, {
+      kind: 'percent',
+      bps: 700,
+      isNew: true,
+      was: { kind: 'percent', bps: 500 },
+    });
     // A cut needs nothing.
     await q(`UPDATE oauth_apps SET fee_bps = 300 WHERE client_id = $1`, [
       app.clientId,

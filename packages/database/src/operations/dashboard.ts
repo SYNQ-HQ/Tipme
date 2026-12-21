@@ -371,6 +371,8 @@ export function myTipDetail(
       policy: string;
       waived: boolean;
       provider: string | null;
+      app_name: string | null;
+      app_fee: string;
       hidden: boolean;
       reported: boolean;
     }>(sql`
@@ -384,6 +386,8 @@ export function myTipDetail(
              t.gross_minor::text AS gross, q.platform_fee_minor::text AS platform,
              q.provider_fee_minor::text AS provider_fee, q.recipient_net_minor::text AS net,
              q.fee_policy_version AS policy, q.fee_waiver_id IS NOT NULL AS waived,
+             (SELECT o.name FROM oauth_apps o WHERE o.id = q.app_id) AS app_name,
+             q.app_fee_minor::text AS app_fee,
              (SELECT a.provider FROM payment_attempts a WHERE a.intent_id = t.intent_id
                ORDER BY a.attempt_number DESC LIMIT 1) AS provider
         FROM tips t
@@ -415,6 +419,7 @@ export function myTipDetail(
       netMinor: row.net,
       feePolicyVersion: row.policy,
       feeCoveredByTipMe: Boolean(row.waived),
+      app: row.app_name ? { name: row.app_name, feeMinor: row.app_fee } : null,
       proof: {
         verified:
           row.state === 'paid' &&

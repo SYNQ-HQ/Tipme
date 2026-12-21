@@ -6,6 +6,7 @@ import {
   createApiKey,
   createOAuthApp,
   DEMO_PROFILES,
+  myTipDetail,
   findApiCheckout,
   findAppByClientId,
   issueCode,
@@ -317,6 +318,10 @@ test('the hosted page shows the fee and total; Pay charges tip + fee; the paid c
     feeMinor: '15000',
     paidMinor: '515000',
   });
+  // The recipient's tip sheet (F7): Came through the app, its fee on top; what Ada keeps is unchanged.
+  const detail = await myTipDetail(database.db, ADA.id, data.tipId);
+  assert.deepEqual(detail.app, { name: 'Example Books', feeMinor: '15000' });
+  assert.equal(detail.grossMinor, '500000');
 });
 
 test('no asked fee: the app’s setting cut to the allowed fee; none for a direct recipient', async () => {

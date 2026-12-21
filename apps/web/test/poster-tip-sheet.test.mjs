@@ -106,3 +106,41 @@ test('the sheet never writes the payment provider', () => {
   for (const text of sources)
     assert.doesNotMatch(text, /proof\.provider|\.provider\b/);
 });
+
+test('sheetRows: a tip through an app names it and its fee, paid on top (public API step 9, F7)', () => {
+  const rows = sheetRows(
+    {
+      ...tip,
+      supporterLabel: 'Tobi',
+      app: { name: 'Example Books', feeMinor: '25000' },
+    },
+    fee,
+    now,
+  );
+  assert.equal(rows[0].value, '₦4,850', 'You keep is unchanged by the app fee');
+  assert.equal(
+    rows.some((r) => r.label === 'Came from'),
+    false,
+  );
+  assert.deepEqual(
+    rows.filter(
+      (r) => r.label === 'Came through' || r.label.endsWith('’s fee'),
+    ),
+    [
+      { label: 'Came through', value: 'Example Books (an app you connected)' },
+      {
+        label: 'Example Books’s fee',
+        value: '₦250, paid by Tobi on top. Not from your tip.',
+      },
+    ],
+  );
+  const none = sheetRows(
+    { ...tip, app: { name: 'Example Books', feeMinor: '0' } },
+    fee,
+    now,
+  );
+  assert.equal(
+    none.find((r) => r.label === 'Example Books’s fee').value,
+    'None on your tips',
+  );
+});

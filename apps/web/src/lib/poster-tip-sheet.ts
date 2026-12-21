@@ -59,6 +59,9 @@ export function sheetRows(
   tip: Pick<MyTipDetail, 'at' | 'netMinor' | 'campaignName' | 'purpose'> & {
     /** Older APIs send none. */
     linkTag?: string | null;
+    /** Public API step 9 (F7); older APIs send none. */
+    app?: MyTipDetail['app'];
+    supporterLabel?: string | null;
     proof: Pick<MyTipDetail['proof'], 'referenceTail'>;
   },
   fee: FeeLine,
@@ -78,8 +81,22 @@ export function sheetRows(
       minus: true,
     },
     { label: 'When', value: noteWhen(tip.at, now) },
-    { label: 'Came from', value: tip.campaignName ?? 'Your page' },
   ];
+  // Public API step 9 (F7): a tip through an app says so, and that the app's fee was paid on top.
+  if (tip.app) {
+    rows.push({
+      label: 'Came through',
+      value: `${tip.app.name} (an app you connected)`,
+    });
+    rows.push({
+      label: `${tip.app.name}’s fee`,
+      value:
+        BigInt(tip.app.feeMinor) > BigInt(0)
+          ? `${formatNaira(tip.app.feeMinor)}, paid by ${tip.supporterLabel ?? 'the supporter'} on top. Not from your tip.`
+          : 'None on your tips',
+    });
+  } else
+    rows.push({ label: 'Came from', value: tip.campaignName ?? 'Your page' });
   // The tip link's source tag (public API step 7): the owner's own, never a supporter's.
   if (tip.linkTag) rows.push({ label: 'From link', value: tip.linkTag });
   if (tip.purpose)

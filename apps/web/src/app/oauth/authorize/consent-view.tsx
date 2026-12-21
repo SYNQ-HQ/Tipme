@@ -14,6 +14,7 @@ import type {
 } from '@tipme/contracts';
 import { Wordmark } from '@/components/brand';
 import { refusal, type Refused } from '@/lib/developers/developer-words';
+import { consentFeeLine } from '@/lib/developers/app-fee-words';
 import { apiFetch } from '@/lib/session-client';
 import {
   APP_NEVER,
@@ -498,15 +499,19 @@ export function ConsentView() {
 
   const test = check.mode === 'test';
   const again = check.scopes.some((s) => s.status === 'new');
+  // Step 9 (F5): the app's fee, first in the card; a raised fee asks again.
+  const fee = consentFeeLine(app.name, check.fee);
   const title = again
     ? `${app.name} is asking for one more thing`
-    : test
-      ? `${app.name} wants to connect to your TipMe account in test mode`
-      : `${app.name} wants to connect to your TipMe account`;
+    : fee?.isNew
+      ? `${app.name} is asking again`
+      : test
+        ? `${app.name} wants to connect to your TipMe account in test mode`
+        : `${app.name} wants to connect to your TipMe account`;
   const state =
     busy === 'allow'
       ? 'busy'
-      : again
+      : again || fee?.isNew
         ? 'again'
         : test
           ? 'test'
@@ -522,6 +527,25 @@ export function ConsentView() {
           chip={test ? 'Connect with TipMe · Test mode' : 'Connect with TipMe'}
         />
         <section className="apc-card" aria-labelledby="apc-ask">
+          {fee && (
+            <div className={fee.tone === 'none' ? 'apc-fee no' : 'apc-fee'}>
+              <span className="apc-coin money" aria-hidden="true">
+                ₦
+              </span>
+              <span>
+                <b>
+                  {fee.title}
+                  {fee.isNew && (
+                    <>
+                      {' '}
+                      <span className="apc-new">New</span>
+                    </>
+                  )}
+                </b>
+                {fee.say}
+              </span>
+            </div>
+          )}
           <h2 id="apc-ask">
             {test
               ? `In test mode, ${app.name} will be able to:`

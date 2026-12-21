@@ -6,6 +6,7 @@
     "api-keys",
     "test-mode",
     "webhooks",
-    "connect-with-tipme"
+    "connect-with-tipme",
+    "app-fees"
   ]
 }

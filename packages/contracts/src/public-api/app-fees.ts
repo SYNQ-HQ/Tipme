@@ -154,8 +154,8 @@ export interface AppEarningsWithdrawal {
 
 /** The fee the consent screen shows (F5): new or allowed before; none for a direct recipient. */
 export type AuthorizeFee =
-  | { kind: 'percent'; bps: number; isNew: boolean }
-  | { kind: 'fixed'; amount: string; isNew: boolean }
+  | { kind: 'percent'; bps: number; isNew: boolean; was?: AppFeeSetting }
+  | { kind: 'fixed'; amount: string; isNew: boolean; was?: AppFeeSetting }
   | { none: 'route' };
 
 /** One stored cap, for staff (F8 history). */

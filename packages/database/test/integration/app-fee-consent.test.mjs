@@ -114,7 +114,12 @@ test('raising the fee keeps the grant’s 5% and asks again with New; lowering n
   await setFee({ kind: 'percent', bps: 700 });
   const raised = await consent();
   assert.equal(raised.raised, true);
-  assert.deepEqual(raised.fee, { kind: 'percent', bps: 700, isNew: true });
+  assert.deepEqual(raised.fee, {
+    kind: 'percent',
+    bps: 700,
+    isNew: true,
+    was: { kind: 'percent', bps: 500 },
+  });
   assert.equal((await allowedOf()).allowed_fee_bps, 500);
   await setFee({ kind: 'percent', bps: 300 });
   assert.equal((await consent()).raised, false);

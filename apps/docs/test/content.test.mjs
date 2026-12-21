@@ -29,6 +29,7 @@ export const PAGES = [
   'guides/test-mode',
   'guides/webhooks',
   'guides/connect-with-tipme',
+  'guides/app-fees',
   'whats-new',
 ];
 
@@ -88,6 +89,16 @@ test('connect with TipMe is not open yet and describes PKCE, refresh rotation an
   assert.match(text, /app\.authorization\.revoked/);
   assert.match(text, /Bearer \$TIPME_ACCESS_TOKEN/);
   assert.doesNotMatch(text, /tm_cs_[A-Za-z0-9]|tm_ort_[A-Za-z0-9]/);
+});
+
+// Step 9: app fees are built, behind a "Not open yet" callout; the cap is TipMe's and never a number.
+test('app fees are not open yet, name both errors and give no cap number', () => {
+  const text = page('guides/app-fees');
+  assert.match(text, /<Callout title="Not open yet">/);
+  assert.match(text, /APP_FEE_UNAVAILABLE/);
+  assert.match(text, /APP_FEE_TOO_HIGH/);
+  assert.match(text, /set by TipMe/);
+  assert.doesNotMatch(text, /cap (of|is) \d|\b10%/);
 });
 
 // The docs build with WHATS_NEW_FEED_URL set (the Deploy docs workflow) replaces the committed page
