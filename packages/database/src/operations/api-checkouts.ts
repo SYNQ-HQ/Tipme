@@ -24,6 +24,7 @@ import {
   apiKeys,
   paymentIntents,
   profiles,
+  tipMessages,
   tips,
 } from '../schema.js';
 import { developerLimits, developerPlanOf, rollChainOf } from './api-keys.js';
@@ -464,6 +465,30 @@ export function apiCheckoutIntentKey(record: {
 }): string {
   if (!record.quoteId) throw new Error('checkout not claimed');
   return v5(`${record.uuid}:${record.quoteId}`, INTENT_KEY_NAMESPACE);
+}
+
+/**
+ * The name and message the checkout's tip was made with, once Pay made one; null before. The hosted
+ * page lets the supporter change the site's words before Pay (owner, 20 Dec 2026), so after it every
+ * later press sends these again (the intent replays rather than conflicts) and the page shows them.
+ */
+export async function apiCheckoutSentWords(
+  db: Database | Tx,
+  record: { uuid: string; quoteId: string | null },
+): Promise<{ supporterName: string | null; message: string | null } | null> {
+  if (!record.quoteId) return null;
+  const [row] = await db
+    .select({ name: tips.payerDisplayLabel, message: tipMessages.body })
+    .from(paymentIntents)
+    .innerJoin(tips, eq(tips.intentId, paymentIntents.id))
+    .leftJoin(tipMessages, eq(tipMessages.tipId, tips.id))
+    .where(
+      and(
+        eq(paymentIntents.quoteId, record.quoteId),
+        eq(paymentIntents.idempotencyKey, apiCheckoutIntentKey(record)),
+      ),
+    );
+  return row ? { supporterName: row.name, message: row.message } : null;
 }
 
 /**

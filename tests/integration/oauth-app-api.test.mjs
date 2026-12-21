@@ -724,6 +724,21 @@ test("I-2 and I-4: an app's checkouts take no Pay while oauth_apps is off or the
   });
   const live = await createApiCheckout(database.db, input(grants.live));
   const sandbox = await createTestCheckout(database.db, input(grants.test));
+  // The hosted page names the app on its sharing line (owner, 20 Dec 2026, board C1).
+  const [{ name }] = (
+    await database.pool.query(
+      'SELECT name FROM oauth_apps WHERE client_id = $1',
+      [app.clientId],
+    )
+  ).rows;
+  const shown = await (
+    await fetch(`${stack.api}/v1/hosted-checkouts/${live.publicId}`, {
+      headers: { origin: WEB },
+    })
+  ).json();
+  assert.equal(shown.data.appName, name);
+  assert.equal(shown.data.viaApp, true);
+  assert.equal(shown.data.message, null);
   const pay = () =>
     fetch(`${stack.api}/v1/hosted-checkouts/${live.publicId}/pay`, {
       method: 'POST',

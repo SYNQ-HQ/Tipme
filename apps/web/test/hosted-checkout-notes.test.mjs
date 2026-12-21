@@ -3,6 +3,12 @@ import { test } from 'node:test';
 import {
   paidHere,
   payNoteOf,
+  payBodyOf,
+  payWordsOf,
+  SHARE_LINK,
+  tipFromOf,
+  wordsEditable,
+  shareLineOf,
   STARTED_NOTE,
 } from '../src/lib/hosted-checkout-notes.ts';
 
@@ -93,4 +99,118 @@ test('only the tab holding the receipt’s token paid the tip', () => {
     },
   };
   assert.equal(paidHere(throwing, tipId), false);
+});
+
+// C1's sharing line and fields (owner, 20 Dec 2026): who may see the supporter's name and message.
+
+test('the sharing line names the app, else the site, else the site that sent you here', () => {
+  assert.equal(
+    shareLineOf({ appName: 'Example App', returnHost: 'shop.example.com' }),
+    'Your name and message may be shared with Example App.',
+  );
+  assert.equal(
+    shareLineOf({ appName: null, returnHost: 'shop.example.com' }),
+    'Your name and message may be shared with shop.example.com.',
+  );
+  assert.equal(
+    shareLineOf({ returnHost: null }),
+    'Your name and message may be shared with the site that sent you here.',
+  );
+  assert.equal(
+    shareLineOf({ appName: '  ', returnHost: null }),
+    'Your name and message may be shared with the site that sent you here.',
+  );
+  // An app's checkout whose name can't be read never names a site (review m-5).
+  assert.equal(
+    shareLineOf({
+      appName: null,
+      viaApp: true,
+      returnHost: 'shop.example.com',
+    }),
+    'Your name and message may be shared with the app that sent you here.',
+  );
+  // No apps-and-sites section on the privacy notice yet: the notice itself.
+  assert.equal(SHARE_LINK, '/legal/privacy');
+});
+
+test('Pay sends the fields as left, trimmed; an empty field sends none', () => {
+  assert.deepEqual(payWordsOf(' Tobi ', ' Thanks! '), {
+    supporterName: 'Tobi',
+    message: 'Thanks!',
+  });
+  // Empty means removed: sent as empty, so the site's own words are not used instead.
+  assert.deepEqual(payWordsOf('', '   '), { supporterName: '', message: '' });
+});
+
+// Round 1 of the review: when the fields show, and what Pay sends.
+
+test('the fields show only on C1: pending, with no note, from an API that takes Pay’s words', () => {
+  const view = { status: 'pending', message: null };
+  assert.equal(wordsEditable(view, null), true);
+  // I-1: board C6 (a refusal with Try again) has no fields.
+  assert.equal(
+    wordsEditable(view, { tone: 'calm', title: 't', body: 'b' }),
+    false,
+  );
+  // I-2: an older API sends no `message` at all, and would ignore the fields: keep "Tip from".
+  assert.equal(wordsEditable({ status: 'pending' }, null), false);
+  assert.equal(wordsEditable({ status: 'paying', message: null }, null), false);
+});
+
+test('Pay sends the words only while they can still be the tip’s', () => {
+  const words = { name: ' Bola ', message: '' };
+  // Pending, from an API that takes words: what the supporter left, even after a refusal hid the fields.
+  assert.deepEqual(payBodyOf({ status: 'pending', message: 'x' }, words), {
+    supporterName: 'Bola',
+    message: '',
+  });
+  // Paying: the tip holds its words already; nothing is sent.
+  assert.deepEqual(payBodyOf({ status: 'paying', message: null }, words), {});
+  // An older API: nothing the supporter didn't see.
+  assert.deepEqual(payBodyOf({ status: 'pending' }, words), {});
+});
+
+test('once Pay is pressed the fields and sharing line are gone for good, busy and Try again too', () => {
+  // Review I-B: boards C2 (taking you there) and C6 draw neither, so no flash on a retry.
+  const view = { status: 'pending', message: 'Hi' };
+  assert.equal(wordsEditable(view, null, false), true);
+  assert.equal(wordsEditable(view, null, true), false);
+});
+
+test('“Tip from” is what the supporter left once Pay is pressed, never the site’s pre-fill', () => {
+  // Review I-A and ruling m-A.
+  const pending = { status: 'pending', message: 'Hi', supporterName: 'Tobi' };
+  // C1: the field shows the name, so no line.
+  assert.equal(tipFromOf(pending, 'Tobi', false), null);
+  // Pressed (busy, C2, C6): the typed name, trimmed, or no line when cleared.
+  assert.equal(tipFromOf(pending, '  Bola A. ', true), 'Bola A.');
+  assert.equal(tipFromOf(pending, '', true), null);
+  assert.equal(tipFromOf(pending, '   ', true), null);
+  // A refusal's re-read may say paying (another tab): still this tab's own choice.
+  assert.equal(
+    tipFromOf(
+      { status: 'paying', message: null, supporterName: null },
+      'Bola',
+      true,
+    ),
+    'Bola',
+  );
+  // Reloaded mid-payment: the view has no name, so no line.
+  assert.equal(
+    tipFromOf(
+      { status: 'paying', message: null, supporterName: null },
+      '',
+      false,
+    ),
+    null,
+  );
+  // An older API (no message key) keeps its read-only line from the view.
+  assert.equal(
+    tipFromOf({ status: 'pending', supporterName: 'Tobi' }, 'Tobi', true),
+    'Tobi',
+  );
+  assert.equal(
+    tipFromOf({ status: 'paying', supporterName: 'Tobi' }, '', false),
+    'Tobi',
+  );
 });
