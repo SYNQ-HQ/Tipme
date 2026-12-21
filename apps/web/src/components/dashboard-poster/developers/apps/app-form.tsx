@@ -293,6 +293,7 @@ export function AppFormBody({
       <AppFeeFields
         fee={form.fee}
         open={form.feesOpen}
+        ownerOnCollect={form.ownerOnCollect}
         error={errors.fee}
         onChange={(fee) => set('fee', fee)}
       />

@@ -15,7 +15,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { oauthApps, oauthGrants, profiles } from '../schema.js';
 import { appFeesOpen, feeSettingOf } from './app-fee-settings.js';
-import { collectionModeOf } from './collection-mode.js';
+import { collectionModeOf, userOnCollect } from './collection-mode.js';
 
 /**
  * Whether `setting` can charge more than `allowed` on any tip (review I-1): any fee over none, a fee
@@ -83,6 +83,7 @@ export async function consentFeeOf(
   if (!(await appFeesOpen(db, i.now ?? new Date()))) return nothing;
   const [app] = await db
     .select({
+      ownerUserId: oauthApps.ownerUserId,
       kind: oauthApps.feeKind,
       bps: oauthApps.feeBps,
       amountMinor: oauthApps.feeAmountMinor,
@@ -92,6 +93,9 @@ export async function consentFeeOf(
   if (!app) return nothing;
   const setting = feeSettingOf(app);
   if (setting.kind === 'none') return nothing;
+  // I-3 (owner, 21 Dec 2026, option 1): an app whose owner isn't on You collect charges no fee, so
+  // the screen shows no fee line (as with none) and Allow stores none.
+  if (!(await userOnCollect(db, app.ownerUserId))) return nothing;
   // Decision 2: TipMe doesn't collect for them, so no fee reaches their tips.
   const [page] = await db
     .select({ id: profiles.id })

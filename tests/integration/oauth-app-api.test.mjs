@@ -6,6 +6,7 @@ import {
   createApiCheckout,
   createTestCheckout,
   DEMO_PROFILES,
+  findAppForOps,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
 import {
@@ -55,6 +56,12 @@ beforeEach(async () => {
   await setSwitch(database.pool, 'oauth_apps', true);
   await truncateOAuthApps(database.pool);
   await database.pool.query('DELETE FROM developer_limits');
+  // I-3 (owner, 21 Dec 2026, option 1): Tobi, who owns the apps here, is on You collect, so his
+  // apps can charge a fee; the I-3 test moves him off it for itself.
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`,
+    [TOBI.id],
+  );
 });
 
 const call = (method, path, { cookie = ada.cookie, body, headers } = {}) =>
@@ -722,6 +729,70 @@ test('F1: a percent above the cap is refused with the board’s words; a fixed f
   assert.equal((await patch({ kind: 'percent', bps: 1000 })).status, 200);
   // Approved default 5: a fixed fee is never refused; on a small tip it is cut to the cap.
   assert.equal((await patch({ kind: 'fixed', amount: '500000' })).status, 200);
+});
+
+/** I-3 (owner, 21 Dec 2026, option 1): Tobi's collection mode for one test, put back after. */
+async function tobiMode(mode, run) {
+  const [{ collection_mode: before }] = (
+    await database.pool.query(
+      'SELECT collection_mode FROM profiles WHERE id = $1',
+      [TOBI.id],
+    )
+  ).rows;
+  await database.pool.query(
+    'UPDATE profiles SET collection_mode = $2 WHERE id = $1',
+    [TOBI.id, mode],
+  );
+  try {
+    return await run();
+  } finally {
+    await database.pool.query(
+      'UPDATE profiles SET collection_mode = $2 WHERE id = $1',
+      [TOBI.id, before],
+    );
+  }
+}
+
+test('I-3 (round 6): an owner not on You collect can’t save a fee, with the board’s words; none saves; Ops sees it', async () => {
+  await tobiMode('direct', async () => {
+    const made = await call('POST', '/v1/me/developer/apps', {
+      cookie: tobi.cookie,
+      body: {
+        ...appBody({ kind: 'public', fee: { kind: 'percent', bps: 500 } }),
+      },
+    });
+    assert.equal(made.status, 422);
+    const refused = await made.json();
+    assert.equal(refused.error.code, 'APP_FEE_OWNER_NOT_COLLECT');
+    assert.equal(
+      refused.error.message,
+      'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
+    );
+    const { app } = await tobiApp({ kind: 'public' });
+    assert.equal(app.ownerOnCollect, false);
+    const patch = (fee) =>
+      call('PATCH', `/v1/me/developer/apps/${app.clientId}`, {
+        cookie: tobi.cookie,
+        body: { fee },
+      });
+    assert.equal((await patch({ kind: 'fixed', amount: '20000' })).status, 422);
+    assert.equal((await patch({ kind: 'none' })).status, 200);
+    const ops = await findAppForOps(database.db, app.clientId);
+    assert.equal(ops.app.ownerOnCollect, false);
+  });
+  await truncateOAuthApps(database.pool);
+  await tobiMode('collect', async () => {
+    const { app } = await tobiApp({
+      kind: 'public',
+      fee: { kind: 'percent', bps: 500 },
+    });
+    assert.equal(app.ownerOnCollect, true);
+    assert.deepEqual(app.fee, { kind: 'percent', bps: 500 });
+    assert.equal(
+      (await findAppForOps(database.db, app.clientId)).app.ownerOnCollect,
+      true,
+    );
+  });
 });
 
 test('App earnings (F2, F4): the owner reads zeros before any fee and the CSV header; anyone else 404', async () => {

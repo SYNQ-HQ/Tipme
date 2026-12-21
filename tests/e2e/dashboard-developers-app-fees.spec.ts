@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {
   AppEarningsView,
   AppFeeLine,
@@ -114,7 +114,12 @@ async function open(
 const sheet = (page: Page) => page.getByTestId('dpa-withdraw-sheet');
 
 /** Phone and desktop photos for the PR when APP_FEES_SCREENS names a folder (round 4). */
-async function photos(page: Page, name: string, fullPage = false) {
+async function photos(
+  page: Page,
+  name: string,
+  fullPage = false,
+  focus?: Locator,
+) {
   const dir = process.env.APP_FEES_SCREENS;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
@@ -124,6 +129,7 @@ async function photos(page: Page, name: string, fullPage = false) {
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready);
+    if (focus) await focus.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: `${dir}/${name}-${label}.png`,
       fullPage,
@@ -556,5 +562,58 @@ test.describe('developers → app fees', () => {
     await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
     await expectDevelopersAccessible(page);
     await photos(page, 'n3-deleted-earnings');
+  });
+
+  test('I-3 (round 6): an owner not on You collect sees the fee field off, how to move, and Save sends no fee', async ({
+    page,
+  }, testInfo) => {
+    const patches: unknown[] = [];
+    await open(page, testInfo, {
+      on: {
+        [`GET /apps/${CLIENT}`]: (route) =>
+          ok(
+            route,
+            app({
+              fee: { kind: 'none' },
+              feesOpen: true,
+              ownerOnCollect: false,
+            }),
+          ),
+        [`PATCH /apps/${CLIENT}`]: (route, body) => {
+          patches.push(body);
+          return ok(
+            route,
+            app({
+              name: 'Example Books 2',
+              fee: { kind: 'none' },
+              feesOpen: true,
+              ownerOnCollect: false,
+            }),
+          );
+        },
+      },
+    });
+    await page.goto(`/dashboard/developers/apps/${CLIENT}`);
+    const note = page.getByTestId('dpa-fee-move');
+    await expect(note).toHaveText(
+      'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
+    );
+    await expect(note.getByRole('link', { name: 'Get help' })).toHaveAttribute(
+      'href',
+      '/dashboard/help',
+    );
+    for (const label of ['No fee', 'A percent of the tip', 'A fixed amount'])
+      await expect(page.getByRole('radio', { name: label })).toBeDisabled();
+    await expect(page.getByRole('textbox', { name: 'Percent' })).toHaveCount(0);
+    await expectDevelopersAccessible(page);
+    await photos(page, 'i3-move-to-collect', false, note);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Other edits still save, with no fee in the body.
+    await page
+      .getByRole('textbox', { name: 'App name' })
+      .fill('Example Books 2');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(() => patches.length).toBe(1);
+    expect(patches[0]).not.toHaveProperty('fee');
   });
 });

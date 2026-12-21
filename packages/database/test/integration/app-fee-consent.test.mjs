@@ -34,6 +34,10 @@ async function setup(t) {
   await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
     ADA,
   ]);
+  // I-3 (owner, 21 Dec 2026, option 1): the app's owner is on You collect, so it can charge a fee.
+  await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
+    TOBI,
+  ]);
   await q(
     `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
      VALUES ('developer_app_fees', true, 'staff', now(), 'Set by a test')
@@ -89,7 +93,17 @@ async function setup(t) {
         [record.uuid],
       )
     )[0];
-  return { database, q, made, record, consent, setFee, allow, allowedOf };
+  return {
+    database,
+    q,
+    made,
+    record,
+    consent,
+    setFee,
+    allow,
+    allowedOf,
+    tobiUser,
+  };
 }
 
 test('the app’s fee is saved and shown on its view; the consent asks for it, then stores it', async (t) => {
@@ -164,4 +178,33 @@ test('app fees closed, or no fee set: nothing to ask; test mode shows the fee (b
   invalidateFeatureSwitches();
   await setFee({ kind: 'none' });
   assert.equal((await consent()).fee, null);
+});
+
+test('I-3 (round 6): only an owner on You collect can save a fee; the consent shows none once they aren’t', async (t) => {
+  const { q, consent, setFee, made } = await setup(t);
+  assert.equal(made.app.ownerOnCollect, true);
+  await q(`UPDATE profiles SET collection_mode = 'direct' WHERE id = $1`, [
+    TOBI,
+  ]);
+  // The fee saved before still sits on the app, but no fee line shows and nothing is allowed.
+  assert.deepEqual(await consent(), {
+    fee: null,
+    raised: false,
+    allow: { kind: 'none' },
+    token: null,
+  });
+  await assert.rejects(setFee({ kind: 'percent', bps: 300 }), {
+    code: 'APP_FEE_OWNER_NOT_COLLECT',
+  });
+  await assert.rejects(setFee({ kind: 'fixed', amount: '20000' }), {
+    code: 'APP_FEE_OWNER_NOT_COLLECT',
+  });
+  const none = await setFee({ kind: 'none' });
+  assert.deepEqual(none.app.fee, { kind: 'none' });
+  assert.equal(none.app.ownerOnCollect, false);
+  // An owner never decided (null) reads as direct: the same.
+  await q(`UPDATE profiles SET collection_mode = NULL WHERE id = $1`, [TOBI]);
+  await assert.rejects(setFee({ kind: 'percent', bps: 300 }), {
+    code: 'APP_FEE_OWNER_NOT_COLLECT',
+  });
 });

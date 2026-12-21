@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import type { FeeForm } from '@/lib/developers/app-fee-words';
 import { feeExample, feeSettingOfForm } from '@/lib/developers/app-fee-words';
 import { formatNaira } from '@/lib/demo-amount';
@@ -18,15 +19,22 @@ const WHO =
 export function AppFeeFields({
   fee,
   open,
+  ownerOnCollect = true,
   error,
   onChange,
 }: {
   fee: FeeForm;
   open: boolean;
+  /**
+   * I-3 (owner, 21 Dec 2026, option 1): only an owner on You collect can charge a fee (App earnings
+   * move to their receive-only account). Not, the field is off and says how to move.
+   */
+  ownerOnCollect?: boolean;
   error?: string;
   onChange: (fee: FeeForm) => void;
 }) {
   const kind = (next: FeeForm['kind']) => onChange({ ...fee, kind: next });
+  const off = !open || !ownerOnCollect;
   const setting = feeSettingOfForm(fee);
   const example = setting ? feeExample(setting) : null;
   return (
@@ -39,7 +47,7 @@ export function AppFeeFields({
           name="dpa-fee"
           label="No fee"
           checked={fee.kind === 'none'}
-          disabled={!open}
+          disabled={off}
           onChange={(on) => on && kind('none')}
         />
         <Choice
@@ -47,7 +55,7 @@ export function AppFeeFields({
           name="dpa-fee"
           label="A percent of the tip"
           checked={fee.kind === 'percent'}
-          disabled={!open}
+          disabled={off}
           onChange={(on) => on && kind('percent')}
         />
         <Choice
@@ -55,11 +63,19 @@ export function AppFeeFields({
           name="dpa-fee"
           label="A fixed amount"
           checked={fee.kind === 'fixed'}
-          disabled={!open}
+          disabled={off}
           onChange={(on) => on && kind('fixed')}
         />
       </fieldset>
-      {!open ? (
+      {open && !ownerOnCollect ? (
+        <div className="dpa-soon" data-testid="dpa-fee-move">
+          <span>
+            Move to You collect to add a fee. Ask us from{' '}
+            <Link href="/dashboard/help">Get help</Link> and we’ll move your
+            account.
+          </span>
+        </div>
+      ) : !open ? (
         <div className="dpa-soon">
           <span className="dpa-later">Not open yet</span>
           <span>

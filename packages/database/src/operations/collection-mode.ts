@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { paymentAccounts, profiles } from '../schema.js';
+import { oauthApps, paymentAccounts, profiles } from '../schema.js';
 import { collectSignupsPaused } from './collect-reserve.js';
 import { OperationError } from './errors.js';
 
@@ -39,6 +39,35 @@ export async function signUpCollectionMode(
 ): Promise<'collect' | null> {
   if (!youCollectOn) return null;
   return (await mayAssignCollect(db)) ? 'collect' : null;
+}
+
+/**
+ * I-3 (owner, 21 Dec 2026, option 1): whether an account is on You collect, judged on its page (one
+ * per account), as collectionModeOf reads it: undecided or no page reads as not. Only such an owner
+ * can charge an app fee, since App earnings move to the owner's receive-only account as tip shares do.
+ */
+export async function userOnCollect(
+  db: Database | Tx,
+  userId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ mode: profiles.collectionMode })
+    .from(profiles)
+    .where(eq(profiles.userId, userId));
+  return row?.mode === 'collect';
+}
+
+/** I-3: whether this app's owner is on You collect (userOnCollect); false for an unknown app. */
+export async function appOwnerOnCollect(
+  db: Database | Tx,
+  appId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ mode: profiles.collectionMode })
+    .from(oauthApps)
+    .innerJoin(profiles, eq(profiles.userId, oauthApps.ownerUserId))
+    .where(eq(oauthApps.id, appId));
+  return row?.mode === 'collect';
 }
 
 /** A recipient's mode as it stands: null (undecided) reads as `direct`. Never writes. */

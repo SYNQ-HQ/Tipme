@@ -1742,6 +1742,13 @@
   font-size: 14.5px;
   color: var(--sub);
 }
+/* I-3 (round 6): "Get help" in the move-to-You-collect line reads as a link. */
+.dpd .dpa-soon a {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .dpd .dpa-soon .dpa-later {
   height: 24px;
 }

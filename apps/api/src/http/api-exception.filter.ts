@@ -452,6 +452,8 @@ const messages: Record<ApiErrorCode, string> = {
   APP_FEE_CAP_NOT_SET:
     'App fees can’t be turned on until the app fee cap is set in Ops → Developers → App fees.',
   APP_FEE_CHANGED: 'The app’s fee changed. Check the new total, then pay.',
+  APP_FEE_OWNER_NOT_COLLECT:
+    'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
   APP_FEE_SANDBOX_NOT_PASSED:
     'In production, app fees can’t be turned on until the sandbox test is recorded as passed in Ops → Developers → App fees.',
 };
@@ -909,6 +911,7 @@ const operationErrors: Partial<
   // App fees (public API step 9).
   APP_FEE_UNAVAILABLE: { status: 422, code: 'APP_FEE_UNAVAILABLE' },
   APP_FEE_TOO_HIGH: { status: 422, code: 'APP_FEE_TOO_HIGH' },
+  APP_FEE_OWNER_NOT_COLLECT: { status: 422, code: 'APP_FEE_OWNER_NOT_COLLECT' },
   APP_FEE_CAP_NOT_SET: { status: 409, code: 'APP_FEE_CAP_NOT_SET' },
   APP_FEE_SANDBOX_NOT_PASSED: {
     status: 409,

@@ -17,7 +17,8 @@ A tip carries your fee only when all of these hold:
 
 - the checkout was made with an access token from a connection, never with an API key;
 - the person tipped connected your app and saw your fee on the consent screen when they allowed it;
-- TipMe collects tips for that person. For people paid straight to their own account, the consent screen says "No fee on tips to you" and their tips carry no fee.
+- TipMe collects tips for that person. For people paid straight to their own account, the consent screen says "No fee on tips to you" and their tips carry no fee;
+- TipMe collects tips for you, the app's owner, too: your App earnings move to your own account the way your tips do. If TipMe doesn't collect for you, your app can't charge a fee, and the consent screen shows none.
 
 TipMe sets the most an app may charge on each tip (the cap), and who pays processing on the app fee. Both are set by TipMe, not by you, and the cap applies to new checkouts only.
 
@@ -28,6 +29,8 @@ In your dashboard, open **Developers → Apps**, choose your app and set **App f
 - **No fee**;
 - **A percent of the tip**, up to two decimals, like 2.5;
 - **A fixed amount** in whole naira. On a small tip a fixed fee is cut to the cap.
+
+If TipMe doesn't collect tips for you, the fee is off and says "Move to You collect to add a fee." Ask us from **Get help** and we'll move your account.
 
 Lowering your fee applies at once. Raising it applies to each person only after they allow it again: TipMe shows them the new fee, marked New, the next time your app sends them to connect. Until then their tips keep the fee they allowed.
 
@@ -45,7 +48,7 @@ curl https://open.usetipme.xyz/v1/checkouts \
 
 `app_fee` is `{"kind": "percent", "bps": …}` (basis points: 250 is 2.5%) or `{"kind": "fixed", "amount": "…"}` (kobo, as digits). Leave it out and your setting applies.
 
-- `APP_FEE_UNAVAILABLE` (422): this tip can't carry an app fee. The checkout was made with an API key, app fees aren't open, or TipMe doesn't collect for the person tipped.
+- `APP_FEE_UNAVAILABLE` (422): this tip can't carry an app fee. The checkout was made with an API key, app fees aren't open, or TipMe doesn't collect for the person tipped or for you, the app's owner.
 - `APP_FEE_TOO_HIGH` (422): the fee is above your setting, the fee the person allowed, or the cap.
 
 The checkout's `app_fee` shows the fee in kobo once the supporter pays (`{"amount": "…", "currency": "NGN"}`), or `null` when none applies. The hosted checkout shows the supporter your fee on its own line, "added by the app, not TipMe", before they pay, and their receipt shows it too.

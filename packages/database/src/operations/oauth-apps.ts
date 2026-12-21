@@ -58,6 +58,7 @@ import {
 } from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
 import { appBalanceIn } from './balance.js';
+import { userOnCollect } from './collection-mode.js';
 import { maskEmail } from './email-address.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -186,6 +187,12 @@ async function viewsOf(
   const ids = rows.map((row) => row.uuid);
   // App fees (step 9, F1): whether fees are open (switch and a cap), never the cap itself.
   const feesOpen = await appFeesOpen(db, now);
+  // I-3 (owner, 21 Dec 2026, option 1): whether each owner is on You collect (only they can charge
+  // a fee). One account usually owns them all; each is read once.
+  const owners = new Map<string, boolean>();
+  for (const row of rows)
+    if (!owners.has(row.ownerUserId))
+      owners.set(row.ownerUserId, await userOnCollect(db, row.ownerUserId));
   const [revisions, endpoints, counts] = await Promise.all([
     db
       .select()
@@ -229,6 +236,7 @@ async function viewsOf(
         amountMinor: row.feeAmountMinor,
       }),
       feesOpen,
+      ownerOnCollect: owners.get(row.ownerUserId) ?? false,
       reviewState: row.reviewState,
       reviewNote: row.reviewNote,
       reviewSentAt: iso(row.reviewSentAt),
@@ -434,7 +442,10 @@ export async function createOAuthApp(
   const run = async (tx: Tx) => {
     await lockOwner(tx, ownerUserId);
     await checkLogo(tx, ownerUserId, app.logoUploadId);
-    if (app.fee) await refuseAboveCap(tx, app.fee, now);
+    if (app.fee) {
+      await refuseOwnerNotCollect(tx, ownerUserId, app.fee);
+      await refuseAboveCap(tx, app.fee, now);
+    }
     const [{ held }] = (await tx
       .select({ held: sql<number>`count(*)::int` })
       .from(oauthApps)
@@ -643,7 +654,10 @@ export async function updateOAuthApp(
     if (app.reviewState === 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
     await checkLogo(tx, ownerUserId, edit.logoUploadId);
-    if (edit.fee !== undefined) await refuseAboveCap(tx, edit.fee, now);
+    if (edit.fee !== undefined) {
+      await refuseOwnerNotCollect(tx, ownerUserId, edit.fee);
+      await refuseAboveCap(tx, edit.fee, now);
+    }
     const [open] = await tx
       .select()
       .from(oauthAppRevisions)
@@ -1481,6 +1495,25 @@ async function refuseAboveCap(
   if (fee.kind !== 'percent') return;
   const cap = await appFeeCapInForce(tx, now);
   if (cap && fee.bps > cap.capBps) throw new OperationError('APP_FEE_TOO_HIGH');
+}
+
+/**
+ * I-3 (owner, 21 Dec 2026, option 1): only an owner on You collect can save a fee other than none or
+ * 0, since App earnings move to the owner's receive-only account, which a direct-route owner can't
+ * get. Judged on the owning account's page (userOnCollect): a business owner's too.
+ */
+async function refuseOwnerNotCollect(
+  tx: Tx,
+  ownerUserId: string,
+  fee: AppFeeSetting,
+): Promise<void> {
+  const zero =
+    fee.kind === 'none' ||
+    (fee.kind === 'percent' && fee.bps === 0) ||
+    (fee.kind === 'fixed' && BigInt(fee.amount) === 0n);
+  if (zero) return;
+  if (!(await userOnCollect(tx, ownerUserId)))
+    throw new OperationError('APP_FEE_OWNER_NOT_COLLECT');
 }
 
 function appFeeColumnsOf(fee: AppFeeSetting): {

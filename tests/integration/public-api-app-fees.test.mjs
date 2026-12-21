@@ -72,6 +72,11 @@ beforeEach(async () => {
     `UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`,
     [ADA.id],
   );
+  // I-3 (owner, 21 Dec 2026, option 1): Tobi owns the app; only an owner on You collect charges a fee.
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`,
+    [TOBI.id],
+  );
   for (const key of [
     'developer_api',
     'developer_test_mode',
@@ -441,4 +446,42 @@ test('I-2: Pay charges only the fee the page showed; a fee raised since is refus
   assert.equal(again.feeMinor, '25000');
   const response = await pay(made.data.id, { appFeeMinor: again.feeMinor });
   assert.equal(response.status, 201);
+});
+
+test('I-3 (round 6): an owner who left You collect: no fee on the page, Pay of a shown fee reads again, an asked fee refused', async () => {
+  const { token } = await connected({ allowedBps: 500 });
+  await cap();
+  const made = await (await create(token)).json();
+  const shown = (await (await hosted(made.data.id)).json()).data.appFee;
+  assert.equal(shown.feeMinor, '25000');
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = 'direct' WHERE id = $1`,
+    [TOBI.id],
+  );
+  // The page showed a fee whose owner can't be paid now: nothing charged, the page reads again.
+  await refused(
+    await pay(made.data.id, { appFeeMinor: shown.feeMinor }),
+    409,
+    'APP_FEE_CHANGED',
+  );
+  assert.equal((await (await hosted(made.data.id)).json()).data.appFee, null);
+  // With none shown, the tip goes ahead with no app fee.
+  const response = await pay(made.data.id, { appFeeMinor: '0' });
+  assert.equal(response.status, 201);
+  const { data } = await response.json();
+  const [quote] = (
+    await database.pool.query(
+      `SELECT q.app_fee_minor, q.payer_total_minor
+         FROM tips t JOIN payment_intents i ON i.id = t.intent_id
+         JOIN tip_quotes q ON q.id = i.quote_id WHERE t.id = $1`,
+      [data.tipId],
+    )
+  ).rows;
+  assert.deepEqual(quote, { app_fee_minor: '0', payer_total_minor: '500000' });
+  // A checkout asking for a fee now is refused at creation.
+  await refused(
+    await create(token, { app_fee: { kind: 'percent', bps: 300 } }),
+    422,
+    'APP_FEE_UNAVAILABLE',
+  );
 });

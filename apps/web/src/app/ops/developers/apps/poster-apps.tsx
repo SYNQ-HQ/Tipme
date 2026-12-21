@@ -478,6 +478,13 @@ export function PosterApps() {
                   {app.connections.live} live · {app.connections.test} test
                 </dd>
               </div>
+              {app.ownerOnCollect !== undefined && (
+                // I-3 (owner, 21 Dec 2026, option 1): only an owner on You collect can charge a fee.
+                <div>
+                  <dt>Owner on You collect</dt>
+                  <dd>{app.ownerOnCollect ? 'Yes' : 'No'}</dd>
+                </div>
+              )}
               {app.reviewSentAt && (
                 <div>
                   <dt>Sent</dt>

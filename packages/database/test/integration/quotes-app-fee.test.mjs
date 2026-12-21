@@ -55,6 +55,11 @@ async function setup(t, o = {}) {
     await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
       ADA,
     ]);
+  // I-3 (owner, 21 Dec 2026, option 1): only an owner on You collect can charge an app fee.
+  if (o.ownerMode !== 'direct')
+    await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
+      TOBI,
+    ]);
   const cap = (bps, payer = 'app') =>
     q(
       `INSERT INTO app_fee_cap_settings (id, cap_bps, processing_payer, effective_from, reason)
@@ -198,4 +203,31 @@ test('creation: API key fee, direct recipient, no cap, switch off → APP_FEE_UN
   ]);
   await q('DELETE FROM app_fee_cap_settings');
   await assert.rejects(check({}), { code: 'APP_FEE_UNAVAILABLE' });
+});
+
+test('I-3 (round 6): an app whose owner isn’t on You collect charges no fee; an asked fee is APP_FEE_UNAVAILABLE', async (t) => {
+  const { quote, stored, database, grantId, q } = await setup(t, {
+    ownerMode: 'direct',
+  });
+  const result = await quote();
+  assert.equal(result.appFee, null, 'no fee: its owner can’t be paid');
+  const row = await stored(result.quoteId);
+  assert.equal(row.app_fee_minor, '0');
+  assert.equal(row.payer_total_minor, String(TIP));
+  await assert.rejects(
+    checkApiCheckoutAppFee(database.db, {
+      grantUuid: grantId,
+      profileId: ADA,
+      amountMinor: TIP,
+      asked: { kind: 'percent', bps: 300 },
+      feesOn: true,
+      now: new Date(),
+    }),
+    { code: 'APP_FEE_UNAVAILABLE' },
+  );
+  // Moved to You collect: the fee is charged again.
+  await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
+    TOBI,
+  ]);
+  assert.equal((await quote()).appFee?.feeMinor, 25000n);
 });

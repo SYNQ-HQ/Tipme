@@ -117,6 +117,11 @@ export interface AppForm {
   fee: FeeForm;
   /** Whether app fees are open (switch on and TipMe's cap set): closed, the fee can't be set. */
   feesOpen: boolean;
+  /**
+   * I-3 (owner, 21 Dec 2026, option 1): whether the owner is on You collect. Not, the fee field is
+   * off ("Move to You collect to add a fee.") and Save sends no fee.
+   */
+  ownerOnCollect: boolean;
 }
 
 export const blankAppForm = (): AppForm => ({
@@ -132,6 +137,7 @@ export const blankAppForm = (): AppForm => ({
   logoUploadId: null,
   fee: { kind: 'none', percent: '', naira: '' },
   feesOpen: false,
+  ownerOnCollect: true,
 });
 
 export function formOf(app: OAuthAppView): AppForm {
@@ -148,6 +154,8 @@ export function formOf(app: OAuthAppView): AppForm {
     logoUploadId: app.logoUploadId,
     fee: feeFormOf(app.fee),
     feesOpen: app.feesOpen ?? false,
+    // An older API sends no flag: the fee field works as before, and the API still refuses.
+    ownerOnCollect: app.ownerOnCollect ?? true,
   };
 }
 
@@ -175,7 +183,8 @@ export function bodyOf(form: AppForm, description = ''): OAuthAppInput {
     description,
     // Step 9 (F1): sent only while fees are open. A fee that isn't one goes as 0 bps, which the API
     // refuses on the fee field, so the form marks it with the board's words.
-    ...(form.feesOpen
+    // I-3: nor while the owner isn't on You collect (the field is off; a fee saved before stays).
+    ...(form.feesOpen && form.ownerOnCollect !== false
       ? { fee: feeSettingOfForm(form.fee) ?? { kind: 'percent', bps: 0 } }
       : {}),
   };
@@ -229,12 +238,18 @@ export function fieldErrors(
 export const ABOVE_CAP_WORDS =
   'That’s above the cap TipMe sets. Lower it to the cap or under.';
 
+/** I-3 (owner, 21 Dec 2026, option 1): only an owner on You collect can charge an app fee. */
+export const MOVE_TO_COLLECT_WORDS =
+  'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.';
+
 /** The fields a refused save marks: VALIDATION_FAILED's fields, or the fee above the cap (F1). */
 export function formErrorsOf(r: {
   code?: string;
   fields?: readonly string[];
 }): Partial<Record<AppFormField, string>> {
   if (r.code === 'APP_FEE_TOO_HIGH') return { fee: ABOVE_CAP_WORDS };
+  if (r.code === 'APP_FEE_OWNER_NOT_COLLECT')
+    return { fee: MOVE_TO_COLLECT_WORDS };
   return r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
 }
 

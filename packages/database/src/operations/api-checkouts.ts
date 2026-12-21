@@ -37,7 +37,7 @@ import {
   feeSettingOf,
 } from './app-fee-settings.js';
 import { cardCostInForce } from './card-cost-settings.js';
-import { collectionModeOf } from './collection-mode.js';
+import { appOwnerOnCollect, collectionModeOf } from './collection-mode.js';
 import { OperationError } from './errors.js';
 import { appFeeTermsOf, priceQuoteAppFee } from './quotes.js';
 import { developerLimits, developerPlanOf, rollChainOf } from './api-keys.js';
@@ -805,9 +805,10 @@ export async function checkApiCheckoutAppFee(
     .select({ appId: oauthGrants.appId })
     .from(oauthGrants)
     .where(eq(oauthGrants.id, input.grantUuid));
-  const terms = grant
-    ? await appFeeTermsOf(db, grant.appId, input.grantUuid)
-    : null;
+  // I-3 (owner, 21 Dec 2026, option 1): only an app whose owner is on You collect charges a fee.
+  if (!grant || !(await appOwnerOnCollect(db, grant.appId)))
+    throw new OperationError('APP_FEE_UNAVAILABLE');
+  const terms = await appFeeTermsOf(db, grant.appId, input.grantUuid);
   if (!terms || terms.allowed.kind === 'none')
     throw new OperationError('APP_FEE_UNAVAILABLE');
   const { cost } = await cardCostInForce(db, input.now);

@@ -28,6 +28,7 @@ import { opsPageByHandle, tipAmountsOf } from './profiles.js';
 import { personOf } from './owner.js';
 import { planFeeRatesInForce } from './plan-fee-rates.js';
 import {
+  appOwnerOnCollect,
   collectionModeOf,
   decideCollectionMode,
   type CollectionMode,
@@ -475,6 +476,9 @@ export async function priceQuoteAppFee(
 } | null> {
   const cap = await appFeeCapInForce(tx, now);
   if (!cap) return null;
+  // I-3 (owner, 21 Dec 2026, option 1): never a fee whose owner can't be paid. An owner no longer on
+  // You collect means no fee; the hosted page shows none, and a page that showed one reads again.
+  if (!(await appOwnerOnCollect(tx, app.appId))) return null;
   const terms = await appFeeTermsOf(tx, app.appId, app.grantId);
   if (!terms) return null;
   const { cost } = await cardCostInForce(tx, now);

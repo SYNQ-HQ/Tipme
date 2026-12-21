@@ -323,6 +323,9 @@ export const apiErrorCodes = [
   // staff have recorded the sandbox test as passed (409).
   'APP_FEE_CHANGED',
   'APP_FEE_SANDBOX_NOT_PASSED',
+  // I-3 (owner, 21 Dec 2026, option 1): saving a fee on an app whose owner isn't on You collect
+  // (422): App earnings move to the owner's receive-only account, which only You collect has.
+  'APP_FEE_OWNER_NOT_COLLECT',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

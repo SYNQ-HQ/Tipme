@@ -141,3 +141,24 @@ test('F1: a fee above the cap marks the fee field with the board’s words; othe
   );
   assert.deepEqual(formErrorsOf({ code: 'OAUTH_APP_STATE' }), {});
 });
+
+test('I-3 (round 6): an owner not on You collect sends no fee with Save; a refusal marks the fee field', () => {
+  const form = {
+    ...blankAppForm(),
+    name: 'Example Books',
+    website: 'https://books.example.com',
+    privacyUrl: 'https://books.example.com/privacy',
+    redirectUris: 'https://books.example.com/back',
+    feesOpen: true,
+    fee: { kind: 'percent', percent: '5', naira: '' },
+  };
+  assert.deepEqual(bodyOf({ ...form, ownerOnCollect: true }).fee, {
+    kind: 'percent',
+    bps: 500,
+  });
+  // The field is off: a fee saved before stays as it is, and other edits still save.
+  assert.equal('fee' in bodyOf({ ...form, ownerOnCollect: false }), false);
+  assert.deepEqual(formErrorsOf({ code: 'APP_FEE_OWNER_NOT_COLLECT' }), {
+    fee: 'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
+  });
+});

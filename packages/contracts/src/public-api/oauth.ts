@@ -355,6 +355,12 @@ export interface OAuthAppView {
   fee?: AppFeeSetting;
   feesOpen?: boolean;
   /**
+   * I-3 (owner, 21 Dec 2026, option 1): whether the app's owner is on You collect. Only then can the
+   * app charge a fee (App earnings move to the owner's receive-only account); otherwise the fee
+   * field is off with "Move to You collect to add a fee." Optional: the web deploys first.
+   */
+  ownerOnCollect?: boolean;
+  /**
    * Round 5 (N-3): when the owner deleted the app, only while money is still with it (App earnings
    * not ₦0, or a fee or withdrawal still moving: a payment already under way, or a later lost
    * dispute). Only its App earnings work; it shows as "Deleted app". Absent on a live app.

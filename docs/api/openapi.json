@@ -34987,7 +34987,8 @@
                   "APP_FEE_TOO_HIGH",
                   "APP_FEE_CAP_NOT_SET",
                   "APP_FEE_CHANGED",
-                  "APP_FEE_SANDBOX_NOT_PASSED"
+                  "APP_FEE_SANDBOX_NOT_PASSED",
+                  "APP_FEE_OWNER_NOT_COLLECT"
                 ]
               },
               "message": {

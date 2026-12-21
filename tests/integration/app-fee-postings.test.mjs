@@ -56,6 +56,10 @@ async function connectedApp({ payer = 'app' } = {}) {
     'SELECT user_id FROM profiles WHERE id = $1',
     [TOBI.id],
   );
+  // I-3 (owner, 21 Dec 2026, option 1): Tobi owns the app; only an owner on You collect charges a fee.
+  await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
+    TOBI.id,
+  ]);
   const appId = randomUUID();
   await q(
     `INSERT INTO oauth_apps (id, client_id, owner_user_id, name, kind, website, privacy_url,

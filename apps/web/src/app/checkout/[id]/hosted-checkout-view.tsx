@@ -212,10 +212,13 @@ export function HostedCheckoutView() {
     setPressed(true);
     setBusy(true);
     setNote(null);
-    // Step 9 (review I-2): the app's fee this page showed ('0' with none) goes with the words.
+    // Step 9 (review I-2): an app's checkout (its view has `appFee`) sends the fee this page showed
+    // ('0' with none) with the words. A key's checkout sends none: absent means no fee.
     const result = await hostedCheckoutPay(id, {
       ...(view ? payBodyOf(view, words ?? { name: '', message: '' }) : {}),
-      appFeeMinor: view?.appFee?.feeMinor ?? '0',
+      ...(view && view.appFee !== undefined
+        ? { appFeeMinor: view.appFee?.feeMinor ?? '0' }
+        : {}),
     });
     if (result.ok) {
       try {

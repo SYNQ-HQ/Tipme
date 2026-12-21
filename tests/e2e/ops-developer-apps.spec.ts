@@ -297,7 +297,11 @@ test.describe('ops → developer apps', () => {
     // The sheet's App fees facts (A8 with F9 inside).
     await page.route(`**/v1/ops/developers/apps/${CLIENT}`, (route) =>
       ok(route, {
-        app: app({ reviewState: 'reviewed', reviewedAt: NOW }),
+        app: app({
+          reviewState: 'reviewed',
+          reviewedAt: NOW,
+          ownerOnCollect: true,
+        }),
         ownerHandle: 'bookshop',
         ownerPlan: 'pro',
         ownerSince: NOW,
@@ -353,6 +357,13 @@ test.describe('ops → developer apps', () => {
       section.getByText('Each recipient’s plan rate (no custom rate)'),
     ).toBeVisible();
     await expect(section.getByText('5% of the tip')).toBeVisible();
+    // I-3 (round 6): whether the owner can be paid an app fee at all.
+    const owner = sheet
+      .locator('.ops-kv > div')
+      .filter({ hasText: 'Owner on You collect' });
+    await expect(owner.locator('dd')).toHaveText('Yes');
+    await photos(page, 'i3-ops-owner', owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await section.getByRole('button', { name: 'Set a custom rate…' }).click();
     const field = section.getByRole('textbox', { name: 'Custom TipMe rate' });
     // Below the 2% floor: said at once, and nothing can be sent.
@@ -401,7 +412,7 @@ test.describe('ops → developer apps', () => {
 });
 
 /** Phone and desktop photos for the PR when APP_FEES_SCREENS names a folder (round 5). */
-async function photos(page: Page, name: string) {
+async function photos(page: Page, name: string, focus?: Locator) {
   const dir = process.env.APP_FEES_SCREENS;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
@@ -411,6 +422,7 @@ async function photos(page: Page, name: string) {
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready);
+    if (focus) await focus.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: `${dir}/${name}-${label}.png`,
       animations: 'disabled',

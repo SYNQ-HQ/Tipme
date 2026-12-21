@@ -46,6 +46,8 @@ export type OperationErrorCode =
   | 'APP_FEE_CAP_NOT_SET'
   // Approved default 9: `developer_app_fees` on before the sandbox test is recorded as passed.
   | 'APP_FEE_SANDBOX_NOT_PASSED'
+  // I-3 (owner, 21 Dec 2026, option 1): a fee saved on an app whose owner isn't on You collect.
+  | 'APP_FEE_OWNER_NOT_COLLECT'
   | 'FEE_WAIVER_CONFIRM_REQUIRED'
   | 'PRO_PRICE_NOT_SET'
   | 'PRO_PRICE_CHANGED'

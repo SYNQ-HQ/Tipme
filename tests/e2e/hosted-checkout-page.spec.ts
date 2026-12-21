@@ -953,7 +953,14 @@ test.describe('the hosted checkout page, app fees', () => {
     await expect(card(page).locator('.tpr-pay__tot')).toContainText('₦5,250');
     await atBothWidths(page, 'f6-fee');
     await card(page).getByRole('button', { name: /^Pay/ }).click();
-    await expect.poll(() => sent).toEqual({ appFeeMinor: '25000' });
+    // The supporter's words (#560, board C1) go with the fee the page showed.
+    await expect
+      .poll(() => sent)
+      .toEqual({
+        supporterName: 'Tobi',
+        message: 'Loved the stream tonight',
+        appFeeMinor: '25000',
+      });
     // Round 4 (I-2): a fee changed since the page loaded: nothing charged, read the new total.
     await expect(page.getByText('The app’s fee changed')).toBeVisible();
     await expect(

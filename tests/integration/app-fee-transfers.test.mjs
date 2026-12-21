@@ -57,6 +57,10 @@ const userOf = async (profile) =>
 
 /** Tobi's app, which Ada connected allowing 5%, and a test-only cap. */
 async function connectedApp() {
+  // I-3 (owner, 21 Dec 2026, option 1): Tobi owns the app; only an owner on You collect charges a fee.
+  await q(`UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`, [
+    TOBI.id,
+  ]);
   const appId = randomUUID();
   const clientId = `app_${ID()}`;
   await q(
