@@ -154,9 +154,6 @@ function Withdraw({
     keys: 'hold',
   });
 
-  const ready = formatNaira(view.readyMinor);
-  const smallest = formatNaira(view.minimumMinor);
-  const fee = formatNaira(view.withdrawalFeeMinor);
   return (
     <span className="dpa-wd">
       <button type="button" className="dpd-pill p" onClick={start}>
@@ -238,15 +235,22 @@ function Withdraw({
               hint={
                 figures.error ? undefined : (
                   <>
-                    Ready: <span className="money">{ready}</span>. Smallest
-                    withdrawal <span className="money">{smallest}</span>.
+                    Ready:{' '}
+                    <span className="money">
+                      {formatNaira(view.readyMinor)}
+                    </span>
+                    . Smallest withdrawal{' '}
+                    <span className="money">
+                      {formatNaira(view.minimumMinor)}
+                    </span>
+                    .
                   </>
                 )
               }
             >
               {(control) => (
                 <span className="dpa-unit">
-                  <b>₦</b>
+                  <b className="money">₦</b>
                   <input
                     {...control}
                     inputMode="numeric"
@@ -267,7 +271,7 @@ function Withdraw({
               </div>
               <div className="dpa-exrow">
                 <span>Withdrawal fee</span>
-                <b className="money">{fee}</b>
+                <b className="money">{formatNaira(view.withdrawalFeeMinor)}</b>
               </div>
               <div className="dpa-exrow tot">
                 <span>Arrives in your bank</span>

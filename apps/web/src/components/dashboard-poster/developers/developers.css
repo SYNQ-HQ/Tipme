@@ -2017,6 +2017,7 @@
 .dpd .dpa-bank small {
   color: var(--sub);
   font-size: 13px;
+  font-weight: var(--weight-quiet);
 }
 .dpd .dpa-done {
   display: flex;
