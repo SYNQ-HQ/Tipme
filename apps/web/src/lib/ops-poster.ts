@@ -50,7 +50,7 @@ export type OpsScene = 'ink' | 'purple' | 'lilac';
  * The reference's OSC map on the real routes: one full-bleed scene per screen, rotating like the
  * landing page. A page the map leaves out (Audit log, Usernames, Giving) is the base scene.
  */
-const SCENES: Record<string, OpsScene> = {
+const SCENES: Record<string, OpsScene | null> = {
   '/ops': 'ink',
   '/ops/approvals': 'purple',
   '/ops/issues': 'lilac',
@@ -74,7 +74,14 @@ const SCENES: Record<string, OpsScene> = {
   '/ops/staff/people': 'ink',
   '/ops/staff/roles': 'purple',
   '/ops/staff': 'lilac',
-  // Developers (step 8) is left out on purpose: boards A7–A8 are on the base (cream) scene.
+  // Developers (public API step 10, boards O1–O4): the overview ink, key lookup purple, limits
+  // lilac. Leak alerts (O4) and step 8's Apps (A7–A8) are on the base (cream) scene: null here, so
+  // they don't take the overview's.
+  '/ops/developers': 'ink',
+  '/ops/developers/keys': 'purple',
+  '/ops/developers/limits': 'lilac',
+  '/ops/developers/alerts': null,
+  '/ops/developers/apps': null,
   // Not in the map: Giving sits beside Businesses (lilac) in the People group, and its pages are
   // one menu entry's tabs, so all take one scene (plan 2026-12-14-ops-poster-giving).
   '/ops/giving': 'lilac',

@@ -18,6 +18,7 @@ import { HealthController } from '../health/health.controller.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LOGGER } from '../tokens.js';
 import {
+  GITHUB_ENDPOINT,
   OAUTH_ENDPOINT,
   PUBLIC_ACCESS,
   type PublicAccessRule,
@@ -40,6 +41,9 @@ export function accessRuleOf(
   if (context.getClass() === HealthController) return null;
   // The OAuth token and revoke endpoints (step 8) authenticate the app themselves (oauth-client.ts).
   if (reflector.get<string | undefined>(OAUTH_ENDPOINT, context.getHandler()))
+    return null;
+  // GitHub secret scanning (step 10) checks GitHub's signature itself, whatever the switches say.
+  if (reflector.get<boolean | undefined>(GITHUB_ENDPOINT, context.getClass()))
     return null;
   // Fail closed: a public route always says who may call it.
   throw new PublicApiException('NOT_FOUND');
@@ -123,14 +127,12 @@ export class PublicCallerGuard implements CanActivate {
     const given = bearerKeyOf(request);
     if (!given) throw new PublicApiException('UNAUTHENTICATED');
     const key = await findApiKeyByHash(this.database.db, hashApiKey(given));
-    // A rolled-out key (step 6a) answers as revoked once its 24 hours end.
-    if (
-      !key ||
-      key.revokedAt ||
-      (key.expiresAt && key.expiresAt <= new Date()) ||
-      !key.ownerActive
-    )
+    if (!key || !key.ownerActive)
       throw new PublicApiException('UNAUTHENTICATED');
+    // A revoked key says so (step 10); a rolled-out key (step 6a) answers as revoked once its
+    // 24 hours end.
+    if (key.revokedAt || (key.expiresAt && key.expiresAt <= new Date()))
+      throw new PublicApiException('KEY_REVOKED');
     request.apiKey = key;
     request.caller = keyCaller(key);
     return true;

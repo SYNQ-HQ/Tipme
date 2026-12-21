@@ -110,6 +110,9 @@ test('every public error code has a status, a message and a docs link, and names
   assert.equal(PUBLIC_API_ERRORS.API_CLOSED.status, 503);
   // Step 3: a key paused for card testing.
   assert.equal(PUBLIC_API_ERRORS.KEY_PAUSED.status, 403);
+  // Step 10 (fix round 1): a revoked or rolled-out key says so.
+  assert.equal(PUBLIC_API_ERRORS.KEY_REVOKED.status, 401);
+  assert.ok(PUBLIC_API_ERROR_CODES.includes('KEY_REVOKED'));
 });
 
 test('limits by plan are the spec’s defaults', () => {

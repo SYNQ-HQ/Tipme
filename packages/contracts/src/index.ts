@@ -69,3 +69,5 @@ export {
 } from './copy.js';
 export type { ReferralNotificationKind } from './copy.js';
 export * from './public-api/index.js';
+export * from './developer-ops.js';
+export * from './developer-ops-copy.js';

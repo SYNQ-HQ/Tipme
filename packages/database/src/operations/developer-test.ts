@@ -750,3 +750,31 @@ export async function testCheckoutGrants(
     .where(inArray(devTestCheckouts.publicId, publicIds));
   return new Map(rows.map((row) => [row.publicId, row.grantId]));
 }
+
+/**
+ * Step 10 (Ops → Developers' overview in test mode): the test checkouts these keys made in a window,
+ * and how many were marked paid. Counts only: no checkout, page or person is read.
+ */
+export async function testCheckoutCountsByKey(
+  db: Database | Tx,
+  keyIds: string[],
+  from: Date,
+  to: Date,
+): Promise<{ keyId: string | null; made: number; paid: number }[]> {
+  if (keyIds.length === 0) return [];
+  return db
+    .select({
+      keyId: devTestCheckouts.keyId,
+      made: sql<number>`count(*)::int`,
+      paid: sql<number>`(count(*) FILTER (WHERE ${devTestCheckouts.status} = 'paid'))::int`,
+    })
+    .from(devTestCheckouts)
+    .where(
+      and(
+        inArray(devTestCheckouts.keyId, keyIds),
+        gt(devTestCheckouts.createdAt, from),
+        lte(devTestCheckouts.createdAt, to),
+      ),
+    )
+    .groupBy(devTestCheckouts.keyId);
+}

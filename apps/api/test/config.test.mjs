@@ -594,3 +594,31 @@ test('sign-in codes per address: 60 by default, at most 1,000; the spike alert: 
     /RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR/,
   );
 });
+
+// Public API step 10: GitHub secret scanning's public keys, and an optional token for that URL only.
+test('GitHub secret scanning keys URL has a default; its token is optional', () => {
+  const dev = { ...valid, NODE_ENV: 'development' };
+  const config = loadApiConfig(dev);
+  assert.equal(
+    config.GITHUB_SECRET_SCANNING_KEYS_URL,
+    'https://api.github.com/meta/public_keys/secret_scanning',
+  );
+  assert.equal(config.GITHUB_SECRET_SCANNING_TOKEN, undefined);
+  assert.equal(
+    loadApiConfig({ ...dev, GITHUB_SECRET_SCANNING_TOKEN: '' })
+      .GITHUB_SECRET_SCANNING_TOKEN,
+    undefined,
+  );
+  assert.equal(
+    loadApiConfig({
+      ...dev,
+      GITHUB_SECRET_SCANNING_KEYS_URL: 'http://127.0.0.1:4010/keys.json',
+    }).GITHUB_SECRET_SCANNING_KEYS_URL,
+    'http://127.0.0.1:4010/keys.json',
+  );
+  assert.throws(
+    () =>
+      loadApiConfig({ ...dev, GITHUB_SECRET_SCANNING_KEYS_URL: 'ftp://x/y' }),
+    /GITHUB_SECRET_SCANNING_KEYS_URL/,
+  );
+});

@@ -305,6 +305,10 @@ export const apiErrorCodes = [
   'OAUTH_APP_STATE',
   'LIVE_KEY_HELD',
   'WEBHOOK_TEST_LIMIT',
+  // Ops → Developers (public API step 10): no such leak alert (404); a limit cut below half its value
+  // in force without `confirmLargeChange` (400, as PLAN_FEES_CONFIRM_REQUIRED).
+  'KEY_ALERT_NOT_FOUND',
+  'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

@@ -68,3 +68,5 @@ A rolled key keeps the old key's open checkouts, so rolling never resets them. C
 Revoke or roll it in your dashboard straight away. Revoking needs no code and is never held. Key prefixes are fixed so that leaked keys are easy to spot.
 
 If a secret key is sent from a web browser, we refuse the call and email you, at most once a day for each key: a secret key in a web page or an app can be copied by anyone.
+
+If we learn that a live secret key of yours is public, for example in a public code repository, we revoke it at once and email you. A test secret key found the same way keeps working, and we email you to roll it.

@@ -439,6 +439,10 @@ const messages: Record<ApiErrorCode, string> = {
     'You have as many apps as your plan allows. Delete one you no longer use first.',
   OAUTH_APP_NOT_FOUND: 'We couldn’t find that app.',
   OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
+  // Ops → Developers (public API step 10).
+  KEY_ALERT_NOT_FOUND: 'We couldn’t find that alert.',
+  DEVELOPER_LIMITS_CONFIRM_REQUIRED:
+    'That cuts a limit to less than half. Confirm the big change to go ahead.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -885,6 +889,11 @@ const operationErrors: Partial<
   APP_LIMIT_REACHED: { status: 403, code: 'APP_LIMIT_REACHED' },
   OAUTH_APP_NOT_FOUND: { status: 404, code: 'OAUTH_APP_NOT_FOUND' },
   OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
+  // Ops → Developers (public API step 10).
+  DEVELOPER_LIMITS_CONFIRM_REQUIRED: {
+    status: 400,
+    code: 'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
+  },
 };
 
 function classify(exception: unknown): {

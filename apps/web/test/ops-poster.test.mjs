@@ -121,6 +121,14 @@ test('scenes follow the reference’s OSC map, pages under a route take its scen
   assert.equal(opsSceneFor('/ops/giving'), 'lilac');
   assert.equal(opsSceneFor('/ops/giving/fees'), 'lilac');
   assert.equal(opsSceneFor('/ops/giving/organisations/abc'), 'lilac');
+  // Public API step 10, boards O1–O4: overview ink, key lookup purple, limits lilac; leak alerts
+  // and step 8's Apps (A7–A8) stay on the base scene.
+  assert.equal(opsSceneFor('/ops/developers'), 'ink');
+  assert.equal(opsSceneFor('/ops/developers/keys'), 'purple');
+  assert.equal(opsSceneFor('/ops/developers/limits'), 'lilac');
+  assert.equal(opsSceneFor('/ops/developers/alerts'), null);
+  assert.equal(opsSceneFor('/ops/developers/apps'), null);
+  assert.equal(opsSceneFor('/ops/developers/apps/x'), null);
 });
 
 test('the All screens sheet groups today’s menu as SCREENS.md: Now, People, Money, Platform, Record, Staff', () => {

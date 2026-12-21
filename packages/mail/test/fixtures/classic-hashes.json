@@ -412,5 +412,13 @@
   "developer_app_review#sample@settings": "48eca0975aa9be4e6a12263852be16f79956982c3970f225f9c787b5a7957b53",
   "developer_app_review#sample@plain": "822aa6663788ae1e2aeaff75b3e634488d8f820d59d31022f030af4844ef4c42",
   "developer_app_review#previous@settings": "48eca0975aa9be4e6a12263852be16f79956982c3970f225f9c787b5a7957b53",
-  "developer_app_review#previous@plain": "822aa6663788ae1e2aeaff75b3e634488d8f820d59d31022f030af4844ef4c42"
+  "developer_app_review#previous@plain": "822aa6663788ae1e2aeaff75b3e634488d8f820d59d31022f030af4844ef4c42",
+  "api_key_leaked#sample@settings": "9ae933420c0f45c6594acc25c9508b4a5582e0ae70e82d2cb347e927a2eb5c6e",
+  "api_key_leaked#sample@plain": "eca0792974564babbe997542e0ac8f8122986b4c0a61fe80033b37ac8a3959e3",
+  "api_key_revoked_by_staff#sample@settings": "df62adced557acf40d4f3aa33713c68f4dcb85c7928936767e00b3b0fd1b030c",
+  "api_key_revoked_by_staff#sample@plain": "80fc0e1bcc6d03a0d667154ff640a0c00362388c9ff0549a941b760434fee249",
+  "api_key_leaked#previous@settings": "9ae933420c0f45c6594acc25c9508b4a5582e0ae70e82d2cb347e927a2eb5c6e",
+  "api_key_leaked#previous@plain": "eca0792974564babbe997542e0ac8f8122986b4c0a61fe80033b37ac8a3959e3",
+  "api_key_revoked_by_staff#previous@settings": "df62adced557acf40d4f3aa33713c68f4dcb85c7928936767e00b3b0fd1b030c",
+  "api_key_revoked_by_staff#previous@plain": "80fc0e1bcc6d03a0d667154ff640a0c00362388c9ff0549a941b760434fee249"
 }

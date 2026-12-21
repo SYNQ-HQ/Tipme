@@ -20,6 +20,7 @@ import {
   DeferredZodValidation,
   ZodValidationPipe,
 } from '../http/zod-validation.pipe.js';
+import { OPENAPI_HIDDEN } from './hidden.js';
 import { OPENAPI_IMAGE, type ImageResponseDoc } from './image.js';
 import { OPENAPI_REDIRECT, type RedirectResponseDoc } from './redirect.js';
 import {
@@ -348,6 +349,7 @@ export function buildOpenApi(
         name: string;
         prototype: Record<string, unknown>;
       };
+      if (Reflect.getMetadata(OPENAPI_HIDDEN, controller) === true) continue;
       const bases = [
         (Reflect.getMetadata(PATH_METADATA, controller) as
           string | string[] | undefined) ?? '',

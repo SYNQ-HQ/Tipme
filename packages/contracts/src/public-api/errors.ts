@@ -31,6 +31,8 @@ export const PUBLIC_API_ERROR_CODES = [
   'APP_LIMIT_REACHED',
   // Fix round 1 (review of #558, I-4): an app paused on one account for card testing.
   'APP_PAUSED',
+  // Step 10 (fix round 1): a revoked key, or a rolled-out one past its 24 hours.
+  'KEY_REVOKED',
 ] as const;
 export type PublicApiErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number];
 
@@ -45,7 +47,7 @@ export const PUBLIC_API_ERRORS: Record<
   UNAUTHENTICATED: {
     status: 401,
     message:
-      'Send a valid API key as `Authorization: Bearer <key>`. This one is missing, malformed or revoked.',
+      'Send a valid API key as `Authorization: Bearer <key>`. This one is missing or malformed.',
   },
   SECRET_KEY_IN_BROWSER: {
     status: 403,
@@ -116,6 +118,11 @@ export const PUBLIC_API_ERRORS: Record<
     status: 429,
     message:
       'This key has as many unpaid checkouts open as its plan allows. Wait until some are paid or expire, then try again.',
+  },
+  KEY_REVOKED: {
+    status: 401,
+    message:
+      'This key was revoked, so it no longer works. Make a new key in your TipMe dashboard.',
   },
   KEY_PAUSED: {
     status: 403,

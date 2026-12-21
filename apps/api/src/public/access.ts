@@ -55,3 +55,11 @@ export const PublicListResponse = (schema: z.ZodType) =>
     SetMetadata(PUBLIC_RESPONSE, schema),
     SetMetadata(PUBLIC_LIST, true),
   );
+
+export const GITHUB_ENDPOINT = 'tipme:github-endpoint';
+
+/**
+ * The GitHub secret scanning endpoint (step 10): no key rule and no switch; GitHub's signature over
+ * the raw body authenticates the call, which the controller checks before reading anything.
+ */
+export const GithubEndpoint = () => SetMetadata(GITHUB_ENDPOINT, true);

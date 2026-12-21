@@ -395,3 +395,15 @@ test('Referrals sits in Work right after People, only with referrals.view', () =
     'Referrals',
   );
 });
+
+// Public API step 10: Developers opens the overview for either developers permission, switch or no
+// switch (the Apps tab alone waits for oauth_apps); its four pages and Apps sit under it.
+test('Developers opens the overview for developers.view or developers.manage', () => {
+  assert.ok(hrefs(['developers.view']).includes('/ops/developers'));
+  assert.ok(hrefs(['developers.manage']).includes('/ops/developers'));
+  assert.ok(!hrefs(['issues.view']).includes('/ops/developers'));
+  assert.ok(!hrefs(['developers.view']).includes('/ops/developers/apps'));
+  const menu = opsMenu(['developers.view']);
+  for (const path of ['/ops/developers/keys', '/ops/developers/apps'])
+    assert.equal(opsMenuCurrent(menu, path)?.href, '/ops/developers');
+});

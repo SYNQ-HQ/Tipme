@@ -196,6 +196,8 @@ const TEST_MODE_FILES = {
     // Step 8, fix round 1 (M-7): expired OAuth codes and tokens and unused app logos. Retention
     // only: no money, no live checkout or tip.
     'purgeOAuthLeftovers',
+    // Step 10: key-leak alerts a year old. Retention only: no money, no live checkout or tip.
+    'purgeKeyAlerts',
     'releaseStaleApiCheckoutClaims',
   ],
 };
