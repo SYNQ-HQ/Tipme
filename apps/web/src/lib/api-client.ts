@@ -196,11 +196,17 @@ export const hostedCheckoutRead = (id: string) =>
     {},
   );
 
-/** Step 9 (review I-2): Pay sends the app fee the page showed ('0' with none). */
-export const hostedCheckoutPay = (id: string, appFeeMinor: string) =>
+/**
+ * Pay, with the name and message the supporter left in C1's fields (owner, 20 Dec 2026) and the app's
+ * fee the page showed ('0' with none; step 9, review I-2).
+ */
+export const hostedCheckoutPay = (
+  id: string,
+  body: { supporterName?: string; message?: string; appFeeMinor?: string },
+) =>
   call<HostedCheckoutPayment>(
     `/v1/hosted-checkouts/${encodeURIComponent(id)}/pay`,
-    json({ appFeeMinor }),
+    json(body),
   );
 
 /** The pretend partner's account set-up page (Giving): where the account stands, and moving it. */

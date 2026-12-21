@@ -9,9 +9,10 @@ import {
   Req,
 } from '@nestjs/common';
 import {
-  hostedCheckoutPaySchema,
+  hostedCheckoutPayRequestSchema,
   type ApiDataResponse,
   type HostedCheckoutPayment,
+  type HostedCheckoutPayRequest,
   type HostedCheckoutView,
 } from '@tipme/contracts';
 import {
@@ -19,6 +20,8 @@ import {
   apiCheckoutIntentKey,
   apiCheckoutGrantStopped,
   apiCheckoutKeyRevoked,
+  apiCheckoutAppName,
+  apiCheckoutSentWords,
   appCardTestingPause,
   cardTestingPause,
   claimApiCheckout,
@@ -36,6 +39,7 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
+import { DeferredZodValidation } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { REDIS } from '../infra/infra.module.js';
 
@@ -63,10 +67,23 @@ export function hostedReturnLinkOf(record: ApiCheckoutRecord): string | null {
   return url.toString();
 }
 
+/**
+ * Pay's body, checked inside the handler after the closed-feature 404 and the id's shape (review m-1).
+ * No body (older pages) means no words and no app fee: the checkout's own words are used, and only a
+ * payment with no app fee goes ahead (step 9, review I-2).
+ */
+const payBody = new DeferredZodValidation(hostedCheckoutPayRequestSchema);
+
 export const viewOf = (
   record: ApiCheckoutRecord,
-  /** App fees (step 9, F6): the app's fee shown before Pay, or null with none. */
-  appFee: { appName: string; feeMinor: bigint } | null = null,
+  {
+    appName = null,
+    appFee = null,
+  }: {
+    appName?: string | null;
+    /** App fees (step 9, F6): the app's fee shown before Pay, or null with none. */
+    appFee?: { appName: string; feeMinor: bigint } | null;
+  } = {},
 ): HostedCheckoutView => ({
   status: record.status,
   amountMinor: record.amountMinor.toString(),
@@ -76,7 +93,16 @@ export const viewOf = (
   recipientAvatarPath: record.avatarPath,
   // A developer's checkout is for a person's own page (spec, owner 16 Dec 2026): no business page.
   recipientVerifiedBusiness: false,
-  supporterName: record.supporterName,
+  // This view has no auth: the checkout id is the key, and the site that made it holds it (review
+  // C-1). So it carries only the site's own words, and only while pending (C1), to edit. Once Pay is
+  // pressed it carries no name and no message at all (ruling m-A, 20 Dec 2026): the page draws C2's
+  // and C3's "Tip from" from its own state, and after a reload mid-payment the line is absent.
+  supporterName: record.status === 'pending' ? record.supporterName : null,
+  message: record.status === 'pending' ? record.message : null,
+  // An app's checkout names the app on the sharing line; a key's names returnHost. `viaApp` keeps an
+  // app's checkout from naming a site when the app's name can't be read (review m-5).
+  appName,
+  viaApp: record.grantUuid !== null,
   returnUrl: hostedReturnLinkOf(record),
   returnHost: record.returnUrl ? new URL(record.returnUrl).host : null,
   expiresAt: record.expiresAt.toISOString(),
@@ -105,7 +131,8 @@ export const viewOf = (
  * its limits, the per-address limits and success only from the partner's signed events all apply
  * unchanged (spec "Checkout through the API: rules that apply unchanged"). Closed (404) while
  * `developer_api` is off. The checkout's 24-character id is the capability, as a hosted checkout link
- * is; the message and metadata are never shown here.
+ * is; the metadata is never shown here. The name and message the site sent are shown for the supporter
+ * to change or remove before Pay, and Pay uses what they left (owner, 20 Dec 2026, board C1).
  */
 @Controller('v1/hosted-checkouts')
 export class HostedCheckoutController {
@@ -128,9 +155,15 @@ export class HostedCheckoutController {
     @Param('id') id: string,
   ): Promise<ApiDataResponse<HostedCheckoutView>> {
     await this.open();
-    const record = await findApiCheckout(this.database.db, id);
+    const db = this.database.db;
+    const record = await findApiCheckout(db, id);
     if (!record) throw new NotFoundException();
-    return { data: viewOf(record, await this.appFeeOf(record)) };
+    const appName = record.grantUuid
+      ? await apiCheckoutAppName(db, record.grantUuid)
+      : null;
+    return {
+      data: viewOf(record, { appName, appFee: await this.appFeeOf(record) }),
+    };
   }
 
   /** App fees (step 9): what the page shows, priced as Pay's quote prices it (or that quote's). */
@@ -151,29 +184,25 @@ export class HostedCheckoutController {
    * checkout and that quote, so presses converge on one tip and one partner checkout. When today's
    * service refuses the intent and none exists for the quote, the claim is given back: an expired
    * quote is replaced once at once, anything else is answered as the tip page answers it.
+   * The body is the name and message the supporter left (board C1); once the claimed quote has its
+   * intent, the words it was made with are sent again, so a later press replays it.
    */
   @Post(':id/pay')
   @RateLimit('intents')
   async pay(
     @Param('id') id: string,
     @Req() request: Pick<Request, 'ip'>,
-    @Body() body: unknown,
+    @Body(payBody) body: unknown,
   ): Promise<ApiDataResponse<HostedCheckoutPayment>> {
     await this.open();
     if (!API_CHECKOUT_ID.test(id)) throw new NotFoundException();
-    // Review I-2: the fee the page showed. An older page sends no body: only a payment with no
-    // app fee goes ahead then.
-    const parsed = hostedCheckoutPaySchema.safeParse(
-      body && typeof body === 'object' ? body : {},
-    );
-    if (!parsed.success) throw new CodedHttpException(400, 'VALIDATION_FAILED');
-    const shownFeeMinor = parsed.data.appFeeMinor ?? '0';
+    const words: HostedCheckoutPayRequest = payBody.check(body);
     // One press at a time per checkout (review of #526): a press may give its claim back only while
     // no other press can be writing an intent for the same quote, or one checkout could make two
     // tips. Every press, replays included, runs under this lock.
     const token = await this.lock(id);
     try {
-      return await this.payLocked(id, request.ip, shownFeeMinor);
+      return await this.payLocked(id, request.ip, words);
     } finally {
       await this.redis.eval(RELEASE, 1, this.lockKey(id), token).catch(() => 0);
     }
@@ -213,7 +242,7 @@ export class HostedCheckoutController {
   private async payLocked(
     id: string,
     ip: string | undefined,
-    shownFeeMinor: string,
+    words: HostedCheckoutPayRequest,
   ): Promise<ApiDataResponse<HostedCheckoutPayment>> {
     const db = this.database.db;
     let record = await findApiCheckout(db, id);
@@ -270,7 +299,8 @@ export class HostedCheckoutController {
             (record.amountMinor + BigInt(fee)).toString()
         )
           throw new CodedHttpException(409, 'TIP_NOT_PAYABLE');
-        if (fee !== shownFeeMinor)
+        // Review I-2: the fee the page showed. An older page sends none: only no fee goes ahead.
+        if (fee !== (words.appFeeMinor ?? '0'))
           throw new CodedHttpException(409, 'APP_FEE_CHANGED');
         record =
           (await claimApiCheckout(db, id, quote.quoteId, new Date())).record ??
@@ -280,6 +310,17 @@ export class HostedCheckoutController {
       if (record.status !== 'paying' || !record.quoteId)
         throw new CodedHttpException(409, 'TIP_NOT_PAYABLE');
       const quoteId = record.quoteId;
+      // The supporter's words (a field left out keeps the site's), unless this quote already has its
+      // intent: then the words it was made with, so the press replays it and never conflicts.
+      const sent = await apiCheckoutSentWords(db, record);
+      const name = (
+        sent
+          ? sent.supporterName
+          : (words.supporterName ?? record.supporterName)
+      )?.trim();
+      const message = (
+        sent ? sent.message : (words.message ?? record.message)
+      )?.trim();
       try {
         const intent = await this.checkout.createIntent(
           {
@@ -289,10 +330,8 @@ export class HostedCheckoutController {
             businessMemberId: undefined,
             campaign: undefined,
             tag: undefined,
-            ...(record.message ? { message: record.message } : {}),
-            ...(record.supporterName
-              ? { payerDisplayLabel: record.supporterName }
-              : {}),
+            ...(message ? { message } : {}),
+            ...(name ? { payerDisplayLabel: name } : {}),
           },
           apiCheckoutIntentKey(record),
           ip,

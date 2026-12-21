@@ -16,7 +16,10 @@ import { CsrfGuard } from '../auth/csrf.guard.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { RATE_LIMIT_ROUTE } from '../checkout/rate-limit.guard.js';
 import { loadApiConfig, type ApiConfig } from '../config.js';
-import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import {
+  DeferredZodValidation,
+  ZodValidationPipe,
+} from '../http/zod-validation.pipe.js';
 import { OPENAPI_HIDDEN } from './hidden.js';
 import { OPENAPI_IMAGE, type ImageResponseDoc } from './image.js';
 import { OPENAPI_REDIRECT, type RedirectResponseDoc } from './redirect.js';
@@ -239,6 +242,12 @@ function operation(
   const bodySchema = of(RouteParamtypes.BODY)
     .map(([, body]) => pipeSchema(body.pipes))
     .find(Boolean);
+  // A DeferredZodValidation body may be left out.
+  const bodyOptional = of(RouteParamtypes.BODY).some(([, body]) =>
+    body.pipes?.some(
+      (p: unknown) => p instanceof DeferredZodValidation && p.optional,
+    ),
+  );
 
   const status = redirect
     ? 302
@@ -254,7 +263,7 @@ function operation(
     ...(bodySchema
       ? {
           requestBody: {
-            required: true,
+            required: !bodyOptional,
             content: { 'application/json': { schema: jsonSchema(bodySchema) } },
           },
         }

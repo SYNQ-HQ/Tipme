@@ -31,3 +31,22 @@ export class ZodValidationPipe<S extends z.ZodType> implements PipeTransform<
     throw new ValidationFailedException(fields);
   }
 }
+
+/**
+ * An optional body that the handler validates itself, once it has answered what must come first
+ * (a closed feature's 404, an id's shape). The OpenAPI document still reads its schema, and marks the
+ * body optional. `check` treats no body as `{}`.
+ */
+export class DeferredZodValidation<
+  S extends z.ZodType,
+> extends ZodValidationPipe<S> {
+  readonly optional = true;
+
+  override transform(value: unknown): z.infer<S> {
+    return value as z.infer<S>;
+  }
+
+  check(value: unknown): z.infer<S> {
+    return super.transform(value ?? {});
+  }
+}
