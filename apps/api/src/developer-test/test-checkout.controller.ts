@@ -39,15 +39,17 @@ const viewOf = (record: TestCheckoutRecord): TestCheckoutView => ({
   supporterName: record.supporterName,
   returnUrl: returnLinkOf(record),
   expiresAt: record.expiresAt.toISOString(),
-  // Board F5 (round 4): an app's fee on top, as test money; null with none.
-  appFee:
-    record.appFeeMinor && record.appFeeMinor > 0n
-      ? {
+  // Board F5 (round 4): an app's fee on top, as test money; absent with none, so a key's view
+  // is unchanged.
+  ...(record.appFeeMinor && record.appFeeMinor > 0n
+    ? {
+        appFee: {
           appName: record.appName ?? '',
           feeMinor: record.appFeeMinor.toString(),
           totalMinor: (record.amountMinor + record.appFeeMinor).toString(),
-        }
-      : null,
+        },
+      }
+    : {}),
 });
 
 /**

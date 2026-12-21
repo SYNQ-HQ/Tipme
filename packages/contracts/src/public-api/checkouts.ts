@@ -128,7 +128,7 @@ export interface TestCheckoutView {
   supporterName: string | null;
   returnUrl: string | null;
   expiresAt: string;
-  /** Board F5 (round 4): an app's fee on top, as test money; null with none. */
+  /** Board F5 (round 4): an app's fee on top, as test money; absent with none. */
   appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
 }
 
