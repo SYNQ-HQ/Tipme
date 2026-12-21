@@ -57,8 +57,10 @@ export class OpsAppFeesController {
   @Get('app-fees')
   @Header('Cache-Control', 'private, no-store')
   @OpsPermission('developers.view', 'developers.manage')
-  async list(): Promise<ApiDataResponse<OpsAppFees>> {
-    return { data: await opsAppFees(this.database.db) };
+  async list(
+    @CurrentOps() ops: OpsContext,
+  ): Promise<ApiDataResponse<OpsAppFees>> {
+    return { data: await opsAppFees(this.database.db, ops.userId) };
   }
 
   /** F8: the cap and who pays processing, in one serious action. */
@@ -89,7 +91,7 @@ export class OpsAppFeesController {
     if ('pending' in answer) return { data: answer.pending };
     return {
       data: {
-        ...(await opsAppFees(this.database.db)),
+        ...(await opsAppFees(this.database.db, ops.userId)),
         ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
       },
     };

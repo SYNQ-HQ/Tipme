@@ -247,6 +247,17 @@ test('the App fees routes: F8 starts Not set; a cap request waits; F10 reads an 
   ).data;
   assert.ok(waiting.waitingRequestId);
   assert.equal(waiting.current, null);
+  // The waiting request's own words, for F8's "Waiting" and "Waiting for you" notes.
+  const { requestedAt, requestedBy, ...asked } = waiting.waiting;
+  assert.deepEqual(asked, {
+    requestId: waiting.waitingRequestId,
+    capBps: 1234,
+    processingPayer: 'app',
+    reason: REASON,
+    mine: true,
+  });
+  assert.ok(!Number.isNaN(Date.parse(requestedAt)));
+  assert.ok(!requestedBy.includes('@example.com'), 'a masked email only');
   const bad = await fetch(`${stack.api}/v1/ops/developers/app-fees/cap`, {
     method: 'POST',
     headers: browserHeaders(session.cookie),
@@ -261,6 +272,12 @@ test('the App fees routes: F8 starts Not set; a cap request waits; F10 reads an 
   assert.equal(earnings.app.name, 'Example Books');
   assert.equal(earnings.app.ownerHandle, 'tobi');
   assert.equal(earnings.balanceMinor, '0');
+  // F10's Totals card: the owner's App earnings split, as F2 shows it.
+  assert.deepEqual(earnings.totals, {
+    readyMinor: '0',
+    waitingMinor: '0',
+    heldMinor: '0',
+  });
   assert.deepEqual(earnings.lines, []);
   assert.equal(
     (
@@ -292,4 +309,34 @@ test('the App fees routes: F8 starts Not set; a cap request waits; F10 reads an 
     },
   );
   assert.equal(rateOk.status, 202, await rateOk.clone().text());
+  // F9: the waiting rate request shows on the app's sheet; the app has no custom rate yet.
+  const after = (
+    await (
+      await fetch(`${stack.api}/v1/ops/developers/app-fees`, {
+        headers: browserHeaders(session.cookie),
+      })
+    ).json()
+  ).data;
+  assert.deepEqual(
+    after.apps.map((a) => [a.name, a.customFeeBps, a.agreement]),
+    [['Example Books', null, null]],
+  );
+  assert.deepEqual(
+    after.rates.map(({ appId: id, bps, agreement, reason, mine }) => ({
+      id,
+      bps,
+      agreement,
+      reason,
+      mine,
+    })),
+    [
+      {
+        id: appId,
+        bps: 300,
+        agreement: 'Signed 20 Dec',
+        reason: REASON,
+        mine: true,
+      },
+    ],
+  );
 });

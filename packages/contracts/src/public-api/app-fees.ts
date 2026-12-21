@@ -179,6 +179,10 @@ export interface OpsAppFees {
   } | null;
   history: OpsAppFeeCapRow[];
   waitingRequestId: string | null;
+  /** The waiting cap request's words (F8 "Waiting" / "Waiting for you"); null when none waits. */
+  waiting: OpsAppFeeWaiting | null;
+  /** Custom rate requests waiting for a second person, newest first (F9). */
+  rates: OpsAppRateWaiting[];
   /** The switch's state, so the page can say fees are off. */
   switchOn: boolean;
   apps: {
@@ -188,9 +192,34 @@ export interface OpsAppFees {
     ownerHandle: string | null;
     fee: AppFeeSetting;
     customFeeBps: number | null;
+    /** The signed agreement behind a custom rate. */
+    agreement: string | null;
     balanceMinor: string;
     belowZero: boolean;
   }[];
+}
+
+/** Who asked and why, on a request waiting for a second person (masked email only). */
+interface OpsWaitingWho {
+  requestId: string;
+  reason: string;
+  requestedBy: string;
+  requestedAt: string;
+  /** The reader asked for it: they may cancel it, and someone else approves it. */
+  mine: boolean;
+}
+
+/** A cap request waiting for a second person (F8). */
+export interface OpsAppFeeWaiting extends OpsWaitingWho {
+  capBps: number;
+  processingPayer: AppFeeProcessingPayer;
+}
+
+/** A custom rate request waiting for a second person (F9); null bps: back to plan rates. */
+export interface OpsAppRateWaiting extends OpsWaitingWho {
+  appId: string;
+  bps: number | null;
+  agreement: string | null;
 }
 
 /** `GET /v1/ops/developers/app-fees/:appId` (F10): one app's App earnings ledger lines. */
@@ -203,6 +232,8 @@ export interface OpsAppEarnings {
   };
   balanceMinor: string;
   belowZero: boolean;
+  /** Ready, waiting and held, as the owner's App earnings shows them (F2). */
+  totals: { readyMinor: string; waitingMinor: string; heldMinor: string };
   /** The open money issue for below zero, if any. */
   issueId: string | null;
   /** Ledger lines need collect.view (as You collect money screens); null without it. */
