@@ -68,11 +68,14 @@ export function sheetRows(
   now: Date = new Date(),
 ): SheetRow[] {
   const rows: SheetRow[] = [
-    {
-      label: 'You keep',
-      value: formatNaira(tip.netMinor),
-      minor: tip.netMinor,
-    },
+    // F7: a refunded or taken-back tip through an app keeps nothing.
+    tip.app?.reversal
+      ? { label: 'You keep', value: formatNaira(0), minor: '0' }
+      : {
+          label: 'You keep',
+          value: formatNaira(tip.netMinor),
+          minor: tip.netMinor,
+        },
     // Today's fee row shows what came off with a minus sign.
     {
       label: fee.label,
@@ -104,4 +107,42 @@ export function sheetRows(
   if (tip.proof.referenceTail)
     rows.push({ label: 'Reference', value: `…${tip.proof.referenceTail}` });
   return rows;
+}
+
+const dayMonth = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    timeZone: 'Africa/Lagos',
+    day: 'numeric',
+    month: 'short',
+  });
+
+/**
+ * Board F7: a tip through an app that was refunded or taken back by the supporter's bank: the tag
+ * and the slip under the rows, saying where each part went. Null for any other tip.
+ */
+export function appReversalSlip(
+  tip: Pick<MyTipDetail, 'netMinor'> & {
+    app?: MyTipDetail['app'];
+    supporterLabel?: string | null;
+  },
+  fee: FeeLine,
+): { tag: string; tone: 'done' | 'error'; title: string; say: string } | null {
+  const reversal = tip.app?.reversal;
+  if (!tip.app || !reversal) return null;
+  const who = tip.supporterLabel ?? 'the supporter';
+  const app = tip.app.name;
+  if (reversal.kind === 'refund')
+    return {
+      tag: 'Refunded',
+      tone: 'done',
+      title: `TipMe refunded ${who} ${formatNaira(reversal.amountMinor)} on ${dayMonth(reversal.at)}`,
+      say: `Your ${formatNaira(reversal.amountMinor)} went back to ${who}. TipMe kept its ${formatNaira(fee.minor)} fee and ${app} kept its ${formatNaira(tip.app.feeMinor)}, as with every refund.`,
+    };
+  const whose = who === 'the supporter' ? 'The supporter’s' : `${who}’s`;
+  return {
+    tag: 'Taken back',
+    tone: 'error',
+    title: `${whose} bank took the payment back`,
+    say: `The bank took back the whole ${formatNaira(reversal.amountMinor)}. Your ${formatNaira(tip.netMinor)} came out of your balance; ${app}’s ${formatNaira(tip.app.feeMinor)} came out of its own earnings, not yours.`,
+  };
 }

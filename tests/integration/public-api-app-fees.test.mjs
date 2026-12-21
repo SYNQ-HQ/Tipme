@@ -335,7 +335,11 @@ test('the hosted page shows the fee and total; Pay charges tip + fee; the paid c
   });
   // The recipient's tip sheet (F7): Came through the app, its fee on top; what Ada keeps is unchanged.
   const detail = await myTipDetail(database.db, ADA.id, data.tipId);
-  assert.deepEqual(detail.app, { name: 'Example Books', feeMinor: '15000' });
+  assert.deepEqual(detail.app, {
+    name: 'Example Books',
+    feeMinor: '15000',
+    reversal: null,
+  });
   assert.equal(detail.grossMinor, '500000');
 });
 

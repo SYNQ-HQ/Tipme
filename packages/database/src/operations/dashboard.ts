@@ -373,6 +373,10 @@ export function myTipDetail(
       provider: string | null;
       app_name: string | null;
       app_fee: string;
+      lost_minor: string | null;
+      lost_at: string | null;
+      refund_minor: string | null;
+      refund_at: string | null;
       hidden: boolean;
       reported: boolean;
     }>(sql`
@@ -388,6 +392,14 @@ export function myTipDetail(
              q.fee_policy_version AS policy, q.fee_waiver_id IS NOT NULL AS waived,
              (SELECT o.name FROM oauth_apps o WHERE o.id = q.app_id) AS app_name,
              q.app_fee_minor::text AS app_fee,
+             (SELECT d.amount_minor::text FROM disputes d
+               WHERE d.tip_id = t.id AND d.status = 'lost' ORDER BY d.settled_at LIMIT 1) AS lost_minor,
+             (SELECT to_char(d.settled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM disputes d
+               WHERE d.tip_id = t.id AND d.status = 'lost' ORDER BY d.settled_at LIMIT 1) AS lost_at,
+             (SELECT r.amount_minor::text FROM tip_refunds r
+               WHERE r.tip_id = t.id AND r.status <> 'FAILED' ORDER BY r.sent_at NULLS LAST LIMIT 1) AS refund_minor,
+             (SELECT to_char(COALESCE(r.sent_at, t.completed_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM tip_refunds r
+               WHERE r.tip_id = t.id AND r.status <> 'FAILED' ORDER BY r.sent_at NULLS LAST LIMIT 1) AS refund_at,
              (SELECT a.provider FROM payment_attempts a WHERE a.intent_id = t.intent_id
                ORDER BY a.attempt_number DESC LIMIT 1) AS provider
         FROM tips t
@@ -419,7 +431,27 @@ export function myTipDetail(
       netMinor: row.net,
       feePolicyVersion: row.policy,
       feeCoveredByTipMe: Boolean(row.waived),
-      app: row.app_name ? { name: row.app_name, feeMinor: row.app_fee } : null,
+      app: row.app_name
+        ? {
+            name: row.app_name,
+            feeMinor: row.app_fee,
+            // F7: a chargeback wins over a refund, as the public tip status does.
+            reversal:
+              row.lost_minor && row.lost_at
+                ? {
+                    kind: 'chargeback',
+                    amountMinor: row.lost_minor,
+                    at: row.lost_at,
+                  }
+                : row.refund_minor && row.refund_at
+                  ? {
+                      kind: 'refund',
+                      amountMinor: row.refund_minor,
+                      at: row.refund_at,
+                    }
+                  : null,
+          }
+        : null,
       proof: {
         verified:
           row.state === 'paid' &&

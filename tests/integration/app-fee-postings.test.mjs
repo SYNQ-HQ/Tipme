@@ -522,3 +522,23 @@ test('App earnings: fee lines page newest first', async () => {
   assert.ok(two.lines[0].at < one.lines[0].at, 'newest first');
   assert.equal(two.nextCursor, null);
 });
+
+test('F7: the recipient’s tip sheet names the app, its fee, and a chargeback', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  const before = await ops.myTipDetail(database.db, ADA.id, tip.tipId);
+  assert.deepEqual(before.app, {
+    name: 'Example Books',
+    feeMinor: String(FEE),
+    reversal: null,
+  });
+  assert.equal(
+    before.netMinor,
+    String(NET),
+    'what Ada keeps is the tip’s alone',
+  );
+  await lose(tip);
+  const after = await ops.myTipDetail(database.db, ADA.id, tip.tipId);
+  assert.equal(after.app.reversal.kind, 'chargeback');
+  assert.equal(after.app.reversal.amountMinor, String(TOTAL));
+});

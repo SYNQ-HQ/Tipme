@@ -44,6 +44,7 @@ import {
 } from '../parts';
 import { CodeStep } from '../key-sheets';
 import { AppFormBody, LOGO_REFUSED } from './app-form';
+import { feeRaisedLine } from '@/lib/developers/app-fee-words';
 import { AppTile, ReviewTag, scopeCode, Soon } from './app-parts';
 
 // A2–A4 (boards approved 20 Dec 2026): one app's page, its tabs Settings, Credentials, Review and
@@ -533,6 +534,8 @@ function Settings({
   const [refused, setRefused] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  // F1 "raised": the words for a higher fee, said once after it saves.
+  const [raised, setRaised] = useState<string | null>(null);
   const [secrets, setSecrets] = useState<Secret[] | null>(null);
   const emailed = useAppCode();
   useStepFocus(emailed.open ? 'code' : null);
@@ -558,6 +561,7 @@ function Settings({
     if (r.ok) {
       setErrors({});
       emailed.close();
+      setRaised(r.data.app.fee ? feeRaisedLine(app.fee, r.data.app.fee) : null);
       onChange(r.data.app);
       setSaved(true);
       const made = secretsOf(r.data);
@@ -644,9 +648,11 @@ function Settings({
             <span className={saved ? 'dpd-status ok' : 'dpd-sr'} role="status">
               {saved && <Icon name="check" />}
               {saved
-                ? reviewed
-                  ? 'Saved. Changes to the name, logo, website, sign-in addresses or scopes go to TipMe for review; the reviewed ones keep working until then.'
-                  : 'Saved.'
+                ? raised
+                  ? raised
+                  : reviewed
+                    ? 'Saved. Changes to the name, logo, website, sign-in addresses or scopes go to TipMe for review; the reviewed ones keep working until then.'
+                    : 'Saved.'
                 : ''}
             </span>
           }

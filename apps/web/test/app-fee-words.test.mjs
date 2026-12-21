@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   consentFeeLine,
+  feeRaisedLine,
   feeExample,
   feeFormOf,
   feeSettingOfForm,
@@ -123,4 +124,17 @@ test('F1: the form reads a setting and gives one back; bad input is refused', ()
     feeSettingOfForm({ kind: 'fixed', percent: '', naira: '1.5' }),
     null,
   );
+});
+
+test('F1: a raise says who must allow it again; a cut or no change says nothing', () => {
+  assert.equal(
+    feeRaisedLine({ kind: 'percent', bps: 500 }, { kind: 'percent', bps: 700 }),
+    'Saved. Your fee goes up from 5% to 7% only for people who allow it again: TipMe shows them the new fee the next time your app sends them to connect. Until then their tips keep 5%.',
+  );
+  assert.equal(
+    feeRaisedLine({ kind: 'percent', bps: 700 }, { kind: 'percent', bps: 500 }),
+    null,
+  );
+  assert.equal(feeRaisedLine(undefined, { kind: 'percent', bps: 500 }), null);
+  assert.equal(feeRaisedLine({ kind: 'none' }, { kind: 'percent', bps: 500 }), null);
 });

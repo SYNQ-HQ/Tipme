@@ -115,7 +115,16 @@ export interface MyTipDetail {
    * Public API step 9 (F7): the app the tip came through (a connection's checkout), and its fee,
    * paid by the supporter on top: never from the tip. Null when it didn't come through an app.
    */
-  app?: { name: string; feeMinor: string } | null;
+  app?: {
+    name: string;
+    feeMinor: string;
+    /** F7: TipMe refunded the tip, or the supporter's bank took it back (a lost dispute). */
+    reversal?: {
+      kind: 'refund' | 'chargeback';
+      amountMinor: string;
+      at: string;
+    } | null;
+  } | null;
   proof: {
     verified: boolean;
     provider: string | null;

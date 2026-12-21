@@ -119,3 +119,16 @@ export function feeSettingOfForm(form: FeeForm): AppFeeSetting | null {
   if (!/^[1-9]\d{0,9}$/.test(naira)) return null;
   return { kind: 'fixed', amount: (BigInt(naira) * BigInt(100)).toString() };
 }
+
+/**
+ * F1 "raised": after saving a higher fee, who it applies to; null for a cut, no change or a first
+ * fee (no one allowed a fee before, so there is nothing to keep).
+ */
+export function feeRaisedLine(
+  before: AppFeeSetting | undefined,
+  after: AppFeeSetting,
+): string | null {
+  if (!before || before.kind === 'none' || after.kind === 'none') return null;
+  if (feeMinorOf(after) <= feeMinorOf(before)) return null;
+  return `Saved. Your fee goes up from ${words(before)} to ${words(after)} only for people who allow it again: TipMe shows them the new fee the next time your app sends them to connect. Until then their tips keep ${words(before)}.`;
+}
