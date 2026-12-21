@@ -358,6 +358,9 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: true,
     default: false,
     env: null,
+    // Step 9 (ruling): App earnings have no withdrawal yet (plan decision 6, transfer-then-pay, waits
+    // on the owner), so fees could build up with no way out. Off until that is built.
+    notBuilt: true,
   },
 };
 

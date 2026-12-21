@@ -260,16 +260,18 @@ export async function setFeatureSwitch(
   if (!isFeatureSwitch(input.key) || typeof input.on !== 'boolean')
     throw new OperationError('INVALID_INPUT');
   const key = input.key;
-  if (input.on && !featureSwitchBuilt(key))
-    throw new OperationError('SWITCH_NOT_BUILT');
   // App fees (step 9, decision 8): no app fee without a cap and a processing payer, both open money
-  // items the owner sets in Ops (F8). Until a cap is stored the switch can't turn on.
+  // items the owner sets in Ops (F8). Until a cap is stored the switch can't turn on;
+  // checked first so staff see the cap is missing, then SWITCH_NOT_BUILT while App earnings have no
+  // withdrawal.
   if (
     input.on &&
     key === 'developer_app_fees' &&
     !(await appFeeCapInForce(tx, input.now))
   )
     throw new OperationError('APP_FEE_CAP_NOT_SET');
+  if (input.on && !featureSwitchBuilt(key))
+    throw new OperationError('SWITCH_NOT_BUILT');
   const [row] = await tx
     .select({ enabled: featureSwitches.enabled })
     .from(featureSwitches)
