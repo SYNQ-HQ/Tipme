@@ -1922,3 +1922,54 @@
   font-weight: 800;
   text-align: right;
 }
+
+/* Public API step 9 (boards F2 and F4): App earnings. */
+.dpd .dpa-rdy {
+  font-weight: 800;
+  font-size: 15.5px;
+  margin-top: 6px;
+}
+.dpd .dpa-neg {
+  color: #c2272d;
+}
+.dpd .dpa-wd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.dpd .dpa-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  .dpd .dpa-grid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+  }
+}
+.dpd .dpa-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+.dpd .dpa-empty b {
+  font-weight: 800;
+  font-size: 17px;
+}
+.dpd .dpa-tipid {
+  display: block;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  color: var(--sub);
+}
+.dpd .dpa-why {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sub);
+  max-width: 34ch;
+}

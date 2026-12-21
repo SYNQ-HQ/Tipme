@@ -45,7 +45,8 @@ import {
 import { CodeStep } from '../key-sheets';
 import { AppFormBody, LOGO_REFUSED } from './app-form';
 import { feeRaisedLine } from '@/lib/developers/app-fee-words';
-import { AppTile, ReviewTag, scopeCode, Soon } from './app-parts';
+import { AppEarnings, AppFeeLines } from './app-earnings';
+import { AppTile, ReviewTag, scopeCode } from './app-parts';
 
 // A2–A4 (boards approved 20 Dec 2026): one app's page, its tabs Settings, Credentials, Review and
 // App earnings (step 9: "Coming later" only), and Make an app (A2 new). A secret shows once, in a
@@ -423,6 +424,47 @@ function AppPage({ clientId }: { clientId: string }) {
   );
 }
 
+/** Boards F2 and F4: App earnings, or every fee tip by tip (`?view=fees`). */
+function EarningsTab({ app, back }: { app: OAuthAppView; back: ReactNode }) {
+  const fees = useSearchParams().get('view') === 'fees';
+  if (fees)
+    return (
+      <AppFeeLines
+        clientId={app.clientId}
+        head={({ say }) => (
+          <AppHead
+            app={app}
+            back={back}
+            tab="earnings"
+            chip="Developers · App earnings"
+            title="Every fee, tip by tip"
+            say={say}
+          />
+        )}
+      />
+    );
+  return (
+    <AppEarnings
+      clientId={app.clientId}
+      head={({ big, say, acts, stamps }) => (
+        <AppHead
+          app={app}
+          back={back}
+          tab="earnings"
+          chip="Developers · App earnings"
+          pre={
+            big ? <div className="dpa-rdy dp-rv">Ready to withdraw:</div> : null
+          }
+          big={big}
+          say={say}
+          acts={acts}
+          stamps={stamps}
+        />
+      )}
+    />
+  );
+}
+
 function AppHead({
   app,
   back,
@@ -430,6 +472,10 @@ function AppHead({
   big,
   say,
   acts,
+  chip,
+  title,
+  pre,
+  stamps,
 }: {
   app: OAuthAppView;
   back: ReactNode;
@@ -437,21 +483,36 @@ function AppHead({
   big?: ReactNode;
   say?: ReactNode;
   acts?: ReactNode;
+  /** Step 9: App earnings' own chip, a title in place of the app's name, and lines above the big. */
+  chip?: string;
+  title?: string;
+  pre?: ReactNode;
+  stamps?: ReactNode;
 }) {
   return (
     <>
       <Head
         pre={back}
-        chip="Developers · App"
+        chip={chip ?? 'Developers · App'}
         hi={
-          <span className="dpa-hi">
-            <AppTile name={app.name} logo={app.logoUploadId} />
-            <span>{app.name}</span>
-          </span>
+          title ?? (
+            <span className="dpa-hi">
+              <AppTile name={app.name} logo={app.logoUploadId} />
+              <span>{app.name}</span>
+            </span>
+          )
         }
-        big={big}
+        big={
+          pre || big ? (
+            <>
+              {pre}
+              {big}
+            </>
+          ) : undefined
+        }
         say={say}
         acts={acts}
+        stamps={stamps}
         after={
           <div className="dpa-state">
             <ReviewTag
@@ -476,7 +537,6 @@ function AppHead({
             aria-current={id === tab ? 'page' : undefined}
           >
             {label}
-            {id === 'earnings' && <span className="dpa-later">Later</span>}
           </a>
         ))}
       </nav>
@@ -501,18 +561,7 @@ function AppBody({
     return <Credentials app={app} back={back} onChange={onChange} />;
   if (tab === 'review')
     return <Review app={app} back={back} onChange={onChange} />;
-  if (tab === 'earnings')
-    return (
-      <>
-        <AppHead app={app} back={back} tab={tab} />
-        <Card title="App earnings">
-          <Soon>
-            Apps will be able to add their own fee to tips, shown to supporters
-            before they pay, and withdraw it from here.
-          </Soon>
-        </Card>
-      </>
-    );
+  if (tab === 'earnings') return <EarningsTab app={app} back={back} />;
   return <Settings app={app} back={back} onChange={onChange} reload={reload} />;
 }
 

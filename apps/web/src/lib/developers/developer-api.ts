@@ -1,6 +1,8 @@
 'use client';
 import type {
   ApiKeyCreateRequest,
+  AppEarningsView,
+  AppFeeLinePage,
   ApiKeyMode,
   ApiKeyRolled,
   ApiKeyRollRequest,
@@ -108,6 +110,14 @@ export const developerAppsApi = {
     apiFetch<OAuthAppView>(`${app(clientId)}/review`, { method: 'POST', body }),
   remove: (clientId: string, name: string) =>
     apiFetch<void>(app(clientId), { method: 'DELETE', body: { name } }),
+  /** App earnings (step 9, F2). */
+  earnings: (clientId: string) =>
+    apiFetch<AppEarningsView>(`${app(clientId)}/earnings`),
+  /** Fees, tip by tip (F4), a page at a time. */
+  earningsFees: (clientId: string, cursor: string | null) =>
+    apiFetch<AppFeeLinePage>(
+      `${app(clientId)}/earnings/fees${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+    ),
   /** A logo (fix round 1): the picture's bytes; the answer's id goes in the form's logoUploadId. */
   uploadLogo: (file: Blob) =>
     apiFetch<{ id: string }>(`${APPS}/logo`, { method: 'PUT', file }),
