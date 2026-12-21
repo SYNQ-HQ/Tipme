@@ -389,13 +389,22 @@ test.describe('developers → app fees', () => {
     await expectDevelopersAccessible(page);
   });
 
-  test('a phone: App earnings and the Withdraw sheet fit @mobile', async ({
+  test('a phone: App earnings and the Withdraw sheet fit, and a hold sends @mobile', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, testInfo, {
       on: {
         [`GET /apps/${CLIENT}/earnings`]: (route) => ok(route, view()),
+        [`POST /apps/${CLIENT}/earnings/withdrawals`]: (route) =>
+          ok(route, {
+            payoutId: '0193f000-0000-7000-8000-00000000a1b2',
+            reference: 'X2D9Q4AB',
+            amountMinor: '2000000',
+            feeMinor: '5000',
+            arrivesMinor: '1995000',
+            bank: { name: 'Example Bank', last4: '4821' },
+          }),
       },
     });
     await expect(page.getByRole('button', { name: 'Withdraw' })).toBeVisible();
@@ -406,5 +415,9 @@ test.describe('developers → app fees', () => {
       '₦19,950',
     );
     expect(await fitsViewport(page)).toBe(true);
+    // The bottom sheet keeps the button where the finger is for the whole hold (nothing appears
+    // under it mid-hold), so the hold finishes.
+    await holdToWithdraw(page);
+    await expect(sheet(page).getByText('SENT')).toBeVisible();
   });
 });

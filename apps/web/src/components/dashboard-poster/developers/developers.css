@@ -2034,3 +2034,9 @@
   letter-spacing: 0.12em;
   transform: rotate(-4deg);
 }
+
+.dpd .dpd-status.dpa-wstatus {
+  display: block;
+  min-height: 2.8em;
+  margin-top: 10px;
+}

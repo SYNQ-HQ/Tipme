@@ -330,19 +330,19 @@ function Withdraw({
                 </Pill>
               )}
             </div>
-            {holding && (
-              <p className="dpd-status" role="status">
-                Keep holding…
-              </p>
-            )}
-            {step.at === 'sending' && bank && (
-              <p className="dpd-status" role="status">
-                Sending{' '}
-                <span className="money">{formatNaira(step.amountMinor)}</span>{' '}
-                to {bankText(bank)}. You can close this; we’ll tell you when it
-                lands.
-              </p>
-            )}
+            {/* Always mounted, its room kept: a line appearing mid-hold would move the bottom
+                sheet's button out from under the finger and drop the hold. */}
+            <p className="dpd-status dpa-wstatus" role="status">
+              {holding ? 'Keep holding…' : null}
+              {step.at === 'sending' && bank ? (
+                <span>
+                  Sending{' '}
+                  <span className="money">{formatNaira(step.amountMinor)}</span>{' '}
+                  to {bankText(bank)}. You can close this; we’ll tell you when
+                  it lands.
+                </span>
+              ) : null}
+            </p>
           </>
         )}
       </PosterSheet>
