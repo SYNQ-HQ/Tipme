@@ -2,6 +2,7 @@
 import type {
   ApiKeyCreateRequest,
   AppEarningsView,
+  AppEarningsWithdrawal,
   AppFeeLinePage,
   ApiKeyMode,
   ApiKeyRolled,
@@ -118,6 +119,13 @@ export const developerAppsApi = {
     apiFetch<AppFeeLinePage>(
       `${app(clientId)}/earnings/fees${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
+  /** Withdraw App earnings (F3; owner, 21 Dec 2026). One key per hold, so a retry can't send twice. */
+  withdrawEarnings: (clientId: string, amountMinor: string, key: string) =>
+    apiFetch<AppEarningsWithdrawal>(`${app(clientId)}/earnings/withdrawals`, {
+      method: 'POST',
+      body: { amountMinor },
+      headers: { 'Idempotency-Key': key },
+    }),
   /** A logo (fix round 1): the picture's bytes; the answer's id goes in the form's logoUploadId. */
   uploadLogo: (file: Blob) =>
     apiFetch<{ id: string }>(`${APPS}/logo`, { method: 'PUT', file }),

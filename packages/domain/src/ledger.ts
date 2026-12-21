@@ -325,36 +325,6 @@ export function buildPayoutPosting({
 }
 
 /**
- * App earnings (step 9, plan decision 6): app fees sit on TipMe's own partner account
- * (`platform_clearing`) until the app's owner withdraws. At withdrawal exactly that amount moves to
- * the account the payout is sent from (`provider_clearing`); the payout then takes `app_payable`.
- */
-export function buildAppEarningsTransferPosting({
-  amountMinor,
-}: {
-  amountMinor: bigint;
-}): LedgerLine[] {
-  if (amountMinor <= 0n) throw new RangeError('a transfer must be positive');
-  return [
-    line('provider_clearing', 'debit', amountMinor),
-    line('platform_clearing', 'credit', amountMinor),
-  ];
-}
-
-/** The mirror of `buildAppEarningsTransferPosting`, for a transfer that came back unpaid. */
-export function buildAppEarningsTransferReturnPosting({
-  amountMinor,
-}: {
-  amountMinor: bigint;
-}): LedgerLine[] {
-  if (amountMinor <= 0n) throw new RangeError('a return must be positive');
-  return [
-    line('platform_clearing', 'debit', amountMinor),
-    line('provider_clearing', 'credit', amountMinor),
-  ];
-}
-
-/**
  * The provider's fee on a payout as TipMe's cost, paid from its balance: payouts requested before
  * 12 Nov 2026's rule, and any part of a fee above what the user was charged (TipMe absorbs it).
  */
@@ -518,28 +488,37 @@ export function buildProRefundPosting(input: {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Who a held amount belongs to: a person, (a share, ruling R3) a business, or (Giving phase 2, C1)
- * an organisation, as an owner on the same `held_for_recipients` account.
+ * Who a held amount belongs to: a person, (a share, ruling R3) a business, (Giving phase 2, C1)
+ * an organisation, or (public API step 9, owner 21 Dec 2026) an app's fee, as an owner on the same
+ * `held_for_recipients` account.
  */
 export type Owner =
-  { profileId: string } | { businessId: string } | { organisationId: string };
+  | { profileId: string }
+  | { businessId: string }
+  | { organisationId: string }
+  | { oauthAppId: string };
 
 function ownerOf(owner: Owner): {
   profileId?: string;
   businessId?: string;
   organisationId?: string;
+  oauthAppId?: string;
 } {
-  const { profileId, businessId, organisationId } = owner as {
+  const { profileId, businessId, organisationId, oauthAppId } = owner as {
     profileId?: string;
     businessId?: string;
     organisationId?: string;
+    oauthAppId?: string;
   };
-  const named = [profileId, businessId, organisationId].filter(Boolean);
+  const named = [profileId, businessId, organisationId, oauthAppId].filter(
+    Boolean,
+  );
   if (named.length !== 1)
     throw new RangeError(
-      'a held amount belongs to exactly one person, business or organisation',
+      'a held amount belongs to exactly one person, business, organisation or app',
     );
   if (profileId) return { profileId };
+  if (oauthAppId) return { oauthAppId };
   return businessId ? { businessId } : { organisationId: organisationId! };
 }
 
@@ -548,7 +527,7 @@ const heldLine = (
   amountMinor: bigint,
   owner: Owner,
 ) => {
-  const { profileId, businessId, organisationId } = ownerOf(owner);
+  const { profileId, businessId, organisationId, oauthAppId } = ownerOf(owner);
   return line(
     'held_for_recipients',
     side,
@@ -556,11 +535,13 @@ const heldLine = (
     profileId,
     businessId,
     organisationId,
+    oauthAppId,
   );
 };
 
 const payableOf = (amountMinor: bigint, owner: Owner): LedgerLine => {
-  const { profileId, businessId, organisationId } = ownerOf(owner);
+  const { profileId, businessId, organisationId, oauthAppId } = ownerOf(owner);
+  if (oauthAppId) return appLine('debit', amountMinor, oauthAppId);
   if (organisationId)
     return line(
       'organisation_payable',
@@ -623,12 +604,15 @@ export function buildCollectPaymentPosting(
   const payables = payableLines(input);
   // The person (and the business) are checked by heldLine, which refuses a missing or empty id.
   const share = businessShare?.amountMinor ?? 0n;
-  // The app's fee arrives on TipMe's own account with the tip and stays there until the app's owner
-  // withdraws it (`app_payable`), less the processing it pays (recovered, as the tip's is).
+  // The app's fee arrives on TipMe's own account with the tip. Less the processing it pays
+  // (recovered, as the tip's is), it is owed to the app (`app_payable`) and held for it
+  // (`held_for_recipients`, owner the app) until it moves to the app owner's account, as a tip's
+  // share does (owner, 21 Dec 2026: "move app fees like tip shares").
+  const appHeldMinor = appFeeMinor - appProcessingMinor;
   const own =
     platformFeeMinor +
     quotedProviderFeeMinor +
-    appFeeMinor -
+    appProcessingMinor -
     actualProviderFeeMinor;
   return [
     heldLine('debit', recipientNetMinor - share, { profileId: profileId! }),
@@ -651,11 +635,8 @@ export function buildCollectPaymentPosting(
     ...(appFee
       ? [
           line('provider_fee_recovered', 'credit', appProcessingMinor),
-          appLine(
-            'credit',
-            appFeeMinor - appProcessingMinor,
-            appFee.oauthAppId,
-          ),
+          appLine('credit', appHeldMinor, appFee.oauthAppId),
+          heldLine('debit', appHeldMinor, { oauthAppId: appFee.oauthAppId }),
         ]
       : []),
   ].filter((entry) => entry.amountMinor > 0n);
@@ -749,11 +730,12 @@ export function buildDisputeLossPosting(input: {
   disputedMinor: bigint;
   recovered: readonly ({ amountMinor: bigint } & Owner)[];
   /**
-   * App fees (public API step 9): the app's part of a lost dispute, taken from its `app_payable`
-   * (it may go below zero once withdrawn). It is TipMe's money back on its own account, so
-   * `platform_clearing` is credited and TipMe absorbs only what is left after it.
+   * App fees (public API step 9): the app's part of a lost dispute, all of it taken from its
+   * `app_payable` (it may go below zero once withdrawn). `heldMinor` of it is money held for the app
+   * (its share never sent, or taken back from the owner's account by a `back` transfer); the rest
+   * TipMe paid from its own account, so `platform_clearing` is credited for it and the app owes it.
    */
-  app?: { oauthAppId: string; amountMinor: bigint };
+  app?: { oauthAppId: string; amountMinor: bigint; heldMinor?: bigint };
 }): LedgerLine[] {
   requirePositive(input.disputedMinor, 'a disputed amount');
   let recovered = 0n;
@@ -770,10 +752,18 @@ export function buildDisputeLossPosting(input: {
     requirePositive(input.app.amountMinor, "an app's part");
     if (!input.app.oauthAppId)
       throw new RangeError("an app's part names its app");
+    const held = input.app.heldMinor ?? 0n;
+    if (held < 0n || held > input.app.amountMinor)
+      throw new RangeError("an app's held part out of range");
     recovered += input.app.amountMinor;
     lines.push(
       appLine('debit', input.app.amountMinor, input.app.oauthAppId),
-      line('platform_clearing', 'credit', input.app.amountMinor),
+      ...(held > 0n
+        ? [heldLine('credit', held, { oauthAppId: input.app.oauthAppId })]
+        : []),
+      ...(input.app.amountMinor > held
+        ? [line('platform_clearing', 'credit', input.app.amountMinor - held)]
+        : []),
     );
   }
   if (recovered > input.disputedMinor)

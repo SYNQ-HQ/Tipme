@@ -27,7 +27,10 @@ import { postLedgerTransaction } from './ledger.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordTransition } from './transitions.js';
 import { scheduleCollectSweep, scheduleShareSweep } from './share-transfers.js';
-import { scheduleCollectTransfer } from './collect-transfers.js';
+import {
+  scheduleAppFeeTransfer,
+  scheduleCollectTransfer,
+} from './collect-transfers.js';
 import { personOf } from './owner.js';
 
 /** A provider message about a payment. Only signature-verified events may reach this function. */
@@ -450,6 +453,17 @@ async function apply(
       settledAt: now,
       environment: collectEnvironment(event),
     });
+    // App fees (owner, 21 Dec 2026): the app's part moves to its owner's account like the share.
+    if (appFee && appFee.feeMinor > appFee.processingMinor)
+      await scheduleAppFeeTransfer(tx, {
+        tipId: tip.id,
+        oauthAppId: appFee.oauthAppId,
+        amountMinor: appFee.feeMinor - appFee.processingMinor,
+        currency: tip.currency,
+        provider,
+        settledAt: now,
+        environment: collectEnvironment(event),
+      });
     if (share)
       await scheduleCollectSweep(tx, {
         tipId: tip.id,

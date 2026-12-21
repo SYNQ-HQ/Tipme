@@ -40,6 +40,7 @@ import {
   disputeReviewSql,
 } from './balance.js';
 import {
+  appFeeBackKey,
   matchCollectAttempt,
   reduceUnsentShare,
   releaseHeldShare,
@@ -749,6 +750,7 @@ async function settleLost(
         and(
           eq(collectTransfers.disputeId, row.id),
           eq(collectTransfers.kind, 'back'),
+          isNull(collectTransfers.oauthAppId),
         ),
       );
     if (back) {
@@ -857,7 +859,38 @@ async function settleLost(
     }
   }
 
+  // App fees (owner, 21 Dec 2026): the app's part, from what is left after the person's and the
+  // business's. Still held for it: taken from there. Moved to its owner's account: taken back from
+  // there by a `back` transfer first (as a tip's share), and only what isn't there any more is
+  // TipMe's to cover and the app's to owe (below zero). Decided before anything changes.
+  const appStep = await appDisputeStep(tx, {
+    row,
+    paymentId: payment.id,
+    roomMinor: row.amountMinor - personMinor - businessMinor,
+    now,
+  });
+  if (appStep.kind === 'wait') return appStep.result;
+
   // Everything is known: take what is held, and book the loss, together.
+  if (appStep.take) {
+    const share = appStep.take;
+    const took =
+      appStep.app.heldMinor === share.amountMinor
+        ? await takeUnsentShare(tx, {
+            transferId: share.id,
+            to: 'cancelled',
+            reviewReason: 'dispute',
+            now,
+          })
+        : await reduceUnsentShare(tx, {
+            transferId: share.id,
+            byMinor: appStep.app.heldMinor,
+            now,
+          });
+    // Raced into a send: nothing booked now, so the next sweep decides again.
+    if (!took)
+      throw new Error("the app's share moved while its dispute was settled");
+  }
   if (takeHeld) {
     const took =
       personMinor === takeHeld.amountMinor
@@ -954,14 +987,7 @@ async function settleLost(
       amountMinor: businessMinor,
       businessId: businessSweep.businessId,
     });
-  // App fees (public API step 9): the app's part, from what is left after the person's and the
-  // business's. Its row is locked first, as its withdrawals lock it, so a withdrawal racing this
-  // sees either the money or the loss.
-  const app = await appDisputePart(tx, {
-    paymentId: payment.id,
-    disputedMinor: row.amountMinor,
-    roomMinor: row.amountMinor - personMinor - businessMinor,
-  });
+  const app = appStep.kind === 'post' ? appStep.app : null;
   await postLedgerTransaction(tx, {
     operationType: 'reversal',
     operationKey: `dispute_loss.${row.id}`,
@@ -1004,6 +1030,124 @@ async function settleLost(
  * than the payment credited the app less what earlier reversals took, nor than the disputed amount
  * the person's and business's parts leave. Null for a payment with no app fee. Locks the app row.
  */
+type AppDisputeStep =
+  | { kind: 'none'; take?: undefined }
+  | { kind: 'wait'; result: 'waiting_back'; take?: undefined }
+  | {
+      kind: 'post';
+      app: { oauthAppId: string; amountMinor: bigint; heldMinor: bigint };
+      /** The app's share never sent: taken (cancelled, or reduced by `heldMinor`) with the booking. */
+      take?: typeof collectTransfers.$inferSelect;
+    };
+
+/**
+ * App fees (owner, 21 Dec 2026, "move app fees like tip shares"): how a lost dispute takes the
+ * app's part. Never sent: from its held share. Paid to the owner's account: a `back` transfer of
+ * what the app still has there (`appBalanceIn`'s available, under the app row's lock), waited for;
+ * the rest TipMe covers and the app owes. In flight: wait for the read-back. Changes nothing but
+ * the `back` row it may start.
+ */
+async function appDisputeStep(
+  tx: Tx,
+  i: { row: DisputeRow; paymentId: string; roomMinor: bigint; now: Date },
+): Promise<AppDisputeStep> {
+  const part = await appDisputePart(tx, {
+    paymentId: i.paymentId,
+    disputedMinor: i.row.amountMinor,
+    roomMinor: i.roomMinor,
+  });
+  if (!part) return { kind: 'none' };
+  const [share] = await tx
+    .select()
+    .from(collectTransfers)
+    .where(
+      and(
+        eq(collectTransfers.tipId, i.row.tipId),
+        eq(collectTransfers.kind, 'share'),
+        eq(collectTransfers.oauthAppId, part.oauthAppId),
+      ),
+    )
+    .for('update');
+  if (!share || share.status === 'cancelled')
+    return { kind: 'post', app: { ...part, heldMinor: 0n } };
+  const unmoved =
+    (share.sentAt === null &&
+      ['waiting', 'ready', 'review'].includes(share.status)) ||
+    (share.status === 'review' && share.refusedAt !== null);
+  if (unmoved) {
+    const held = min(part.amountMinor, share.amountMinor);
+    return {
+      kind: 'post',
+      app: { ...part, heldMinor: held },
+      take: share,
+    };
+  }
+  if (share.status !== 'paid')
+    return {
+      kind: 'wait',
+      result: await waiting(
+        tx,
+        i.row,
+        i.now,
+        "the app fee's transfer is still being read back",
+      ),
+    };
+  const [back] = await tx
+    .select()
+    .from(collectTransfers)
+    .where(
+      and(
+        eq(collectTransfers.disputeId, i.row.id),
+        eq(collectTransfers.kind, 'back'),
+        eq(collectTransfers.oauthAppId, part.oauthAppId),
+      ),
+    );
+  if (back) {
+    if (back.status === 'paid')
+      return {
+        kind: 'post',
+        app: { ...part, heldMinor: min(back.amountMinor, part.amountMinor) },
+      };
+    if (back.status !== 'cancelled')
+      return {
+        kind: 'wait',
+        result: await waiting(
+          tx,
+          i.row,
+          i.now,
+          "the app fee's transfer back is not paid yet",
+        ),
+      };
+    return { kind: 'post', app: { ...part, heldMinor: 0n } };
+  }
+  const { availableMinor } = await appBalanceIn(tx, part.oauthAppId);
+  const backMinor = min(
+    part.amountMinor,
+    availableMinor > 0n ? availableMinor : 0n,
+  );
+  if (backMinor > 0n && share.accountReference) {
+    await tx.insert(collectTransfers).values({
+      id: newId(),
+      kind: 'back',
+      tipId: i.row.tipId,
+      oauthAppId: part.oauthAppId,
+      disputeId: i.row.id,
+      accountReference: share.accountReference,
+      provider: share.provider,
+      environment: share.environment,
+      amountMinor: backMinor,
+      currency: share.currency,
+      status: 'ready',
+      idempotencyKey: appFeeBackKey(i.row.id),
+      nextTryAt: i.now,
+      createdAt: i.now,
+      updatedAt: i.now,
+    });
+    return { kind: 'wait', result: 'waiting_back' };
+  }
+  return { kind: 'post', app: { ...part, heldMinor: 0n } };
+}
+
 async function appDisputePart(
   tx: Tx,
   i: { paymentId: string; disputedMinor: bigint; roomMinor: bigint },

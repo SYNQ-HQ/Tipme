@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
@@ -620,6 +620,21 @@ test('App earnings (F2, F4): the owner reads zeros before any fee and the CSV he
   assert.match(await csv.text(), /^\ufeff?When,Tip,Page,/);
   for (const path of [base, `${base}/fees`, `${base}/fees.csv`])
     await refused(await call('GET', path), 404, 'OAUTH_APP_NOT_FOUND');
+  // F3 (owner, 21 Dec 2026): Withdraw is a payout from the owner's receive-only account. Tobi has
+  // none yet; anyone else's request is about an app that isn't theirs.
+  const withdraw = (cookie) =>
+    call('POST', `${base}/withdrawals`, {
+      cookie,
+      headers: { ...browserHeaders(cookie), 'idempotency-key': randomUUID() },
+      body: { amountMinor: '200000' },
+    });
+  await refused(await withdraw(tobi.cookie), 409, 'PAYOUT_SETUP_NEEDED');
+  await refused(await withdraw(ada.cookie), 404, 'OAUTH_APP_NOT_FOUND');
+  const keyless = await call('POST', `${base}/withdrawals`, {
+    cookie: tobi.cookie,
+    body: { amountMinor: '200000' },
+  });
+  assert.equal(keyless.status, 400);
 });
 
 test('a decision for an app suspended after the check is the stopped page', async () => {

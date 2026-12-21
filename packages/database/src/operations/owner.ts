@@ -86,3 +86,28 @@ export function ownerId(owner: PayoutOwner): string {
   if ('organisationId' in owner) return owner.organisationId;
   return 'businessId' in owner ? owner.businessId : owner.profileId;
 }
+
+/**
+ * Public API step 9 (owner, 21 Dec 2026): an App earnings payout's owner is its app. Only the paths
+ * that start, settle or fail a payout row take it (`payoutRowOwnerOf`); every other path keeps
+ * `PayoutOwner`, so `payoutOwnerOf` meeting an app's row stops at NOT_A_PERSON, never a guess.
+ */
+export type PayoutRowOwner = PayoutOwner | { oauthAppId: string };
+
+/** The owner of any payout row, an app's included. */
+export function payoutRowOwnerOf(row: {
+  profileId: string | null;
+  businessId: string | null;
+  organisationId: string | null;
+  oauthAppId?: string | null;
+}): PayoutRowOwner {
+  const oauthAppId = row.oauthAppId ?? null;
+  if (oauthAppId === null) return payoutOwnerOf(row);
+  if (
+    row.profileId !== null ||
+    row.businessId !== null ||
+    row.organisationId !== null
+  )
+    throw new OperationError('NOT_A_PERSON');
+  return { oauthAppId };
+}

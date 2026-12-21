@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CheckoutModule } from '../checkout/checkout.module.js';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { mailSealingProvider } from '../mail/mail-providers.provider.js';
 import {
@@ -15,6 +16,7 @@ import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
  * Developers → Apps, and Settings → Connected apps. The token endpoint lives on the public host.
  */
 @Module({
+  imports: [CheckoutModule],
   controllers: [
     OAuthAuthorizeController,
     DeveloperAppsController,

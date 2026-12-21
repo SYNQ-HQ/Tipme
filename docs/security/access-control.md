@@ -296,6 +296,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/developer/apps/{clientId}/earnings` | n/a (read) | – | – |
 | GET | `/v1/me/developer/apps/{clientId}/earnings/fees` | n/a (read) | – | – |
 | GET | `/v1/me/developer/apps/{clientId}/earnings/fees.csv` | n/a (read) | – | – |
+| POST | `/v1/me/developer/apps/{clientId}/earnings/withdrawals` | yes | – | – |
 | POST | `/v1/me/developer/apps/{clientId}/review` | yes | `developer_apps` | – |
 | POST | `/v1/me/developer/apps/{clientId}/roll-secret` | yes | `developer_apps` | – |
 | PUT | `/v1/me/developer/apps/logo` | yes | `avatars` | – |

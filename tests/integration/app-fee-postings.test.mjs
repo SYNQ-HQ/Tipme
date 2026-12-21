@@ -373,7 +373,8 @@ test('App earnings: a fee is Waiting until the tip’s share is released, then R
   const app = await connectedApp();
   const tip = await paidTip(app);
   const shares = await q(
-    `SELECT status, release_after FROM collect_transfers WHERE tip_id = $1 AND kind = 'share'`,
+    `SELECT status, release_after FROM collect_transfers
+      WHERE tip_id = $1 AND kind = 'share' AND oauth_app_id IS NULL`,
     [tip.tipId],
   );
   assert.equal(shares.length, 1);
@@ -411,12 +412,14 @@ test('App earnings: a fee is Waiting until the tip’s share is released, then R
       ],
     ],
   );
-  // Past the share's release time: Ready.
+  // Past the share's release time it still waits (owner, 21 Dec 2026): only money moved to the
+  // owner's account is Ready, and Tobi has no account yet (app-fee-transfers covers the move).
   const later = at(DAY + MIN);
   const ready = await earnings(app, later);
-  assert.equal(ready.readyMinor, String(FEE - PROCESSING));
-  assert.equal(ready.waitingMinor, '0');
-  assert.equal(ready.latest[0].state, 'ready');
+  assert.equal(ready.readyMinor, '0');
+  assert.equal(ready.waitingMinor, String(FEE - PROCESSING));
+  assert.equal(ready.latest[0].state, 'waiting');
+  assert.equal(ready.payout.setupNeeded, true);
   // Someone else's account: nothing (the route answers 404).
   const [{ user_id: adaUser }] = await q(
     'SELECT user_id FROM profiles WHERE id = $1',

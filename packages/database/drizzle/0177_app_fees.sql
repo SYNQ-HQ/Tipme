@@ -5,6 +5,9 @@
 -- fourth payable owner (oauth_app_id) on ledger_accounts, ledger_entries and payouts.
 -- app_fee_cap_settings holds the cap and the processing payer: NO seed row (open money items until the
 -- owner's margin check). Every existing row reads no fee.
+-- collect_transfers gains oauth_app_id (owner 21 Dec 2026, "move app fees like tip shares"): an app's fee
+-- on a tip moves to the app owner's receive-only account as its own share (`tipme-appfee-<tipId>`), and a
+-- lost dispute takes it back with a `back` row (`tipme-appfee-back-<disputeId>`).
 CREATE TABLE "app_fee_cap_settings" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"cap_bps" integer NOT NULL,
@@ -60,7 +63,24 @@ ALTER TABLE "oauth_grants" ADD CONSTRAINT "oauth_grants_allowed_fee" CHECK (("oa
 ALTER TABLE "payouts" ADD CONSTRAINT "payouts_owner" CHECK (num_nonnulls(profile_id, business_id, organisation_id, oauth_app_id) = 1);--> statement-breakpoint
 ALTER TABLE "tip_quotes" ADD CONSTRAINT "tip_quotes_app_fee" CHECK (app_fee_minor >= 0 AND app_fee_processing_minor BETWEEN 0 AND app_fee_minor AND (app_fee_minor = 0 OR (app_id IS NOT NULL AND collection_mode = 'collect' AND app_fee_processing_payer IS NOT NULL)));--> statement-breakpoint
 ALTER TABLE "tip_quotes" ADD CONSTRAINT "tip_quotes_app_fee_payer" CHECK (app_fee_processing_payer IS NULL OR app_fee_processing_payer IN ('app', 'tipme'));--> statement-breakpoint
-ALTER TABLE "tip_quotes" ADD CONSTRAINT "tip_quotes_payer_total" CHECK (payer_total_minor = tip_minor + app_fee_minor);
+ALTER TABLE "tip_quotes" ADD CONSTRAINT "tip_quotes_payer_total" CHECK (payer_total_minor = tip_minor + app_fee_minor);--> statement-breakpoint
+ALTER TABLE "collect_transfers" DROP CONSTRAINT "collect_transfers_key";--> statement-breakpoint
+ALTER TABLE "collect_transfers" DROP CONSTRAINT "collect_transfers_owner";--> statement-breakpoint
+DROP INDEX "collect_transfers_one_share";--> statement-breakpoint
+ALTER TABLE "collect_transfers" ADD COLUMN "oauth_app_id" uuid;--> statement-breakpoint
+ALTER TABLE "collect_transfers" ADD CONSTRAINT "collect_transfers_oauth_app_id_oauth_apps_id_fk" FOREIGN KEY ("oauth_app_id") REFERENCES "public"."oauth_apps"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "collect_transfers_one_app_share" ON "collect_transfers" USING btree ("tip_id") WHERE kind = 'share' AND oauth_app_id IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "collect_transfers_oauth_app" ON "collect_transfers" USING btree ("oauth_app_id","status") WHERE oauth_app_id IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "collect_transfers_one_share" ON "collect_transfers" USING btree ("tip_id") WHERE kind = 'share' AND oauth_app_id IS NULL;--> statement-breakpoint
+ALTER TABLE "collect_transfers" ADD CONSTRAINT "collect_transfers_key" CHECK ((kind = 'share' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-' || tip_id::text)
+        OR (kind = 'back' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-back-' || coalesce(refund_id, dispute_id)::text)
+        OR (kind = 'return' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-return-' || refund_id::text)
+        OR (kind = 'share' AND gift_id IS NOT NULL AND idempotency_key = 'tipme-gift-transfer-' || gift_id::text)
+        OR (kind = 'share' AND oauth_app_id IS NOT NULL AND idempotency_key = 'tipme-appfee-' || tip_id::text)
+        OR (kind = 'back' AND oauth_app_id IS NOT NULL AND dispute_id IS NOT NULL AND idempotency_key = 'tipme-appfee-back-' || dispute_id::text));--> statement-breakpoint
+ALTER TABLE "collect_transfers" ADD CONSTRAINT "collect_transfers_owner" CHECK ((tip_id IS NOT NULL AND profile_id IS NOT NULL AND gift_id IS NULL AND organisation_id IS NULL AND oauth_app_id IS NULL)
+        OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL AND oauth_app_id IS NULL)
+        OR (kind IN ('share', 'back') AND oauth_app_id IS NOT NULL AND tip_id IS NOT NULL AND profile_id IS NULL AND business_id IS NULL AND gift_id IS NULL AND organisation_id IS NULL AND refund_id IS NULL));
 --> statement-breakpoint
 -- An entry's app is its account's, as a business's (tipme_entry_business, 0082) and an organisation's
 -- (tipme_entry_organisation, 0152) are. Hand-written below the generated part.

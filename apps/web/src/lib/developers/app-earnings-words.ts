@@ -63,3 +63,67 @@ export function feeLineWhen(iso: string, now: Date = new Date()): string {
   });
   return `${date}, ${lagosTime(at)}`;
 }
+
+const HUNDRED = BigInt(100);
+const nairaText = (minor: bigint) =>
+  `₦${(minor / HUNDRED).toLocaleString('en-NG')}`;
+
+/**
+ * F3 (owner, 21 Dec 2026: "move app fees like tip shares"): what a withdrawal of `typed` naira
+ * sends. Whole naira; the ₦50 fee comes out of the amount, so `arrivesMinor` is amount − fee.
+ * `error` is the board's line when the amount is over Ready or under the smallest withdrawal.
+ */
+export function appWithdrawFigures(
+  typed: string,
+  view: Pick<
+    AppEarningsView,
+    'readyMinor' | 'minimumMinor' | 'withdrawalFeeMinor'
+  >,
+): {
+  amountMinor: string | null;
+  arrivesMinor: string | null;
+  error: string | null;
+} {
+  const digits = typed.replace(/[,\s]/g, '');
+  if (digits === '')
+    return { amountMinor: null, arrivesMinor: null, error: null };
+  if (!/^[0-9]{1,10}$/.test(digits))
+    return {
+      amountMinor: null,
+      arrivesMinor: null,
+      error: 'Whole naira only.',
+    };
+  const amount = BigInt(digits) * HUNDRED;
+  const ready = BigInt(view.readyMinor);
+  const minimum = BigInt(view.minimumMinor);
+  const amountMinor = amount.toString();
+  if (amount > ready)
+    return {
+      amountMinor,
+      arrivesMinor: null,
+      error: `That’s more than is ready (${nairaText(ready)}).`,
+    };
+  if (amount < minimum)
+    return {
+      amountMinor,
+      arrivesMinor: null,
+      error: `The smallest withdrawal is ${nairaText(minimum)}.`,
+    };
+  return {
+    amountMinor,
+    arrivesMinor: (amount - BigInt(view.withdrawalFeeMinor)).toString(),
+    error: null,
+  };
+}
+
+/** The sheet's words for a refused withdrawal; `below` means show F3's below-zero slip. */
+export function appWithdrawRefusal(code: string): string {
+  if (code === 'BALANCE_BELOW_ZERO') return 'below';
+  if (code === 'PAYOUT_SETUP_NEEDED')
+    return 'Check who you are for You collect first, then withdraw.';
+  if (code === 'PAYOUT_DESTINATION_NEEDED')
+    return 'Your bank needs a check before money can go to it.';
+  if (code === 'WITHDRAWALS_PAUSED')
+    return 'Withdrawals are paused on your account.';
+  return 'That withdrawal didn’t go. Nothing left your App earnings.';
+}

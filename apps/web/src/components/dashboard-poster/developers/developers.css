@@ -1973,3 +1973,63 @@
   color: var(--sub);
   max-width: 34ch;
 }
+
+/* Board F3 (Withdraw App earnings): the hold pill fills as it is held (useHold's --h), the total
+   row, the bank row and the SENT stamp. */
+.dpd .dpa-hold {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dpd .dpa-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.28);
+  transform: scaleX(var(--h, 0));
+  transform-origin: left;
+}
+.dpd .dpa-hold span {
+  position: relative;
+}
+.dpd .dpa-exrow.tot {
+  border-top: 1.5px solid var(--line);
+  color: var(--fg);
+  font-weight: 800;
+}
+.dpd .dpa-bank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 2px;
+}
+.dpd .dpa-bank > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dpd .dpa-bank b {
+  font-weight: 800;
+  font-size: 15px;
+}
+.dpd .dpa-bank small {
+  color: var(--sub);
+  font-size: 13px;
+}
+.dpd .dpa-done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.dpd .dpa-stamp {
+  display: inline-block;
+  padding: 4px 12px;
+  border: 2.5px solid var(--fg);
+  border-radius: 8px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  transform: rotate(-4deg);
+}

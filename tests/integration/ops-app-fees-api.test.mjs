@@ -153,9 +153,13 @@ test('no cap at first: the switch refuses to turn on; a cap waits for a second p
     `SELECT action FROM audit_events WHERE action = 'app_fee_cap.changed'`,
   );
   assert.ok(audit);
-  // With a cap stored the cap is no longer the reason; the switch still waits on the App earnings
-  // withdrawal (not built yet).
-  await assert.rejects(turnOn(asker), { code: 'SWITCH_NOT_BUILT' });
+  // With a cap and the processing payer stored, the switch turns on (owner, 21 Dec 2026: App
+  // earnings move like tip shares and are withdrawn, so the switch is built).
+  await turnOn(asker);
+  const [on] = await q(
+    `SELECT enabled FROM feature_switches WHERE key = 'developer_app_fees'`,
+  );
+  assert.equal(on.enabled, true);
 });
 
 test('a lone holder acts alone; the same cap again is refused', async () => {

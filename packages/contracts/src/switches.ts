@@ -358,9 +358,9 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: true,
     default: false,
     env: null,
-    // Step 9 (ruling): App earnings have no withdrawal yet (plan decision 6, transfer-then-pay, waits
-    // on the owner), so fees could build up with no way out. Off until that is built.
-    notBuilt: true,
+    // Built (owner, 21 Dec 2026, "move app fees like tip shares"): fees move to the app owner's
+    // receive-only account and App earnings are withdrawn from there. Turning it on still waits for
+    // the cap and the processing payer (APP_FEE_CAP_NOT_SET).
   },
 };
 

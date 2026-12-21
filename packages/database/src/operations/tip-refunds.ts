@@ -558,7 +558,8 @@ async function personReturnable(
           WHERE t.tip_id = ${tipId} AND a.code = 'held_for_recipients'
             AND a.profile_id = tp.profile_id)::text AS held,
         EXISTS (SELECT 1 FROM collect_transfers s
-                 WHERE s.tip_id = ${tipId} AND s.kind = 'share' AND s.status = 'paid') AS share_paid`)
+                 WHERE s.tip_id = ${tipId} AND s.kind = 'share' AND s.oauth_app_id IS NULL
+                   AND s.status = 'paid') AS share_paid`)
   ).rows;
   // A share never sent is held on its own account; nothing of it was taken back.
   if (!row?.share_paid) return 0n;
@@ -1910,6 +1911,7 @@ async function sendCollectRefunds(
           and(
             eq(collectTransfers.tipId, row.tipId),
             eq(collectTransfers.kind, 'share'),
+            isNull(collectTransfers.oauthAppId),
           ),
         ),
     );

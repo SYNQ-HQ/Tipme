@@ -447,7 +447,7 @@ export function collectTipReconciliation(
                         OR (s.status = 'cancelled' AND EXISTS (
                               SELECT 1 FROM ledger_transactions lt
                                WHERE lt.tip_id = ${tipId} AND lt.operation_type = 'reversal'))
-                      FROM collect_transfers s WHERE s.tip_id = ${tipId} AND s.kind = 'share'),
+                      FROM collect_transfers s WHERE s.tip_id = ${tipId} AND s.kind = 'share' AND s.oauth_app_id IS NULL),
                    true) AS share,
           EXISTS (SELECT 1 FROM disputes d
                    WHERE d.tip_id = ${tipId}

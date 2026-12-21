@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildAppEarningsTransferPosting,
+  buildCollectTransferPosting,
   buildCollectPaymentPosting,
   buildDisputeLossPosting,
   buildPaymentPosting,
@@ -25,6 +25,7 @@ const sum = (lines, account, side) =>
 const withoutApp = (lines) =>
   lines.filter(
     (l) =>
+      !l.oauthAppId &&
       !['app_payable', 'platform_clearing', 'provider_fee_recovered'].includes(
         l.account,
       ),
@@ -89,11 +90,32 @@ test('every mix balances and the person’s lines equal the same tip without a f
         );
         for (const l of lines.filter((x) => x.account === 'app_payable'))
           assert.equal(l.oauthAppId, APP, what);
-        // TipMe's own account holds the app's money: its line moves by exactly the fee.
+        // Owner, 21 Dec 2026: the app's part is held for the app (as a share is), and only the
+        // processing it pays stays with TipMe's own line.
+        assert.deepEqual(
+          lines.filter(
+            (l) => l.account === 'held_for_recipients' && l.oauthAppId,
+          ),
+          appFee.feeMinor - appFee.processingMinor > 0n
+            ? [
+                {
+                  account: 'held_for_recipients',
+                  side: 'debit',
+                  amountMinor: appFee.feeMinor - appFee.processingMinor,
+                  oauthAppId: APP,
+                },
+              ]
+            : [],
+          what,
+        );
         const clearing = (ls) =>
           sum(ls, 'platform_clearing', 'debit') -
           sum(ls, 'platform_clearing', 'credit');
-        assert.equal(clearing(lines) - clearing(plain), appFee.feeMinor, what);
+        assert.equal(
+          clearing(lines) - clearing(plain),
+          appFee.processingMinor,
+          what,
+        );
         assert.equal(
           sum(lines, 'provider_fee_recovered', 'credit') -
             sum(plain, 'provider_fee_recovered', 'credit'),
@@ -171,11 +193,19 @@ test('App earnings pay out from app_payable only, with the ₦50 fee and its ref
       buildPayoutPosting({ amountMinor: 1n, oauthAppId: APP, profileId: 'p1' }),
     RangeError,
   );
-  // Before paying out, exactly the withdrawal moves from TipMe's own account.
-  const move = buildAppEarningsTransferPosting({ amountMinor: 2000000n });
-  assert.deepEqual(move, [
+  // Owner, 21 Dec 2026: the fee moves to the owner's account like a tip's share, held for the app.
+  const moved = buildCollectTransferPosting({
+    amountMinor: 2000000n,
+    oauthAppId: APP,
+  });
+  assert.deepEqual(moved, [
     { account: 'provider_clearing', side: 'debit', amountMinor: 2000000n },
-    { account: 'platform_clearing', side: 'credit', amountMinor: 2000000n },
+    {
+      account: 'held_for_recipients',
+      side: 'credit',
+      amountMinor: 2000000n,
+      oauthAppId: APP,
+    },
   ]);
 });
 
@@ -192,8 +222,36 @@ test('a lost dispute takes the app’s part from app_payable; TipMe absorbs only
     sum(lines, 'dispute_loss_expense', 'debit'),
     525000n - 450000n - 24625n,
   );
-  // The app's part is TipMe's money back on its own account: platform_clearing grows by it.
+  // Nothing of the app's part was held (it was withdrawn): TipMe paid it, and the app owes it.
   assert.equal(sum(lines, 'platform_clearing', 'credit'), 525000n - 450000n);
+  // Held for the app (never sent, or taken back by a `back` transfer): it comes out of held money.
+  const held = buildDisputeLossPosting({
+    disputedMinor: 525000n,
+    recovered: [{ amountMinor: 450000n, profileId: 'p-1' }],
+    app: { oauthAppId: APP, amountMinor: 24625n, heldMinor: 20000n },
+  });
+  assert.ok(isBalanced(held));
+  assert.deepEqual(
+    held.filter((l) => l.oauthAppId),
+    [
+      {
+        account: 'app_payable',
+        side: 'debit',
+        amountMinor: 24625n,
+        oauthAppId: APP,
+      },
+      {
+        account: 'held_for_recipients',
+        side: 'credit',
+        amountMinor: 20000n,
+        oauthAppId: APP,
+      },
+    ],
+  );
+  assert.equal(
+    sum(held, 'platform_clearing', 'credit'),
+    525000n - 450000n - 20000n,
+  );
   // Without an app the posting is exactly as before.
   const plain = buildDisputeLossPosting({
     disputedMinor: 525000n,

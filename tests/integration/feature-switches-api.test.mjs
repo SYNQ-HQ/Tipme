@@ -223,7 +223,7 @@ test('a switch with nothing built behind it is marked, and turning it on is refu
       .filter((s) => s.notBuilt)
       .map((s) => s.key)
       .sort(),
-    ['business_owners', 'developer_app_fees', 'team_tips'],
+    ['business_owners', 'team_tips'],
   );
   assert.ok(listed.every((s) => typeof s.notBuilt === 'boolean'));
   const before = await q(

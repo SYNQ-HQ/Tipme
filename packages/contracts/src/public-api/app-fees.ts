@@ -103,9 +103,13 @@ export interface AppEarningsView {
   /** The smallest withdrawal (the minimum tip) and the withdrawal fee, from the server. */
   minimumMinor: string;
   withdrawalFeeMinor: string;
-  /** The owner's payout setup: verified for You collect and a checked bank. */
+  /**
+   * The owner's payout setup: verified for You collect and a checked bank. `setupNeeded` is
+   * PAYOUT_SETUP_NEEDED: no receive-only account (or verification) yet, so fees wait to move.
+   */
   payout: {
     ready: boolean;
+    setupNeeded: boolean;
     bank: { name: string; last4: string; accountName: string } | null;
   };
   /** The newest fees (F2's "Latest fees"). */
@@ -261,3 +265,14 @@ export interface OpsAppRate {
   agreement: string | null;
   waitingRequestId: string | null;
 }
+
+/**
+ * F3: an App earnings withdrawal (owner, 21 Dec 2026): a normal payout from the owner's receive-only
+ * account, the ₦50 fee taken from the amount chosen. Amounts in kobo as digits.
+ */
+export const appEarningsWithdrawalSchema = z
+  .object({ amountMinor: z.string().regex(/^[1-9][0-9]{0,14}$/) })
+  .strict();
+export type AppEarningsWithdrawalInput = z.infer<
+  typeof appEarningsWithdrawalSchema
+>;

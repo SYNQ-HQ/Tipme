@@ -446,6 +446,7 @@ function EarningsTab({ app, back }: { app: OAuthAppView; back: ReactNode }) {
   return (
     <AppEarnings
       clientId={app.clientId}
+      appName={app.name}
       head={({ big, say, acts, stamps }) => (
         <AppHead
           app={app}

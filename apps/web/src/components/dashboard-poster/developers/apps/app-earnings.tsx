@@ -1,15 +1,26 @@
 'use client';
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  type CSSProperties,
+} from 'react';
 import type {
   AppEarningsView,
+  AppEarningsWithdrawal,
   AppFeeLine,
   AppFeeLinePage,
 } from '@tipme/contracts';
+import { useHold } from '@/app/dashboard/use-hold';
+import { PosterSheet } from '../../poster-sheet';
 import { formatNaira } from '@/lib/demo-amount';
 import { apiDownload } from '@/lib/session-client';
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
 import {
+  appWithdrawFigures,
+  appWithdrawRefusal,
   earningsState,
   feeLineNet,
   feeLineState,
@@ -18,6 +29,7 @@ import {
 import {
   Card,
   Failed,
+  Field,
   Icon,
   LoadingCard,
   Pill,
@@ -27,10 +39,12 @@ import {
 } from '../parts';
 import type { TagTone } from '@/lib/developers/developer-words';
 
-// Boards F2 (App earnings) and F4 (fees, tip by tip), public API step 9. App earnings are the
-// app's own fees on top of tips, never added to the owner's tips. Withdraw (F3) shows but stays
-// off with "Not open yet": the withdrawal waits on the owner's call (plan decision 6), so the
-// sheet makes no money call. Processing on the fee shows as "Ops rate" (set by TipMe).
+// Boards F2 (App earnings), F3 (Withdraw App earnings) and F4 (fees, tip by tip), public API
+// step 9. App earnings are the app's own fees on top of tips, never added to the owner's tips.
+// The owner, 21 Dec 2026: "move app fees like tip shares": each fee moves to the owner's own
+// account once its tip's wait is over, and Withdraw (F3) is a normal payout from there, debiting
+// only App earnings, with the ₦50 withdrawal fee and the ₦2,000 smallest withdrawal. Processing
+// on the fee shows as "Ops rate" (set by TipMe).
 
 const Ops = ({ children = 'Ops rate' }: { children?: string }) => (
   <span className="dpa-ops">{children}</span>
@@ -71,14 +85,266 @@ function Big({ minor, label }: { minor: string; label: string }) {
   );
 }
 
-const Withdraw = () => (
-  <span className="dpa-wd">
-    <button type="button" className="dpd-pill p" disabled>
-      Withdraw
-    </button>
-    <span className="dpa-later">Not open yet</span>
-  </span>
-);
+const bankText = (bank: { name: string; last4: string }) =>
+  `${bank.name} ••••${bank.last4}`;
+
+type Step =
+  | { at: 'amount'; error: string | null }
+  | { at: 'sending'; amountMinor: string }
+  | { at: 'sent'; done: AppEarningsWithdrawal }
+  | { at: 'below' };
+
+/**
+ * F3: Withdraw opens the sheet (amount, what arrives, the bank, Hold to withdraw). Below zero it
+ * opens the refusal slip instead; nothing is sent. "On its way" shows only once the payout started.
+ */
+function Withdraw({
+  clientId,
+  appName,
+  view,
+  onSent,
+}: {
+  clientId: string;
+  appName: string;
+  view: AppEarningsView;
+  onSent: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [step, setStep] = useState<Step>({ at: 'amount', error: null });
+  const [key, setKey] = useState('');
+  const id = useId();
+  const figures = appWithdrawFigures(typed, view);
+  const bank = view.payout.bank;
+  const busy = step.at === 'sending';
+  const canHold =
+    open &&
+    step.at === 'amount' &&
+    figures.arrivesMinor !== null &&
+    bank !== null;
+
+  const start = () => {
+    setTyped('');
+    setKey(crypto.randomUUID());
+    setStep(view.belowZero ? { at: 'below' } : { at: 'amount', error: null });
+    setOpen(true);
+  };
+  const close = () => {
+    if (busy) return;
+    if (step.at === 'sent') onSent();
+    setOpen(false);
+  };
+  const send = async () => {
+    const amountMinor = figures.amountMinor;
+    if (!amountMinor || figures.arrivesMinor === null) return;
+    setStep({ at: 'sending', amountMinor });
+    const r = await developerAppsApi.withdrawEarnings(
+      clientId,
+      amountMinor,
+      key,
+    );
+    if (r.ok && r.data) return setStep({ at: 'sent', done: r.data });
+    const words = appWithdrawRefusal(r.ok ? '' : (r.code ?? ''));
+    if (words === 'below') return setStep({ at: 'below' });
+    // A refusal is final for this key: a new hold is a new withdrawal.
+    setKey(crypto.randomUUID());
+    setStep({ at: 'amount', error: words });
+  };
+  const { attach, holding, handlers } = useHold(() => void send(), canHold, {
+    keys: 'hold',
+  });
+
+  const ready = formatNaira(view.readyMinor);
+  const smallest = formatNaira(view.minimumMinor);
+  const fee = formatNaira(view.withdrawalFeeMinor);
+  return (
+    <span className="dpa-wd">
+      <button type="button" className="dpd-pill p" onClick={start}>
+        Withdraw
+      </button>
+      <PosterSheet
+        open={open}
+        onClose={close}
+        busy={busy}
+        title={step.at === 'sent' ? 'On its way' : 'Withdraw App earnings'}
+        testId="dpa-withdraw-sheet"
+      >
+        {step.at === 'below' && (
+          <Slip
+            tone="error"
+            title="Withdrawals wait while App earnings are below zero"
+            actions={
+              <Pill tone="k" sm onClick={close}>
+                OK
+              </Pill>
+            }
+          >
+            You’re{' '}
+            <span className="money">
+              {formatNaira(view.balanceMinor.replace(/^-/, ''))}
+            </span>{' '}
+            below zero after a chargeback. New fees fill it first; then Withdraw
+            opens again.
+          </Slip>
+        )}
+        {step.at === 'sent' && (
+          <>
+            <div className="dpa-done" role="status">
+              <span className="dpa-stamp">SENT</span>
+              <p className="dpd-p">
+                <b>
+                  <span className="money">
+                    {formatNaira(step.done.arrivesMinor)}
+                  </span>{' '}
+                  is on its way to {bankText(step.done.bank)}.
+                </b>{' '}
+                Most arrive within minutes. We say “Paid” only when the bank
+                confirms.
+              </p>
+            </div>
+            <dl className="dpd-kv">
+              <div>
+                <dt>Withdrew</dt>
+                <dd className="money">{formatNaira(step.done.amountMinor)}</dd>
+              </div>
+              <div>
+                <dt>Fee</dt>
+                <dd className="money">{formatNaira(step.done.feeMinor)}</dd>
+              </div>
+              <div>
+                <dt>Reference</dt>
+                <dd>
+                  <span className="dpd-mono">po_{step.done.reference}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>From</dt>
+                <dd>App earnings, {appName}</dd>
+              </div>
+            </dl>
+            <div className="dpd-btns">
+              <Pill tone="k" onClick={close}>
+                Done
+              </Pill>
+            </div>
+          </>
+        )}
+        {(step.at === 'amount' || step.at === 'sending') && (
+          <>
+            <Field
+              id={`${id}-amt`}
+              label="Amount"
+              error={figures.error ?? undefined}
+              hint={
+                figures.error ? undefined : (
+                  <>
+                    Ready: <span className="money">{ready}</span>. Smallest
+                    withdrawal <span className="money">{smallest}</span>.
+                  </>
+                )
+              }
+            >
+              {(control) => (
+                <span className="dpa-unit">
+                  <b>₦</b>
+                  <input
+                    {...control}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={typed}
+                    disabled={busy}
+                    onChange={(event) => setTyped(event.target.value)}
+                  />
+                </span>
+              )}
+            </Field>
+            <div className="dpa-ex">
+              <div className="dpa-exrow">
+                <span>You withdraw</span>
+                <b className="money">
+                  {figures.amountMinor ? formatNaira(figures.amountMinor) : '—'}
+                </b>
+              </div>
+              <div className="dpa-exrow">
+                <span>Withdrawal fee</span>
+                <b className="money">{fee}</b>
+              </div>
+              <div className="dpa-exrow tot">
+                <span>Arrives in your bank</span>
+                <b className="money">
+                  {figures.arrivesMinor
+                    ? formatNaira(figures.arrivesMinor)
+                    : '—'}
+                </b>
+              </div>
+            </div>
+            {bank && (
+              <div className="dpa-bank">
+                <Icon name="bank" />
+                <span>
+                  <b>{bankText(bank)}</b>
+                  <small>
+                    {bank.accountName} · the bank on your TipMe account
+                  </small>
+                </span>
+              </div>
+            )}
+            {step.at === 'amount' && step.error && (
+              <Slip tone="error" alert>
+                {step.error}
+              </Slip>
+            )}
+            <div className="dpd-btns">
+              {busy ? (
+                <button
+                  type="button"
+                  className="dpd-pill p"
+                  aria-busy="true"
+                  disabled
+                >
+                  Sending
+                </button>
+              ) : (
+                <button
+                  ref={attach}
+                  type="button"
+                  className="dpd-pill p dpa-hold"
+                  aria-label={
+                    figures.amountMinor
+                      ? `Press and hold to withdraw ${formatNaira(figures.amountMinor)}`
+                      : 'Press and hold to withdraw'
+                  }
+                  disabled={!canHold}
+                  {...handlers}
+                >
+                  <span>Hold to withdraw</span>
+                </button>
+              )}
+              {!busy && (
+                <Pill tone="ghost" onClick={close}>
+                  Cancel
+                </Pill>
+              )}
+            </div>
+            {holding && (
+              <p className="dpd-status" role="status">
+                Keep holding…
+              </p>
+            )}
+            {step.at === 'sending' && bank && (
+              <p className="dpd-status" role="status">
+                Sending{' '}
+                <span className="money">{formatNaira(step.amountMinor)}</span>{' '}
+                to {bankText(bank)}. You can close this; we’ll tell you when it
+                lands.
+              </p>
+            )}
+          </>
+        )}
+      </PosterSheet>
+    </span>
+  );
+}
 
 function StateTag({ line }: { line: AppFeeLine }) {
   const tag = feeLineState(line.state);
@@ -168,9 +434,11 @@ function Stamps({ view }: { view: AppEarningsView }) {
 /** F2: App earnings for one app. `head` draws the app's head with the giant thing given. */
 export function AppEarnings({
   clientId,
+  appName,
   head,
 }: {
   clientId: string;
+  appName: string;
   head: (parts: {
     big?: React.ReactNode;
     say?: React.ReactNode;
@@ -285,7 +553,14 @@ export function AppEarnings({
               wait <em>until new fees cover it</em>.
             </>
           ),
-          acts: <Withdraw />,
+          acts: (
+            <Withdraw
+              clientId={clientId}
+              appName={appName}
+              view={view}
+              onSent={() => void reload()}
+            />
+          ),
           stamps: <Stamps view={view} />,
         })}
         <Slip
@@ -349,7 +624,14 @@ export function AppEarnings({
               One fee is <em>held</em> while a supporter’s bank looks at a tip.
             </>
           ),
-          acts: <Withdraw />,
+          acts: (
+            <Withdraw
+              clientId={clientId}
+              appName={appName}
+              view={view}
+              onSent={() => void reload()}
+            />
+          ),
           stamps: <Stamps view={view} />,
         })}
         <Slip
@@ -379,7 +661,14 @@ export function AppEarnings({
             own tips.
           </>
         ),
-        acts: <Withdraw />,
+        acts: (
+          <Withdraw
+            clientId={clientId}
+            appName={appName}
+            view={view}
+            onSent={() => void reload()}
+          />
+        ),
         stamps: <Stamps view={view} />,
       })}
       <div className="dpa-grid">

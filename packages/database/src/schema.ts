@@ -5157,6 +5157,10 @@ export const collectTransfers = pgTable(
     ),
     refundId: uuid('refund_id').references(() => tipRefunds.id),
     disputeId: uuid('dispute_id').references(() => disputes.id),
+    // App fees (public API step 9, owner 21 Dec 2026): an app's fee on a tip, moved to the app
+    // owner's receive-only account. It names its tip and app; the owner's profile is read when the
+    // account is (so no page-scoped read of a person's transfers ever counts it).
+    oauthAppId: uuid('oauth_app_id').references(() => oauthApps.id),
     accountReference: text('account_reference'),
     provider: text('provider').notNull(),
     environment: providerEnvironment('environment').notNull(),
@@ -5209,13 +5213,17 @@ export const collectTransfers = pgTable(
       sql`(kind = 'share' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-' || tip_id::text)
         OR (kind = 'back' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-back-' || coalesce(refund_id, dispute_id)::text)
         OR (kind = 'return' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-return-' || refund_id::text)
-        OR (kind = 'share' AND gift_id IS NOT NULL AND idempotency_key = 'tipme-gift-transfer-' || gift_id::text)`,
+        OR (kind = 'share' AND gift_id IS NOT NULL AND idempotency_key = 'tipme-gift-transfer-' || gift_id::text)
+        OR (kind = 'share' AND oauth_app_id IS NOT NULL AND idempotency_key = 'tipme-appfee-' || tip_id::text)
+        OR (kind = 'back' AND oauth_app_id IS NOT NULL AND dispute_id IS NOT NULL AND idempotency_key = 'tipme-appfee-back-' || dispute_id::text)`,
     ),
-    // A tip's transfer, or a gift share to its organisation: never a mixture.
+    // A tip's transfer, a gift share to its organisation, or an app's fee on a tip (a share, or a
+    // lost dispute's transfer back): never a mixture.
     check(
       'collect_transfers_owner',
-      sql`(tip_id IS NOT NULL AND profile_id IS NOT NULL AND gift_id IS NULL AND organisation_id IS NULL)
-        OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL)`,
+      sql`(tip_id IS NOT NULL AND profile_id IS NOT NULL AND gift_id IS NULL AND organisation_id IS NULL AND oauth_app_id IS NULL)
+        OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL AND oauth_app_id IS NULL)
+        OR (kind IN ('share', 'back') AND oauth_app_id IS NOT NULL AND tip_id IS NOT NULL AND profile_id IS NULL AND business_id IS NULL AND gift_id IS NULL AND organisation_id IS NULL AND refund_id IS NULL)`,
     ),
     // A row in review says why (P13).
     check(
@@ -5244,9 +5252,16 @@ export const collectTransfers = pgTable(
       'collect_transfers_refused',
       sql`refused_at IS NULL OR status IN ('review', 'cancelled')`,
     ),
+    // One share per tip for its recipient, and one for the app whose fee it carried.
     uniqueIndex('collect_transfers_one_share')
       .on(table.tipId)
-      .where(sql`kind = 'share'`),
+      .where(sql`kind = 'share' AND oauth_app_id IS NULL`),
+    uniqueIndex('collect_transfers_one_app_share')
+      .on(table.tipId)
+      .where(sql`kind = 'share' AND oauth_app_id IS NOT NULL`),
+    index('collect_transfers_oauth_app')
+      .on(table.oauthAppId, table.status)
+      .where(sql`oauth_app_id IS NOT NULL`),
     index('collect_transfers_due').on(table.status, table.nextTryAt),
     uniqueIndex('collect_transfers_one_gift_share')
       .on(table.giftId)

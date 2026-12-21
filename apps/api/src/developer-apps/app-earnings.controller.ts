@@ -1,21 +1,33 @@
 import {
+  Body,
   Controller,
   Get,
   Header,
+  Headers,
   Inject,
   Param,
+  Post,
   Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import {
+  appEarningsWithdrawalSchema,
   OAUTH_CLIENT_ID_PATTERN,
   type ApiDataResponse,
   type AppEarningsView,
+  type AppEarningsWithdrawal,
+  type AppEarningsWithdrawalInput,
   type AppFeeLinePage,
 } from '@tipme/contracts';
-import { appEarnings, appFeeLines, appFeeLinesCsv } from '@tipme/database';
+import {
+  appEarnings,
+  appFeeLines,
+  appFeeLinesCsv,
+  requestAppEarningsWithdrawal,
+} from '@tipme/database';
 import type { Response } from 'express';
+import { z } from 'zod';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
   CurrentUser,
@@ -25,6 +37,11 @@ import {
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import {
+  PAYOUT_PROVIDERS_TOKEN,
+  type PayoutProviderSet,
+} from '../checkout/payment-provider.provider.js';
 import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
 
 const clientIdOf = (raw: string): string => {
@@ -33,17 +50,52 @@ const clientIdOf = (raw: string): string => {
   return raw;
 };
 
+/** As tip withdrawals: the client's key is a UUID. */
+const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
+
 /**
- * App earnings (public API step 9, F2 and F4): an app's own fees, read by its owner only (anyone
- * else: 404). The withdrawal (F3) is not here yet: it waits on the owner's call on plan decision 6
- * (transfer from TipMe's account, then the payout), so `developer_app_fees` stays not built.
+ * App earnings (public API step 9, F2–F4): an app's own fees, read and withdrawn by its owner only
+ * (anyone else: 404). Owner, 21 Dec 2026: the fees move to the owner's receive-only account like tip
+ * shares, and Withdraw (F3) is a normal payout from there, with the payment partner this copy pays
+ * out with.
  */
 @Controller('v1/me/developer/apps/:clientId/earnings')
 @UseGuards(DeveloperOpenGuard, OAuthAppsOpenGuard, SessionGuard, CsrfGuard)
 export class AppEarningsController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(PAYOUT_PROVIDERS_TOKEN)
+    private readonly providers: PayoutProviderSet,
   ) {}
+
+  /** F3: withdraw App earnings (the ₦50 fee from the amount, ₦2,000 at least). */
+  @Post('withdrawals')
+  async withdraw(
+    @CurrentUser() auth: AuthContext,
+    @Param('clientId') raw: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body(new ZodValidationPipe(appEarningsWithdrawalSchema))
+    body: AppEarningsWithdrawalInput,
+  ): Promise<ApiDataResponse<AppEarningsWithdrawal>> {
+    const clientId = clientIdOf(raw);
+    const key = idempotencyKeyPipe.transform(idempotencyKey, {
+      type: 'custom',
+      data: 'idempotency-key',
+    });
+    const active = this.providers.active;
+    return {
+      data: await requestAppEarningsWithdrawal(this.database.db, {
+        clientId,
+        ownerUserId: auth.userId,
+        amountMinor: BigInt(body.amountMinor),
+        idempotencyKey: key,
+        provider: {
+          name: active.name,
+          ...(active.capabilities ? { capabilities: active.capabilities } : {}),
+        },
+      }),
+    };
+  }
 
   @Get()
   @Header('Cache-Control', 'private, no-store')

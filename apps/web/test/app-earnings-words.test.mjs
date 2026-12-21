@@ -97,3 +97,37 @@ test('F4: what the app gets, and Lagos times', () => {
   );
   assert.equal(feeLineWhen('2026-12-17T11:30:00.000Z', now), '17 Dec, 12:30');
 });
+
+// F3 (owner, 21 Dec 2026): what a withdrawal of App earnings sends, and why it can't go.
+test('F3: the amount, the ₦50 fee and what arrives; over Ready and under ₦2,000 say why', async () => {
+  const { appWithdrawFigures, appWithdrawRefusal } =
+    await import('../src/lib/developers/app-earnings-words.ts');
+  const ready = view({
+    readyMinor: '3140000',
+    minimumMinor: '200000',
+    withdrawalFeeMinor: '5000',
+  });
+  assert.deepEqual(appWithdrawFigures('20,000', ready), {
+    amountMinor: '2000000',
+    arrivesMinor: '1995000',
+    error: null,
+  });
+  assert.deepEqual(appWithdrawFigures('40000', ready), {
+    amountMinor: '4000000',
+    arrivesMinor: null,
+    error: 'That’s more than is ready (₦31,400).',
+  });
+  assert.deepEqual(appWithdrawFigures('1,500', ready), {
+    amountMinor: '150000',
+    arrivesMinor: null,
+    error: 'The smallest withdrawal is ₦2,000.',
+  });
+  assert.equal(appWithdrawFigures('', ready).error, null);
+  assert.equal(appWithdrawFigures('', ready).amountMinor, null);
+  assert.equal(appWithdrawFigures('12a', ready).error, 'Whole naira only.');
+  // The server's refusals, in the sheet's words.
+  assert.equal(appWithdrawRefusal('BALANCE_BELOW_ZERO'), 'below');
+  assert.match(appWithdrawRefusal('PAYOUT_SETUP_NEEDED'), /who you are/);
+  assert.match(appWithdrawRefusal('PAYOUT_DESTINATION_NEEDED'), /bank/);
+  assert.match(appWithdrawRefusal('SOMETHING_ELSE'), /didn’t go/);
+});
