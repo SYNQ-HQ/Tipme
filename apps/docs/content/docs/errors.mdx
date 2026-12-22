@@ -10,7 +10,6 @@ Every error answer has the same shape. For example:
   "error": {
     "code": "RETURN_URL_NOT_ALLOWED",
     "message": "The `return_url` must exactly match one of the return URLs registered on this key.",
-    "fields": [],
     "request_id": "req_…",
     "doc_url": "https://docs.usetipme.xyz/errors#RETURN_URL_NOT_ALLOWED"
   }
@@ -20,7 +19,7 @@ Every error answer has the same shape. For example:
 - `code` is stable: build on it, not on `message`. Codes are never renamed or removed; new ones may be added, so treat a code you don't know by its HTTP status.
 - `message` is for people reading your logs. It may change.
 - `request_id` identifies the request; include it when you ask for help.
-- `fields` lists the inputs that were wrong, when there are any. It holds where they are, never what you sent.
+- `fields` lists the inputs that were wrong. It is left out when there are none, and it holds where they are, never what you sent.
 - `doc_url` links to the code's entry on this page.
 
 ## Keys and permissions
@@ -97,7 +96,7 @@ Status 409. This `Idempotency-Key` was already used with a different request. Us
 
 ### `NOT_FOUND`
 
-Status 404. There is nothing here: a wrong route, an id that doesn't exist, or one from the other mode (a test key never sees live objects, and a live key never sees test ones).
+Status 404. There is nothing here: a wrong route, a wrong handle, a page that is not live (a new page starts not live: use **Make my page live** in your dashboard), an id that doesn't exist, or one from the other mode (a test key never sees live objects, and a live key never sees test ones).
 
 <a id="PAYLOAD_TOO_LARGE" />
 
@@ -135,7 +134,7 @@ Status 429. This key holds as many unpaid checkouts as its plan allows. Wait unt
 
 ## Apps
 
-These come only from calls made with a Connect with TipMe app's access token. See [Connect with TipMe](/guides/connect-with-tipme).
+Connect with TipMe isn't open yet. These codes come from calls made with a Connect with TipMe app's access token, and `APP_LIMIT_REACHED` from making an app in your dashboard. See [Connect with TipMe](/guides/connect-with-tipme).
 
 <a id="GRANT_REVOKED" />
 
@@ -165,7 +164,7 @@ Status 403. Too many payments from this app's checkouts on this account failed i
 
 ### `APP_LIMIT_REACHED`
 
-Status 403. Your account has as many apps as its plan allows. Delete an app you no longer use.
+Status 403. You tried to make an app in your dashboard, but your account has as many apps as its plan allows. Delete an app you no longer use, then make the new one.
 
 ## Server
 

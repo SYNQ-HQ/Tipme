@@ -16,7 +16,7 @@ You make keys in your TipMe dashboard, under Developers.
 
 - A key works only for **your own creator page**. Business pages are not supported yet.
 - **Secret keys** only work from servers. A secret key sent from a browser is refused, because it has probably leaked.
-- **Publishable keys** can only read a public tip page and start a checkout. They can never read tips, balances or payouts.
+- **Publishable keys** can only read your own tip page and start a checkout. They can never read tips, balances or payouts.
 - A full key is shown **once**, when you make it. TipMe keeps only a fingerprint of it.
 - **Live keys need a code.** Before a live key is made (or rolled), we email a six-digit code to your account's address. Test keys need no code.
 - **We email you about every new live key.** Each time a live key is made or rolled, we email your account's address with the key's name and its last four characters, never the key itself. If it wasn't you, revoke the key.
@@ -37,7 +37,7 @@ Each key is limited to the actions you pick.
 
 | Scope                | Lets the key                                      |
 | -------------------- | ------------------------------------------------- |
-| `pages:read`         | Read public tip pages.                            |
+| `pages:read`         | Read your own tip page.                           |
 | `checkouts:write`    | Start a checkout for one of your pages.           |
 | `tips:read`          | Read your tips.                                   |
 | `tips.messages:read` | Read the messages supporters left with your tips. |
@@ -60,7 +60,7 @@ A rolled key keeps the old key's open checkouts, so rolling never resets them. C
 
 ## If a key leaks
 
-Revoke or roll it in your dashboard straight away. Revoking needs no code and is never held. Key prefixes are fixed so that leaked keys are easy to spot.
+Revoke or roll it in your dashboard straight away. Revoking needs no code and is never held. Once you revoke a key, its open live checkouts can no longer be paid. Key prefixes are fixed so that leaked keys are easy to spot.
 
 If a secret key is sent from a web browser, we refuse the call and email you, at most once a day for each key: a secret key in a web page or an app can be copied by anyone.
 

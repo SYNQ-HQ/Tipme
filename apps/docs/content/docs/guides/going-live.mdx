@@ -9,11 +9,12 @@ The developer terms will be linked here once they are published.
 
 ## Keys
 
+- [ ] **Check your page can take tips.** Read `GET /v1/pages/{handle}` and check `tipping_open` is `true`; the key needs the `pages:read` scope for it.
 - [ ] **Make a live secret key.** In your dashboard, under Developers, make a key in live mode. We email a six-digit code to your account's address first; type it in to make the key. The key is shown once: put it straight into your server's environment as `TIPME_SECRET_KEY`. See [API keys](/guides/api-keys).
 - [ ] **Give it only the scopes you use.** `checkouts:write` to take tips; add `tips:read` or others only if your code reads them.
 - [ ] **Keep secret keys on your server.** Never in a web page, an app or a code repository. A secret key sent from a browser is refused.
 - [ ] **Publishable keys list your real websites.** A live publishable key works only from the sites you list on it, so add your production address (`https://shop.example.com`), not `localhost`.
-- [ ] **Know how to roll a key.** If a key leaks, roll it (or revoke it) in your dashboard straight away. Practise once with a test key.
+- [ ] **Know how to roll a key.** If a key leaks, roll it (or revoke it) in your dashboard straight away. Practise once with a test key. Once you revoke a key, its open live checkouts can no longer be paid.
 
 ## What changes in live
 
@@ -30,16 +31,17 @@ The developer terms will be linked here once they are published.
 
 ## Checking payments
 
-- [ ] **Never trust the return link.** When the supporter comes back with `?checkout_id=…`, read `GET /v1/checkouts/{id}` on your server, and check `status` is `paid` and the checkout is the one you made for this order (for example by its `metadata`). See [Checkouts](/guides/checkouts).
+- [ ] **Never trust the return link.** When the supporter comes back with `?checkout_id=…`, read `GET /v1/checkouts/{id}` on your server for the checkout id saved on the order, and check its `id`, that `status` is `paid`, and that `amount` and `currency` are what the order costs. Don't rely on `metadata`: anyone with your publishable key can set it. See [Checkouts](/guides/checkouts).
 - [ ] **Never trust a browser message.** The button's `tipme:paid` message is not proof of payment.
 - [ ] **Handle `paying`.** Show that the payment is being checked, and read the checkout again or wait for the webhook.
-- [ ] **Send an `Idempotency-Key` with every `POST`**, and keep it with the order so retries reuse it. See [Idempotency](/guides/idempotency).
+- [ ] **Send an `Idempotency-Key` with every `POST`**, saved on the order so retries reuse it. Before a second checkout for an order, read the first one. See [Idempotency](/guides/idempotency).
 
 ## Webhooks
 
-- [ ] **Add a live endpoint** for `checkout.paid`, `checkout.expired` and `tip.paid` (or every event), on your public `https` address.
+- [ ] **Add a live endpoint** for `checkout.paid` and `checkout.expired` (or every event), on your public `https` address.
+- [ ] **Fulfil on `checkout.paid` only**, once per checkout id. One payment also sends `tip.paid`, with a different event id: don't fulfil twice.
 - [ ] **Check every delivery's `TipMe-Signature`** with the live endpoint's signing secret, against the raw body, and refuse old timestamps. See [Webhooks](/guides/webhooks#check-the-signature).
-- [ ] **Skip repeats** by the event's id, and don't rely on the order events arrive in.
+- [ ] **Skip redeliveries** by the event's id, and don't rely on the order events arrive in.
 - [ ] **Answer `2xx` within 10 seconds**, then do slow work afterwards.
 
 ## Errors and limits

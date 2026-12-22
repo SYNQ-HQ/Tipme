@@ -10,6 +10,8 @@ description: Five minutes from nothing to your first tip button and your first A
 
 Sign up at [usetipme.xyz](https://usetipme.xyz) and pick your handle. Your page is `https://usetipme.xyz/@yourhandle`.
 
+A new page starts not live. Put your page live with **Make my page live** in your dashboard: until then the API answers `NOT_FOUND` for it.
+
 </Step>
 <Step>
 
@@ -83,11 +85,15 @@ curl_setopt_array($ch, [
     CURLOPT_TIMEOUT => 10,
     CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . getenv('TIPME_SECRET_KEY')],
 ]);
-echo curl_exec($ch);
+$raw = curl_exec($ch);
+if ($raw === false) {
+    throw new RuntimeException('TipMe request failed: ' . curl_error($ch));
+}
 curl_close($ch);
+echo $raw;
 ```
 
-Then read any public tip page, enough to draw your own button:
+Then read your own tip page, enough to draw your own button:
 
 ```bash
 curl https://open.usetipme.xyz/v1/pages/yourhandle \

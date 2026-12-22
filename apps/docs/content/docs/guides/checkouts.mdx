@@ -5,16 +5,18 @@ description: Start a tip from your own site or app, send the supporter to TipMe 
 
 A checkout is a tip waiting to be paid. Your server makes one, sends the supporter to TipMe's page to pay, then checks the result. Card details are only ever entered on TipMe's page, never on yours.
 
-1. Your server calls `POST /v1/checkouts` with the amount.
+1. Your server calls `POST /v1/checkouts` with the amount, and saves the checkout's `id` on the order.
 2. You send the supporter to the checkout's `url`.
 3. They pay (or don't) on TipMe's page, and can go back to your return URL.
 4. Your server reads `GET /v1/checkouts/{id}`, or gets a webhook, to learn what happened.
 
 Build it with a **test** key first (`tm_test_sk_…`). A test checkout opens a pretend pay page with **Pay (test)** and **Fail (test)** buttons and never moves money. See [Test mode](/guides/test-mode). With a live key the supporter pays for real.
 
+Your page must be live to take checkouts; a page that isn't live answers `NOT_FOUND`.
+
 ## 1. Make a checkout
 
-Send the page's handle, the amount and the currency. Every `POST` needs an `Idempotency-Key` header: if your request times out, send it again with the same key and body, and you get the same checkout instead of a second one. See [Idempotency](/guides/idempotency).
+Send the page's handle, the amount and the currency. Every `POST` needs an `Idempotency-Key` header: if your request times out, send it again with the same key and body, and you get the same checkout instead of a second one. Make the key once, save it on the order before you send the request, and read [Idempotency](/guides/idempotency) before you make a second checkout for the same order.
 
 ```json title="POST /v1/checkouts request"
 {
@@ -32,27 +34,27 @@ Send the page's handle, the amount and the currency. Every `POST` needs an `Idem
 - **`amount`** is in kobo, as a string of digits: `"500000"` is ₦5,000. Never send a number with a decimal point. It must be at least the page's `minimum_amount` (read it with `GET /v1/pages/{handle}`), or you get `AMOUNT_BELOW_MINIMUM`.
 - **`currency`** is `NGN`.
 - **`supporter_name`** (optional, up to 60 characters) is shown to the supporter and to you, as on the tip page. On a live checkout the supporter can change it before paying.
-- **`message`** (optional, up to 280 characters) is a note for the recipient. It is never shown on the pay page, but on a live checkout the supporter can write their own before paying.
+- **`message`** (optional, up to 280 characters) is a note for the recipient. On a live checkout it is shown on the pay page, filled in, and the supporter can change it before paying. Don't put private notes in it: use `metadata` for those.
 - **`return_url`** (optional) is where TipMe's page links back to when the checkout is over. It must exactly match one of the return URLs you listed on the key, character for character, or you get `RETURN_URL_NOT_ALLOWED`. Return URLs are `https`, with no fragment (`#…`) and no user name or password in them. Test keys may also use `http://localhost`; live keys never can.
-- **`metadata`** (optional) is up to 20 pairs of your own strings, such as an order id, returned to you as given. Supporters never see it. Keys are letters, numbers, `_`, `.` and `-`, up to 40 characters; values up to 500 characters.
+- **`metadata`** (optional) is up to 20 pairs of your own strings, such as an order id, returned to you as given. Supporters never see it. Keys are letters, numbers, `_`, `.` and `-`, up to 40 characters; values up to 500 characters; and the whole of it at most 4,096 characters as JSON.
 
-Keep the key in an environment variable on your server, `TIPME_SECRET_KEY`, never in your code.
+Keep the key in an environment variable on your server, `TIPME_SECRET_KEY`, never in your code. In these examples the order's saved idempotency key is `order-1042-1`.
 
 ```bash tab="curl"
 curl https://open.usetipme.xyz/v1/checkouts \
   -H "Authorization: Bearer $TIPME_SECRET_KEY" \
-  -H "Idempotency-Key: order-1042" \
+  -H "Idempotency-Key: order-1042-1" \
   -H "Content-Type: application/json" \
   -d '{"page":"ada","amount":"500000","currency":"NGN","return_url":"https://shop.example.com/thanks","metadata":{"order_id":"1042"}}'
 ```
 
 ```js tab="JavaScript"
-// Node 18 or later, on your server.
+// Node 18 or later, on your server. order.idempotencyKey was saved on the order before this call.
 const response = await fetch('https://open.usetipme.xyz/v1/checkouts', {
   method: 'POST',
   headers: {
     Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}`,
-    'Idempotency-Key': `order-${order.id}`,
+    'Idempotency-Key': order.idempotencyKey,
     'Content-Type': 'application/json',
   },
   body: JSON.stringify({
@@ -66,6 +68,7 @@ const response = await fetch('https://open.usetipme.xyz/v1/checkouts', {
 const body = await response.json();
 if (!response.ok) throw new Error(`${body.error.code}: ${body.error.message}`);
 const checkout = body.data;
+await saveCheckoutId(order.id, checkout.id);
 // Send the supporter to checkout.url
 ```
 
@@ -74,18 +77,19 @@ import os
 
 import requests
 
+# order["idempotency_key"] was saved on the order before this call.
 response = requests.post(
     "https://open.usetipme.xyz/v1/checkouts",
     headers={
         "Authorization": f"Bearer {os.environ['TIPME_SECRET_KEY']}",
-        "Idempotency-Key": f"order-{order_id}",
+        "Idempotency-Key": order["idempotency_key"],
     },
     json={
         "page": "ada",
         "amount": "500000",
         "currency": "NGN",
         "return_url": "https://shop.example.com/thanks",
-        "metadata": {"order_id": str(order_id)},
+        "metadata": {"order_id": str(order["id"])},
     },
     timeout=10,
 )
@@ -93,11 +97,13 @@ body = response.json()
 if not response.ok:
     raise RuntimeError(f"{body['error']['code']}: {body['error']['message']}")
 checkout = body["data"]
+save_checkout_id(order["id"], checkout["id"])
 # Send the supporter to checkout["url"]
 ```
 
 ```php tab="PHP"
 <?php
+// $order['idempotency_key'] was saved on the order before this call.
 $ch = curl_init('https://open.usetipme.xyz/v1/checkouts');
 curl_setopt_array($ch, [
     CURLOPT_POST => true,
@@ -105,7 +111,7 @@ curl_setopt_array($ch, [
     CURLOPT_TIMEOUT => 10,
     CURLOPT_HTTPHEADER => [
         'Authorization: Bearer ' . getenv('TIPME_SECRET_KEY'),
-        'Idempotency-Key: order-' . $orderId,
+        'Idempotency-Key: ' . $order['idempotency_key'],
         'Content-Type: application/json',
     ],
     CURLOPT_POSTFIELDS => json_encode([
@@ -113,16 +119,22 @@ curl_setopt_array($ch, [
         'amount' => '500000',
         'currency' => 'NGN',
         'return_url' => 'https://shop.example.com/thanks',
-        'metadata' => ['order_id' => (string) $orderId],
+        'metadata' => ['order_id' => (string) $order['id']],
     ]),
 ]);
-$body = json_decode(curl_exec($ch), true);
+$raw = curl_exec($ch);
+if ($raw === false) {
+    // Timed out or no connection: retry later with the same Idempotency-Key.
+    throw new RuntimeException('TipMe request failed: ' . curl_error($ch));
+}
 $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 curl_close($ch);
+$body = json_decode($raw, true);
 if ($status !== 201) {
     throw new RuntimeException($body['error']['code'] . ': ' . $body['error']['message']);
 }
 $checkout = $body['data'];
+saveCheckoutId($order['id'], $checkout['id']);
 // Send the supporter to $checkout['url']
 ```
 
@@ -150,7 +162,7 @@ The answer is `201` with the checkout:
 }
 ```
 
-Keep the checkout's `id` with your order.
+**Save the checkout's `id` on the order.** It is how you know, later, that a checkout is the one you made.
 
 ## 2. Send the supporter to `url`
 
@@ -168,7 +180,11 @@ If you sent a `return_url`, TipMe's page links back to it once the checkout is p
 https://shop.example.com/thanks?checkout_id=chk_9fLk2QmZr8VtB3wNc5YhD7sA
 ```
 
-**The return link is never proof of payment.** Anyone can type that address. Read the checkout on your server before you thank, ship or unlock anything, and check it is the checkout you made for this order.
+**The return link is never proof of payment.** Anyone can type that address. Read the checkout on your server before you thank, ship or unlock anything, and check all of these:
+
+- its `id` is the checkout id you saved on the order;
+- `status` is `paid`;
+- `amount` and `currency` are what the order costs.
 
 ```bash tab="curl"
 curl https://open.usetipme.xyz/v1/checkouts/$CHECKOUT_ID \
@@ -176,34 +192,28 @@ curl https://open.usetipme.xyz/v1/checkouts/$CHECKOUT_ID \
 ```
 
 ```js tab="JavaScript"
-const checkoutId = new URL(
-  request.url,
-  'https://shop.example.com',
-).searchParams.get('checkout_id');
-if (!/^chk_[0-9A-Za-z]{24}$/.test(checkoutId ?? ''))
-  throw new Error('Not a checkout id');
+// The order is found from your own session, never from the address alone.
+const checkoutId = order.checkoutId; // saved when you made the checkout
 const response = await fetch(
   `https://open.usetipme.xyz/v1/checkouts/${checkoutId}`,
-  {
-    headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` },
-  },
+  { headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` } },
 );
 const { data: checkout } = await response.json();
 const paid =
   response.ok &&
+  checkout.id === order.checkoutId &&
   checkout.status === 'paid' &&
-  checkout.metadata.order_id === String(order.id);
+  checkout.amount === order.amountKobo &&
+  checkout.currency === 'NGN';
 ```
 
 ```python tab="Python"
 import os
-import re
 
 import requests
 
-checkout_id = request.args.get("checkout_id", "")
-if not re.fullmatch(r"chk_[0-9A-Za-z]{24}", checkout_id):
-    raise ValueError("Not a checkout id")
+# The order is found from your own session, never from the address alone.
+checkout_id = order["checkout_id"]  # saved when you made the checkout
 response = requests.get(
     f"https://open.usetipme.xyz/v1/checkouts/{checkout_id}",
     headers={"Authorization": f"Bearer {os.environ['TIPME_SECRET_KEY']}"},
@@ -212,30 +222,35 @@ response = requests.get(
 checkout = response.json().get("data", {})
 paid = (
     response.ok
+    and checkout["id"] == order["checkout_id"]
     and checkout["status"] == "paid"
-    and checkout["metadata"].get("order_id") == str(order_id)
+    and checkout["amount"] == order["amount_kobo"]
+    and checkout["currency"] == "NGN"
 )
 ```
 
 ```php tab="PHP"
 <?php
-$checkoutId = $_GET['checkout_id'] ?? '';
-if (!preg_match('/^chk_[0-9A-Za-z]{24}$/', $checkoutId)) {
-    throw new InvalidArgumentException('Not a checkout id');
-}
+// The order is found from your own session, never from the address alone.
+$checkoutId = $order['checkout_id']; // saved when you made the checkout
 $ch = curl_init("https://open.usetipme.xyz/v1/checkouts/{$checkoutId}");
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_TIMEOUT => 10,
     CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . getenv('TIPME_SECRET_KEY')],
 ]);
-$body = json_decode(curl_exec($ch), true);
+$raw = curl_exec($ch);
+if ($raw === false) {
+    throw new RuntimeException('TipMe request failed: ' . curl_error($ch));
+}
 $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 curl_close($ch);
-$checkout = $body['data'] ?? null;
+$checkout = json_decode($raw, true)['data'] ?? null;
 $paid = $status === 200
+    && $checkout['id'] === $order['checkout_id']
     && $checkout['status'] === 'paid'
-    && ($checkout['metadata']['order_id'] ?? null) === (string) $orderId;
+    && $checkout['amount'] === $order['amount_kobo']
+    && $checkout['currency'] === 'NGN';
 ```
 
 ```json title="GET /v1/checkouts/{id} response"
@@ -266,16 +281,17 @@ $paid = $status === 200
 
 ## 4. Hear about it with webhooks
 
-Supporters close tabs and never come back, so don't rely on the return link alone. Add a [webhook](/guides/webhooks) endpoint and listen for:
+Supporters close tabs and never come back, so don't rely on the return link alone. Add a [webhook](/guides/webhooks) endpoint. One payment sends two events, each with its own event id:
 
-- `checkout.paid` and `tip.paid`: the checkout was paid and the tip made.
+- `checkout.paid`: the checkout was paid. Fulfil the order on `checkout.paid` only, once per checkout id.
+- `tip.paid`: the tip was made. Use it for your tip records, not to fulfil the order again.
 - `checkout.expired`: it was not paid within 60 minutes.
 
-Check each delivery's signature, skip events you've already handled (by their id), and read the checkout for its current status before you act.
+Check each delivery's signature, skip deliveries you've already handled (by their event id), and read the checkout for its current status, with the same checks as above, before you act.
 
 ## From the browser
 
-A **publishable** key (`tm_test_pk_…` or `tm_live_pk_…`) can make a checkout from a web page, but only from the websites you listed on the key. Reading the checkout afterwards still needs your server and a secret key.
+A **publishable** key (`tm_test_pk_…` or `tm_live_pk_…`) can make a checkout from a web page, but only from the websites you listed on the key. Anyone can copy a publishable key from your page, so the `amount` and `metadata` of a checkout made with one are untrusted: someone may have set them. Read the checkout on your server with a secret key, and compare its `id`, `amount` and `currency` with your own order before you act.
 
 ## Errors you may get
 
@@ -284,6 +300,7 @@ A **publishable** key (`tm_test_pk_…` or `tm_live_pk_…`) can make a checkout
 | [`IDEMPOTENCY_KEY_REQUIRED`](/errors#IDEMPOTENCY_KEY_REQUIRED) | Send an `Idempotency-Key` header.                                  |
 | [`IDEMPOTENCY_CONFLICT`](/errors#IDEMPOTENCY_CONFLICT)         | The key was used with another body: use a new key for a new order. |
 | [`VALIDATION_FAILED`](/errors#VALIDATION_FAILED)               | Fix the fields listed in `fields`.                                 |
+| [`NOT_FOUND`](/errors#NOT_FOUND)                               | Check the handle, and that your page is live.                      |
 | [`AMOUNT_BELOW_MINIMUM`](/errors#AMOUNT_BELOW_MINIMUM)         | Send at least the page's `minimum_amount`.                         |
 | [`RETURN_URL_NOT_ALLOWED`](/errors#RETURN_URL_NOT_ALLOWED)     | Use a return URL listed on the key, exactly.                       |
 | [`PAGE_NOT_YOURS`](/errors#PAGE_NOT_YOURS)                     | Use your own page's handle.                                        |
