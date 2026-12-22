@@ -11,6 +11,7 @@ import type { LiveStatus } from '@/lib/live-client';
 import { forgetSupporterKeys } from '@/lib/supporter-keys';
 import { onReconnect } from '@/lib/connection';
 import { useOnline } from '@/components/use-online';
+import { postTipmePaid } from '@/lib/embed/tipme-paid';
 import {
   forgetMyTips,
   recognitionMessage,
@@ -143,6 +144,13 @@ export function useTipReceipt() {
     // celebrate only reads refs and storage; polling restarts on the token or "Check again".
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipId, token, round]);
+
+  // Public API step 7: a tip made through a tip button tells the page that opened it, once the API
+  // says it is paid (postTipmePaid keeps it to once per tip). Here, so both receipts send it.
+  const shown = screen.kind === 'tip' ? screen.view : null;
+  useEffect(() => {
+    if (shown) postTipmePaid(shown);
+  }, [shown]);
 
   const copyReceipt = async () => {
     if (!token) return;

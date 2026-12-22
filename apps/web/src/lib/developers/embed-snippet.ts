@@ -14,7 +14,7 @@ import { EMBED_V1_SRI } from '../embed/embed-version.ts';
 // every choice. Pure, so node --test checks each snippet word for word.
 
 export type SnippetChoices = {
-  /** This copy's site origin (https://usetipme.xyz in production). */
+  /** This copy's site origin (https://www.usetipme.xyz in production). */
   origin: string;
   handle: string;
   displayName: string;
