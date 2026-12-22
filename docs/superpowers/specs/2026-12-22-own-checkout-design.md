@@ -1,6 +1,6 @@
 # Paying on TipMe's own page
 
-Date: 22 Dec 2026. Status: PROPOSED. The owner chose the partner's embedded fields ("Elements then. Let's build for it", 22 Dec 2026); the design below waits for approval, and the build waits for the sandbox check.
+Date: 22 Dec 2026. Status: APPROVED to build by the owner, 22 Dec 2026 ("approve PY1 to PY5 with your picks"), after the owner's sandbox run. Picks: card chosen first; one line says why the email is asked; changing from transfer to card asks "Have you sent the money?" first.
 This is a product decision, not a regulatory approval.
 
 ## Intent
@@ -82,7 +82,7 @@ The first answer is fixed on the attempt under today's claim, so two tabs or a r
 
 **5. Switch.** `own_checkout`, money, off by default. Off, everything is as today; payments already opened finish the way they started.
 
-**6. Board.** Screens PY1 to PY5 (39 states, phone and desktop) are in the design artifact at `#/pay`, version 1797935126-90d5, 22 Dec 2026. Proposed, waiting for the owner. The PIN and code boxes are drawn from the partner's docs, not seen in the sandbox.
+**6. Board.** Screens PY1 to PY5 (39 states, phone and desktop) are in the design artifact at `#/pay`, version 1797935126-90d5, 22 Dec 2026. Approved by the owner the same day. The PIN and code boxes are drawn from the partner's docs, not seen in the sandbox.
 
 ## Order of work
 
@@ -95,7 +95,7 @@ The first answer is fixed on the attempt under today's claim, so two tabs or a r
 | 4    | Production, switch on by the owner                                                                 | Partner's answers |
 | 5    | Giving, Pro and Business Pro one-off payments                                                      | Step 4 settled    |
 
-If the sandbox shows it does not work on a creator's own account, those creators keep the hosted page and You collect creators get the new one. The mode is already fixed per tip.
+**Only tips TipMe collects use the new page for now.** Paying on a creator's own partner account was never confirmed in the sandbox, so those tips keep the hosted page until it is. The mode is already fixed per tip.
 
 ## Tests that must exist
 
