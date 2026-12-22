@@ -133,8 +133,6 @@ export interface TestCheckoutView {
   expiresAt: string;
   /** Board F5 (round 4): an app's fee on top, as test money; absent with none. */
   appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
-  /** Pay leads to TipMe's own payment page (`own_checkout`), so the page says so. Absent: it doesn't. */
-  ownPage?: true;
 }
 
 /**
@@ -188,6 +186,8 @@ export interface HostedCheckoutView {
    * name says whose fee it is. Optional, as `recipientHandle`.
    */
   appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
+  /** Pay leads to TipMe's own payment page (`own_checkout`), so the page says so. Absent: it doesn't. */
+  ownPage?: true;
 }
 
 /**

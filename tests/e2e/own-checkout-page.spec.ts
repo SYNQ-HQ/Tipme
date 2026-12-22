@@ -325,7 +325,7 @@ test.describe('PY1: choose how to pay', () => {
     const card = page
       .getByRole('status', { name: 'Loading your payment' })
       .locator('.tpr-pay');
-    expect((await card.boundingBox())?.width).toBe(358);
+    await expect.poll(async () => (await card.boundingBox())?.width).toBe(358);
     await drawn(page, 'py1-loading');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await visit(page, { read: 'never' });

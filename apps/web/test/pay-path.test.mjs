@@ -26,12 +26,17 @@ function sources(dir) {
   });
 }
 
-test('the tip form has exactly one way to pay: location.assign(result.data.checkoutUrl) after result.ok', () => {
+// A tip's way to pay: the address our API answered, with this tip's receipt token only where
+// withToken allows it (receipt-token.test.mjs: TipMe's own page, when the tab can't keep it).
+const LEAVE =
+  /location\.assign\(\s*withToken\(\s*result\.data\.checkoutUrl,\s*result\.data\.tipId,\s*result\.data\.statusToken,?\s*\),?\s*\)/;
+
+test('the tip form has exactly one way to pay: the address our API answered, after result.ok', () => {
   const assigns = form.match(/location\.assign\(/g) ?? [];
   assert.equal(assigns.length, 1);
-  assert.match(form, /location\.assign\(result\.data\.checkoutUrl\)/);
+  assert.match(form, LEAVE);
   const ok = form.indexOf('if (result.ok) {');
-  const pay = form.indexOf('location.assign(result.data.checkoutUrl)');
+  const pay = form.search(LEAVE);
   assert.ok(ok > 0 && pay > ok, 'the redirect sits inside if (result.ok)');
   assert.doesNotMatch(form.slice(ok, pay), /\breturn\b/);
   assert.equal((form.match(/checkoutUrl/g) ?? []).length, 1);
@@ -79,10 +84,10 @@ test('the form refuses an amount the quote does not match', () => {
   );
 });
 
-test('the hosted checkout has one way to pay: location.assign(result.data.checkoutUrl) after result.ok', () => {
+test('the hosted checkout has one way to pay: the address our API answered, after result.ok', () => {
   assert.equal((hosted.match(/location\.assign\(/g) ?? []).length, 1);
   const ok = hosted.indexOf('if (result.ok) {');
-  const pay = hosted.indexOf('location.assign(result.data.checkoutUrl)');
+  const pay = hosted.search(LEAVE);
   assert.ok(ok > 0 && pay > ok, 'the redirect sits inside if (result.ok)');
   assert.doesNotMatch(hosted.slice(ok, pay), /\breturn\b/);
   assert.equal((hosted.match(/checkoutUrl/g) ?? []).length, 1);

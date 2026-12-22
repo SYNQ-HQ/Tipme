@@ -581,7 +581,7 @@ export function createMockProvider(options: {
 
     readCheckoutSession,
 
-    /** The pretend partner has no browser script yet (step 2 of the payment page builds it). */
+    /** The pretend partner’s browser script, served by our API (mock-payment-script.controller.ts). */
     checkoutScriptUrl: MOCK_SCRIPT_PATH,
 
     async initializePayment({ attemptId, amountMinor, currency, scenario }) {

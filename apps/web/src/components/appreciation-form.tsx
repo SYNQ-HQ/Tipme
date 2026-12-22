@@ -25,6 +25,7 @@ import { createTip, quoteTip, type ApiFailure } from '@/lib/api-client';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
 import { purposeOptions } from '@/lib/tip-purpose';
 import { pendingTipKey, statusTokenKey } from '@/lib/pending-tip';
+import { withToken } from '@/lib/receipt-token';
 import { supporterKeyFor } from '@/lib/supporter-keys';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
@@ -450,7 +451,13 @@ export function AppreciationForm({
         // Without session storage the receipt needs its full link; the tip itself still works.
       }
       track('payment_started', { surface: 'checkout', handle });
-      location.assign(result.data.checkoutUrl);
+      location.assign(
+        withToken(
+          result.data.checkoutUrl,
+          result.data.tipId,
+          result.data.statusToken,
+        ),
+      );
       return;
     }
     setSubmitting(false);
