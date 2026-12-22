@@ -1188,7 +1188,14 @@ const proRefund = acting<{ purchaseId: string }>({
   permission: 'payments.repair',
   subjects: async ({ purchaseId }, db) => {
     const facts = await proRefundFacts(db, purchaseId, new Date());
-    if (facts.businessId) return openBusinessOwners(db, facts.businessId);
+    // Whoever paid too, an owner still or not: the money goes back to their card.
+    if (facts.businessId)
+      return [
+        ...new Set([
+          ...(await openBusinessOwners(db, facts.businessId)),
+          ...(facts.boughtBy ? [facts.boughtBy] : []),
+        ]),
+      ];
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
   target: ({ purchaseId }) => purchaseId,

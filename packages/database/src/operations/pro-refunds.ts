@@ -83,6 +83,8 @@ export interface ProRefundFacts {
   profileId: string | null;
   /** A Business Pro month's business (then `profileId` is null). */
   businessId: string | null;
+  /** Who paid for a business's month: the refund goes to their card. Null for a page's own. */
+  boughtBy: string | null;
   refund: { id: string; status: ProRefundStatus } | null;
   /** The Pro month this payment bought, for staff reading the history. */
   period: { startsAt: Date; endsAt: Date } | null;
@@ -149,6 +151,7 @@ export async function proRefundFacts(
     paidBy,
     profileId: purchase?.profileId ?? null,
     businessId: purchase?.businessId ?? null,
+    boughtBy: purchase?.boughtBy ?? null,
     refund: refund
       ? { id: refund.id, status: refund.status as ProRefundStatus }
       : null,

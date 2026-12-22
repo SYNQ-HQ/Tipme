@@ -166,6 +166,7 @@ export async function buyBusinessPro(
       businessId,
       userId,
       provider: input.autoRenew,
+      providerName,
     });
   }
   const { purchase, replayed } = await requestProPurchase(db, {

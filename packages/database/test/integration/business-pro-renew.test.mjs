@@ -10,9 +10,11 @@ import {
   DEMO_PROFILES,
   expireDuePeriods,
   mailSealing,
+  prepareProAutoRenew,
   queueBusinessProPriceNotices,
   reconcileProPurchases,
   recordBusinessSavedCard,
+  recordSavedCard,
   renewBusinessesAutomatically,
   renewProAutomatically,
   sendBusinessProReminders,
@@ -468,5 +470,279 @@ test('a checkout whose answer was lost is asked for again with the same key, and
   assert.equal(
     fake.checkouts[1].successUrl,
     `https://usetipme.xyz/dashboard/business?business=${biz.businessId}#plan`,
+  );
+});
+
+// ---- Review of PR #564 ----
+
+const LOST_ALERTS = `SELECT payload FROM outbox_events WHERE event_type = 'pro.charge_unknown'`;
+const reconcile = (db, fake, now) =>
+  reconcileProPurchases(db.db, {
+    provider: fake,
+    providerName: 'bachs',
+    now,
+    sealing,
+    minAgeMs: 0,
+  });
+/** A second business of Ada's with a card on, its month ending with the first one's. */
+async function secondBusiness({ db, q, fake }) {
+  const biz = await seedBusiness(db);
+  const bought = await buyBusinessPro(db.db, {
+    businessId: biz.businessId,
+    userId: ADA_USER,
+    expectedAmountMinor: PRICE,
+    idempotencyKey: randomUUID(),
+    provider: fake,
+    providerName: 'bachs',
+    successUrl: 'https://usetipme.xyz/back',
+    cancelUrl: 'https://usetipme.xyz/back',
+    autoRenew: fake,
+    now: NOW,
+  });
+  await confirmProCheckout(db.db, {
+    purchaseId: bought.purchaseId,
+    verified: paid,
+    now: NOW,
+    sealing,
+  });
+  await recordBusinessSavedCard(db.db, {
+    provider: 'bachs',
+    customerReference: fake.checkouts.at(-1).saveCard.customerReference,
+    paymentMethodReference: 'pm_2',
+    now: NOW,
+  });
+  assert.equal(
+    (await q('SELECT 1 FROM business_pro_auto_renew WHERE enabled')).length,
+    2,
+  );
+  return biz.businessId;
+}
+
+for (const how of ['turned off', 'its owner removed', 'its card replaced'])
+  test(`a renewal ${how} while an earlier charge is waiting is not charged`, async (t) => {
+    const all = await setup(t);
+    const { db, biz, fake, month, renew, q } = all;
+    const period = await month({ card: true });
+    const second = await secondBusiness(all);
+    const ids = { pm_1: biz.businessId, pm_2: second };
+    const charge = fake.chargeSavedCard;
+    fake.chargeSavedCard = async function (input) {
+      const other =
+        ids[input.paymentMethodReference === 'pm_1' ? 'pm_2' : 'pm_1'];
+      if (how === 'turned off')
+        await turnOffBusinessAutoRenew(db.db, { businessId: other, now: NOW });
+      else if (how === 'its owner removed')
+        await q(
+          'UPDATE business_managers SET removed_at = now() WHERE business_id = $1',
+          [other],
+        );
+      else
+        await q(
+          `UPDATE business_pro_auto_renew SET payment_method_reference = 'pm_new' WHERE business_id = $1`,
+          [other],
+        );
+      return charge.call(this, input);
+    };
+    assert.deepEqual(await renew(plus(period.ends_at, -23 * HOUR)), {
+      charged: 1,
+      retried: 0,
+    });
+    assert.equal(fake.charges.length, 1);
+    assert.equal((await purchases(q)).length, 1, 'nothing opened for it');
+  });
+
+test('switches are read again before each charge and each retry', async (t) => {
+  const all = await setup(t);
+  const { fake, month, renew, q } = all;
+  const period = await month({ card: true });
+  await secondBusiness(all);
+  const at = plus(period.ends_at, -23 * HOUR);
+  let reads = 0;
+  await renew(at, { mayCharge: async () => ++reads === 1 });
+  assert.equal(fake.charges.length, 1);
+  assert.equal((await purchases(q)).length, 1);
+  await q(
+    `UPDATE pro_purchases SET status = 'UNKNOWN', provider_reference = NULL WHERE method = 'saved_card'`,
+  );
+  assert.deepEqual(
+    await renew(plus(at, HOUR), { held: true, mayRetry: async () => false }),
+    { charged: 0, retried: 0 },
+  );
+  assert.equal(fake.charges.length, 1);
+});
+
+test('a retry is not sent once auto-renew is turned off mid-sweep', async (t) => {
+  const { db, biz, fake, month, renew } = await setup(t);
+  fake.chargeAnswer = 'lost';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  const result = await renew(plus(at, HOUR), {
+    mayRetry: async () => {
+      await turnOffBusinessAutoRenew(db.db, {
+        businessId: biz.businessId,
+        now: at,
+      });
+      return true;
+    },
+  });
+  assert.deepEqual(result, { charged: 0, retried: 0 });
+  assert.equal(fake.charges.length, 1);
+});
+
+test('ticking auto-renew again keeps the working card and the same customer', async (t) => {
+  const { db, biz, fake, month, buy, q } = await setup(t);
+  // The partner has forgotten the key: a new customer each time it is asked.
+  fake.createPlatformCustomer = async function (input) {
+    this.customers.push(input);
+    return { customerReference: `cust_${this.customers.length}` };
+  };
+  await month({ card: true });
+  await buy({ autoRenew: fake, now: plus(NOW, DAY) });
+  assert.equal(fake.customers.length, 1);
+  assert.equal(fake.checkouts.at(-1).saveCard.customerReference, 'cust_1');
+  // That checkout is abandoned: the card that worked still renews the business.
+  assert.equal((await businessAutoRenewState(db.db, biz.businessId)).on, true);
+  const [row] = await q(
+    'SELECT payment_method_reference FROM business_pro_auto_renew',
+  );
+  assert.equal(row.payment_method_reference, 'pm_1');
+});
+
+test('a card working at another provider is kept until a new one is saved', async (t) => {
+  const { db, biz, month, buy, fake, q } = await setup(t);
+  await month({ card: true });
+  await q(`UPDATE business_pro_auto_renew SET provider = 'mock'`);
+  fake.createPlatformCustomer = async () => ({ customerReference: 'cust_new' });
+  await buy({ autoRenew: fake, now: plus(NOW, DAY) });
+  assert.equal((await businessAutoRenewState(db.db, biz.businessId)).on, true);
+});
+
+test('a charge left mid-way by a dead worker is asked again with its own key, never while it may still run', async (t) => {
+  const { fake, month, renew, q } = await setup(t);
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  // As the worker left it when it died: opened, and no answer stored.
+  await q(
+    `UPDATE pro_purchases SET status = 'COLLECTING', provider_reference = NULL, last_checked_at = NULL
+      WHERE method = 'saved_card'`,
+  );
+  await renew(plus(at, 9 * 60_000));
+  assert.equal(fake.charges.length, 1);
+  assert.deepEqual(await renew(plus(at, 11 * 60_000)), {
+    charged: 0,
+    retried: 1,
+  });
+  assert.equal(fake.charges[1].idempotencyKey, fake.charges[0].idempotencyKey);
+  assert.equal((await purchases(q))[0].status, 'PENDING');
+});
+
+test('two sweeps at once ask again for a lost answer once', async (t) => {
+  const { fake, month, renew } = await setup(t);
+  fake.chargeAnswer = 'lost';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  await Promise.all([renew(plus(at, HOUR)), renew(plus(at, HOUR))]);
+  assert.equal(fake.charges.length, 2);
+});
+
+for (const status of ['UNKNOWN', 'COLLECTING'])
+  test(`a charge still ${status} after 23 hours is never retried: staff are told once and buying stays closed`, async (t) => {
+    const { db, biz, fake, month, renew, buy, q } = await setup(t);
+    fake.chargeAnswer = 'lost';
+    const period = await month({ card: true });
+    const at = plus(period.ends_at, -23 * HOUR);
+    await renew(at);
+    if (status === 'COLLECTING')
+      await q(
+        `UPDATE pro_purchases SET status = 'COLLECTING', last_checked_at = NULL WHERE method = 'saved_card'`,
+      );
+    fake.chargeAnswer = 'pending';
+    await reconcile(db, fake, plus(at, 22 * HOUR));
+    assert.equal((await q(LOST_ALERTS)).length, 0);
+    const late = plus(at, 23 * HOUR);
+    assert.deepEqual(await renew(late), { charged: 0, retried: 0 });
+    await reconcile(db, fake, late);
+    await reconcile(db, fake, plus(late, HOUR));
+    assert.equal(fake.charges.length, 1);
+    const alerts = await q(LOST_ALERTS);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].payload.businessId, biz.businessId);
+    assert.equal((await purchases(q))[0].status, status);
+    await assert.rejects(
+      buy({ now: plus(late, HOUR) }),
+      (error) => error.code === 'PRO_PURCHASE_OPEN',
+    );
+    // The partner's own event still counts when it comes.
+    const [{ id }] = await purchases(q);
+    const done = await confirmProCheckout(db.db, {
+      purchaseId: id,
+      verified: paid,
+      now: plus(late, HOUR),
+      sealing,
+    });
+    assert.equal(done.outcome, 'paid');
+  });
+
+test('staff are told of a lost charge even with auto-renew turned off since', async (t) => {
+  const { db, biz, fake, month, renew, q } = await setup(t);
+  fake.chargeAnswer = 'lost';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  await turnOffBusinessAutoRenew(db.db, {
+    businessId: biz.businessId,
+    now: at,
+  });
+  await reconcile(db, fake, plus(at, DAY));
+  assert.equal((await q(LOST_ALERTS)).length, 1);
+});
+
+test('a repeated or late "card saved" event never turns auto-renew back on; ticking it again does', async (t) => {
+  const { db, biz, fake, month, buy, confirm } = await setup(t);
+  await month({ card: true });
+  const saved = (now, pm = 'pm_1') =>
+    recordBusinessSavedCard(db.db, {
+      provider: 'bachs',
+      customerReference: fake.checkouts.at(-1).saveCard.customerReference,
+      paymentMethodReference: pm,
+      now,
+    });
+  await turnOffBusinessAutoRenew(db.db, {
+    businessId: biz.businessId,
+    now: plus(NOW, HOUR),
+  });
+  assert.equal(await saved(plus(NOW, 2 * HOUR)), null);
+  assert.equal((await businessAutoRenewState(db.db, biz.businessId)).on, false);
+  const again = await buy({ autoRenew: fake, now: plus(NOW, 3 * HOUR) });
+  await confirm(again.purchaseId, paid, plus(NOW, 4 * HOUR));
+  assert.equal(await saved(plus(NOW, 4 * HOUR), 'pm_2'), biz.businessId);
+  assert.equal((await businessAutoRenewState(db.db, biz.businessId)).on, true);
+});
+
+test('one customer for a page and a business: the card goes to the purchase that ticked it', async (t) => {
+  const { db, biz, fake, buy, confirm, q } = await setup(t);
+  fake.createPlatformCustomer = async () => ({ customerReference: 'cust_1' });
+  // Ada's own page once asked for a customer, and never paid with auto-renew.
+  await prepareProAutoRenew(db.db, {
+    profileId: DEMO_PROFILES[0].id,
+    provider: fake,
+    providerName: 'bachs',
+  });
+  const bought = await buy({ autoRenew: fake });
+  await confirm(bought.purchaseId);
+  const saved = {
+    provider: 'bachs',
+    customerReference: 'cust_1',
+    paymentMethodReference: 'pm_1',
+    now: NOW,
+  };
+  assert.equal(await recordSavedCard(db.db, saved), null);
+  assert.equal(await recordBusinessSavedCard(db.db, saved), biz.businessId);
+  assert.equal(
+    (await q('SELECT 1 FROM pro_auto_renew WHERE enabled')).length,
+    0,
   );
 });

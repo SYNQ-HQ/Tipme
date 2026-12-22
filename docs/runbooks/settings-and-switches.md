@@ -84,7 +84,10 @@ money also needs live payments on and the business's slug let through, as a page
 
 Off, the plan still reads (`billingOn: false`) and nothing new can be bought. A payment already started still
 counts, and a month already paid for runs to its end. Automatic renewals also need `pro_auto_renew`; none is
-charged while any of these switches is off. Paying from a business's balance isn't offered.
+charged while any of these switches is off. While `live_payments` alone is held, no new renewal is charged, but one
+already sent whose answer was lost is asked about again with the same key. After 23 hours without an answer it is
+never sent again: an issue opens for staff, and the business can't buy until it is settled. Paying from a business's
+balance isn't offered.
 
 ### Switches with nothing built behind them (16 Nov 2026)
 

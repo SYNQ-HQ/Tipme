@@ -161,6 +161,7 @@ import {
   handleAnnouncements,
 } from './handlers/announcements.js';
 import {
+  bothHalves,
   handleBusinessProReminders,
   handleBusinessProRenew,
   handleProExpire,
@@ -1190,28 +1191,34 @@ export async function startJobWorker(
               log: (entry: Record<string, unknown>) =>
                 logger.info({ ...entry, ...fields }),
             };
-            const outcome = await handleProRenew(renewal);
-            // Businesses' own months, on the card an owner saved for them.
-            await handleBusinessProRenew(renewal);
+            // Then businesses' own months, on the card an owner saved for them.
+            const outcome = await bothHalves(
+              () => handleProRenew(renewal),
+              () => handleBusinessProRenew(renewal),
+            );
             if (outcome !== 'skipped') processed.add(1, { outcome });
             return outcome;
           }
           if (job.name === PRO_REMINDERS_JOB) {
-            const outcome = await handleProReminders({
-              db: database.db,
-              sealing,
-              autoRenewOn: await featureOn(database.db, 'pro_auto_renew'),
-              givingOn: await featureOn(database.db, 'giving'),
-              now: () => new Date(),
-              log: (entry) => logger.info({ ...entry, ...fields }),
-            });
-            await handleBusinessProReminders({
-              db: database.db,
-              sealing,
-              now: () => new Date(),
-              switchOn: (key) => featureOn(database.db, key),
-              log: (entry) => logger.info({ ...entry, ...fields }),
-            });
+            const outcome = await bothHalves(
+              async () =>
+                handleProReminders({
+                  db: database.db,
+                  sealing,
+                  autoRenewOn: await featureOn(database.db, 'pro_auto_renew'),
+                  givingOn: await featureOn(database.db, 'giving'),
+                  now: () => new Date(),
+                  log: (entry) => logger.info({ ...entry, ...fields }),
+                }),
+              () =>
+                handleBusinessProReminders({
+                  db: database.db,
+                  sealing,
+                  now: () => new Date(),
+                  switchOn: (key) => featureOn(database.db, key),
+                  log: (entry) => logger.info({ ...entry, ...fields }),
+                }),
+            );
             processed.add(1, { outcome });
             return outcome;
           }

@@ -431,3 +431,28 @@ test('staff list a business’s payments with its name, and only its own', async
     'BUSINESS_NOT_FOUND',
   );
 });
+
+test('whoever paid can neither ask for nor approve the refund, even once they are no longer an owner', async () => {
+  const bought = await paidBusiness();
+  const payer = await staff();
+  const requester = await staff();
+  // Someone who may decide it, so it waits rather than running alone.
+  await staff();
+  await q(`UPDATE pro_purchases SET bought_by = $2 WHERE id = $1`, [
+    bought.purchaseId,
+    payer,
+  ]);
+  await seedManager(database, { businessId: bought.businessId, userId: payer });
+  await q(
+    `UPDATE business_managers SET removed_at = now() WHERE business_id = $1 AND user_id = $2`,
+    [bought.businessId, payer],
+  );
+  assert.equal(await codeOf(ask(payer, bought.purchaseId)), 'APPROVAL_SUBJECT');
+  const outcome = await ask(requester, bought.purchaseId);
+  assert.equal(outcome.state, 'pending');
+  assert.equal(
+    await codeOf(approve(outcome.requestId, payer)),
+    'APPROVAL_SUBJECT',
+  );
+  assert.equal(await refundOf(bought.purchaseId), undefined);
+});

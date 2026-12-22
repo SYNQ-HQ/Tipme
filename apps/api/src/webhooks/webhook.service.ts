@@ -473,7 +473,8 @@ export class WebhookService {
         paymentMethodReference: event.paymentMethodReference,
         now: new Date(),
       };
-      // A page's own customer, or the one an owner opted in with for a business.
+      // A page's own customer, or the one an owner opted in with for a business. Each takes the card
+      // only for a purchase that ticked auto-renew, so one customer for both reaches the right one.
       const known =
         (await recordSavedCard(this.database.db, saved)) ??
         (await recordBusinessSavedCard(this.database.db, saved));

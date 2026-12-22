@@ -476,6 +476,8 @@ test('each Pro money alert becomes one inbox issue about the page', async (t) =>
     // Plan Tasks 8 and 9.
     ['pro.collect_unknown', 'pro_collect_unknown', 'money'],
     ['pro.refund_failed', 'pro_refund_failed', 'money'],
+    // A saved card's charge with no answer after 23 hours.
+    ['pro.charge_unknown', 'pro_collect_unknown', 'money'],
   ]) {
     const input = {
       eventType,
@@ -492,4 +494,18 @@ test('each Pro money alert becomes one inbox issue about the page', async (t) =>
     assert.equal(issue.severity, severity);
     assert.equal(issue.subject.profileId, ADA);
   }
+});
+
+test('an unanswered renewal charge names its reference for staff, and never the balance', async (t) => {
+  const db = await setup(t);
+  const purchaseId = randomUUID();
+  await openIssueFromEvent(db.db, {
+    eventType: 'pro.charge_unknown',
+    dedupeKey: `pro.charge_unknown.${purchaseId}`,
+    payload: { purchaseId, profileId: ADA },
+  });
+  const [issue] = await q(db, `SELECT summary, subject FROM issues`);
+  assert.equal(issue.subject.chargePurchaseId, purchaseId);
+  assert.match(issue.summary, new RegExp(purchaseId));
+  assert.doesNotMatch(issue.summary, /balance/);
 });

@@ -180,7 +180,9 @@ export async function handleProRenew(deps: {
   holds?: typeof livePaymentsHolds;
 }): Promise<'skipped' | 'held' | 'renewed'> {
   // Switched off (or queued before it went off): nothing is charged.
-  if (!(await deps.switchOn('pro_auto_renew'))) return 'skipped';
+  // Read again before each charge too: a sweep can run for minutes.
+  const mayRetry = () => deps.switchOn('pro_auto_renew');
+  if (!(await mayRetry())) return 'skipped';
   const held = !(await deps.switchOn('live_payments'));
   const now = deps.now();
   const holds = held
@@ -199,6 +201,10 @@ export async function handleProRenew(deps: {
       sealing: deps.sealing,
       held,
       holds,
+      clock: deps.now,
+      mayCharge: async () =>
+        (await mayRetry()) && (await deps.switchOn('live_payments')),
+      mayRetry,
     });
     totals.charged += result.charged;
     totals.retried += result.retried;
@@ -210,6 +216,26 @@ export async function handleProRenew(deps: {
     holds: holds.length,
   });
   return held ? 'held' : 'renewed';
+}
+
+/**
+ * Personal Pro's half of a job, then Business Pro's, whatever happened to the first; a failure is
+ * reported once both have run.
+ */
+export async function bothHalves<T>(
+  personal: () => Promise<T>,
+  business: () => Promise<unknown>,
+): Promise<T> {
+  const [first] = await Promise.allSettled([personal()]);
+  const [second] = await Promise.allSettled([business()]);
+  if (first.status === 'rejected' && second.status === 'rejected')
+    throw new AggregateError(
+      [first.reason, second.reason],
+      'Both halves failed',
+    );
+  if (first.status === 'rejected') throw first.reason;
+  if (second.status === 'rejected') throw second.reason;
+  return first.value;
 }
 
 /** Buying Business Pro is open, besides the live payments hold (the API's rule, POST …/pro/purchases). */
@@ -227,9 +253,10 @@ async function businessBillingOn(
 
 /**
  * Business Pro's half of the `pro.renew` job (plan 2026-11-14, Task B2): charges only while
- * `pro_auto_renew` is on, as personal Pro's. A new charge also needs buying Business Pro switched on
- * and live payments not held; otherwise the sweep is held: only lost answers are asked again, with
- * their own key. Past live payment holds are caught up as for personal Pro.
+ * `pro_auto_renew` and buying Business Pro are on. Off, nothing is charged or asked again (a lost
+ * answer's first request may never have arrived); reconciliation still reads the charges already made.
+ * Live payments held: no new charge, only lost answers asked again with their own key, and the hold is
+ * caught up after, as for personal Pro.
  */
 export async function handleBusinessProRenew(deps: {
   db: Database;
@@ -242,11 +269,11 @@ export async function handleBusinessProRenew(deps: {
   renew?: typeof renewBusinessesAutomatically;
   holds?: typeof livePaymentsHolds;
 }): Promise<'skipped' | 'held' | 'renewed'> {
-  if (!(await deps.switchOn('pro_auto_renew'))) return 'skipped';
-  const held = !(
-    (await businessBillingOn(deps.switchOn)) &&
-    (await deps.switchOn('live_payments'))
-  );
+  const mayRetry = async () =>
+    (await deps.switchOn('pro_auto_renew')) &&
+    (await businessBillingOn(deps.switchOn));
+  if (!(await mayRetry())) return 'skipped';
+  const held = !(await deps.switchOn('live_payments'));
   const now = deps.now();
   const holds = held
     ? []
@@ -264,6 +291,10 @@ export async function handleBusinessProRenew(deps: {
       sealing: deps.sealing,
       held,
       holds,
+      clock: deps.now,
+      mayCharge: async () =>
+        (await mayRetry()) && (await deps.switchOn('live_payments')),
+      mayRetry,
     });
     totals.charged += result.charged;
     totals.retried += result.retried;

@@ -47,6 +47,7 @@ export const DOMAIN_EVENT_NAMES: ReadonlySet<string> = new Set([
   'pro.conflict',
   'pro.reversed',
   'pro.collect_unknown',
+  'pro.charge_unknown',
   'pro.refund_failed',
   // You collect (Task 9): a dispute holds part of a recipient's balance; they are emailed.
   DISPUTE_HOLD_EVENT,

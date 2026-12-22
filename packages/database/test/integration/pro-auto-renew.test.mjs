@@ -647,3 +647,119 @@ test('after a hold: a month in grace when it lifts is renewed; the same month on
   });
   assert.equal(fake.charges.length, 1);
 });
+
+// ---- Review of PR #564: the same gaps as Business Pro's ----
+
+const lostAlerts = (db) =>
+  q(
+    db,
+    `SELECT payload FROM outbox_events WHERE event_type = 'pro.charge_unknown'`,
+  );
+const DAY_BEFORE = (period) =>
+  new Date(new Date(period.ends_at).getTime() - 23 * HOUR);
+const later = (at, ms) => new Date(at.getTime() + ms);
+
+test('turned off, or its card replaced, between reading the page and charging it: nothing is charged', async (t) => {
+  for (const how of ['off', 'card']) {
+    const db = await setup(t);
+    const fake = partner();
+    const { period } = await optedIn(db, fake);
+    const result = await renewWith(db, fake, DAY_BEFORE(period), {
+      mayCharge: async () => {
+        if (how === 'off')
+          await turnOffProAutoRenew(db.db, { profileId: ADA, now: NOW });
+        else
+          await q(
+            db,
+            `UPDATE pro_auto_renew SET payment_method_reference = 'pm_new'`,
+          );
+        return true;
+      },
+    });
+    assert.deepEqual(result, { charged: 0, retried: 0 }, how);
+    assert.equal(fake.charges.length, 0, how);
+    assert.equal(
+      (await q(db, `SELECT 1 FROM pro_purchases WHERE method = 'saved_card'`))
+        .length,
+      0,
+      how,
+    );
+  }
+});
+
+test('switches gone off mid-sweep stop the next charge and the next retry', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  fake.chargeAnswer = 'lost';
+  const { period } = await optedIn(db, fake);
+  const at = DAY_BEFORE(period);
+  await renewWith(db, fake, at, { mayCharge: async () => false });
+  assert.equal(fake.charges.length, 0);
+  await renew(db, fake, at);
+  await renewWith(db, fake, later(at, HOUR), { mayRetry: async () => false });
+  assert.equal(fake.charges.length, 1);
+});
+
+test('a charge left mid-way by a dead worker is asked again with its own key after ten minutes', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const at = DAY_BEFORE(period);
+  await renew(db, fake, at);
+  await q(
+    db,
+    `UPDATE pro_purchases SET status = 'COLLECTING', provider_reference = NULL, last_checked_at = NULL
+      WHERE method = 'saved_card'`,
+  );
+  await renew(db, fake, later(at, 9 * 60_000));
+  assert.equal(fake.charges.length, 1);
+  await renew(db, fake, later(at, 11 * 60_000));
+  assert.equal(fake.charges.length, 2);
+  assert.equal(fake.charges[1].idempotencyKey, fake.charges[0].idempotencyKey);
+});
+
+test('a lost charge is given up at 23 hours: no retry, one alert for staff, the purchase stays open', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  fake.chargeAnswer = 'lost';
+  const { period } = await optedIn(db, fake);
+  const at = DAY_BEFORE(period);
+  await renew(db, fake, at);
+  await renew(db, fake, later(at, 23 * HOUR));
+  assert.equal(fake.charges.length, 1);
+  for (const hours of [22, 23, 24])
+    await reconcileProPurchases(db.db, {
+      provider: fake,
+      providerName: 'bachs',
+      now: later(at, hours * HOUR),
+      sealing,
+      minAgeMs: 0,
+    });
+  const alerts = await lostAlerts(db);
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].payload.profileId, ADA);
+  const [row] = await q(
+    db,
+    `SELECT status FROM pro_purchases WHERE method = 'saved_card'`,
+  );
+  assert.equal(row.status, 'UNKNOWN');
+});
+
+test('a repeated "card saved" event after turning off leaves auto-renew off', async (t) => {
+  const db = await setup(t);
+  await optedIn(db, partner());
+  await turnOffProAutoRenew(db.db, { profileId: ADA, now: later(NOW, HOUR) });
+  assert.equal(
+    await recordSavedCard(db.db, {
+      provider: 'bachs',
+      customerReference: 'cust_1',
+      paymentMethodReference: 'pm_1',
+      now: later(NOW, 2 * HOUR),
+    }),
+    null,
+  );
+  assert.deepEqual(await proAutoRenewState(db.db, ADA), {
+    on: false,
+    cardSaved: false,
+  });
+});

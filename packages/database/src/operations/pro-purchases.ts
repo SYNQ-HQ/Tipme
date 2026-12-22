@@ -34,7 +34,11 @@ import {
 } from './pro-periods.js';
 import { businessPlanPath } from './business-pro.js';
 import { recordBusinessSavedCard } from './business-pro-renew.js';
-import { recordSavedCardIn, renewalFailedIn } from './pro-auto-renew.js';
+import {
+  flagLostCharges,
+  recordSavedCardIn,
+  renewalFailedIn,
+} from './pro-auto-renew.js';
 import { currentProPrice } from './pro-price.js';
 import { jsonSafe } from './provider-events.js';
 import { recordTransition } from './transitions.js';
@@ -954,7 +958,8 @@ const STALE_AFTER_MS = 2 * 60_000;
  * Reconciliation (with the tips', every run): asks the partner about every open purchase older than
  * two minutes. A purchase whose create answer was lost is asked again with the same idempotency
  * key first (the partner returns the same checkout; no money moves by creating one). A partner
- * that says failed after the checkout's time expires it, so a new one can start.
+ * that says failed after the checkout's time expires it, so a new one can start. A saved-card charge
+ * with no answer after 23 hours is put to staff (flagLostCharges).
  */
 export async function reconcileProPurchases(
   db: Database,
@@ -983,6 +988,7 @@ export async function reconcileProPurchases(
   failed: number;
 }> {
   const { now } = input;
+  await flagLostCharges(db, { now });
   const before = new Date(now.getTime() - (input.minAgeMs ?? STALE_AFTER_MS));
   const rows = await db
     .select()

@@ -34,10 +34,16 @@ import { guarded, OperationError } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
 import {
   chargeOnce,
+  claimLostCharge,
+  lostCharges,
   type ProAutoRenewProvider,
   RENEW_LEAD_MS,
-  RETRY_AFTER_MS,
+  type RenewChecks,
+  sameCard,
+  type SavedCard,
+  tickedSince,
 } from './pro-auto-renew.js';
+import { lockBusiness } from './pro-periods.js';
 import { currentProPrice } from './pro-price.js';
 import {
   isOpenPurchase,
@@ -87,6 +93,36 @@ export async function businessAutoRenewState(
     : { on: false, source: null, setBy: null };
 }
 
+/** The card that renews a business now, and whose, read under the business's lock; null once off. */
+async function cardOfBusiness(
+  tx: Tx,
+  businessId: string,
+  providerName: string,
+): Promise<(SavedCard & { setBy: string }) | null> {
+  await lockBusiness(tx, businessId);
+  const [row] = await tx
+    .select({
+      setBy: businessProAutoRenew.setBy,
+      customerReference: businessProAutoRenew.customerReference,
+      paymentMethodReference: businessProAutoRenew.paymentMethodReference,
+    })
+    .from(businessProAutoRenew)
+    .innerJoin(businessManagers, cardOwnerStays)
+    .where(
+      and(
+        eq(businessProAutoRenew.businessId, businessId),
+        eq(businessProAutoRenew.provider, providerName),
+        cardReady,
+      ),
+    );
+  if (!row?.customerReference || !row.paymentMethodReference) return null;
+  return {
+    setBy: row.setBy,
+    customerReference: row.customerReference,
+    paymentMethodReference: row.paymentMethodReference,
+  };
+}
+
 /** Refused while another owner's card renews the business: they turn that off first. */
 export async function assertCardIsTheirs(
   db: Database | Tx,
@@ -99,7 +135,7 @@ export async function assertCardIsTheirs(
 
 /**
  * Before a checkout with auto-renew ticked: the paying owner's customer on TipMe's own partner
- * account, for this business. Its key names both, so asking again makes no second one. Nothing is
+ * account, for this business: the one stored when they opted in before, else a new one. Nothing is
  * stored here: rememberBusinessCustomer does that under the business's lock, once the purchase is
  * certain to open, so a checkout already open keeps its own customer.
  */
@@ -109,8 +145,21 @@ export async function prepareBusinessCustomer(
     businessId: string;
     userId: string;
     provider: ProAutoRenewProvider;
+    providerName: string;
   },
 ): Promise<string> {
+  // The partner forgets a key after a day, so asking again could make a second customer.
+  const [stored] = await db
+    .select({ customerReference: businessProAutoRenew.customerReference })
+    .from(businessProAutoRenew)
+    .where(
+      and(
+        eq(businessProAutoRenew.businessId, input.businessId),
+        eq(businessProAutoRenew.setBy, input.userId),
+        eq(businessProAutoRenew.provider, input.providerName),
+      ),
+    );
+  if (stored?.customerReference) return stored.customerReference;
   if (!input.provider.createPlatformCustomer)
     throw new OperationError('PRO_AUTO_RENEW_OFF');
   const [owner] = await db
@@ -132,7 +181,10 @@ export async function prepareBusinessCustomer(
   return customerReference;
 }
 
-/** Stores the opted-in customer, off until its card is saved. Under the business's lock. */
+/**
+ * Stores the opted-in customer, off until its card is saved. Under the business's lock. A card that
+ * works now is never put aside for one that isn't saved yet: its row is left as it is.
+ */
 export async function rememberBusinessCustomer(
   tx: Tx,
   input: {
@@ -144,6 +196,7 @@ export async function rememberBusinessCustomer(
   },
 ): Promise<void> {
   await assertCardIsTheirs(tx, input.businessId, input.userId);
+  if ((await businessAutoRenewState(tx, input.businessId)).on) return;
   const row = {
     source: 'saved_card',
     provider: input.providerName,
@@ -165,7 +218,8 @@ export async function rememberBusinessCustomer(
 
 /**
  * The partner saved a card for a customer an owner opted in with: auto-renew goes on. Any other
- * customer is ignored. Returns the business, or null.
+ * customer is ignored, and so is an event no purchase ticked since the row changed (tickedSince).
+ * Returns the business, or null.
  */
 export async function recordBusinessSavedCard(
   tx: Database | Tx,
@@ -189,6 +243,11 @@ export async function recordBusinessSavedCard(
         eq(businessProAutoRenew.source, 'saved_card'),
         eq(businessProAutoRenew.provider, input.provider),
         eq(businessProAutoRenew.customerReference, input.customerReference),
+        tickedSince(
+          'business_id',
+          businessProAutoRenew.businessId,
+          businessProAutoRenew.updatedAt,
+        ),
       ),
     )
     .returning({ businessId: businessProAutoRenew.businessId });
@@ -201,14 +260,17 @@ export async function turnOffBusinessAutoRenew(
   input: { businessId: string; now: Date },
 ): Promise<{ on: boolean }> {
   await guarded(() =>
-    db
-      .update(businessProAutoRenew)
-      .set({
-        enabled: false,
-        paymentMethodReference: null,
-        updatedAt: input.now,
-      })
-      .where(eq(businessProAutoRenew.businessId, input.businessId)),
+    db.transaction(async (tx) => {
+      await lockBusiness(tx, input.businessId);
+      await tx
+        .update(businessProAutoRenew)
+        .set({
+          enabled: false,
+          paymentMethodReference: null,
+          updatedAt: input.now,
+        })
+        .where(eq(businessProAutoRenew.businessId, input.businessId));
+    }),
   );
   return { on: false };
 }
@@ -302,8 +364,9 @@ export async function mailBusinessProEnded(
  * Business Pro's renewal sweep, as renewProAutomatically is personal Pro's: each month in its last
  * day whose business has a card on, with no month queued and no purchase open, gets exactly one
  * `saved_card` purchase at the server's business price and one charge. A lost answer is asked again
- * with the same key only. `held` (live payments held, or buying Business Pro switched off): no new
- * charge, lost answers still asked. `holds`: months whose last day fell in a past hold are caught up
+ * with the same key only, for 23 hours (flagLostCharges). Just before each, the switches are read again
+ * and, under the business's lock, that auto-renew is on with the same card and its owner still an owner.
+ * `held` (live payments held): no new charge, lost answers still asked. `holds`: months whose last day fell in a past hold are caught up
  * while still in their grace.
  */
 export async function renewBusinessesAutomatically(
@@ -316,9 +379,10 @@ export async function renewBusinessesAutomatically(
     limit?: number;
     held?: boolean;
     holds?: { from: Date; to: Date }[];
-  },
+  } & RenewChecks,
 ): Promise<{ charged: number; retried: number }> {
   const { now, provider, providerName, sealing } = input;
+  const clock = input.clock ?? (() => now);
   const totals = { charged: 0, retried: 0 };
   const due = input.held ? [] : await dueBusinessRenewals(db, input);
   const price =
@@ -326,22 +390,33 @@ export async function renewBusinessesAutomatically(
   for (const row of due) {
     if (!price || !row.businessId) break;
     if (!row.customerReference || !row.paymentMethodReference) continue;
+    if (input.mayCharge && !(await input.mayCharge())) break;
+    const { businessId, setBy } = row;
+    const card: SavedCard = {
+      customerReference: row.customerReference,
+      paymentMethodReference: row.paymentMethodReference,
+    };
     let purchase: PurchaseRow;
     try {
       ({ purchase } = await requestProPurchase(db, {
-        subject: { businessId: row.businessId },
-        boughtBy: row.setBy,
+        subject: { businessId },
+        boughtBy: setBy,
         method: 'saved_card',
         expectedAmountMinor: price.amountMinor,
         // One per month: a second run finds the purchase and stops (renews_period_id is unique).
         idempotencyKey: `pro-renew.${row.periodId}`,
         status: 'COLLECTING',
         extra: { renewsPeriodId: row.periodId, provider: providerName },
-        now,
+        guard: async (tx) => {
+          const ready = await cardOfBusiness(tx, businessId, providerName);
+          if (ready?.setBy !== setBy || !sameCard(ready, card))
+            throw new OperationError('PRO_AUTO_RENEW_OFF');
+        },
+        now: clock(),
       }));
     } catch (error) {
       // A purchase opened by hand, a month queued meanwhile, a business suspended, a price changed
-      // this moment: nothing to renew now. Anything else is trouble the job should report.
+      // this moment, auto-renew turned off or its card's owner gone: nothing to renew now. Anything else is trouble the job should report.
       if (error instanceof OperationError) continue;
       throw error;
     }
@@ -349,19 +424,14 @@ export async function renewBusinessesAutomatically(
     await chargeOnce(db, {
       provider,
       purchase,
-      customerReference: row.customerReference,
-      paymentMethodReference: row.paymentMethodReference,
+      ...card,
       sealing,
-      now,
+      now: clock(),
     });
     totals.charged += 1;
   }
   const lost = await db
-    .select({
-      purchase: proPurchases,
-      customerReference: businessProAutoRenew.customerReference,
-      paymentMethodReference: businessProAutoRenew.paymentMethodReference,
-    })
+    .select({ id: proPurchases.id })
     .from(proPurchases)
     .innerJoin(
       businessProAutoRenew,
@@ -373,27 +443,29 @@ export async function renewBusinessesAutomatically(
     )
     .innerJoin(businessManagers, cardOwnerStays)
     .where(
-      and(
-        cardReady,
-        eq(proPurchases.method, 'saved_card'),
-        eq(proPurchases.status, 'UNKNOWN'),
-        eq(proPurchases.provider, providerName),
-        lte(
-          proPurchases.lastCheckedAt,
-          new Date(now.getTime() - RETRY_AFTER_MS),
-        ),
-      ),
+      and(cardReady, lostCharges(now), eq(proPurchases.provider, providerName)),
     )
     .limit(input.limit ?? 50);
-  for (const row of lost) {
-    if (!row.customerReference || !row.paymentMethodReference) continue;
+  for (const { id } of lost) {
+    if (input.mayRetry && !(await input.mayRetry())) break;
+    const claimed = await claimLostCharge(db, {
+      purchaseId: id,
+      at: clock(),
+      card: async (tx, { businessId, boughtBy }) => {
+        if (!businessId) return null;
+        const ready = await cardOfBusiness(tx, businessId, providerName);
+        return ready?.setBy === boughtBy ? ready : null;
+      },
+    });
+    if (!claimed) continue;
+    const { customerReference, paymentMethodReference } = claimed.card;
     await chargeOnce(db, {
       provider,
-      purchase: row.purchase,
-      customerReference: row.customerReference,
-      paymentMethodReference: row.paymentMethodReference,
+      purchase: claimed.purchase,
+      customerReference,
+      paymentMethodReference,
       sealing,
-      now,
+      now: clock(),
     });
     totals.retried += 1;
   }

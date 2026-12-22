@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { featureOn, resetFeatureSwitchMemory } from '@tipme/database';
 import {
+  bothHalves,
   handleBusinessProReminders,
   handleBusinessProRenew,
   handleProExpire,
@@ -354,18 +355,17 @@ test('businesses renew only with auto-renew on; any buying switch off, or a hold
     outcome: 'skipped',
     calls: [],
   });
+  // Buying switched off: not even a lost answer is asked again (review of PR #564).
   for (const key of [
-    'live_payments',
     'business',
     'business_pro',
     'pro_billing',
     'business_pro_billing',
-  ]) {
-    const { outcome, calls } = await run(key);
-    assert.equal(outcome, 'held', key);
-    assert.equal(calls.length, 1, key);
-    assert.equal(calls[0].held, true, key);
-  }
+  ])
+    assert.deepEqual(await run(key), { outcome: 'skipped', calls: [] }, key);
+  const hold = await run('live_payments');
+  assert.equal(hold.outcome, 'held');
+  assert.equal(hold.calls[0].held, true);
   const { outcome, calls } = await run(null);
   assert.equal(outcome, 'renewed');
   assert.equal(calls[0].held, false);
@@ -389,4 +389,74 @@ test('business reminders go only while Business Pro can be bought', async () => 
   assert.equal(await run('pro_auto_renew'), 'reminded');
   assert.equal(await run(null), 'reminded');
   assert.deepEqual(seen, [false, true]);
+});
+
+// Review of PR #564.
+test('Business Pro: with any buying switch off nothing is charged or asked again; a live hold still asks', async () => {
+  for (const [off, calledTimes] of [
+    ['business_pro_billing', 0],
+    ['pro_billing', 0],
+    ['live_payments', 1],
+  ]) {
+    const { deps, calls } = renewDeps({
+      deps: { switchOn: async (key) => key !== off },
+    });
+    await handleBusinessProRenew(deps);
+    assert.equal(calls.length, calledTimes, off);
+  }
+});
+
+test('the sweeps get checks that read the switches again, and a clock', async () => {
+  for (const [handle, forRetry] of [
+    [handleProRenew, ['pro_auto_renew']],
+    [handleBusinessProRenew, ['pro_auto_renew', 'business_pro_billing']],
+  ]) {
+    let off = null;
+    const { deps, calls } = renewDeps({
+      deps: { switchOn: async (key) => key !== off },
+    });
+    await handle(deps);
+    const [{ mayCharge, mayRetry, clock }] = calls;
+    assert.equal(clock().toISOString(), '2026-12-14T12:00:00.000Z');
+    assert.equal(await mayCharge(), true);
+    assert.equal(await mayRetry(), true);
+    for (const key of forRetry) {
+      off = key;
+      assert.equal(await mayCharge(), false, key);
+      assert.equal(await mayRetry(), false, key);
+    }
+    off = 'live_payments';
+    assert.equal(await mayCharge(), false);
+    assert.equal(await mayRetry(), true);
+  }
+});
+
+test('a personal Pro failure never stops the business half, and is still reported', async () => {
+  let ran = 0;
+  const personal = new Error('personal');
+  const business = async () => {
+    ran += 1;
+  };
+  await assert.rejects(
+    bothHalves(async () => {
+      throw personal;
+    }, business),
+    personal,
+  );
+  assert.equal(ran, 1);
+  assert.equal(await bothHalves(async () => 'renewed', business), 'renewed');
+  await assert.rejects(
+    bothHalves(
+      async () => 'renewed',
+      async () => {
+        throw new Error('business');
+      },
+    ),
+    /business/,
+  );
+  const source = readFileSync(
+    new URL('../src/job-worker.ts', import.meta.url),
+    'utf8',
+  );
+  assert.equal(source.match(/await bothHalves\(/g)?.length, 2);
 });
