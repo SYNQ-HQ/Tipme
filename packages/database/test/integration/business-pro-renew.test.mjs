@@ -99,6 +99,18 @@ const paid = {
   method: 'NGN_CARD',
 };
 
+/** Who the bell told about this business, and what: [user, kind], by user. */
+const notices = async (q, businessId) =>
+  (
+    await q(
+      `SELECT user_id, kind FROM notifications
+        WHERE business_id = $1 AND kind LIKE 'business_pro_%' ORDER BY user_id, kind`,
+      [businessId],
+    )
+  ).map((row) => [row.user_id, row.kind]);
+const bothOwners = (kind) =>
+  [ADA_USER, TOBI_USER].sort().map((id) => [id, kind]);
+
 async function setup(t) {
   const db = await useDatabase(t);
   await db.fresh();
@@ -264,6 +276,11 @@ test('a refused card tells every owner once, isn’t tried again, and grace runs
     (await mails('business_pro_renewal_failed')).map((m) => m.user_id).sort(),
     [ADA_USER, TOBI_USER].sort(),
   );
+  // And in the bell, once each, however often the sweep runs.
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_renewal_failed'),
+  );
   // That mail says it; no reminder on top.
   assert.deepEqual(await remind(at), { queued: 0 });
   await expireDuePeriods(db.db, { now: plus(period.ends_at, HOUR), sealing });
@@ -366,8 +383,20 @@ test('nothing is charged once it is off, the card’s owner has left, or the bus
 });
 
 test('the reminder goes to every owner once per month, 7 days before the end', async (t) => {
-  const { db, biz, month, mails, remind } = await setup(t);
+  const { db, biz, month, mails, remind, q } = await setup(t);
   await seedManager(db, { businessId: biz.businessId, userId: TOBI_USER });
+  // A location manager is not told: only an owner can pay.
+  const manager = randomUUID();
+  await q(
+    `INSERT INTO users (id, email, email_verified_at)
+     VALUES ($1, 'manager@example.com', now())`,
+    [manager],
+  );
+  await seedManager(db, {
+    businessId: biz.businessId,
+    userId: manager,
+    locationId: biz.locations[0].id,
+  });
   const period = await month();
   assert.deepEqual(await remind(plus(period.ends_at, -8 * DAY)), { queued: 0 });
   assert.deepEqual(await remind(plus(period.ends_at, -7 * DAY)), { queued: 2 });
@@ -377,6 +406,18 @@ test('the reminder goes to every owner once per month, 7 days before the end', a
     [ADA_USER, TOBI_USER]
       .sort()
       .map((id) => `business_pro_reminder.${period.id}.${id}`),
+  );
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ending'),
+  );
+  const [notice] = await q(
+    `SELECT title, body FROM notifications WHERE kind = 'business_pro_ending' LIMIT 1`,
+  );
+  assert.equal(notice.title, 'Your Business Pro month ends soon');
+  assert.match(
+    notice.body,
+    /^Business Pro for .+ ends on \d{1,2} \w+ \d{4}\. Renew to keep it, with no gap\.$/,
   );
   // The personal sweep has nothing to say about it.
   await sendProReminders(db.db, {
@@ -424,6 +465,10 @@ test('after grace every owner hears once that the business is on Free, and nobod
     { businessId: biz.businessId, slug: biz.slug, plan: 'free' },
   ]);
   assert.equal((await mails('business_pro_ended')).length, 2);
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ended'),
+  );
   assert.deepEqual(await members(), before);
 });
 

@@ -71,7 +71,28 @@ export const BUSINESS_NOTIFICATION_KINDS = [
   'business_verified',
   // Release 2, option B: a refunded tip's share was already withdrawn, so it is held back.
   'business_share_held_back',
+  // Business Pro (22 Dec 2026), to its owners beside the mail of each: the month ends soon, the
+  // saved card was refused, the business is on Free.
+  'business_pro_ending',
+  'business_pro_renewal_failed',
+  'business_pro_ended',
 ] as const;
+
+/** Those notices' words. The dates and the business's name are put in already formatted. */
+export const BUSINESS_PRO_NOTICES = {
+  ending: (businessName: string, endsOn: string) => ({
+    title: 'Your Business Pro month ends soon',
+    body: `Business Pro for ${businessName} ends on ${endsOn}. Renew to keep it, with no gap.`,
+  }),
+  renewalFailed: (businessName: string, graceEndsOn: string) => ({
+    title: 'Your Business Pro didn’t renew',
+    body: `The payment for ${businessName} didn’t go through on the saved card. Renew by ${graceEndsOn} to keep Business Pro.`,
+  }),
+  ended: (businessName: string) => ({
+    title: 'Business Pro has ended',
+    body: `${businessName} is on Free now. Nobody is removed, and your staff and places keep taking tips.`,
+  }),
+} as const;
 
 /** A number the business may see, or "fewer than 3". Never a raw count below MIN_GROUP. */
 export type Shown = { n: number } | { fewerThan: 3 };

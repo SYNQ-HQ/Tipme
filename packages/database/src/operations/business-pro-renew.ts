@@ -1,4 +1,8 @@
 import {
+  BUSINESS_PRO_NOTICES,
+  type BUSINESS_NOTIFICATION_KINDS,
+} from '@tipme/contracts';
+import {
   BUSINESS_PRO_REMINDER_DAYS,
   businessLimits,
   lagosDateWords,
@@ -23,6 +27,7 @@ import {
   businesses,
   businessManagers,
   businessProAutoRenew,
+  notifications,
   proPeriods,
   proPurchases,
   users,
@@ -30,6 +35,7 @@ import {
 import { mailOwner } from './account-mail.js';
 import { businessHeadcount } from './business-limits.js';
 import { businessManagerUsers } from './business-ops.js';
+import { idFromKey } from './collect-guards.js';
 import { guarded, OperationError } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
 import {
@@ -277,7 +283,15 @@ export async function turnOffBusinessAutoRenew(
 
 // ---- The renewal sweep, reminders and notices ----
 
-/** Queues one mail to each of the business's open owners; returns how many were new. */
+type BusinessProNoticeKind = Extract<
+  (typeof BUSINESS_NOTIFICATION_KINDS)[number],
+  `business_pro_${string}`
+>;
+
+/**
+ * Queues one mail to each of the business's open owners, and puts the same news in their bell when
+ * `notice` has its words (once each: the notice's id is its key); returns how many mails were new.
+ */
 async function mailOwners(
   tx: Tx | Database,
   sealing: MailSealing,
@@ -287,6 +301,11 @@ async function mailOwners(
     data: Record<string, unknown>;
     /** The owner's id is added to it. */
     dedupeKey: string;
+    notice?: (businessName: string) => {
+      kind: BusinessProNoticeKind;
+      title: string;
+      body: string;
+    };
     now: Date;
   },
 ): Promise<number> {
@@ -300,6 +319,17 @@ async function mailOwners(
   for (const userId of await businessManagerUsers(tx, businessId, {
     owners: true,
   })) {
+    if (input.notice)
+      await tx
+        .insert(notifications)
+        .values({
+          id: idFromKey(`${input.dedupeKey}.${userId}`),
+          userId,
+          businessId,
+          ...input.notice(business.name),
+          createdAt: now,
+        })
+        .onConflictDoNothing();
     const sent = await mailOwner(tx, sealing, {
       userId,
       type: input.type,
@@ -335,6 +365,13 @@ export async function businessRenewalFailedIn(
       graceEndsOn: lagosDateWords(period.graceEndsAt),
     },
     dedupeKey: `business_pro_renewal_failed.${period.id}`,
+    notice: (name) => ({
+      kind: 'business_pro_renewal_failed',
+      ...BUSINESS_PRO_NOTICES.renewalFailed(
+        name,
+        lagosDateWords(period.graceEndsAt),
+      ),
+    }),
     now,
   });
 }
@@ -356,6 +393,10 @@ export async function mailBusinessProEnded(
       locationLimit: free.locations,
     },
     dedupeKey: `business_pro_ended.${input.periodId}`,
+    notice: (name) => ({
+      kind: 'business_pro_ended',
+      ...BUSINESS_PRO_NOTICES.ended(name),
+    }),
     now,
   });
 }
@@ -575,6 +616,10 @@ export async function sendBusinessProReminders(
         ...(price ? { priceMinor: String(price.amountMinor) } : {}),
       },
       dedupeKey: `business_pro_reminder.${row.id}`,
+      notice: (name) => ({
+        kind: 'business_pro_ending',
+        ...BUSINESS_PRO_NOTICES.ending(name, lagosDateWords(row.endsAt)),
+      }),
       now,
     });
   return { queued };

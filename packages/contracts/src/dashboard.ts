@@ -330,6 +330,8 @@ export interface NotificationView {
   invitationId: string | null;
   /** A giving organisation (kinds `giving_verified`, `giving_more_needed`): the notice links to its Giving page. */
   givingOrganisationId: string | null;
+  /** A business (kinds `business_verified`, `business_pro_*`): a Business Pro notice links to its plan. */
+  businessId: string | null;
   title: string;
   body: string;
   read: boolean;

@@ -35,7 +35,7 @@ export function NotifRow({
   /** A link was followed: the sheet closes, as the More sheet does. */
   onNavigate?: () => void;
 }) {
-  const link = notificationLink(n.kind, n.givingOrganisationId);
+  const link = notificationLink(n.kind, n.givingOrganisationId, n.businessId);
   const inner = (go?: ReactNode) => (
     <>
       <span className="dpnt-ico" data-icon={notifIcon(n.kind)}>
@@ -61,6 +61,13 @@ export function NotifRow({
           href={link.href}
           className="dpnt-item"
           onClick={onNavigate}
+          onNavigate={(event) => {
+            // Business → Plan is a part of its page's address, which a client-side move changes
+            // without telling the page: the browser follows it itself.
+            if (!link.href.endsWith('#plan')) return;
+            event.preventDefault();
+            window.location.assign(link.href);
+          }}
           data-unread={n.read ? undefined : ''}
         >
           {inner(<TapHint hint={notifTapHint(link.href)} />)}
