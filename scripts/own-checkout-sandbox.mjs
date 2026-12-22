@@ -68,6 +68,7 @@ input{font:inherit;width:100%;box-sizing:border-box;padding:10px;border:1px soli
 <div><button data-start="collect">Start: TipMe collects</button><button data-start="direct">Start: creator collects</button><button data-start="plain">Start: partner’s example</button></div>
 <main id="pay" hidden>
 <label for="email">Email</label><input id="email" type="email" autocomplete="email">
+<p id="paid" hidden>This payment is paid. Press a Start button above for a new one.</p>
 <div><button data-method="card">Card</button><button data-method="bank_transfer">Bank transfer</button></div>
 <div id="card" hidden><div id="number"></div>
 <div class="row"><div><div id="expiry"></div></div><div><div id="cvc"></div></div></div></div>
@@ -109,20 +110,38 @@ function page() {
       `Until: ${info.expiresAt}`,
     ].join('\n');
   };
+  /** A paid payment takes nothing more: only Check result is left, and a reload does not reopen it. */
+  const paid = (yes) => {
+    for (const it of document.querySelectorAll(
+      '[data-method], #confirm, #cancel',
+    ))
+      it.hidden = yes;
+    $('paid').hidden = !yes;
+    if (yes) sessionStorage.removeItem('secret');
+  };
   async function open(clientSecret) {
     if (!window.Bachs) throw new Error('The partner’s script did not load.');
-    checkout = await window.Bachs().initCheckout({
+    const opened = await window.Bachs().initCheckout({
       clientSecret,
       appearance: { variables: { colorPrimary: '#7a32f9' } },
     });
+    for (const box of boxes.splice(0)) box.destroy();
+    checkout = opened;
+    paid(false);
+    $('card').hidden = true;
+    $('transfer').hidden = true;
     $('pay').hidden = false;
     log(`Opened. Ways to pay: ${checkout.paymentMethods.join(', ')}`);
     for (const type of ['processing', 'succeeded', 'failed', 'error'])
-      checkout.on(type, (d) =>
+      checkout.on(type, (d) => {
         log(
           `Event: ${type}${d?.error?.message ? ` (${d.error.message})` : ''}`,
-        ),
-      );
+        );
+        if (type !== 'succeeded' || checkout !== opened) return;
+        $('card').hidden = true;
+        paid(true);
+        log('Paid. For another test, press a Start button.');
+      });
     checkout.on('change', (s) => {
       if (s.verification) log(`The bank asks for: ${s.verification.type}`);
       transfer(s.instructions);
@@ -171,8 +190,6 @@ function page() {
       log(`Paying by ${button.textContent}`);
     });
   $('confirm').onclick = act(async () => {
-    if (checkout.status === 'succeeded')
-      return log('Already paid. Press Start for a new payment.');
     if (!checkout.email) await checkout.updateEmail($('email').value);
     log('Pay pressed. Waiting for the partner…');
     const from = Date.now();
