@@ -143,7 +143,7 @@ export const tipIntentRequestSchema = z
         pattern: '^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$',
       }),
     /**
-     * Anonymous measurement: how the amount was picked and where the visit came from. Lenient like
+     * Measurement only: how the amount was picked and where the visit came from. Lenient like
      * `campaign`: anything unknown or malformed is dropped, never a refusal. Not part of the request
      * fingerprint. Not kept when the browser sends a privacy signal or analytics is off; never shown
      * to anyone.

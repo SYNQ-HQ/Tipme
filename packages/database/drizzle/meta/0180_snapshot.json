@@ -22374,17 +22374,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "tip_measures_tip_id_tips_id_fk": {
-          "name": "tip_measures_tip_id_tips_id_fk",
-          "tableFrom": "tip_measures",
-          "tableTo": "tips",
-          "columnsFrom": ["tip_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

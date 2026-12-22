@@ -3,8 +3,9 @@ import type { Tx } from '../client.js';
 import { tipMeasures } from '../schema.js';
 
 /*
- * Anonymous measurement kept beside a tip, as tip_link_tags is. Read by nothing an owner, business
- * or app can see.
+ * Measurement kept beside a tip, as tip_link_tags is. No stored id links it to a visit (what the
+ * database could still show is said at `tipMeasures` in schema.ts). Read by nothing an owner,
+ * business or app can see.
  */
 
 export interface TipMeasure {

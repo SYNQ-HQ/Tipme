@@ -85,6 +85,10 @@ export function directGiftCollection(
 /**
  * S8: reads a gift back with the gift's own fee snapshot as the platform-fee expectation, found by
  * its reference (0 when no gift holds it). Used for both routes: a `platform:` read-back ignores it.
+ *
+ * A direct gift's payment method is left out: organisations and their reports show a gift's stored
+ * method, and measuring paid tips (plan 2026-12-22) was approved for tips only. You collect gifts
+ * keep theirs, as they always did.
  */
 export function giftReadBack(
   db: Database,
@@ -93,16 +97,18 @@ export function giftReadBack(
   return async (providerReference) => {
     const [row] = await guarded(() =>
       db
-        .select({ feeMinor: givingGifts.feeMinor })
+        .select({ feeMinor: givingGifts.feeMinor, route: givingGifts.route })
         .from(givingGifts)
         .where(eq(givingGifts.providerReference, providerReference))
         .limit(1),
     );
-    return giftVerifiedOf(
+    const verified = giftVerifiedOf(
       await provider.verifyTransaction(providerReference, {
         platformFeeMinor: row?.feeMinor ?? 0n,
       }),
     );
+    if (row?.route === 'direct') delete verified.method;
+    return verified;
   };
 }
 

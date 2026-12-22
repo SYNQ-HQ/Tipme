@@ -93,8 +93,8 @@ export interface CreatePaymentIntentInput {
    */
   tag?: string;
   /**
-   * Anonymous measurement kept beside a new tip; the API passes it only when it may be kept. Not in
-   * the fingerprint, never written on a replay, and never able to fail the tip.
+   * Measurement kept beside a new tip; the API passes it only when it may be kept. Not in the
+   * fingerprint, never written on a replay, and never able to fail the tip.
    */
   measure?: TipMeasure;
   traceId?: string | null;

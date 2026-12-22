@@ -9,5 +9,4 @@ CREATE TABLE "tip_measures" (
 	CONSTRAINT "tip_measures_device" CHECK ("tip_measures"."device" IN ('mobile', 'desktop'))
 );
 --> statement-breakpoint
-ALTER TABLE "tip_measures" ADD CONSTRAINT "tip_measures_tip_id_tips_id_fk" FOREIGN KEY ("tip_id") REFERENCES "public"."tips"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "tip_measures_created_at" ON "tip_measures" USING btree ("created_at");

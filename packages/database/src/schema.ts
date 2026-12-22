@@ -4579,17 +4579,21 @@ export const tipLinkTags = pgTable(
 );
 
 /**
- * Anonymous measurement kept beside a tip (plan 2026-12-22): how the amount was picked, where the
- * visit came from and the kind of device. No flow id, address or user agent, so nothing links it to
- * a visit. Never shown to owners, businesses, the public API or exports. Written with the tip,
- * never changed.
+ * Measurement kept beside a tip (plan 2026-12-22): how the amount was picked, where the visit came
+ * from and the kind of device. No flow id, address or user agent, so no stored id links the tip to
+ * a visit; but someone with database access could match times on a quiet page, and the tip itself
+ * may hold a name. Never shown to owners, businesses, the public API or exports. Written with the
+ * tip, never changed.
+ *
+ * `tip_id` has no foreign key on purpose: adding one locks `tips` while the same migration run
+ * already holds `payment_attempts` (0179), and creating a tip locks them the other way round, so a
+ * tip being made at that moment could deadlock and fail. Tips are never deleted, only the page's
+ * content is, and `erasePageContent` removes these rows with it; the rest go after 90 days.
  */
 export const tipMeasures = pgTable(
   'tip_measures',
   {
-    tipId: uuid('tip_id')
-      .primaryKey()
-      .references(() => tips.id),
+    tipId: uuid('tip_id').primaryKey(),
     amountChoice: text('amount_choice'),
     channel: text('channel'),
     device: text('device').notNull(),
