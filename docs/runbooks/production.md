@@ -97,7 +97,7 @@ Aiven's backups replace staging's off-site copies (spec §6.9), so prove one ope
 
 ## 6. External uptime ping
 
-Besides the watcher, an outside service pings `https://api.usetipme.xyz/health/live` every minute (any free uptime monitor; it needs no secrets) and alerts the owner by email. `/health/live` is process liveness only, so a database outage shows in the watcher (readiness), not here.
+Besides the watcher, a scheduled Worker on Cloudflare checks the website, App API, Developer API and developer docs every minute, and the server's clock with them. It posts to Slack and refreshes the status page. It runs away from this server, so it still speaks when the server cannot. Setup, messages and changes: [uptime-check.md](uptime-check.md). It proves that each service answers, no more; a database outage shows in the watcher (readiness).
 
 ## 7. Deploy, roll back, override
 

@@ -27,8 +27,13 @@ export const PAGES = [
   'guides/tip-links-and-qr',
   'guides/api-keys',
   'guides/test-mode',
+  'guides/checkouts',
+  'guides/idempotency',
   'guides/webhooks',
+  'guides/rate-limits',
   'guides/connect-with-tipme',
+  'guides/app-fees',
+  'guides/going-live',
   'whats-new',
 ];
 
@@ -40,22 +45,33 @@ for (const slug of PAGES) {
   });
 }
 
-// Nothing of the public API is built yet: every page that describes it says so. What's new is made
-// from the changelog (public API step 13) and says it with its own line instead.
-for (const slug of PAGES.filter(
+// Open in production (owner, 22 Dec 2026: "remove 'Not open yet'"): the developer API, test mode,
+// keys, checkouts, reads, webhooks, the button and tip links. These pages carry no not-open wording.
+// Connect with TipMe (oauth_apps is off) and app fees (step 9, not released) keep their callouts; What's new is generated and says it with
+// its own line.
+export const OPEN_PAGES = PAGES.filter(
   (s) =>
-    s !== 'guides/tip-links-and-qr' &&
     s !== 'guides/connect-with-tipme' &&
+    s !== 'guides/app-fees' &&
     s !== 'whats-new',
-)) {
-  test(`${slug} marks what is not built as Coming soon`, () => {
-    assert.match(page(slug), /Coming soon/);
+);
+
+for (const slug of OPEN_PAGES) {
+  test(`${slug} is open: no "Not open yet" or "Coming soon"`, () => {
+    assert.doesNotMatch(page(slug), /not open yet|coming soon/i);
   });
 }
 
-// Step 7: ?amount= and ?src= are described, behind a "Not open yet" callout until they open in
-// production; what comes later is still marked Coming soon.
-test('tip links describe the link, the QR code, ?amount= and ?src=, not open yet', () => {
+test('connect with TipMe still says it is not open yet', () => {
+  assert.match(
+    page('guides/connect-with-tipme'),
+    /<Callout title="Not open yet">/,
+  );
+});
+
+// Step 7: ?amount= and ?src= are read by the tip page on main (packages/contracts/src/tip-link.ts,
+// parseTipLink), so they are described with no callout.
+test('tip links describe the link, the QR code, ?amount= and ?src=', () => {
   const text = page('guides/tip-links-and-qr');
   assert.match(text, /https:\/\/usetipme\.xyz\/@yourhandle/);
   assert.match(text, /My QR/);
@@ -63,14 +79,14 @@ test('tip links describe the link, the QR code, ?amount= and ?src=, not open yet
     '## A starting amount and a source tag',
   );
   assert.doesNotMatch(today, /\?amount=|\?src=/);
-  assert.match(rest, /<Callout title="Not open yet">/);
+  assert.doesNotMatch(text, /<Callout/);
   assert.match(rest, /\?amount=5000&src=menu/);
   assert.match(rest, /src=qr/);
 });
 
-test('the button guide is not open yet, checks the origin and is not proof of payment', () => {
+test('the button guide checks the origin and is not proof of payment', () => {
   const text = page('guides/button-and-widget');
-  assert.match(text, /<Callout title="Not open yet">/);
+  assert.doesNotMatch(text, /<Callout title="Not open yet">/);
   assert.doesNotMatch(text, /embed\.js|data-handle/);
   assert.match(text, /\/embed\/v1\.js/);
   assert.match(text, /event\.origin !== 'https:\/\/usetipme\.xyz'/);
@@ -88,6 +104,20 @@ test('connect with TipMe is not open yet and describes PKCE, refresh rotation an
   assert.match(text, /app\.authorization\.revoked/);
   assert.match(text, /Bearer \$TIPME_ACCESS_TOKEN/);
   assert.doesNotMatch(text, /tm_cs_[A-Za-z0-9]|tm_ort_[A-Za-z0-9]/);
+});
+
+// Step 9: app fees are built, behind a "Not open yet" callout; the cap is TipMe's and never a number.
+test('app fees are not open yet, name both errors and give no cap number', () => {
+  const text = page('guides/app-fees');
+  assert.match(text, /<Callout title="Not open yet">/);
+  assert.match(text, /APP_FEE_UNAVAILABLE/);
+  assert.match(text, /APP_FEE_TOO_HIGH/);
+  assert.match(text, /set by TipMe/);
+  assert.doesNotMatch(text, /cap (of|is) \d|\b10%/);
+  // Withdrawing is built (owner, 21 Dec 2026: "move app fees like tip shares").
+  assert.doesNotMatch(text, /Coming soon/);
+  assert.match(text, /₦50 withdrawal fee/);
+  assert.match(text, /smallest withdrawal is ₦2,000/);
 });
 
 // The docs build with WHATS_NEW_FEED_URL set (the Deploy docs workflow) replaces the committed page

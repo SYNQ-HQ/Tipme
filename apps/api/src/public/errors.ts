@@ -37,6 +37,12 @@ export function publicCodeOf(error: unknown): {
   // The idempotency store's refusal (step 2): the one internal code with a public twin.
   if (error instanceof OperationError && error.code === 'IDEMPOTENCY_CONFLICT')
     return { code: 'IDEMPOTENCY_CONFLICT' };
+  // App fees (step 9): a checkout's `app_fee` refused by the database's own pricing.
+  if (
+    error instanceof OperationError &&
+    (error.code === 'APP_FEE_UNAVAILABLE' || error.code === 'APP_FEE_TOO_HIGH')
+  )
+    return { code: error.code };
   if (error instanceof ValidationFailedException)
     return { code: 'VALIDATION_FAILED', fields: error.fields };
   if (isDatabaseAvailabilityFailure(error))

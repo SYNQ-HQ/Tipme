@@ -507,11 +507,13 @@ export function PosterLimits() {
                   <td>
                     <span className="ops-cell">
                       <b>App fee cap</b>
-                      <small>With app fees (step 9)</small>
+                      <small>On the App fees tab</small>
                     </span>
                   </td>
                   <td className="ops-num" colSpan={3}>
-                    Set with app fees
+                    <Link className="ops-link" href="/ops/developers/app-fees">
+                      Set here
+                    </Link>
                   </td>
                   {manage && <td />}
                 </tr>

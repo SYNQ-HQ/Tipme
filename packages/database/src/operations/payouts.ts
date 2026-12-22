@@ -84,9 +84,10 @@ import {
   ownerId,
   ownerKind,
   payoutOwnerColumns,
-  payoutOwnerOf,
+  payoutRowOwnerOf,
   type MoneyOwner,
   type PayoutOwner,
+  type PayoutRowOwner,
 } from './owner.js';
 import { recordGivingAudit } from './giving-audit.js';
 import {
@@ -897,8 +898,12 @@ const ownerOfPayout = (payout: {
   profileId: string | null;
   businessId: string | null;
   organisationId?: string | null;
-}): PayoutOwner =>
-  payoutOwnerOf({ ...payout, organisationId: payout.organisationId ?? null });
+  oauthAppId?: string | null;
+}): PayoutRowOwner =>
+  payoutRowOwnerOf({
+    ...payout,
+    organisationId: payout.organisationId ?? null,
+  });
 
 /** What a payout's failure releases, whoever decided it: its tips, and the recipient is told. */
 async function releaseFailedPayout(
@@ -909,6 +914,8 @@ async function releaseFailedPayout(
     businessId: string | null;
     /** Giving slice 3b: an organisation's payout. A caller that leaves it out stops at NOT_A_PERSON. */
     organisationId?: string | null;
+    /** Public API step 9: an app's App earnings payout. */
+    oauthAppId?: string | null;
   },
 ): Promise<void> {
   // Release the tips so they can be paid out again.
@@ -1062,7 +1069,7 @@ async function recordPayoutOutcomeIn(
         eventType: 'payout.conflict',
         aggregateId: payout.id,
         dedupeSuffix: eventRowId,
-        payload: { payoutId: payout.id, ...payoutOwnerOf(payout) },
+        payload: { payoutId: payout.id, ...payoutRowOwnerOf(payout) },
       });
       return finish('conflict', payout.status);
     }
@@ -1095,7 +1102,8 @@ async function recordPayoutOutcomeIn(
   )
     await noteActualFee(tx, payout, input.actualFeeMinor, now);
   // Giving slice 3b: a person's, a business's or an organisation's payout; never a guess (NOT_A_PERSON).
-  const owner = payoutOwnerOf(payout);
+  // Public API step 9: or an app's App earnings, which take only its `app_payable`.
+  const owner = payoutRowOwnerOf(payout);
   if (to === 'PAID') {
     await postLedgerTransaction(tx, {
       operationType: 'payout',

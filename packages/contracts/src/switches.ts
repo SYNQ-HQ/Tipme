@@ -67,6 +67,9 @@ export const FEATURE_SWITCHES = [
   // Public API step 8: "Connect with TipMe" (OAuth apps). Off by default everywhere; production only
   // when the owner opens it.
   'oauth_apps',
+  // Public API step 9: an OAuth app's own fee on top of tips (You collect only). A money switch, off;
+  // it refuses to turn on until staff store the app fee cap (APP_FEE_CAP_NOT_SET).
+  'developer_app_fees',
   // Cloudflare Turnstile on sign-in code requests (owner, 22 Dec 2026). Off everywhere; it can only be
   // turned on where the API has both Turnstile keys.
   'sign_in_bot_check',
@@ -361,6 +364,17 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: false,
     default: false,
     env: null,
+  },
+  developer_app_fees: {
+    label: 'App fees (apps’ own fee on tips)',
+    description:
+      'Connected apps can add their own fee on top of tips, only for You collect recipients who allowed that fee, and the fee goes to the app’s App earnings. It can’t be turned on until the app fee cap is set in Ops. Off, no new checkout carries an app fee.',
+    money: true,
+    default: false,
+    env: null,
+    // Built (owner, 21 Dec 2026, "move app fees like tip shares"): fees move to the app owner's
+    // receive-only account and App earnings are withdrawn from there. Turning it on still waits for
+    // the cap and the processing payer (APP_FEE_CAP_NOT_SET).
   },
   sign_in_bot_check: {
     label: 'Bot check on sign-in codes',

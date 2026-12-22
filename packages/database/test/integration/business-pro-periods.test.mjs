@@ -371,3 +371,27 @@ test('businessProState reads the plan, the months and the business price', async
   assert.equal(after.next, null);
   assert.equal(after.lapsedAt, null);
 });
+
+test('a business that paid its next month early reads the month it is in, never the old one', async (t) => {
+  const { db, pay, biz } = await setup(t);
+  const first = await pay();
+  const second = await pay();
+  const read = (now) => businessProState(db.db, biz.businessId, now);
+
+  const before = await read(addDays(first.endsAt, -1));
+  assert.deepEqual(before.current.endsAt, first.endsAt);
+  assert.deepEqual(before.next.endsAt, second.endsAt);
+
+  // Before the sweep has run, and after it: the new month, with nothing left to pay.
+  const at = addDays(first.endsAt, 1);
+  for (const swept of [false, true]) {
+    if (swept) await expire(db, at);
+    const state = await read(at);
+    assert.deepEqual(state.current.endsAt, second.endsAt, `swept: ${swept}`);
+    assert.equal(state.next, null, `swept: ${swept}`);
+  }
+
+  // With nothing after it, the month's grace still counts as now.
+  const grace = await read(addDays(second.endsAt, 1));
+  assert.deepEqual(grace.current.endsAt, second.endsAt);
+});

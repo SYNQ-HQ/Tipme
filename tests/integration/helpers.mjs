@@ -408,3 +408,23 @@ export async function revokeAllApiKeys(pool) {
     'UPDATE api_keys SET revoked_at = now() WHERE revoked_at IS NULL',
   );
 }
+
+/**
+ * Removes every OAuth app and all that points at one (grants, codes, tokens, their checkouts). Since
+ * step 9 (0177) that reaches the append-only ledger and the quotes (an app's App earnings and its fee
+ * on a quote), so it opts in as `reset()` does: test files only.
+ */
+export async function truncateOAuthApps(pool) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL tipme.allow_truncate = 'on'`);
+    await client.query('TRUNCATE oauth_apps CASCADE');
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}

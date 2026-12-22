@@ -13,6 +13,7 @@ import { and, eq, gt, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   feeFreeCredits,
+  oauthApps,
   paymentAttempts,
   paymentIntents,
   providerEvents,
@@ -27,7 +28,11 @@ import { postLedgerTransaction } from './ledger.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordTransition } from './transitions.js';
 import { scheduleCollectSweep, scheduleShareSweep } from './share-transfers.js';
-import { scheduleCollectTransfer } from './collect-transfers.js';
+import {
+  repayAppShortfall,
+  scheduleAppFeeTransfer,
+  scheduleCollectTransfer,
+} from './collect-transfers.js';
 import { personOf } from './owner.js';
 
 /** A provider message about a payment. Only signature-verified events may reach this function. */
@@ -86,6 +91,11 @@ interface Locked {
     feeWaiverId: string | null;
     /** You collect (R7): fixed on the quote; never the profile's mode now. */
     collectionMode: string;
+    /** App fees (step 9): the app, its fee on top of the tip and processing on it, fixed on the quote. */
+    appId: string | null;
+    appFeeMinor: bigint;
+    appFeeProcessingMinor: bigint;
+    appFeeProcessingPayer: string | null;
   };
 }
 
@@ -122,6 +132,10 @@ async function lock(tx: Tx, attemptId: string): Promise<Locked | null> {
       waivedPlatformFeeMinor: tipQuotes.waivedPlatformFeeMinor,
       feeWaiverId: tipQuotes.feeWaiverId,
       collectionMode: tipQuotes.collectionMode,
+      appId: tipQuotes.appId,
+      appFeeMinor: tipQuotes.appFeeMinor,
+      appFeeProcessingMinor: tipQuotes.appFeeProcessingMinor,
+      appFeeProcessingPayer: tipQuotes.appFeeProcessingPayer,
     })
     .from(paymentIntents)
     .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
@@ -394,14 +408,29 @@ async function apply(
     })
     .from(tipBusinessShares)
     .where(eq(tipBusinessShares.tipId, tip.id));
+  // App fees (step 9): the supporter paid tip + the app's fee (the amount check above is against
+  // that total). Processing comes off the app's part only when the app pays it; when TipMe does, the
+  // partner's actual fee on the whole payment is already TipMe's expense.
+  const appFee =
+    quote.appFeeMinor > 0n && quote.appId
+      ? {
+          oauthAppId: quote.appId,
+          feeMinor: quote.appFeeMinor,
+          processingMinor:
+            quote.appFeeProcessingPayer === 'app'
+              ? quote.appFeeProcessingMinor
+              : 0n,
+        }
+      : null;
   const posting = {
-    grossMinor: quote.tipMinor,
+    grossMinor: quote.tipMinor + (appFee?.feeMinor ?? 0n),
     platformFeeMinor: quote.platformFeeMinor,
     quotedProviderFeeMinor: quote.providerFeeMinor,
     actualProviderFeeMinor: providerFeeMinor,
     recipientNetMinor: quote.recipientNetMinor,
     profileId: tip.profileId,
     ...(share ? { businessShare: share } : {}),
+    ...(appFee ? { appFee } : {}),
   };
   const provider = recordedProviderName(event.provider);
   if (quote.collectionMode === 'collect') {
@@ -426,6 +455,26 @@ async function apply(
       settledAt: now,
       environment: collectEnvironment(event),
     });
+    // App fees (owner, 21 Dec 2026): the app's part moves to its owner's account like the share.
+    if (appFee && appFee.feeMinor > appFee.processingMinor) {
+      await scheduleAppFeeTransfer(tx, {
+        tipId: tip.id,
+        oauthAppId: appFee.oauthAppId,
+        amountMinor: appFee.feeMinor - appFee.processingMinor,
+        currency: tip.currency,
+        provider,
+        settledAt: now,
+        environment: collectEnvironment(event),
+      });
+      // Review I-9: while TipMe is still out of what it covered of a lost dispute for this app,
+      // the new fee repays it first (under the app row's lock, as the dispute takes it).
+      await tx
+        .select({ id: oauthApps.id })
+        .from(oauthApps)
+        .where(eq(oauthApps.id, appFee.oauthAppId))
+        .for('update');
+      await repayAppShortfall(tx, { oauthAppId: appFee.oauthAppId, now });
+    }
     if (share)
       await scheduleCollectSweep(tx, {
         tipId: tip.id,

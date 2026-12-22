@@ -44,6 +44,15 @@ export function publicLiveTip(
     fee: tip.feeMinor.toString(),
     business_share: tip.shareMinor.toString(),
     net: tip.netMinor.toString(),
+    // Step 9: only on a tip made through an app's checkout, as on its checkout read.
+    ...(tip.checkoutPublicId && !tip.keyPublicId
+      ? {
+          app_fee:
+            tip.appFeeMinor && tip.appFeeMinor > 0n
+              ? { amount: tip.appFeeMinor.toString(), currency: 'NGN' as const }
+              : null,
+        }
+      : {}),
     currency: 'NGN',
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),
@@ -74,6 +83,15 @@ export function publicTestTip(
     fee: tip.feeMinor.toString(),
     business_share: '0',
     net: tip.netMinor.toString(),
+    // Step 9 (F5, round 4): an app's test tip carries its fee as test money, as live does.
+    ...(tip.keyPublicId
+      ? {}
+      : {
+          app_fee:
+            tip.appFeeMinor && tip.appFeeMinor > 0n
+              ? { amount: tip.appFeeMinor.toString(), currency: 'NGN' as const }
+              : null,
+        }),
     currency: 'NGN',
     supporter_name: tip.supporterName,
     ...(messages ? { message: tip.message } : {}),
@@ -121,6 +139,19 @@ export function publicLiveCheckout(
     expires_at: record.expiresAt.toISOString(),
     created_at: record.createdAt.toISOString(),
     tip: record.tipPublicId,
+    // App fees (step 9): only on an app's checkout, so a key's reads and events are unchanged. The
+    // fee fixed on the quote once the supporter pressed Pay; null before, and when none applies.
+    ...(record.grantUuid
+      ? {
+          app_fee:
+            record.quoteAppFeeMinor !== null && record.quoteAppFeeMinor > 0n
+              ? {
+                  amount: record.quoteAppFeeMinor.toString(),
+                  currency: 'NGN' as const,
+                }
+              : null,
+        }
+      : {}),
   };
 }
 
@@ -144,6 +175,18 @@ export function publicTestCheckout(
     expires_at: record.expiresAt.toISOString(),
     created_at: record.createdAt.toISOString(),
     tip: record.tipPublicId,
+    // Step 9 (F5, round 4): only on an app's checkout. Test money, fixed when it was made.
+    ...(record.grantUuid
+      ? {
+          app_fee:
+            record.appFeeMinor && record.appFeeMinor > 0n
+              ? {
+                  amount: record.appFeeMinor.toString(),
+                  currency: 'NGN' as const,
+                }
+              : null,
+        }
+      : {}),
   };
 }
 

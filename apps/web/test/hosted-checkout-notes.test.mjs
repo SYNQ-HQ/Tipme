@@ -4,6 +4,7 @@ import {
   paidHere,
   payNoteOf,
   payBodyOf,
+  payFeeOf,
   payWordsOf,
   SHARE_LINK,
   tipFromOf,
@@ -99,6 +100,20 @@ test('only the tab holding the receipt’s token paid the tip', () => {
     },
   };
   assert.equal(paidHere(throwing, tipId), false);
+});
+
+// Step 9 (review I-2): the app's fee changed between the page and Pay: nothing charged, the page
+// shows the new total and Pay carries on with it.
+test('an app fee that changed: the amber note, and the page shows the new total', () => {
+  const note = payNoteOf('APP_FEE_CHANGED', 'shop.example.com');
+  assert.equal(note.tone, 'warn');
+  assert.equal(note.title, 'The app’s fee changed');
+  assert.equal(
+    note.body,
+    'You haven’t been charged. Check the new total, then pay.',
+  );
+  assert.equal(note.dead, undefined);
+  assert.equal(note.carryOn, true);
 });
 
 // C1's sharing line and fields (owner, 20 Dec 2026): who may see the supporter's name and message.
@@ -213,4 +228,20 @@ test('“Tip from” is what the supporter left once Pay is pressed, never the s
     tipFromOf({ status: 'paying', supporterName: 'Tobi' }, '', false),
     'Tobi',
   );
+});
+
+// Round 7 (re-review R6-1): Pay carries `appFeeMinor` only when the page showed a fee. With none
+// it is left out (the API reads absent as '0'), so a web deployed before an API without the field
+// still pays app checkouts with no fee.
+test('Pay sends the app fee only when the page showed one', () => {
+  const fee = {
+    appName: 'Example Books',
+    feeMinor: '25000',
+    totalMinor: '525000',
+  };
+  assert.deepEqual(payFeeOf({ appFee: fee }), { appFeeMinor: '25000' });
+  assert.deepEqual(payFeeOf({ appFee: null }), {});
+  assert.deepEqual(payFeeOf({}), {});
+  assert.deepEqual(payFeeOf(null), {});
+  assert.deepEqual(payFeeOf({ appFee: { ...fee, feeMinor: '0' } }), {});
 });

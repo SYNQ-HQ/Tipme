@@ -259,7 +259,9 @@ function summaryOf(
     case 'share_report':
       return 'Someone who works at a business reported it over a share of their tips. The business is never told.';
     case 'balance_below_zero':
-      return `A reversed tip left a balance below zero (${page} or a business). Withdrawals for it stop until it is back above zero. Nothing is collected automatically.`;
+      return subject.oauthAppId
+        ? "A lost dispute took an app's fee back after it was withdrawn, so the app's App earnings are below zero. Its withdrawals stop until they are back above zero. Nothing is collected automatically."
+        : `A reversed tip left a balance below zero (${page} or a business). Withdrawals for it stop until it is back above zero. Nothing is collected automatically.`;
     case 'pending_recovery':
       return `Someone asked to move ${handle ? `@${handle}’s` : 'an'} account to a new number by email recovery. It waits 24 hours.`;
     case 'pro_amount_mismatch':
@@ -950,6 +952,17 @@ export function autoResolveIssues(
          AND (p.status NOT IN ('REQUESTED', 'PROCESSING')
               OR (p.provider_reference IS NOT NULL
                   AND i.dedupe_key NOT LIKE 'payout_stuck.%'))
+      UNION ALL
+      -- App fees (step 9, decision 7): an app's App earnings back at or above zero (a later fee, or
+      -- staff putting it right). A person's or a business's stays for staff to close, as before.
+      SELECT i.id, 'The app''s App earnings are back at or above zero.'
+        FROM issues i
+       WHERE i.status = 'open' AND i.kind = 'balance_below_zero'
+         AND i.subject ? 'oauthAppId'
+         AND (SELECT COALESCE(SUM(CASE WHEN e.side = 'credit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+                FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+               WHERE a.code = 'app_payable'
+                 AND a.oauth_app_id = (i.subject->>'oauthAppId')::uuid) >= 0
       UNION ALL
       -- A payout with its own open issue is a person's now, and no longer the reserve's to answer for.
       SELECT i.id, 'No withdrawal is waiting on the reserve any more.'

@@ -31,6 +31,11 @@ export interface TipQuote {
   /** TipMe's fee is waived on this tip (a fee-free reward for the recipient). */
   feeFree: boolean;
   /**
+   * Public API step 9: an app's fee on top of the tip (an OAuth app's hosted checkout only), shown
+   * before paying. `payerTotalMinor` then includes it; the tip, TipMe's fee and the net don't.
+   */
+  appFee?: { appName: string; feeMinor: string };
+  /**
    * Business release 2: the share agreed with the business the tip is made at, shown before
    * paying. Only with the `business_shares` switch on, and only for a tip made at that business.
    */
@@ -221,6 +226,11 @@ export interface TipStatusView {
    * so the receipt can say who was paid. Older APIs send nothing.
    */
   collectedByTipMe?: true;
+  /**
+   * Public API step 9 (board F6): an app's fee the supporter paid on top of the tip, and what they
+   * paid in all. Only for a tip made through an OAuth app's checkout that carried one.
+   */
+  appFee?: { appName: string; feeMinor: string; paidMinor: string };
   /**
    * Live updates (addendum §3.6): true when the receipt may follow this tip on
    * `GET /v1/tips/:tipId/events` with the same token; false (or absent, from older APIs) means poll

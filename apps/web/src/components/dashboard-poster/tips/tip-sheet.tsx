@@ -10,7 +10,7 @@ import { usePaymentMode } from '@/components/payment-mode-context';
 import { feeLine, followsCurrentRule } from '@/lib/fee-line';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { noteWhen } from '@/lib/poster-home';
-import { sheetRows, tipSteps } from '@/lib/poster-tip-sheet';
+import { appReversalSlip, sheetRows, tipSteps } from '@/lib/poster-tip-sheet';
 import { Pill } from '../pill';
 import { PosterSheet } from '../poster-sheet';
 
@@ -121,6 +121,15 @@ function Body({
     followsCurrentRule(tip.feePolicyVersion, PROCESSING_INCLUDED_FEE_VERSIONS),
   );
   const rows = sheetRows(tip, fee);
+  // Board F7: a tip through an app that was refunded or taken back.
+  const reversal = appReversalSlip(tip, fee);
+  const shown = reversal
+    ? {
+        text: reversal.tag,
+        tone: reversal.tone === 'done' ? 'dp-warn' : 'dp-bad',
+        dot: false,
+      }
+    : tag;
   // Hiding or reporting removes the focused button: focus moves to the line that says what happened.
   const hidden = useRef<HTMLParagraphElement>(null);
   const wasHidden = useRef(tip.messageHidden);
@@ -136,9 +145,9 @@ function Body({
         <span className="dpt-samt">
           <Amount minor={tip.grossMinor} />
         </span>
-        <span className={`dp-tag ${tag.tone}`}>
-          {tag.dot && <i className="dp-d" />}
-          {tag.text}
+        <span className={`dp-tag ${shown.tone}`}>
+          {shown.dot && <i className="dp-d" />}
+          {shown.text}
         </span>
       </div>
       {tip.message ? (
@@ -174,6 +183,12 @@ function Body({
           </div>
         ))}
       </dl>
+      {reversal && (
+        <div className={`dpt-aslip ${reversal.tone}`} role="status">
+          <b>{reversal.title}</b>
+          <span>{reversal.say}</span>
+        </div>
+      )}
       {tip.feeCoveredByTipMe && (
         <p className="dpt-sfine" data-testid="fee-covered">
           {FEE_WAIVER_RECIPIENT_COPY.tipCovered}
