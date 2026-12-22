@@ -35,9 +35,12 @@ import {
 import { businessPlanPath } from './business-pro.js';
 import { recordBusinessSavedCard } from './business-pro-renew.js';
 import {
+  abandonedCharge,
+  attachFoundCharge,
   flagLostCharges,
   recordSavedCardIn,
   renewalFailedIn,
+  type FindSavedCardCharge,
 } from './pro-auto-renew.js';
 import { currentProPrice } from './pro-price.js';
 import { jsonSafe } from './provider-events.js';
@@ -81,6 +84,8 @@ export interface ProCheckoutProvider {
     expiresAt: Date;
   }>;
   verifyTransaction(providerReference: string): Promise<ProVerified>;
+  /** For a saved-card renewal whose answer was lost (pro-auto-renew.ts). */
+  findSavedCardCharge?: FindSavedCardCharge;
 }
 
 export type ProPurchaseMethod = 'card' | 'balance' | 'saved_card';
@@ -959,7 +964,9 @@ const STALE_AFTER_MS = 2 * 60_000;
  * two minutes. A purchase whose create answer was lost is asked again with the same idempotency
  * key first (the partner returns the same checkout; no money moves by creating one). A partner
  * that says failed after the checkout's time expires it, so a new one can start. A saved-card charge
- * with no answer after 23 hours is put to staff (flagLostCharges).
+ * whose answer was lost is looked up by its reference, whatever the switches: found, it is settled
+ * like any other; not found, only the renewal sweep may send it again. Still unsettled after 23 hours,
+ * it is put to staff (flagLostCharges).
  */
 export async function reconcileProPurchases(
   db: Database,
@@ -988,16 +995,17 @@ export async function reconcileProPurchases(
   failed: number;
 }> {
   const { now } = input;
-  await flagLostCharges(db, { now });
   const before = new Date(now.getTime() - (input.minAgeMs ?? STALE_AFTER_MS));
   const rows = await db
     .select()
     .from(proPurchases)
     .where(
       and(
-        inArray(proPurchases.status, ['PENDING', 'UNKNOWN']),
-        // Balance payments have their own read-back (pro-balance.ts); a saved-card charge whose
-        // answer was lost is asked again by the renewal sweep, with its own key.
+        or(
+          inArray(proPurchases.status, ['PENDING', 'UNKNOWN']),
+          abandonedCharge(now),
+        ),
+        // Balance payments have their own read-back (pro-balance.ts).
         inArray(proPurchases.method, ['card', 'saved_card']),
         eq(proPurchases.provider, input.providerName),
         lte(proPurchases.createdAt, before),
@@ -1056,6 +1064,19 @@ export async function reconcileProPurchases(
         });
         reference = created.providerReference;
       }
+      if (!reference && row.method === 'saved_card') {
+        const found = await input.provider.findSavedCardCharge?.({
+          reference: row.id,
+        });
+        if (found) {
+          reference = found.providerReference;
+          await attachFoundCharge(db, {
+            purchaseId: row.id,
+            providerReference: reference,
+            now,
+          });
+        }
+      }
       if (!reference) continue;
       const verified = await input.provider.verifyTransaction(reference);
       const result = await confirmProCheckout(db, {
@@ -1083,6 +1104,8 @@ export async function reconcileProPurchases(
       failed += 1;
     }
   }
+  // After the lookups, so staff aren't called for a charge this run settled.
+  await flagLostCharges(db, { now });
   return { paid, settled, checked: rows.length, failed };
 }
 

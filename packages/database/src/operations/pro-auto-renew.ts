@@ -64,7 +64,16 @@ export interface ProAutoRenewProvider {
     providerReference: string;
     status: 'succeeded' | 'pending' | 'failed';
   }>;
+  findSavedCardCharge?: FindSavedCardCharge;
 }
+
+/**
+ * Asks the partner for the saved-card charge with TipMe's own `reference` (the purchase's id), in
+ * whatever state it is. Null only when the partner clearly has none; any doubt is thrown.
+ */
+export type FindSavedCardCharge = (input: {
+  reference: string;
+}) => Promise<{ providerReference: string } | null>;
 
 export interface ProAutoRenewState {
   /** The person wants it, and a card is saved to charge. */
@@ -74,12 +83,13 @@ export interface ProAutoRenewState {
 
 /** One day before the month ends (the plan's `ends_at − 24h`). */
 export const RENEW_LEAD_MS = 24 * 3_600_000;
-/** A lost charge answer is asked again (same key) no sooner than this. */
-const RETRY_AFTER_MS = 5 * 60_000;
 /**
- * A charge opened this long ago with no answer stored was left by a worker that died. The charge
- * request gives up after 10 seconds (at most 2 minutes, the client's limit), so by now none is running.
+ * A lost charge the partner doesn't have is sent again (same key and reference) no sooner than this
+ * after it was last sent. The request gives up after 10 seconds (at most 2 minutes, the client's
+ * limit) and the partner settles most charges in seconds, so one not there by now never arrived.
  */
+const RESEND_AFTER_MS = 30 * 60_000;
+/** A charge opened this long ago with no answer stored was left by a worker that died: none is running. */
 const ABANDONED_AFTER_MS = 10 * 60_000;
 /**
  * The partner keeps an Idempotency-Key for 24 hours (ADR-0004); after that the same key could charge
@@ -89,7 +99,11 @@ const GIVE_UP_AFTER_MS = 23 * 3_600_000;
 
 const ago = (at: Date, ms: number) => new Date(at.getTime() - ms);
 
-/** Saved-card charges whose answer was lost, or never stored, that may be asked again at `at`. */
+/**
+ * Saved-card charges whose answer was lost, or never stored, old enough at `at` to be sent again if
+ * the partner doesn't have them. An UNKNOWN one's `last_checked_at` is when it was last sent: looking
+ * it up doesn't move it.
+ */
 export const lostCharges = (at: Date): SQL =>
   and(
     eq(proPurchases.method, 'saved_card'),
@@ -97,14 +111,99 @@ export const lostCharges = (at: Date): SQL =>
     or(
       and(
         eq(proPurchases.status, 'UNKNOWN'),
-        lte(proPurchases.lastCheckedAt, ago(at, RETRY_AFTER_MS)),
+        lte(proPurchases.lastCheckedAt, ago(at, RESEND_AFTER_MS)),
       ),
       and(
         eq(proPurchases.status, 'COLLECTING'),
-        lte(proPurchases.startClaimedAt, ago(at, ABANDONED_AFTER_MS)),
+        lte(proPurchases.startClaimedAt, ago(at, RESEND_AFTER_MS)),
       ),
     ),
   )!;
+
+/** A charge a dead worker left with no answer stored: reconciliation looks it up. */
+export const abandonedCharge = (at: Date): SQL =>
+  and(
+    eq(proPurchases.method, 'saved_card'),
+    eq(proPurchases.status, 'COLLECTING'),
+    lte(proPurchases.startClaimedAt, ago(at, ABANDONED_AFTER_MS)),
+  )!;
+
+/**
+ * Stores the charge the partner has for a lost one, so it is read back like any other and can't be
+ * sent again. Anything decided meanwhile stands.
+ */
+export function attachFoundCharge(
+  db: Database,
+  input: { purchaseId: string; providerReference: string; now: Date },
+): Promise<void> {
+  const { providerReference, now } = input;
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const row = await lockPurchase(tx, input.purchaseId);
+      if (row.providerReference) return;
+      if (row.status !== 'COLLECTING' && row.status !== 'UNKNOWN') return;
+      await move(tx, row, 'PENDING', {
+        now,
+        cause: 'system',
+        set: { providerReference },
+      });
+    }),
+  );
+}
+
+export interface LostCharge {
+  id: string;
+  /** As read before the lookup: a send since makes the lookup's answer worthless. */
+  lastCheckedAt: Date | null;
+}
+
+/**
+ * Sends lost charges again, one by one, a page's or a business's, only once the partner has said it
+ * has no charge with that reference. One it has is left for reconciliation, which reads and settles
+ * it; a lookup that failed, or that this partner doesn't offer, sends nothing. The switches, the
+ * purchase and the card are all read again after the lookup.
+ */
+export async function resendLostCharges(
+  db: Database,
+  input: {
+    provider: ProAutoRenewProvider;
+    lost: LostCharge[];
+    card: (tx: Tx, row: PurchaseRow) => Promise<SavedCard | null>;
+    mayRetry?: (() => Promise<boolean>) | undefined;
+    clock: () => Date;
+    sealing: MailSealing;
+  },
+): Promise<number> {
+  const { provider, clock, card, sealing } = input;
+  if (!provider.findSavedCardCharge) return 0;
+  let retried = 0;
+  for (const { id, lastCheckedAt } of input.lost) {
+    try {
+      if (await provider.findSavedCardCharge({ reference: id })) continue;
+    } catch {
+      // Not an answer: looked up again next run.
+      continue;
+    }
+    if (input.mayRetry && !(await input.mayRetry())) break;
+    const claimed = await claimLostCharge(db, {
+      purchaseId: id,
+      lastCheckedAt,
+      at: clock(),
+      card,
+    });
+    if (!claimed) continue;
+    await chargeOnce(db, {
+      provider,
+      purchase: claimed.purchase,
+      customerReference: claimed.card.customerReference,
+      paymentMethodReference: claimed.card.paymentMethodReference,
+      sealing,
+      now: clock(),
+    });
+    retried += 1;
+  }
+  return retried;
+}
 
 export interface SavedCard {
   customerReference: string;
@@ -112,14 +211,16 @@ export interface SavedCard {
 }
 
 /**
- * Claims one lost charge just before it is asked again, under the purchase's lock: still lost, still
- * inside its time, and its card still there to charge (`card` reads that under the page's or the
- * business's lock). Two sweeps at once ask once. Null: leave it alone.
+ * Claims one lost charge just before it is sent again, under the purchase's lock: still lost, not
+ * sent since `lastCheckedAt` was read (before the lookup), still inside its time, and its card still
+ * there to charge (`card` reads that under the page's or the business's lock). Two sweeps at once
+ * send once. Null: leave it alone.
  */
-export function claimLostCharge(
+function claimLostCharge(
   db: Database,
   input: {
     purchaseId: string;
+    lastCheckedAt: Date | null;
     at: Date;
     card: (tx: Tx, row: PurchaseRow) => Promise<SavedCard | null>;
   },
@@ -133,6 +234,8 @@ export function claimLostCharge(
         .from(proPurchases)
         .where(and(eq(proPurchases.id, purchaseId), lostCharges(at)));
       if (!due) return null;
+      if (purchase.lastCheckedAt?.getTime() !== input.lastCheckedAt?.getTime())
+        return null;
       const card = await input.card(tx, purchase);
       if (!card) return null;
       await tx
@@ -509,22 +612,23 @@ export async function chargeOnce(
 export interface RenewChecks {
   /** The switches a new charge needs, read again just before it. */
   mayCharge?: () => Promise<boolean>;
-  /** The switches a lost charge needs to be asked again. */
+  /** The switches a lost charge needs to be sent again. */
   mayRetry?: () => Promise<boolean>;
-  /** The time each charge is opened or asked again; `now` when left out. */
+  /** The time each charge is opened or sent again; `now` when left out. */
   clock?: () => Date;
 }
 
 /**
  * The renewal sweep (`pro.renew`, every 15 minutes, only with PRO_AUTO_RENEW on). Each month in its
  * last day whose page has auto-renew on, with no month queued and no purchase open, gets exactly one
- * `saved_card` purchase and one charge. A charge whose answer was lost is asked again with the same
- * key (the partner returns the same charge for it), never with a new one, and never past 23 hours
- * (flagLostCharges). Just before each, the switches are read again and, under the page's lock, that
- * auto-renew is still on with the card read.
+ * `saved_card` purchase and one charge. A charge whose answer was lost is looked up at the partner by
+ * its reference first (the same key is no protection after a server error), and sent again, with the
+ * same key and reference, only if the partner doesn't have it (resendLostCharges), never past 23
+ * hours (flagLostCharges). Just before each send, the switches are read again and, under the page's
+ * lock, that auto-renew is still on with the card read.
  *
  * The live payments hold (spec 2026-12-14): while `held`, no new renewal starts; lost answers are
- * still asked again (a payment already started). Once it is back on, `holds` (livePaymentsHolds)
+ * still looked up and sent again (a payment already started). Once it is back on, `holds` (livePaymentsHolds)
  * catches up a month whose last day overlapped a hold only while it is still in its grace, is the
  * page's latest month and nothing has renewed it: charged once. A month whose grace ended during the
  * hold lapses as it would have, and is never charged later (coordinator ruling, 14 Dec 2026).
@@ -609,10 +713,10 @@ export async function renewProAutomatically(
     });
     charged += 1;
   }
-  // Lost answers: asked again with the same key, no more than every few minutes. Turned off since:
-  // the card is forgotten, and the purchase stays for staff.
+  // Lost answers. Turned off since: the card is forgotten, so nothing is sent; reconciliation still
+  // looks the charge up, and staff are told at 23 hours.
   const lost = await db
-    .select({ id: proPurchases.id })
+    .select({ id: proPurchases.id, lastCheckedAt: proPurchases.lastCheckedAt })
     .from(proPurchases)
     .innerJoin(proAutoRenew, eq(proAutoRenew.profileId, proPurchases.profileId))
     .where(
@@ -623,25 +727,15 @@ export async function renewProAutomatically(
       ),
     )
     .limit(input.limit ?? 50);
-  let retried = 0;
-  for (const { id } of lost) {
-    if (input.mayRetry && !(await input.mayRetry())) break;
-    const claimed = await claimLostCharge(db, {
-      purchaseId: id,
-      at: clock(),
-      card: (tx, row) =>
-        cardOfPage(tx, personOf(row.profileId), input.providerName),
-    });
-    if (!claimed) continue;
-    await chargeOnce(db, {
-      provider: input.provider,
-      purchase: claimed.purchase,
-      ...claimed.card,
-      sealing: input.sealing,
-      now: clock(),
-    });
-    retried += 1;
-  }
+  const retried = await resendLostCharges(db, {
+    provider: input.provider,
+    lost,
+    card: (tx, row) =>
+      cardOfPage(tx, personOf(row.profileId), input.providerName),
+    mayRetry: input.mayRetry,
+    clock,
+    sealing: input.sealing,
+  });
   return { charged, retried };
 }
 

@@ -739,12 +739,8 @@ export async function startJobWorker(
     for (const [providerName, provider] of providers) {
       if (!provider.initializePlatformCheckout) continue;
       const result = await reconcileProPurchases(database.db, {
-        provider: {
-          initializePlatformCheckout: (input) =>
-            provider.initializePlatformCheckout!(input),
-          verifyTransaction: (reference) =>
-            provider.verifyTransaction(reference),
-        },
+        // Whole, so no call it can make (such as looking up a lost renewal) is left out.
+        provider,
         providerName,
         now,
         sealing,

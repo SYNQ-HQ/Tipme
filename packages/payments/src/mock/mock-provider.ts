@@ -1187,6 +1187,10 @@ export function createMockProvider(options: {
         scenario: 'succeed',
         method: 'NGN_CARD',
       });
+      await redis.set(
+        `mockprovider:${prefix}:charge-by-reference:${reference}`,
+        providerReference,
+      );
       if (next === 'uncertain')
         throw new UncertainProviderOutcomeError(
           idempotencyKey,
@@ -1197,6 +1201,13 @@ export function createMockProvider(options: {
         providerReference,
         status: next === 'declined' ? 'failed' : 'pending',
       };
+    },
+
+    async findSavedCardCharge({ reference }) {
+      const providerReference = await redis.get(
+        `mockprovider:${prefix}:charge-by-reference:${reference}`,
+      );
+      return providerReference ? { providerReference } : null;
     },
 
     async markNextMove(who, outcome) {
