@@ -17,7 +17,7 @@ export default function PrivacyPlaceholder() {
         'How long data is kept and how deletion works',
         'Which service providers process data, and where',
         'Recognising a returning supporter, only if they choose it, and how to stop',
-        'Anonymous visit counts: what is counted, what is never stored, and how Global Privacy Control or Do Not Track stops it',
+        'Visit counts: what is counted, what is never stored, and how Global Privacy Control or Do Not Track stops it',
       ]}
     >
       {/* Business release 1 (plan B9 Task 24): what a business sees, written before it is turned on. */}
@@ -157,6 +157,43 @@ export default function PrivacyPlaceholder() {
             Cloudflare’s Turnstile privacy notice
           </a>
           .
+        </p>
+      </section>
+      {/* Measurement (ADR-0010 amendment): what is kept with a paid tip. The owner's words of
+          22 Dec 2026, published with the server part. */}
+      <section aria-labelledby="when-you-tip">
+        <h2 id="when-you-tip">When you tip</h2>
+        <p>
+          We keep whether a tip was paid by card or bank transfer, when our
+          payment partner tells us. This is part of the payment record. We don’t
+          receive your full card number.
+        </p>
+        <p>
+          For 90 days we also keep three things beside the tip: whether the
+          amount was already selected, tapped or typed; how you reached the
+          page, such as a QR code or Instagram; and whether you used a phone or
+          a computer. We use them to improve TipMe. The person you tip doesn’t
+          see them. We don’t keep your IP address, browser details or a visit
+          number with them. After 90 days only daily totals remain.
+        </p>
+        <p>
+          If your browser sends Global Privacy Control or Do Not Track, we don’t
+          keep these three things.
+        </p>
+      </section>
+      {/* Measurement: what a share or a QR download records. The owner's words of 22 Dec 2026. */}
+      <section aria-labelledby="when-you-share">
+        <h2 id="when-you-share">When you share your page</h2>
+        <p>
+          When you share or copy your link, or download or print your QR code,
+          we record that it happened and for which page. We don’t record where
+          you shared it or who you shared it with. These records are kept for 90
+          days, then only totals remain. Global Privacy Control or Do Not Track
+          stops this too.
+        </p>
+        <p>
+          This section and the one above are provisional until D-07 and a legal
+          check.
         </p>
       </section>
     </LegalPlaceholder>

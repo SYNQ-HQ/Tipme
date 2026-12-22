@@ -337,10 +337,11 @@ export class HostedCheckoutController {
           {
             quoteId,
             // A developer's checkout is made for the page itself: no business member, no campaign,
-            // no tip link tag.
+            // no tip link tag, and nothing measured.
             businessMemberId: undefined,
             campaign: undefined,
             tag: undefined,
+            measure: undefined,
             ...(message ? { message } : {}),
             ...(name ? { payerDisplayLabel: name } : {}),
           },

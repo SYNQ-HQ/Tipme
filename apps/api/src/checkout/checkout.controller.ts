@@ -10,6 +10,7 @@ import {
 } from '@tipme/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { deviceOf, mayMeasure } from '../analytics/visitor.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { CheckoutService } from './checkout.service.js';
 import { RateLimit } from './rate-limit.guard.js';
@@ -37,14 +38,21 @@ export class CheckoutController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body(new ZodValidationPipe(tipIntentRequestSchema)) body: TipIntentRequest,
     @Req() request: Request,
+    @Headers('user-agent') userAgent: string | undefined,
+    @Headers('sec-gpc') gpc: string | undefined,
+    @Headers('dnt') dnt: string | undefined,
   ): Promise<ApiDataResponse<TipIntentCreated>> {
     const key = idempotencyKeyPipe.transform(idempotencyKey, {
       type: 'custom',
       data: 'idempotency-key',
     });
+    // Only the kind of device goes on, and nothing at all for a browser that asked not to be.
+    const visitor = mayMeasure({ gpc, dnt })
+      ? { device: deviceOf(userAgent) }
+      : undefined;
     // The same address the intents rate limit counts (You collect, ruling P34).
     return {
-      data: await this.checkout.createIntent(body, key, request.ip),
+      data: await this.checkout.createIntent(body, key, request.ip, visitor),
     };
   }
 }

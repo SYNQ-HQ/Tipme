@@ -1678,9 +1678,16 @@ export const paymentAttempts = pgTable(
     // When a provider read first showed the money taken while its details (who bore the fee)
     // were not final: the receipt says the payment went through. Not an outcome; nothing is booked.
     collectedAt: timestamp('collected_at', { withTimezone: true }),
+    // How it was paid, as the partner's verified answer said on success: `card`, `bank_transfer`,
+    // or null when it named neither. A measurement: nothing about booking depends on it.
+    method: text('method'),
     createdAt: createdAt(),
   },
   (table) => [
+    check(
+      'payment_attempts_method',
+      sql`${table.method} IN ('card', 'bank_transfer')`,
+    ),
     unique('payment_attempts_number').on(table.intentId, table.attemptNumber),
     unique('payment_attempts_provider_reference').on(
       table.provider,
@@ -4568,6 +4575,43 @@ export const tipLinkTags = pgTable(
       'tip_link_tags_tag_format',
       sql`${table.tag} ~ '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'`,
     ),
+  ],
+);
+
+/**
+ * Measurement kept beside a tip (plan 2026-12-22): how the amount was picked, where the visit came
+ * from and the kind of device. No flow id, address or user agent, so no stored id links the tip to
+ * a visit; but someone with database access could match times on a quiet page, and the tip itself
+ * may hold a name. Never shown to owners, businesses, the public API or exports. Written with the
+ * tip, never changed.
+ *
+ * `tip_id` has no foreign key on purpose: adding one locks `tips` while the same migration run
+ * already holds `payment_attempts` (0179), and creating a tip locks them the other way round, so a
+ * tip being made at that moment could deadlock and fail. Tips are never deleted, only the page's
+ * content is, and `erasePageContent` removes these rows with it; the rest go after 90 days.
+ */
+export const tipMeasures = pgTable(
+  'tip_measures',
+  {
+    tipId: uuid('tip_id').primaryKey(),
+    amountChoice: text('amount_choice'),
+    channel: text('channel'),
+    device: text('device').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('tip_measures_created_at').on(table.createdAt),
+    check(
+      'tip_measures_amount_choice',
+      sql`${table.amountChoice} IN ('preselected', 'tapped', 'typed')`,
+    ),
+    check(
+      'tip_measures_channel',
+      sql`${table.channel} IN ('qr', 'link', 'instagram', 'x', 'facebook', 'whatsapp', 'search', 'direct', 'other')`,
+    ),
+    check('tip_measures_device', sql`${table.device} IN ('mobile', 'desktop')`),
   ],
 );
 

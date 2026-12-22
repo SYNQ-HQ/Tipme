@@ -1,5 +1,11 @@
 import type { ShareDisclosure, TipBusinessNote } from './business.js';
 import { z } from 'zod';
+import {
+  AMOUNT_CHOICES,
+  ANALYTICS_CHANNELS,
+  type AmountChoice,
+  type AnalyticsChannel,
+} from './analytics.js';
 import { SUPPORTER_KEY_PATTERN } from './supporters.js';
 import { tipLinkTag } from './tip-link.js';
 import type { ThanksSlip } from './thanks.js';
@@ -62,6 +68,23 @@ export type TipPurpose = (typeof tipPurposes)[number];
 const CAMPAIGN_ENDING = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Each part on its own: a bad one is dropped, and nothing left means no measure at all. */
+function tipMeasureOf(
+  value: unknown,
+): { amountChoice?: AmountChoice; channel?: AnalyticsChannel } | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const sent = value as Record<string, unknown>;
+  const amountChoice = AMOUNT_CHOICES.find(
+    (known) => known === sent['amountChoice'],
+  );
+  const channel = ANALYTICS_CHANNELS.find((known) => known === sent['channel']);
+  if (!amountChoice && !channel) return undefined;
+  return {
+    ...(amountChoice ? { amountChoice } : {}),
+    ...(channel ? { channel } : {}),
+  };
+}
+
 export const tipIntentRequestSchema = z
   .object({
     quoteId: z.uuid(),
@@ -118,6 +141,23 @@ export const tipIntentRequestSchema = z
       .meta({
         type: 'string',
         pattern: '^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$',
+      }),
+    /**
+     * Measurement only: how the amount was picked and where the visit came from. Lenient like
+     * `campaign`: anything unknown or malformed is dropped, never a refusal. Not part of the request
+     * fingerprint. Not kept when the browser sends a privacy signal or analytics is off; never shown
+     * to anyone.
+     */
+    measure: z
+      .unknown()
+      .optional()
+      .transform(tipMeasureOf)
+      .meta({
+        type: 'object',
+        properties: {
+          amountChoice: { type: 'string', enum: [...AMOUNT_CHOICES] },
+          channel: { type: 'string', enum: [...ANALYTICS_CHANNELS] },
+        },
       }),
   })
   .strict();

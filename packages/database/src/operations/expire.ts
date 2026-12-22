@@ -146,6 +146,7 @@ export async function expireStaleTips(input: {
             ...(answer.chargeReference
               ? { chargeReference: answer.chargeReference }
               : {}),
+            ...(answer.method ? { method: answer.method } : {}),
             signatureVerified: true,
             payload: { source: 'expiry' },
             now,

@@ -53,6 +53,8 @@ export interface PaymentEvent {
    */
   environment?: 'sandbox' | 'live';
   chargeReference?: string | null;
+  /** How it was paid, when a verified read says. Kept on a succeeded attempt; never checked. */
+  method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
   signatureVerified: true;
   payload: unknown;
   traceId?: string | null;
@@ -276,7 +278,10 @@ async function apply(
   traceId: string | null,
 ): Promise<EventOutcome> {
   const { attempt, tip, quote } = state;
-  const moveAttempt = async (to: AttemptStatus) => {
+  const moveAttempt = async (
+    to: AttemptStatus,
+    method: AttemptMethod | null = null,
+  ) => {
     // The provider reference is recorded once, from a verified event we act on (never from a
     // mismatched one), so the proof shows the reference that actually settled the attempt.
     const reference =
@@ -288,7 +293,12 @@ async function apply(
         : {};
     await tx
       .update(paymentAttempts)
-      .set({ status: to, startClaimedAt: null, ...reference })
+      .set({
+        status: to,
+        startClaimedAt: null,
+        ...reference,
+        ...(method ? { method } : {}),
+      })
       .where(eq(paymentAttempts.id, attempt.id));
     await recordTransition(tx, {
       entityType: 'attempt',
@@ -383,7 +393,7 @@ async function apply(
   }
 
   const now = event.now ?? new Date();
-  await moveAttempt('VERIFIED_SUCCEEDED');
+  await moveAttempt('VERIFIED_SUCCEEDED', attemptMethod(event.method));
   await moveTip('SUCCEEDED', now);
   // A fee-free tip uses up one credit once it is paid (never below zero; a quoted fee-free tip is
   // honoured even if the credits ran out meanwhile). A waived tip never uses one (W7).
@@ -519,6 +529,15 @@ async function apply(
   // Public API (step 4): paid on the partner's verified event and booked above.
   await recordTipEvent(tx, { tipId: tip.id, type: 'tip.paid', now });
   return 'applied';
+}
+
+type AttemptMethod = 'card' | 'bank_transfer';
+
+/** The stored form of a reported method; anything else is not recorded, never refused. */
+function attemptMethod(method: unknown): AttemptMethod | null {
+  if (method === 'NGN_CARD') return 'card';
+  if (method === 'NGN_BANK_TRANSFER') return 'bank_transfer';
+  return null;
 }
 
 /** The environment a collect tip was paid in: required from Bachs, `sandbox` for the pretend one. */

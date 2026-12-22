@@ -124,6 +124,7 @@ test('checkout recovery verifies matching provider evidence before attaching and
         currency: quote.currency,
         feeMinor: 0n,
         feePaidBy: 'platform',
+        method: 'NGN_CARD',
       };
     },
   };
@@ -143,11 +144,12 @@ test('checkout recovery verifies matching provider evidence before attaching and
   assert.equal(result.data.outcome, 'attached');
   const attempt = (
     await database.pool.query(
-      `SELECT status, provider_reference FROM payment_attempts WHERE id = $1`,
+      `SELECT status, provider_reference, method FROM payment_attempts WHERE id = $1`,
       [attemptId],
     )
   ).rows[0];
   assert.equal(attempt.status, 'VERIFIED_SUCCEEDED');
+  assert.equal(attempt.method, 'card');
   assert.equal(attempt.provider_reference, 'acct_ada123:chk_test123');
   await assertRepairAudited(database);
 });

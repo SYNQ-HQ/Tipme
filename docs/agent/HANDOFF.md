@@ -1,3 +1,9 @@
+# Current handoff: measuring paid tips and sharing, server part (22 December 2026)
+
+- Branch `feat/measurement`; not merged, not deployed. `payment_attempts.method`, `tip_measures` (90 days, then `paid_tips_by_*` totals), staff pages out of totals (`?staff=include`), privacy sections "When you tip" and "When you share your page", Ops Visibility line.
+- Passed: affected unit and integration files per task, and the privacy and Ops web tests. NOT run: the full integration and e2e suites (CI).
+- Next: the web part (Task 5), a fresh review of each PR, then the owner's yes before any merge or deployment. Release the server and privacy page first; roll back the web before the API. The privacy wording about "which page" holds fully only once the web part is out.
+
 # Current handoff: homepage redesign (`HomepageV2`) and flat buttons (9 December 2026)
 
 - Branch `feat/design-rework`. Changed: `app/page.tsx`, new `components/home/` (`hero-cards`, `how-tabs`, `offscreen-pause`, `sections`) and `app/home.css`; `home-claim.tsx` (field drops what the handle rule refuses as they type; `sanitizeHandleInput` in `lib/claim-check.ts`), `brand.tsx` (the straight arrow slides in a button); `globals.css` and `dashboard/dashboard.css` (old home rules out, button overrides now set `--btn-*` variables, both copies kept identical for `route-css.test.mjs`); `packages/ui` (`tokens.css`, `components.css`, `components.tsx`: new variants, `size`, busy and disabled links take no click); `packages/domain` (`utee` reserved); the board copied to `docs/design/redesign/boards/HomepageV2.dc.html`; docs: DECISION-LOG, `redesign/README.md`, `COMPONENT-STANDARDS.md`, `EXPERIENCE-AND-MOTION.md`, `TYPOGRAPHY.md`.

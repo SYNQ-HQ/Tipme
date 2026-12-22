@@ -157,6 +157,7 @@ export * from './operations/earnings-figures.js';
 export * from './operations/pro-savings.js';
 export * from './operations/campaigns.js';
 export * from './operations/tip-link-tags.js';
+export * from './operations/tip-measures.js';
 export * from './operations/campaign-pages.js';
 export * from './operations/recaps.js';
 export * from './operations/support.js';

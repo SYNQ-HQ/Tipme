@@ -1,3 +1,8 @@
+# Current task: measuring paid tips and sharing (22 December 2026)
+
+- Branch `feat/measurement`, plan `docs/superpowers/plans/2026-12-22-measurement.md`; two PRs into `dev`, neither merged or deployed. First: server, privacy page, Ops words and records (migrations 0179 and 0180). Second: the web sends amount choice, channel and per-page shares. Ruling in ADR-0010 (amendment of 22 Dec); D-07 stays OPEN.
+- Release order: server and privacy page first, then the web; roll back the web before the API.
+
 # Current task: homepage redesign (`HomepageV2`) and flat buttons (9 December 2026)
 
 - Branch `feat/design-rework` from `main`; not merged, not pushed. The owner's new homepage design (`docs/design/redesign/boards/HomepageV2.dc.html`) built in `app/page.tsx`, `components/home/` and `app/home.css`, plus one new flat, springy button for the whole site (`packages/ui`: `--btn-*` tokens, `tm-button` variants `primary`, `continue` (ink), `secondary`, `outline`, `inverse`, `quiet`, sizes `sm`/`md`/`lg`). Rulings in DECISION-LOG 2026-12-09.

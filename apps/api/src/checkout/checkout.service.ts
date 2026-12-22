@@ -281,6 +281,8 @@ export class CheckoutService {
     idempotencyKey: string,
     /** The supporter's address, as the rate limit sees it; stored only as a keyed hash. */
     ip?: string,
+    /** Absent when the browser asked not to be measured (see visitor.ts). */
+    visitor?: { device: 'mobile' | 'desktop' },
   ): Promise<TipIntentCreated> {
     // The config gate first, as always: a closed copy or page answers nothing, a replay included.
     if (
@@ -292,10 +294,14 @@ export class CheckoutService {
     // The hold: only a replay by this key answers.
     const closed = !(await featureOn(this.database.db, 'live_payments'));
     const { db } = this.database;
-    const [recognitionOn, businessOn, sharesOn] = await Promise.all([
+    const [recognitionOn, businessOn, sharesOn, measureOn] = await Promise.all([
       featureOn(db, 'supporter_recognition'),
       featureOn(db, 'business'),
       featureOn(db, 'business_shares'),
+      // A measurement never fails a tip: a switch that can't be read records nothing.
+      request.measure && visitor
+        ? featureOn(db, 'analytics').catch(() => false)
+        : false,
     ]);
     // Keyed with the receipt-token secret under its own label (see intentAddressKey).
     const addressKey = intentAddressKey(this.config.STATUS_TOKEN_SECRET, ip);
@@ -321,12 +327,18 @@ export class CheckoutService {
         ? { businessMemberId: request.businessMemberId }
         : {}),
       ...(businessOn && sharesOn ? { sharesOn: true } : {}),
+      ...(measureOn && visitor
+        ? { measure: { ...request.measure, device: visitor.device } }
+        : {}),
     }).catch((error: unknown) => {
       // Closed, every refusal reads the same (an unknown quote too): only a replay gets through.
       if (closed && error instanceof OperationError)
         throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
       throw error;
     });
+    // The event name alone: nothing about the tip, what was sent or the database's error.
+    if (intent.measureFailed)
+      this.logger.warn({ event: 'checkout.measure_failed' });
     const start = await findAttemptStart(db, intent.attemptId);
     if (!start) throw new OperationError('ATTEMPT_NOT_FOUND');
     // Rows record 'bachs' for either environment; this copy's adapter is the one configured.

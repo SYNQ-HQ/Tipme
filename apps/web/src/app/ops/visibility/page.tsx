@@ -33,8 +33,8 @@ function TodaysVisibility() {
     <div className="ops-dashboard ops-page-body">
       <h1>Visibility</h1>
       <p className="tm-hint">
-        {shortDate(v.from)} to {shortDate(v.to)} ({v.days} days). Anonymous: no
-        names, numbers or ids that link visits together.
+        {shortDate(v.from)} to {shortDate(v.to)} ({v.days} days). No names,
+        numbers or ids that link visits together. Staff pages are left out.
       </p>
       {!data.collecting && (
         <Slip dense tone="neutral" title="Anonymous collection is off">
