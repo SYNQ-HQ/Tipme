@@ -30,10 +30,15 @@ export interface BusinessPro {
   /** A purchase still open, whichever owner opened it. */
   openPurchase:
     | (ProPurchase & {
-        /** Paying it saves the card and turns auto-renew on, whichever owner pays. */
+        /** Paying it by card saves that card and turns auto-renew on, whichever owner pays. */
         startsAutoRenew: boolean;
       })
     | null;
+  /**
+   * Money was taken for this business and staff are checking it: buying is refused
+   * (PRO_PAYMENT_IN_REVIEW) and no card is charged until they settle it. Owners only.
+   */
+  paymentUnderReview: boolean;
   /** Null for a location manager. */
   price: ProPrice | null;
   /** Card only for now (the partner's page also takes bank transfer). Empty for a location manager. */

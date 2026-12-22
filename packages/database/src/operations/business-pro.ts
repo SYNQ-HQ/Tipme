@@ -19,6 +19,7 @@ import { type ProAutoRenewProvider, renewalRefused } from './pro-auto-renew.js';
 import { paidMonthsAt } from './paid-months.js';
 import { currentProPrice, type ProPriceRow } from './pro-price.js';
 import {
+  businessPaymentUnderReview,
   openProCheckout,
   type ProCheckoutProvider,
   type ProPurchaseView,
@@ -50,6 +51,8 @@ export async function businessProState(
   next: BusinessPeriodView | null;
   /** `startsAutoRenew`: its checkout saves the card and turns auto-renew on, whoever pays it. */
   openPurchase: (ProPurchaseView & { startsAutoRenew: boolean }) | null;
+  /** A payment was taken and staff haven't settled it (businessPaymentUnderReview). */
+  paymentUnderReview: boolean;
   price: ProPriceRow | null;
   lapsedAt: Date | null;
   /** The saved card was refused for this month (renewalRefused). */
@@ -88,6 +91,7 @@ export async function businessProState(
     openPurchase: open
       ? { ...view(open), startsAutoRenew: open.saveCard }
       : null,
+    paymentUnderReview: await businessPaymentUnderReview(db, businessId),
     price: await currentProPrice(db, now, 'business'),
     lapsedAt: business.proLapsedAt,
     renewalRefused: await renewalRefused(db, { businessId }, now),

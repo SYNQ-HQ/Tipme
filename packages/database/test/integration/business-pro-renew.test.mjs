@@ -10,6 +10,7 @@ import {
   DEMO_PROFILES,
   expireDuePeriods,
   mailSealing,
+  openIssueFromEvent,
   prepareProAutoRenew,
   queueBusinessProPriceNotices,
   reconcileProPurchases,
@@ -17,6 +18,7 @@ import {
   recordSavedCard,
   renewBusinessesAutomatically,
   renewProAutomatically,
+  resolveIssue,
   sendBusinessProReminders,
   sendProReminders,
   turnOffBusinessAutoRenew,
@@ -334,6 +336,78 @@ test('an open purchase says whether paying it turns auto-renew on', async (t) =>
   await q('DELETE FROM pro_purchases');
   await buy({ autoRenew: fake });
   assert.equal((await open()).startsAutoRenew, true);
+});
+
+/** The worker's part: the staff issue each review raised. Then `close` is staff settling them. */
+async function reviewIssues(db, q) {
+  for (const event of await q(
+    `SELECT event_type, dedupe_key, payload FROM outbox_events
+      WHERE event_type IN ('pro.amount_mismatch', 'pro.conflict')`,
+  ))
+    await openIssueFromEvent(db.db, {
+      eventType: event.event_type,
+      dedupeKey: event.dedupe_key,
+      payload: event.payload,
+    });
+  return async () => {
+    for (const { id } of await q(`SELECT id FROM issues WHERE status = 'open'`))
+      await resolveIssue(db.db, {
+        issueId: id,
+        staffUserId: TOBI_USER,
+        reason: 'Sent back at the partner',
+        outcome: 'resolved_by_provider',
+      });
+  };
+}
+const short = { ...paid, amountMinor: PRICE - 100n };
+
+test('a payment under review is reported and nothing more can be bought, until staff settle it', async (t) => {
+  const { db, q, biz, buy, confirm } = await setup(t);
+  const state = async () =>
+    (await businessProState(db.db, biz.businessId, NOW)).paymentUnderReview;
+  assert.equal(await state(), false);
+  await seedManager(db, { businessId: biz.businessId, userId: TOBI_USER });
+  const key = randomUUID();
+  const bought = await buy({ idempotencyKey: key });
+  assert.equal((await confirm(bought.purchaseId, short)).outcome, 'review');
+  const refused = { code: 'PRO_PAYMENT_IN_REVIEW' };
+  // At once, before the worker has raised the issue, and while it is open.
+  assert.equal(await state(), true);
+  await assert.rejects(buy(), refused);
+  await assert.rejects(buy({ userId: TOBI_USER }), refused);
+  const settle = await reviewIssues(db, q);
+  assert.equal(await state(), true);
+  await assert.rejects(buy(), refused);
+  // A retry of the same press still gets its own purchase, and another business can buy.
+  assert.equal(
+    (await buy({ idempotencyKey: key })).purchaseId,
+    bought.purchaseId,
+  );
+  const other = await seedBusiness(db, { slug: 'other-cafe' });
+  await buy({ businessId: other.businessId });
+
+  await settle();
+  assert.equal(await state(), false);
+  const again = await buy();
+  assert.equal(again.status, 'PENDING');
+  // Settled once is settled: a second review is its own.
+  await confirm(again.purchaseId, short);
+  assert.equal(await state(), true);
+  await assert.rejects(buy(), refused);
+});
+
+test('no card is charged for a month while a payment is under review', async (t) => {
+  const { db, q, fake, buy, confirm, month, renew } = await setup(t);
+  const period = await month({ card: true });
+  const byHand = await buy();
+  await confirm(byHand.purchaseId, short);
+  const settle = await reviewIssues(db, q);
+  const lastDay = plus(period.ends_at, -12 * HOUR);
+  await renew(lastDay);
+  assert.equal(fake.charges.length, 0);
+  await settle();
+  await renew(plus(lastDay, HOUR));
+  assert.equal(fake.charges.length, 1);
 });
 
 test('sweeps running at once put each notice in the bell once', async (t) => {

@@ -188,6 +188,11 @@ function summaryOf(
     : subject.businessId && kind.startsWith('pro_')
       ? 'a business'
       : 'a recipient';
+  // Closing the issue is what settles a business's review (businessPaymentUnderReview).
+  const blocksBuying =
+    page === 'a business'
+      ? " The business can't pay for Pro again until this issue is closed."
+      : '';
   switch (kind) {
     case 'payment_mismatch':
       // TipMe Giving (Task 18): a gift's read-back, not a tip's.
@@ -265,11 +270,11 @@ function summaryOf(
     case 'pending_recovery':
       return `Someone asked to move ${handle ? `@${handle}’s` : 'an'} account to a new number by email recovery. It waits 24 hours.`;
     case 'pro_amount_mismatch':
-      return `A Pro payment for ${page} came back from the partner with a different amount or currency than its purchase. Nothing was booked and no Pro month started. Check it in the partner dashboard.`;
+      return `A Pro payment for ${page} came back from the partner with a different amount or currency than its purchase. Nothing was booked and no Pro month started. Check it in the partner dashboard.${blocksBuying}`;
     case 'pro_late_payment':
       return `A Pro payment for ${page} was confirmed after its checkout had ended (a late bank transfer). It was credited: their Pro month starts from the confirmation.`;
     case 'pro_conflict':
-      return `The partner reported a Pro payment for ${page} as failed after TipMe had confirmed it paid, or a paid one that couldn't start a month. Check it in the partner dashboard.`;
+      return `The partner reported a Pro payment for ${page} as failed after TipMe had confirmed it paid, or a paid one that couldn't start a month. Check it in the partner dashboard.${blocksBuying}`;
     case 'pro_collect_unknown':
       if (subject.chargePurchaseId)
         return `An automatic Pro renewal for ${page} was sent to the partner 23 hours ago or more and still isn't settled: no clear answer came, or the partner has the charge and hasn't said paid or failed. The card may have been charged. TipMe won't charge it again, and nothing else can be bought until this is settled. Look for reference ${subject.chargePurchaseId} in the partner dashboard.`;

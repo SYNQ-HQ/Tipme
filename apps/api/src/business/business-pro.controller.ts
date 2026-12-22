@@ -156,6 +156,7 @@ export class BusinessProController {
                 startsAutoRenew: state.openPurchase.startsAutoRenew,
               }
             : null,
+        paymentUnderReview: isOwner && state.paymentUnderReview,
         price:
           isOwner && state.price
             ? {

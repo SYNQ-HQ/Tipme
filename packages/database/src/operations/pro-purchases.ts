@@ -205,6 +205,27 @@ export async function lockPurchase(
   return row;
 }
 
+/**
+ * A payment for this business was taken and staff haven't settled it. REVIEW is a purchase's last
+ * status, so settled means its issue (one per review, keyed by the purchase) is resolved. Until the
+ * worker has opened that issue, it is still under review.
+ */
+export async function businessPaymentUnderReview(
+  db: Database | Tx,
+  businessId: string,
+): Promise<boolean> {
+  const { rows } = await db.execute(sql`
+    SELECT 1 FROM pro_purchases p
+     WHERE p.business_id = ${businessId} AND p.status = 'REVIEW'
+       AND NOT EXISTS (
+         SELECT 1 FROM issues i
+          WHERE i.status = 'resolved' AND i.kind IN ('pro_amount_mismatch', 'pro_conflict')
+            AND (starts_with(i.dedupe_key, 'event.pro.amount_mismatch.' || p.id::text)
+              OR starts_with(i.dedupe_key, 'event.pro.conflict.' || p.id::text)))
+     LIMIT 1`);
+  return rows.length > 0;
+}
+
 /** Whose Pro a purchase buys: a page's, a business's, or a Giving organisation's (Task 13). */
 export type ProSubject = MoneyOwner | { organisationId: string };
 
@@ -221,7 +242,8 @@ const purchaseColumns = (subject: ProSubject) =>
  * Opens a purchase at the server's price, under the subject's lock (the page's, or for Business Pro
  * the business's, or for Giving Pro the organisation's): refused when the client's expected amount
  * differs (PRO_PRICE_CHANGED), a month is already queued (PRO_ALREADY_RENEWED) or another purchase
- * is open (PRO_PURCHASE_OPEN). A business must be verified (BUSINESS_NOT_VERIFIED, ruling R11), is
+ * is open (PRO_PURCHASE_OPEN), or, for a business, one is under review (PRO_PAYMENT_IN_REVIEW). A
+ * business must be verified (BUSINESS_NOT_VERIFIED, ruling R11), is
  * priced from the business plan and names the owner who pays (`boughtBy`); an organisation the
  * same (GIVING_NOT_VERIFIED, the giving plan, and GIVING_PRO_NOT_FOR_SALE while it has no price,
  * O3). The same Idempotency-Key returns the same purchase. Claims the purchase's one partner create
@@ -357,6 +379,12 @@ export function requestProPurchase(
           ),
         );
       if (open) throw new OperationError('PRO_PURCHASE_OPEN');
+      // TODO: a page's Pro and Giving Pro have the same gap; only a business's is closed here.
+      if (
+        isBusiness &&
+        (await businessPaymentUnderReview(tx, subject.businessId))
+      )
+        throw new OperationError('PRO_PAYMENT_IN_REVIEW');
       if (input.guard) await input.guard(tx, price);
       const id = newId();
       const status = input.status ?? 'PENDING';

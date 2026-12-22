@@ -1,6 +1,6 @@
 /**
  * Business Pro (owner's decisions, 14 Nov 2026; plan 2026-11-14-business-pro-and-signup, Task A2).
- * Business Free has 3 staff and 1 location; Business Pro 25 of each, and above that "Talk to us".
+ * Business Free has 3 staff and 1 location; Business Pro 25 of each.
  * Owners never count toward the staff limit. A limit only stops adding: it never removes or blocks
  * anyone already there, and never stops a tip.
  */
