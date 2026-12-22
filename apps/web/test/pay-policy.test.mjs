@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   createPayScriptReader,
-  isPayPath,
   payPageHeaders,
   payScriptOrigin,
 } from '../src/lib/pay/pay-policy.ts';
+import { isPayPath } from '../src/lib/pay/pay-path.ts';
+import { isQuietPath } from '../src/lib/quiet-path.ts';
 import {
   contentSecurityPolicy,
   routeHeaders,
@@ -147,4 +148,11 @@ test('every other page’s policy names no partner, and next.config has no entry
     contentSecurityPolicy({ apiOrigin: API, dev: false, frames: false }),
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.tipme.example; font-src 'self' data:; connect-src 'self' https://api.tipme.example; media-src 'self'; manifest-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
   );
+});
+
+test('the payment page and the tip button’s frame send nothing of their own; every other page does', () => {
+  for (const path of [`/pay/${ID}`, '/embed/ada'])
+    assert.equal(isQuietPath(path), true, path);
+  for (const path of ['/', '/pay', `/tip/${ID}`, `/checkout/${ID}`, '/@ada'])
+    assert.equal(isQuietPath(path), false, path);
 });

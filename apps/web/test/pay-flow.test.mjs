@@ -363,6 +363,9 @@ test('a bad email stops before the partner is asked', async () => {
   assert.equal(t.stage(), 'form');
   assert.equal(t.flow.get().note, 'email');
   assert.equal(t.checkout.calls.includes('email'), false);
+  // Typing again takes the error away.
+  t.flow.typed();
+  assert.equal(t.flow.get().note, null);
   const partnerSaysNo = await paying({ partner: { badEmail: true } });
   assert.equal(partnerSaysNo.flow.get().note, 'email');
   assert.equal(partnerSaysNo.checkout.calls.includes('confirm'), false);

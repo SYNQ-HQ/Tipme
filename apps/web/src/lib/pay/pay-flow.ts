@@ -663,6 +663,10 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
       set({ method, note: null });
       void select();
     },
+    /** The email is being typed: what was wrong with the last one no longer applies. */
+    typed() {
+      if (state.stage === 'form' && state.note === 'email') set({ note: null });
+    },
     pay,
     sent: () => {
       if (state.stage === 'transfer') to('sent');

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Surface } from '@tipme/ui';
-import { isEmbedPath } from '@/lib/embed/embed-path';
+import { isQuietPath } from '@/lib/quiet-path';
 import { livePresence } from '@/lib/live-presence';
 import { readyMayCheck, updateCheckEveryMs } from '@/lib/update-check';
 
@@ -24,8 +24,8 @@ export function UpdateNotice() {
   useEffect(() => {
     // `next dev` has no stable build, and a page without a version has nothing to compare.
     if (process.env.NODE_ENV !== 'production' || !PAGE_VERSION) return;
-    // The tip button's frame checks nothing (public API step 7).
-    if (isEmbedPath(window.location.pathname)) return;
+    // The tip button's frame and the payment page check nothing (lib/quiet-path.ts).
+    if (isQuietPath(window.location.pathname)) return;
     let cancelled = false;
     let latest: AbortController | undefined;
     let lastCheckAt: number | null = null;

@@ -7,11 +7,8 @@ import { indexNowResponse } from '@/lib/indexnow';
 import { gateDecision, PREVIEW_COOKIE } from '@/lib/preview-gate';
 import { launchTargetFrom } from '@/lib/display-settings';
 import { readDisplaySettings } from '@/lib/display-settings-api';
-import {
-  createPayScriptReader,
-  isPayPath,
-  payPageHeaders,
-} from '@/lib/pay/pay-policy';
+import { isPayPath } from '@/lib/pay/pay-path';
+import { createPayScriptReader, payPageHeaders } from '@/lib/pay/pay-policy';
 import { contentSecurityPolicy } from '@/lib/security-headers';
 import { isSignInCheckPage } from '@/lib/sign-in-check/site-key';
 import { readSignInSiteKey } from '@/lib/sign-in-check/site-key-api';

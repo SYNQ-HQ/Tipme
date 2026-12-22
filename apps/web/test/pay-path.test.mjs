@@ -13,6 +13,10 @@ const giveForm = readFileSync(giveFormPath, 'utf8');
 // Public API step 3: a developer's hosted checkout opens the tip's checkout only from its Pay.
 const hostedPath = join(src, 'app/checkout/[id]/hosted-checkout-view.tsx');
 const hosted = readFileSync(hostedPath, 'utf8');
+// Own checkout (step 2): TipMe's payment page goes to the partner's own page only when our API says so.
+const payFlowPath = join(src, 'lib/pay/pay-flow.ts');
+const payFlow = readFileSync(payFlowPath, 'utf8');
+const payView = readFileSync(join(src, 'app/pay/[tipId]/pay-view.tsx'), 'utf8');
 
 function sources(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -48,7 +52,8 @@ test('nothing in the web app opens a checkout another way', () => {
       /checkoutUrl/.test(text) &&
       file !== formPath &&
       file !== giveFormPath &&
-      file !== hostedPath
+      file !== hostedPath &&
+      file !== payFlowPath
     )
       assert.match(
         name,
@@ -81,4 +86,32 @@ test('the hosted checkout has one way to pay: location.assign(result.data.checko
   assert.ok(ok > 0 && pay > ok, 'the redirect sits inside if (result.ok)');
   assert.doesNotMatch(hosted.slice(ok, pay), /\breturn\b/);
   assert.equal((hosted.match(/checkoutUrl/g) ?? []).length, 1);
+});
+
+test('TipMe’s payment page leaves for the partner only with the address our API answered', () => {
+  for (const [use] of payFlow.matchAll(/[^\n]*checkoutUrl[^\n]*/g))
+    assert.match(
+      use,
+      /opened\.ui === 'hosted'\) (return )?away\(opened\.checkoutUrl\);/,
+    );
+  assert.equal((payFlow.match(/deps\.replace\(/g) ?? []).length, 1);
+  assert.equal(
+    (payView.match(/location\.(replace|assign)\(/g) ?? []).length,
+    2,
+  );
+});
+
+test('the payment page keeps the email and the secret out of storage, addresses and logs', () => {
+  for (const [name, text] of [
+    ['pay-view', payView],
+    ['pay-flow', payFlow],
+  ]) {
+    assert.doesNotMatch(
+      text,
+      /console\.|track\(|localStorage|captureDeferred/,
+      name,
+    );
+    for (const [call] of text.matchAll(/setItem\([^)]*\)[^)]*\)/g))
+      assert.match(call, /setItem\(flagKey\(tipId\), flag\)/, name);
+  }
 });
