@@ -83,7 +83,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `pages.plan` | POST `/v1/ops/pages/{handle}/handle-changes`<br>POST `/v1/ops/pages/{profileId}/plan`<br>GET `/v1/ops/pages/{profileId}/pro` |
 | `pages.suspend` | GET `/v1/ops/pages/{profileId}/images/{image}`<br>POST `/v1/ops/pages/{profileId}/images/{image}/remove`<br>GET `/v1/ops/pages/{profileId}/studio-images/{imageId}`<br>POST `/v1/ops/pages/{profileId}/studio-images/{imageId}/remove`<br>POST `/v1/ops/pages/{profileId}/suspend`<br>POST `/v1/ops/pages/{profileId}/unsuspend` |
 | `payments.recheck` | POST `/v1/ops/recheck` |
-| `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
+| `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/businesses/{businessId}/payments`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
 | `payouts.resolve` | POST `/v1/ops/issues/{id}/payout-apply`<br>POST `/v1/ops/issues/{id}/payout-mark-failed`<br>POST `/v1/ops/issues/{id}/payout-read`<br>POST `/v1/ops/issues/{id}/payout-resume`<br>GET `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>POST `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>GET `/v1/ops/withdrawals-switch`<br>POST `/v1/ops/withdrawals-switch` |
 | `private.view` | POST `/v1/ops/business-notes/{tipId}/reveal`<br>POST `/v1/ops/businesses/{id}/reveal`<br>POST `/v1/ops/email/messages/{id}/reveal-recipient`<br>POST `/v1/ops/giving/organisations/{id}/documents/{docId}/open`<br>POST `/v1/ops/giving/organisations/{id}/reveal`<br>POST `/v1/ops/issues/{id}/reveal`<br>POST `/v1/ops/providers/suppressions/lookup`<br>POST `/v1/ops/users/{id}/reveal` |
 | `pro.price` | GET `/v1/ops/business-pro-price`<br>POST `/v1/ops/business-pro-price`<br>GET `/v1/ops/giving-pro-price`<br>POST `/v1/ops/giving-pro-price`<br>GET `/v1/ops/pro-price`<br>POST `/v1/ops/pro-price` |
@@ -262,6 +262,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/businesses/{id}/members/{memberId}/shift/start` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/notes` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/notes/{tipId}/report` | yes | – | – |
+| GET | `/v1/me/businesses/{id}/pro` | n/a (read) | – | – |
+| POST | `/v1/me/businesses/{id}/pro/auto-renew/off` | yes | – | – |
+| POST | `/v1/me/businesses/{id}/pro/purchases` | yes | – | – |
+| GET | `/v1/me/businesses/{id}/pro/purchases/{purchaseId}` | n/a (read) | – | – |
 | GET | `/v1/me/businesses/{id}/shares` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/shares` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/shares/{agreementId}/accept` | yes | – | – |
@@ -641,6 +645,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/plan-fees` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/pro-price` | `pro.price` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/pro-price` | `pro.price` | yes | `ops_request` | – |
+| GET | `/v1/ops/pro/businesses/{businessId}/payments` | `payments.repair` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/pro/pages/{profileId}/payments` | `payments.repair` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/pro/purchases/{purchaseId}/refund` | `payments.repair` | yes | `ops_request` | – |
 | GET | `/v1/ops/providers/mail` | `issues.view,providers.manage` | n/a (read) | – | – |

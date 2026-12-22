@@ -154,6 +154,7 @@ import {
   collectTransferForStaff,
   recordReviewTransferPaid,
 } from './collect-transfers.js';
+import { queueBusinessProPriceNotices } from './business-pro-renew.js';
 import { acting, servicesOf } from './serious-actions-acting.js';
 import { registerGivingRouteActions } from './serious-actions-giving-route.js';
 import { registerAppFeeActions } from './serious-actions-app-fees.js';
@@ -1113,8 +1114,8 @@ const businessProPriceChange = acting<{
       old,
     );
   },
-  act: (tx, { amountMinor, oldAmountMinor }, context) =>
-    setProPrice(tx, {
+  act: async (tx, { amountMinor, oldAmountMinor }, context) => {
+    const set = await setProPrice(tx, {
       amountMinor: checkedProPrice(amountMinor),
       oldAmountMinor: checkedOldPrice(
         oldAmountMinor,
@@ -1125,10 +1126,18 @@ const businessProPriceChange = acting<{
       approvedBy: context.approverId ?? null,
       reason: context.reason,
       now: context.now,
-    }).then((set) => ({
-      id: set.id,
-      amountMinor: String(set.amountMinor),
-    })),
+    });
+    // Businesses that renew by themselves hear of it before the new price is charged (Task B2). The
+    // old price shown beside it may change alone: that charges nobody differently.
+    if (set.previousMinor !== null && set.previousMinor !== set.amountMinor)
+      await queueBusinessProPriceNotices(tx, context.services?.sealing, {
+        priceId: set.id,
+        fromMinor: set.previousMinor,
+        toMinor: set.amountMinor,
+        now: context.now,
+      });
+    return { id: set.id, amountMinor: String(set.amountMinor) };
+  },
 });
 
 /*
@@ -1181,7 +1190,14 @@ const proRefund = acting<{ purchaseId: string }>({
   permission: 'payments.repair',
   subjects: async ({ purchaseId }, db) => {
     const facts = await proRefundFacts(db, purchaseId, new Date());
-    if (facts.businessId) return openBusinessOwners(db, facts.businessId);
+    // Whoever paid too, an owner still or not: the money goes back to their card.
+    if (facts.businessId)
+      return [
+        ...new Set([
+          ...(await openBusinessOwners(db, facts.businessId)),
+          ...(facts.boughtBy ? [facts.boughtBy] : []),
+        ]),
+      ];
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
   target: ({ purchaseId }) => purchaseId,
@@ -1194,7 +1210,7 @@ const proRefund = acting<{ purchaseId: string }>({
     const paidOn = facts.paidAt
       ? facts.paidAt.toISOString().slice(0, 10)
       : 'an unknown day';
-    return `Refund ${naira(facts.amountMinor ?? 0n)} of the Pro card payment ending ${purchaseId.slice(-6)} (paid ${paidOn}) on the member's request. Their Pro month ends when the payment partner confirms the refund; the card fee isn't returned.`;
+    return `Refund ${naira(facts.amountMinor ?? 0n)} of the ${facts.businessId ? 'Business Pro' : 'Pro'} card payment ending ${purchaseId.slice(-6)} (paid ${paidOn}) on the member's request. Their Pro month ends when the payment partner confirms the refund; the card fee isn't returned.`;
   },
   act: (tx, { purchaseId }, context) =>
     askProRefund(tx, {

@@ -1,0 +1,58 @@
+import type { BusinessPlanName, BusinessUsage } from './business.js';
+import type { MyPro, ProPrice, ProPurchase } from './pro.js';
+
+/**
+ * Buying Business Pro (owner, 14 Nov and 22 Dec 2026): a business's own plan, paid by an owner on our
+ * payment partner's checkout. Amounts are kobo, sent as strings of digits; the server is the only
+ * source of the price. Buying takes `proPurchaseRequestSchema` and answers a `ProPurchase`.
+ */
+
+/** How a paid month was paid. */
+export type ProPaidByName = NonNullable<MyPro['current']>['paidBy'];
+
+/**
+ * `GET /v1/me/businesses/:id/pro`, for the business's owners and location managers. A location
+ * manager gets the plan, its months and the limits, and whom to ask; never the price, the open
+ * purchase or how it renews.
+ */
+export interface BusinessPro {
+  plan: BusinessPlanName;
+  usage: BusinessUsage;
+  /** The month covering now, its grace included. */
+  current: {
+    startsAt: string;
+    endsAt: string;
+    graceEndsAt: string;
+    paidBy: ProPaidByName;
+  } | null;
+  /** A month already paid for after this one. */
+  next: { startsAt: string; endsAt: string } | null;
+  /** A purchase still open, whichever owner opened it. */
+  openPurchase: ProPurchase | null;
+  /** Null for a location manager. */
+  price: ProPrice | null;
+  /** Card only for now (the partner's page also takes bank transfer). Empty for a location manager. */
+  methods: ('card' | 'balance')[];
+  /** The business's balance, once paying from it is offered; null until then. */
+  balanceMinor: string | null;
+  /** Buying is open for this business on this copy. */
+  billingOn: boolean;
+  /** The reader is an owner of a verified business. Buying also needs `billingOn`. */
+  canBuy: boolean;
+  autoRenew: {
+    /** What the opt-in can be offered for. `card` is false while another owner's card renews it. */
+    available: { card: boolean; balance: boolean };
+    /** The month will be paid by itself a day before it ends. */
+    on: boolean;
+    source: 'balance' | 'saved_card' | null;
+  };
+  /** When Business Pro last ended; null while it runs or never ran. */
+  lapsedAt: string | null;
+  /** For a location manager's "Ask the owner, …"; null for an owner. */
+  ownerName: string | null;
+}
+
+/** `POST /v1/me/businesses/:id/pro/auto-renew/off`, for any owner. */
+export interface BusinessProAutoRenew {
+  on: boolean;
+}

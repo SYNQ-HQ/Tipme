@@ -513,3 +513,29 @@ test('the pretend partner raises a dispute on TipMe’s own charge, takes eviden
   await assert.rejects(mock.decideDispute(disputeId, 'won'));
   await assert.rejects(mock.decideDispute('mock_dsp_nope', 'won'));
 });
+
+test('a saved-card charge whose answer was lost is found by its reference; one never sent is not', async () => {
+  const mock = provider();
+  const reference = randomUUID();
+  await mock.markNextMove('cust_1', 'uncertain');
+  await assert.rejects(
+    mock.chargeSavedCard({
+      customerReference: 'cust_1',
+      paymentMethodReference: 'pm_1',
+      amountMinor: 250000n,
+      currency: 'NGN',
+      reference,
+      idempotencyKey: `tipme-pro-${reference}`,
+    }),
+    UncertainProviderOutcomeError,
+  );
+  const found = await mock.findSavedCardCharge({ reference });
+  assert.equal(
+    (await mock.verifyTransaction(found.providerReference)).status,
+    'succeeded',
+  );
+  assert.equal(
+    await mock.findSavedCardCharge({ reference: randomUUID() }),
+    null,
+  );
+});

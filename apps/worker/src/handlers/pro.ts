@@ -1,8 +1,11 @@
 import type { FeatureSwitch, LiveMessage } from '@tipme/contracts';
 import {
+  businessLiveAudience,
   expireDuePeriods,
   livePaymentsHolds,
+  renewBusinessesAutomatically,
   renewProAutomatically,
+  sendBusinessProReminders,
   sendProReminders,
   type Database,
   type MailSealing,
@@ -29,11 +32,14 @@ export async function handleProExpire(deps: {
    * plan. Null or left out when no revalidation secret is set.
    */
   revalidateGiving?: ((slug: string) => Promise<void>) | null;
+  /** A business's public pages, by slug, after Business Pro ended or started again. */
+  revalidateBusiness?: ((slug: string) => Promise<void>) | null;
   publishLive: (messages: LiveMessage[]) => Promise<void>;
   revalidateWithinMs?: number;
   log?: (entry: Record<string, unknown>) => void;
   /** For tests: the sweep itself has its own integration tests. */
   expire?: typeof expireDuePeriods;
+  audience?: typeof businessLiveAudience;
   /** The `giving` switch: Giving organisations' months are swept only while it is on (Task 13). */
   givingOn?: boolean;
 }): Promise<'swept'> {
@@ -57,8 +63,19 @@ export async function handleProExpire(deps: {
           organisations.map((change) => revalidateGiving(change.slug)),
         )
       : Promise.resolve([]);
+  // Business Pro ended or started again: the business's people are told (business.changed) and its
+  // public pages refreshed. Never a page's profile.changed.
+  const businesses = result.businessChanges ?? [];
+  const revalidateBusiness = deps.revalidateBusiness;
+  const businessesDone = Promise.allSettled([
+    ...businesses.map((change) => signalBusinessChanged(deps, change)),
+    ...(revalidateBusiness
+      ? businesses.map((change) => revalidateBusiness(change.slug))
+      : []),
+  ]);
+  const othersDone = Promise.all([givingDone, businessesDone]);
   if (result.changed.length === 0) {
-    await within(givingDone, deps);
+    await within(othersDone, deps);
     return 'swept';
   }
   await deps.publishLive(
@@ -73,8 +90,29 @@ export async function handleProExpire(deps: {
         result.changed.map((page) => revalidate(page.handleLower)),
       )
     : Promise.resolve([]);
-  await within(Promise.all([pagesDone, givingDone]), deps);
+  await within(Promise.all([pagesDone, othersDone]), deps);
   return 'swept';
+}
+
+/** `business.changed` to a business's managers and staff, as the API's signalBusiness sends it. */
+export async function signalBusinessChanged(
+  deps: {
+    db: Database;
+    publishLive: (messages: LiveMessage[]) => Promise<void>;
+    audience?: typeof businessLiveAudience;
+  },
+  { businessId }: { businessId: string },
+): Promise<void> {
+  const users = await (deps.audience ?? businessLiveAudience)(deps.db, {
+    businessId,
+  });
+  if (users.length > 0)
+    await deps.publishLive(
+      users.map((user) => ({
+        to: { user },
+        type: 'business.changed' as const,
+      })),
+    );
 }
 
 /** Waits for the revalidations, but no longer than `revalidateWithinMs`; late is only logged. */
@@ -125,7 +163,7 @@ const HOLD_CATCH_UP_MS = 7 * 86_400_000;
 /**
  * The `pro.renew` job, every 15 minutes (plan Task 10): charges only while `pro_auto_renew` is on.
  * The live payments hold (spec 2026-12-14): while `live_payments` is off, no new renewal starts (the
- * months due wait; lost answers are still asked again with their key); once it is on, a month whose
+ * months due wait; lost answers are still looked up and, if never received, sent again); once it is on, a month whose
  * last day fell in a hold is renewed only if its grace is still running and auto-renew is on now; a
  * month whose grace ended during the hold lapses as today. A failed switch read keeps the last value
  * read, else off: held.
@@ -142,7 +180,9 @@ export async function handleProRenew(deps: {
   holds?: typeof livePaymentsHolds;
 }): Promise<'skipped' | 'held' | 'renewed'> {
   // Switched off (or queued before it went off): nothing is charged.
-  if (!(await deps.switchOn('pro_auto_renew'))) return 'skipped';
+  // Read again before each charge too: a sweep can run for minutes.
+  const mayRetry = () => deps.switchOn('pro_auto_renew');
+  if (!(await mayRetry())) return 'skipped';
   const held = !(await deps.switchOn('live_payments'));
   const now = deps.now();
   const holds = held
@@ -161,6 +201,10 @@ export async function handleProRenew(deps: {
       sealing: deps.sealing,
       held,
       holds,
+      clock: deps.now,
+      mayCharge: async () =>
+        (await mayRetry()) && (await deps.switchOn('live_payments')),
+      mayRetry,
     });
     totals.charged += result.charged;
     totals.retried += result.retried;
@@ -172,4 +216,111 @@ export async function handleProRenew(deps: {
     holds: holds.length,
   });
   return held ? 'held' : 'renewed';
+}
+
+/**
+ * Personal Pro's half of a job, then Business Pro's, whatever happened to the first; a failure is
+ * reported once both have run.
+ */
+export async function bothHalves<T>(
+  personal: () => Promise<T>,
+  business: () => Promise<unknown>,
+): Promise<T> {
+  const [first] = await Promise.allSettled([personal()]);
+  const [second] = await Promise.allSettled([business()]);
+  if (first.status === 'rejected' && second.status === 'rejected')
+    throw new AggregateError(
+      [first.reason, second.reason],
+      'Both halves failed',
+    );
+  if (first.status === 'rejected') throw first.reason;
+  if (second.status === 'rejected') throw second.reason;
+  return first.value;
+}
+
+/** Buying Business Pro is open, besides the live payments hold (the API's rule, POST …/pro/purchases). */
+async function businessBillingOn(
+  switchOn: (key: FeatureSwitch) => Promise<boolean>,
+): Promise<boolean> {
+  const on = await Promise.all([
+    switchOn('business'),
+    switchOn('business_pro'),
+    switchOn('pro_billing'),
+    switchOn('business_pro_billing'),
+  ]);
+  return on.every(Boolean);
+}
+
+/**
+ * Business Pro's half of the `pro.renew` job (plan 2026-11-14, Task B2): charges only while
+ * `pro_auto_renew` and buying Business Pro are on. Off, nothing is charged or sent again;
+ * reconciliation still reads the charges already made and looks up the lost ones. Live payments held:
+ * no new charge, only lost ones the partner never received sent again with their own key, and the hold is
+ * caught up after, as for personal Pro.
+ */
+export async function handleBusinessProRenew(deps: {
+  db: Database;
+  sealing: MailSealing;
+  now: () => Date;
+  providers: Iterable<[string, ProAutoRenewProvider]>;
+  switchOn: (key: FeatureSwitch) => Promise<boolean>;
+  log?: (entry: Record<string, unknown>) => void;
+  /** For tests. */
+  renew?: typeof renewBusinessesAutomatically;
+  holds?: typeof livePaymentsHolds;
+}): Promise<'skipped' | 'held' | 'renewed'> {
+  const mayRetry = async () =>
+    (await deps.switchOn('pro_auto_renew')) &&
+    (await businessBillingOn(deps.switchOn));
+  if (!(await mayRetry())) return 'skipped';
+  const held = !(await deps.switchOn('live_payments'));
+  const now = deps.now();
+  const holds = held
+    ? []
+    : await (deps.holds ?? livePaymentsHolds)(deps.db, {
+        since: new Date(now.getTime() - HOLD_CATCH_UP_MS),
+        now,
+      });
+  const totals = { charged: 0, retried: 0 };
+  for (const [providerName, provider] of deps.providers) {
+    if (!provider.chargeSavedCard) continue;
+    const result = await (deps.renew ?? renewBusinessesAutomatically)(deps.db, {
+      provider,
+      providerName,
+      now,
+      sealing: deps.sealing,
+      held,
+      holds,
+      clock: deps.now,
+      mayCharge: async () =>
+        (await mayRetry()) && (await deps.switchOn('live_payments')),
+      mayRetry,
+    });
+    totals.charged += result.charged;
+    totals.retried += result.retried;
+  }
+  deps.log?.({ event: 'business_pro.renew_swept', ...totals, held });
+  return held ? 'held' : 'renewed';
+}
+
+/**
+ * Business Pro's half of the `pro.reminders` job: once per month, 7 days before it ends, to every
+ * owner. Only while buying is switched on: a reminder to renew what can't be bought helps nobody.
+ */
+export async function handleBusinessProReminders(deps: {
+  db: Database;
+  sealing: MailSealing;
+  now: () => Date;
+  switchOn: (key: FeatureSwitch) => Promise<boolean>;
+  log?: (entry: Record<string, unknown>) => void;
+  remind?: typeof sendBusinessProReminders;
+}): Promise<'skipped' | 'reminded'> {
+  if (!(await businessBillingOn(deps.switchOn))) return 'skipped';
+  const { queued } = await (deps.remind ?? sendBusinessProReminders)(deps.db, {
+    now: deps.now(),
+    sealing: deps.sealing,
+    autoRenewOn: await deps.switchOn('pro_auto_renew'),
+  });
+  deps.log?.({ event: 'business_pro.reminders_sent', queued });
+  return 'reminded';
 }

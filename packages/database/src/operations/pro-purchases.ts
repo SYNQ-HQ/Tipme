@@ -6,7 +6,17 @@ import {
   PRO_PURCHASE_TRANSITIONS,
   type ProPurchaseStatus,
 } from '@tipme/domain';
-import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   businesses,
@@ -24,13 +34,25 @@ import { type MoneyOwner, ownerColumns, personOf } from './owner.js';
 import type { MailSealing } from './mail-queue.js';
 import { enqueueOutbox } from './outbox.js';
 import {
+  lockBusiness,
   type ProPaidBy,
+  recomputeBusinessPlan,
   recomputePlan,
   startBusinessPaidPeriod,
   startOrganisationPaidPeriod,
   startPaidPeriod,
 } from './pro-periods.js';
-import { recordSavedCardIn, renewalFailedIn } from './pro-auto-renew.js';
+import { businessPlanPath } from './business-pro.js';
+import { recordBusinessSavedCard } from './business-pro-renew.js';
+import {
+  attachFoundCharge,
+  chargesToLookUp,
+  flagLostCharges,
+  lookUpCharge,
+  recordSavedCardIn,
+  renewalFailedIn,
+  type FindSavedCardCharge,
+} from './pro-auto-renew.js';
 import { currentProPrice } from './pro-price.js';
 import { jsonSafe } from './provider-events.js';
 import { recordTransition } from './transitions.js';
@@ -73,6 +95,12 @@ export interface ProCheckoutProvider {
     expiresAt: Date;
   }>;
   verifyTransaction(providerReference: string): Promise<ProVerified>;
+}
+
+/** Reconciliation's calls. A partner without the lookup says so, so it can't be left out by mistake. */
+export interface ProReconcileProvider extends ProCheckoutProvider {
+  /** For a saved-card renewal whose answer was lost (pro-auto-renew.ts). */
+  findSavedCardCharge: FindSavedCardCharge | undefined;
 }
 
 export type ProPurchaseMethod = 'card' | 'balance' | 'saved_card';
@@ -150,6 +178,13 @@ export async function move(
   });
   row.status = to;
 }
+
+/** Whose purchase an alert is about: ids only. */
+export const aboutPurchase = (row: PurchaseRow) => ({
+  purchaseId: row.id,
+  profileId: row.profileId,
+  ...(row.businessId ? { businessId: row.businessId } : {}),
+});
 
 /** PENDING, COLLECTING or UNKNOWN: the partner's answer is still awaited. */
 export const isOpenPurchase = (status: string): boolean =>
@@ -682,6 +717,8 @@ export async function confirmProCheckout(
   /** A Giving organisation's purchase (Giving Pro, Task 13); then the other two are null. */
   organisationId: string | null;
   handleLower: string | null;
+  /** The business's slug when this call started its month (its public pages follow the plan). */
+  businessSlug: string | null;
   /**
    * True only when this call moved the purchase out of PENDING, COLLECTING or UNKNOWN (to PAID,
    * FAILED, EXPIRED or REVIEW): `pro.changed` goes once per settle (addendum §3.7). False for
@@ -698,6 +735,7 @@ export async function confirmProCheckout(
         outcome: ProConfirmOutcome,
         planChanged = false,
         handleLower: string | null = null,
+        businessSlug: string | null = null,
       ) => ({
         outcome,
         planChanged,
@@ -705,6 +743,7 @@ export async function confirmProCheckout(
         businessId: row.businessId,
         organisationId: row.organisationId,
         handleLower,
+        businessSlug,
         // `move` updates row.status, so this reads where the purchase ended up.
         settled: wasOpen && !isOpenPurchase(row.status),
       });
@@ -722,7 +761,7 @@ export async function confirmProCheckout(
             eventType: 'pro.conflict',
             aggregateId: row.id,
             dedupeSuffix: input.providerEventRowId ?? 'read',
-            payload: { purchaseId: row.id, profileId: row.profileId },
+            payload: aboutPurchase(row),
           });
         return done('already');
       }
@@ -745,7 +784,7 @@ export async function confirmProCheckout(
             ...event,
           });
           // An automatic renewal refused: the normal reminders and grace take over.
-          if (row.method === 'saved_card' && row.profileId !== null)
+          if (row.method === 'saved_card')
             await renewalFailedIn(tx, input.sealing, row, now);
         }
         return done('failed');
@@ -762,7 +801,7 @@ export async function confirmProCheckout(
           eventType: 'pro.amount_mismatch',
           aggregateId: row.id,
           dedupeSuffix: input.providerEventRowId ?? 'read',
-          payload: { purchaseId: row.id, profileId: row.profileId },
+          payload: aboutPurchase(row),
         });
         return done('review');
       }
@@ -778,6 +817,7 @@ export async function confirmProCheckout(
         endsAt: Date;
         planChanged: boolean;
         handleLower: string | null;
+        slug?: string;
       };
       const start = {
         purchaseId: row.id,
@@ -818,7 +858,7 @@ export async function confirmProCheckout(
             eventType: 'pro.conflict',
             aggregateId: row.id,
             dedupeSuffix: input.providerEventRowId ?? 'read',
-            payload: { purchaseId: row.id, profileId: row.profileId },
+            payload: aboutPurchase(row),
           });
           return done('review');
         }
@@ -837,12 +877,16 @@ export async function confirmProCheckout(
         },
       });
       // The pretend partner reports a card saved while paying here; the real one by webhook.
-      if (row.saveCard && verified.savedMethod && row.profileId !== null)
-        await recordSavedCardIn(tx, {
+      if (row.saveCard && verified.savedMethod) {
+        const saved = {
           provider: row.provider ?? '',
           ...verified.savedMethod,
           now,
-        });
+        };
+        if (row.profileId !== null) await recordSavedCardIn(tx, saved);
+        else if (row.businessId !== null)
+          await recordBusinessSavedCard(tx, saved);
+      }
       await postLedgerTransaction(tx, {
         operationType: 'pro_sale',
         operationKey: `pro.${row.id}`,
@@ -858,9 +902,8 @@ export async function confirmProCheckout(
         await enqueueOutbox(tx, {
           eventType: 'pro.late_payment',
           aggregateId: row.id,
-          payload: { purchaseId: row.id, profileId: row.profileId },
+          payload: aboutPurchase(row),
         });
-      // A business's receipt goes to the owner who paid with Phase B's mail (Task B4).
       if (row.profileId !== null)
         await mailOwner(tx, input.sealing, {
           profileId: row.profileId,
@@ -875,6 +918,28 @@ export async function confirmProCheckout(
           dedupeKey: `pro_receipt.${row.id}`,
           now,
         });
+      // Business Pro's receipt goes to the owner who paid, or whose saved card did (`bought_by`).
+      if (row.businessId !== null && row.boughtBy !== null) {
+        const [business] = await tx
+          .select({ name: businesses.name })
+          .from(businesses)
+          .where(eq(businesses.id, row.businessId));
+        await mailOwner(tx, input.sealing, {
+          userId: row.boughtBy,
+          type: 'business_pro_receipt',
+          data: {
+            businessId: row.businessId,
+            businessName: business?.name ?? 'your business',
+            amountMinor: String(row.amountMinor),
+            paidBy,
+            startsOn: lagosDateWords(period.startsAt),
+            endsOn: lagosDateWords(period.endsAt),
+            purchaseRef: row.id.replaceAll('-', '').slice(-8),
+          },
+          dedupeKey: `business_pro_receipt.${row.id}`,
+          now,
+        });
+      }
       // Giving Pro's receipt goes to the owner who paid (`bought_by`), in Giving's words.
       if (row.organisationId !== null && row.boughtBy !== null) {
         const [organisation] = await tx
@@ -897,23 +962,34 @@ export async function confirmProCheckout(
           now,
         });
       }
-      return done('paid', period.planChanged, period.handleLower);
+      return done(
+        'paid',
+        period.planChanged,
+        period.handleLower,
+        period.slug ?? null,
+      );
     }),
   );
 }
 
 const STALE_AFTER_MS = 2 * 60_000;
+/** Lost renewals looked up in one run, apart from the payments read back: at worst 10 seconds each. */
+const LOOKUPS_PER_RUN = 20;
 
 /**
  * Reconciliation (with the tips', every run): asks the partner about every open purchase older than
  * two minutes. A purchase whose create answer was lost is asked again with the same idempotency
  * key first (the partner returns the same checkout; no money moves by creating one). A partner
- * that says failed after the checkout's time expires it, so a new one can start.
+ * that says failed after the checkout's time expires it, so a new one can start. A saved-card charge
+ * whose answer was lost is looked up by its reference, whatever the switches: found, it is settled
+ * like any other; not found, only the renewal sweep may send it again. These have their own places in
+ * a run, the longest unasked first, so ones never found hold nothing up. A renewal still unsettled
+ * after 23 hours is put to staff (flagLostCharges).
  */
 export async function reconcileProPurchases(
   db: Database,
   input: {
-    provider: ProCheckoutProvider;
+    provider: ProReconcileProvider;
     providerName: string;
     now: Date;
     sealing: MailSealing;
@@ -928,10 +1004,11 @@ export async function reconcileProPurchases(
     businessId: string | null;
     organisationId: string | null;
     handleLower: string | null;
+    businessSlug: string | null;
     planChanged: boolean;
   }[];
   /** Each purchase this run moved out of the open states, whatever the outcome (`pro.changed`). */
-  settled: { profileId: string | null }[];
+  settled: { profileId: string | null; businessId?: string }[];
   checked: number;
   failed: number;
 }> {
@@ -943,9 +1020,15 @@ export async function reconcileProPurchases(
     .where(
       and(
         inArray(proPurchases.status, ['PENDING', 'UNKNOWN']),
-        // Balance payments have their own read-back (pro-balance.ts); a saved-card charge whose
-        // answer was lost is asked again by the renewal sweep, with its own key.
-        inArray(proPurchases.method, ['card', 'saved_card']),
+        // Balance payments have their own read-back (pro-balance.ts); a saved-card charge with no
+        // reference yet is looked up below.
+        or(
+          eq(proPurchases.method, 'card'),
+          and(
+            eq(proPurchases.method, 'saved_card'),
+            isNotNull(proPurchases.providerReference),
+          ),
+        ),
         eq(proPurchases.provider, input.providerName),
         lte(proPurchases.createdAt, before),
         or(
@@ -956,16 +1039,31 @@ export async function reconcileProPurchases(
     )
     .orderBy(asc(proPurchases.createdAt))
     .limit(input.limit ?? 50);
+  const find = input.provider.findSavedCardCharge?.bind(input.provider);
+  const lost = find
+    ? await db
+        .select()
+        .from(proPurchases)
+        .where(
+          and(
+            chargesToLookUp(now, before),
+            eq(proPurchases.provider, input.providerName),
+          ),
+        )
+        .orderBy(asc(proPurchases.updatedAt))
+        .limit(input.limit ?? LOOKUPS_PER_RUN)
+    : [];
   const paid: {
     profileId: string | null;
     businessId: string | null;
     organisationId: string | null;
     handleLower: string | null;
+    businessSlug: string | null;
     planChanged: boolean;
   }[] = [];
-  const settled: { profileId: string | null }[] = [];
+  const settled: { profileId: string | null; businessId?: string }[] = [];
   let failed = 0;
-  for (const row of rows) {
+  for (const row of [...rows, ...lost]) {
     try {
       let reference = row.providerReference;
       if (
@@ -974,11 +1072,18 @@ export async function reconcileProPurchases(
         row.method === 'card' &&
         input.provider.initializePlatformCheckout
       ) {
-        // A Giving organisation's purchase returns to its own plan section, on the same site.
+        // A Giving organisation's or a business's purchase returns to its own plan section, on the
+        // same site.
+        const ownPath =
+          row.organisationId !== null
+            ? `/dashboard/giving?org=${row.organisationId}#plan`
+            : row.businessId !== null
+              ? businessPlanPath(row.businessId)
+              : null;
         const back = (url: string | undefined) =>
-          row.organisationId === null
+          ownPath === null
             ? (url ?? 'https://usetipme.xyz/dashboard/settings#plan')
-            : `${new URL(url ?? 'https://usetipme.xyz').origin}/dashboard/giving?org=${row.organisationId}#plan`;
+            : `${new URL(url ?? 'https://usetipme.xyz').origin}${ownPath}`;
         const created = await input.provider.initializePlatformCheckout({
           purchaseId: row.id,
           amountMinor: row.amountMinor,
@@ -995,6 +1100,20 @@ export async function reconcileProPurchases(
         });
         reference = created.providerReference;
       }
+      if (!reference && row.method === 'saved_card' && find) {
+        const found = await lookUpCharge(db, find, {
+          purchaseId: row.id,
+          now,
+        });
+        if (found) {
+          reference = found.providerReference;
+          await attachFoundCharge(db, {
+            purchaseId: row.id,
+            providerReference: reference,
+            now,
+          });
+        }
+      }
       if (!reference) continue;
       const verified = await input.provider.verifyTransaction(reference);
       const result = await confirmProCheckout(db, {
@@ -1009,26 +1128,29 @@ export async function reconcileProPurchases(
           businessId: result.businessId,
           organisationId: result.organisationId,
           handleLower: result.handleLower,
+          businessSlug: result.businessSlug,
           planChanged: result.planChanged,
         });
-      if (result.settled) settled.push({ profileId: result.profileId });
+      if (result.settled)
+        settled.push({
+          profileId: result.profileId,
+          ...(result.businessId ? { businessId: result.businessId } : {}),
+        });
     } catch {
       // One purchase's trouble never stops the others; it is asked again next run.
       failed += 1;
     }
   }
-  return { paid, settled, checked: rows.length, failed };
+  // After the lookups, so staff aren't called for a charge this run settled.
+  await flagLostCharges(db, { now });
+  return { paid, settled, checked: rows.length + lost.length, failed };
 }
 
 /** A Pro month ended early by a paid refund or a lost dispute (ADR-0015): Pro ends at once. */
 export async function endProForReversal(
   db: Database,
   input: { purchaseId: string; eventRowId: string; endPro: boolean; now: Date },
-): Promise<{
-  profileId: string;
-  handleLower: string | null;
-  planChanged: boolean;
-}> {
+): Promise<EndedMonth> {
   return guarded(() =>
     db.transaction(async (tx) => {
       const row = await lockPurchase(tx, input.purchaseId);
@@ -1037,15 +1159,15 @@ export async function endProForReversal(
         aggregateId: row.id,
         dedupeSuffix: input.eventRowId,
         payload: {
-          purchaseId: row.id,
-          profileId: row.profileId,
+          ...aboutPurchase(row),
           providerEventRowId: input.eventRowId,
         },
       });
       if (!input.endPro || row.status !== 'PAID')
         return {
-          profileId: personOf(row.profileId),
+          ...purchaseOwner(row),
           handleLower: null,
+          businessSlug: null,
           planChanged: false,
         };
       return endPaidMonth(tx, row, input.now);
@@ -1053,26 +1175,49 @@ export async function endProForReversal(
   );
 }
 
+/** Whose month a reversal was about, and whether their plan changed: exactly one of the ids. */
+export interface EndedMonth {
+  profileId: string | null;
+  businessId: string | null;
+  handleLower: string | null;
+  businessSlug: string | null;
+  planChanged: boolean;
+}
+
+/**
+ * The page or the business a purchase is for. A Giving organisation's still throws NOT_A_PERSON:
+ * its month can't be refunded or ended here. TODO(giving-live): ruling G-R40.
+ */
+export const purchaseOwner = (row: {
+  profileId: string | null;
+  businessId: string | null;
+}): { profileId: string | null; businessId: string | null } =>
+  row.businessId
+    ? { profileId: null, businessId: row.businessId }
+    : { profileId: personOf(row.profileId), businessId: null };
+
 /**
  * Ends the month one payment bought, now, grace included (it no longer covers `at`); a month not
  * started yet shrinks to nothing. Nothing is deleted. Pro stays if a staff grant or another month
- * still covers now (ruling 4). Called under the purchase's lock.
+ * still covers now (ruling 4). Called under the purchase's lock; the page or the business is
+ * locked before its month changes, as everywhere else.
  */
 export async function endPaidMonth(
   tx: Tx,
-  row: { id: string; profileId: string | null },
+  row: { id: string; profileId: string | null; businessId: string | null },
   at: Date,
-): Promise<{
-  profileId: string;
-  handleLower: string | null;
-  planChanged: boolean;
-}> {
-  const profileId = personOf(row.profileId);
-  const [page] = await tx
-    .select({ handleLower: profiles.handleLower })
-    .from(profiles)
-    .where(eq(profiles.id, profileId))
-    .for('update');
+): Promise<EndedMonth> {
+  const { profileId, businessId } = purchaseOwner(row);
+  let handleLower: string | null = null;
+  if (businessId) await lockBusiness(tx, businessId);
+  else {
+    const [page] = await tx
+      .select({ handleLower: profiles.handleLower })
+      .from(profiles)
+      .where(eq(profiles.id, personOf(profileId)))
+      .for('update');
+    handleLower = page?.handleLower ?? null;
+  }
   await tx.execute(sql`
     UPDATE pro_periods
        SET status = 'ENDED',
@@ -1082,10 +1227,22 @@ export async function endPaidMonth(
                               LEAST(ends_at, ${at}::timestamptz - interval '2 milliseconds'))
                            + interval '1 millisecond'
      WHERE purchase_id = ${row.id} AND status <> 'ENDED'`);
-  const plan = await recomputePlan(tx, profileId, at);
+  if (businessId) {
+    const { changed, slug } = await recomputeBusinessPlan(tx, businessId, at);
+    return {
+      profileId: null,
+      businessId,
+      handleLower: null,
+      businessSlug: slug,
+      planChanged: changed,
+    };
+  }
+  const plan = await recomputePlan(tx, personOf(profileId), at);
   return {
     profileId,
-    handleLower: page?.handleLower ?? null,
+    businessId: null,
+    handleLower,
+    businessSlug: null,
     planChanged: plan.changed,
   };
 }

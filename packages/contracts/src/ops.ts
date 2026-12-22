@@ -371,6 +371,8 @@ export interface OpsIssueSubject {
   recoveryId?: string;
   requestId?: string;
   providerEventRowId?: string;
+  /** Pro: the saved-card charge with no answer (its purchase), the reference staff look up. */
+  chargePurchaseId?: string;
   /** TipMe for businesses: the business (business_waiting) or the noted tip's business. */
   businessId?: string;
   /** TipMe Giving: the organisation waiting to be verified (giving_waiting), or a gift's. */

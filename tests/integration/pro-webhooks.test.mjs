@@ -127,6 +127,27 @@ test('the webhook alone grants nothing: a read-back that is still pending change
   );
 });
 
+test('an event about a renewal whose answer was lost keeps its charge, once the partner reads it back', async (t) => {
+  const { q, service, purchaseId } = await openPurchase(t);
+  await q(
+    `UPDATE pro_purchases SET method = 'saved_card', status = 'UNKNOWN',
+       provider_reference = NULL, checkout_url = NULL, expires_at = NULL`,
+  );
+  const state = async () =>
+    (await q(`SELECT status, provider_reference FROM pro_purchases`))[0];
+  const event = () => collection('platform-charge:ch_9', purchaseId);
+  await service.applyBachs(event(), reads('not_found'));
+  assert.deepEqual(await state(), {
+    status: 'UNKNOWN',
+    provider_reference: null,
+  });
+  await service.applyBachs(event(), reads('pending'));
+  assert.deepEqual(await state(), {
+    status: 'PENDING',
+    provider_reference: 'platform-charge:ch_9',
+  });
+});
+
 test('the same event twice, and checkout.completed after it, book once', async (t) => {
   const { q, service, purchaseId, reference } = await openPurchase(t);
   const event = collection(reference, purchaseId);
