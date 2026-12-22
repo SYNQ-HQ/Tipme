@@ -166,6 +166,7 @@ test('an owner reads the plan, the limits and the server’s price; nothing boug
     autoRenew: {
       available: { card: false, balance: false },
       on: false,
+      refused: false,
       source: null,
     },
     lapsedAt: null,
@@ -573,10 +574,16 @@ test('ticked and paid, the card is saved for the business only; any owner can tu
   assert.deepEqual((await read(ada, businessId)).data.autoRenew, {
     available: { card: true, balance: false },
     on: false,
+    refused: false,
     source: null,
   });
   const opened = await buy(ada, businessId, { autoRenew: true });
   assert.equal(opened.status, 201);
+  // The co-owner reads that finishing this payment turns renewing on.
+  assert.equal(
+    (await read(tobi, businessId)).data.openPurchase.startsAutoRenew,
+    true,
+  );
   // Opted in, not paid: nothing is on yet.
   assert.equal((await renewRow(businessId)).enabled, false);
   // The co-owner can't take over the card of a checkout still open.
@@ -587,6 +594,7 @@ test('ticked and paid, the card is saved for the business only; any owner can tu
   assert.deepEqual((await read(ada, businessId)).data.autoRenew, {
     available: { card: true, balance: false },
     on: true,
+    refused: false,
     source: 'saved_card',
   });
   assert.equal(
