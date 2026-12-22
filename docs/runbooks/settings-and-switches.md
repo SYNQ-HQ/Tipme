@@ -63,7 +63,7 @@ Registered for open pull requests, so they can read the switch instead of adding
 Switches from merge train 2 (owner, 14 Nov 2026: each PR's flag became a switch before it shipped). None of
 these variables was ever in a deploy file, so nothing needs deleting from the servers; each still seeds its
 switch on a database with no row yet (local runs and the e2e stack, `playwright.config.ts`). Buying Business
-Pro (Phase B) is not here.
+Pro has its own switch, `business_pro_billing`, below.
 
 | Variable                  | Switch key        | Money | Default | What it does                                                                                     | Pull request |
 | ------------------------- | ----------------- | ----- | ------- | ------------------------------------------------------------------------------------------------ | ------------ |
@@ -71,6 +71,20 @@ Pro (Phase B) is not here.
 | `BUSINESS_SIGNUP_ENABLED` | `business_signup` | no    | off     | Signing up as a business with no personal page, the "verified" moment, the account switcher      | #211         |
 | `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Co-owners and handover (Phase E). **Not built yet**: can't be turned on (see below)              | #211         |
 | `CAMPAIGN_PAGES_ENABLED`  | `campaign_pages`  | no    | off     | A campaign link's own page (headline, description, cover) above the same tip area                | #220         |
+
+#### Buying Business Pro (22 Dec 2026)
+
+`business_pro_billing` (money, off by default, no variable) lets an owner of a verified business buy a month of
+Business Pro. It needs `business`, `business_pro` and `pro_billing` on too, and `live_payments` not held. Real
+money also needs live payments on and the business's slug let through, as a page's username is for Pro.
+
+1. Set the Business Pro price in Ops first (Business Pro price). A new database starts at ₦5,000 a month; one
+   that already existed keeps the price it has.
+2. Turn on `business_pro_billing`.
+
+Off, the plan still reads (`billingOn: false`) and nothing new can be bought. A payment already started still
+counts, and a month already paid for runs to its end. Automatic renewals also need `pro_auto_renew`; none is
+charged while any of these switches is off. Paying from a business's balance isn't offered.
 
 ### Switches with nothing built behind them (16 Nov 2026)
 

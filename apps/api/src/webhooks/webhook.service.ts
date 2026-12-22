@@ -14,6 +14,7 @@ import {
   applyTipRefundEvent,
   findTipRefund,
   tipRefundIdOf,
+  recordBusinessSavedCard,
   recordSavedCard,
   confirmProCheckout,
   confirmGift,
@@ -64,6 +65,7 @@ import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import type { EventResult, MailSealing } from '@tipme/database';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
+import { signalBusiness } from '../business/business-live.js';
 import { PAYMENT_PROVIDER_TOKEN } from '../checkout/payment-provider.provider.js';
 import { GIFT_COLLECTIONS } from '../giving/gift-collection.provider.js';
 import { refreshDirectAccount } from '../giving/giving-direct-refresh.js';
@@ -100,7 +102,9 @@ export class WebhookService {
     @Inject(ProfileRevalidator)
     private readonly revalidator:
       | (Pick<ProfileRevalidator, 'revalidate'> &
-          Partial<Pick<ProfileRevalidator, 'revalidateGiving'>>)
+          Partial<
+            Pick<ProfileRevalidator, 'revalidateGiving' | 'revalidateBusiness'>
+          >)
       | null = null,
     // The pretend provider, to read a pretend Pro payment back as Bachs' would be.
     @Optional()
@@ -150,7 +154,8 @@ export class WebhookService {
 
   /**
    * After a Pro payment changed a page's plan: its public page and open tabs re-read. A business's
-   * or a Giving organisation's purchase changes no page and sends no signal (ruling G-R26).
+   * public pages follow its own plan (its people's tabs are told by signalBusinessPro). A Giving
+   * organisation's purchase sends no signal (ruling G-R26).
    */
   private signalPlan(result: {
     planChanged: boolean;
@@ -159,9 +164,13 @@ export class WebhookService {
     handleLower: string | null;
     /** Set for an organisation's (Giving Pro) purchase. */
     organisationId?: string | null;
+    /** Set when a business's (Business Pro) month started or ended. */
+    businessSlug?: string | null;
   }): void {
     if (result.planChanged && result.organisationId)
       this.refreshGiving(result.organisationId);
+    if (result.planChanged && result.businessSlug)
+      this.revalidator?.revalidateBusiness?.(result.businessSlug);
     if (!result.planChanged || result.profileId === null) return;
     if (result.handleLower) this.revalidator?.revalidate(result.handleLower);
     void this.publishLive({
@@ -198,6 +207,21 @@ export class WebhookService {
   }): void {
     if (!result.settled || result.profileId === null) return;
     void this.publishLive(proChanged(result.profileId));
+  }
+
+  /**
+   * After a business's purchase settled or its plan changed (Business Pro): its owners', managers'
+   * and staff's open pages re-read the business. Never `pro.changed`, which is a page's own Pro.
+   */
+  private signalBusinessPro(result: {
+    settled?: boolean;
+    planChanged: boolean;
+    businessId?: string | null;
+  }): void {
+    if (!result.businessId || !(result.settled || result.planChanged)) return;
+    signalBusiness(this.database.db, this.publishLive, {
+      businessId: result.businessId,
+    });
   }
 
   /**
@@ -270,6 +294,7 @@ export class WebhookService {
     });
     this.signalPurchase(result);
     this.signalPlan(result);
+    this.signalBusinessPro(result);
     return `pro_${result.outcome}`;
   }
 
@@ -436,13 +461,17 @@ export class WebhookService {
     // Auto-renew (plan Task 10): a card saved on TipMe's own account. Only an opted-in customer
     // turns auto-renew on; any other is unmatched.
     if (event.kind === 'saved_method') {
-      const profileId = await recordSavedCard(this.database.db, {
+      const saved = {
         provider: 'bachs',
         customerReference: event.customerReference,
         paymentMethodReference: event.paymentMethodReference,
         now: new Date(),
-      });
-      return profileId ? 'pro_card_saved' : this.unmatchedBachs(event);
+      };
+      // A page's own customer, or the one an owner opted in with for a business.
+      const known =
+        (await recordSavedCard(this.database.db, saved)) ??
+        (await recordBusinessSavedCard(this.database.db, saved));
+      return known ? 'pro_card_saved' : this.unmatchedBachs(event);
     }
     // TipMe's own account: a collect tip's, a collect gift's, or else paid Pro's; never a
     // recipient's account.

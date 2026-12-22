@@ -30,6 +30,8 @@ import {
   startOrganisationPaidPeriod,
   startPaidPeriod,
 } from './pro-periods.js';
+import { businessPlanPath } from './business-pro.js';
+import { recordBusinessSavedCard } from './business-pro-renew.js';
 import { recordSavedCardIn, renewalFailedIn } from './pro-auto-renew.js';
 import { currentProPrice } from './pro-price.js';
 import { jsonSafe } from './provider-events.js';
@@ -150,6 +152,13 @@ export async function move(
   });
   row.status = to;
 }
+
+/** Whose purchase an alert is about: ids only. */
+export const aboutPurchase = (row: PurchaseRow) => ({
+  purchaseId: row.id,
+  profileId: row.profileId,
+  ...(row.businessId ? { businessId: row.businessId } : {}),
+});
 
 /** PENDING, COLLECTING or UNKNOWN: the partner's answer is still awaited. */
 export const isOpenPurchase = (status: string): boolean =>
@@ -682,6 +691,8 @@ export async function confirmProCheckout(
   /** A Giving organisation's purchase (Giving Pro, Task 13); then the other two are null. */
   organisationId: string | null;
   handleLower: string | null;
+  /** The business's slug when this call started its month (its public pages follow the plan). */
+  businessSlug: string | null;
   /**
    * True only when this call moved the purchase out of PENDING, COLLECTING or UNKNOWN (to PAID,
    * FAILED, EXPIRED or REVIEW): `pro.changed` goes once per settle (addendum §3.7). False for
@@ -698,6 +709,7 @@ export async function confirmProCheckout(
         outcome: ProConfirmOutcome,
         planChanged = false,
         handleLower: string | null = null,
+        businessSlug: string | null = null,
       ) => ({
         outcome,
         planChanged,
@@ -705,6 +717,7 @@ export async function confirmProCheckout(
         businessId: row.businessId,
         organisationId: row.organisationId,
         handleLower,
+        businessSlug,
         // `move` updates row.status, so this reads where the purchase ended up.
         settled: wasOpen && !isOpenPurchase(row.status),
       });
@@ -722,7 +735,7 @@ export async function confirmProCheckout(
             eventType: 'pro.conflict',
             aggregateId: row.id,
             dedupeSuffix: input.providerEventRowId ?? 'read',
-            payload: { purchaseId: row.id, profileId: row.profileId },
+            payload: aboutPurchase(row),
           });
         return done('already');
       }
@@ -762,7 +775,7 @@ export async function confirmProCheckout(
           eventType: 'pro.amount_mismatch',
           aggregateId: row.id,
           dedupeSuffix: input.providerEventRowId ?? 'read',
-          payload: { purchaseId: row.id, profileId: row.profileId },
+          payload: aboutPurchase(row),
         });
         return done('review');
       }
@@ -778,6 +791,7 @@ export async function confirmProCheckout(
         endsAt: Date;
         planChanged: boolean;
         handleLower: string | null;
+        slug?: string;
       };
       const start = {
         purchaseId: row.id,
@@ -818,7 +832,7 @@ export async function confirmProCheckout(
             eventType: 'pro.conflict',
             aggregateId: row.id,
             dedupeSuffix: input.providerEventRowId ?? 'read',
-            payload: { purchaseId: row.id, profileId: row.profileId },
+            payload: aboutPurchase(row),
           });
           return done('review');
         }
@@ -837,12 +851,16 @@ export async function confirmProCheckout(
         },
       });
       // The pretend partner reports a card saved while paying here; the real one by webhook.
-      if (row.saveCard && verified.savedMethod && row.profileId !== null)
-        await recordSavedCardIn(tx, {
+      if (row.saveCard && verified.savedMethod) {
+        const saved = {
           provider: row.provider ?? '',
           ...verified.savedMethod,
           now,
-        });
+        };
+        if (row.profileId !== null) await recordSavedCardIn(tx, saved);
+        else if (row.businessId !== null)
+          await recordBusinessSavedCard(tx, saved);
+      }
       await postLedgerTransaction(tx, {
         operationType: 'pro_sale',
         operationKey: `pro.${row.id}`,
@@ -858,7 +876,7 @@ export async function confirmProCheckout(
         await enqueueOutbox(tx, {
           eventType: 'pro.late_payment',
           aggregateId: row.id,
-          payload: { purchaseId: row.id, profileId: row.profileId },
+          payload: aboutPurchase(row),
         });
       // A business's receipt goes to the owner who paid with Phase B's mail (Task B4).
       if (row.profileId !== null)
@@ -897,7 +915,12 @@ export async function confirmProCheckout(
           now,
         });
       }
-      return done('paid', period.planChanged, period.handleLower);
+      return done(
+        'paid',
+        period.planChanged,
+        period.handleLower,
+        period.slug ?? null,
+      );
     }),
   );
 }
@@ -928,10 +951,11 @@ export async function reconcileProPurchases(
     businessId: string | null;
     organisationId: string | null;
     handleLower: string | null;
+    businessSlug: string | null;
     planChanged: boolean;
   }[];
   /** Each purchase this run moved out of the open states, whatever the outcome (`pro.changed`). */
-  settled: { profileId: string | null }[];
+  settled: { profileId: string | null; businessId?: string }[];
   checked: number;
   failed: number;
 }> {
@@ -961,9 +985,10 @@ export async function reconcileProPurchases(
     businessId: string | null;
     organisationId: string | null;
     handleLower: string | null;
+    businessSlug: string | null;
     planChanged: boolean;
   }[] = [];
-  const settled: { profileId: string | null }[] = [];
+  const settled: { profileId: string | null; businessId?: string }[] = [];
   let failed = 0;
   for (const row of rows) {
     try {
@@ -974,11 +999,18 @@ export async function reconcileProPurchases(
         row.method === 'card' &&
         input.provider.initializePlatformCheckout
       ) {
-        // A Giving organisation's purchase returns to its own plan section, on the same site.
+        // A Giving organisation's or a business's purchase returns to its own plan section, on the
+        // same site.
+        const ownPath =
+          row.organisationId !== null
+            ? `/dashboard/giving?org=${row.organisationId}#plan`
+            : row.businessId !== null
+              ? businessPlanPath(row.businessId)
+              : null;
         const back = (url: string | undefined) =>
-          row.organisationId === null
+          ownPath === null
             ? (url ?? 'https://usetipme.xyz/dashboard/settings#plan')
-            : `${new URL(url ?? 'https://usetipme.xyz').origin}/dashboard/giving?org=${row.organisationId}#plan`;
+            : `${new URL(url ?? 'https://usetipme.xyz').origin}${ownPath}`;
         const created = await input.provider.initializePlatformCheckout({
           purchaseId: row.id,
           amountMinor: row.amountMinor,
@@ -1009,9 +1041,14 @@ export async function reconcileProPurchases(
           businessId: result.businessId,
           organisationId: result.organisationId,
           handleLower: result.handleLower,
+          businessSlug: result.businessSlug,
           planChanged: result.planChanged,
         });
-      if (result.settled) settled.push({ profileId: result.profileId });
+      if (result.settled)
+        settled.push({
+          profileId: result.profileId,
+          ...(result.businessId ? { businessId: result.businessId } : {}),
+        });
     } catch {
       // One purchase's trouble never stops the others; it is asked again next run.
       failed += 1;
@@ -1037,8 +1074,7 @@ export async function endProForReversal(
         aggregateId: row.id,
         dedupeSuffix: input.eventRowId,
         payload: {
-          purchaseId: row.id,
-          profileId: row.profileId,
+          ...aboutPurchase(row),
           providerEventRowId: input.eventRowId,
         },
       });

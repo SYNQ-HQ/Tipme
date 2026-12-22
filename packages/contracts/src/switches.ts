@@ -25,6 +25,9 @@ export const FEATURE_SWITCHES = [
   'refund_fee_return',
   // Merge train 2 (owner, 14 Nov 2026: fewer variables): each PR's flag became a switch.
   'business_pro',
+  // Buying Business Pro (owner, 22 Dec 2026): its own money switch, since `business_pro` is already on
+  // for the limits. Off until the owner opens it.
+  'business_pro_billing',
   'business_signup',
   'business_owners',
   'campaign_pages',
@@ -212,6 +215,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: false,
     default: false,
     env: truthy('BUSINESS_PRO_ENABLED'),
+  },
+  business_pro_billing: {
+    label: 'Buying Business Pro',
+    description:
+      'Owners of a verified business can buy a month of Business Pro. Needs TipMe for businesses, Business Pro and Pro billing on. Set the Business Pro price first. Payments already started still count while it is off.',
+    money: true,
+    default: false,
+    env: null,
   },
   business_signup: {
     label: 'Business sign-up',

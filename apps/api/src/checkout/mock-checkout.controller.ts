@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { ApiDataResponse } from '@tipme/contracts';
 import {
+  businessProReturnPath,
   findCheckoutByReference,
   findGiftByReference,
   findProPurchaseByReference,
@@ -208,14 +209,13 @@ export class MockCheckoutController {
         secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
       });
     }
-    // A Giving organisation's purchase (Task 13) goes back to its own plan section.
-    const giving = await givingProReturnPath(
-      this.database.db,
-      purchase.purchaseId,
-    );
+    // A Giving organisation's or a business's purchase goes back to its own plan section.
+    const own =
+      (await givingProReturnPath(this.database.db, purchase.purchaseId)) ??
+      (await businessProReturnPath(this.database.db, purchase.purchaseId));
     return {
       data: {
-        returnUrl: `${this.webOrigin}${giving ?? '/dashboard/settings#plan'}`,
+        returnUrl: `${this.webOrigin}${own ?? '/dashboard/settings#plan'}`,
       },
     };
   }

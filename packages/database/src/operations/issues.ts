@@ -181,7 +181,12 @@ function summaryOf(
   subject: IssueSubject = {},
   otherHandle: string | null = null,
 ): string {
-  const page = handle ? `@${handle}` : 'a recipient';
+  // Business Pro (owner, 22 Dec 2026): a business's payment names no page.
+  const page = handle
+    ? `@${handle}`
+    : subject.businessId && kind.startsWith('pro_')
+      ? 'a business'
+      : 'a recipient';
   switch (kind) {
     case 'payment_mismatch':
       // TipMe Giving (Task 18): a gift's read-back, not a tip's.
@@ -526,6 +531,7 @@ export function openIssueFromEvent(
     'attemptId',
     'payoutId',
     'profileId',
+    'businessId',
     'providerEventRowId',
   ] as const) {
     const id = idOf(payload[key]);

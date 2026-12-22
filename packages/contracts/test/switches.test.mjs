@@ -23,6 +23,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business',
     'business_owners',
     'business_pro',
+    'business_pro_billing',
     'business_shares',
     'business_signup',
     'campaign_pages',
@@ -51,8 +52,10 @@ test('the registered switches, page_studio and refund_fee_return included for th
     assert.ok(entry.label.length > 2, key);
     assert.ok(entry.description.length > 10, key);
     // live_payments replaced no variable (spec 2026-12-14): it has none.
-    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps.
+    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
+    // nor business_pro_billing (owner, 22 Dec 2026).
     if (
+      key === 'business_pro_billing' ||
       key === 'live_payments' ||
       key === 'developer_api' ||
       key === 'developer_test_mode' ||
@@ -68,6 +71,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     (key) => FEATURE_SWITCH_CATALOGUE[key].money,
   ).sort();
   assert.deepEqual(money, [
+    'business_pro_billing',
     'business_shares',
     'giving',
     'giving_collect',
