@@ -39,6 +39,8 @@ import {
   setFeatureSwitch,
   type SeriousActionServices,
 } from '@tipme/database';
+import { signInCheckKeys } from '../auth/sign-in-check.js';
+import { API_CONFIG, type ApiConfig } from '../config.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import {
@@ -66,6 +68,7 @@ export class OpsSwitchesController {
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
     @Inject(FeatureSwitches) private readonly switches: FeatureSwitches,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
   private async read(): Promise<OpsFeatureSwitches> {
@@ -178,6 +181,12 @@ export class OpsSwitchesController {
     // Refused before any approval is asked: nobody should approve a switch with nothing behind it.
     if (body.on && !featureSwitchBuilt(name))
       throw new CodedHttpException(409, 'SWITCH_NOT_BUILT');
+    if (
+      body.on &&
+      name === 'sign_in_bot_check' &&
+      !signInCheckKeys(this.config)
+    )
+      throw new CodedHttpException(409, 'SIGN_IN_CHECK_NOT_SET_UP');
     const entry = FEATURE_SWITCH_CATALOGUE[name];
     if (entry.money && !(entry.closesAlone && !body.on)) {
       const answer = pendingOr(

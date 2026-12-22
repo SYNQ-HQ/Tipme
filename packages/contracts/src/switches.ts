@@ -67,6 +67,9 @@ export const FEATURE_SWITCHES = [
   // Public API step 8: "Connect with TipMe" (OAuth apps). Off by default everywhere; production only
   // when the owner opens it.
   'oauth_apps',
+  // Cloudflare Turnstile on sign-in code requests (owner, 22 Dec 2026). Off everywhere; it can only be
+  // turned on where the API has both Turnstile keys.
+  'sign_in_bot_check',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -355,6 +358,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     label: 'Connect with TipMe (OAuth apps)',
     description:
       'Developers can make apps that other TipMe accounts connect with their permission: the Apps tab, the consent page, app tokens on the public API, Connected apps in Settings and the Ops review queue. Off, all of it is hidden and every app token is refused.',
+    money: false,
+    default: false,
+    env: null,
+  },
+  sign_in_bot_check: {
+    label: 'Bot check on sign-in codes',
+    description:
+      'Asking for a sign-in or sign-up code needs a passed Cloudflare Turnstile check, which most people never see. If Cloudflare can’t be reached, codes still go. Needs both Turnstile keys in the API’s settings. Off, nothing from Cloudflare loads.',
     money: false,
     default: false,
     env: null,

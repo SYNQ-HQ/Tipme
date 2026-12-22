@@ -320,7 +320,7 @@ function summaryOf(
     case 'fee_waivers_paused':
       return "Fee waivers paused: TipMe's balance is low.";
     case 'sign_in_code_spike':
-      return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs.';
+      return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs. If it is an attack, turn on “Bot check on sign-in codes” in Switches.';
     case 'collect_bank_name':
       return `${page}'s bank account name didn't clearly match their legal name. Their withdrawals wait until staff approve or refuse it from You collect → Bank names.`;
     case 'support_request':

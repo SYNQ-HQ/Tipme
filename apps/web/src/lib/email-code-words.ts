@@ -48,10 +48,20 @@ export function codeRequestRefusal(result: CodeRefusal): string | null {
   return null;
 }
 
+/** The bot check on sign-in codes (22 Dec 2026): it said no, or this browser couldn't run it. */
+function botCheckWords(code: string): string | null {
+  if (code === 'SIGN_IN_CHECK_FAILED')
+    return 'The security check didn’t pass, so we didn’t send a code. Please try again.';
+  if (code === 'SIGN_IN_CHECK_REQUIRED')
+    return 'We couldn’t run a quick security check, so we didn’t send a code. Refresh the page and try again. If you block ads or scripts, allow challenges.cloudflare.com.';
+  return null;
+}
+
 /** Sign-in's "Send code" refused (use-email-code.ts). */
 export function signInCodeWords(result: CodeRefusal): string {
   return (
     codeRequestRefusal(result) ??
+    botCheckWords(result.code) ??
     (result.code === 'RATE_LIMITED'
       ? 'Too many codes were requested. Please wait a while and try again.'
       : 'We couldn’t send a code. Check your connection and try again.')

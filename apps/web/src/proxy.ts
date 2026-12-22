@@ -7,6 +7,9 @@ import { indexNowResponse } from '@/lib/indexnow';
 import { gateDecision, PREVIEW_COOKIE } from '@/lib/preview-gate';
 import { launchTargetFrom } from '@/lib/display-settings';
 import { readDisplaySettings } from '@/lib/display-settings-api';
+import { contentSecurityPolicy } from '@/lib/security-headers';
+import { isSignInCheckPage } from '@/lib/sign-in-check/site-key';
+import { readSignInSiteKey } from '@/lib/sign-in-check/site-key-api';
 import { launchDecision, legacyProfileTarget } from '@/lib/production-launch';
 import { serverApiOrigin } from '@/lib/server-api-origin';
 
@@ -49,6 +52,30 @@ async function businessRedirect(
     request.nextUrl.searchParams,
   );
   return place ? NextResponse.redirect(new URL(place, request.url), 307) : null;
+}
+
+/**
+ * The page with, while the bot check is on, a policy that lets Cloudflare Turnstile run: only on the
+ * pages that ask for a sign-in code. It replaces next.config.ts's policy for this one answer.
+ */
+async function pageResponse(request: NextRequest): Promise<NextResponse> {
+  const response = NextResponse.next();
+  if (
+    isSignInCheckPage(request.nextUrl.pathname) &&
+    (await readSignInSiteKey())
+  )
+    response.headers.set(
+      'Content-Security-Policy',
+      contentSecurityPolicy({
+        apiOrigin: new URL(
+          process.env.NEXT_PUBLIC_API_ORIGIN || 'http://localhost:4000',
+        ).origin,
+        dev: process.env.NODE_ENV === 'development',
+        frames: false,
+        botCheck: true,
+      }),
+    );
+  return response;
 }
 
 export async function proxy(request: NextRequest) {
@@ -111,7 +138,7 @@ export async function proxy(request: NextRequest) {
   if (short) return NextResponse.redirect(new URL(short, request.url), 308);
   const password = process.env.PREVIEW_PASSWORD;
   if (!password)
-    return (await businessRedirect(request)) ?? NextResponse.next();
+    return (await businessRedirect(request)) ?? (await pageResponse(request));
   const { pathname, search } = request.nextUrl;
   const decision = gateDecision({
     path: pathname,
@@ -119,7 +146,8 @@ export async function proxy(request: NextRequest) {
     password,
   });
   if (decision !== 'login') {
-    const response = (await businessRedirect(request)) ?? NextResponse.next();
+    const response =
+      (await businessRedirect(request)) ?? (await pageResponse(request));
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     // Let through by the visitor's ticket: a shared cache must never hand it to someone without
     // one, so it never goes out public (the /embed page's s-maxage, review round 4). Open files

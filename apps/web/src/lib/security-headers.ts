@@ -1,4 +1,5 @@
 import { STUDIO_EMBED_ORIGINS } from '@tipme/contracts';
+import { TURNSTILE_ORIGIN } from './sign-in-check/turnstile.ts';
 
 /**
  * The public page's path before the rewrite (next.config.ts), where a Page Studio video may open
@@ -48,6 +49,7 @@ export function contentSecurityPolicy({
   frames,
   framedBySelf = false,
   framedByAnyone = false,
+  botCheck = false,
 }: {
   apiOrigin: string;
   dev: boolean;
@@ -56,11 +58,14 @@ export function contentSecurityPolicy({
   framedBySelf?: boolean;
   /** `/embed/…` only (public API step 7): any site may frame it. */
   framedByAnyone?: boolean;
+  /** Pages asking for a sign-in code, while the bot check is on (proxy.ts): Cloudflare Turnstile. */
+  botCheck?: boolean;
 }): string {
+  const cloudflare = botCheck ? ` ${TURNSTILE_ORIGIN}` : '';
   return [
     "default-src 'self'",
     // React's development build needs eval() for its debugging tools; production never does.
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}${cloudflare}`,
     "style-src 'self' 'unsafe-inline'",
     // Uploaded profile and Studio photos are served by the API (/v1/avatars/..., /v1/studio-images/...).
     `img-src 'self' data: blob: ${apiOrigin}`,
@@ -69,7 +74,7 @@ export function contentSecurityPolicy({
     "media-src 'self'",
     "manifest-src 'self'",
     "worker-src 'self' blob:",
-    `frame-src ${frames ? `${STUDIO_EMBED_ORIGINS.join(' ')} ` : ''}'self' blob:`,
+    `frame-src ${frames ? `${STUDIO_EMBED_ORIGINS.join(' ')} ` : ''}'self' blob:${cloudflare}`,
     `frame-ancestors ${framedByAnyone ? '*' : framedBySelf ? "'self'" : "'none'"}`,
     "base-uri 'self'",
     "form-action 'self'",

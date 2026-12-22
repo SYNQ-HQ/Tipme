@@ -16,6 +16,11 @@ export const apiErrorCodes = [
   // The latest code, right but past its 10 minutes: a new one is the way on (18 Dec 2026).
   'CODE_EXPIRED',
   'SIGN_IN_LOCKED',
+  // The bot check on sign-in codes (22 Dec 2026): no token, or one Cloudflare or TipMe refused; and
+  // staff turning the switch on without its keys.
+  'SIGN_IN_CHECK_REQUIRED',
+  'SIGN_IN_CHECK_FAILED',
+  'SIGN_IN_CHECK_NOT_SET_UP',
   'HANDLE_TAKEN',
   'HANDLE_CHANGE_PRO_REQUIRED',
   'HANDLE_CHANGE_LIMIT',

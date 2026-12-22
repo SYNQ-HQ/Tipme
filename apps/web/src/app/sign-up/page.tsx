@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Skeleton } from '@tipme/ui';
 import { AuthStage } from '@/components/account/auth-stage';
+import { SignInCheckScope } from '@/components/account/sign-in-check-scope';
 import { ModeText } from '@/components/payment-mode-slot';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
 import { getEntryPosterOn } from '@/lib/dashboard-poster-switch-api';
@@ -18,23 +19,30 @@ export const instant = false;
 
 export default async function SignUpPage() {
   const todayLede = <ModeText pick="signUpLede" />;
-  if (await getEntryPosterOn()) return <PosterSignUp todayLede={todayLede} />;
+  if (await getEntryPosterOn())
+    return (
+      <SignInCheckScope>
+        <PosterSignUp todayLede={todayLede} />
+      </SignInCheckScope>
+    );
   // The stage's words follow the path the card is on (business sign-up), so the flow draws it.
   // Until the flags are read, today's stage with the card still checking.
   return (
-    <ReleaseFlagsSlot
-      fallback={
-        <AuthStage title="Your page, in a minute." lede={todayLede}>
-          <Skeleton label="Checking whether you’re signed in" />
-        </AuthStage>
-      }
-    >
-      {(flags) => (
-        <SignUpFlow
-          todayLede={todayLede}
-          businessSignup={flags.businessSignup}
-        />
-      )}
-    </ReleaseFlagsSlot>
+    <SignInCheckScope>
+      <ReleaseFlagsSlot
+        fallback={
+          <AuthStage title="Your page, in a minute." lede={todayLede}>
+            <Skeleton label="Checking whether you’re signed in" />
+          </AuthStage>
+        }
+      >
+        {(flags) => (
+          <SignUpFlow
+            todayLede={todayLede}
+            businessSignup={flags.businessSignup}
+          />
+        )}
+      </ReleaseFlagsSlot>
+    </SignInCheckScope>
   );
 }

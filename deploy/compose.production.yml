@@ -123,6 +123,9 @@ x-api-env: &api-env
   OPS_TOTP_KEY: ${OPS_TOTP_KEY:?}
   # CI signs changelog drafts and deploy syncs with this; blank means those routes are off (404).
   CHANGELOG_SIGNING_SECRET: ${CHANGELOG_SIGNING_SECRET:-}
+  # The bot check on sign-in codes (Cloudflare Turnstile): without both, its switch can't go on.
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
   # GitHub secret scanning (public API step 10): GitHub's report-signing keys (blank: GitHub's meta
   # API) and an optional token sent only there. The public API fetches them over `egress`.
   GITHUB_SECRET_SCANNING_KEYS_URL: ${GITHUB_SECRET_SCANNING_KEYS_URL:-}

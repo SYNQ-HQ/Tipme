@@ -48,6 +48,11 @@ export interface ReleaseInfo {
    * (public API step 7) answers 404 while it is off. Older APIs send nothing: read as off.
    */
   developerApi?: boolean;
+  /**
+   * The Cloudflare Turnstile site key (public) while the `sign_in_bot_check` switch is on and both keys
+   * are set; null otherwise, and then no page loads Cloudflare's script. Older APIs send nothing.
+   */
+  signInCheckSiteKey?: string | null;
 }
 
 /** GET /health/backups (PR-011): how old the newest backups are, and the WAL archiver's state. */

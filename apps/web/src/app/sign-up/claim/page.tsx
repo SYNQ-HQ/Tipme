@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SignInCheckScope } from '@/components/account/sign-in-check-scope';
 import { AccountPosterFrame } from '@/components/account-poster/account-poster';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { ClaimPoster } from './claim-poster';
@@ -25,8 +26,14 @@ export default async function ClaimPage() {
   if (await getGivePosterOn())
     return (
       <AccountPosterFrame set="link" label="claim">
-        <ClaimPoster />
+        <SignInCheckScope>
+          <ClaimPoster />
+        </SignInCheckScope>
       </AccountPosterFrame>
     );
-  return <ClaimView />;
+  return (
+    <SignInCheckScope>
+      <ClaimView />
+    </SignInCheckScope>
+  );
 }

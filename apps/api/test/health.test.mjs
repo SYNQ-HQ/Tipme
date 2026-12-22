@@ -44,6 +44,8 @@ test('/health/release reports bachs-live and paymentsLive false', async () => {
   assert.equal(data.dashboardPoster, false);
   // The live developer API's switch: the web's /embed frame 404s while it is off (step 7).
   assert.equal(data.developerApi, false);
+  // The bot check on sign-in codes: no site key while it is off.
+  assert.equal(data.signInCheckSiteKey, null);
   // Shares are off by default, and never on without businesses.
   assert.equal(data.businessShares, false);
 });

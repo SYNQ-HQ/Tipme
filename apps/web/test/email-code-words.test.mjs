@@ -182,3 +182,14 @@ test('recovery (signed out): a late code says so; anything else is the usual wro
     'That code isn’t right or has expired. Check it, or wait 15 minutes and send a new one.',
   );
 });
+
+test('sign-in: the bot check said no, or never ran, and no code was sent', () => {
+  assert.equal(
+    signInCodeWords({ code: 'SIGN_IN_CHECK_FAILED' }),
+    'The security check didn’t pass, so we didn’t send a code. Please try again.',
+  );
+  assert.equal(
+    signInCodeWords({ code: 'SIGN_IN_CHECK_REQUIRED' }),
+    'We couldn’t run a quick security check, so we didn’t send a code. Refresh the page and try again. If you block ads or scripts, allow challenges.cloudflare.com.',
+  );
+});

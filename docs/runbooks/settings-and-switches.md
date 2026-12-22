@@ -93,6 +93,39 @@ hours it is never sent again. A renewal still not settled by then, even one the 
 staff, and the business can't buy until it is settled. A suspended business's card isn't charged. Personal Pro
 renewals work the same way. Paying from a business's balance isn't offered.
 
+#### Bot check on sign-in codes (22 Dec 2026)
+
+`sign_in_bot_check` (not money, off by default, no variable): asking for a sign-in or sign-up code
+(`POST /v1/auth/code`) needs a passed Cloudflare Turnstile check. Off, no page loads anything from Cloudflare.
+
+1. In Cloudflare, make one Turnstile widget per copy, in **Managed** mode, with only that copy's website hostname.
+2. Put `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in that copy's env file and deploy. Until the API has both,
+   turning the switch on answers `409 SIGN_IN_CHECK_NOT_SET_UP`. Cloudflare's test keys don't work here: their
+   answers carry another hostname, so every check would fail.
+3. The owner approves the privacy wording, then turns the switch on, staging first.
+
+For up to 30 seconds after turning it on, a page opened before then has no check to run, so its first request is
+refused and asks the person to refresh.
+
+What the API does with each request while it is on:
+
+| Case                                                                           | Answer                       | Log event                                |
+| ------------------------------------------------------------------------------ | ---------------------------- | ---------------------------------------- |
+| Token passes: unused, under 5 minutes old, this website's hostname, our action | The code is sent             | none                                     |
+| No token                                                                       | `403 SIGN_IN_CHECK_REQUIRED` | `auth.sign_in_check_refused` (`missing`) |
+| Token used, expired, forged, or for another hostname or action                 | `403 SIGN_IN_CHECK_FAILED`   | `auth.sign_in_check_refused`             |
+| Cloudflare gives this server no answer in two tries of 3 seconds, token or not | The code is sent             | `auth.sign_in_check_unreachable`         |
+| Cloudflare refuses our secret key                                              | The code is sent             | `auth.sign_in_check_secret_refused`      |
+| A key was removed while the switch is on                                       | The code is sent             | `auth.sign_in_check_not_set_up`          |
+
+The last three mean **the check is protecting nothing**: fix the key, or wait for Cloudflare. The ordinary limits
+hold in every case. If people say they can't get a code while Cloudflare has a partial outage, turn the switch off:
+one person, at once.
+
+Not covered: recovery codes (`/recover`), the codes for bank, payout, email and phone changes, and entering a code.
+`scripts/release-enrol.mjs` has no browser, so its `RELEASE_CHECK_TOKEN` passes instead, on test copies only. A new
+page with an email-code form needs `SignInCheckScope` around it and its path in `isSignInCheckPage`.
+
 ### Switches with nothing built behind them (16 Nov 2026)
 
 `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
@@ -441,7 +474,7 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 | `MIGRATE_CONFIRM_DATABASE`, `MIGRATE_BACKUP_DONE`                                                                                                                                                                                                     | Migration guards (the deploy script sets them)               | P S         |
 | `LOG_LEVEL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_RATIO`, `API_METRICS_PORT`, `WORKER_METRICS_PORT`, `OPS_TRACE_URL_TEMPLATE`, `SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`                                                  | Observability                                                | A W Web P S |
 | `SES_REGION`, `ZEPTOMAIL_API_BASE`, `ZEPTOMAIL_BOUNCE_ADDRESS`, `SES_CONFIGURATION_SET`, `SES_CONFIGURATION_SET_UNTRACKED`, `SES_SNS_TOPIC_ARN`, `BACHS_PLATFORM_ORGANIZATION_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET`                                       | Provider account identifiers (configured with their secrets) | A W P S     |
-| `MAIL_PRETEND_DOMAINS`, `TRACE_PROBE_TEST_DELAY_MS`                                                                                                                                                                                                   | Test copies only                                             | A W S       |
+| `MAIL_PRETEND_DOMAINS`, `TRACE_PROBE_TEST_DELAY_MS`, `TURNSTILE_VERIFY_URL` (local and CI tests; refused on any deployed copy)                                                                                                                        | Test copies only                                             | A W S       |
 | `NEXT_RUNTIME`, `TIPME_BUILD_VERSION` (the deployed sha, a build arg)                                                                                                                                                                                 | Set by Next.js and Vercel                                    | Web         |
 
 ## Secrets: stay
@@ -450,6 +483,7 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 `CHANGELOG_SIGNING_SECRET`, `RELEASE_CHECK_TOKEN`, `PREVIEW_PASSWORD`, `MOCK_PROVIDER_WEBHOOK_SECRET`,
 `BACHS_SANDBOX_API_KEY`, `BACHS_LIVE_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_PREVIOUS_WEBHOOK_SECRET`,
 `BACHS_LIVE_WEBHOOK_SECRET`, `BACHS_LIVE_PREVIOUS_WEBHOOK_SECRET`, `ZEPTOMAIL_API_KEY`, `ZEPTOMAIL_WEBHOOK_KEY`,
+`TURNSTILE_SECRET_KEY` (its public half, `TURNSTILE_SITE_KEY`, sits beside it),
 `BREVO_API_KEY`, `BREVO_WEBHOOK_TOKEN` (announcements, and codes with `BREVO_TRANSACTIONAL=on`),
 `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SENTRY_DSN`,
 `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `ALERT_WEBHOOK_URL` (the address is the credential), `BACKUP_KEY`,

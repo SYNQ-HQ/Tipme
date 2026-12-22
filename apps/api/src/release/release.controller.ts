@@ -22,6 +22,7 @@ import {
   openReleaseRun,
   type BackupStatus,
 } from '@tipme/database';
+import { signInCheckKeys } from '../auth/sign-in-check.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { bearerMatches } from '../http/bearer.js';
 import { CodedHttpException } from '../http/coded.exception.js';
@@ -48,6 +49,7 @@ export class ReleaseInfoController {
       pageStudio,
       dashboardPoster,
       developerApi,
+      signInCheck,
       display,
     ] = await Promise.all([
       featureOn(this.database.db, 'analytics'),
@@ -59,6 +61,7 @@ export class ReleaseInfoController {
       featureOn(this.database.db, 'page_studio'),
       featureOn(this.database.db, 'dashboard_poster'),
       featureOn(this.database.db, 'developer_api'),
+      featureOn(this.database.db, 'sign_in_bot_check'),
       // The pilot notice and the launch time for the web (owner, 14 Nov 2026, #216). Never throws.
       displaySettingsNow(this.database.db),
     ]);
@@ -82,6 +85,10 @@ export class ReleaseInfoController {
         dashboardPoster,
         // The tip button's /embed/<handle> frame answers only while it is on (public API step 7).
         developerApi,
+        // Public by design. Null while the switch is off: no page loads Cloudflare's script.
+        signInCheckSiteKey: signInCheck
+          ? (signInCheckKeys(this.config)?.siteKey ?? null)
+          : null,
       },
     };
   }

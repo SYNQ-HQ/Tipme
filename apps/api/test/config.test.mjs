@@ -622,3 +622,46 @@ test('GitHub secret scanning keys URL has a default; its token is optional', () 
     /GITHUB_SECRET_SCANNING_KEYS_URL/,
   );
 });
+
+// Turnstile on sign-in codes (owner, 22 Dec 2026): the keys are optional, never shown, and a copy
+// people use can only ever ask Cloudflare itself.
+test('Turnstile keys are optional, and production checks tokens with Cloudflare only', () => {
+  const dev = { ...valid, NODE_ENV: 'development' };
+  const config = loadApiConfig({
+    ...dev,
+    TURNSTILE_SITE_KEY: '',
+    TURNSTILE_SECRET_KEY: '',
+  });
+  assert.equal(config.TURNSTILE_SITE_KEY, undefined);
+  assert.equal(config.TURNSTILE_SECRET_KEY, undefined);
+  const cloudflare =
+    'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+  assert.equal(config.TURNSTILE_VERIFY_URL, cloudflare);
+  const pretend = 'http://127.0.0.1:4016/siteverify';
+  assert.equal(
+    loadApiConfig({ ...dev, TURNSTILE_VERIFY_URL: pretend })
+      .TURNSTILE_VERIFY_URL,
+    pretend,
+  );
+  assert.throws(
+    () =>
+      loadApiConfig({
+        ...valid,
+        NODE_ENV: 'production',
+        TURNSTILE_VERIFY_URL: pretend,
+      }),
+    /TURNSTILE_VERIFY_URL/,
+  );
+  // One key pasted into both settings would publish the secret.
+  assert.throws(
+    () =>
+      loadApiConfig({
+        ...dev,
+        TURNSTILE_SITE_KEY: 'same-key',
+        TURNSTILE_SECRET_KEY: 'same-key',
+      }),
+    (error) =>
+      /TURNSTILE_SITE_KEY/.test(error.message) &&
+      !error.message.includes('same-key'),
+  );
+});

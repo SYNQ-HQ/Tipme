@@ -9,6 +9,7 @@ import {
 import type { FormEvent } from 'react';
 import type { SignInVerified } from '@tipme/contracts';
 import { NO_REFERRAL_FIELD } from '@/components/account/referral-field';
+import { useSignInCheck } from '@/components/account/sign-in-check';
 import { apiFetch, deviceLabel } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
@@ -69,6 +70,9 @@ export function useEmailCode({
   const [referral, setReferral] = useState(NO_REFERRAL_FIELD);
   const codeField = useRef<HTMLInputElement>(null);
   const codeForm = useRef<HTMLFormElement>(null);
+  // The bot check on sign-in codes; null while it is off, and sending is as it always was.
+  const getCheckToken = useSignInCheck();
+  const checking = useRef(false);
   // The first check may have used the code before its answer was lost (states plan, Task 16): the
   // API then calls it invalid, before counting it as a wrong code, so a new code is the way on.
   const [codeUsed, setCodeUsed] = useState(false);
@@ -84,25 +88,50 @@ export function useEmailCode({
     void getReferralConfig();
   }, []);
 
+  /** The check's card took focus and has gone: back to the field on screen. */
+  const backToField = () =>
+    requestAnimationFrame(() =>
+      (codeField.current ?? document.getElementById(`${id}-email`))?.focus(),
+    );
+
   const sendCode = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
       setError('Enter your email address, for example ada@example.com.');
       return;
     }
+    // "Send a new code" stays pressable: a second press must not restart a check in progress.
+    if (checking.current) return;
     disarm();
     setBusy(true);
     setError('');
     setCodeUsed(false);
+    let checkToken: string | null = null;
+    if (getCheckToken) {
+      checking.current = true;
+      const outcome = await getCheckToken();
+      checking.current = false;
+      if (outcome === 'cancelled') {
+        setBusy(false);
+        backToField();
+        return;
+      }
+      // None could be had: the API is asked anyway, since it lets codes go while Cloudflare is down.
+      checkToken = outcome;
+    }
     // Never retried quietly: a second code replaces the first.
     const result = await apiFetch('/v1/auth/code', {
       method: 'POST',
-      body: { email: email.trim() },
+      body: {
+        email: email.trim(),
+        ...(checkToken ? { checkToken } : {}),
+      },
     });
     setBusy(false);
     if (!result.ok) {
       // Locked, or three codes this hour: nothing was sent, and the words say for how long.
       setError(signInCodeWords(result));
+      if (getCheckToken) backToField();
       return;
     }
     setStep('code');

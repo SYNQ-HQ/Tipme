@@ -218,6 +218,8 @@ const REFUSALS: Record<string, string> = {
     'Announcement email isn’t set up on this server. Nothing was sent.',
   CHANGELOG_TEXT_NOT_ALLOWED:
     'This text can’t be shown to users as it is. Nothing changed; see the reasons by the field.',
+  SIGN_IN_CHECK_NOT_SET_UP:
+    'This needs both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY in the API’s settings first, so it can’t be turned on. Nothing changed.',
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on. Nothing changed.',
   APPROVAL_NO_APPROVER:

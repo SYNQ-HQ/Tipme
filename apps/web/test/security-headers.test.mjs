@@ -307,3 +307,25 @@ test('the consent page (/oauth/authorize) is never framed: the site-wide refusal
     if (route.source !== SITE_SOURCE)
       assert.doesNotMatch(route.source, /oauth/, route.source);
 });
+
+// Cloudflare Turnstile on sign-in codes (owner, 22 Dec 2026): the proxy sends this policy on the pages
+// that ask for a code, while the switch is on.
+test('the bot check opens Cloudflare’s script and frame, and nothing else in the policy', () => {
+  const base = { apiOrigin: API, dev: false, frames: false };
+  const off = directives(contentSecurityPolicy(base));
+  const on = directives(contentSecurityPolicy({ ...base, botCheck: true }));
+  const cloudflare = 'https://challenges.cloudflare.com';
+  assert.deepEqual(on.get('script-src'), [
+    ...off.get('script-src'),
+    cloudflare,
+  ]);
+  assert.deepEqual(on.get('frame-src'), [...off.get('frame-src'), cloudflare]);
+  for (const name of ['script-src', 'frame-src']) {
+    on.delete(name);
+    off.delete(name);
+  }
+  assert.deepEqual(on, off);
+  // No route's fixed policy has it: only the proxy adds it.
+  for (const route of routeHeaders({ apiOrigin: API, dev: false }))
+    assert.ok(!JSON.stringify(route.headers).includes('cloudflare'));
+});
