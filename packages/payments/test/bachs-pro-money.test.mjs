@@ -352,6 +352,101 @@ test('a refused card is a 201 with status failed; a saved-card error is definite
   );
 });
 
+/* Looking a charge up by TipMe's reference (guides/payments/charge-a-saved-card, "Errors") */
+
+const listed = (...items) =>
+  jsonResponse({
+    items,
+    pagination: {
+      next_cursor: null,
+      prev_cursor: null,
+      has_more: false,
+      limit: 50,
+      offset: 0,
+      returned: items.length,
+      total: items.length,
+    },
+  });
+const listItem = (over = {}) => ({
+  id: 'ch_77',
+  reference: PURCHASE,
+  status: 'processing',
+  amount: '2500.00',
+  currency: 'NGN',
+  customer_name: 'Ada',
+  customer_email: 'ada@example.com',
+  ...over,
+});
+const lookUp = (answer) => {
+  const { provider, calls } = fake(answer);
+  return {
+    calls,
+    found: provider.findSavedCardCharge({ reference: PURCHASE }),
+  };
+};
+
+test('a charge is looked up by TipMe’s reference on TipMe’s own account, whatever its status', async () => {
+  for (const status of ['processing', 'succeeded', 'failed']) {
+    const { calls, found } = lookUp(listed(listItem({ status })));
+    assert.deepEqual(await found, {
+      providerReference: 'platform-charge:ch_77',
+    });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, 'GET');
+    assert.equal(calls[0].path, `/v1/payments?search=${PURCHASE}`);
+    assert.equal(calls[0].headers['X-Account-Id'], undefined);
+  }
+});
+
+test('only an empty answer to the search means there is no such charge', async () => {
+  assert.equal(await lookUp(listed()).found, null);
+});
+
+test('an answer that doesn’t settle it is an error, never "not found"', async () => {
+  const more = {
+    items: [],
+    pagination: { has_more: true, limit: 50, offset: 0, returned: 0, total: 3 },
+  };
+  const unclear = {
+    'other payments, as if the search were ignored': listed(
+      listItem({ reference: 'order_1' }),
+      listItem({ reference: null }),
+    ),
+    'our reference inside a longer one': listed(
+      listItem({ reference: `${PURCHASE}-2` }),
+    ),
+    'two charges with our reference': listed(
+      listItem(),
+      listItem({ id: 'ch_78' }),
+    ),
+    'no payment id': listed(listItem({ id: null })),
+    'an empty page with more behind it': jsonResponse(more),
+    'an unexpected shape': jsonResponse({ data: [] }),
+    'a server error': jsonResponse(
+      { detail: 'x', error_code: 'INTERNAL_SERVER_ERROR' },
+      500,
+    ),
+    'a missing permission': jsonResponse(
+      { detail: 'x', error_code: 'FORBIDDEN' },
+      403,
+    ),
+    'a 404': jsonResponse({ detail: 'x', error_code: 'NOT_FOUND' }, 404),
+    'a dropped connection': new TypeError('fetch failed'),
+  };
+  for (const [what, answer] of Object.entries(unclear))
+    await assert.rejects(lookUp(answer).found, Error, what);
+});
+
+test('a reference another charge already has is not a refusal: the answer stays unknown', async () => {
+  const { provider } = fake(
+    jsonResponse({ detail: 'x', error_code: 'DUPLICATE_REFERENCE' }, 400),
+  );
+  await assert.rejects(
+    provider.chargeSavedCard(chargeInput),
+    UncertainProviderOutcomeError,
+  );
+});
+
 test('a saved-card charge is read back from its payment, on TipMe’s own account', async () => {
   const { provider, calls } = fake(
     jsonResponse({

@@ -76,6 +76,7 @@ const EVENT_KINDS: Record<string, IssueKind> = {
   'pro.conflict': 'pro_conflict',
   'pro.reversed': 'pro_reversed',
   'pro.collect_unknown': 'pro_collect_unknown',
+  'pro.charge_unknown': 'pro_collect_unknown',
   'pro.refund_failed': 'pro_refund_failed',
 };
 export const ISSUE_EVENT_NAMES: ReadonlySet<string> = new Set(
@@ -181,7 +182,12 @@ function summaryOf(
   subject: IssueSubject = {},
   otherHandle: string | null = null,
 ): string {
-  const page = handle ? `@${handle}` : 'a recipient';
+  // Business Pro (owner, 22 Dec 2026): a business's payment names no page.
+  const page = handle
+    ? `@${handle}`
+    : subject.businessId && kind.startsWith('pro_')
+      ? 'a business'
+      : 'a recipient';
   switch (kind) {
     case 'payment_mismatch':
       // TipMe Giving (Task 18): a gift's read-back, not a tip's.
@@ -263,6 +269,8 @@ function summaryOf(
     case 'pro_conflict':
       return `The partner reported a Pro payment for ${page} as failed after TipMe had confirmed it paid, or a paid one that couldn't start a month. Check it in the partner dashboard.`;
     case 'pro_collect_unknown':
+      if (subject.chargePurchaseId)
+        return `An automatic Pro renewal for ${page} was sent to the partner 23 hours ago or more and still isn't settled: no clear answer came, or the partner has the charge and hasn't said paid or failed. The card may have been charged. TipMe won't charge it again, and nothing else can be bought until this is settled. Look for reference ${subject.chargePurchaseId} in the partner dashboard.`;
       return `A Pro payment from ${page}'s TipMe balance got no clear answer from the partner and none was found when read back. Its amount stays reserved; nothing was booked. Check the partner dashboard for a transfer from their account before releasing it.`;
     case 'pro_refund_failed':
       return `The partner could not refund a Pro card payment for ${page}. Their Pro month is unchanged and nothing was booked. A failed refund doesn't count, so it can be asked again.`;
@@ -526,6 +534,7 @@ export function openIssueFromEvent(
     'attemptId',
     'payoutId',
     'profileId',
+    'businessId',
     'providerEventRowId',
   ] as const) {
     const id = idOf(payload[key]);
@@ -536,6 +545,10 @@ export function openIssueFromEvent(
     const actor = idOf(payload.requestedBy);
     if (actor) subject.userId = actor;
   }
+  // The charge's own reference at the partner, for staff to look it up.
+  const purchaseId = idOf(payload.purchaseId);
+  if (input.eventType === 'pro.charge_unknown' && purchaseId)
+    subject.chargePurchaseId = purchaseId;
   const requestId = idOf(payload.requestId);
   if (input.eventType === 'ops.approval_pending' && requestId)
     subject.requestId = requestId;

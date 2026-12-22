@@ -12,9 +12,11 @@ import {
   seedMember,
 } from '../../packages/database/test/integration/business-fixtures.mjs';
 import {
+  MAIL_SEAL_KEY,
   WEB,
   browserHeaders,
   opsSignIn,
+  setSwitch,
   signIn,
   startStack,
 } from './helpers.mjs';
@@ -316,4 +318,101 @@ test('staff with search.view see a business’s logo whatever its status, never 
   assert.equal(served.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(Buffer.from(await served.arrayBuffer()), bytes);
   assert.equal((await call('GET', path, plain.cookie)).status, 403);
+});
+
+/** A business whose owner paid a month of Business Pro now. */
+async function paidBusiness() {
+  const [ADA] = ops.DEMO_PROFILES;
+  const { businessId } = await seedBusiness(database, { owner: ADA.userId });
+  const now = new Date();
+  const { amountMinor } = await ops.currentProPrice(
+    database.db,
+    now,
+    'business',
+  );
+  const { purchase } = await ops.requestProPurchase(database.db, {
+    subject: { businessId },
+    boughtBy: ADA.userId,
+    method: 'card',
+    expectedAmountMinor: amountMinor,
+    idempotencyKey: randomUUID(),
+    now,
+  });
+  await ops.confirmProCheckout(database.db, {
+    purchaseId: purchase.id,
+    verified: {
+      status: 'succeeded',
+      amountMinor,
+      currency: 'NGN',
+      feeMinor: 10_500n,
+      method: 'NGN_CARD',
+      chargeReference: `ch_${purchase.id.slice(0, 8)}`,
+    },
+    now,
+    sealing: ops.mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64')),
+  });
+  return { businessId, purchaseId: purchase.id, amountMinor };
+}
+
+test('the detail shows the plan, what it uses and how long Business Pro is paid for', async () => {
+  const free = await seedBusiness(database);
+  const detail = async (id) =>
+    (await json(await call('GET', `/v1/ops/businesses/${id}`, searcher.cookie)))
+      .body.data;
+  const before = await detail(free.businessId);
+  assert.equal(before.plan, 'free');
+  assert.equal(before.paidUntil, null);
+  assert.deepEqual(before.usage, {
+    plan: 'free',
+    staff: { used: 0, limit: 3 },
+    locations: { used: 1, limit: 1 },
+  });
+
+  const { businessId, purchaseId } = await paidBusiness();
+  const [{ ends_at: endsAt }] = await q(
+    `SELECT ends_at FROM pro_periods WHERE purchase_id = $1`,
+    [purchaseId],
+  );
+  const paid = await detail(businessId);
+  assert.equal(paid.plan, 'pro');
+  assert.equal(paid.paidUntil, endsAt.toISOString());
+  assert.equal(paid.usage.plan, 'pro');
+  assert.equal(paid.usage.staff.limit, 25);
+});
+
+test('payments.repair lists a business’s Pro payments with its name; a refund waits for the pro_refunds switch', async () => {
+  const { businessId, purchaseId, amountMinor } = await paidBusiness();
+  const path = `/v1/ops/pro/businesses/${businessId}/payments`;
+  assert.equal((await call('GET', path, searcher.cookie)).status, 403);
+  await setSwitch(database.pool, 'pro_refunds', false);
+  const listed = await json(await call('GET', path, owner.cookie));
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  const [{ name }] = await q(`SELECT name FROM businesses WHERE id = $1`, [
+    businessId,
+  ]);
+  const { data } = listed.body;
+  assert.equal(data.businessName, name);
+  assert.equal(data.refundsOn, false);
+  assert.equal(data.payments.length, 1);
+  assert.equal(data.payments[0].purchaseId, purchaseId);
+  assert.equal(data.payments[0].amountMinor, String(amountMinor));
+  assert.equal(data.payments[0].refundable, true);
+  assert.ok(data.payments[0].period.endsAt);
+  for (const id of [randomUUID(), 'not-an-id'])
+    assert.equal(
+      (await call('GET', `/v1/ops/pro/businesses/${id}/payments`, owner.cookie))
+        .status,
+      404,
+    );
+  const refund = () =>
+    call('POST', `/v1/ops/pro/purchases/${purchaseId}/refund`, owner.cookie, {
+      reason: REASON,
+    });
+  const off = await json(await refund());
+  assert.equal(off.status, 404);
+  assert.equal(off.body.error.code, 'PRO_REFUNDS_OFF');
+  await setSwitch(database.pool, 'pro_refunds', true);
+  const asked = await json(await refund());
+  await setSwitch(database.pool, 'pro_refunds', false);
+  assert.ok([200, 202].includes(asked.status), JSON.stringify(asked.body));
 });

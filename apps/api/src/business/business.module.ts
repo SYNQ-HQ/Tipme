@@ -6,6 +6,7 @@ import { mailSealingProvider } from '../mail/mail-providers.provider.js';
 import { ProfilesModule } from '../profiles/profiles.module.js';
 import { CheckoutModule } from '../checkout/checkout.module.js';
 import { MailModule } from '../mail/mail.module.js';
+import { ProModule } from '../pro/pro.module.js';
 import { BusinessEnabledGuard } from './business-enabled.guard.js';
 import { BusinessRolesController } from './business-roles.controller.js';
 import { BusinessManageController } from './business-manage.controller.js';
@@ -20,6 +21,8 @@ import { BusinessCodesController } from './business-codes.controller.js';
 import { ShareAgreementsController } from './share-agreements.controller.js';
 import { TeamTipsController } from './team-tips.controller.js';
 import { TableCardsController } from './table-cards.controller.js';
+import { BusinessProController } from './business-pro.controller.js';
+import { BusinessProEnabledGuard } from './business-pro-enabled.guard.js';
 import { BusinessPayoutsController } from './business-payouts.controller.js';
 import {
   SharesEnabledGuard,
@@ -33,7 +36,8 @@ import {
 @Module({
   // ProfileRevalidator: shift changes refresh the business's public pages (B6). R2-B: a business's
   // withdrawals use the person's payout provider and mail sealing.
-  imports: [ProfilesModule, CheckoutModule, MailModule],
+  // Business Pro is bought through the same partner checkout as personal Pro (ProModule).
+  imports: [ProfilesModule, CheckoutModule, MailModule, ProModule],
   controllers: [
     BusinessRolesController,
     BusinessManageController,
@@ -50,9 +54,11 @@ import {
     TeamTipsController,
     TableCardsController,
     BusinessPayoutsController,
+    BusinessProController,
   ],
   providers: [
     BusinessEnabledGuard,
+    BusinessProEnabledGuard,
     SharesEnabledGuard,
     TeamTipsEnabledGuard,
     SessionGuard,

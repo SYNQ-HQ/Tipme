@@ -235,6 +235,11 @@ export interface OpsProPayments {
   payments: OpsProPayment[];
 }
 
+/** `GET /v1/ops/pro/businesses/:businessId/payments`: the same for a business's Business Pro months. */
+export interface OpsBusinessProPayments extends OpsProPayments {
+  businessName: string;
+}
+
 /** `POST /v1/ops/pro/purchases/:purchaseId/refund`: the member's request, in staff's words. */
 export const opsProRefundSchema = opsReasonSchema.strict();
 export type OpsProRefundRequest = z.infer<typeof opsProRefundSchema>;

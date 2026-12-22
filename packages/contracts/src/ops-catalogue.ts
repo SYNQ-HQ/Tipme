@@ -364,6 +364,12 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'A page’s Pro payments for deciding a refund: amounts, dates and how paid, no card or bank details.',
   },
+  'OpsProPaymentsController.listForBusiness': {
+    verb: 'GET',
+    permission: 'payments.repair',
+    reason:
+      'A business’s Pro payments and its name, for deciding a refund: amounts, dates and how paid, no card or bank details.',
+  },
   'OpsTipRefundsController.read': {
     verb: 'GET',
     permission: 'payments.repair',
