@@ -14,6 +14,11 @@ export function baseOptions(): BaseLayoutProps {
     },
     links: [
       { text: 'usetipme.xyz', url: 'https://usetipme.xyz', external: true },
+      {
+        text: 'Status',
+        url: 'https://status.usetipme.xyz',
+        external: true,
+      },
     ],
   };
 }

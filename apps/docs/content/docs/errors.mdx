@@ -1,29 +1,187 @@
 ---
 title: Errors
-description: The shape of an error answer, and what each code means.
+description: The shape of an error answer, and what each code means and what to do about it.
 ---
-
-<Callout title="Coming soon">
-  The list of error codes will be published here when the API opens. The shape
-  below is how errors are being built; details may change before then.
-</Callout>
 
 Every error answer has the same shape. For example:
 
 ```json
 {
   "error": {
-    "code": "TIPPING_NOT_OPEN",
-    "message": "Tipping is not open for this page right now.",
-    "fields": [],
+    "code": "RETURN_URL_NOT_ALLOWED",
+    "message": "The `return_url` must exactly match one of the return URLs registered on this key.",
     "request_id": "req_…",
-    "doc_url": "https://docs.usetipme.xyz/errors#TIPPING_NOT_OPEN"
+    "doc_url": "https://docs.usetipme.xyz/errors#RETURN_URL_NOT_ALLOWED"
   }
 }
 ```
 
-- `code` is stable: build on it, not on `message`.
+- `code` is stable: build on it, not on `message`. Codes are never renamed or removed; new ones may be added, so treat a code you don't know by its HTTP status.
+- `message` is for people reading your logs. It may change.
 - `request_id` identifies the request; include it when you ask for help.
-- `fields` lists the inputs that were wrong, when there are any.
+- `fields` lists the inputs that were wrong. It is left out when there are none, and it holds where they are, never what you sent.
+- `doc_url` links to the code's entry on this page.
 
-A key that was revoked, or rolled and past its 24 hours, answers `KEY_REVOKED` with status 401. It can't be turned back on: make a new key in your dashboard.
+## Keys and permissions
+
+<a id="UNAUTHENTICATED" />
+
+### `UNAUTHENTICATED`
+
+Status 401. The key is missing, malformed or unknown. Send it in the `Authorization` header, as `Bearer` and the key, and check you copied the whole key. See [API keys](/guides/api-keys).
+
+<a id="KEY_REVOKED" />
+
+### `KEY_REVOKED`
+
+Status 401. The key was revoked, or it was rolled and its 24 hours are over. It can't be turned back on: make a new key in your dashboard, or use the key that replaced it.
+
+<a id="SECRET_KEY_IN_BROWSER" />
+
+### `SECRET_KEY_IN_BROWSER`
+
+Status 403. A secret key was sent from a web browser. Use a publishable key in the browser, and roll the secret key now: it may have leaked.
+
+<a id="ORIGIN_NOT_ALLOWED" />
+
+### `ORIGIN_NOT_ALLOWED`
+
+Status 403. This publishable key was used from a website that isn't listed on it. Keys can't be changed: make a new publishable key that lists the site, then revoke the old one.
+
+<a id="KEY_KIND_NOT_ALLOWED" />
+
+### `KEY_KIND_NOT_ALLOWED`
+
+Status 403. A publishable key can't call this route. Call it from your server with a secret key.
+
+<a id="INSUFFICIENT_SCOPE" />
+
+### `INSUFFICIENT_SCOPE`
+
+Status 403. The key doesn't have the scope this route needs. The [API reference](/reference) names the scope for each route. Make a key with that scope.
+
+<a id="PAGE_NOT_YOURS" />
+
+### `PAGE_NOT_YOURS`
+
+Status 403. The page exists but isn't yours. A key works only for its own account's creator page.
+
+<a id="KEY_PAUSED" />
+
+### `KEY_PAUSED`
+
+Status 403. Too many payments from your live checkouts failed in the last hour, which is how card testing looks, so your live keys are paused for 24 hours. Check that nobody is making checkouts through your site in bulk. If it's a mistake, contact TipMe support with the `request_id`. See [Rate limits](/guides/rate-limits).
+
+## Requests
+
+<a id="VALIDATION_FAILED" />
+
+### `VALIDATION_FAILED`
+
+Status 400. Part of the request is not valid. `fields` lists where, for example `amount`. Fix those fields and send it again. Amounts are strings of digits in kobo, such as `"500000"`.
+
+<a id="IDEMPOTENCY_KEY_REQUIRED" />
+
+### `IDEMPOTENCY_KEY_REQUIRED`
+
+Status 400. Every `POST` needs an `Idempotency-Key` header of 1 to 255 printable characters. See [Idempotency](/guides/idempotency).
+
+<a id="IDEMPOTENCY_CONFLICT" />
+
+### `IDEMPOTENCY_CONFLICT`
+
+Status 409. This `Idempotency-Key` was already used with a different request. Use a new key for a new request; to retry, send exactly the same body again. See [Idempotency](/guides/idempotency).
+
+<a id="NOT_FOUND" />
+
+### `NOT_FOUND`
+
+Status 404. There is nothing here: a wrong route, a wrong handle, a page that is not live (a new page starts not live: use **Make my page live** in your dashboard), an id that doesn't exist, or one from the other mode (a test key never sees live objects, and a live key never sees test ones).
+
+<a id="PAYLOAD_TOO_LARGE" />
+
+### `PAYLOAD_TOO_LARGE`
+
+Status 413. The request body is too large. Send less, for example shorter `metadata`.
+
+## Checkouts
+
+<a id="AMOUNT_BELOW_MINIMUM" />
+
+### `AMOUNT_BELOW_MINIMUM`
+
+Status 400. The amount is below the page's minimum tip. Read `minimum_amount` with `GET /v1/pages/{handle}` and send at least that.
+
+<a id="RETURN_URL_NOT_ALLOWED" />
+
+### `RETURN_URL_NOT_ALLOWED`
+
+Status 400. The `return_url` isn't exactly one of the return URLs on this key. It must match character for character. Live checkouts never return to `http://localhost`. See [Checkouts](/guides/checkouts).
+
+## Limits
+
+<a id="RATE_LIMITED" />
+
+### `RATE_LIMITED`
+
+Status 429. Too many requests, or too many live checkouts this hour. Wait for the seconds in the `Retry-After` header, then try again. See [Rate limits](/guides/rate-limits).
+
+<a id="TOO_MANY_OPEN_CHECKOUTS" />
+
+### `TOO_MANY_OPEN_CHECKOUTS`
+
+Status 429. This key holds as many unpaid checkouts as its plan allows. Wait until some are paid or expire (after 60 minutes), then try again. Don't make a checkout before the supporter is ready to pay.
+
+## Apps
+
+Connect with TipMe isn't open yet. These codes come from calls made with a Connect with TipMe app's access token, and `APP_LIMIT_REACHED` from making an app in your dashboard. See [Connect with TipMe](/guides/connect-with-tipme).
+
+<a id="GRANT_REVOKED" />
+
+### `GRANT_REVOKED`
+
+Status 401. The person disconnected your app, or the connection was revoked. Send them to TipMe to connect your app again.
+
+<a id="APP_SUSPENDED" />
+
+### `APP_SUSPENDED`
+
+Status 403. TipMe has suspended this app and its tokens no longer work. Contact TipMe support.
+
+<a id="APP_NOT_REVIEWED" />
+
+### `APP_NOT_REVIEWED`
+
+Status 403. The app isn't reviewed yet, so it can reach only its owner's own live account. Send it for review in your dashboard.
+
+<a id="APP_PAUSED" />
+
+### `APP_PAUSED`
+
+Status 403. Too many payments from this app's checkouts on this account failed in the last hour, so the app is paused on this account for 24 hours. Contact TipMe support if it's a mistake.
+
+<a id="APP_LIMIT_REACHED" />
+
+### `APP_LIMIT_REACHED`
+
+Status 403. You tried to make an app in your dashboard, but your account has as many apps as its plan allows. Delete an app you no longer use, then make the new one.
+
+## Server
+
+<a id="INTERNAL_ERROR" />
+
+### `INTERNAL_ERROR`
+
+Status 500. Something went wrong on TipMe's side. Try again after a short wait; a `POST` with the same `Idempotency-Key` and body is safe to retry. If it keeps happening, check [status.usetipme.xyz](https://status.usetipme.xyz) and send us the `request_id`.
+
+<a id="API_CLOSED" />
+
+### `API_CLOSED`
+
+Status 503. TipMe has switched this part of the API off for now. Test and live are switched separately, so test keys may still work while live keys get this, or the other way round. Try again later.
+
+<a id="DEPENDENCY_UNAVAILABLE" />
+
+### `DEPENDENCY_UNAVAILABLE`
+
+Status 503. TipMe is briefly unavailable. Try again in a few seconds, waiting a little longer each time. Check [status.usetipme.xyz](https://status.usetipme.xyz) if it lasts.

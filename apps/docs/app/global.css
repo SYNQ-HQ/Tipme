@@ -120,18 +120,6 @@ h2 {
   color: var(--color-fd-muted-foreground);
 }
 
-.tm-preview {
-  margin: 0 0 1rem;
-  padding: 0.5rem 0.875rem;
-  border-radius: 999px;
-  background: var(--color-fd-accent);
-  color: var(--color-fd-accent-foreground);
-  font-size: 0.875rem;
-  font-weight: 600;
-  width: fit-content;
-  max-width: 100%;
-}
-
 .tm-not-found {
   margin: 0 auto;
   padding: 6rem 1.25rem;
