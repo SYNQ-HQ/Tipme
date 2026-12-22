@@ -19,7 +19,7 @@ Purple and black carry a thin white ring and white carries a black one, so all t
 
 ```html
 <a
-  href="https://usetipme.xyz/@yourhandle"
+  href="https://www.usetipme.xyz/@yourhandle"
   data-tipme="yourhandle"
   data-style="button"
   data-label="Tip Ada"
@@ -27,7 +27,7 @@ Purple and black carry a thin white ring and white carries a black one, so all t
   Tip Ada on TipMe</a
 >
 <script
-  src="https://usetipme.xyz/embed/v1.js"
+  src="https://www.usetipme.xyz/embed/v1.js"
   integrity="sha384-…"
   crossorigin="anonymous"
   async
@@ -44,7 +44,7 @@ For sites that block scripts:
 
 ```html
 <iframe
-  src="https://usetipme.xyz/embed/yourhandle?style=card&amp;amounts=2000,5000,10000"
+  src="https://www.usetipme.xyz/embed/yourhandle?style=card&amp;amounts=2000,5000,10000"
   title="Tip Ada on TipMe"
   width="380"
   height="330"
@@ -68,14 +68,14 @@ When the tip goes through, the page that opened TipMe may receive one message, `
 
 ```js
 window.addEventListener('message', (event) => {
-  if (event.origin !== 'https://usetipme.xyz') return;
+  if (event.origin !== 'https://www.usetipme.xyz') return;
   if (event.data?.type !== 'tipme:paid') return;
   // { type: 'tipme:paid', tip: 'tip_…', amount: '500000', currency: 'NGN' }
   showThanks(event.data.amount);
 });
 ```
 
-- Check `event.origin` before you read anything.
+- Check `event.origin` before you read anything. Our pages are on `https://www.usetipme.xyz`, with the `www`.
 - `amount` is in kobo, as a string. There are no names, messages or emails in it.
 - **It is not proof of payment.** It is sent once, best effort, and anyone can post a message. If you need proof, read the tip with `GET /v1/tips/{id}` or wait for the `tip.paid` webhook.
 
@@ -98,7 +98,7 @@ window.addEventListener('message', (event) => {
       <h1>Weekend jollof, slow and smoky</h1>
       <p>If this recipe made your weekend, you can say thanks.</p>
       <a
-        href="https://usetipme.xyz/@yourhandle"
+        href="https://www.usetipme.xyz/@yourhandle"
         data-tipme="yourhandle"
         data-style="button"
         data-label="Tip Ada"
@@ -108,14 +108,14 @@ window.addEventListener('message', (event) => {
     </article>
     <p id="thanks" hidden>Thank you for the tip!</p>
     <script
-      src="https://usetipme.xyz/embed/v1.js"
+      src="https://www.usetipme.xyz/embed/v1.js"
       integrity="sha384-…"
       crossorigin="anonymous"
       async
     ></script>
     <script>
       window.addEventListener('message', (event) => {
-        if (event.origin !== 'https://usetipme.xyz') return;
+        if (event.origin !== 'https://www.usetipme.xyz') return;
         if (event.data?.type !== 'tipme:paid') return;
         document.getElementById('thanks').hidden = false;
       });

@@ -89,7 +89,7 @@ test('the button guide checks the origin and is not proof of payment', () => {
   assert.doesNotMatch(text, /<Callout title="Not open yet">/);
   assert.doesNotMatch(text, /embed\.js|data-handle/);
   assert.match(text, /\/embed\/v1\.js/);
-  assert.match(text, /event\.origin !== 'https:\/\/usetipme\.xyz'/);
+  assert.match(text, /event\.origin !== 'https:\/\/www\.usetipme\.xyz'/);
   assert.match(text, /not proof of payment/i);
   assert.match(text, /GET \/v1\/tips\/\{id\}/);
 });
@@ -173,4 +173,21 @@ test('no example puts a key in an Authorization header', () => {
     assert.doesNotMatch(text, /Bearer\s+tm_/, relative(content, file));
   }
   assert.match(page('quick-start'), /Bearer \$TIPME_SECRET_KEY/);
+});
+
+// The bare domain redirects to www. A browser refuses the script across that redirect (no CORS
+// header on it), and a message from our pages carries the www origin, so the samples must say www.
+test('the tip button samples use the www address', () => {
+  for (const name of ['guides/button-and-widget', 'quick-start']) {
+    const text = page(name);
+    assert.match(text, /https:\/\/www\.usetipme\.xyz\/embed\/v1\.js/, name);
+    assert.doesNotMatch(text, /https:\/\/usetipme\.xyz\/embed\//, name);
+    assert.doesNotMatch(text, /event\.origin !== 'https:\/\/usetipme/, name);
+  }
+  assert.equal(
+    page('guides/button-and-widget').split(
+      "event.origin !== 'https://www.usetipme.xyz'",
+    ).length,
+    3,
+  );
 });
