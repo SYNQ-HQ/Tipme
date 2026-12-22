@@ -88,6 +88,12 @@ export function useEmailCode({
     void getReferralConfig();
   }, []);
 
+  // Once the code step is drawn: the frame after a send can come before React has drawn the field, and
+  // focus then stayed on the page body (after a visible bot check, whose own frame had held it).
+  useEffect(() => {
+    if (step === 'code') codeField.current?.focus();
+  }, [step]);
+
   /** The check's card took focus and has gone: back to the field on screen. */
   const backToField = () =>
     requestAnimationFrame(() =>
@@ -135,6 +141,7 @@ export function useEmailCode({
       return;
     }
     setStep('code');
+    // "Send a new code": the field is already there. The first time, the effect above does it.
     requestAnimationFrame(() => codeField.current?.focus());
   };
 

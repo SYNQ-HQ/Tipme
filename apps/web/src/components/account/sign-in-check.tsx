@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import {
@@ -16,6 +17,48 @@ import {
   TURNSTILE_ORIGIN,
   type CheckOutcome,
 } from '@/lib/sign-in-check/turnstile';
+
+// Styled here, not in a stylesheet: globals.css is the home page's too, and a sheet of its own would be
+// preloaded, unused, by every page that links to /sign-in.
+// Closed, it is an empty point out of the flow and takes no space. Open, it is a small card over the
+// page, so nothing underneath moves. Cloudflare's box is 300px wide, which still fits a 320px phone.
+const PLACE: CSSProperties = {
+  position: 'fixed',
+  top: '50%',
+  left: '50%',
+  zIndex: 200,
+  transform: 'translate(-50%, -50%)',
+};
+const CARD: CSSProperties = {
+  ...PLACE,
+  display: 'grid',
+  justifyItems: 'center',
+  gap: 'var(--space-3)',
+  padding: 'var(--space-4) var(--space-2)',
+  color: 'var(--text-primary)',
+  background: 'var(--surface-base)',
+  border: '1px solid var(--border-field)',
+  borderRadius: 'var(--radius-field)',
+  boxShadow: '0 0 0 100vmax rgb(0 0 0 / 45%)',
+};
+const TITLE: CSSProperties = {
+  maxWidth: 300,
+  margin: 0,
+  fontWeight: 600,
+  textAlign: 'center',
+};
+const CANCEL: CSSProperties = {
+  minWidth: 44,
+  minHeight: 44,
+  paddingInline: 'var(--space-4)',
+  color: 'inherit',
+  font: 'inherit',
+  fontWeight: 600,
+  textDecoration: 'underline',
+  background: 'none',
+  border: 0,
+  cursor: 'pointer',
+};
 
 type GetToken = () => Promise<CheckOutcome>;
 
@@ -86,8 +129,8 @@ export function SignInCheckProvider({
       {children}
       <div
         ref={card}
-        className="signin-check"
-        data-open={open || undefined}
+        data-signin-check
+        style={open ? CARD : PLACE}
         {...(open
           ? { role: 'dialog', 'aria-labelledby': titleId, tabIndex: -1 }
           : {})}
@@ -96,7 +139,7 @@ export function SignInCheckProvider({
         }}
       >
         {open && (
-          <p id={titleId} className="signin-check__title">
+          <p id={titleId} style={TITLE}>
             One quick check before we send your code.
           </p>
         )}
@@ -104,7 +147,7 @@ export function SignInCheckProvider({
         {open && (
           <button
             type="button"
-            className="signin-check__cancel"
+            style={CANCEL}
             onClick={() => check.current?.cancel()}
           >
             Cancel

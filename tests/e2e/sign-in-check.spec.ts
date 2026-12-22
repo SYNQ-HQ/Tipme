@@ -17,13 +17,22 @@ async function switchTo(on: boolean) {
      ON CONFLICT (key) DO UPDATE SET enabled = $1`,
     [on],
   );
-  // The API keeps a switch for 15 seconds and the web keeps the API's answer for 15 more.
+  // The API keeps a switch for 15 seconds, and the web keeps the API's answer for 15 more: once for
+  // the page policy and once for the page itself, so either can change first. Wait for both.
   await expect
-    .poll(async () => (await policy('/sign-in')).includes(CLOUDFLARE), {
-      timeout: 60_000,
-      intervals: [1000],
-    })
-    .toBe(on);
+    .poll(
+      async () => {
+        const response = await fetch(`${WEB_ORIGIN}/sign-in`);
+        return {
+          policy: (
+            response.headers.get('content-security-policy') ?? ''
+          ).includes(CLOUDFLARE),
+          page: (await response.text()).includes('data-signin-check'),
+        };
+      },
+      { timeout: 60_000, intervals: [1000] },
+    )
+    .toEqual({ policy: on, page: on });
 }
 
 const policy = async (path: string) =>
@@ -134,7 +143,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
     await expect(page.getByLabel('6-digit code')).toBeVisible();
     expect(cloudflare).toEqual([]);
     expect(codes.map((body) => Object.keys(body))).toEqual([['email']]);
-    await expect(page.locator('.signin-check')).toHaveCount(0);
+    await expect(page.locator('[data-signin-check]')).toHaveCount(0);
   });
 
   test('on: unseen, and each code request carries its own token', async ({
@@ -188,9 +197,9 @@ test.describe('the bot check on sign-in codes @alone', () => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(320);
     const axe = await new AxeBuilder({ page })
-      .include('.signin-check')
+      .include('[data-signin-check]')
       // The pretend frame's own page is not ours to check.
-      .exclude('.signin-check iframe')
+      .exclude('[data-signin-check] iframe')
       .analyze();
     expect(axe.violations).toEqual([]);
 
@@ -202,12 +211,33 @@ test.describe('the bot check on sign-in codes @alone', () => {
     await send(page).click();
     await expect(card).toBeFocused();
     await expect(
-      page.frameLocator('.signin-check iframe').getByRole('checkbox'),
+      page.frameLocator('[data-signin-check] iframe').getByRole('checkbox'),
     ).toBeVisible();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Space');
     await expect(page.getByLabel('6-digit code')).toBeFocused();
     await expect(card).toHaveCount(0);
+  });
+
+  test('on, after a visible step: the code field gets focus even if a frame lands before it is drawn', async ({
+    page,
+  }) => {
+    // The step's frame held focus and is gone, so a missed focus leaves the person on the page body.
+    // It was missed now and then; every frame landing at once makes it happen each time.
+    await page.addInitScript(() => {
+      window.requestAnimationFrame = (callback) => {
+        callback(performance.now());
+        return 0;
+      };
+    });
+    await pretendCloudflare(page, { step: true });
+    await page.goto('/sign-in');
+    await pressSend(page);
+    await page
+      .frameLocator('[data-signin-check] iframe')
+      .getByRole('checkbox')
+      .click();
+    await expect(page.getByLabel('6-digit code')).toBeFocused();
   });
 
   test('on, with the script blocked: no code and clear words; Cloudflare down for us too: the code goes', async ({
