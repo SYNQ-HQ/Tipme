@@ -41,8 +41,8 @@ export type CheckOutcome = string | null | 'cancelled';
 
 /**
  * Tokens for one page. Each call draws a new widget, because a token works once and lasts five
- * minutes, and removes it when it ends. The widget stays invisible unless Cloudflare wants a step
- * from the person: `onInteractive` then shows its place. Our time limit covers only the invisible part.
+ * minutes, and removes it when it ends. The widget stays unseen unless Cloudflare wants a step
+ * from the person: `onInteractive` then shows its place. Our time limit covers only the unseen part.
  */
 export function createSignInCheck<Host>({
   siteKey,

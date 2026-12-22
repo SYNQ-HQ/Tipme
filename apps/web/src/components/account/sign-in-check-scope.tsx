@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { getSignInSiteKey } from '@/lib/sign-in-check/site-key-api';
 import { SignInCheckProvider } from './sign-in-check';
+// Its own file: only the pages that ask for a code download it, never the home page.
+import './sign-in-check.css';
 
 /**
  * Around every page that asks for a sign-in code (isSignInCheckPage lists them for the page policy).
