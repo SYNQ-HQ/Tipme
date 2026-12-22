@@ -230,3 +230,16 @@ test('a payment started before a restart can still be checked', async () => {
   });
   assert.equal(odd.status, 400);
 });
+
+test('the plain start sends only what the partner’s example sends', async () => {
+  const { ask, calls } = app();
+  await ask('/session', { method: 'POST', body: { kind: 'plain' } });
+  assert.deepEqual(Object.keys(calls[0].body).sort(), [
+    'customer',
+    'payment_method_types',
+    'pricing',
+    'reference',
+    'success_url',
+    'ui_mode',
+  ]);
+});

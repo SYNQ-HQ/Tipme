@@ -65,7 +65,7 @@ input{font:inherit;width:100%;box-sizing:border-box;padding:10px;border:1px soli
 .row{display:flex;gap:12px}.row>div{flex:1}pre{background:#f4f1ec;padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
 [hidden]{display:none}</style>
 <h1>Own checkout check</h1><p>Test money only. A tip of 2,000 naira.</p>
-<div><button data-start="collect">Start: TipMe collects</button><button data-start="direct">Start: creator collects</button></div>
+<div><button data-start="collect">Start: TipMe collects</button><button data-start="direct">Start: creator collects</button><button data-start="plain">Start: partner’s example</button></div>
 <main id="pay" hidden>
 <label for="email">Email</label><input id="email" type="email" autocomplete="email">
 <div><button data-method="card">Card</button><button data-method="bank_transfer">Bank transfer</button></div>
@@ -260,7 +260,12 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
         error: 'Start the script with --account=acct_… to check this one.',
       });
     const as = direct ? account : undefined;
-    const name = direct ? 'creator collects' : 'TipMe collects';
+    const plain = kind === 'plain';
+    const name = direct
+      ? 'creator collects'
+      : plain
+        ? 'partner’s own example'
+        : 'TipMe collects';
     let reference;
     let body;
     const create = (key) =>
@@ -274,11 +279,16 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
         reference,
         // The partner refuses a localhost or private address here (seen 22 Dec 2026).
         success_url: 'https://usetipme.xyz/tip/sandbox',
-        customer_creation: 'if_required',
+        // "plain" sends only what the partner's own example sends.
+        ...(plain
+          ? { customer: { email: 'test@example.com', name: 'Test Person' } }
+          : { customer_creation: 'if_required' }),
         payment_method_types: ['NGN_CARD', 'NGN_BANK_TRANSFER'],
         ...(direct
           ? { platform_fee: TIPME_SHARE }
-          : { customer_bears_fee: false }),
+          : plain
+            ? {}
+            : { customer_bears_fee: false }),
       });
       return create(`own-checkout-${reference}`);
     };
@@ -299,7 +309,9 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
     say(
       secret && made.data.checkout_url === null ? 'PASS' : 'FAIL',
       `E1 embedded payment, ${name}`,
-      secret ? `HTTP ${made.status} ${made.data.status}` : reasonOf(made),
+      secret
+        ? `HTTP ${made.status} ${made.data.status} ${made.data.checkout_id}`
+        : reasonOf(made),
     );
     if (!secret)
       return json(502, { error: `The partner refused it: ${refused}` });
