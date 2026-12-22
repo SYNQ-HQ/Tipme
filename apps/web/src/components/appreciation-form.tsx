@@ -433,13 +433,23 @@ export function AppreciationForm({
       ...(campaign ? { campaign } : {}),
       // The tip link's source tag, for the page owner (never shown to the supporter).
       ...(linkTag ? { tag: linkTag } : {}),
-      ...(channel
-        ? { measure: { amountChoice: choiceMade.current, channel } }
-        : {}),
     };
-    const { result } = await sendWithOneRetry('tip-intent', () =>
-      createTip(key, body),
+    const measured = channel
+      ? { ...body, measure: { amountChoice: choiceMade.current, channel } }
+      : null;
+    let { result } = await sendWithOneRetry('tip-intent', () =>
+      createTip(key, measured ?? body),
     );
+    // An API copy from before `measure` (during a release, or after a rollback with this page still
+    // open) refuses the whole body for it, before storing anything. The measure must never cost the
+    // tip: send the same draft and key once more without it, and take that answer whatever it is.
+    if (
+      measured &&
+      !result.ok &&
+      result.status === 400 &&
+      result.code === 'VALIDATION_FAILED'
+    )
+      result = await createTip(key, body);
     if (result.ok) {
       try {
         // The receipt token stays in this tab: it never travels through the provider's pages.

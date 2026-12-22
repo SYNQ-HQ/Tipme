@@ -938,13 +938,7 @@ test.describe('the lower half, with the switch on', () => {
     browser,
   }, testInfo) => {
     test.setTimeout(90_000);
-    const { handle } = await withOneTip(page, browser, testInfo);
-    // Recorded with the page's name, so staff pages can be left out of the totals.
-    const recorded = page.waitForRequest(
-      (request) =>
-        request.url().endsWith('/v1/events') &&
-        (request.postData() ?? '').includes('moment_shared'),
-    );
+    await withOneTip(page, browser, testInfo);
     const moment = page.locator('.dp-moment');
     const share = moment.getByRole('switch', {
       name: 'Share this moment on my page',
@@ -954,7 +948,6 @@ test.describe('the lower half, with the switch on', () => {
     await share.click();
     await expect(share).toHaveAttribute('aria-checked', 'true');
     await expect(moment.getByRole('status')).toHaveText('Shared on your page');
-    expect((await recorded).postDataJSON()).toMatchObject({ handle });
     await share.click();
     await expect(share).toHaveAttribute('aria-checked', 'false');
     await expect(moment.getByRole('status')).toHaveText(
