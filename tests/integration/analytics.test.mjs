@@ -334,3 +334,122 @@ test('with the analytics switch at its default, a production copy collects an an
   assert.equal((await rowsFor(gpc.flowId)).length, 0);
   assert.equal((await rowsFor(dnt.flowId)).length, 0);
 });
+
+/** A tip made through the API, so its measure is the one a supporter's page would leave. */
+const measuredTip = async (handle, measure, { status, completedAt }) => {
+  const post = async (path, body, headers = {}) =>
+    (
+      await fetch(`${stack.api}${path}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'user-agent': 'Mozilla/5.0 (Linux; Android 14) Mobile Safari',
+          ...headers,
+        },
+        body: JSON.stringify(body),
+      })
+    ).json();
+  const quote = await post('/v1/tip-quotes', {
+    handle,
+    amountMinor: '200000',
+    currency: 'NGN',
+  });
+  const intent = await post(
+    '/v1/tip-intents',
+    { quoteId: quote.data.quoteId, measure },
+    { 'idempotency-key': randomUUID() },
+  );
+  const id = intent.data.tipId;
+  await q(`UPDATE tips SET status = $2, completed_at = $3 WHERE id = $1`, [
+    id,
+    status,
+    completedAt,
+  ]);
+  return id;
+};
+const totalsOn = async (date) =>
+  Object.fromEntries(
+    (
+      await q(
+        `SELECT metric, dimension, value::int AS value FROM analytics_daily WHERE date = $1`,
+        [date],
+      )
+    ).map((r) => [`${r.metric}|${r.dimension}`, r.value]),
+  );
+
+test('paid tips are totalled by choice, channel and device', async () => {
+  // A Lagos day with no events: 23:00 UTC is already the next day there.
+  const day = '2026-08-15';
+  const paid = { status: 'SUCCEEDED', completedAt: `${day}T12:00:00Z` };
+  await measuredTip(
+    'tobi',
+    { amountChoice: 'typed', channel: 'qr' },
+    { status: 'SUCCEEDED', completedAt: '2026-08-14T23:30:00Z' },
+  );
+  await measuredTip('tobi', { amountChoice: 'typed', channel: 'link' }, paid);
+  await measuredTip('tobi', { channel: 'qr' }, paid);
+  await measuredTip('tobi', undefined, paid);
+  const counted = { amountChoice: 'tapped', channel: 'x' };
+  await measuredTip('tobi', counted, { ...paid, status: 'FAILED' });
+  await measuredTip('tobi', counted, {
+    status: 'SUCCEEDED',
+    completedAt: `${day}T23:30:00Z`,
+  });
+  await measuredTip('ada', counted, paid);
+  const [{ id: runId }] = await q(
+    `INSERT INTO release_runs (id) VALUES (gen_random_uuid()) RETURNING id`,
+  );
+  await q(
+    `UPDATE profiles SET rehearsal_run_id = $1 WHERE handle_lower = 'ada'`,
+    [runId],
+  );
+  try {
+    for (let run = 0; run < 2; run++) {
+      await rollupAnalytics(database.db, { date: day });
+      assert.deepEqual(await totalsOn(day), {
+        'paid_tips_by_choice|typed': 2,
+        'paid_tips_by_choice|unknown': 2,
+        'paid_tips_by_channel|qr': 2,
+        'paid_tips_by_channel|link': 1,
+        'paid_tips_by_channel|unknown': 1,
+        'paid_tips_by_device|mobile': 3,
+        'paid_tips_by_device|unknown': 1,
+      });
+    }
+  } finally {
+    await q(
+      `UPDATE profiles SET rehearsal_run_id = NULL WHERE handle_lower = 'ada'`,
+    );
+  }
+});
+
+test('measures go after 90 days', async () => {
+  const now = new Date();
+  const before = new Date(now.getTime() - 90 * 86_400_000);
+  const day = '2026-07-10';
+  const paid = { status: 'SUCCEEDED', completedAt: `${day}T12:00:00Z` };
+  const measure = { amountChoice: 'preselected', channel: 'qr' };
+  const old = await measuredTip('tobi', measure, paid);
+  const recent = await measuredTip('tobi', measure, paid);
+  await rollupAnalytics(database.db, { date: day });
+  const totals = await totalsOn(day);
+  assert.equal(totals['paid_tips_by_choice|preselected'], 2);
+  await purgeAnalytics(database.db, { before });
+  for (const [tipId, days] of [
+    [old, 91],
+    [recent, 89],
+  ])
+    await q(`UPDATE tip_measures SET created_at = $2 WHERE tip_id = $1`, [
+      tipId,
+      new Date(now.getTime() - days * 86_400_000),
+    ]);
+  assert.equal(await purgeAnalytics(database.db, { before }), 1);
+  const left = await q(
+    `SELECT tip_id FROM tip_measures WHERE tip_id = ANY($1)`,
+    [[old, recent]],
+  );
+  assert.deepEqual(left, [{ tip_id: recent }]);
+  const [tip] = await q(`SELECT status FROM tips WHERE id = $1`, [old]);
+  assert.equal(tip.status, 'SUCCEEDED');
+  assert.deepEqual(await totalsOn(day), totals);
+});

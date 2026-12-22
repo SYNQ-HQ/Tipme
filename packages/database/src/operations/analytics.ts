@@ -8,7 +8,12 @@ import {
 } from '@tipme/contracts';
 import { eq, lt, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
-import { analyticsEvents, profiles, webVitals } from '../schema.js';
+import {
+  analyticsEvents,
+  profiles,
+  tipMeasures,
+  webVitals,
+} from '../schema.js';
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { runningCampaignId } from './campaigns.js';
@@ -177,6 +182,8 @@ export function recordServerEvent(
 /**
  * Daily totals for one Lagos date (YYYY-MM-DD); rerunning replaces them. A visit is one tab session
  * on one page, and its channel is how that first view arrived, so channels add up to visits.
+ * Paid tips are totalled by the measure kept beside them (`unknown` without one), so each of those
+ * metrics adds up to the day's paid tips.
  */
 export function rollupAnalytics(
   db: Database,
@@ -203,6 +210,16 @@ export function rollupAnalytics(
            WHERE name = 'profile_viewed' AND flow_id IS NOT NULL
            ORDER BY flow_id, coalesce(handle, ''), at_minute, id
         ),
+        paid AS (
+          SELECT coalesce(m.amount_choice, 'unknown') AS choice,
+                 coalesce(m.channel, 'unknown') AS channel,
+                 coalesce(m.device, 'unknown') AS device
+            FROM tips t
+            JOIN profiles rp ON rp.id = t.profile_id AND rp.rehearsal_run_id IS NULL
+            LEFT JOIN tip_measures m ON m.tip_id = t.id
+           WHERE t.status = 'SUCCEEDED'
+             AND (t.completed_at AT TIME ZONE ${ZONE})::date = ${input.date}::date
+        ),
         totals (metric, dimension, value) AS (
           SELECT 'events.' || name, coalesce(channel, ''), count(*) FROM day GROUP BY 1, 2
           UNION ALL SELECT 'visits', '', count(*) FROM visits
@@ -212,6 +229,9 @@ export function rollupAnalytics(
           -- Campaign Studio: opens from a campaign link, one per tab.
           UNION ALL SELECT 'campaign_visits', campaign_id::text, count(DISTINCT flow_id) FROM day
            WHERE name = 'profile_viewed' AND campaign_id IS NOT NULL AND flow_id IS NOT NULL GROUP BY 2
+          UNION ALL SELECT 'paid_tips_by_choice', choice, count(*) FROM paid GROUP BY 2
+          UNION ALL SELECT 'paid_tips_by_channel', channel, count(*) FROM paid GROUP BY 2
+          UNION ALL SELECT 'paid_tips_by_device', device, count(*) FROM paid GROUP BY 2
         )
         INSERT INTO analytics_daily (date, metric, dimension, value)
         SELECT ${input.date}::date, metric, dimension, value FROM totals WHERE value > 0`);
@@ -219,7 +239,8 @@ export function rollupAnalytics(
   );
 }
 
-/** Deletes raw events older than `before` (90 days in production; the daily totals stay). */
+/** Deletes raw events and tip measures older than `before` (90 days in production; the tips and
+ *  the daily totals stay). */
 export function purgeAnalytics(
   db: Database,
   input: { before: Date },
@@ -233,7 +254,11 @@ export function purgeAnalytics(
       .delete(webVitals)
       .where(lt(webVitals.atMinute, input.before))
       .returning({ id: webVitals.id });
-    return deleted.length + vitals.length;
+    const measures = await db
+      .delete(tipMeasures)
+      .where(lt(tipMeasures.createdAt, input.before))
+      .returning({ id: tipMeasures.tipId });
+    return deleted.length + vitals.length + measures.length;
   });
 }
 
