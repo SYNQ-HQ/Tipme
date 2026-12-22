@@ -499,11 +499,32 @@ test('ticking sends celebrationMomentId; ticking then unticking sends nothing', 
     await page.waitForURL(/legal\/terms/);
     expect(sent.intents).toHaveLength(1);
     expect(Object.keys(sent.intents[0]!).sort()).toEqual(
-      tick ? ['celebrationMomentId', 'quoteId'] : ['quoteId'],
+      tick
+        ? ['celebrationMomentId', 'measure', 'quoteId']
+        : ['measure', 'quoteId'],
     );
     if (tick)
       expect(sent.intents[0]!.celebrationMomentId).toBe(CELEBRATION.momentId);
   }
+});
+
+// Measurement: a styled page's "Custom" key pressed, and what it holds sent without typing. It only
+// holds something then when a link put it there; on its own it is empty and nothing can be sent.
+test('a styled page: Custom tapped without typing is sent as tapped', async ({
+  page,
+}) => {
+  const origin = await at('live', '/@kemi', page);
+  const sent = await answerApi(page, origin);
+  await at('live', '/@styleclear?amount=7500', page);
+  await expect(page.getByLabel(OTHER)).toHaveValue('7,500');
+  await page.getByText('Custom', { exact: true }).click();
+  await page.getByLabel(OTHER).blur();
+  await page.locator('.composer-action .composer-submit').click();
+  await page.waitForURL(/legal\/terms/);
+  expect(sent.intents[0]!.measure).toEqual({
+    amountChoice: 'tapped',
+    channel: 'direct',
+  });
 });
 
 test('where ₦2,000 is not offered the closest preset starts selected, the lower on a tie, and it does not count as choosing', async ({

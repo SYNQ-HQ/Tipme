@@ -4,7 +4,7 @@ import type { MonthlyRecapData } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { usePaymentMode } from '@/components/payment-mode-context';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 import { drawMonthCard } from '@/lib/month-card';
 import { recapShareable } from '@/lib/month-share';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
@@ -107,7 +107,10 @@ export function useMonthRecap(
     if (!recap) return;
     const canvas = document.createElement('canvas');
     await draw(canvas, recap);
-    track('report_shared', { surface: 'report' });
+    trackOwnPage('report_shared', {
+      handle: profile.handle,
+      surface: 'report',
+    });
     await shareCardImage(
       canvas,
       `tipme-month-${recap.month}.png`,

@@ -5,7 +5,7 @@ import { useRecipient } from '@/components/account/recipient-context';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useWeekNotes } from '@/components/dashboard/week-notes';
 import { usePaymentMode } from '@/components/payment-mode-context';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import {
   drawPosterCard,
@@ -77,7 +77,10 @@ export function useWeekReport(week: string) {
     const canvas = document.createElement('canvas');
     if (poster) await drawPoster(canvas, showTotal);
     else drawCard(canvas, showTotal);
-    track('report_shared', { surface: 'report' });
+    trackOwnPage('report_shared', {
+      handle: profile.handle,
+      surface: 'report',
+    });
     await shareCardImage(
       canvas,
       `tipme-week-${report.week}.png`,

@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { MomentView } from '@tipme/contracts';
+import { useRecipient } from '@/components/account/recipient-context';
 import { usePanel } from '@/components/dashboard/use-panel';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 import { momentCopy } from '@/lib/poster-home-lower';
 import { apiFetch } from '@/lib/session-client';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
@@ -13,6 +14,7 @@ import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
  * on the public page for 14 days or takes it off again. Sharing never shows what was given.
  */
 export function MomentCard({ fresh }: { fresh: boolean }) {
+  const { profile } = useRecipient();
   const panel = usePanel<MomentView[]>('/v1/me/moments', {
     live: ['moments.changed'],
   });
@@ -30,7 +32,11 @@ export function MomentCard({ fresh }: { fresh: boolean }) {
       ...(on ? { body: {} } : {}),
     });
     if (result.ok) {
-      if (on) track('moment_shared', { surface: 'moments' });
+      if (on)
+        trackOwnPage('moment_shared', {
+          handle: profile.handle,
+          surface: 'moments',
+        });
       setSaid(on ? 'Shared on your page' : 'Removed from your page');
       await panel.reload();
     } else setSaid('That didn’t work. Try again.');

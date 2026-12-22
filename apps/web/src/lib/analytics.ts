@@ -91,11 +91,16 @@ export function track(
 }
 
 /**
- * A page's owner shared, saved or printed their own link or code. A new flow id every time, so it
+ * A page's owner shared, saved or printed their own link, code, report or moment. A new flow id every time, so it
  * can never be joined to a visit (theirs or anyone's).
  */
 export function trackOwnPage(
-  name: 'recipient_shared_link' | 'qr_downloaded' | 'qr_printed',
+  name:
+    | 'recipient_shared_link'
+    | 'qr_downloaded'
+    | 'qr_printed'
+    | 'report_shared'
+    | 'moment_shared',
   props: { handle: string; surface?: AnalyticsSurface },
 ): void {
   sendEvent(name, newUuid, props);

@@ -402,6 +402,8 @@ test.describe('the poster, per browser', () => {
     await atBothWidths(supporter, 'b3-minimum');
 
     // The partner unavailable: today's words, nothing charged, and Try again.
+    // A tip to someone at a business is not measured: no page view is counted on this page.
+    const teamIntent = supporter.waitForRequest('**/v1/tip-intents');
     await supporter.route('**/v1/tip-intents', (route) =>
       route.fulfill({
         status: 503,
@@ -424,6 +426,10 @@ test.describe('the poster, per browser', () => {
     await expect(
       supporter.getByRole('button', { name: 'Try again' }),
     ).toBeVisible();
+    expect((await teamIntent).postDataJSON()).toMatchObject({
+      businessMemberId: staff.memberId,
+    });
+    expect((await teamIntent).postDataJSON()).not.toHaveProperty('measure');
     await atBothWidths(supporter, 'b3-failed');
     await supporter.unroute('**/v1/tip-intents');
 

@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import type { MomentView } from '@tipme/contracts';
 import { Button } from '@tipme/ui';
-import { track } from '@/lib/analytics';
+import { useRecipient } from '@/components/account/recipient-context';
+import { trackOwnPage } from '@/lib/analytics';
 import { apiFetch } from '@/lib/session-client';
 import { usePanel } from './use-panel';
 
@@ -10,6 +11,7 @@ const FOURTEEN_DAYS = 14 * 86_400_000;
 
 /** Recent moments. Each is private until shared; a shared one shows on the page for 14 days. */
 export function Moments() {
+  const { profile } = useRecipient();
   const panel = usePanel<MomentView[]>('/v1/me/moments', {
     live: ['moments.changed'],
   });
@@ -24,7 +26,10 @@ export function Moments() {
   }));
   const share = async (id: string) => {
     await apiFetch(`/v1/me/moments/${id}/share`, { method: 'POST', body: {} });
-    track('moment_shared', { surface: 'moments' });
+    trackOwnPage('moment_shared', {
+      handle: profile.handle,
+      surface: 'moments',
+    });
     await panel.reload();
   };
   return (

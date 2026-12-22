@@ -289,6 +289,38 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
   });
 
+  test('a copied link records one share of the page; a refused copy records none', async ({
+    page,
+    context,
+  }, testInfo) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { handle } = await signUpRecipient(page, testInfo);
+    const shares: unknown[] = [];
+    page.on('request', (request) => {
+      if (!request.url().endsWith('/v1/events')) return;
+      const event = request.postDataJSON() as { name: string };
+      if (event.name === 'recipient_shared_link') shares.push(event);
+    });
+    await page.goto('/dashboard/qr');
+    const copy = page.getByRole('button', { name: 'Copy link' });
+    // Refused first, then allowed: had the refusal been recorded, there would be two.
+    await page.evaluate(() => {
+      const allowed = navigator.clipboard.writeText.bind(navigator.clipboard);
+      let refuse = true;
+      navigator.clipboard.writeText = (text) => {
+        if (!refuse) return allowed(text);
+        refuse = false;
+        return Promise.reject(new Error('refused'));
+      };
+    });
+    await copy.click();
+    await expect(page.getByTestId('qr-status')).toContainText('couldn’t copy');
+    await copy.click();
+    await expect(page.getByTestId('qr-status')).toHaveText('Link copied');
+    await expect.poll(() => shares.length).toBe(1);
+    expect(shares[0]).toMatchObject({ handle, surface: 'qr' });
+  });
+
   test('Copy link copies the page link and says so', async ({
     page,
     context,
