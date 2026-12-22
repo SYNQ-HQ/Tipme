@@ -149,11 +149,11 @@ test('a business purchase names the owner who paid, a page purchase does not', a
   );
 });
 
-test('the seed sets Business Pro at 700000 kobo and leaves the personal price alone', async (t) => {
+test('the seed sets Business Pro at 500000 kobo and leaves the personal price alone', async (t) => {
   const { currentPrice, q } = await setup(t);
   const business = await currentPrice('business');
-  assert.equal(business.amount_minor, '700000');
-  assert.match(business.reason, /owner’s decision, 14 Nov 2026/);
+  assert.equal(business.amount_minor, '500000');
+  assert.match(business.reason, /owner’s decision, 22 Dec 2026/);
   assert.notEqual((await currentPrice('personal')).id, business.id);
   await refused(
     q(

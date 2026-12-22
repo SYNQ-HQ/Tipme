@@ -313,9 +313,9 @@ test('a Business Pro price change waits for a second person', async () => {
   assert.equal(row.permission, 'pro.price');
   assert.equal(
     row.summary,
-    'Change the Business Pro price from ₦7,000 to ₦7,500 a month, for new months only',
+    'Change the Business Pro price from ₦5,000 to ₦7,500 a month, for new months only',
   );
-  assert.equal(await businessPrice(), 700000n);
+  assert.equal(await businessPrice(), 500000n);
   assert.equal(await price(), 500000n);
   const approved = await approve(outcome.requestId, approver);
   assert.equal(approved.status, 'approved', JSON.stringify(approved));
@@ -325,7 +325,7 @@ test('a Business Pro price change waits for a second person', async () => {
     `SELECT staff_user_id, reason FROM audit_events WHERE action = 'business_pro.price_changed'`,
   );
   assert.equal(audit.staff_user_id, asker);
-  assert.match(audit.reason, /"from":"700000"/);
+  assert.match(audit.reason, /"from":"500000"/);
   assert.match(audit.reason, /"to":"750000"/);
 });
 
@@ -402,7 +402,7 @@ test('with it on, an owner reads and changes the Business Pro price through the 
   });
   assert.equal(read.status, 200);
   const { data } = await read.json();
-  assert.equal(data.current.amountMinor, '700000');
+  assert.equal(data.current.amountMinor, '500000');
   assert.equal(data.current.plan, 'business');
   assert.ok(data.history.every((row) => row.plan === 'business'));
   assert.equal(data.waitingRequestId, null);

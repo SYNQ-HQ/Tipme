@@ -52,7 +52,7 @@ async function setup(t, status = 'verified') {
         businessId: biz.businessId,
         purchaseId: input.purchaseId ?? randomUUID(),
         paidBy: 'card',
-        amountMinor: 700000n,
+        amountMinor: 500000n,
         currency: 'NGN',
         now: input.now ?? T0,
       }),
@@ -140,7 +140,7 @@ test('a pending business cannot open a purchase', async (t) => {
       subject: { businessId: biz.businessId },
       boughtBy: ADA_USER,
       method: 'card',
-      expectedAmountMinor: 700000n,
+      expectedAmountMinor: 500000n,
       idempotencyKey: key(),
       now: T0,
     }),
@@ -167,7 +167,7 @@ test('a business purchase is priced from the business plan and names who paid', 
     requestProPurchase(db.db, {
       subject: { businessId: biz.businessId },
       method: 'card',
-      expectedAmountMinor: 700000n,
+      expectedAmountMinor: 500000n,
       idempotencyKey: key(),
       now: T0,
     }),
@@ -179,19 +179,19 @@ test('a business purchase is priced from the business plan and names who paid', 
     subject: { businessId: biz.businessId },
     boughtBy: ADA_USER,
     method: 'card',
-    expectedAmountMinor: 700000n,
+    expectedAmountMinor: 500000n,
     idempotencyKey,
     now: T0,
   });
   assert.equal(purchase.businessId, biz.businessId);
   assert.equal(purchase.profileId, null);
   assert.equal(purchase.boughtBy, ADA_USER);
-  assert.equal(purchase.amountMinor, 700000n);
+  assert.equal(purchase.amountMinor, 500000n);
   const again = await requestProPurchase(db.db, {
     subject: { businessId: biz.businessId },
     boughtBy: ADA_USER,
     method: 'card',
-    expectedAmountMinor: 700000n,
+    expectedAmountMinor: 500000n,
     idempotencyKey,
     now: T0,
   });
@@ -202,7 +202,7 @@ test('a business purchase is priced from the business plan and names who paid', 
       subject: { businessId: biz.businessId },
       boughtBy: ADA_USER,
       method: 'card',
-      expectedAmountMinor: 700000n,
+      expectedAmountMinor: 500000n,
       idempotencyKey: key(),
       now: T0,
     }),
@@ -217,13 +217,13 @@ test('a confirmed business checkout starts a business month, booked once', async
     subject: { businessId: biz.businessId },
     boughtBy: ADA_USER,
     method: 'card',
-    expectedAmountMinor: 700000n,
+    expectedAmountMinor: 500000n,
     idempotencyKey: key(),
     now: T0,
   });
   const verified = {
     status: 'succeeded',
-    amountMinor: 700000n,
+    amountMinor: 500000n,
     currency: 'NGN',
     feeMinor: 10500n,
   };
@@ -262,7 +262,7 @@ test('a refund of a business month names its open owners as subjects', async (t)
     subject: { businessId: biz.businessId },
     boughtBy: ADA_USER,
     method: 'card',
-    expectedAmountMinor: 700000n,
+    expectedAmountMinor: 500000n,
     idempotencyKey: key(),
     now: T0,
   });
@@ -282,7 +282,7 @@ test('final review A (M2): a paid business card month is refused a refund until 
     subject: { businessId: biz.businessId },
     boughtBy: ADA_USER,
     method: 'card',
-    expectedAmountMinor: 700000n,
+    expectedAmountMinor: 500000n,
     idempotencyKey: key(),
     now: T0,
   });
@@ -290,7 +290,7 @@ test('final review A (M2): a paid business card month is refused a refund until 
     purchaseId: purchase.id,
     verified: {
       status: 'succeeded',
-      amountMinor: 700000n,
+      amountMinor: 500000n,
       currency: 'NGN',
       feeMinor: 10500n,
     },
@@ -357,7 +357,7 @@ test('businessProState reads the plan, the months and the business price', async
   const before = await businessProState(db.db, biz.businessId, T0);
   assert.equal(before.plan, 'free');
   assert.equal(before.current, null);
-  assert.equal(before.price.amountMinor, 700000n);
+  assert.equal(before.price.amountMinor, 500000n);
   const started = await pay();
   const after = await businessProState(db.db, biz.businessId, T0);
   assert.equal(after.plan, 'pro');
