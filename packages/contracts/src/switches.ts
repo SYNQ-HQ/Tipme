@@ -394,9 +394,8 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: true,
     default: false,
     env: null,
-    // The server side is step 1; the page itself is step 2. Until then turning it on would send
-    // supporters to a page that is not there. The PR that builds the page removes this mark.
-    notBuilt: true,
+    // Step 2 (22 Dec 2026) built the page and removed `notBuilt`. Staging first: the runbook has the
+    // owner's checks (settings-and-switches.md, "Paying on TipMe's own page").
   },
 };
 
