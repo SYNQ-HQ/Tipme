@@ -1,12 +1,6 @@
 'use client';
 import { usePathname } from 'next/navigation';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useOnline } from '@/components/use-online';
 import { dateOf } from '@/lib/lagos-time';
 import { readDashboardLite } from '@/lib/dashboard-lite';
@@ -16,6 +10,7 @@ import {
   ASK_FOR_PRO,
   inGrace,
   PLAN_HREF,
+  RENEWAL_REFUSED,
   unfinishedCheckout,
 } from '@/lib/pro-buy';
 import {
@@ -39,6 +34,7 @@ import { burst } from '../withdraw/burst';
 import { PosterToast } from '../withdraw/toast';
 import { CheckoutSheet } from './checkout-sheet';
 import { usePosterPro, type ReturnedPurchase } from './use-poster-pro';
+import { useSheetHistory } from './use-sheet-history';
 
 const noSubscribe = () => () => {};
 
@@ -83,9 +79,6 @@ function ProScreen() {
   const model = usePosterPro();
   const fees = usePlanFees();
   const online = useOnline();
-  const [sheet, setSheet] = useState(false);
-  const opener = useRef<HTMLElement | null>(null);
-  const pushed = useRef(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const lite = useSyncExternalStore(
     noSubscribe,
@@ -113,34 +106,7 @@ function ProScreen() {
   const open = mine?.openPurchase ?? null;
   const resume = unfinishedCheckout(open);
 
-  // The sheet is a history entry, so Back closes it (Escape and the X close it too).
-  const openSheet = () => {
-    const active = document.activeElement;
-    opener.current = active instanceof HTMLElement ? active : null;
-    history.pushState(null, '', window.location.href);
-    pushed.current = true;
-    setSheet(true);
-  };
-  const closeSheet = useCallback(() => {
-    setSheet(false);
-    model.clearProblem();
-    if (pushed.current) {
-      pushed.current = false;
-      history.back();
-    }
-    // The dialog gives focus back for Escape; a close from the X or the backdrop does it here.
-    const el = opener.current;
-    if (el?.isConnected) el.focus();
-  }, [model]);
-  useEffect(() => {
-    if (!sheet) return;
-    const onPop = () => {
-      pushed.current = false;
-      setSheet(false);
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, [sheet]);
+  const { sheet, openSheet, closeSheet } = useSheetHistory(model.clearProblem);
 
   // The moment: only when the API's plan moved from Free to Pro while this screen was open.
   const { justTurnedPro, clearTurnedPro } = model;
@@ -341,6 +307,16 @@ function ProScreen() {
           testId="pro-grace"
         >
           {status.grace}
+        </Banner>
+      )}
+      {onPro && mine?.autoRenew?.refused && (
+        <Banner
+          icon="info"
+          title="The saved card was refused"
+          action={{ label: 'Pay for a month', href: PLAN_HREF }}
+          testId="pro-refused"
+        >
+          {RENEWAL_REFUSED}
         </Banner>
       )}
       {model.returned && (

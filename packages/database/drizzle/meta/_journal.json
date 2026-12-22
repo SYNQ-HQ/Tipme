@@ -1247,6 +1247,13 @@
       "when": 1797793631006,
       "tag": "0177_app_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0178_business_pro_notices",
+      "breakpoints": true
     }
   ]
 }

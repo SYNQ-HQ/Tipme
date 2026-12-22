@@ -117,6 +117,13 @@ test('notifTapHint: Giving by section, whatever the organisation', () => {
   );
 });
 
+test('notifTapHint: a Business Pro notice opens the plan', () => {
+  assert.equal(
+    notifTapHint('/dashboard/business?business=biz-1#plan'),
+    'Opens Business › Plan',
+  );
+});
+
 test('notifTapHint: a page it does not know says nothing', () => {
   assert.equal(notifTapHint('/somewhere/else'), null);
   assert.equal(notifTapHint('https://example.com/dashboard'), null);
@@ -127,6 +134,9 @@ test('every link a notification can have says where it goes', () => {
   const kinds = [
     ...REFERRAL_NOTIFICATION_KINDS,
     'business_invitation',
+    'business_pro_ending',
+    'business_pro_ended',
+    'business_pro_renewal_failed',
     'collect_bank_refused',
     'collect_page_paused',
     'payout_bank_rejected',
@@ -141,7 +151,7 @@ test('every link a notification can have says where it goes', () => {
     'giving_withdrawal_failed',
   ];
   for (const kind of kinds) {
-    const link = notificationLink(kind, 'org-1');
+    const link = notificationLink(kind, 'org-1', 'biz-1');
     assert.ok(link, `${kind} has a link`);
     assert.match(notifTapHint(link.href) ?? '', /^Opens /, kind);
   }

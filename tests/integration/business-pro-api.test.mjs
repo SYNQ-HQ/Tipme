@@ -9,6 +9,7 @@ import {
   currentProPrice,
   mailSealing,
   openIssueFromEvent,
+  resolveIssue,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
@@ -158,6 +159,7 @@ test('an owner reads the plan, the limits and the server’s price; nothing boug
     current: null,
     next: null,
     openPurchase: null,
+    paymentUnderReview: false,
     price: { amountMinor: '500000', currency: 'NGN', interval: 'month' },
     methods: ['card'],
     balanceMinor: null,
@@ -166,6 +168,7 @@ test('an owner reads the plan, the limits and the server’s price; nothing boug
     autoRenew: {
       available: { card: false, balance: false },
       on: false,
+      refused: false,
       source: null,
     },
     lapsedAt: null,
@@ -564,6 +567,54 @@ test('auto-renew off by its switch: not offered, and asking for it is refused', 
   assert.equal(await renewRow(businessId), undefined);
 });
 
+test('while a payment is under review: owners are told, a second purchase is refused, and staff closing it reopens buying', async () => {
+  const { businessId, locations } = await adasBusiness();
+  await seedManager(database, {
+    businessId,
+    userId: tobi.userId,
+    locationId: locations[0].id,
+  });
+  const opened = await buy(ada, businessId);
+  await confirmProCheckout(database.db, {
+    purchaseId: opened.data.purchaseId,
+    verified: {
+      status: 'succeeded',
+      amountMinor: 100n,
+      currency: 'NGN',
+      feeMinor: 0n,
+    },
+    now: new Date(),
+    sealing: mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64')),
+  });
+  const mine = (await read(ada, businessId)).data;
+  assert.equal(mine.paymentUnderReview, true);
+  assert.equal(mine.openPurchase, null);
+  assert.equal((await read(tobi, businessId)).data.paymentUnderReview, false);
+  const second = await buy(ada, businessId);
+  assert.equal(second.status, 409);
+  assert.equal(second.code, 'PRO_PAYMENT_IN_REVIEW');
+  assert.match(texts.at(-1), /still checking/);
+  assert.equal(await purchasesOf(businessId), 1);
+
+  const issue = async () =>
+    (
+      await q(
+        `SELECT id, status FROM issues WHERE dedupe_key LIKE 'event.pro.amount_mismatch.' || $1 || '%'`,
+        [opened.data.purchaseId],
+      )
+    )[0];
+  while (!(await issue())) await new Promise((done) => setTimeout(done, 200));
+  assert.equal((await buy(ada, businessId)).code, 'PRO_PAYMENT_IN_REVIEW');
+  await resolveIssue(database.db, {
+    issueId: (await issue()).id,
+    staffUserId: tobi.userId,
+    reason: 'Sent back at the partner',
+    outcome: 'resolved_by_provider',
+  });
+  assert.equal((await read(ada, businessId)).data.paymentUnderReview, false);
+  assert.equal((await buy(ada, businessId)).status, 201);
+});
+
 test('ticked and paid, the card is saved for the business only; any owner can turn it off', async () => {
   await withEmail(ada, 'ada-pro@example.com');
   await withEmail(tobi, 'tobi-pro@example.com');
@@ -573,10 +624,16 @@ test('ticked and paid, the card is saved for the business only; any owner can tu
   assert.deepEqual((await read(ada, businessId)).data.autoRenew, {
     available: { card: true, balance: false },
     on: false,
+    refused: false,
     source: null,
   });
   const opened = await buy(ada, businessId, { autoRenew: true });
   assert.equal(opened.status, 201);
+  // The co-owner reads that finishing this payment turns renewing on.
+  assert.equal(
+    (await read(tobi, businessId)).data.openPurchase.startsAutoRenew,
+    true,
+  );
   // Opted in, not paid: nothing is on yet.
   assert.equal((await renewRow(businessId)).enabled, false);
   // The co-owner can't take over the card of a checkout still open.
@@ -587,6 +644,7 @@ test('ticked and paid, the card is saved for the business only; any owner can tu
   assert.deepEqual((await read(ada, businessId)).data.autoRenew, {
     available: { card: true, balance: false },
     on: true,
+    refused: false,
     source: 'saved_card',
   });
   assert.equal(
@@ -735,10 +793,13 @@ test('another amount than the purchase’s books nothing and opens an issue abou
     payload: alert.payload,
   });
   const [issue] = await q(
-    `SELECT summary, subject FROM issues WHERE kind = 'pro_amount_mismatch'`,
+    `SELECT summary, subject FROM issues
+      WHERE kind = 'pro_amount_mismatch' AND subject->>'businessId' = $1`,
+    [businessId],
   );
   assert.equal(issue.subject.businessId, businessId);
   assert.match(issue.summary, /^A Pro payment for a business came back/);
+  assert.match(issue.summary, /can't pay for Pro again until this issue is/);
 });
 
 test('no answer names the payment partner', () => {

@@ -197,6 +197,8 @@ const messages: Record<ApiErrorCode, string> = {
     'The Pro price has changed. Check the new price and try again.',
   PRO_PURCHASE_OPEN:
     'A Pro payment is already open. Finish it, or wait for it to end.',
+  PRO_PAYMENT_IN_REVIEW:
+    'We’re still checking your last payment, so a new one can’t be started yet.',
   PRO_ALREADY_RENEWED: 'Your next Pro month is already paid.',
   PRO_CHECKOUT_UNAVAILABLE:
     'Paying for Pro isn’t available right now. Nothing was charged. Please try again later.',
@@ -653,6 +655,7 @@ const operationErrors: Partial<
   PRO_PRICE_NOT_SET: { status: 404, code: 'PRO_PRICE_NOT_SET' },
   PRO_PRICE_CHANGED: { status: 409, code: 'PRO_PRICE_CHANGED' },
   PRO_PURCHASE_OPEN: { status: 409, code: 'PRO_PURCHASE_OPEN' },
+  PRO_PAYMENT_IN_REVIEW: { status: 409, code: 'PRO_PAYMENT_IN_REVIEW' },
   PRO_ALREADY_RENEWED: { status: 409, code: 'PRO_ALREADY_RENEWED' },
   PRO_CHECKOUT_UNAVAILABLE: { status: 503, code: 'PRO_CHECKOUT_UNAVAILABLE' },
   PRO_PURCHASE_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },

@@ -24,7 +24,7 @@ import {
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
 import { businessRenewalFailedIn } from './business-pro-renew.js';
-import { personOf } from './owner.js';
+import { type MoneyOwner, personOf } from './owner.js';
 import { guarded, OperationError } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
 import { enqueueOutbox } from './outbox.js';
@@ -353,6 +353,28 @@ export async function proAutoRenewState(
     .where(eq(proAutoRenew.profileId, profileId));
   const cardSaved = Boolean(row?.paymentMethodReference);
   return { on: Boolean(row?.enabled) && cardSaved, cardSaved };
+}
+
+/**
+ * The saved card was refused for the latest paid month while auto-renew stays on: it isn't tried
+ * again for that month, so only paying by hand keeps Pro. Over once a later month is paid, or once
+ * the days to pay have passed. A page's or a business's own row.
+ */
+export async function renewalRefused(
+  db: Database | Tx,
+  owner: MoneyOwner,
+  now: Date,
+): Promise<boolean> {
+  const [renew, id, column] =
+    'businessId' in owner
+      ? [sql`business_pro_auto_renew`, owner.businessId, sql`business_id`]
+      : [sql`pro_auto_renew`, owner.profileId, sql`profile_id`];
+  const { rows } = await db.execute(sql`
+    SELECT 1 FROM ${renew} r JOIN pro_periods p ON p.id = r.failed_period_id
+     WHERE r.${column} = ${id} AND r.enabled AND p.grace_ends_at > ${now}
+       AND NOT EXISTS (SELECT 1 FROM pro_periods later
+             WHERE later.${column} = ${id} AND later.ends_at > p.ends_at)`);
+  return rows.length > 0;
 }
 
 /**

@@ -81,8 +81,25 @@ test('the bell takes its links from notificationLink, not its own kinds', () => 
     ),
     'utf8',
   );
-  assert.match(bell, /notificationLink\(n\.kind, n\.givingOrganisationId\)/);
+  assert.match(
+    bell,
+    /notificationLink\(\s*n\.kind,\s*n\.givingOrganisationId,\s*n\.businessId,?\s*\)/,
+  );
   assert.doesNotMatch(bell, /n\.kind === 'business_invitation'/);
+});
+
+test('a Business Pro notice opens that business’s Plan screen, and nothing without a business', () => {
+  for (const kind of [
+    'business_pro_ending',
+    'business_pro_ended',
+    'business_pro_renewal_failed',
+  ]) {
+    assert.deepEqual(notificationLink(kind, null, 'biz-1'), {
+      href: '/dashboard/business?business=biz-1#plan',
+      label: 'See the plan',
+    });
+    assert.equal(notificationLink(kind), null);
+  }
 });
 
 const ORG = '0b0e6a52-1c2d-4e3f-8a4b-5c6d7e8f9a0b';

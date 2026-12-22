@@ -6,6 +6,7 @@ import {
   confirmProCheckout,
   expireDuePeriods,
   mailSealing,
+  myProState,
   prepareProAutoRenew,
   proAutoRenewState,
   reconcileProPurchases,
@@ -276,6 +277,8 @@ test('failure falls back to grace: one renewal-failed mail, never tried again, t
     'FAILED',
   );
   assert.equal((await mails(db, 'pro_renewal_failed')).length, 1);
+  // The plan says so too: the card won't be tried again for this month.
+  assert.equal((await myProState(db.db, ADA, at)).renewalRefused, true);
   await sendProReminders(db.db, { now: at, sealing, autoRenewOn: true });
   assert.equal(
     (await mails(db, 'pro_renewal_reminder')).filter((m) =>

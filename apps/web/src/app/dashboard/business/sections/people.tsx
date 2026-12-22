@@ -9,7 +9,9 @@ import type {
   MemberRow,
 } from '@tipme/contracts';
 import { Button, InputField, StateLine } from '@tipme/ui';
+import { useAccount } from '@/components/account/account-context';
 import { AvatarImage } from '@/components/avatar';
+import { LimitMoment } from '@/components/business/limit-moment';
 import { hasAvatar } from '@/lib/avatar-source';
 import {
   invite,
@@ -19,6 +21,11 @@ import {
   revokeInvitation,
   searchInvitees,
 } from '@/lib/business/members-api';
+import {
+  forgetPendingInvite,
+  keepPendingInvite,
+  readPendingInvite,
+} from '@/lib/business/pending-invite';
 import { useBusinessLive } from '@/lib/business/use-business-live';
 
 // Business PR B3: the Business page's People section: the team per location, Remove, the open
@@ -113,20 +120,43 @@ function OneTimeLink({
 
 function InviteForm({
   business,
+  changes,
   onInvited,
 }: {
   business: BusinessDetail;
+  /** Goes up when someone was removed, or an invitation withdrawn, on this page. */
+  changes: number;
   onInvited: () => void;
 }) {
   const id = useId();
   const owner = business.you.role === 'owner';
   const open = business.locations.filter((location) => !location.closed);
   const [as, setAs] = useState<As>('staff');
-  const [locationId, setLocationId] = useState(
-    business.you.locationId ?? open[0]?.id ?? '',
-  );
+  // Who is signed in, as the shell knows them: a login with a page is known by its handle.
+  const { account } = useAccount();
+  const person = account?.handle ?? account?.userId;
+  // An invitation typed when Free was full (this tab only), offered again once there is room.
+  const kept =
+    person &&
+    business.usage &&
+    business.usage.staff.used < business.usage.staff.limit
+      ? readPendingInvite(person, business.id)
+      : null;
+  const [pickedLocation, setLocationId] = useState<string | null>(null);
+  const locationId =
+    pickedLocation ??
+    business.you.locationId ??
+    open.find((location) => location.id === kept?.locationId)?.id ??
+    open[0]?.id ??
+    '';
   const [channel, setChannel] = useState<Channel>('email');
-  const [email, setEmail] = useState('');
+  const [typedEmail, setEmail] = useState<string | null>(null);
+  const email = typedEmail ?? kept?.email ?? '';
+  /** The plan refused one more person: the moment takes the form's place until the plan changes. */
+  const [limit, setLimit] = useState<{
+    plan?: string;
+    keptEmail?: string;
+  } | null>(null);
   const [query, setQuery] = useState('');
   // Kept with the query it answers, so a stale answer never shows under a newer query.
   const [answer, setAnswer] = useState<{
@@ -189,6 +219,17 @@ function InviteForm({
     setBusy(true);
     const result = await invite(business.id, request);
     setBusy(false);
+    if (!result.ok && result.code === 'BUSINESS_STAFF_LIMIT') {
+      const typed = target.kind === 'email' ? target.email : null;
+      setLimit(
+        typed &&
+          person &&
+          keepPendingInvite(person, business.id, { email: typed, locationId })
+          ? { plan: business.usage?.plan, keptEmail: typed }
+          : { plan: business.usage?.plan },
+      );
+      return;
+    }
     if (!result.ok) {
       setError({
         ...(target.kind === 'email' && result.code === 'VALIDATION_FAILED'
@@ -205,6 +246,8 @@ function InviteForm({
       return;
     }
     onInvited();
+    if (person && target.kind === 'email' && target.email === kept?.email)
+      forgetPendingInvite(person, business.id);
     if (result.data.link) setLink(result.data.link);
     else {
       setSent(
@@ -225,6 +268,18 @@ function InviteForm({
         link={link}
         businessName={business.name}
         onDone={() => setLink(null)}
+      />
+    );
+  if (limit && business.usage?.plan === limit.plan && business.usage)
+    return (
+      <LimitMoment
+        kind="staff"
+        business={business}
+        usage={business.usage}
+        keptEmail={limit.keptEmail}
+        changes={changes}
+        onDismiss={() => setLimit(null)}
+        returnTo={`${id}-send`}
       />
     );
   return (
@@ -300,6 +355,11 @@ function InviteForm({
           onChange={(event) => setEmail(event.target.value)}
         />
       )}
+      {channel === 'email' && kept && email === kept.email && (
+        <p className="tm-hint">
+          We’ve kept {kept.email}. You can send the invitation now.
+        </p>
+      )}
       {channel === 'link' && (
         <p className="tm-hint">
           You’ll get a link to send them yourself, by WhatsApp or a message.
@@ -364,7 +424,7 @@ function InviteForm({
         </div>
       )}
       <div className="business-people__actions">
-        <Button type="submit" disabled={busy}>
+        <Button id={`${id}-send`} type="submit" disabled={busy}>
           {channel === 'link' ? 'Make a link' : 'Send invitation'}
         </Button>
       </div>
@@ -388,6 +448,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
   const [members, setMembers] = useState<MemberRow[] | null | undefined>(
     undefined,
   );
+  const [changes, setChanges] = useState(0);
   const [invitations, setInvitations] = useState<InvitationRow[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [said, setSaid] = useState<{
@@ -425,6 +486,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
             words: 'We couldn’t do that just now. Please try again.',
           },
     );
+    setChanges((n) => n + 1);
     reload();
   };
   const revoke = async (row: InvitationRow) => {
@@ -434,6 +496,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
         ? { tone: 'status', words: 'Invitation withdrawn.' }
         : { tone: 'error', words: 'That invitation was already answered.' },
     );
+    setChanges((n) => n + 1);
     reload();
   };
 
@@ -517,7 +580,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
         They join with their own TipMe account, and their tips go to their own
         balance.
       </p>
-      <InviteForm business={business} onInvited={reload} />
+      <InviteForm business={business} changes={changes} onInvited={reload} />
     </div>
   );
 }
