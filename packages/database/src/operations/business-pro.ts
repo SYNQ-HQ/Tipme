@@ -15,6 +15,7 @@ import {
   assertCardIsTheirs,
   rememberBusinessCustomer,
 } from './business-pro-renew.js';
+import { paidMonthsAt } from './paid-months.js';
 import type { ProAutoRenewProvider } from './pro-auto-renew.js';
 import { currentProPrice, type ProPriceRow } from './pro-price.js';
 import {
@@ -67,9 +68,7 @@ export async function businessProState(
     graceEndsAt: row.graceEndsAt,
     paidBy: row.paidBy,
   });
-  const current =
-    periods.find((row) => row.startsAt <= now && now < row.graceEndsAt) ?? null;
-  const next = periods.find((row) => row.status === 'SCHEDULED') ?? null;
+  const { current, next } = paidMonthsAt(periods, now);
   const [open] = await db
     .select()
     .from(proPurchases)

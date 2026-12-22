@@ -455,6 +455,29 @@ test('Giving Pro', async (t) => {
         inGrace,
       );
       assert.equal(state.period.status, 'GRACE');
+      // Had the next month been paid early, that month is the one it is in.
+      const nextId = randomUUID();
+      await q(
+        `INSERT INTO pro_periods (id, organisation_id, starts_at, ends_at, grace_ends_at, status, paid_by,
+             amount_minor, currency)
+           SELECT $1, organisation_id, ends_at, ends_at + interval '31 days',
+             ends_at + interval '45 days', 'SCHEDULED', paid_by, amount_minor, currency
+             FROM pro_periods WHERE id = $2`,
+        [nextId, periodId],
+      );
+      const paidAhead = await givingProState(
+        db,
+        org.ownerId,
+        org.organisationId,
+        inGrace,
+      );
+      assert.equal(paidAhead.period.status, 'ACTIVE');
+      assert.equal(
+        paidAhead.period.startsAt.toISOString(),
+        endsAt.toISOString(),
+      );
+      assert.equal(paidAhead.next, null);
+      await q(`DELETE FROM pro_periods WHERE id = $1`, [nextId]);
       assert.deepEqual(await mails('giving_pro_grace_started'), [
         {
           dedupe_key: `giving_pro_grace_started.${periodId}`,
