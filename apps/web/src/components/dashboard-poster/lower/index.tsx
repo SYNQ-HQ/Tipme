@@ -10,7 +10,7 @@ import { useRecipient } from '@/components/account/recipient-context';
 import { playSound } from '@/components/dashboard-poster/sound-toggle';
 import { posterCopyState, shownBalanceMinor } from '@/lib/poster-home';
 import { showNumbers } from '@/lib/poster-home-lower';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 import { apiFetch } from '@/lib/session-client';
 import { homeSetup } from '@/lib/reset-setup';
 import { AllTimeCard } from './all-time-card';
@@ -144,7 +144,10 @@ export function PosterHomeLower({
   const latestNote = notes[0] ?? null;
   const share = async () => {
     const url = `${location.origin}/@${profile.handle}`;
-    track('recipient_shared_link', { surface: 'dashboard' });
+    trackOwnPage('recipient_shared_link', {
+      handle: profile.handle,
+      surface: 'dashboard',
+    });
     try {
       if (navigator.share)
         await navigator.share({

@@ -16,7 +16,7 @@ import { Button } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { interfaceFont, interfaceFontWhenReady } from '@/lib/brand-font';
 import { drawQrCard } from '@/lib/qr-card';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 import { styleById } from '@/lib/qr-render';
 import { applyLook } from '@/lib/qr-look';
 import { useArtImage } from '@/lib/qr-art-client';
@@ -159,7 +159,7 @@ export default function PrintCardPage({
     font,
   ]);
   const print = () => {
-    track('qr_printed', { surface: 'qr' });
+    trackOwnPage('qr_printed', { handle: profile.handle, surface: 'qr' });
     window.print();
   };
   const cardCanvas = (

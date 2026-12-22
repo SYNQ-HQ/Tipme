@@ -14,6 +14,7 @@ import { collectBankSaved } from '@/lib/owner-attention';
 import { welcomeBankNext } from '@/lib/welcome-bank-next';
 import { takeClaimed } from '@/lib/claim-moment';
 import { apiFetch } from '@/lib/session-client';
+import { trackOwnPage } from '@/lib/analytics';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { useSiteHost } from '@/lib/site-host';
@@ -221,6 +222,10 @@ export function useWelcome() {
         `${location.origin}/@${profile.handle}`,
       );
       setCopied('Link copied.');
+      trackOwnPage('recipient_shared_link', {
+        handle: profile.handle,
+        surface: 'dashboard',
+      });
     } catch {
       setCopied(
         'Copy is unavailable here. You can copy it from the address above.',

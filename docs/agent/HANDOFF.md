@@ -1,8 +1,9 @@
-# Current handoff: measuring paid tips and sharing, server part (22 December 2026)
+# Current handoff: measuring paid tips and sharing (22 December 2026)
 
-- Branch `feat/measurement`; not merged, not deployed. `payment_attempts.method`, `tip_measures` (90 days, then `paid_tips_by_*` totals), staff pages out of totals (`?staff=include`), privacy sections "When you tip" and "When you share your page", Ops Visibility line.
+- Server part, branch `feat/measurement`; not merged, not deployed. `payment_attempts.method`, `tip_measures` (90 days, then `paid_tips_by_*` totals), staff pages out of totals (`?staff=include`), privacy sections "When you tip" and "When you share your page", Ops Visibility line.
+- Web part, branch `feat/measurement-web` (on top of the server part), built, not merged or deployed: the tip form sends how the amount was picked and the visit channel; owners' link shares and copies, QR downloads and prints name the page; a tip refused with 400 `VALIDATION_FAILED` while carrying `measure` is sent once more without it, with the same key.
 - Passed: affected unit and integration files per task, and the privacy and Ops web tests. NOT run: the full integration and e2e suites (CI).
-- Next: the web part (Task 5), a fresh review of each PR, then the owner's yes before any merge or deployment. Release the server and privacy page first; roll back the web before the API. The privacy wording about "which page" holds fully only once the web part is out.
+- Next: a pull request for each branch into `dev`, green CI, then the owner's yes before any merge or deployment. Both may ship in one release; server and privacy page first is preferred. A production rollback moves the API and website together, and the resend covers open pages. The privacy wording about "which page" holds fully only once the web part is out. To ask the owner: words for report and moment shares, which carry no page name, so staff's own still count.
 
 # Current handoff: homepage redesign (`HomepageV2`) and flat buttons (9 December 2026)
 

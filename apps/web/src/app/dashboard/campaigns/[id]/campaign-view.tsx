@@ -17,7 +17,7 @@ import {
 import { Button, Card, InputField, Skeleton, Slip } from '@tipme/ui';
 import { BarChart } from '@/components/dashboard/bar-chart';
 import { usePanel } from '@/components/dashboard/use-panel';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 import { interfaceFont } from '@/lib/brand-font';
 import { campaignLink } from '@/lib/campaign-link';
 import { drawQrCard } from '@/lib/qr-card';
@@ -71,7 +71,10 @@ function CampaignQr({ detail }: { detail: CampaignDetail }) {
       a.href = URL.createObjectURL(blob);
       a.download = `tipme-${detail.handle}-${detail.slug}.png`;
       a.click();
-      track('qr_downloaded', { surface: 'qr' });
+      trackOwnPage('qr_downloaded', {
+        handle: detail.handle,
+        surface: 'qr',
+      });
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }, 'image/png');
   };
@@ -197,21 +200,31 @@ export default function CampaignPage() {
     );
   if (!detail) return <Skeleton label="Loading the campaign" />;
   const link = origin ? campaignLink(origin, detail.handle, detail.slug) : null;
-  const copy = async () => {
-    if (!link) return;
+  const shared = () =>
+    trackOwnPage('recipient_shared_link', {
+      handle: detail.handle,
+      surface: 'dashboard',
+    });
+  const writeLink = async () => {
+    if (!link) return false;
     try {
       await navigator.clipboard.writeText(link.url);
       setStatus('Link copied');
+      return true;
     } catch {
       setStatus('Couldn’t copy. Select the link and copy it.');
+      return false;
     }
+  };
+  const copy = async () => {
+    if (await writeLink()) shared();
   };
   const share = async () => {
     if (!link) return;
-    track('recipient_shared_link', { surface: 'dashboard' });
+    shared();
     if (navigator.share)
       await navigator.share({ url: link.url }).catch(() => undefined);
-    else await copy();
+    else await writeLink();
   };
   const rename = async () => {
     const result = await apiFetch(`/v1/me/campaigns/${detail.id}`, {

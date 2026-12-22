@@ -27,7 +27,7 @@ import { withdrawalInFlight } from '@/lib/quote-merge';
 import { useArrivals, useBalanceRose } from '@/components/live/use-live-merge';
 import { updatedLabel } from '@/lib/live-merge';
 import { change } from '@/lib/money';
-import { recipientReturned, track } from '@/lib/analytics';
+import { recipientReturned, trackOwnPage } from '@/lib/analytics';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { homeReminders, isPaymentAttention } from '@/lib/owner-attention';
@@ -128,7 +128,10 @@ export default function DashboardHome() {
 
   const share = async () => {
     const url = `${location.origin}/@${profile.handle}`;
-    track('recipient_shared_link', { surface: 'dashboard' });
+    trackOwnPage('recipient_shared_link', {
+      handle: profile.handle,
+      surface: 'dashboard',
+    });
     try {
       if (navigator.share)
         await navigator.share({ title: `Tip ${firstName} on TipMe`, url });
