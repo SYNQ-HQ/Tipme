@@ -215,3 +215,18 @@ test('only this machine’s own address is answered', async () => {
   });
   assert.equal(status, 403);
 });
+
+test('a payment started before a restart can still be checked', async () => {
+  const { ask, calls } = app();
+  const read = await ask('/result', {
+    method: 'POST',
+    body: { id: 'chk_9', kind: 'collect' },
+  });
+  assert.equal(read.status, 200);
+  assert.equal(calls[0].url, `${SANDBOX_API}/v1/checkout-sessions/chk_9`);
+  const odd = await app().ask('/result', {
+    method: 'POST',
+    body: { id: '../x' },
+  });
+  assert.equal(odd.status, 400);
+});

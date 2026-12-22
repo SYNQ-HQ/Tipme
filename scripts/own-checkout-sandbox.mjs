@@ -163,6 +163,10 @@ function page() {
     button.onclick = act(async () => {
       const made = await post('/session', { kind: button.dataset.start });
       sessionStorage.setItem('secret', made.clientSecret);
+      sessionStorage.setItem(
+        'payment',
+        JSON.stringify({ id: made.checkoutId, kind: button.dataset.start }),
+      );
       log(`Session ${made.checkoutId}`);
       await open(made.clientSecret);
     });
@@ -187,6 +191,7 @@ function page() {
     });
   $('confirm').onclick = act(async () => {
     if (!checkout.email) await checkout.updateEmail($('email').value);
+    log('Pay pressed. Waiting for the partner…');
     const result = await pay();
     log(
       `Answer: ${result.error?.message ?? result.paymentIntent?.status ?? result.status}`,
@@ -197,9 +202,12 @@ function page() {
     log(`Cancelled: ${await checkout.cancelPayment()}`),
   );
   $('result').onclick = act(async () =>
-    log(`The partner says: ${JSON.stringify(await post('/result'))}`),
+    log(
+      `The partner says: ${JSON.stringify(await post('/result', JSON.parse(sessionStorage.getItem('payment') ?? '{}')))}`,
+    ),
   );
-  const kept = sessionStorage.getItem('secret');
+  const kept =
+    sessionStorage.getItem('payment') && sessionStorage.getItem('secret');
   if (kept) {
     log('Reopening the payment you started before this reload.');
     open(kept).catch((error) => {
@@ -325,7 +333,10 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
     return json(200, { checkoutId: last.id, clientSecret: secret });
   }
 
-  async function result() {
+  /** The page names its payment, so a restart of this script does not lose it. */
+  async function result({ id, kind } = {}) {
+    if (!last && /^[\w-]+$/.test(id ?? ''))
+      last = { id, as: kind === 'direct' ? account : undefined };
     if (!last) return json(400, { error: 'Start a payment first.' });
     const { status, data } = await partner(
       'GET',
@@ -357,7 +368,8 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
     try {
       if (method === 'POST' && pathname === '/session')
         return await start(JSON.parse(body ?? '{}').kind);
-      if (method === 'POST' && pathname === '/result') return await result();
+      if (method === 'POST' && pathname === '/result')
+        return await result(JSON.parse(body ?? '{}'));
     } catch (error) {
       return json(502, { error: `${error.name}: the partner did not answer` });
     }
