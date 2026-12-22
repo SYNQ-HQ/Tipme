@@ -131,13 +131,24 @@ function page() {
     await boxes[0].mount('#verification');
     transfer(checkout.instructions);
   }
-  /** Saving the email prices the payment again; Pay is refused until that is done. */
-  const priced = async () => {
-    for (let i = 0; i < 50; i++) {
-      await new Promise((done) => setTimeout(done, 200));
-      if (checkout.amount) return;
+  /**
+   * Saving the email prices the payment again, about a quarter of a second later. Until that
+   * is done the partner refuses Pay with this answer, before it starts any attempt.
+   */
+  const pay = async () => {
+    for (let tries = 1; ; tries++) {
+      const result = await checkout.confirm();
+      const early = /complete the payment details/i.test(
+        result.error?.message ?? '',
+      );
+      if (!early || tries === 20) {
+        log(
+          `Pay needed ${tries} tries. Price: ${checkout.amount} ${checkout.amountCurrency}, held until ${checkout.quoteExpiresAt}`,
+        );
+        return result;
+      }
+      await new Promise((done) => setTimeout(done, 500));
     }
-    throw new Error('The price did not load.');
   };
   const act = (work) => async (event) => {
     event.target.disabled = true;
@@ -176,8 +187,7 @@ function page() {
     });
   $('confirm').onclick = act(async () => {
     if (!checkout.email) await checkout.updateEmail($('email').value);
-    await priced();
-    const result = await checkout.confirm();
+    const result = await pay();
     log(
       `Answer: ${result.error?.message ?? result.paymentIntent?.status ?? result.status}`,
     );
