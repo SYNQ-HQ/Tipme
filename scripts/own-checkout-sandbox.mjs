@@ -190,6 +190,38 @@ function page() {
   }
 }
 
+/** The partner's own words for a refusal: its message and field names, never our key. */
+const reasonOf = ({ status, data }) =>
+  [
+    `HTTP ${status} ${data.error_code ?? ''}`.trim(),
+    data.detail,
+    ...(data.errors ?? []).map((e) => `${e.field}: ${e.message}`),
+  ]
+    .filter(Boolean)
+    .join(' | ');
+
+const without =
+  (...names) =>
+  (body) =>
+    Object.fromEntries(
+      Object.entries(body).filter(([name]) => !names.includes(name)),
+    );
+const httpsReturn = (body) => ({
+  ...body,
+  success_url: 'https://usetipme.xyz/tip/sandbox',
+});
+/** What our request has that the partner's embedded example does not, one at a time. */
+const SUSPECTS = [
+  ['without customer_creation', without('customer_creation')],
+  ['without customer_bears_fee', without('customer_bears_fee')],
+  ['with an https return address', httpsReturn],
+  [
+    'without all three',
+    (body) =>
+      httpsReturn(without('customer_creation', 'customer_bears_fee')(body)),
+  ],
+];
+
 /** Answers `{ status, headers, body }` for one request; the server below only carries it. */
 export function createHandler({ apiKey, account, fetchImpl, log }) {
   let last = null;
@@ -224,32 +256,48 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
         error: 'Start the script with --account=acct_… to check this one.',
       });
     const as = direct ? account : undefined;
-    const reference = randomUUID();
-    const body = {
-      ui_mode: 'embedded',
-      pricing: { amount: AMOUNT, currency: 'NGN' },
-      reference,
-      success_url: `http://${HOST}/`,
-      customer_creation: 'if_required',
-      payment_method_types: ['NGN_CARD', 'NGN_BANK_TRANSFER'],
-      ...(direct
-        ? { platform_fee: TIPME_SHARE }
-        : { customer_bears_fee: false }),
-    };
+    const name = direct ? 'creator collects' : 'TipMe collects';
+    let reference;
+    let body;
     const create = (key) =>
       partner('POST', '/v1/checkout-sessions', { as, key, body });
-    const made = await create(`own-checkout-${reference}`);
+    /** A fresh request each time: a refused reference or key is never sent again. */
+    const attempt = (change) => {
+      reference = randomUUID();
+      body = change({
+        ui_mode: 'embedded',
+        pricing: { amount: AMOUNT, currency: 'NGN' },
+        reference,
+        success_url: `http://${HOST}/`,
+        customer_creation: 'if_required',
+        payment_method_types: ['NGN_CARD', 'NGN_BANK_TRANSFER'],
+        ...(direct
+          ? { platform_fee: TIPME_SHARE }
+          : { customer_bears_fee: false }),
+      });
+      return create(`own-checkout-${reference}`);
+    };
+    let made = await attempt((full) => full);
+    const refused = made.data.client_secret ? null : reasonOf(made);
+    if (refused && made.status === 400) {
+      say('LOOK', `E1 refused as sent, ${name}`, refused);
+      for (const [label, change] of SUSPECTS) {
+        made = await attempt(change);
+        if (made.data.client_secret) {
+          say('LOOK', 'E1 cause', `accepted ${label}`);
+          break;
+        }
+        say('LOOK', `E1 still refused ${label}`, reasonOf(made));
+      }
+    }
     const secret = made.data.client_secret;
-    const name = direct ? 'creator collects' : 'TipMe collects';
     say(
       secret && made.data.checkout_url === null ? 'PASS' : 'FAIL',
       `E1 embedded payment, ${name}`,
-      `HTTP ${made.status} ${made.data.error_code ?? made.data.status ?? ''}`,
+      secret ? `HTTP ${made.status} ${made.data.status}` : reasonOf(made),
     );
     if (!secret)
-      return json(502, {
-        error: `The partner refused it: HTTP ${made.status} ${made.data.error_code ?? ''}`,
-      });
+      return json(502, { error: `The partner refused it: ${refused}` });
     const again = await create(`own-checkout-${reference}`);
     say(
       again.data.client_secret === secret ? 'PASS' : 'FAIL',

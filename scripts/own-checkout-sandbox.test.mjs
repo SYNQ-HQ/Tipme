@@ -152,6 +152,59 @@ test('the result is read from the partner, never from the page', async () => {
   assert.match(lines.join('\n'), /PASS +E4/);
 });
 
+test('a refusal shows the partner’s reason, and finds the field at fault', async () => {
+  const sent = [];
+  const { ask, lines } = app({
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      return 'customer_creation' in body
+        ? new Response(
+            JSON.stringify({
+              detail: 'Not allowed here',
+              error_code: 'VALIDATION_ERROR',
+              errors: [{ field: 'customer_creation', message: 'Not allowed' }],
+            }),
+            { status: 400 },
+          )
+        : new Response(
+            JSON.stringify({
+              checkout_id: 'chk_9',
+              client_secret: 'secret9',
+              checkout_url: null,
+              status: 'open',
+            }),
+            { status: 201 },
+          );
+    },
+  });
+  const made = await ask('/session', {
+    method: 'POST',
+    body: { kind: 'collect' },
+  });
+  assert.equal(made.status, 200);
+  const said = lines.join('\n');
+  assert.match(said, /Not allowed here/);
+  assert.match(said, /customer_creation: Not allowed/);
+  assert.match(said, /accepted without customer_creation/);
+  assert.equal(new Set(sent.map((b) => b.reference)).size, 2);
+});
+
+test('refused every way: the page gets the reason', async () => {
+  const { ask } = app({
+    fetchImpl: async () =>
+      new Response('{"detail":"Not enabled","error_code":"FORBIDDEN"}', {
+        status: 403,
+      }),
+  });
+  const made = await ask('/session', {
+    method: 'POST',
+    body: { kind: 'collect' },
+  });
+  assert.equal(made.status, 502);
+  assert.match(made.body, /Not enabled/);
+});
+
 test('only this machine’s own address is answered', async () => {
   const { status } = await app().ask('/session', {
     method: 'POST',
