@@ -7,7 +7,11 @@ import { sql, type SQL } from 'drizzle-orm';
 /** Accounts that are or were staff. */
 export const staffUserIds: SQL = sql`(SELECT user_id FROM staff)`;
 
-/** The usernames of staff pages, current and old: events keep the name they were recorded under. */
+/**
+ * The usernames of staff pages, current and old: events keep the name they were recorded under.
+ * It can't catch a name that no longer leads to a staff page: events recorded under the name of a
+ * page since deleted, or of a username since taken back, count again.
+ */
 export const staffHandles: SQL = sql`(
   SELECT sp.handle_lower FROM profiles sp WHERE sp.user_id IN ${staffUserIds}
   UNION
