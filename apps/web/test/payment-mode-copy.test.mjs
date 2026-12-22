@@ -144,7 +144,7 @@ test('live mode has one line beside the Tip key', () => {
   const live = paymentModeCopy('live');
   assert.equal(
     live.formPartner,
-    'You pay exactly this. You’ll confirm on our partner’s page.',
+    'You pay exactly this. Next, you’ll choose how to pay.',
   );
   assert.equal(live.formTrust, null);
 });
