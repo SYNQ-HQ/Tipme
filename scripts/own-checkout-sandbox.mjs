@@ -171,6 +171,8 @@ function page() {
       log(`Paying by ${button.textContent}`);
     });
   $('confirm').onclick = act(async () => {
+    if (checkout.status === 'succeeded')
+      return log('Already paid. Press Start for a new payment.');
     if (!checkout.email) await checkout.updateEmail($('email').value);
     log('Pay pressed. Waiting for the partner…');
     const from = Date.now();
@@ -341,7 +343,8 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
       `/v1/checkout-sessions/${encodeURIComponent(last.id)}`,
       { as: last.as },
     );
-    const paid = data.payment_status === 'paid';
+    // A read says "succeeded" (seen 22 Dec 2026); the partner's webhook says "paid".
+    const paid = ['succeeded', 'paid'].includes(data.payment_status);
     say(
       paid ? 'PASS' : 'LOOK',
       'E4 the partner’s own record says paid',

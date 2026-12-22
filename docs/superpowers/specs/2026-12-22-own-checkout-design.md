@@ -34,10 +34,14 @@ Seen in the sandbox, 22 Dec 2026, on TipMe's own account:
 - A second payment with the same reference is refused while the first is open.
 - **Reading the payment returns its `client_secret` again**, so TipMe does not need to store it.
 - The three card boxes load and take our colour under the strict policy in "Safety". They draw their own labels, so ours must not repeat them.
-- OPEN, blocks the build: Pay by card is refused with "Complete the payment details first". The partner's page never held a price for the payment, although the card, email and method were set. It is not timing: 20 tries over 108 seconds all failed, and the partner's own Pay already waits 4 seconds for a price. Its price request answers HTTP 500 INTERNAL_ERROR from the partner's own server (seen by the owner in the browser, 22 Dec 2026). The partner's own example request fails the same way (`chk_EbIgoG3bJ7l7hLSt`, 5:27 AM Lagos), so our options are not the cause. Waiting on the partner.
+- **Paying works** (owner, 22 Dec 2026, 10:54 to 10:59 AM Lagos). The morning's failure, HTTP 500 on the partner's price request, did not come back; the partner did not say what changed. By card with TipMe collecting: `confirm()` answered "succeeded" after 8.7 s and the partner's own record says completed, succeeded (`chk_eug04EcUHEPEAFhS`). By bank transfer with the partner's example: account details drawn on our page, "succeeded" 6 s later, and the record agrees (`chk_YlLOFQLq31PTPdAi`).
+- The `succeeded` event also fires when a paid payment is reopened after a reload. It is for the screen only; money still comes from the signed webhook.
+- **Pay must be hidden once a payment has succeeded.** Pressed again, the partner answers "Complete the payment details first", which reads like a failure to someone who has paid.
+- Pay takes 7 to 9 s by card, so the button needs a clear working state.
+- Reading a paid payment says `payment_status: succeeded`; the webhook says `paid`. TipMe's adapter already accepts both on a read.
 - The return address must be public: localhost is refused, so local development needs the pretend partner or a public address.
 
-Still to see (`docs/runbooks/own-checkout-sandbox-check.md`): paying by card and by transfer, reload and cancel, and whether it works on a creator's own partner account.
+Still to see (`docs/runbooks/own-checkout-sandbox-check.md`): bank transfer with TipMe collecting, reload during an open transfer, cancel and switch, a failing card, and whether it works on a creator's own partner account.
 
 ## Approaches
 

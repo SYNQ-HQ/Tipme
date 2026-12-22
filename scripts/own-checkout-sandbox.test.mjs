@@ -29,7 +29,7 @@ function partner() {
       return answer(200, {
         checkout_id: call.url.split('/').at(-1),
         status: 'completed',
-        payment_status: 'paid',
+        payment_status: 'succeeded',
         amount: '2000.00',
         currency: 'NGN',
       });
@@ -150,7 +150,7 @@ test('the result is read from the partner, never from the page', async () => {
   const { ask, lines } = app();
   await ask('/session', { method: 'POST', body: { kind: 'collect' } });
   const read = await ask('/result', { method: 'POST' });
-  assert.equal(JSON.parse(read.body).paymentStatus, 'paid');
+  assert.equal(JSON.parse(read.body).paymentStatus, 'succeeded');
   assert.match(lines.join('\n'), /PASS +E4/);
 });
 
