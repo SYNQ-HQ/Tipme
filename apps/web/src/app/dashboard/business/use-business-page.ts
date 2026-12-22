@@ -5,18 +5,19 @@ import { useAccount } from '@/components/account/account-context';
 import { useManagedLogo } from '@/lib/business/logo';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
 import { apiFetch } from '@/lib/session-client';
+import { useBusinessAddress } from './use-business-address';
 import { useBusinessRevision } from '@/lib/business/use-business-live';
 
 /**
  * The Business page's reads, shared by today's page and the poster Business (moved out of
- * business-view.tsx unchanged): what the signed-in person manages, the one chosen (`?business=`
- * after creating one), its detail kept with the business it belongs to, and its logo.
+ * business-view.tsx unchanged): what the signed-in person manages, the one chosen (`?business=`,
+ * else the first), its detail kept with the business it belongs to, and its logo.
  */
 export function useBusinessPage() {
   const [roles, setRoles] = useState<MyBusinessRoles | null | undefined>(
     undefined,
   );
-  const [chosen, setChosen] = useState<string | null>(null);
+  const { asked: named, plan, choose } = useBusinessAddress();
   // Kept with the business it belongs to, so switching never shows the last one's detail.
   const [loaded, setLoaded] = useState<{
     id: string;
@@ -24,18 +25,18 @@ export function useBusinessPage() {
   } | null>(null);
 
   useEffect(() => {
-    void loadBusinessRoles().then((loaded) => {
-      setRoles(loaded);
-      // `?business=` (after creating one) chooses it, when this person manages it.
-      const asked = new URLSearchParams(window.location.search).get('business');
-      const manages = loaded?.manages ?? [];
-      setChosen(
-        manages.find((entry) => entry.businessId === asked)?.businessId ??
-          manages[0]?.businessId ??
-          null,
-      );
-    });
+    void loadBusinessRoles().then(setRoles);
   }, []);
+  const manages = roles?.manages ?? [];
+  const mine = manages.find((entry) => entry.businessId === named);
+  const current = mine ?? manages[0];
+  const chosen = current?.businessId ?? null;
+  /** The address names a business this person doesn't manage: its plan is never another one's. */
+  const missing = Boolean(roles) && named !== null && !mine;
+  // The home shows their first one instead, as before: the address then says so too.
+  useEffect(() => {
+    if (missing && !plan && chosen) choose(chosen);
+  }, [missing, plan, chosen, choose]);
 
   const revision = useBusinessRevision();
   const [asked, setAsked] = useState(0);
@@ -59,8 +60,6 @@ export function useBusinessPage() {
   const signup = flags?.businessSignup === true;
   const sharesOn = flags?.businessShares === true;
 
-  const manages = roles?.manages ?? [];
-  const current = manages.find((entry) => entry.businessId === chosen);
   /** A write's answer, shown at once by every section and the heading. */
   const onChange = (next: BusinessDetail) =>
     setLoaded({ id: next.id, detail: next });
@@ -68,7 +67,9 @@ export function useBusinessPage() {
   return {
     roles,
     chosen,
-    setChosen,
+    setChosen: choose,
+    plan,
+    missing,
     detail,
     logo,
     account,

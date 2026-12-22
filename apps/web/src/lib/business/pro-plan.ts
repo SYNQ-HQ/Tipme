@@ -36,7 +36,7 @@ export interface PlanSlip {
   tone: 'waiting' | 'error' | 'unsure';
   title: string;
   body: string;
-  act?: { kind: 'continue' | 'check-again'; label: string };
+  acts: { kind: 'continue' | 'check-again'; label: string }[];
 }
 
 export interface PlanView {
@@ -65,6 +65,8 @@ export interface PlanView {
 }
 
 const people = (n: number) => `${n} staff`;
+/** What the API counts against the staff limit: the people who joined and the open invitations. */
+const spots = (n: number) => `${n} staff ${n === 1 ? 'spot' : 'spots'}`;
 const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
 
 /** The paid month has ended and the days to pay have not. */
@@ -106,16 +108,40 @@ function stampsOf(on: boolean): NonNullable<PlanView['stamps']> {
 }
 
 function usageOf({ plan, staff, locations }: BusinessUsage): PlanView['usage'] {
-  const row = (label: string, { used, limit }: typeof staff) => ({
-    label,
-    used,
-    limit,
-    note:
-      plan === 'free' && used > limit
-        ? `All ${used} keep working. You can’t add more on Free.`
-        : null,
-  });
-  return [row('Staff', staff), row('Places', locations)];
+  const over = ({ used, limit }: typeof staff, who: string) =>
+    plan === 'free' && used > limit
+      ? `${who} working. You can’t add more on Free.`
+      : null;
+  const staffOver = over(staff, ' Everyone keeps') ?? '';
+  return [
+    {
+      label: 'Staff',
+      ...staff,
+      note: `Includes open invitations.${staffOver}`,
+    },
+    {
+      label: 'Places',
+      ...locations,
+      note: over(locations, `All ${locations.used} keep`),
+    },
+  ];
+}
+
+/**
+ * How a payment ended, once the plan is read again: forgotten when the paid months changed since (another
+ * tab or another owner paid), since "your plan hasn’t changed" is then untrue.
+ */
+export function keptOutcome(
+  outcome: FollowedPayment | null,
+  before: Pick<BusinessPro, 'plan' | 'current' | 'next'> | null,
+  now: Pick<BusinessPro, 'plan' | 'current' | 'next'>,
+): FollowedPayment | null {
+  const same =
+    before === null ||
+    (before.plan === now.plan &&
+      before.current?.endsAt === now.current?.endsAt &&
+      before.next?.endsAt === now.next?.endsAt);
+  return same ? outcome : null;
 }
 
 /** How a payment stands, beside the plan it hasn't changed. */
@@ -125,14 +151,24 @@ function paymentSlip(
   onPro: boolean,
   canContinue: boolean,
 ): PlanSlip | null {
+  const goOn: PlanSlip['acts'] = canContinue
+    ? [{ kind: 'continue', label: 'Continue to payment' }]
+    : [];
+  // Whoever pays an open purchase that saves a card has their own card renewed: said before they do.
+  const renews =
+    canContinue && pro.openPurchase?.startsAutoRenew
+      ? ` Paying also turns on auto-renew. It renews every month from the card you pay with, at the current price${
+          pro.price ? ` (${formatNaira(pro.price.amountMinor)} today)` : ''
+        }. You can turn it off any time.`
+      : '';
   switch (followed) {
     case 'gave-up':
       return {
         id: 'gave-up',
         tone: 'unsure',
         title: 'We haven’t heard back about your payment yet',
-        body: 'Our payment partner hasn’t confirmed it. Your plan changes only once they do.',
-        act: { kind: 'check-again', label: 'Check again' },
+        body: `Our payment partner hasn’t confirmed it. Your plan changes only once they do.${renews}`,
+        acts: [...goOn, { kind: 'check-again', label: 'Check again' }],
       };
     case 'failed':
       return {
@@ -140,6 +176,7 @@ function paymentSlip(
         tone: 'error',
         title: 'The payment didn’t go through',
         body: 'Your plan hasn’t changed. You can try again.',
+        acts: [],
       };
     case 'expired':
       return {
@@ -147,6 +184,7 @@ function paymentSlip(
         tone: 'error',
         title: 'This payment timed out',
         body: 'Your plan hasn’t changed. You can start again.',
+        acts: [],
       };
     case 'review':
       return {
@@ -154,6 +192,7 @@ function paymentSlip(
         tone: 'unsure',
         title: 'We’re checking this payment',
         body: 'Something about it needs a person to look. We’ll email you when it’s sorted.',
+        acts: [],
       };
     default:
   }
@@ -162,12 +201,10 @@ function paymentSlip(
     id: 'pending',
     tone: 'waiting',
     title: 'We’re confirming your payment',
-    body: onPro
-      ? 'This page updates by itself. Your next month starts only once the payment is confirmed.'
-      : 'This page updates by itself. Business Pro starts only once the payment is confirmed.',
-    ...(canContinue
-      ? { act: { kind: 'continue' as const, label: 'Continue to payment' } }
-      : {}),
+    body: `This page updates by itself. ${
+      onPro ? 'Your next month' : 'Business Pro'
+    } starts only once the payment is confirmed.${renews}`,
+    acts: goOn,
   };
 }
 
@@ -226,10 +263,8 @@ function managerView(
       {
         text:
           used > limit
-            ? `It has ${people(used)}, and Free allows ${limit}. `
-            : used === limit
-              ? `It has all ${people(limit)} that Free allows. `
-              : `It has ${used} of the ${people(limit)} that Free allows. `,
+            ? `It has used ${spots(used)}, including invitations, and Free allows ${limit}. `
+            : `It has used ${used === limit ? 'all' : `${used} of the`} ${spots(limit)} on Free, including invitations. `,
       },
       ...ask('Business Pro'),
     ],
@@ -268,6 +303,7 @@ export function planView({
             role === 'owner'
               ? 'Paying needs a connection. This is what we last had.'
               : 'This is what we last had.',
+          acts: [],
         },
       ];
   if (role !== 'owner') return managerView(name, pro, offline, now);
@@ -276,8 +312,25 @@ export function planView({
   const grace = onPro && graceOn(pro.current, now);
   const ended = !onPro && pro.lapsedAt !== null;
   const closed = !pro.billingOn || pro.price === null;
-  const payment = paymentSlip(followed, pro, onPro, resumeHref !== null);
-  const waiting = payment?.id === 'pending' || payment?.id === 'gave-up';
+  const followedSlip = paymentSlip(followed, pro, onPro, resumeHref !== null);
+  const waiting =
+    followedSlip?.id === 'pending' || followedSlip?.id === 'gave-up';
+  const canPay = !closed && pro.canBuy;
+  // The card won't be tried again for this month, so this says it and the month is paid by hand.
+  const refused = onPro && pro.autoRenew.refused && !waiting;
+  const payment: PlanSlip | null = refused
+    ? {
+        id: 'refused',
+        tone: 'error',
+        title: 'The saved card was refused',
+        body: `We won’t try it again for this month.${
+          canPay
+            ? ` ${grace ? 'Renew it' : 'Pay for next month'} yourself to keep Business Pro.`
+            : ''
+        }`,
+        acts: [],
+      }
+    : followedSlip;
   const price: PlanView['big'] = pro.price
     ? {
         kind: 'price',
@@ -300,42 +353,56 @@ export function planView({
 
   if (onPro && !grace) {
     const paidUntil = pro.next?.endsAt ?? pro.current?.endsAt ?? null;
-    const renews = pro.autoRenew.on && pro.price !== null && paidUntil !== null;
-    // "The month will be paid by itself a day before it ends" (BusinessPro.autoRenew).
-    const renewsAt = renews ? Date.parse(paidUntil) - DAY_MS : 0;
+    // A renewal runs only while buying is on and the business is verified, and never again for a month
+    // whose card was refused.
+    const renews = pro.autoRenew.on && canPay && !refused;
+    // "A saved card pays a day before each month ends" (BusinessPro.autoRenew).
+    const renewsAt = paidUntil ? Date.parse(paidUntil) - DAY_MS : 0;
+    const after = !pro.autoRenew.on
+      ? ' It doesn’t renew by itself.'
+      : refused
+        ? ''
+        : renews
+          ? ' It renews from the saved card.'
+          : closed
+            ? ' It may not renew by itself while buying is switched off.'
+            : status === 'suspended'
+              ? ` It won’t renew while TipMe has paused ${name}.`
+              : ` It won’t renew until TipMe has verified ${name}.`;
     const say: Say = !paidUntil
       ? []
-      : renews && renewsAt > now
+      : renews && pro.price && renewsAt > now
         ? [
             { text: 'Renews on ' },
             { text: longDateOf(new Date(renewsAt).toISOString()), em: true },
             {
-              text: ` for ${formatNaira(pro.price!.amountMinor)}, from the saved card.`,
+              text: ` for ${formatNaira(pro.price.amountMinor)}, from the saved card.`,
             },
           ]
         : [
             { text: 'Paid until ' },
             { text: longDateOf(paidUntil), em: true },
-            {
-              text: pro.autoRenew.on
-                ? '. It renews from the saved card.'
-                : '. It doesn’t renew by itself.',
-            },
+            { text: `.${after}` },
           ];
-    const first = pro.autoRenew.on
-      ? act('stop-renewing', 'Turn off auto-renew')
-      : !closed && pro.canBuy && !pro.next && !waiting
-        ? act('buy', 'Pay for next month')
-        : null;
+    const acts: PlanAct[] = [];
+    if (canPay && !pro.next && !waiting && (!pro.autoRenew.on || refused))
+      acts.push(act('buy', 'Pay for next month'));
+    if (pro.autoRenew.on)
+      acts.push(
+        act(
+          'stop-renewing',
+          'Turn off auto-renew',
+          acts.length ? 'outline' : 'white',
+        ),
+      );
+    acts.push(act('staff', 'See staff', acts.length ? 'outline' : 'white'));
     return {
       ...common,
       state: pro.autoRenew.on ? 'auto' : 'on',
       hi: `${name} is on Pro.`,
       big: { kind: 'word', text: 'On.' },
       say,
-      acts: first
-        ? [first, act('staff', 'See staff', 'outline')]
-        : [act('staff', 'See staff')],
+      acts,
       slips,
     };
   }
@@ -361,6 +428,7 @@ export function planView({
       tone: 'waiting',
       title: 'Buying opens soon',
       body: 'Until then, the TipMe team can help if you need more staff or places.',
+      acts: [],
     });
   else if (!waiting && !pro.canBuy)
     slips.push(
@@ -370,12 +438,14 @@ export function planView({
             tone: 'waiting',
             title: `TipMe has paused ${name}`,
             body: 'You can get Business Pro once it’s open again.',
+            acts: [],
           }
         : {
             id: 'unverified',
             tone: 'waiting',
             title: 'You can’t get Business Pro yet',
             body: `You can once TipMe has verified ${name}.`,
+            acts: [],
           },
     );
   if (grace && pro.current && !closed)
@@ -384,6 +454,7 @@ export function planView({
       tone: 'waiting',
       title: `Pay by ${longDateOf(pro.current.graceEndsAt)}`,
       body: `After that ${name} goes back to Free. Nobody is removed and nothing is deleted.`,
+      acts: [],
     });
 
   if (grace && pro.current) {
@@ -412,7 +483,7 @@ export function planView({
       hi: 'Business Pro has ended.',
       big: price,
       say: [
-        { text: `Your ${people(staff.used)} and ${places(locations.used)} ` },
+        { text: `Your staff and ${places(locations.used)} ` },
         { text: 'keep taking tips', em: true },
         {
           text: full(pro.usage)
@@ -442,6 +513,13 @@ export function planView({
     slips,
   };
 }
+
+/** `#plan` for a business this person can't open (a link kept from before they were removed). */
+export const PLAN_MISSING = {
+  title: 'We can’t find this business.',
+  body: 'It isn’t one you manage. You may have been removed from it, or be signed in to a different account.',
+  act: 'See your businesses',
+};
 
 /** Said only once the API says the business is on Pro. */
 export function thanksLine(
@@ -490,8 +568,18 @@ export function limitCopy({
   const { used, limit } = kind === 'staff' ? usage.staff : usage.locations;
   if (usage.plan === 'pro')
     return {
-      title: `You have ${kind === 'staff' ? people(used) : places(used)}`,
-      body: 'That’s the most Business Pro allows. Talk to us if you need more.',
+      title:
+        kind === 'staff'
+          ? `All ${spots(used)} are used`
+          : `You have ${places(used)}`,
+      body:
+        kind === 'staff'
+          ? `That includes open invitations, and it’s the most Business Pro allows. Talk to us if you need more.${
+              owner
+                ? ' You can still invite an owner or a location manager.'
+                : ''
+            }`
+          : 'That’s the most Business Pro allows. Talk to us if you need more.',
       act: 'talk',
     };
   const title =
@@ -512,7 +600,7 @@ export function limitCopy({
       title,
       body: `Business Pro allows up to ${most.staff}${
         pro?.price ? `, for ${formatNaira(pro.price.amountMinor)} a month` : ''
-      }. Your ${people(used)} keep working as they are.`,
+      }. ${used} of ${spots(limit)} are used, including invitations. Everyone on your team stays.`,
       act: 'plan',
     };
   return {
@@ -542,7 +630,7 @@ export function lapseCopy({
   const canRenew = pro !== null && pro.billingOn && pro.canBuy && pro.price;
   return {
     title: `Business Pro ended on ${longDateOf(lapsedAt)}`,
-    body: `Your ${people(staff.used)} and ${places(locations.used)} keep working and taking tips. ${
+    body: `Your staff and ${places(locations.used)} keep working and taking tips. ${
       !full(usage)
         ? `Free includes ${people(staff.limit)} and ${places(locations.limit)}.`
         : owner

@@ -9,6 +9,7 @@ import type {
   MemberRow,
 } from '@tipme/contracts';
 import { Button, InputField, StateLine } from '@tipme/ui';
+import { useAccount } from '@/components/account/account-context';
 import { AvatarImage } from '@/components/avatar';
 import { LimitMoment } from '@/components/business/limit-moment';
 import { hasAvatar } from '@/lib/avatar-source';
@@ -119,19 +120,27 @@ function OneTimeLink({
 
 function InviteForm({
   business,
+  changes,
   onInvited,
 }: {
   business: BusinessDetail;
+  /** Goes up when someone was removed, or an invitation withdrawn, on this page. */
+  changes: number;
   onInvited: () => void;
 }) {
   const id = useId();
   const owner = business.you.role === 'owner';
   const open = business.locations.filter((location) => !location.closed);
   const [as, setAs] = useState<As>('staff');
+  // Who is signed in, as the shell knows them: a login with a page is known by its handle.
+  const { account } = useAccount();
+  const person = account?.handle ?? account?.userId;
   // An invitation typed when Free was full (this tab only), offered again once there is room.
   const kept =
-    business.usage && business.usage.staff.used < business.usage.staff.limit
-      ? readPendingInvite(business.id)
+    person &&
+    business.usage &&
+    business.usage.staff.used < business.usage.staff.limit
+      ? readPendingInvite(person, business.id)
       : null;
   const [pickedLocation, setLocationId] = useState<string | null>(null);
   const locationId =
@@ -213,7 +222,9 @@ function InviteForm({
     if (!result.ok && result.code === 'BUSINESS_STAFF_LIMIT') {
       const typed = target.kind === 'email' ? target.email : null;
       setLimit(
-        typed && keepPendingInvite(business.id, { email: typed, locationId })
+        typed &&
+          person &&
+          keepPendingInvite(person, business.id, { email: typed, locationId })
           ? { plan: business.usage?.plan, keptEmail: typed }
           : { plan: business.usage?.plan },
       );
@@ -235,8 +246,8 @@ function InviteForm({
       return;
     }
     onInvited();
-    if (target.kind === 'email' && target.email === kept?.email)
-      forgetPendingInvite(business.id);
+    if (person && target.kind === 'email' && target.email === kept?.email)
+      forgetPendingInvite(person, business.id);
     if (result.data.link) setLink(result.data.link);
     else {
       setSent(
@@ -266,6 +277,7 @@ function InviteForm({
         business={business}
         usage={business.usage}
         keptEmail={limit.keptEmail}
+        changes={changes}
         onDismiss={() => setLimit(null)}
         returnTo={`${id}-send`}
       />
@@ -436,6 +448,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
   const [members, setMembers] = useState<MemberRow[] | null | undefined>(
     undefined,
   );
+  const [changes, setChanges] = useState(0);
   const [invitations, setInvitations] = useState<InvitationRow[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [said, setSaid] = useState<{
@@ -473,6 +486,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
             words: 'We couldn’t do that just now. Please try again.',
           },
     );
+    setChanges((n) => n + 1);
     reload();
   };
   const revoke = async (row: InvitationRow) => {
@@ -482,6 +496,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
         ? { tone: 'status', words: 'Invitation withdrawn.' }
         : { tone: 'error', words: 'That invitation was already answered.' },
     );
+    setChanges((n) => n + 1);
     reload();
   };
 
@@ -565,7 +580,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
         They join with their own TipMe account, and their tips go to their own
         balance.
       </p>
-      <InviteForm business={business} onInvited={reload} />
+      <InviteForm business={business} changes={changes} onInvited={reload} />
     </div>
   );
 }

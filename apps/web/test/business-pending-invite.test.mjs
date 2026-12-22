@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import {
+  forgetAllPendingInvites,
   forgetPendingInvite,
   keepPendingInvite,
   readPendingInvite,
@@ -14,6 +15,10 @@ function storage() {
     getItem: (key) => kept.get(key) ?? null,
     setItem: (key, value) => kept.set(key, value),
     removeItem: (key) => kept.delete(key),
+    key: (i) => [...kept.keys()][i] ?? null,
+    get length() {
+      return kept.size;
+    },
   };
 }
 const INVITE = { email: 'bola@example.com', locationId: 'l1' };
@@ -24,12 +29,26 @@ afterEach(() => {
 
 test('kept for one business, read back, and gone once sent', () => {
   globalThis.window = { sessionStorage: storage() };
-  assert.equal(readPendingInvite('b1'), null);
-  assert.equal(keepPendingInvite('b1', INVITE), true);
-  assert.deepEqual(readPendingInvite('b1'), INVITE);
-  assert.equal(readPendingInvite('b2'), null);
-  forgetPendingInvite('b1');
-  assert.equal(readPendingInvite('b1'), null);
+  assert.equal(readPendingInvite('u1', 'b1'), null);
+  assert.equal(keepPendingInvite('u1', 'b1', INVITE), true);
+  assert.deepEqual(readPendingInvite('u1', 'b1'), INVITE);
+  assert.equal(readPendingInvite('u1', 'b2'), null);
+  forgetPendingInvite('u1', 'b1');
+  assert.equal(readPendingInvite('u1', 'b1'), null);
+});
+
+test('it is the signed-in person’s only, and gone when they sign out', () => {
+  const tab = storage();
+  globalThis.window = { sessionStorage: tab };
+  tab.setItem('tipme:pro-purchase', 'p1');
+  keepPendingInvite('u1', 'b1', INVITE);
+  keepPendingInvite('u1', 'b2', INVITE);
+  assert.equal(readPendingInvite('u2', 'b1'), null);
+  forgetAllPendingInvites();
+  assert.equal(readPendingInvite('u1', 'b1'), null);
+  assert.equal(readPendingInvite('u1', 'b2'), null);
+  // Nothing else in the tab is touched.
+  assert.equal(tab.getItem('tipme:pro-purchase'), 'p1');
 });
 
 test('blocked storage and odd contents never throw, and nothing claims to be kept', () => {
@@ -38,13 +57,14 @@ test('blocked storage and odd contents never throw, and nothing claims to be kep
       throw new Error('blocked');
     },
   };
-  assert.equal(keepPendingInvite('b1', INVITE), false);
-  assert.equal(readPendingInvite('b1'), null);
-  forgetPendingInvite('b1');
+  assert.equal(keepPendingInvite('u1', 'b1', INVITE), false);
+  assert.equal(readPendingInvite('u1', 'b1'), null);
+  forgetPendingInvite('u1', 'b1');
+  forgetAllPendingInvites();
   const odd = storage();
   globalThis.window = { sessionStorage: odd };
   for (const text of ['not json', '"text"', '{"email":4}', '[]']) {
-    odd.setItem('tipme:business-invite:b1', text);
-    assert.equal(readPendingInvite('b1'), null, text);
+    odd.setItem('tipme:business-invite:u1:b1', text);
+    assert.equal(readPendingInvite('u1', 'b1'), null, text);
   }
 });

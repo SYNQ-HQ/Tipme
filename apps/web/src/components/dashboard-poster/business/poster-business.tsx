@@ -1,13 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  useEffect,
-  useId,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, type CSSProperties, type ReactNode } from 'react';
 import type {
   BusinessDetail,
   BusinessShareRow,
@@ -42,13 +36,16 @@ import {
   weekNaira,
   type WeekAcross,
 } from '@/lib/poster-business';
-import { PLAN_HASH } from '@/lib/business/pro-api';
 import { Chip } from '../chip';
 import { useCountUp } from '../lower/use-count-up';
 import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
 import { Tape } from '../tape';
-import { BusinessPlanLoading, BusinessPlanScreen } from './business-plan';
+import {
+  BusinessPlanLoading,
+  BusinessPlanMissing,
+  BusinessPlanScreen,
+} from './business-plan';
 import { LapseNotice, PlanCard } from './plan-notices';
 import { useBusinessMoment } from './moment';
 import { QrCode } from './qr-code';
@@ -97,30 +94,16 @@ export function PosterBusiness() {
   return <BusinessScreens />;
 }
 
-const watchHash = (changed: () => void) => {
-  window.addEventListener('hashchange', changed);
-  window.addEventListener('popstate', changed);
-  return () => {
-    window.removeEventListener('hashchange', changed);
-    window.removeEventListener('popstate', changed);
-  };
-};
-
 /**
  * One address, two screens: `#plan` is Business → Plan (Business Pro, 22 Dec 2026), where the checkout
  * returns; anything else is the home. Both share one read of what the person manages.
  */
 function BusinessScreens() {
   const page = useBusinessPage();
-  const plan =
-    useSyncExternalStore(
-      watchHash,
-      () => window.location.hash,
-      () => '',
-    ) === PLAN_HASH;
   const home = <BusinessHome page={page} />;
-  const { roles, current, detail, refresh } = page;
+  const { roles, current, detail, refresh, plan, missing } = page;
   if (plan && roles === undefined) return <BusinessPlanLoading />;
+  if (plan && missing) return <BusinessPlanMissing />;
   if (plan && current)
     return (
       <BusinessPlanScreen

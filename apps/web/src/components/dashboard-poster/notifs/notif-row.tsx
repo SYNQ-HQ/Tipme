@@ -61,13 +61,6 @@ export function NotifRow({
           href={link.href}
           className="dpnt-item"
           onClick={onNavigate}
-          onNavigate={(event) => {
-            // Business → Plan is a part of its page's address, which a client-side move changes
-            // without telling the page: the browser follows it itself.
-            if (!link.href.endsWith('#plan')) return;
-            event.preventDefault();
-            window.location.assign(link.href);
-          }}
           data-unread={n.read ? undefined : ''}
         >
           {inner(<TapHint hint={notifTapHint(link.href)} />)}

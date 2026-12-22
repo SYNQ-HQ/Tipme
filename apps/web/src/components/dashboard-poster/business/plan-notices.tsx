@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import type { BusinessDetail } from '@tipme/contracts';
 import { useBusinessProRead } from '@/components/business/use-business-pro-read';
 import { PLAN_HASH } from '@/lib/business/pro-api';
@@ -39,7 +40,7 @@ function Lapsed({
     <BusinessSlip
       tone="waiting"
       title={copy.title}
-      action={copy.act ? { label: copy.act, href: PLAN_HASH } : undefined}
+      actions={copy.act ? [{ label: copy.act, href: PLAN_HASH }] : []}
       testId="business-lapsed"
     >
       {copy.body}
@@ -61,15 +62,15 @@ export function PlanCard({ business }: { business: BusinessDetail }) {
       </h2>
       <p className="dpb-note">
         {business.name} is on {plan === 'pro' ? 'Business Pro' : 'Free'}:{' '}
-        {usage.staff.used} of {usage.staff.limit} staff, {usage.locations.used}{' '}
-        of {usage.locations.limit}{' '}
+        {usage.staff.used} of {usage.staff.limit} staff spots used, invitations
+        included, and {usage.locations.used} of {usage.locations.limit}{' '}
         {usage.locations.limit === 1 ? 'place' : 'places'}.
       </p>
-      <a className="tm-button tm-button--secondary" href={PLAN_HASH}>
+      <Link className="tm-button tm-button--secondary" href={PLAN_HASH}>
         {plan === 'free' && business.you.role === 'owner'
           ? 'See Business Pro'
           : 'See the plan'}
-      </a>
+      </Link>
     </section>
   );
 }

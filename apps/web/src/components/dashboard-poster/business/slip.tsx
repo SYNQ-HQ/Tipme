@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { NavIcon } from '../nav-icons';
 
@@ -11,14 +12,15 @@ export function BusinessSlip({
   tone,
   title,
   children,
-  action,
+  actions = [],
   testId,
 }: {
   tone: keyof typeof ICON;
   title: string;
   children: ReactNode;
-  action?:
-    { label: string; href: string } | { label: string; onClick: () => void };
+  actions?: (
+    { label: string; href: string } | { label: string; onClick: () => void }
+  )[];
   testId?: string;
 }) {
   return (
@@ -33,20 +35,26 @@ export function BusinessSlip({
       <div className="dpbz-slip-txt">
         <b>{title}</b>
         <span>{children}</span>
-        {action &&
-          ('href' in action ? (
-            <a className="dpbz-slip-pill" href={action.href}>
+        {actions.map((action) =>
+          'href' in action ? (
+            <Link
+              key={action.label}
+              className="dpbz-slip-pill"
+              href={action.href}
+            >
               {action.label}
-            </a>
+            </Link>
           ) : (
             <button
+              key={action.label}
               type="button"
               className="dpbz-slip-pill"
               onClick={action.onClick}
             >
               {action.label}
             </button>
-          ))}
+          ),
+        )}
       </div>
     </div>
   );

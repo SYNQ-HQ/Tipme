@@ -18,6 +18,10 @@ import { apiFetch } from './session-client';
 
 export const ASK_FOR_PRO = 'mailto:support@usetipme.xyz?subject=TipMe%20Pro';
 
+/** Personal Pro, while the saved card was refused for this month (`MyPro.autoRenew.refused`). */
+export const RENEWAL_REFUSED =
+  'Your saved card was refused, so Pro won’t renew by itself this month. Pay yourself to keep it.';
+
 /** Where Pro is managed and where the checkout returns. */
 export const PLAN_HREF = '/dashboard/settings#plan';
 
@@ -83,6 +87,11 @@ export type StartResult =
 const REFUSALS: Record<string, string> = {
   PRO_ALREADY_RENEWED:
     'Your next month is already paid. You can pay for another once it starts.',
+  // Only when it can't be continued from here: gone meanwhile, or it renews and this person hasn't said yes.
+  PRO_PURCHASE_OPEN:
+    'A payment is already open. Check it on this page before you pay.',
+  BUSINESS_NOT_VERIFIED:
+    'Only a business TipMe has verified can buy this, and yours isn’t right now. Nothing was taken.',
   PRO_CHECKOUT_UNAVAILABLE:
     'Our payment partner can’t take this payment right now. Please try again in a few minutes.',
   NETWORK: 'We couldn’t reach TipMe. Check your connection and try again.',
@@ -157,6 +166,13 @@ export async function startPurchase(
     if (open) return go(open, subject);
   }
   if (result.code === 'PRO_PRICE_CHANGED') return priceChanged(subject.name);
+  // The switch went off, or another owner's card renews the business: paying without it still works.
+  if (autoRenew && result.code === 'VALIDATION_FAILED')
+    return {
+      ok: false,
+      message:
+        'Auto-renew can’t be turned on with this payment right now. Untick it and pay as usual.',
+    };
   return { ok: false, message: refusalOf(result.code, subject.name) };
 }
 

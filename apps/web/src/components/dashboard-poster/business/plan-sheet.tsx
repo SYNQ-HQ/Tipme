@@ -1,5 +1,4 @@
 'use client';
-import { useState } from 'react';
 import { Money } from '@/components/money';
 import { proAllows } from '@/lib/business/pro-plan';
 import { PosterSheet } from '../poster-sheet';
@@ -16,6 +15,8 @@ export function PlanSheet({
   businessName,
   amountMinor,
   renewOffered,
+  renew,
+  onRenew,
   busy,
   online,
   problem,
@@ -27,19 +28,17 @@ export function PlanSheet({
   businessName: string;
   amountMinor: string;
   renewOffered: boolean;
+  renew: boolean;
+  onRenew: (renew: boolean) => void;
   busy: boolean;
   online: boolean;
   problem: string;
-  onPay: (autoRenew: boolean) => void;
+  onPay: () => void;
 }) {
-  const [renew, setRenew] = useState(false);
   return (
     <PosterSheet
       open={open}
-      onClose={() => {
-        setRenew(false);
-        onClose();
-      }}
+      onClose={onClose}
       title={title}
       className="dppro-sheet"
     >
@@ -65,7 +64,7 @@ export function PlanSheet({
             type="checkbox"
             checked={renew}
             disabled={busy}
-            onChange={(event) => setRenew(event.target.checked)}
+            onChange={(event) => onRenew(event.target.checked)}
           />
           <span>
             Renew every month
@@ -86,7 +85,7 @@ export function PlanSheet({
         className="dppro-go"
         aria-busy={busy || undefined}
         disabled={busy || !online}
-        onClick={() => onPay(renewOffered && renew)}
+        onClick={onPay}
       >
         {busy ? 'Taking you to payment…' : 'Continue to payment'}
       </button>

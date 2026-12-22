@@ -174,10 +174,13 @@ export function LocationsCard({
   const [adding, setAdding] = useState(false);
   /** The plan the API refused one more place on, whatever this page had read. */
   const [refused, setRefused] = useState<string | null>(null);
+  /** A fresh read showed room, whatever this page had read. */
+  const [room, setRoom] = useState(false);
   const { usage } = business;
   const full =
     usage !== undefined &&
-    (refused === usage.plan || usage.locations.used >= usage.locations.limit);
+    (refused === usage.plan ||
+      (!room && usage.locations.used >= usage.locations.limit));
   const [closing, setClosing] = useState<string | null>(null);
   const [said, say] = useState<{ tone: 'error' | 'status'; text: string }>({
     tone: 'status',
@@ -325,6 +328,11 @@ export function LocationsCard({
               setRefused(null);
             }}
             returnTo={`${id}-add`}
+            onRoom={() => {
+              setRefused(null);
+              setRoom(true);
+            }}
+            roomTo={`${id}-new-name`}
           />
         ) : adding ? (
           <LocationForm
@@ -336,6 +344,7 @@ export function LocationsCard({
             onSubmit={async (draft) => {
               const result = await addLocation(business.id, draft);
               if (!result.ok && result.code === 'BUSINESS_LOCATION_LIMIT') {
+                setRoom(false);
                 setRefused(usage?.plan ?? null);
                 return null;
               }

@@ -6,10 +6,12 @@ import { useBusinessRevision } from '@/lib/business/use-business-live';
 
 /**
  * The business's plan read, for the notices that name its price or its owner: `undefined` while it
- * loads, null when it failed (they then leave both out). Kept on a failed live re-read.
+ * loads, null when it failed (they then leave both out). Kept on a failed re-read.
+ * Read again on each live change, and whenever `changes` does (this page's own removals).
  */
 export function useBusinessProRead(
   businessId: string,
+  changes = 0,
 ): BusinessPro | null | undefined {
   const [loaded, setLoaded] = useState<{
     id: string;
@@ -29,6 +31,6 @@ export function useBusinessProRead(
     return () => {
       live = false;
     };
-  }, [businessId, revision]);
+  }, [businessId, revision, changes]);
   return loaded?.id === businessId ? loaded.pro : undefined;
 }

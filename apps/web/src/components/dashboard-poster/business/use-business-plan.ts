@@ -9,7 +9,7 @@ import {
   startBusinessPurchase,
   turnOffBusinessAutoRenew,
 } from '@/lib/business/pro-api';
-import type { FollowedPayment } from '@/lib/business/pro-plan';
+import { keptOutcome, type FollowedPayment } from '@/lib/business/pro-plan';
 import { createOnce, resetsBusyOnPageshow } from '@/lib/poster-pro';
 import { startProConfirmLoop } from '@/lib/pro-confirm-loop';
 
@@ -37,21 +37,25 @@ export function useBusinessPlan(businessId: string, manager: boolean) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const once = useRef(createOnce());
-  const lastPlan = useRef<BusinessPro['plan'] | null>(null);
+  const last = useRef<BusinessPro | null>(null);
 
-  const load = useCallback(async () => {
+  /** False when there was no answer: what is shown stays, and the payment's loop asks again. */
+  const load = useCallback(async (): Promise<boolean> => {
     const result = await loadBusinessPro(businessId);
     if (!result.ok) {
       setRead((now) =>
         now === 'ready' ? now : result.status === 404 ? 'off' : 'failed',
       );
-      return;
+      return result.status === 404;
     }
-    if (lastPlan.current === 'free' && result.data.plan === 'pro')
+    const before = last.current;
+    last.current = result.data;
+    if (before?.plan === 'free' && result.data.plan === 'pro')
       setConfirmed(true);
-    lastPlan.current = result.data.plan;
+    setOutcome((shown) => keptOutcome(shown, before, result.data));
     setPro(result.data);
     setRead('ready');
+    return true;
   }, [businessId]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- nothing is set before the await
@@ -102,9 +106,11 @@ export function useBusinessPlan(businessId: string, manager: boolean) {
         if (stopped) return 'done';
         if (!result.ok && result.status !== 404) return 'failed';
         if (result.ok && OPEN.includes(result.data.status)) return 'open';
-        memory.forget();
-        await load();
+        // The payment has its answer and the plan must show it: not read, both are asked again.
+        const shown = await load();
         if (stopped) return 'done';
+        if (!shown) return 'failed';
+        memory.forget();
         const status = result.ok ? result.data.status : null;
         setOutcome(
           status === 'FAILED'

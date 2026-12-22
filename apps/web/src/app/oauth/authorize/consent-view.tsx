@@ -13,6 +13,7 @@ import type {
   AuthorizeScope,
 } from '@tipme/contracts';
 import { Wordmark } from '@/components/brand';
+import { forgetAllPendingInvites } from '@/lib/business/pending-invite';
 import { refusal, type Refused } from '@/lib/developers/developer-words';
 import { apiFetch } from '@/lib/session-client';
 import {
@@ -370,6 +371,7 @@ export function ConsentView() {
   };
 
   const signOut = async () => {
+    forgetAllPendingInvites();
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
     read();
   };

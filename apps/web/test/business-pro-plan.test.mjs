@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  keptOutcome,
   lapseCopy,
   limitCopy,
   planView,
@@ -32,6 +33,7 @@ const FREE = {
   autoRenew: {
     available: { card: false, balance: false },
     on: false,
+    refused: false,
     source: null,
   },
   lapsedAt: null,
@@ -73,6 +75,12 @@ const OPEN = {
   checkoutUrl: 'https://pay.example/x',
   expiresAt: null,
   paidAt: null,
+  startsAutoRenew: false,
+};
+const RENEWS = {
+  ...FREE.autoRenew,
+  on: true,
+  source: 'saved_card',
 };
 
 const view = (pro, over = {}) =>
@@ -123,7 +131,12 @@ test('1 Free: the price the API gave, and only what Business Pro does today', ()
     },
   ]);
   assert.deepEqual(v.usage, [
-    { label: 'Staff', used: 3, limit: 3, note: null },
+    {
+      label: 'Staff',
+      used: 3,
+      limit: 3,
+      note: 'Includes open invitations.',
+    },
     { label: 'Places', used: 1, limit: 1, note: null },
   ]);
   assert.doesNotMatch(everyWord(v), /analytic|statement|brand|location/i);
@@ -151,15 +164,15 @@ test('3 Payment being confirmed: no buy button, the way back to the checkout, ne
       tone: 'waiting',
       title: 'We’re confirming your payment',
       body: 'This page updates by itself. Business Pro starts only once the payment is confirmed.',
-      act: { kind: 'continue', label: 'Continue to payment' },
+      acts: [{ kind: 'continue', label: 'Continue to payment' }],
     },
   ]);
   assert.equal(v.big.kind, 'price');
   // Taken by the partner already: nothing to continue.
-  assert.equal(
+  assert.deepEqual(
     view({ ...FREE, openPurchase: { ...OPEN, status: 'COLLECTING' } }).slips[0]
-      .act,
-    undefined,
+      .acts,
+    [],
   );
   // Back from the checkout before the first read said anything about it: still only confirming.
   assert.equal(view(FREE, { followed: 'confirming' }).state, 'pending');
@@ -173,6 +186,7 @@ test('4 Payment failed, timed out or checked by a person: the plan hasn’t chan
     tone: 'error',
     title: 'The payment didn’t go through',
     body: 'Your plan hasn’t changed. You can try again.',
+    acts: [],
   });
   assert.deepEqual(labels(failed), ['Get Business Pro']);
   assert.deepEqual(slips(view(FREE, { followed: 'expired' })), [
@@ -183,7 +197,50 @@ test('4 Payment failed, timed out or checked by a person: the plan hasn’t chan
   ]);
   const quiet = view({ ...FREE, openPurchase: OPEN }, { followed: 'gave-up' });
   assert.deepEqual(quiet.acts, []);
-  assert.equal(quiet.slips[0].act.kind, 'check-again');
+  assert.deepEqual(
+    quiet.slips[0].acts.map((act) => act.kind),
+    ['check-again'],
+  );
+  // Never paid, and the checkout is still open: the way back to it stays.
+  const unpaid = view(
+    { ...FREE, openPurchase: OPEN },
+    { followed: 'gave-up', resumeHref: OPEN.checkoutUrl },
+  );
+  assert.deepEqual(
+    unpaid.slips[0].acts.map((act) => act.label),
+    ['Continue to payment', 'Check again'],
+  );
+});
+
+test('a payment that turns auto-renew on says so beside its button, whoever opened it', () => {
+  const renewing = { ...OPEN, startsAutoRenew: true };
+  const body = (over, pro = {}) =>
+    view(
+      { ...FREE, openPurchase: renewing, ...pro },
+      { resumeHref: OPEN.checkoutUrl, ...over },
+    ).slips[0].body;
+  const says =
+    /Paying also turns on auto-renew\. It renews every month from the card you pay with, at the current price \(₦7,500 today\)\. You can turn it off any time\.$/;
+  assert.match(body({}), says);
+  assert.match(body({ followed: 'gave-up' }), says);
+  assert.match(body({}, { ...ON, openPurchase: renewing }), says);
+  // Nothing to continue, or a payment for one month only: not said.
+  assert.doesNotMatch(body({ resumeHref: null }), /auto-renew/);
+  assert.doesNotMatch(body({}, { openPurchase: OPEN }), /auto-renew/);
+});
+
+test('what an old payment came to is forgotten once the paid months change', () => {
+  assert.equal(keptOutcome('failed', FREE, FREE), 'failed');
+  assert.equal(keptOutcome('failed', FREE, ON), null);
+  assert.equal(keptOutcome('expired', GRACE, ON), null);
+  assert.equal(
+    keptOutcome('failed', ON, {
+      ...ON,
+      next: { startsAt: ON.current.endsAt, endsAt: '2027-03-15T09:00:00Z' },
+    }),
+    null,
+  );
+  assert.equal(keptOutcome('failed', null, FREE), 'failed');
 });
 
 test('5 On, no auto-renew: paid until the API’s date', () => {
@@ -202,7 +259,7 @@ test('5 On, no auto-renew: paid until the API’s date', () => {
     label: 'Staff',
     used: 12,
     limit: 25,
-    note: null,
+    note: 'Includes open invitations.',
   });
 });
 
@@ -223,7 +280,7 @@ test('on while buying is switched off: no way to pay is offered', () => {
 test('6 On, auto-renew: the day before the month ends, at the API’s price', () => {
   const v = view({
     ...ON,
-    autoRenew: { ...FREE.autoRenew, on: true, source: 'saved_card' },
+    autoRenew: RENEWS,
   });
   assert.equal(v.state, 'auto');
   assert.equal(
@@ -231,6 +288,94 @@ test('6 On, auto-renew: the day before the month ends, at the API’s price', ()
     'Renews on 14 February 2027 for ₦7,500, from the saved card.',
   );
   assert.deepEqual(labels(v), ['Turn off auto-renew', 'See staff']);
+});
+
+test('no renewal is promised when none will run', () => {
+  const on = { ...ON, autoRenew: RENEWS };
+  const off = view({ ...on, billingOn: false });
+  assert.equal(
+    say(off),
+    'Paid until 15 February 2027. It may not renew by itself while buying is switched off.',
+  );
+  assert.deepEqual(labels(off), ['Turn off auto-renew', 'See staff']);
+  const paused = view({ ...on, canBuy: false }, { status: 'suspended' });
+  assert.equal(
+    say(paused),
+    'Paid until 15 February 2027. It won’t renew while TipMe has paused Example Café.',
+  );
+  // The last day too, when no date is named.
+  const lastDay = Date.parse('2027-02-15T00:00:00Z');
+  assert.match(
+    say(view(on, { now: lastDay })),
+    /It renews from the saved card/,
+  );
+  assert.doesNotMatch(
+    say(view({ ...on, billingOn: false }, { now: lastDay })),
+    /renews from/,
+  );
+});
+
+test('a refused card says so, with the way to pay, on the last day and in the days to pay', () => {
+  const refused = { ...RENEWS, refused: true };
+  const lastDay = view(
+    { ...ON, autoRenew: refused },
+    { now: Date.parse('2027-02-14T20:00:00Z') },
+  );
+  assert.equal(say(lastDay), 'Paid until 15 February 2027.');
+  assert.deepEqual(labels(lastDay), [
+    'Pay for next month',
+    'Turn off auto-renew',
+    'See staff',
+  ]);
+  assert.deepEqual(lastDay.slips, [
+    {
+      id: 'refused',
+      tone: 'error',
+      title: 'The saved card was refused',
+      body: 'We won’t try it again for this month. Pay for next month yourself to keep Business Pro.',
+      acts: [],
+    },
+  ]);
+  const grace = view({ ...GRACE, autoRenew: refused });
+  assert.deepEqual(slips(grace), [
+    'The saved card was refused',
+    'Pay by 18 January 2027',
+  ]);
+  assert.deepEqual(labels(grace), [
+    'Renew Business Pro',
+    'Turn off auto-renew',
+  ]);
+  // The tab that followed that charge doesn't say it twice; a payment under way speaks alone.
+  assert.deepEqual(
+    slips(view({ ...ON, autoRenew: refused }, { followed: 'failed' })),
+    ['The saved card was refused'],
+  );
+  assert.deepEqual(
+    slips(view({ ...ON, autoRenew: refused, openPurchase: OPEN })),
+    ['We’re confirming your payment'],
+  );
+  // Nothing to pay with: no button is named.
+  assert.equal(
+    view({ ...ON, autoRenew: refused, billingOn: false }).slips[0].body,
+    'We won’t try it again for this month.',
+  );
+});
+
+test('paid during the days to pay: on, the new date, and nothing to renew', () => {
+  const paid = {
+    ...ON,
+    current: {
+      startsAt: GRACE.current.endsAt,
+      endsAt: '2027-02-15T09:00:00Z',
+      graceEndsAt: '2027-02-18T09:00:00Z',
+      paidBy: 'card',
+    },
+  };
+  const v = view(paid);
+  assert.equal(v.big.text, 'On.');
+  assert.match(say(v), /^Paid until 15 February 2027\./);
+  assert.ok(!labels(v).some((label) => /Renew/.test(label)));
+  assert.match(thanksLine('Example Café', paid), /until 15 February 2027\.$/);
 });
 
 test('7 Grace: the days left and the last day to pay, from the API’s dates', () => {
@@ -245,6 +390,7 @@ test('7 Grace: the days left and the last day to pay, from the API’s dates', (
       tone: 'waiting',
       title: 'Pay by 18 January 2027',
       body: 'After that Example Café goes back to Free. Nobody is removed and nothing is deleted.',
+      acts: [],
     },
   ]);
   assert.equal(v.stamps[0].label, 'Unlocked');
@@ -260,18 +406,22 @@ test('8 Ended: everyone keeps taking tips, and over the limit says so', () => {
   assert.equal(v.hi, 'Business Pro has ended.');
   assert.equal(
     say(v),
-    'Your 12 staff and 4 places keep taking tips. You can’t add more until you renew.',
+    'Your staff and 4 places keep taking tips. You can’t add more until you renew.',
   );
   assert.deepEqual(labels(v), ['Renew Business Pro']);
   assert.equal(
     v.usage[0].note,
-    'All 12 keep working. You can’t add more on Free.',
+    'Includes open invitations. Everyone keeps working. You can’t add more on Free.',
+  );
+  assert.equal(
+    v.usage[1].note,
+    'All 4 keep working. You can’t add more on Free.',
   );
   assert.equal(v.stamps[0].label, 'Unlocks');
   // Within Free after it ended: "you can't add more" would be untrue.
   assert.equal(
     say(view({ ...ENDED, usage: usage('free', 2, 1) })),
-    'Your 2 staff and 1 place keep taking tips. Free includes 3 staff and 1 place.',
+    'Your staff and 1 place keep taking tips. Free includes 3 staff and 1 place.',
   );
 });
 
@@ -328,12 +478,16 @@ test('10 Location manager: the plan, the limits and whom to ask; never a price o
   assert.deepEqual(v.big, { kind: 'word', text: 'Free.' });
   assert.equal(
     say(v),
-    'It has all 3 staff that Free allows. Ask the owner, Ada, about Business Pro.',
+    'It has used all 3 staff spots on Free, including invitations. Ask the owner, Ada, about Business Pro.',
   );
   assert.deepEqual(strong(v), ['Ada']);
   assert.equal(
     say(view(states[1], { role: 'location_manager' })),
-    'It has 2 of the 3 staff that Free allows. Ask the owner, Ada, about Business Pro.',
+    'It has used 2 of the 3 staff spots on Free, including invitations. Ask the owner, Ada, about Business Pro.',
+  );
+  assert.match(
+    say(view(states[2], { role: 'location_manager' })),
+    /^It has used 12 staff spots, including invitations, and Free allows 3\./,
   );
 });
 
@@ -344,6 +498,7 @@ test('13 Offline: what we last had, and nothing that needs a connection can be p
     tone: 'unsure',
     title: 'You’re offline',
     body: 'Paying needs a connection. This is what we last had.',
+    acts: [],
   });
   assert.equal(v.acts[0].disabled, true);
   // Seeing the staff still works.
@@ -370,13 +525,13 @@ const limit = (over) =>
 test('BP2: inviting past Free, for the owner', () => {
   assert.deepEqual(limit({}), {
     title: 'Free includes 3 staff',
-    body: 'Business Pro allows up to 25, for ₦7,500 a month. Your 3 staff keep working as they are.',
+    body: 'Business Pro allows up to 25, for ₦7,500 a month. 3 of 3 staff spots are used, including invitations. Everyone on your team stays.',
     act: 'plan',
   });
   // The price unread, or none set: the sentence without one.
   assert.equal(
     limit({ pro: null }).body,
-    'Business Pro allows up to 25. Your 3 staff keep working as they are.',
+    'Business Pro allows up to 25. 3 of 3 staff spots are used, including invitations. Everyone on your team stays.',
   );
 });
 
@@ -408,8 +563,8 @@ test('BP2: a location manager hears whom to ask, and no price', () => {
 
 test('BP2: at Business Pro’s own limit', () => {
   assert.deepEqual(limit({ usage: usage('pro', 25, 4), pro: ON }), {
-    title: 'You have 25 staff',
-    body: 'That’s the most Business Pro allows. Talk to us if you need more.',
+    title: 'All 25 staff spots are used',
+    body: 'That includes open invitations, and it’s the most Business Pro allows. Talk to us if you need more. You can still invite an owner or a location manager.',
     act: 'talk',
   });
   assert.equal(
@@ -429,7 +584,7 @@ test('BP2: the lapse notice, with a renew button for owners only', () => {
     });
   assert.deepEqual(lapse({}), {
     title: 'Business Pro ended on 15 January 2027',
-    body: 'Your 12 staff and 4 places keep working and taking tips. Until you renew, you can’t add more.',
+    body: 'Your staff and 4 places keep working and taking tips. Until you renew, you can’t add more.',
     act: 'Renew · ₦7,500',
   });
   assert.equal(lapse({ owner: false }).act, null);
@@ -440,4 +595,25 @@ test('BP2: the lapse notice, with a renew button for owners only', () => {
     'See Business Pro',
   );
   assert.equal(lapse({ pro: null }).act, 'See Business Pro');
+});
+
+test('no words call an open invitation staff', () => {
+  const words = [
+    view(FREE),
+    view(ENDED),
+    view(MANAGER, { role: 'location_manager' }),
+    limit({}),
+    limit({ usage: usage('pro', 25, 4), pro: ON }),
+    lapseCopy({
+      lapsedAt: '2027-01-15T09:00:00Z',
+      usage: usage('free', 12, 4),
+      owner: true,
+      pro: ENDED,
+    }),
+  ];
+  for (const said of words)
+    assert.doesNotMatch(
+      JSON.stringify(said),
+      /Your \d+ staff|You have \d+ staff/,
+    );
 });

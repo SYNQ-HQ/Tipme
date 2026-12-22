@@ -1,10 +1,22 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { BusinessStatus, ManagerRole } from '@tipme/contracts';
 import { usePageScene } from '@/app/dashboard/page-scene';
 import { useOnline } from '@/components/use-online';
-import { ASK_FOR_BUSINESS_PRO } from '@/lib/business/pro-api';
-import { planView, thanksLine, type PlanAct } from '@/lib/business/pro-plan';
+import { ASK_FOR_BUSINESS_PRO, businessHref } from '@/lib/business/pro-api';
+import {
+  PLAN_MISSING,
+  planView,
+  thanksLine,
+  type PlanAct,
+} from '@/lib/business/pro-plan';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { naira } from '@/lib/money';
 import { unfinishedCheckout } from '@/lib/pro-buy';
@@ -27,12 +39,12 @@ import { useBusinessPlan } from './use-business-plan';
 
 /** The purple page: the way back to the business, the heart, the chip, then the state's own parts. */
 function Poster({
-  name,
+  business,
   children,
   below,
 }: {
-  /** Null until the business is known. */
-  name: string | null;
+  /** Null until the business is known, or when it isn't theirs. */
+  business: { businessId: string; name: string } | null;
   children: ReactNode;
   below?: ReactNode;
 }) {
@@ -52,10 +64,15 @@ function Poster({
             { top: '6%', right: '5%', '--sr': '14deg' } as React.CSSProperties
           }
         />
-        <a className="dpbz-back" href="#main">
+        <Link
+          className="dpbz-back"
+          href={
+            business ? businessHref(business.businessId) : '/dashboard/business'
+          }
+        >
           <NavIcon name="chev" />
-          <span>{name ?? 'Business'}</span>
-        </a>
+          <span>{business?.name ?? 'Business'}</span>
+        </Link>
         <div className="dp-rl">
           <Chip>Business Pro</Chip>
         </div>
@@ -97,8 +114,23 @@ function LoadingBody() {
 /** Before the person's businesses have loaded. */
 export function BusinessPlanLoading() {
   return (
-    <Poster name={null}>
+    <Poster business={null}>
       <LoadingBody />
+    </Poster>
+  );
+}
+
+/** The link names a business this person can't open: never another one's plan in its place. */
+export function BusinessPlanMissing() {
+  return (
+    <Poster business={null}>
+      <Heading>{PLAN_MISSING.title}</Heading>
+      <p className="dp-say">{PLAN_MISSING.body}</p>
+      <div className="dp-acts">
+        <Pill tone="white" href="/dashboard/business">
+          {PLAN_MISSING.act}
+        </Pill>
+      </div>
     </Poster>
   );
 }
@@ -122,7 +154,14 @@ export function BusinessPlanScreen({
   const { businessId, name, role, status } = business;
   const model = useBusinessPlan(businessId, role !== 'owner');
   const online = useOnline();
-  const { sheet, openSheet, closeSheet } = useSheetHistory(model.clearProblem);
+  const [renew, setRenew] = useState(false);
+  const { clearProblem } = model;
+  const { sheet, openSheet, closeSheet } = useSheetHistory(
+    useCallback(() => {
+      clearProblem();
+      setRenew(false);
+    }, [clearProblem]),
+  );
   const canvas = useRef<HTMLCanvasElement>(null);
   const [said, say] = useState<string | null>(null);
 
@@ -144,7 +183,7 @@ export function BusinessPlanScreen({
   if (model.read === 'off') return <>{off}</>;
   if (!pro)
     return (
-      <Poster name={name}>
+      <Poster business={business}>
         {model.read === 'failed' ? (
           <>
             <Heading>We couldn’t load your plan.</Heading>
@@ -183,13 +222,17 @@ export function BusinessPlanScreen({
   const pill = (act: PlanAct) => {
     if (act.kind === 'staff' || act.kind === 'ask')
       return (
-        <a
+        <Pill
           key={act.kind}
-          className={`dp-pill dp-pill-${act.tone}`}
-          href={act.kind === 'staff' ? '#people' : ASK_FOR_BUSINESS_PRO}
+          tone={act.tone}
+          href={
+            act.kind === 'staff'
+              ? `${businessHref(businessId)}#people`
+              : ASK_FOR_BUSINESS_PRO
+          }
         >
           {act.label}
-        </a>
+        </Pill>
       );
     return (
       <Pill
@@ -206,7 +249,7 @@ export function BusinessPlanScreen({
 
   return (
     <Poster
-      name={name}
+      business={business}
       below={
         <>
           {view.slips.map((slip) => (
@@ -215,13 +258,11 @@ export function BusinessPlanScreen({
               tone={slip.tone}
               title={slip.title}
               testId={`plan-${slip.id}`}
-              action={
-                slip.act?.kind === 'continue' && resumeHref
-                  ? { label: slip.act.label, href: resumeHref }
-                  : slip.act?.kind === 'check-again'
-                    ? { label: slip.act.label, onClick: model.checkAgain }
-                    : undefined
-              }
+              actions={slip.acts.map(({ kind, label }) =>
+                kind === 'continue' && resumeHref
+                  ? { label, href: resumeHref }
+                  : { label, onClick: model.checkAgain },
+              )}
             >
               {slip.body}
             </BusinessSlip>
@@ -274,11 +315,16 @@ export function BusinessPlanScreen({
               businessName={name}
               amountMinor={pro.price.amountMinor}
               renewOffered={pro.autoRenew.available.card}
+              renew={renew}
+              onRenew={setRenew}
               busy={model.busy}
               online={online}
               problem={model.problem}
-              onPay={(autoRenew) =>
-                void model.buy(pro.price!.amountMinor, autoRenew)
+              onPay={() =>
+                void model.buy(
+                  pro.price!.amountMinor,
+                  pro.autoRenew.available.card && renew,
+                )
               }
             />
           )}

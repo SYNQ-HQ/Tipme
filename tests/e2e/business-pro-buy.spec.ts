@@ -2,10 +2,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type { BusinessDetail, BusinessPro } from '../../packages/contracts/src';
 import { accountOf, seedBusiness } from './business-fixtures';
-import { signUpRecipient, violationLines, withAxe } from './helpers';
+import {
+  signOutOfDashboard,
+  signUpRecipient,
+  violationLines,
+  withAxe,
+} from './helpers';
 import { sql } from './ops-helpers';
 import { posterOn } from './poster-preview';
-import { API_ORIGIN } from './stack';
+import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // Business Pro on the web (boards BP1 and BP2, owner 22 Dec 2026). The first two tests turn the real
 // switches on, which every business on the lane feels, so they run @alone and turn them off again.
@@ -107,7 +112,7 @@ test('@alone Free is full: the typed email is kept, a month is bought, it turns 
       moment.getByRole('heading', { name: 'Free includes 3 staff' }),
     ).toBeFocused();
     await expect(moment).toContainText(
-      'Business Pro allows up to 25, for ₦5,000 a month. Your 3 staff keep working as they are.',
+      'Business Pro allows up to 25, for ₦5,000 a month. 3 of 3 staff spots are used, including invitations.',
     );
     await expect(moment).toContainText('We’ve kept bola@example.com.');
     expect(await fits(page)).toBe(true);
@@ -211,12 +216,20 @@ test('@alone a location manager is told whom to ask: no price and nothing to buy
     );
     await expect(moment).not.toContainText('₦');
     await expect(moment.getByRole('link')).toHaveCount(0);
-    await expect(moment.getByRole('button')).toHaveCount(0);
+    await partAccessible(page, '.business-limit');
+    await shoot(page, 'BP2-3-manager');
+    // Never kept there: the form comes back, with what was typed.
+    await moment.getByRole('button', { name: 'Back to the form' }).click();
+    await expect(
+      page.locator('#people').getByLabel('Their email address'),
+    ).toHaveValue('bola@example.com');
 
     await page.goto(planUrl(businessId));
     await expect(page.getByTestId('plan-word')).toHaveText('Free.');
     const main = page.locator('.dpbz');
-    await expect(main).toContainText('It has all 3 staff that Free allows.');
+    await expect(main).toContainText(
+      'It has used all 3 staff spots on Free, including invitations.',
+    );
     await expect(main).not.toContainText('₦');
     await expect(
       main.getByRole('button', { name: /Get|Renew|Pay/ }),
@@ -259,6 +272,7 @@ const FREE: BusinessPro = {
   autoRenew: {
     available: { card: false, balance: false },
     on: false,
+    refused: false,
     source: null,
   },
   lapsedAt: null,
@@ -280,6 +294,7 @@ const PURCHASE = {
   purchaseId: '6f4be1fb-0000-4000-8000-000000000001',
   status: 'PENDING',
   amountMinor: '640000',
+  startsAutoRenew: false,
 } as unknown as NonNullable<BusinessPro['openPurchase']>;
 
 /** The plan's read answered here; `null` fails it, `'wait'` never answers. */
@@ -348,6 +363,7 @@ const STATES: {
       autoRenew: {
         available: { card: true, balance: false },
         on: true,
+        refused: false,
         source: 'saved_card',
       },
     },
@@ -355,6 +371,36 @@ const STATES: {
       'Renews on',
       'for ₦6,400, from the saved card.',
       'Turn off auto-renew',
+    ],
+  },
+  {
+    id: '6-refused',
+    pro: {
+      ...ON,
+      current: month(-29.5),
+      autoRenew: {
+        available: { card: true, balance: false },
+        on: true,
+        refused: true,
+        source: 'saved_card',
+      },
+    },
+    says: ['On.', 'The saved card was refused', 'Pay for next month'],
+    never: ['Renews on', 'renews from the saved card'],
+  },
+  {
+    id: '3-pending-renews',
+    pro: {
+      ...FREE,
+      openPurchase: {
+        ...PURCHASE,
+        startsAutoRenew: true,
+        checkoutUrl: 'https://pay.example/x',
+      },
+    },
+    says: [
+      'Continue to payment',
+      'It renews every month from the card you pay with, at the current price (₦6,400 today). You can turn it off any time.',
     ],
   },
   {
@@ -370,7 +416,7 @@ const STATES: {
   {
     id: '8-ended',
     pro: { ...FREE, usage: usageOf('free', 12, 4), lapsedAt: at(-1) },
-    says: ['Business Pro has ended.', 'Your 12 staff and 4 places', 'Unlocks'],
+    says: ['Business Pro has ended.', 'Your staff and 4 places', 'Unlocks'],
   },
   {
     id: '9-closed',
@@ -437,6 +483,20 @@ test('every state of the plan: its words from the API, no sideways scroll, the f
   }
 });
 
+/** Escape steps back over the sheet's history entry; a reload before that lands would be aborted. */
+async function escapeSheet(page: Page) {
+  await page.evaluate(() => {
+    window.addEventListener(
+      'popstate',
+      () => (document.documentElement.dataset.stepped = 'yes'),
+      { once: true },
+    );
+  });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('html[data-stepped="yes"]')).toBeAttached();
+  await page.evaluate(() => delete document.documentElement.dataset.stepped);
+}
+
 test('the checkout sheet offers to renew only when the API does, and never ticked; offline it can’t pay', async ({
   page,
   context,
@@ -452,7 +512,7 @@ test('the checkout sheet offers to renew only when the API does, and never ticke
   await expect(sheet).toContainText('Up to 25 of each');
   await expect(sheet.getByRole('checkbox')).toHaveCount(0);
   await shoot(page, '2-sheet');
-  await page.keyboard.press('Escape');
+  await escapeSheet(page);
 
   await answerPlan(page, businessId, {
     ...FREE,
@@ -464,7 +524,41 @@ test('the checkout sheet offers to renew only when the API does, and never ticke
   await expect(sheet).toContainText('Pays ₦6,400 from this card a day before');
   await partAccessible(page, '.dpbz');
   await shoot(page, '2-sheet-renew');
-  await page.keyboard.press('Escape');
+  // Back closes it, and it opens again as new.
+  await sheet.getByLabel(/Renew every month/).check();
+  await page.goBack();
+  await expect(sheet).toBeHidden();
+  await get.click();
+  await expect(sheet.getByLabel(/Renew every month/)).not.toBeChecked();
+
+  // Another owner opened a payment that renews, since this page was read: it isn't joined unasked.
+  await page.route(`**/businesses/${businessId}/pro/purchases`, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: 'PRO_PURCHASE_OPEN' } },
+    }),
+  );
+  await answerPlan(page, businessId, {
+    ...FREE,
+    autoRenew: { ...FREE.autoRenew, available: { card: true, balance: false } },
+    openPurchase: {
+      ...PURCHASE,
+      startsAutoRenew: true,
+      checkoutUrl: `${WEB_ORIGIN}/mock-checkout/mock_pro_theirs`,
+    },
+  });
+  await sheet.getByRole('button', { name: 'Continue to payment' }).click();
+  await expect(sheet.getByRole('alert')).toContainText(
+    'A payment is already open.',
+  );
+  await expect(page).toHaveURL(/#plan$/);
+  await escapeSheet(page);
+  await expect(page.getByTestId('plan-pending')).toContainText(
+    'Paying also turns on auto-renew.',
+  );
+  await answerPlan(page, businessId, FREE);
+  await page.reload();
+  await expect(get).toBeEnabled();
   await expect(sheet).toBeHidden();
 
   await context.setOffline(true);
@@ -541,7 +635,9 @@ test('on the business home: a full plan in place of the location form, and the n
     page.getByRole('button', { name: 'Add location' }),
   ).toBeFocused();
   const card = page.getByRole('region', { name: 'Plan', exact: true });
-  await expect(card).toContainText('Example Café is on Free: 3 of 3 staff');
+  await expect(card).toContainText(
+    'Example Café is on Free: 3 of 3 staff spots used, invitations included',
+  );
 
   await page.route(`**/businesses/${businessId}/invitations`, (route) =>
     route.request().method() === 'POST'
@@ -558,6 +654,39 @@ test('on the business home: a full plan in place of the location form, and the n
   await partAccessible(page, '.business-limit');
   await shoot(page, 'BP2-1-staff');
 
+  // Someone left meanwhile: the form comes back by itself, with what was typed.
+  await answerPlan(page, businessId, {
+    ...FREE,
+    usage: usageOf('free', 2, 1),
+  });
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await invite(page, 'bola@example.com');
+  await expect(page.getByTestId('business-limit-staff')).toHaveCount(0);
+  await expect(
+    page.locator('#people').getByLabel('Their email address'),
+  ).toHaveValue('bola@example.com');
+
+  // At 25 on Business Pro: the same way back, and an owner (who takes no staff spot) can be invited.
+  await answerPlan(page, businessId, { ...ON, usage: usageOf('pro', 25, 4) });
+  await answerBusiness(page, businessId, {
+    plan: 'pro',
+    usage: usageOf('pro', 25, 4),
+  });
+  await page.reload();
+  await invite(page, 'bola@example.com');
+  const most = page.getByTestId('business-limit-staff');
+  await expect(most).toContainText('All 25 staff spots are used');
+  await expect(most).toContainText(
+    'You can send the invitation once there’s room.',
+  );
+  await partAccessible(page, '.business-limit');
+  await shoot(page, 'BP2-4-most');
+  await most.getByRole('button', { name: 'Back to the form' }).click();
+  await page.locator('#people').getByLabel('Owner', { exact: true }).check();
+  await expect(
+    page.locator('#people').getByRole('button', { name: 'Send invitation' }),
+  ).toBeEnabled();
+
   await answerPlan(page, businessId, {
     ...FREE,
     usage: usageOf('free', 12, 4),
@@ -572,7 +701,7 @@ test('on the business home: a full plan in place of the location form, and the n
   const lapsed = page.getByTestId('business-lapsed');
   await expect(lapsed).toContainText('Business Pro ended on');
   await expect(lapsed).toContainText(
-    'Your 12 staff and 4 places keep working and taking tips.',
+    'Your staff and 4 places keep working and taking tips.',
   );
   await partAccessible(page, '.dpbz-slip');
   await shoot(page, 'BP2-5-lapsed');
@@ -612,4 +741,216 @@ test('on the business home: a full plan in place of the location form, and the n
   await expect(
     page.getByRole('heading', { level: 1, name: 'Business Pro has ended.' }),
   ).toBeVisible();
+});
+
+/** The dashboard's own menu, where Business and the account are. */
+const openMenu = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: /^e2e_/ }).first().click();
+
+test('the address is the business chosen: the picker, a reload, Back, the menu, and one that isn’t theirs', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(WIDE);
+  const a = await owner(page, testInfo);
+  const b = await seedBusiness({ owner: a.userId, name: 'Second Café' });
+  await answerPlan(page, a.businessId, FREE);
+  await answerPlan(page, b.businessId, {
+    ...FREE,
+    usage: usageOf('free', 2, 1),
+  });
+  for (const id of [a.businessId, b.businessId])
+    await answerBusiness(page, id, {
+      plan: 'free',
+      usage: usageOf('free', 2, 1),
+    });
+  const heading = page.getByRole('heading', { level: 1 });
+  const planOf = async (name: string) => {
+    await expect(heading).toHaveText('Room for your whole team.');
+    await expect(page.locator('.dpbz-back')).toContainText(name);
+  };
+
+  await page.goto(`/dashboard/business?business=${a.businessId}`);
+  await page.getByLabel('Business', { exact: true }).selectOption(b.businessId);
+  await expect(page).toHaveURL(new RegExp(`business=${b.businessId}$`));
+  await page.getByRole('link', { name: 'See Business Pro' }).click();
+  await planOf('Second Café');
+  await page.reload();
+  await planOf('Second Café');
+
+  // "Skip to content" stays on the plan.
+  await page.locator('.skip-link').focus();
+  await page.keyboard.press('Enter');
+  await planOf('Second Café');
+  await page.goBack();
+  await planOf('Second Café');
+  await page.goBack();
+  await expect(page.locator('.dpbz')).toHaveCount(0);
+
+  // The menu's Business leaves the plan, however it was opened.
+  const menu = async () => {
+    await openMenu(page);
+    await page.locator('a[href="/dashboard/business"]:visible').click();
+  };
+  await page.goto('/dashboard/business');
+  await page.getByRole('link', { name: 'See Business Pro' }).click();
+  await expect(page.locator('.dpbz')).toHaveCount(1);
+  await menu();
+  await expect(page.locator('.dpbz')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/dashboard\/business$/);
+  await page.goto(planUrl(b.businessId));
+  await planOf('Second Café');
+  await menu();
+  await expect(page.locator('.dpbz')).toHaveCount(0);
+
+  // A business that isn't theirs: never another one's plan.
+  await page.goto(planUrl('6f4be1fb-0000-4000-8000-00000000000a'));
+  await expect(heading).toHaveText('We can’t find this business.');
+  await expect(page.getByText('Get Business Pro')).toHaveCount(0);
+  await partAccessible(page, '.dpbz');
+  await shoot(page, '14-missing');
+  await page.setViewportSize(WIDE);
+  await page.getByRole('link', { name: 'See your businesses' }).click();
+  await expect(page.locator('.dpbz')).toHaveCount(0);
+});
+
+test('an invitation kept in the tab is cleared on sign-out', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(WIDE);
+  const { businessId } = await owner(page, testInfo);
+  await answerPlan(page, businessId, FREE);
+  await answerBusiness(page, businessId, {
+    plan: 'free',
+    usage: usageOf('free', 3, 1),
+  });
+  await page.route(`**/businesses/${businessId}/invitations`, (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 409,
+          json: { error: { code: 'BUSINESS_STAFF_LIMIT' } },
+        })
+      : route.fallback(),
+  );
+  await page.goto(`/dashboard/business?business=${businessId}`);
+  await invite(page, 'bola@example.com');
+  await expect(page.getByTestId('business-limit-staff')).toContainText(
+    'We’ve kept bola@example.com.',
+  );
+  const kept = () =>
+    page.evaluate(() => JSON.stringify(Object.entries(sessionStorage)));
+  expect(await kept()).toContain('bola@example.com');
+  await openMenu(page);
+  await signOutOfDashboard(page);
+  await page.waitForURL(/\/sign-in/);
+  expect(await kept()).not.toContain('bola@example.com');
+});
+
+test('today’s dashboard shows the plan where the bell, the mails and the checkout lead', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(PHONE);
+  const who = await signUpRecipient(page, testInfo);
+  const { userId } = await accountOf(who.email);
+  const { businessId } = await seedBusiness({
+    owner: userId,
+    name: 'Example Café',
+    locations: [{ slug: 'lekki', name: 'Lekki' }],
+  });
+  await answerPlan(page, businessId, FREE);
+  await answerBusiness(page, businessId, {
+    plan: 'free',
+    usage: usageOf('free', 3, 1),
+  });
+  await page.goto(planUrl(businessId));
+  const plan = page.getByRole('region', { name: 'Plan', exact: true });
+  await expect(plan).toBeInViewport();
+  await expect(plan).toContainText('Business Pro is ₦6,400 a month.');
+  await expect(
+    plan.getByRole('button', { name: /Get Business Pro/ }),
+  ).toBeEnabled();
+  expect(await fits(page)).toBe(true);
+  await partAccessible(page, '#plan');
+  await shoot(page, 'today-1-free');
+
+  await answerPlan(page, businessId, {
+    ...ON,
+    autoRenew: {
+      ...FREE.autoRenew,
+      on: true,
+      refused: true,
+      source: 'saved_card',
+    },
+  });
+  await page.reload();
+  await expect(plan).toContainText('Example Café is on Pro.');
+  await expect(plan).toContainText('The saved card was refused');
+  await expect(
+    plan.getByRole('button', { name: /Pay for next month/ }),
+  ).toBeEnabled();
+  await partAccessible(page, '#plan');
+  await shoot(page, 'today-2-refused');
+
+  await page.goto(planUrl('6f4be1fb-0000-4000-8000-00000000000a'));
+  await expect(page.getByText('We can’t find this business.')).toBeVisible();
+  await expect(plan).toHaveCount(0);
+});
+
+test('@alone paid in the days to pay: on until the new date, thanked with it, and nothing left to renew', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(PHONE);
+  const { businessId } = await owner(page, testInfo);
+  await setSwitches(true);
+  try {
+    await switchesFelt(page, businessId);
+    const payOnce = async () => {
+      await page.getByRole('button', { name: 'Continue to payment' }).click();
+      await page.waitForURL(/\/mock-checkout\/mock_pro_/);
+      const reference = new URL(page.url()).pathname.split('/').pop()!;
+      const paid = await page.request.post(
+        `${API_ORIGIN}/v1/mock-provider/checkout/${reference}`,
+        { data: { outcome: 'succeed', method: 'card' } },
+      );
+      expect(paid.ok()).toBe(true);
+      await page.goto(planUrl(businessId));
+      await expect(page.getByTestId('plan-word')).toHaveText('On.', {
+        timeout: 30_000,
+      });
+    };
+    await page.goto(planUrl(businessId));
+    await page.getByRole('button', { name: 'Get Business Pro' }).click();
+    await payOnce();
+
+    // The month ended an hour ago: the days to pay.
+    await sql(
+      `UPDATE pro_periods SET starts_at = starts_at - (ends_at - now()) - interval '1 hour',
+              ends_at = now() - interval '1 hour',
+              grace_ends_at = grace_ends_at - (ends_at - now()) - interval '1 hour'
+        WHERE business_id = $1`,
+      [businessId],
+    );
+    await page.goto(planUrl(businessId));
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Your month has ended.' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Renew Business Pro' }).click();
+    await payOnce();
+
+    const [paid] = await sql<{ until: string }>(
+      `SELECT to_char(max(ends_at) AT TIME ZONE 'Africa/Lagos', 'FMDD FMMonth YYYY') AS until
+         FROM pro_periods WHERE business_id = $1`,
+      [businessId],
+    );
+    await expect(page.getByTestId('plan-sentence')).toContainText(
+      `Paid until ${paid!.until}`,
+    );
+    await expect(
+      page.getByText(`is on Business Pro until ${paid!.until}`),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Renew/ })).toHaveCount(0);
+    await expect(page.getByText('Your month has ended.')).toHaveCount(0);
+  } finally {
+    await setSwitches(false);
+  }
 });

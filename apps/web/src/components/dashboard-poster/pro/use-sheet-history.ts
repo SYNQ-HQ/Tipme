@@ -42,6 +42,7 @@ export function useSheetHistory(onClose: () => void): {
     const onPop = () => {
       pushed.current = false;
       setSheet(false);
+      closed.current();
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);

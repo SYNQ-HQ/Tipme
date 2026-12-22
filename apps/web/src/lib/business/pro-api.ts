@@ -15,6 +15,10 @@ import { purchaseMemory, startPurchase, type StartResult } from '@/lib/pro-buy';
 const pro = (businessId: string) =>
   `/v1/me/businesses/${encodeURIComponent(businessId)}/pro`;
 
+/** The Business page, on this business. */
+export const businessHref = (businessId: string) =>
+  `/dashboard/business?business=${encodeURIComponent(businessId)}`;
+
 /** The Plan screen's place on the Business page, where the checkout returns. */
 export const PLAN_HASH = '#plan';
 
@@ -44,7 +48,9 @@ export const startBusinessPurchase = (
     purchasesPath: `${pro(businessId)}/purchases`,
     readOpen: async () => {
       const now = await loadBusinessPro(businessId);
-      return now.ok ? now.data.openPurchase : null;
+      const open = now.ok ? now.data.openPurchase : null;
+      // Another owner's payment that turns auto-renew on isn't continued unasked: the screen says so first.
+      return open?.startsAutoRenew && !options.autoRenew ? null : open;
     },
     remember: businessPurchaseMemory(businessId).remember,
   });

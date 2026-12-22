@@ -10,6 +10,7 @@ import {
   ASK_FOR_PRO,
   inGrace,
   PLAN_HREF,
+  RENEWAL_REFUSED,
   unfinishedCheckout,
 } from '@/lib/pro-buy';
 import {
@@ -306,6 +307,16 @@ function ProScreen() {
           testId="pro-grace"
         >
           {status.grace}
+        </Banner>
+      )}
+      {onPro && mine?.autoRenew?.refused && (
+        <Banner
+          icon="info"
+          title="The saved card was refused"
+          action={{ label: 'Pay for a month', href: PLAN_HREF }}
+          testId="pro-refused"
+        >
+          {RENEWAL_REFUSED}
         </Banner>
       )}
       {model.returned && (
