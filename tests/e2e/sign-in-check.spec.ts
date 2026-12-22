@@ -167,9 +167,9 @@ async function pressSend(page: Page, email = newEmail()) {
   await send(page).click();
 }
 
-test.describe('the bot check on sign-in codes @alone', () => {
+test.describe('the bot check on sign-in codes', () => {
   test.describe.configure({ mode: 'serial', timeout: 120_000 });
-  test('off: nothing from Cloudflare loads, and a code is sent as today', async ({
+  test('@alone off: nothing from Cloudflare loads, and a code is sent as today', async ({
     page,
   }) => {
     await switchTo(false);
@@ -194,7 +194,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
       await switchTo(false);
     });
 
-    test('unseen, and each code request carries its own token', async ({
+    test('@alone unseen, and each code request carries its own token', async ({
       page,
     }) => {
       // Only the pages that ask for a code may reach Cloudflare.
@@ -224,7 +224,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
       await expect(page.getByRole('dialog')).toHaveCount(0);
     });
 
-    test('with a visible step: by keyboard, nothing moves, and Cancel goes back', async ({
+    test('@alone with a visible step: by keyboard, nothing moves, and Cancel goes back', async ({
       page,
     }) => {
       await page.setViewportSize({ width: 320, height: 640 });
@@ -278,7 +278,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
       await expect(card).toHaveCount(0);
     });
 
-    test('after a visible step: the code field gets focus even if a frame lands before it is drawn', async ({
+    test('@alone after a visible step: the code field gets focus even if a frame lands before it is drawn', async ({
       page,
     }) => {
       // The step's frame held focus and is gone, so a missed focus leaves the person on the page body.
@@ -299,7 +299,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
       await expect(page.getByLabel('6-digit code')).toBeFocused();
     });
 
-    test('on the poster claim and reset pages: the card is in the middle of the screen', async ({
+    test('@alone on the poster claim and reset pages: the card is in the middle of the screen', async ({
       page,
       context,
     }) => {
@@ -343,7 +343,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
         }
     });
 
-    test('the address at the press is the one used, shown and checked, whatever is typed meanwhile', async ({
+    test('@alone the address at the press is the one used, shown and checked, whatever is typed meanwhile', async ({
       page,
     }) => {
       await pretendCloudflare(page);
@@ -370,7 +370,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
         .toEqual([pressed]);
     });
 
-    test('"Use a different email" during a new code is not undone by it', async ({
+    test('@alone "Use a different email" during a new code is not undone by it', async ({
       page,
     }) => {
       await pretendCloudflare(page);
@@ -409,7 +409,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
       await expect(send(page)).toBeEnabled();
     });
 
-    test('on a slow network: it says so, downloads the script once, and the code goes', async ({
+    test('@alone on a slow network: it says so, downloads the script once, and the code goes', async ({
       page,
     }) => {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -431,7 +431,9 @@ test.describe('the bot check on sign-in codes @alone', () => {
       expect(codes).toHaveLength(1);
     });
 
-    test('Cloudflare says no: the words match the cause', async ({ page }) => {
+    test('@alone Cloudflare says no: the words match the cause', async ({
+      page,
+    }) => {
       for (const [error, words] of [
         ['200100', 'Check that your device’s date and time are right'],
         ['600010', 'try another browser or network'],
@@ -447,7 +449,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
       }
     });
 
-    test('the switch in Ops says whether it protects anything', async ({
+    test('@alone the switch in Ops says whether it protects anything', async ({
       page,
       context,
     }, testInfo) => {
@@ -490,7 +492,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
       ).toBeVisible();
     });
 
-    test('with the script blocked: no code and clear words; Cloudflare down for us too: the code goes', async ({
+    test('@alone with the script blocked: no code and clear words; Cloudflare down for us too: the code goes', async ({
       page,
     }) => {
       await page.route(`${CLOUDFLARE}/**`, (route) => route.abort());
