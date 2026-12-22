@@ -1,0 +1,14 @@
+{
+  // The outside check. Setup and secrets: docs/runbooks/uptime-check.md
+  "name": "tipme-uptime",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["* * * * *"] },
+  "durable_objects": {
+    "bindings": [{ "name": "UPTIME_STATE", "class_name": "UptimeState" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UptimeState"] }],
+  "observability": { "enabled": true },
+}
