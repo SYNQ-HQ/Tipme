@@ -167,7 +167,28 @@ payment partner's page. Only tips TipMe collects use it (You collect); every oth
 switch on or off. The payment is opened when that page asks for it, not when the tip is made, so a tip whose
 supporter never got there is cancelled by the usual expiry, and the partner is never asked about it.
 
-It is marked **not built** until the page itself ships (step 2), so Ops can't turn it on yet.
+The page is the only one whose security policy lets the partner's script and frames run. If that script doesn't
+load within 8 seconds, the page sends the supporter to the partner's page for the same tip. The supporter's email
+goes from the browser straight to the partner: it is in no TipMe request, table or log.
+
+Turning it on needs two people, as any money switch does. **Check it on staging first**, in this order, on a page
+that uses You collect (the sandbox takes test cards only):
+
+1. **Card.** Turn the switch on and wait 15 seconds. Tip ₦500 from the page. You land on `/pay/<tip>`, pay with a
+   test card that needs no code, and the receipt opens by itself.
+2. **Code.** Pay with a test card that asks for a PIN or a one-time code. The box for it opens on our page.
+3. **Declined.** Pay with a test card that is declined. The page says so, and the same tip can then be paid.
+4. **Transfer.** Choose Bank transfer. Check the bank, account and amount, and that the time left counts down. If the
+   sandbox can send the money, the receipt opens by itself.
+5. **Reload during a transfer.** Reload the page. The same account number comes back.
+6. **Back.** Press Back from the payment page, then forward. Nothing is charged twice, and the tip can still be paid.
+7. **Blocked script.** Block the partner's script in the browser's tools and open a new tip. The partner's own page
+   opens for the same amount.
+8. **Switch off in the middle.** Leave a payment open, turn the switch off, then finish it. It still goes through on
+   our page. A tip made after that opens the partner's page.
+
+Also pay once from a developer's checkout link and once from a tip button, and check each comes back to its own
+receipt. If anything is wrong, turn the switch off: one person, at once.
 
 Off, new tips open the partner's page as before. A payment already opened on our page still finishes there, and a
 tip that had not opened its payment yet gets the partner's page. The live payments hold still closes new
@@ -176,8 +197,8 @@ payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026
 ### Switches with nothing built behind them (16 Nov 2026)
 
 `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
-route reads it) gate nothing yet. `own_checkout` is marked too, until the payment page is built. (`you_collect` was marked too, from its schema on 19 Nov 2026 until its last task
-built it on 22 Nov 2026.) They stay in `FEATURE_SWITCHES`, so stored rows and old variables stay valid, but
+route reads it) gate nothing yet. (`you_collect` was marked too, from its schema on 19 Nov 2026 until its last task
+built it on 22 Nov 2026, and `own_checkout` until its page was built on 22 Dec 2026.) They stay in `FEATURE_SWITCHES`, so stored rows and old variables stay valid, but
 the catalogue marks them `notBuilt`: `/ops/switches` lists them with a "Not built yet" tag and no "Turn on", and the
 API refuses turning one on with `409 SWITCH_NOT_BUILT`, before any approval is asked and again inside the change
 itself (an approval asked earlier can't turn it on either). Turning one off always works. The PR that builds the

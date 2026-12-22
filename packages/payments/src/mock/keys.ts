@@ -39,3 +39,9 @@ export const resolvedNameKey = (prefix: string, accountNumber: string) =>
 /** The name and number a pretend destination was added with, read back by payoutDestinationDetails. */
 export const destinationDetailsKey = (prefix: string, destinationRef: string) =>
   `mockprovider:${prefix}:destination-details:${destinationRef}`;
+/** Own checkout: which payment a pretend secret pays. */
+export const browserSecretKey = (prefix: string, secret: string) =>
+  `mockprovider:${prefix}:browser-secret:${secret}`;
+/** Own checkout: what the pretend browser script saved for a payment (the email, a transfer). */
+export const browserPaymentKey = (prefix: string, reference: string) =>
+  `mockprovider:${prefix}:browser-payment:${reference}`;

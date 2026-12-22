@@ -5,17 +5,18 @@ import { useParams } from 'next/navigation';
 import type { HostedCheckoutView as View } from '@tipme/contracts';
 import { hostedCheckoutPay, hostedCheckoutRead } from '@/lib/api-client';
 import { statusTokenKey } from '@/lib/pending-tip';
+import { withToken } from '@/lib/receipt-token';
 import { AvatarImage } from '@/components/avatar';
 import { Money } from '@/components/money';
 import { hasAvatar } from '@/lib/avatar-source';
 import {
+  nextWordsOf,
   paidHere,
   payNoteOf,
   payBodyOf,
   payFeeOf,
   SHARE_LINK,
   shareLineOf,
-  STARTED_NOTE,
   tipFromOf,
   wordsEditable,
   type PayNote,
@@ -42,9 +43,6 @@ const EXT =
   'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5';
 const LOCK = 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3';
 const INFO = 'M12 8h.01M11 12h1v5h1M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z';
-
-const TRUST =
-  'You pay on our payment partner’s secure page, by card or bank. TipMe never stores your card details.';
 
 type Read =
   | { kind: 'loading' }
@@ -228,7 +226,13 @@ export function HostedCheckoutView() {
       } catch {
         // Without session storage the receipt asks for its full link; the payment still works.
       }
-      location.assign(result.data.checkoutUrl);
+      location.assign(
+        withToken(
+          result.data.checkoutUrl,
+          result.data.tipId,
+          result.data.statusToken,
+        ),
+      );
       return;
     }
     setBusy(false);
@@ -359,7 +363,8 @@ export function HostedCheckoutView() {
     );
   else {
     // Boards C1, C2, C3 and C6: the tip card.
-    const shown = note ?? (view.status === 'paying' ? STARTED_NOTE : null);
+    const next = nextWordsOf(view);
+    const shown = note ?? (view.status === 'paying' ? next.started : null);
     const dead = shown?.dead === true;
     const carryOn = shown?.carryOn === true || view.status === 'paying';
     const retry = Boolean(shown && !dead && !shown.carryOn);
@@ -493,8 +498,14 @@ export function HostedCheckoutView() {
               )}
               {busy && (
                 <p className="tpr-stat">
-                  Taking you to our payment partner to pay {total}. Keep this
-                  tab open.
+                  {next.own ? (
+                    'Opening your payment.'
+                  ) : (
+                    <>
+                      Taking you to our payment partner to pay {total}. Keep
+                      this tab open.
+                    </>
+                  )}
                 </p>
               )}
             </div>
@@ -520,7 +531,7 @@ export function HostedCheckoutView() {
                   <i />
                   <i />
                 </span>
-                Taking you there
+                {next.busy}
               </button>
             ) : dead ? (
               back && <ReturnBack href={back} className="tpr-paybtn" />
@@ -532,7 +543,7 @@ export function HostedCheckoutView() {
               >
                 {retry ? (
                   'Try again'
-                ) : carryOn ? (
+                ) : carryOn || next.own ? (
                   'Continue to payment'
                 ) : (
                   <span>Pay {total}</span>
@@ -542,7 +553,7 @@ export function HostedCheckoutView() {
             {!dead && (
               <p className="tpr-trust">
                 <Icon d={LOCK} />
-                <span>{TRUST}</span>
+                <span>{next.trust}</span>
               </p>
             )}
             {host && !dead && (

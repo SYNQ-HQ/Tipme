@@ -153,6 +153,13 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/mail/unsubscribe` | – | `unsubscribe` | – |
 | GET | `/v1/mock-provider/accounts/{reference}` | n/a (read) | – | yes |
 | POST | `/v1/mock-provider/accounts/{reference}` | – | – | yes |
+| POST | `/v1/mock-provider/browser/cancel` | – | – | yes |
+| POST | `/v1/mock-provider/browser/confirm` | – | – | yes |
+| POST | `/v1/mock-provider/browser/email` | – | – | yes |
+| GET | `/v1/mock-provider/browser/frame` | n/a (read) | – | yes |
+| POST | `/v1/mock-provider/browser/read` | – | – | yes |
+| GET | `/v1/mock-provider/browser/script.js` | n/a (read) | – | yes |
+| POST | `/v1/mock-provider/browser/verify` | – | – | yes |
 | GET | `/v1/mock-provider/checkout/{reference}` | n/a (read) | – | yes |
 | POST | `/v1/mock-provider/checkout/{reference}` | – | – | yes |
 | GET | `/v1/oauth/authorize/check` | n/a (read) | `oauth_authorize` | – |

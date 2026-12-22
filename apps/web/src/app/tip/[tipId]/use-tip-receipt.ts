@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams } from 'next/navigation';
 import type { TipStatusView } from '@tipme/contracts';
 import { tipStatus } from '@/lib/api-client';
-import { readPendingTip, statusTokenKey } from '@/lib/pending-tip';
+import { readPendingTip } from '@/lib/pending-tip';
+import { currentToken, keepToken } from '@/lib/receipt-token';
 import { startReceiptLoop } from '@/lib/receipt-loop';
 import { followTip } from '@/lib/tip-live';
 import type { LiveStatus } from '@/lib/live-client';
@@ -30,16 +31,6 @@ export type Screen =
 
 export const FINAL = new Set(['paid', 'declined', 'cancelled']);
 
-/** The receipt token: from the #t= fragment, else from this tab's session. Null when absent. */
-function currentToken(tipId: string): string | null {
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get('t');
-  if (fromHash) return fromHash;
-  try {
-    return sessionStorage.getItem(statusTokenKey(tipId));
-  } catch {
-    return null;
-  }
-}
 const noSubscription = () => () => undefined;
 
 export function useTipReceipt() {
@@ -66,13 +57,7 @@ export function useTipReceipt() {
 
   // Keep the token for this tab, then take it out of the address bar (and history).
   useEffect(() => {
-    if (!token || !location.hash) return;
-    try {
-      sessionStorage.setItem(statusTokenKey(tipId), token);
-      history.replaceState(null, '', location.pathname);
-    } catch {
-      // Without session storage the fragment stays: it is the only copy of the token.
-    }
+    if (token) keepToken(tipId, token);
   }, [tipId, token]);
 
   // Celebrate once, only for a verified paid tip, only if the supporter opted in on this device.

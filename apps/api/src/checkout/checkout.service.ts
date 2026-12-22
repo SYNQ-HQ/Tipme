@@ -26,6 +26,7 @@ import {
   markAttemptInitiated,
   OperationError,
   featureOn,
+  previewCollectionMode,
   screenCollectionMode,
   tipStatusView,
   guarded,
@@ -368,6 +369,22 @@ export class CheckoutService {
     );
   }
 
+  /** Whether a new tip to this page would be paid on TipMe's own page: a preview, writing nothing. */
+  async paysOnOwnPage(profileId: string): Promise<boolean> {
+    const { db } = this.database;
+    return (
+      (await featureOn(db, 'own_checkout')) &&
+      (await previewCollectionMode(db, {
+        profileId,
+        switchOn: await featureOn(db, 'you_collect'),
+        ...quoteRouting(
+          this.defaultProvider.name,
+          this.bachsProvider?.environment,
+        ),
+      })) === 'collect'
+    );
+  }
+
   /** What TipMe's own payment page shows. The caller has checked the receipt token. */
   async payment(tipId: string): Promise<TipPaymentView> {
     const { db } = this.database;
@@ -423,7 +440,8 @@ export class CheckoutService {
       totalMinor: quote.payerTotalMinor.toString(),
       supporterLabel: tip.supporterLabel,
       methods: await this.methodsOf(quote),
-      ...(back ? { returnHost: back.host } : {}),
+      ...(back ? { returnHost: back.host, returnUrl: back.url } : {}),
+      now: new Date().toISOString(),
       payment,
       scriptUrl:
         (provider === 'bachs'

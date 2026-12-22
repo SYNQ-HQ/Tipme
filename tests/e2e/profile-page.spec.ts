@@ -22,7 +22,7 @@ import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
 // and the worst-case pages run the same built web app against a stand-in API (profile-fixtures).
 
 const TRUST = 'No account needed. You pay exactly this amount.';
-const LIVE_LINE = 'You pay exactly this. You’ll confirm on our partner’s page.';
+const LIVE_LINE = 'You pay exactly this. Next, you’ll choose how to pay.';
 const openDetails = (page: Page) =>
   page.getByText('Add a message, reason or your name').click();
 const tipButton = (page: Page) => page.getByRole('button', { name: /^Tip\b/ });

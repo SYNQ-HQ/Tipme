@@ -746,13 +746,13 @@ export async function apiCheckoutReturnLink(
 
 /**
  * Where a tip made through a hosted checkout goes back to: the registered return URL's host from the
- * start (the receipt says a link will appear), and the link itself (as apiCheckoutReturnLink) only
- * once the tip is final. Null for a tip with no checkout, or a checkout with no return URL.
+ * start (the receipt says a link will appear), the address (`url`, for the payment page's way back),
+ * and the receipt's link (as apiCheckoutReturnLink) only once the tip is final. Null for a tip with no checkout, or a checkout with no return URL.
  */
 export async function apiCheckoutReturnOf(
   db: Database,
   tipId: string,
-): Promise<{ host: string; link: string | null } | null> {
+): Promise<{ host: string; url: string; link: string | null } | null> {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       tipId,
@@ -772,10 +772,13 @@ export async function apiCheckoutReturnOf(
     .limit(1);
   if (!row?.returnUrl) return null;
   const url = new URL(row.returnUrl);
-  if (!['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(row.tipStatus))
-    return { host: url.host, link: null };
   url.searchParams.set('checkout_id', row.publicId);
-  return { host: url.host, link: url.toString() };
+  const final = ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(row.tipStatus);
+  return {
+    host: url.host,
+    url: url.toString(),
+    link: final ? url.toString() : null,
+  };
 }
 
 /**

@@ -26,6 +26,11 @@ const allowedIds = new Set(['bachs-live', 'bachs-sandbox']);
 // 'bachs' is the name recorded on payment rows; it is stored, never shown, and only here.
 const allowedIdsIn = {
   'packages/contracts/src/provider-names.ts': new Set(['bachs']),
+  // Own checkout: the script's addresses, for the payment page's policy header; never shown.
+  'apps/web/src/lib/pay/pay-policy.ts': new Set([
+    'https://checkout.bachs.io',
+    'https://sandbox-checkout.bachs.io',
+  ]),
 };
 // Staff-only text is out of scope on purpose: /ops, ops-client.ts and operator summaries such as
 // packages/database/src/operations/issues.ts may name providers.

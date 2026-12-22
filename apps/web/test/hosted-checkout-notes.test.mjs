@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   paidHere,
+  nextWordsOf,
   payNoteOf,
   payBodyOf,
   payFeeOf,
@@ -244,4 +245,29 @@ test('Pay sends the app fee only when the page showed one', () => {
   assert.deepEqual(payFeeOf({}), {});
   assert.deepEqual(payFeeOf(null), {});
   assert.deepEqual(payFeeOf({ appFee: { ...fee, feeMinor: '0' } }), {});
+});
+
+test('the page’s own payment (board PY5) changes words only, and only when the API says so', () => {
+  const today = nextWordsOf({});
+  assert.equal(today.own, false);
+  assert.equal(
+    today.trust,
+    'You pay on our payment partner’s secure page, by card or bank. TipMe never stores your card details.',
+  );
+  assert.equal(today.busy, 'Taking you there');
+  assert.equal(today.started, STARTED_NOTE);
+  const own = nextWordsOf({ ownPage: true });
+  assert.equal(own.own, true);
+  assert.equal(own.busy, 'One moment');
+  assert.equal(
+    own.trust,
+    'Next, pay by card or bank transfer. TipMe never sees your card details.',
+  );
+  assert.equal(
+    own.started.body,
+    'Continue to finish. It’s still one tip and one payment.',
+  );
+  assert.equal(own.started.carryOn, true);
+  // Our own page is where they pay, so nothing sends them to the partner's.
+  assert.doesNotMatch(JSON.stringify(own), /partner/);
 });

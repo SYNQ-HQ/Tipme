@@ -9,15 +9,26 @@ import { TipReceiptStyles } from './tip-receipt-styles';
  * as a plain line. The site's own header and footer step aside while it is on screen
  * (tip-receipt-poster.css), so this replaces the full menu and the glass footer of #317.
  */
-export function TipReceiptFrame({ children }: { children: ReactNode }) {
+export function TipReceiptFrame({
+  children,
+  fullLoad = false,
+}: {
+  children: ReactNode;
+  /**
+   * Links load the next page whole: TipMe's own payment page, whose policy must not follow the
+   * visitor (Next.js keeps the first page's), and which may not fetch other pages ahead.
+   */
+  fullLoad?: boolean;
+}) {
+  const To = fullLoad ? 'a' : Link;
   return (
     <div className="tpr" data-tip-receipt-poster>
       <TipReceiptStyles />
       <div className="tpr-w">
         <header className="tpr-top">
-          <Link href="/" className="tpr-logo" aria-label="TipMe home">
+          <To href="/" className="tpr-logo" aria-label="TipMe home">
             <Wordmark className="tpr-mark" label={null} />
-          </Link>
+          </To>
         </header>
       </div>
       <main id="main" tabIndex={-1} className="tpr-main">
@@ -26,9 +37,9 @@ export function TipReceiptFrame({ children }: { children: ReactNode }) {
       <div className="tpr-w">
         <footer className="tpr-foot">
           <nav aria-label="Footer">
-            <Link href="/sign-up">Create your page</Link>
-            <Link href="/legal/privacy">Privacy</Link>
-            <Link href="/legal/terms">Terms</Link>
+            <To href="/sign-up">Create your page</To>
+            <To href="/legal/privacy">Privacy</To>
+            <To href="/legal/terms">Terms</To>
           </nav>
         </footer>
       </div>

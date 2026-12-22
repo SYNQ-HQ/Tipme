@@ -11,6 +11,8 @@ import type {
   TipIntentCreated,
   TipQuote,
   TestCheckoutView,
+  TipPaymentOpened,
+  TipPaymentView,
   TipStatusView,
 } from '@tipme/contracts';
 import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
@@ -108,6 +110,23 @@ export const tipStatus = (tipId: string, token: string) =>
   call<TipStatusView>(`/v1/tips/${encodeURIComponent(tipId)}/status`, {
     headers: { authorization: `Bearer ${token}` },
   });
+
+/** TipMe's own payment page: what it shows, with the receipt token as the status read. */
+export const tipPayment = (tipId: string, token: string) =>
+  call<TipPaymentView>(`/v1/tips/${encodeURIComponent(tipId)}/payment`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+/** Opens the tip's payment, or returns the one already open. The answer's secret is never kept. */
+export const openTipPayment = (
+  tipId: string,
+  token: string,
+  ui: 'embedded' | 'hosted',
+) =>
+  call<TipPaymentOpened>(
+    `/v1/tips/${encodeURIComponent(tipId)}/payment`,
+    json({ ui }, { authorization: `Bearer ${token}` }),
+  );
 
 /** A giver's receipt (TipMe Giving, Task 12): the token travels only in this header, as a tip's does. */
 export const giftReceipt = (giftId: string, token: string) =>

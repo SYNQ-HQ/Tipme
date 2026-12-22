@@ -25,7 +25,7 @@ const WIDTHS = [320, 360, 390, 768, 1280];
 const OTHER = /^Other amount/;
 const PARTNER = {
   // One line in live mode (public-boards PR 9): it carries "you pay exactly this" too.
-  live: 'You pay exactly this. You’ll confirm on our partner’s page.',
+  live: 'You pay exactly this. Next, you’ll choose how to pay.',
   test: 'A test page stands in for our payment partner. Confirm there.',
 };
 
@@ -422,7 +422,10 @@ for (const m of ['test', 'live'] as const)
     await expect(
       page.locator('.profile-foot').getByText(/partner/),
     ).toHaveCount(0);
-    await expect(panel.getByText(/payment partner|our partner/)).toHaveCount(1);
+    // Live mode's line says what comes next, not whose page it is: the page may be TipMe's own.
+    await expect(panel.getByText(/payment partner|our partner/)).toHaveCount(
+      m === 'test' ? 1 : 0,
+    );
     expect((await panel.ariaSnapshot()).split(PARTNER[m]).length - 1).toBe(1);
     expect(await page.locator('body').innerText()).not.toMatch(/bachs/i);
     if (m === 'live') {

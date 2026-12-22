@@ -476,6 +476,42 @@ test.describe('the hosted checkout page', () => {
     await atBothWidths(page, 'c3');
   });
 
+  test('PY5: when TipMe’s own page takes the payment, only the words change', async ({
+    page,
+  }) => {
+    const own = view({ ownPage: true });
+    const paying = { status: 'paying', supporterName: null, message: null };
+    await reads(page, own, view({ ownPage: true, ...paying }));
+    const release = await payAnswers(page, 'HOLD');
+    await page.goto(`/checkout/${ID}`);
+    const next =
+      'Next, pay by card or bank transfer. TipMe never sees your card details.';
+    await expect(card(page).getByText(next)).toBeVisible();
+    await expect(nameField(page)).toHaveValue('Tobi');
+    await expect(
+      main(page).getByText(/our payment partner’s( secure)? page/),
+    ).toHaveCount(0);
+    await atBothWidths(page, 'py5-open');
+    await card(page)
+      .getByRole('button', { name: 'Continue to payment' })
+      .click();
+    await expect(
+      card(page).getByRole('button', { name: 'One moment' }),
+    ).toBeDisabled();
+    await expect(card(page).getByText('Opening your payment.')).toBeVisible();
+    await atBothWidths(page, 'py5-busy');
+    release();
+    await expect(
+      card(page).getByText('This tip is already being paid'),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      card(page).getByText(
+        'Continue to finish. It’s still one tip and one payment.',
+      ),
+    ).toBeVisible();
+  });
+
   test('C2: back before paying, the page says so and continues', async ({
     page,
   }) => {

@@ -386,14 +386,10 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips, business_owners and own_checkout are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
+test('team_tips and business_owners are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
-  assert.deepEqual(notBuilt.sort(), [
-    'business_owners',
-    'own_checkout',
-    'team_tips',
-  ]);
+  assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
   for (const key of notBuilt) {
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].notBuilt, true, key);
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
@@ -532,8 +528,8 @@ test('own_checkout is a money switch, off by default, with no variable, and neve
   assert.equal(entry.money, true);
   assert.equal(entry.default, false);
   assert.equal(entry.env, null);
-  // Until the page is built (step 2), nobody can turn it on in Ops.
-  assert.equal(entry.notBuilt, true);
+  // The page is built (step 2), so staff can turn it on, with two people as for any money switch.
+  assert.equal(entry.notBuilt, undefined);
   assert.match(entry.description, /already opened/);
   assert.doesNotMatch(entry.description, /bachs/i);
 });
