@@ -252,6 +252,11 @@
                         "type": "string",
                         "minLength": 3,
                         "maxLength": 254
+                      },
+                      "checkToken": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
                       }
                     },
                     "required": [
@@ -266,6 +271,11 @@
                         "type": "string",
                         "minLength": 3,
                         "maxLength": 32
+                      },
+                      "checkToken": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
                       }
                     },
                     "required": [
@@ -35011,6 +35021,11 @@
                   "CODE_INVALID",
                   "CODE_EXPIRED",
                   "SIGN_IN_LOCKED",
+                  "SIGN_IN_CHECK_REQUIRED",
+                  "SIGN_IN_CHECK_FAILED",
+                  "SIGN_IN_CHECK_NOT_SET_UP",
+                  "SIGN_IN_CHECK_KEYS_REFUSED",
+                  "SIGN_IN_CHECK_UNREACHABLE",
                   "HANDLE_TAKEN",
                   "HANDLE_CHANGE_PRO_REQUIRED",
                   "HANDLE_CHANGE_LIMIT",

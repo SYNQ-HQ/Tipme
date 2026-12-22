@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SignInCheckScope } from '@/components/account/sign-in-check-scope';
 import { AccountPosterFrame } from '@/components/account-poster/account-poster';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { ResetFlow } from './reset-flow';
@@ -27,8 +28,14 @@ export default async function AccountResetPage() {
   if (await getGivePosterOn())
     return (
       <AccountPosterFrame set="link" label="reset">
-        <ResetPoster />
+        <SignInCheckScope>
+          <ResetPoster />
+        </SignInCheckScope>
       </AccountPosterFrame>
     );
-  return <ResetFlow />;
+  return (
+    <SignInCheckScope>
+      <ResetFlow />
+    </SignInCheckScope>
+  );
 }

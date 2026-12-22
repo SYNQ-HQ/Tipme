@@ -54,7 +54,13 @@ export async function enrolReleaseStaff({
     return response;
   };
   await json(
-    await call('POST', '/v1/auth/code', { email }),
+    // The token also stands in for the bot check on sign-in codes: there is no browser here to pass it.
+    await call(
+      'POST',
+      '/v1/auth/code',
+      { email },
+      token ? { authorization: `Bearer ${token}` } : {},
+    ),
     'sending the sign-in code',
   );
   // The code is queued and the worker sends it within a few seconds.

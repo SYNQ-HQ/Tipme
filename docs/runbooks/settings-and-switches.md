@@ -93,6 +93,73 @@ hours it is never sent again. A renewal still not settled by then, even one the 
 staff, and the business can't buy until it is settled. A suspended business's card isn't charged. Personal Pro
 renewals work the same way. Paying from a business's balance isn't offered.
 
+#### Bot check on sign-in codes (22 Dec 2026)
+
+`sign_in_bot_check` (not money, off by default, no variable): asking for a sign-in or sign-up code
+(`POST /v1/auth/code`) needs a passed Cloudflare Turnstile check. Off, no page loads anything from Cloudflare.
+
+1. In Cloudflare, make one Turnstile widget per copy, in **Managed** mode, with only that copy's website hostname.
+2. **Add** two lines to that copy's env file (they are not there yet), `TURNSTILE_SITE_KEY=` and
+   `TURNSTILE_SECRET_KEY=`, and deploy. The secret is the longer key. The API won't start if the same key is in both.
+3. Turn the switch on. The API first asks Cloudflare about both keys and refuses, with the reason in Ops:
+
+   | Refusal                          | Meaning                                                                          |
+   | -------------------------------- | -------------------------------------------------------------------------------- |
+   | `409 SIGN_IN_CHECK_NOT_SET_UP`   | A key is missing                                                                 |
+   | `409 SIGN_IN_CHECK_KEYS_REFUSED` | Cloudflare refuses the secret, or the keys are swapped, or they are testing keys |
+   | `409 SIGN_IN_CHECK_UNREACHABLE`  | Cloudflare gave no usable answer (none, an error page, a 429). Try again later   |
+
+4. **Prove it is really on.** A pass logs nothing, so a clean log proves nothing. In a private window, block
+   `challenges.cloudflare.com` in the browser's developer tools and ask for a code: it **must be refused**. If a code
+   arrives, turn the switch off and look for the log events below.
+5. Try `/sign-in`, `/sign-up`, a real `/sign-up/claim` link and a real `/account/reset` link (those two send no
+   referrer), on a phone and a computer, in an in-app browser (Instagram or WhatsApp) and on a slow connection. Stay
+   signed in to Ops until this is done.
+
+Staging may be tested before the privacy wording is approved. **Production: the owner approves the wording and it is
+published before the switch goes on.** Production deploys from `main`, so release `dev` to `main` first, with a full
+staging pass for that commit and the owner's approval.
+
+**What the API can't tell:** whether the site key is the right one, or allows this website. A site key from another
+widget, or a widget without this hostname, refuses everyone (step 5 shows it at once): turn the switch off. If nobody
+on staff is signed in, empty `TURNSTILE_SECRET_KEY` on the server and recreate the API: codes then go unchecked.
+
+**The site key is public, the secret is not.** `/health/release` and the pages carry the site key only while the
+switch is on and Cloudflare has accepted the secret and refused the site key as a secret. So a real secret in the site
+key's place is not published. A string Cloudflare does not know as a secret would be: a mistyped or already deleted
+secret, or some other service's. If one was ever there, make a new one.
+
+For up to 30 seconds after turning it on, a page opened before then has no check to run, so its first request is
+refused and asks the person to refresh.
+
+What the API does with each request while it is on:
+
+| Case                                                                           | Answer                       | Log event                                |
+| ------------------------------------------------------------------------------ | ---------------------------- | ---------------------------------------- |
+| Token passes: unused, under 5 minutes old, this website's hostname, our action | The code is sent             | none                                     |
+| No token                                                                       | `403 SIGN_IN_CHECK_REQUIRED` | `auth.sign_in_check_refused` (`missing`) |
+| Token used, expired, forged, or for another hostname or action                 | `403 SIGN_IN_CHECK_FAILED`   | `auth.sign_in_check_refused`             |
+| Cloudflare gives this server no usable answer, token or not                    | The code is sent             | `auth.sign_in_check_unreachable`         |
+| Cloudflare refuses our secret key                                              | The code is sent             | `auth.sign_in_check_secret_refused`      |
+| The keys are not proven yet, so no page has the site key                       | The code is sent             | `auth.sign_in_check_keys_unproven`       |
+| A key was removed while the switch is on                                       | The code is sent             | `auth.sign_in_check_not_set_up`          |
+
+"No usable answer" is none within 3 seconds, a 5xx, a 429, `internal-error`, or anything that isn't siteverify's JSON.
+It is asked twice, except after a 429, and the log has the HTTP status. Codes go through on purpose: refusing would let
+a flood that gets us limited lock everyone out of signing in.
+
+The last four mean **the check is protecting nothing**. The Switches page says so beside the switch, and one Ops issue
+opens (a "Sign-in codes" one, like the spike's), at once for the keys and after 30 seconds without an answer for
+Cloudflare. It closes by itself when checks work again or the switch goes off. Fix the key, or wait for Cloudflare. The
+ordinary limits hold in every case. If people say they can't get a code while Cloudflare has a partial outage, turn the
+switch off: one person, at once.
+
+The browser gets 45 seconds in all, not counting a step the person must do, and says it is still going after 5.
+
+Not covered: recovery codes (`/recover`), the codes for bank, payout, email and phone changes, and entering a code.
+`scripts/release-enrol.mjs` has no browser, so its `RELEASE_CHECK_TOKEN` passes instead, on test copies only. A new
+page with an email-code form needs `SignInCheckScope` around it and its path in `isSignInCheckPage`.
+
 ### Switches with nothing built behind them (16 Nov 2026)
 
 `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
@@ -441,7 +508,7 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 | `MIGRATE_CONFIRM_DATABASE`, `MIGRATE_BACKUP_DONE`                                                                                                                                                                                                     | Migration guards (the deploy script sets them)               | P S         |
 | `LOG_LEVEL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_RATIO`, `API_METRICS_PORT`, `WORKER_METRICS_PORT`, `OPS_TRACE_URL_TEMPLATE`, `SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`                                                  | Observability                                                | A W Web P S |
 | `SES_REGION`, `ZEPTOMAIL_API_BASE`, `ZEPTOMAIL_BOUNCE_ADDRESS`, `SES_CONFIGURATION_SET`, `SES_CONFIGURATION_SET_UNTRACKED`, `SES_SNS_TOPIC_ARN`, `BACHS_PLATFORM_ORGANIZATION_ID`, `R2_ACCOUNT_ID`, `R2_BUCKET`                                       | Provider account identifiers (configured with their secrets) | A W P S     |
-| `MAIL_PRETEND_DOMAINS`, `TRACE_PROBE_TEST_DELAY_MS`                                                                                                                                                                                                   | Test copies only                                             | A W S       |
+| `MAIL_PRETEND_DOMAINS`, `TRACE_PROBE_TEST_DELAY_MS`, `TURNSTILE_VERIFY_URL` (local and CI tests; refused on any deployed copy)                                                                                                                        | Test copies only                                             | A W S       |
 | `NEXT_RUNTIME`, `TIPME_BUILD_VERSION` (the deployed sha, a build arg)                                                                                                                                                                                 | Set by Next.js and Vercel                                    | Web         |
 
 ## Secrets: stay
@@ -450,6 +517,7 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 `CHANGELOG_SIGNING_SECRET`, `RELEASE_CHECK_TOKEN`, `PREVIEW_PASSWORD`, `MOCK_PROVIDER_WEBHOOK_SECRET`,
 `BACHS_SANDBOX_API_KEY`, `BACHS_LIVE_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_PREVIOUS_WEBHOOK_SECRET`,
 `BACHS_LIVE_WEBHOOK_SECRET`, `BACHS_LIVE_PREVIOUS_WEBHOOK_SECRET`, `ZEPTOMAIL_API_KEY`, `ZEPTOMAIL_WEBHOOK_KEY`,
+`TURNSTILE_SECRET_KEY` (its public half, `TURNSTILE_SITE_KEY`, sits beside it),
 `BREVO_API_KEY`, `BREVO_WEBHOOK_TOKEN` (announcements, and codes with `BREVO_TRANSACTIONAL=on`),
 `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SENTRY_DSN`,
 `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `ALERT_WEBHOOK_URL` (the address is the credential), `BACKUP_KEY`,

@@ -1,9 +1,19 @@
 import { z } from 'zod';
 
+/** The Turnstile action the web asks for and the API requires, so a token for anything else fails. */
+export const SIGN_IN_CHECK_ACTION = 'sign-in-code';
+
 /** By email. Phone is accepted only while messaging is pretend, until phone codes are built. */
+const signInCheck = {
+  /**
+   * The Cloudflare Turnstile token (at most 2,048 characters), needed only while the
+   * `sign_in_bot_check` switch is on and ignored while it is off.
+   */
+  checkToken: z.string().min(1).max(2048).optional(),
+};
 export const signInCodeRequestSchema = z.union([
-  z.object({ email: z.string().min(3).max(254) }).strict(),
-  z.object({ phone: z.string().min(3).max(32) }).strict(),
+  z.object({ email: z.string().min(3).max(254), ...signInCheck }).strict(),
+  z.object({ phone: z.string().min(3).max(32), ...signInCheck }).strict(),
 ]);
 export type SignInCodeRequest = z.infer<typeof signInCodeRequestSchema>;
 

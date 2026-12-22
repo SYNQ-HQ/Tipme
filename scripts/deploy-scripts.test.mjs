@@ -338,6 +338,8 @@ test('staging passes every setting the API and worker read (no silent defaults)'
     'LIVE_HEARTBEAT_MS',
     'LIVE_TIP_LIFETIME_MS',
     'ANNOUNCEMENT_SENDS_PER_MINUTE',
+    // Where Turnstile tokens are checked: a deployed copy may ask only Cloudflare (config refuses others).
+    'TURNSTILE_VERIFY_URL',
   ]);
   for (const service of ['api', 'worker']) {
     const config = readFileSync(
