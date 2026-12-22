@@ -85,9 +85,12 @@ money also needs live payments on and the business's slug let through, as a page
 Off, the plan still reads (`billingOn: false`) and nothing new can be bought. A payment already started still
 counts, and a month already paid for runs to its end. Automatic renewals also need `pro_auto_renew`; none is
 charged while any of these switches is off. While `live_payments` alone is held, no new renewal is charged, but one
-already sent whose answer was lost is asked about again with the same key. After 23 hours without an answer it is
-never sent again: an issue opens for staff, and the business can't buy until it is settled. Paying from a business's
-balance isn't offered.
+already sent whose answer was lost is still followed up. It is never simply sent again: the provider is first asked
+whether it has a charge with our reference, whatever the switches. Paid, it is booked; failed, it is a normal
+decline; still processing, or the lookup itself fails, we wait and look again. Only when the provider has no such
+charge, and at least 30 minutes after it was last sent, is it sent again with the same key and reference. After 23
+hours it is never sent again: an issue opens for staff, and the business can't buy until it is settled. Personal Pro
+renewals work the same way. Paying from a business's balance isn't offered.
 
 ### Switches with nothing built behind them (16 Nov 2026)
 
@@ -122,7 +125,8 @@ lone admin can still turn it on alone, with the same owner alert, as for every m
   `paymentsHeld: true`, so it says "Paying online opens here soon." (never that the organisation isn't taking gifts);
 - a retry with the same idempotency key still gets back the tip, purchase or gift it already started, with its
   checkout link, so a payment started before the hold can finish. Only a new attempt or a new partner call is refused;
-- the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still asked again with its key.
+- the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still looked up, and sent again
+  with its key only if the provider never received it.
   Once it is back on, a month whose last day fell in the hold is renewed once only if it is still in its grace at
   that moment and `pro_auto_renew` is on then (and it hasn't been renewed or replaced since). A month whose grace
   ended during the hold lapses as it would have, and is never charged later;

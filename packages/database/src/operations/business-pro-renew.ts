@@ -34,8 +34,8 @@ import { guarded, OperationError } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
 import {
   chargeOnce,
-  claimLostCharge,
   lostCharges,
+  resendLostCharges,
   type ProAutoRenewProvider,
   RENEW_LEAD_MS,
   type RenewChecks,
@@ -431,7 +431,7 @@ export async function renewBusinessesAutomatically(
     totals.charged += 1;
   }
   const lost = await db
-    .select({ id: proPurchases.id })
+    .select({ id: proPurchases.id, lastCheckedAt: proPurchases.lastCheckedAt })
     .from(proPurchases)
     .innerJoin(
       businessProAutoRenew,
@@ -446,29 +446,18 @@ export async function renewBusinessesAutomatically(
       and(cardReady, lostCharges(now), eq(proPurchases.provider, providerName)),
     )
     .limit(input.limit ?? 50);
-  for (const { id } of lost) {
-    if (input.mayRetry && !(await input.mayRetry())) break;
-    const claimed = await claimLostCharge(db, {
-      purchaseId: id,
-      at: clock(),
-      card: async (tx, { businessId, boughtBy }) => {
-        if (!businessId) return null;
-        const ready = await cardOfBusiness(tx, businessId, providerName);
-        return ready?.setBy === boughtBy ? ready : null;
-      },
-    });
-    if (!claimed) continue;
-    const { customerReference, paymentMethodReference } = claimed.card;
-    await chargeOnce(db, {
-      provider,
-      purchase: claimed.purchase,
-      customerReference,
-      paymentMethodReference,
-      sealing,
-      now: clock(),
-    });
-    totals.retried += 1;
-  }
+  totals.retried = await resendLostCharges(db, {
+    provider,
+    lost,
+    card: async (tx, { businessId, boughtBy }) => {
+      if (!businessId) return null;
+      const ready = await cardOfBusiness(tx, businessId, providerName);
+      return ready?.setBy === boughtBy ? ready : null;
+    },
+    mayRetry: input.mayRetry,
+    clock,
+    sealing,
+  });
   return totals;
 }
 

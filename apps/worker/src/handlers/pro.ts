@@ -163,7 +163,7 @@ const HOLD_CATCH_UP_MS = 7 * 86_400_000;
 /**
  * The `pro.renew` job, every 15 minutes (plan Task 10): charges only while `pro_auto_renew` is on.
  * The live payments hold (spec 2026-12-14): while `live_payments` is off, no new renewal starts (the
- * months due wait; lost answers are still asked again with their key); once it is on, a month whose
+ * months due wait; lost answers are still looked up and, if never received, sent again); once it is on, a month whose
  * last day fell in a hold is renewed only if its grace is still running and auto-renew is on now; a
  * month whose grace ended during the hold lapses as today. A failed switch read keeps the last value
  * read, else off: held.
@@ -253,9 +253,9 @@ async function businessBillingOn(
 
 /**
  * Business Pro's half of the `pro.renew` job (plan 2026-11-14, Task B2): charges only while
- * `pro_auto_renew` and buying Business Pro are on. Off, nothing is charged or asked again (a lost
- * answer's first request may never have arrived); reconciliation still reads the charges already made.
- * Live payments held: no new charge, only lost answers asked again with their own key, and the hold is
+ * `pro_auto_renew` and buying Business Pro are on. Off, nothing is charged or sent again;
+ * reconciliation still reads the charges already made and looks up the lost ones. Live payments held:
+ * no new charge, only lost ones the partner never received sent again with their own key, and the hold is
  * caught up after, as for personal Pro.
  */
 export async function handleBusinessProRenew(deps: {

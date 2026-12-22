@@ -45,6 +45,15 @@ function partner() {
     charges: [],
     reads: new Map(),
     chargeAnswer: 'pending',
+    /** What the partner has under a reference: `found` is null (not found), an error, or a charge. */
+    lookups: [],
+    found: null,
+    async findSavedCardCharge(input) {
+      this.lookups.push(input);
+      if (this.onLookup) await this.onLookup();
+      if (this.found instanceof Error) throw this.found;
+      return this.found;
+    },
     async createPlatformCustomer(input) {
       this.customers.push(input);
       return { customerReference: `cust_${input.idempotencyKey}` };
@@ -294,10 +303,10 @@ test('a lost answer stays unknown and is asked again only with the same key, eve
   await renew(at);
   assert.equal((await purchases(q))[0].status, 'UNKNOWN');
   fake.chargeAnswer = 'pending';
-  // Not before a few minutes have passed.
-  await renew(plus(at, 60_000));
+  // Not before half an hour has passed.
+  await renew(plus(at, 29 * 60_000));
   assert.equal(fake.charges.length, 1);
-  assert.deepEqual(await renew(plus(at, 10 * 60_000), { held: true }), {
+  assert.deepEqual(await renew(plus(at, 30 * 60_000), { held: true }), {
     charged: 0,
     retried: 1,
   });
@@ -628,9 +637,9 @@ test('a charge left mid-way by a dead worker is asked again with its own key, ne
     `UPDATE pro_purchases SET status = 'COLLECTING', provider_reference = NULL, last_checked_at = NULL
       WHERE method = 'saved_card'`,
   );
-  await renew(plus(at, 9 * 60_000));
+  await renew(plus(at, 29 * 60_000));
   assert.equal(fake.charges.length, 1);
-  assert.deepEqual(await renew(plus(at, 11 * 60_000)), {
+  assert.deepEqual(await renew(plus(at, 31 * 60_000)), {
     charged: 0,
     retried: 1,
   });
@@ -745,4 +754,158 @@ test('one customer for a page and a business: the card goes to the purchase that
     (await q('SELECT 1 FROM pro_auto_renew WHERE enabled')).length,
     0,
   );
+});
+
+/*
+ * A renewal charge whose answer was lost is never sent again until the partner has been asked, by
+ * TipMe's own reference, whether it has it.
+ */
+const LOOKED_UP = { providerReference: 'platform-charge:ch_found' };
+
+/** One renewal sent and its answer lost; `dead`: the worker died before storing that. */
+async function lostRenewal(t, { dead = false } = {}) {
+  const all = await setup(t);
+  const { fake, month, renew, q } = all;
+  fake.chargeAnswer = 'lost';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  if (dead)
+    await q(
+      `UPDATE pro_purchases SET status = 'COLLECTING', last_checked_at = NULL WHERE method = 'saved_card'`,
+    );
+  fake.chargeAnswer = 'pending';
+  // As the job runs it: with its usual two-minute rest between reads.
+  const look = (now) =>
+    reconcileProPurchases(all.db.db, {
+      provider: fake,
+      providerName: 'bachs',
+      now,
+      sealing,
+    });
+  return { ...all, at, look };
+}
+
+for (const dead of [false, true])
+  test(`a ${dead ? 'charge left by a dead worker' : 'lost charge'} the partner has as paid is booked once and never sent again, even switched off`, async (t) => {
+    const { db, biz, fake, renew, q, at, look } = await lostRenewal(t, {
+      dead,
+    });
+    const [{ id }] = await purchases(q);
+    fake.found = LOOKED_UP;
+    fake.reads.set(LOOKED_UP.providerReference, paid);
+    await renew(plus(at, HOUR));
+    assert.equal(fake.charges.length, 1);
+    await turnOffBusinessAutoRenew(db.db, {
+      businessId: biz.businessId,
+      now: at,
+    });
+    const first = await look(plus(at, HOUR));
+    assert.equal(first.paid.length, 1);
+    assert.equal(first.paid[0].businessId, biz.businessId);
+    assert.deepEqual(fake.lookups.at(-1), { reference: id });
+    await look(plus(at, 2 * HOUR));
+    assert.equal((await purchases(q))[0].status, 'PAID');
+    assert.equal(fake.charges.length, 1);
+    assert.equal(
+      (await q(`SELECT 1 FROM pro_periods WHERE purchase_id = $1`, [id]))
+        .length,
+      1,
+    );
+  });
+
+test('a lost charge the partner has as failed is a normal decline: owners told once, never sent again', async (t) => {
+  const { fake, renew, mails, q, at, look } = await lostRenewal(t);
+  fake.found = LOOKED_UP;
+  fake.reads.set(LOOKED_UP.providerReference, { ...paid, status: 'failed' });
+  await look(plus(at, 5 * 60_000));
+  const told = (await mails('business_pro_renewal_failed')).length;
+  assert.ok(told > 0);
+  await look(plus(at, HOUR));
+  await renew(plus(at, HOUR));
+  assert.equal((await purchases(q))[0].status, 'FAILED');
+  assert.equal((await mails('business_pro_renewal_failed')).length, told);
+  assert.equal(fake.charges.length, 1);
+});
+
+test('a lost charge still processing at the partner is waited for, then booked', async (t) => {
+  const { fake, renew, q, at, look } = await lostRenewal(t);
+  fake.found = LOOKED_UP;
+  await look(plus(at, 5 * 60_000));
+  assert.equal((await purchases(q))[0].status, 'PENDING');
+  await renew(plus(at, 2 * HOUR));
+  assert.equal(fake.charges.length, 1);
+  fake.reads.set(LOOKED_UP.providerReference, paid);
+  await look(plus(at, 3 * HOUR));
+  assert.equal((await purchases(q))[0].status, 'PAID');
+});
+
+test('while the lookup fails, a lost charge is looked up again and never sent; staff hear at 23 hours', async (t) => {
+  const { fake, renew, q, at, look } = await lostRenewal(t);
+  fake.found = new Error('partner down');
+  for (const hours of [1, 12, 22]) {
+    await renew(plus(at, hours * HOUR));
+    await look(plus(at, hours * HOUR));
+  }
+  assert.equal(fake.charges.length, 1);
+  assert.equal(fake.lookups.length, 6);
+  assert.equal((await q(LOST_ALERTS)).length, 0);
+  await look(plus(at, 23 * HOUR));
+  assert.equal((await q(LOST_ALERTS)).length, 1);
+  assert.equal((await purchases(q))[0].status, 'UNKNOWN');
+});
+
+test('not found: sent again with the same key and reference only half an hour after it was last sent', async (t) => {
+  const { fake, renew, at, look } = await lostRenewal(t);
+  for (const minutes of [3, 9, 15, 21, 27, 29]) {
+    await look(plus(at, minutes * 60_000));
+    await renew(plus(at, minutes * 60_000));
+  }
+  assert.equal(fake.charges.length, 1);
+  fake.lookups.length = 0;
+  await renew(plus(at, 30 * 60_000));
+  assert.equal(fake.lookups.length, 1);
+  assert.equal(fake.charges.length, 2);
+  assert.deepEqual(fake.charges[1], fake.charges[0]);
+});
+
+test('a partner that can’t be asked by reference is never sent the charge again', async (t) => {
+  const { fake, renew, q, at, look } = await lostRenewal(t);
+  fake.findSavedCardCharge = undefined;
+  await renew(plus(at, HOUR));
+  await look(plus(at, HOUR));
+  assert.equal(fake.charges.length, 1);
+  assert.equal((await purchases(q))[0].status, 'UNKNOWN');
+});
+
+test('two sweeps that both looked and found nothing send the charge once', async (t) => {
+  const { fake, renew, at } = await lostRenewal(t);
+  fake.chargeAnswer = 'lost';
+  let both;
+  const met = new Promise((resolve) => (both = resolve));
+  fake.onLookup = () => {
+    if (fake.lookups.length === 2) both();
+    return met;
+  };
+  await Promise.all([renew(plus(at, HOUR)), renew(plus(at, HOUR))]);
+  assert.equal(fake.lookups.length, 2);
+  assert.equal(fake.charges.length, 2);
+});
+
+test('the card’s owner gone, or auto-renew switched off, during the lookup: nothing is sent', async (t) => {
+  for (const how of ['owner', 'switch']) {
+    const { fake, renew, q, at } = await lostRenewal(t);
+    let on = true;
+    fake.onLookup = async () => {
+      if (how === 'switch') on = false;
+      else
+        await q(
+          'UPDATE business_managers SET removed_at = now() WHERE user_id = $1',
+          [ADA_USER],
+        );
+    };
+    await renew(plus(at, HOUR), { mayRetry: async () => on });
+    assert.equal(fake.lookups.length, 1, how);
+    assert.equal(fake.charges.length, 1, how);
+  }
 });
