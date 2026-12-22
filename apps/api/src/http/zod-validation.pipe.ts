@@ -40,7 +40,13 @@ export class ZodValidationPipe<S extends z.ZodType> implements PipeTransform<
 export class DeferredZodValidation<
   S extends z.ZodType,
 > extends ZodValidationPipe<S> {
-  readonly optional = true;
+  constructor(
+    schema: S,
+    /** Whether the API document says the body may be left out. */
+    readonly optional = true,
+  ) {
+    super(schema);
+  }
 
   override transform(value: unknown): z.infer<S> {
     return value as z.infer<S>;

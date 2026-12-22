@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mockWebhookSchema, type MockWebhook } from '@tipme/contracts';
 import type { Redis } from 'ioredis';
 import { UncertainProviderOutcomeError } from '../bachs/errors.js';
@@ -14,7 +14,11 @@ import {
 } from '../provider.js';
 import type {
   CheckoutMethod,
+  CheckoutSession,
+  CollectCheckoutInput,
   DisputeStatus,
+  EmbeddedCollectCheckout,
+  HostedCollectCheckout,
   PaymentProvider,
   PayoutPort,
   TransactionStatus,
@@ -336,6 +340,96 @@ export function createMockProvider(options: {
     };
   };
 
+  async function readCheckoutSession(
+    providerReference: string,
+  ): Promise<CheckoutSession> {
+    const stored = await redis.hgetall(paymentKey(prefix, providerReference));
+    if (!stored['status'])
+      throw new Error(`No such checkout: ${providerReference}`);
+    const open =
+      stored['status'] !== 'succeeded' && stored['status'] !== 'failed';
+    const expiresAt = stored['expiresAt']
+      ? new Date(stored['expiresAt'])
+      : null;
+    if (!stored['clientSecret'])
+      return {
+        ui: 'hosted',
+        checkoutUrl: `/mock-checkout/${providerReference}`,
+        open,
+        expiresAt,
+      };
+    return open
+      ? {
+          ui: 'embedded',
+          clientSecret: stored['clientSecret'],
+          open,
+          expiresAt,
+        }
+      : { ui: 'embedded', clientSecret: null, open, expiresAt };
+  }
+
+  function openCollectCheckout(
+    input: CollectCheckoutInput & { ui?: 'hosted' },
+  ): Promise<HostedCollectCheckout>;
+  function openCollectCheckout(
+    input: CollectCheckoutInput & { ui: 'embedded' },
+  ): Promise<EmbeddedCollectCheckout>;
+  async function openCollectCheckout({
+    attemptId,
+    amountMinor,
+    currency,
+    paymentMethods,
+    ui,
+  }: CollectCheckoutInput & { ui?: 'hosted' | 'embedded' }): Promise<
+    HostedCollectCheckout | EmbeddedCollectCheckout
+  > {
+    // A gift names the methods the server chose; a tip names none (and so stays card).
+    const methods = paymentMethods ? giftMethods(paymentMethods) : null;
+    const reference = `platform:mock_collect_${randomUUID()}` as const;
+    // Written before it is claimed, so whoever loses the claim always reads a whole checkout.
+    await redis.hset(paymentKey(prefix, reference), {
+      attemptId,
+      collect: '1',
+      amountMinor: amountMinor.toString(),
+      currency,
+      feeMinor: mockProviderFee(amountMinor).toString(),
+      scenario: 'succeed',
+      status: 'pending',
+      expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+      ...(ui === 'embedded'
+        ? {
+            clientSecret: `mock_secret_pretend_${randomBytes(16).toString('hex')}`,
+          }
+        : {}),
+      ...(methods ? { methods: methods.join(',') } : {}),
+      // The payer picks on a gift's checkout page; until then the first offered.
+      method:
+        methods?.[0] === 'bank_transfer' ? 'NGN_BANK_TRANSFER' : 'NGN_CARD',
+    });
+    const claimed = await redis.set(
+      attemptKey(prefix, attemptId),
+      reference,
+      'NX',
+    );
+    let providerReference: `platform:${string}` = reference;
+    if (claimed !== 'OK') {
+      await redis.del(paymentKey(prefix, reference));
+      providerReference = ((await redis.get(attemptKey(prefix, attemptId))) ??
+        reference) as `platform:${string}`;
+    }
+    const session = await readCheckoutSession(providerReference);
+    const expiresAt = session.expiresAt ?? new Date(Date.now() + 30 * 60_000);
+    if (session.ui === 'hosted')
+      return { providerReference, checkoutUrl: session.checkoutUrl, expiresAt };
+    // As it was opened, though it may have finished since: a repeat gets the first answer.
+    const clientSecret = await redis.hget(
+      paymentKey(prefix, providerReference),
+      'clientSecret',
+    );
+    if (!clientSecret) throw new Error(`No secret for ${providerReference}`);
+    return { providerReference, checkoutUrl: null, clientSecret, expiresAt };
+  }
+
   return {
     name,
     environment: 'sandbox',
@@ -467,46 +561,14 @@ export function createMockProvider(options: {
     /**
      * You collect: a pretend tip checkout on TipMe's own account, `platform:mock_collect_<uuid>`,
      * one per attempt (found by the attempt id, like a tip's). TipMe bears the fee; card unless set.
+     * It keeps the page (`ui`) it was first opened for: a later start with the other gets the first.
      */
-    async initializeCollectCheckout({
-      attemptId,
-      amountMinor,
-      currency,
-      paymentMethods,
-    }) {
-      // A gift names the methods the server chose; a tip names none (and so stays card).
-      const methods = paymentMethods ? giftMethods(paymentMethods) : null;
-      const reference = `platform:mock_collect_${randomUUID()}` as const;
-      const claimed = await redis.set(
-        attemptKey(prefix, attemptId),
-        reference,
-        'NX',
-      );
-      const existing =
-        claimed === 'OK'
-          ? null
-          : await redis.get(attemptKey(prefix, attemptId));
-      const providerReference = (existing ?? reference) as `platform:${string}`;
-      if (claimed === 'OK')
-        await redis.hset(paymentKey(prefix, reference), {
-          attemptId,
-          collect: '1',
-          amountMinor: amountMinor.toString(),
-          currency,
-          feeMinor: mockProviderFee(amountMinor).toString(),
-          scenario: 'succeed',
-          status: 'pending',
-          ...(methods ? { methods: methods.join(',') } : {}),
-          // The payer picks on a gift's checkout page; until then the first offered.
-          method:
-            methods?.[0] === 'bank_transfer' ? 'NGN_BANK_TRANSFER' : 'NGN_CARD',
-        });
-      return {
-        providerReference,
-        checkoutUrl: `/mock-checkout/${providerReference}`,
-        expiresAt: new Date(Date.now() + 30 * 60_000),
-      };
-    },
+    initializeCollectCheckout: openCollectCheckout,
+
+    readCheckoutSession,
+
+    /** The pretend partner has no browser script yet (step 2 of the payment page builds it). */
+    checkoutScriptUrl: null,
 
     async initializePayment({ attemptId, amountMinor, currency, scenario }) {
       // Like a real provider's unique merchant reference: one payment per attempt, however

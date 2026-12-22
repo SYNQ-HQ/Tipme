@@ -220,3 +220,55 @@ export function tipStatusView(
     };
   });
 }
+
+/**
+ * What opening a tip's payment on TipMe's own page needs (spec 2026-12-22-own-checkout-design),
+ * found by the tip its receipt token names. Null for an unknown tip.
+ */
+export function findTipPayment(
+  db: Database,
+  tipId: string,
+): Promise<{
+  quoteId: string;
+  attemptId: string;
+  supporterLabel: string | null;
+  /** Neither paid, failed nor cancelled, and the provider has not taken the money. */
+  payable: boolean;
+  /** The page takes tips now: live, and not paused by TipMe. */
+  pageOpen: boolean;
+} | null> {
+  return guarded(async () => {
+    const [row] = await db
+      .select({
+        quoteId: paymentIntents.quoteId,
+        attemptId: paymentAttempts.id,
+        supporterLabel: tips.payerDisplayLabel,
+        tipStatus: tips.status,
+        collectedAt: paymentAttempts.collectedAt,
+        pageState: profiles.pageState,
+        pageStatus: profiles.status,
+      })
+      .from(tips)
+      .innerJoin(profiles, eq(profiles.id, tips.profileId))
+      .innerJoin(paymentIntents, eq(paymentIntents.id, tips.intentId))
+      .innerJoin(
+        paymentAttempts,
+        eq(paymentAttempts.intentId, paymentIntents.id),
+      )
+      .where(eq(tips.id, tipId))
+      .orderBy(desc(paymentAttempts.attemptNumber))
+      .limit(1);
+    if (!row) return null;
+    return {
+      quoteId: row.quoteId,
+      attemptId: row.attemptId,
+      supporterLabel: row.supporterLabel,
+      // PENDING_VERIFICATION too: a declined card leaves the same payment open to try again.
+      payable:
+        (row.tipStatus === 'AWAITING_PAYMENT' ||
+          row.tipStatus === 'PENDING_VERIFICATION') &&
+        row.collectedAt === null,
+      pageOpen: row.pageState === 'live' && row.pageStatus === 'active',
+    };
+  });
+}

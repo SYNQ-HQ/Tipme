@@ -18,6 +18,7 @@ export const WEB_ORIGIN = 'http://127.0.0.1:3000';
 /** A stand-in that records each call's arguments and answers like the provider would. */
 export function recordingProviders({ collectError } = {}) {
   const calls = [];
+  const sessions = new Map();
   let n = 0;
   const bachs = {
     environment: 'sandbox',
@@ -34,11 +35,26 @@ export function recordingProviders({ collectError } = {}) {
       calls.push(['bachs.initializeCollectCheckout', input]);
       if (collectError) throw collectError;
       n += 1;
-      return {
-        providerReference: `platform:cs_${n}`,
-        checkoutUrl: `https://checkout.bachs.test/cs_${n}`,
-        expiresAt: new Date(Date.now() + 30 * 60_000),
-      };
+      const providerReference = `platform:cs_${n}`;
+      const expiresAt = new Date(Date.now() + 30 * 60_000);
+      const embedded = input.ui === 'embedded';
+      const opened = embedded
+        ? { clientSecret: `cs_secret_${n}_${randomUUID()}` }
+        : { checkoutUrl: `https://checkout.bachs.test/cs_${n}` };
+      sessions.set(providerReference, {
+        ui: embedded ? 'embedded' : 'hosted',
+        ...opened,
+        open: true,
+        expiresAt,
+      });
+      return { providerReference, checkoutUrl: null, ...opened, expiresAt };
+    },
+    /** What the partner has for a checkout on TipMe's own account (own-checkout.test.mjs). */
+    async readCheckoutSession(reference) {
+      calls.push(['bachs.readCheckoutSession', reference]);
+      const session = sessions.get(reference);
+      if (!session) throw new Error('no such checkout');
+      return session;
     },
     async getCheckoutUrl(reference) {
       calls.push(['bachs.getCheckoutUrl', reference]);
@@ -62,14 +78,19 @@ export function recordingProviders({ collectError } = {}) {
       };
     },
   };
-  return { calls, bachs, mock };
+  return { calls, sessions, bachs, mock };
 }
 
 /** Checkout on the partner (`bachs`) and on the pretend provider (`mock`), sharing one recording. */
-export function services(db, providers) {
+export function services(
+  db,
+  providers,
+  { config: over, logger: to = logger } = {},
+) {
   const config = {
     WEB_ORIGIN,
     STATUS_TOKEN_SECRET: 'test-only-status-token-secret-32-characters',
+    ...over,
   };
   return {
     bachs: new CheckoutService(
@@ -78,7 +99,7 @@ export function services(db, providers) {
       { name: 'bachs' },
       providers.mock,
       providers.bachs,
-      logger,
+      to,
     ),
     mock: new CheckoutService(
       config,
@@ -86,7 +107,7 @@ export function services(db, providers) {
       { name: 'mock' },
       providers.mock,
       null,
-      logger,
+      to,
     ),
   };
 }

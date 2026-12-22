@@ -160,10 +160,23 @@ Not covered: recovery codes (`/recover`), the codes for bank, payout, email and 
 `scripts/release-enrol.mjs` has no browser, so its `RELEASE_CHECK_TOKEN` passes instead, on test copies only. A new
 page with an email-code form needs `SignInCheckScope` around it and its path in `isSignInCheckPage`.
 
+#### Paying on TipMe's own page (22 Dec 2026)
+
+`own_checkout` (money, off by default, no variable) sends a supporter to `/pay/<tip>` on TipMe instead of the
+payment partner's page. Only tips TipMe collects use it (You collect); every other tip keeps the partner's page,
+switch on or off. The payment is opened when that page asks for it, not when the tip is made, so a tip whose
+supporter never got there is cancelled by the usual expiry, and the partner is never asked about it.
+
+It is marked **not built** until the page itself ships (step 2), so Ops can't turn it on yet.
+
+Off, new tips open the partner's page as before. A payment already opened on our page still finishes there, and a
+tip that had not opened its payment yet gets the partner's page. The live payments hold still closes new
+payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
+
 ### Switches with nothing built behind them (16 Nov 2026)
 
 `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
-route reads it) gate nothing yet. (`you_collect` was marked too, from its schema on 19 Nov 2026 until its last task
+route reads it) gate nothing yet. `own_checkout` is marked too, until the payment page is built. (`you_collect` was marked too, from its schema on 19 Nov 2026 until its last task
 built it on 22 Nov 2026.) They stay in `FEATURE_SWITCHES`, so stored rows and old variables stay valid, but
 the catalogue marks them `notBuilt`: `/ops/switches` lists them with a "Not built yet" tag and no "Turn on", and the
 API refuses turning one on with `409 SWITCH_NOT_BUILT`, before any approval is asked and again inside the change

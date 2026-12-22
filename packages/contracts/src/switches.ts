@@ -73,6 +73,9 @@ export const FEATURE_SWITCHES = [
   // Cloudflare Turnstile on sign-in code requests (owner, 22 Dec 2026). Off everywhere; it can only be
   // turned on where the API has both Turnstile keys.
   'sign_in_bot_check',
+  // Paying on TipMe's own page (spec 2026-12-22-own-checkout-design; owner, 22 Dec 2026): tips TipMe
+  // collects open at /pay/<tip> instead of the payment partner's page. Off everywhere.
+  'own_checkout',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -383,6 +386,17 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: false,
     default: false,
     env: null,
+  },
+  own_checkout: {
+    label: 'Paying on TipMe’s own page',
+    description:
+      'Tips that TipMe collects are paid on TipMe’s own page instead of our payment partner’s. Other tips are unchanged. Off, new tips use the partner’s page; a payment already opened finishes where it started.',
+    money: true,
+    default: false,
+    env: null,
+    // The server side is step 1; the page itself is step 2. Until then turning it on would send
+    // supporters to a page that is not there. The PR that builds the page removes this mark.
+    notBuilt: true,
   },
 };
 

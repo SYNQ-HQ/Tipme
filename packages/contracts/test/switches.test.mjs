@@ -36,6 +36,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'giving_collect',
     'live_payments',
     'oauth_apps',
+    'own_checkout',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -56,7 +57,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     assert.ok(entry.description.length > 10, key);
     // live_payments replaced no variable (spec 2026-12-14): it has none.
     // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
-    // nor business_pro_billing (owner, 22 Dec 2026), nor sign_in_bot_check (owner, 22 Dec 2026).
+    // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -64,6 +65,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'developer_api' ||
       key === 'developer_test_mode' ||
       key === 'oauth_apps' ||
+      key === 'own_checkout' ||
       key === 'developer_app_fees'
     )
       assert.equal(entry.env, null);
@@ -83,6 +85,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'giving',
     'giving_collect',
     'live_payments',
+    'own_checkout',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',
@@ -383,10 +386,14 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips and business_owners are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
+test('team_tips, business_owners and own_checkout are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
-  assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
+  assert.deepEqual(notBuilt.sort(), [
+    'business_owners',
+    'own_checkout',
+    'team_tips',
+  ]);
   for (const key of notBuilt) {
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].notBuilt, true, key);
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
@@ -516,4 +523,17 @@ test('a code request may carry one check token, within Cloudflare’s 2,048 char
         !signInCodeRequestSchema.safeParse({ ...who, checkToken }).success,
       );
   }
+});
+
+// Paying on TipMe's own page (spec 2026-12-22-own-checkout-design).
+test('own_checkout is a money switch, off by default, with no variable, and never names the partner', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.own_checkout;
+  assert.equal(entry.label, 'Paying on TipMe’s own page');
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env, null);
+  // Until the page is built (step 2), nobody can turn it on in Ops.
+  assert.equal(entry.notBuilt, true);
+  assert.match(entry.description, /already opened/);
+  assert.doesNotMatch(entry.description, /bachs/i);
 });

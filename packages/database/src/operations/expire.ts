@@ -17,6 +17,8 @@ export const ADDRESS_KEY_SWEEP_LIMIT = 500;
 /** Reconciliation's verifier, plus a lookup by TipMe's own attempt id (the merchant reference). */
 export interface PaymentLookup extends TransactionVerifier {
   name: string;
+  /** Absent, or true: findPayment can answer. */
+  capabilities?: { lookupByOperationReference: boolean };
   findPayment(attemptId: string): Promise<{ providerReference: string } | null>;
 }
 
@@ -25,6 +27,8 @@ export interface PaymentLookup extends TransactionVerifier {
  * than `graceMs` ago. The provider is always asked first, so a tip that was in fact paid is
  * recorded as paid (verified evidence), never cancelled. An attempt with no provider reference
  * (its start timed out or failed) is looked up by its own id: the provider may have started it.
+ * One the provider can't look up by id is cancelled unasked only while it is CREATED with no
+ * provider: every start at such a provider is claimed first (claimAttemptStart), so none was asked.
  */
 export async function expireStaleTips(input: {
   db: Database;
@@ -45,6 +49,7 @@ export async function expireStaleTips(input: {
     db
       .select({
         attemptId: paymentAttempts.id,
+        status: paymentAttempts.status,
         provider: paymentAttempts.provider,
         providerReference: paymentAttempts.providerReference,
         platformFeeMinor: tipQuotes.platformFeeMinor,
@@ -80,7 +85,12 @@ export async function expireStaleTips(input: {
         typeof input.provider === 'function'
           ? input.provider(candidate.provider)
           : input.provider;
-      if (!candidate.providerReference) {
+      const neverOpened =
+        candidate.status === 'CREATED' &&
+        candidate.provider === null &&
+        candidate.providerReference === null &&
+        provider.capabilities?.lookupByOperationReference === false;
+      if (!candidate.providerReference && !neverOpened) {
         const found = await provider.findPayment(candidate.attemptId);
         if (found) {
           // Record the reference first, so a webhook for it can be matched from now on.
@@ -145,7 +155,7 @@ export async function expireStaleTips(input: {
           continue;
         }
       }
-      const cancelled = await expire(db, candidate.attemptId);
+      const cancelled = await expire(db, candidate.attemptId, neverOpened);
       if (cancelled) {
         expired += 1;
         expiredTipIds.push(cancelled);
@@ -198,9 +208,14 @@ export async function clearFinishedAddressKeys(
 
 /**
  * Attempt → EXPIRED and tip → CANCELLED together, only if nothing moved them meanwhile. The
- * cancelled tip's id, or null when nothing changed.
+ * cancelled tip's id, or null when nothing changed. `neverOpened`: only while it still is, since the
+ * provider was not asked.
  */
-function expire(db: Database, attemptId: string): Promise<string | null> {
+function expire(
+  db: Database,
+  attemptId: string,
+  neverOpened: boolean,
+): Promise<string | null> {
   const traceId = activeTraceId();
   return guarded(() =>
     db.transaction(async (tx) => {
@@ -208,6 +223,7 @@ function expire(db: Database, attemptId: string): Promise<string | null> {
       const [attempt] = await tx
         .select({
           status: paymentAttempts.status,
+          provider: paymentAttempts.provider,
           intentId: paymentAttempts.intentId,
         })
         .from(paymentAttempts)
@@ -215,7 +231,9 @@ function expire(db: Database, attemptId: string): Promise<string | null> {
         .for('update');
       if (
         !attempt ||
-        !(EXPIRABLE as readonly string[]).includes(attempt.status)
+        !(EXPIRABLE as readonly string[]).includes(attempt.status) ||
+        (neverOpened &&
+          (attempt.status !== 'CREATED' || attempt.provider !== null))
       )
         return null;
       const [tip] = await tx

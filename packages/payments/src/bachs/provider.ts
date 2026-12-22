@@ -6,7 +6,11 @@ import {
   SavedCardRefusedError,
   TipRefundRefusedError,
   type CheckoutMethod,
+  type CheckoutSession,
+  type CollectCheckoutInput,
+  type EmbeddedCollectCheckout,
   type FeePaidBy,
+  type HostedCollectCheckout,
   type NormalizedProviderEvent,
   type PaymentProvider,
   type PayoutPort,
@@ -56,9 +60,16 @@ const checkoutCreatedSchema = z.object({
   expires_at: z.string().nullable().optional(),
 });
 
+/** The same answer opened for TipMe's own page: no address, and a secret (checked by hand). */
+const embeddedCreatedSchema = checkoutCreatedSchema.extend({
+  checkout_url: z.null().optional(),
+  client_secret: z.unknown().optional(),
+});
+
 const checkoutSessionSchema = z.object({
   checkout_id: z.string().min(1),
-  checkout_url: z.string().url().optional(),
+  // Null on every read of a payment opened for TipMe's own page.
+  checkout_url: z.string().url().nullable().optional(),
   status: z.string().min(1),
   amount: z.string(),
   currency: z.string().length(3),
@@ -70,6 +81,23 @@ const checkoutSessionSchema = z.object({
     })
     .nullable()
     .optional(),
+});
+
+/** A checkout on TipMe's own account, already checked. */
+interface OwnCheckoutInput {
+  paymentMethods?: readonly CheckoutMethod[];
+  reference: string;
+  amountMinor: bigint;
+  idempotencyKey: string;
+  successUrl: string;
+  cancelUrl: string;
+  extra?: Record<string, unknown>;
+}
+
+/** Only `readCheckoutSession` reads the secret; every other read drops it here. */
+const checkoutOpeningSchema = checkoutSessionSchema.extend({
+  client_secret: z.unknown().optional(),
+  expires_at: z.string().nullable().optional(),
 });
 
 const paymentSchema = z.object({
@@ -273,6 +301,8 @@ export interface BachsProvider
    */
   holdLocalCurrency(accountReference: string): Promise<BachsRecipientAccount>;
   getCheckoutUrl(providerReference: string): Promise<string>;
+  readCheckoutSession: NonNullable<PaymentProvider['readCheckoutSession']>;
+  checkoutScriptUrl: string;
   submitDisputeEvidence: NonNullable<PaymentProvider['submitDisputeEvidence']>;
   uploadDisputeFile: NonNullable<PaymentProvider['uploadDisputeFile']>;
   listDisputes: NonNullable<PaymentProvider['listDisputes']>;
@@ -325,6 +355,31 @@ const SAVED_CARD_REFUSALS = new Set([
 /** Partner checkouts last 30 minutes (sandbox evidence, 9 Nov 2026); asked for explicitly. */
 const PLATFORM_CHECKOUT_MINUTES = 30;
 
+/** The script TipMe's own payment page loads (docs.bachs.io/guides/checkout/elements). */
+const CHECKOUT_SCRIPTS: Readonly<Record<BachsEnvironment, string>> = {
+  sandbox: 'https://sandbox-checkout.bachs.io/v1/bachs.js',
+  live: 'https://checkout.bachs.io/v1/bachs.js',
+};
+
+const FINAL_CHECKOUT = new Set([
+  'completed',
+  'expired',
+  'cancelled',
+  'canceled',
+]);
+
+/** A secret a browser can use, or null. The value never goes into an error. */
+function usableSecret(value: unknown): string | null {
+  return typeof value === 'string' && /^[\x21-\x7e]{8,2000}$/.test(value)
+    ? value
+    : null;
+}
+
+function statedTime(value: string | null | undefined): Date | null {
+  const stated = value ? new Date(value) : null;
+  return stated && !Number.isNaN(stated.getTime()) ? stated : null;
+}
+
 function methodOf(
   value: unknown,
 ): 'NGN_CARD' | 'NGN_BANK_TRANSFER' | undefined {
@@ -374,7 +429,9 @@ function statusValue(value: string): TransactionStatus {
 
 function providerAmountToMinor(value: string, currency: string): bigint {
   try {
-    return decimalToMinor(value, currency);
+    // The partner may write an amount to 18 places (sandbox, 22 Dec 2026). Zeros past the second
+    // change nothing; any other digit there is still refused.
+    return decimalToMinor(value.replace(/^(\d+\.\d\d)0+$/, '$1'), currency);
   } catch (error) {
     if (error instanceof TypeError || error instanceof RangeError)
       throw new BachsProtocolError(
@@ -695,20 +752,63 @@ export function createBachsProvider(
    * A checkout on TipMe's own account (paid Pro, You collect): no X-Account-Id, no platform fee,
    * naira methods only, TipMe bears the fee. `extra` goes last (Pro's saved card).
    */
-  async function ownCheckout(input: {
-    paymentMethods?: readonly CheckoutMethod[];
-    reference: string;
-    amountMinor: bigint;
-    idempotencyKey: string;
-    successUrl: string;
-    cancelUrl: string;
-    extra?: Record<string, unknown>;
-  }): Promise<{
-    providerReference: `platform:${string}`;
-    checkoutUrl: string;
-    expiresAt: Date;
-  }> {
-    let checkout: z.infer<typeof checkoutCreatedSchema>;
+  async function ownCheckout(
+    input: OwnCheckoutInput,
+  ): Promise<HostedCollectCheckout> {
+    const checkout = await createOwnCheckout(input, checkoutCreatedSchema);
+    let checkoutUrl: string;
+    try {
+      checkoutUrl = bachsHostedUrl(checkout.checkout_url);
+    } catch (error) {
+      if (error instanceof BachsProtocolError)
+        throw new UncertainProviderOutcomeError(
+          input.reference,
+          'Bachs created a checkout but returned an unsafe URL',
+          { cause: 'unsafe_url' },
+        );
+      throw error;
+    }
+    return { ...ownCheckoutOf(checkout), checkoutUrl };
+  }
+
+  /** The same checkout for TipMe's own page. An answer with no usable secret is an unknown outcome. */
+  async function ownEmbeddedCheckout(
+    input: OwnCheckoutInput,
+  ): Promise<EmbeddedCollectCheckout> {
+    const checkout = await createOwnCheckout(
+      input,
+      embeddedCreatedSchema,
+      'embedded',
+    );
+    const clientSecret = usableSecret(checkout.client_secret);
+    if (!clientSecret)
+      throw new UncertainProviderOutcomeError(
+        input.reference,
+        'Bachs created a checkout but returned no usable secret',
+        { cause: 'unexpected_shape' },
+      );
+    return { ...ownCheckoutOf(checkout), checkoutUrl: null, clientSecret };
+  }
+
+  function ownCheckoutOf(checkout: {
+    checkout_id: string;
+    expires_at?: string | null | undefined;
+  }): { providerReference: `platform:${string}`; expiresAt: Date } {
+    return {
+      providerReference: `${PLATFORM_PREFIX}${providerIdentifier(checkout.checkout_id, 'checkout reference')}`,
+      expiresAt:
+        statedTime(checkout.expires_at) ??
+        new Date(Date.now() + PLATFORM_CHECKOUT_MINUTES * 60_000),
+    };
+  }
+
+  /** The one request that opens a checkout on TipMe's own account, for either page. */
+  async function createOwnCheckout<T extends { status: string }>(
+    input: OwnCheckoutInput,
+    schema: z.ZodType<T>,
+    ui: 'hosted' | 'embedded' = 'hosted',
+  ): Promise<T> {
+    let checkout: T;
     try {
       checkout = await client.request({
         method: 'POST',
@@ -717,13 +817,14 @@ export function createBachsProvider(
         idempotencyKey: input.idempotencyKey,
         operationReference: input.reference,
         body: {
+          ...(ui === 'embedded' ? { ui_mode: 'embedded' } : {}),
           pricing: {
             amount: minorToDecimal(input.amountMinor, 'NGN'),
             currency: 'NGN',
           },
           reference: input.reference,
           success_url: input.successUrl,
-          cancel_url: input.cancelUrl,
+          ...(ui === 'embedded' ? {} : { cancel_url: input.cancelUrl }),
           customer_creation: 'if_required',
           payment_method_types: input.paymentMethods
             ? partnerMethods(input.paymentMethods)
@@ -732,7 +833,7 @@ export function createBachsProvider(
           expires_in_minutes: PLATFORM_CHECKOUT_MINUTES,
           ...input.extra,
         },
-        schema: checkoutCreatedSchema,
+        schema,
       });
     } catch (error) {
       // TipMe's own account can't take payments here (live needs it verified): definite.
@@ -749,27 +850,61 @@ export function createBachsProvider(
         'Bachs created a checkout in an unexpected state',
         { cause: 'unexpected_state' },
       );
-    let checkoutUrl: string;
+    return checkout;
+  }
+
+  // You collect: a tip's checkout on TipMe's own account. The same request as Pro's, with the
+  // attempt as reference and nothing saved; TipMe is the merchant and bears the fee.
+  function openCollectCheckout(
+    input: CollectCheckoutInput & { ui?: 'hosted' },
+  ): Promise<HostedCollectCheckout>;
+  function openCollectCheckout(
+    input: CollectCheckoutInput & { ui: 'embedded' },
+  ): Promise<EmbeddedCollectCheckout>;
+  async function openCollectCheckout(
+    input: CollectCheckoutInput & { ui?: 'hosted' | 'embedded' },
+  ): Promise<HostedCollectCheckout | EmbeddedCollectCheckout> {
+    let checked: { successUrl: string; cancelUrl: string };
     try {
-      checkoutUrl = bachsHostedUrl(checkout.checkout_url);
+      if (input.currency !== 'NGN')
+        throw new TypeError('TipMe takes tips in naira only');
+      if (![undefined, 'hosted', 'embedded'].includes(input.ui))
+        throw new TypeError('Unknown checkout page');
+      providerIdentifier(input.attemptId, 'attempt reference');
+      if (input.paymentMethods) partnerMethods(input.paymentMethods);
+      checked = checkedOwnCheckout(input);
     } catch (error) {
-      if (error instanceof BachsProtocolError)
-        throw new UncertainProviderOutcomeError(
-          input.reference,
-          'Bachs created a checkout but returned an unsafe URL',
-          { cause: 'unsafe_url' },
-        );
-      throw error;
+      throw new BachsRequestNotSentError(
+        error instanceof Error ? error.message : 'Invalid Bachs checkout',
+        { cause: error },
+      );
     }
-    const stated = checkout.expires_at ? new Date(checkout.expires_at) : null;
-    return {
-      providerReference: `${PLATFORM_PREFIX}${providerIdentifier(checkout.checkout_id, 'checkout reference')}`,
-      checkoutUrl,
-      expiresAt:
-        stated && !Number.isNaN(stated.getTime())
-          ? stated
-          : new Date(Date.now() + PLATFORM_CHECKOUT_MINUTES * 60_000),
+    const request = {
+      reference: input.attemptId,
+      amountMinor: input.amountMinor,
+      idempotencyKey: input.idempotencyKey,
+      ...checked,
+      ...(input.paymentMethods ? { paymentMethods: input.paymentMethods } : {}),
     };
+    return input.ui === 'embedded'
+      ? ownEmbeddedCheckout(request)
+      : ownCheckout(request);
+  }
+
+  /** One checkout as the partner has it now: a GET, on the account that opened it. */
+  function readCheckout<T>(
+    providerReference: string,
+    schema: z.ZodType<T>,
+  ): Promise<T> {
+    const scoped = parseScopedCheckoutReference(providerReference);
+    return client.request({
+      method: 'GET',
+      path: `/v1/checkout-sessions/${encodeURIComponent(scoped.checkoutId)}`,
+      ...(scoped.accountReference
+        ? { accountReference: scoped.accountReference }
+        : {}),
+      schema,
+    });
   }
 
   /** A tip's charge on its recipient's account, read as that account, for a staff refund. */
@@ -999,32 +1134,9 @@ export function createBachsProvider(
       });
     },
 
-    // You collect: a tip's checkout on TipMe's own account. The same request as Pro's, with the
-    // attempt as reference and nothing saved; TipMe is the merchant and bears the fee.
-    async initializeCollectCheckout(input) {
-      let checked: { successUrl: string; cancelUrl: string };
-      try {
-        if (input.currency !== 'NGN')
-          throw new TypeError('TipMe takes tips in naira only');
-        providerIdentifier(input.attemptId, 'attempt reference');
-        if (input.paymentMethods) partnerMethods(input.paymentMethods);
-        checked = checkedOwnCheckout(input);
-      } catch (error) {
-        throw new BachsRequestNotSentError(
-          error instanceof Error ? error.message : 'Invalid Bachs checkout',
-          { cause: error },
-        );
-      }
-      return ownCheckout({
-        reference: input.attemptId,
-        amountMinor: input.amountMinor,
-        idempotencyKey: input.idempotencyKey,
-        ...checked,
-        ...(input.paymentMethods
-          ? { paymentMethods: input.paymentMethods }
-          : {}),
-      });
-    },
+    initializeCollectCheckout: openCollectCheckout,
+
+    checkoutScriptUrl: CHECKOUT_SCRIPTS[config.environment],
 
     async findPayment(attemptId) {
       throw new UncertainProviderOutcomeError(
@@ -1034,20 +1146,40 @@ export function createBachsProvider(
     },
 
     async getCheckoutUrl(providerReference) {
-      const scopedReference = parseScopedCheckoutReference(providerReference);
-      const checkout = await client.request({
-        method: 'GET',
-        path: `/v1/checkout-sessions/${encodeURIComponent(scopedReference.checkoutId)}`,
-        ...(scopedReference.accountReference
-          ? { accountReference: scopedReference.accountReference }
-          : {}),
-        schema: checkoutSessionSchema,
-      });
+      const checkout = await readCheckout(
+        providerReference,
+        checkoutSessionSchema,
+      );
       if (!checkout.checkout_url)
         throw new BachsProtocolError(
           'Bachs did not return the hosted checkout URL',
         );
       return bachsHostedUrl(checkout.checkout_url);
+    },
+
+    async readCheckoutSession(providerReference): Promise<CheckoutSession> {
+      const checkout = await readCheckout(
+        providerReference,
+        checkoutOpeningSchema,
+      );
+      const open = !FINAL_CHECKOUT.has(checkout.status.toLowerCase());
+      const expiresAt = statedTime(checkout.expires_at);
+      // The address decides: only a payment opened for TipMe's own page has none.
+      if (checkout.checkout_url)
+        return {
+          ui: 'hosted',
+          checkoutUrl: bachsHostedUrl(checkout.checkout_url),
+          open,
+          expiresAt,
+        };
+      // Finished: the partner may no longer give the secret, and nobody needs it.
+      if (!open) return { ui: 'embedded', clientSecret: null, open, expiresAt };
+      const clientSecret = usableSecret(checkout.client_secret);
+      if (!clientSecret)
+        throw new BachsProtocolError(
+          'Bachs returned neither a checkout URL nor a usable secret',
+        );
+      return { ui: 'embedded', clientSecret, open, expiresAt };
     },
 
     // POST /v1/refunds on TipMe's own account. The same idempotency_key on the same payment returns

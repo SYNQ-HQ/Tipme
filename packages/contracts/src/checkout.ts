@@ -238,3 +238,47 @@ export interface TipStatusView {
    */
   live?: boolean;
 }
+
+/**
+ * Paying on TipMe's own page (spec 2026-12-22-own-checkout-design). `embedded`: the payment partner's
+ * fields on our page; `hosted`: the partner's own page, when those fields can't load.
+ */
+export const tipPaymentRequestSchema = z
+  .object({ ui: z.enum(['embedded', 'hosted']) })
+  .strict();
+export type TipPaymentRequest = z.infer<typeof tipPaymentRequestSchema>;
+
+/**
+ * `POST /v1/tips/:tipId/payment`. The first `ui` asked for wins: a payment can't change page, so a
+ * later request may be answered with the other one. `clientSecret` lets a browser pay this one
+ * payment until it expires: never store it, log it or put it in an address.
+ */
+export type TipPaymentOpened =
+  | { ui: 'embedded'; clientSecret: string; expiresAt: string | null }
+  | { ui: 'hosted'; checkoutUrl: string };
+
+/** `GET /v1/tips/:tipId/payment`: what the page shows before it opens anything. No secret. */
+export interface TipPaymentView {
+  /** As the receipt's: a tip not paid yet is `waiting`, or `checking` after two minutes. */
+  state: TipStatusState;
+  recipient: TipStatusView['recipient'];
+  currency: string;
+  /** The tip. With any app fee added, `totalMinor` is what the supporter pays. */
+  amountMinor: string;
+  appFee?: { appName: string; feeMinor: string };
+  totalMinor: string;
+  supporterLabel: string | null;
+  /** The ways to pay this amount, in order. */
+  methods: ('card' | 'bank_transfer')[];
+  /** A developer's checkout: the host the receipt will link back to. */
+  returnHost?: string;
+  payment: {
+    /** A payment has been started and still takes money. */
+    open: boolean;
+    /** The page it was opened for; null before that, or when the partner can't be asked now. */
+    ui: 'embedded' | 'hosted' | null;
+    expiresAt: string | null;
+  };
+  /** The payment partner's browser script for this environment; null with the pretend partner. */
+  scriptUrl: string | null;
+}
