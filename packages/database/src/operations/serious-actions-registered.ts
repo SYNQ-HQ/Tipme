@@ -153,6 +153,7 @@ import {
   collectTransferForStaff,
   recordReviewTransferPaid,
 } from './collect-transfers.js';
+import { queueBusinessProPriceNotices } from './business-pro-renew.js';
 import { acting, servicesOf } from './serious-actions-acting.js';
 import { registerGivingRouteActions } from './serious-actions-giving-route.js';
 import { registerDeveloperLimitActions } from './serious-actions-developer-limits.js';
@@ -1111,8 +1112,8 @@ const businessProPriceChange = acting<{
       old,
     );
   },
-  act: (tx, { amountMinor, oldAmountMinor }, context) =>
-    setProPrice(tx, {
+  act: async (tx, { amountMinor, oldAmountMinor }, context) => {
+    const set = await setProPrice(tx, {
       amountMinor: checkedProPrice(amountMinor),
       oldAmountMinor: checkedOldPrice(
         oldAmountMinor,
@@ -1123,10 +1124,18 @@ const businessProPriceChange = acting<{
       approvedBy: context.approverId ?? null,
       reason: context.reason,
       now: context.now,
-    }).then((set) => ({
-      id: set.id,
-      amountMinor: String(set.amountMinor),
-    })),
+    });
+    // Businesses that renew by themselves hear of it before the new price is charged (Task B2). The
+    // old price shown beside it may change alone: that charges nobody differently.
+    if (set.previousMinor !== null && set.previousMinor !== set.amountMinor)
+      await queueBusinessProPriceNotices(tx, context.services?.sealing, {
+        priceId: set.id,
+        fromMinor: set.previousMinor,
+        toMinor: set.amountMinor,
+        now: context.now,
+      });
+    return { id: set.id, amountMinor: String(set.amountMinor) };
+  },
 });
 
 /*

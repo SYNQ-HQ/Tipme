@@ -21,6 +21,7 @@ import {
   users,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import { businessRenewalFailedIn } from './business-pro-renew.js';
 import { personOf } from './owner.js';
 import { guarded, OperationError } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
@@ -69,9 +70,9 @@ export interface ProAutoRenewState {
 }
 
 /** One day before the month ends (the plan's `ends_at − 24h`). */
-const RENEW_LEAD_MS = 24 * 3_600_000;
+export const RENEW_LEAD_MS = 24 * 3_600_000;
 /** A lost charge answer is asked again (same key) no sooner than this. */
-const RETRY_AFTER_MS = 5 * 60_000;
+export const RETRY_AFTER_MS = 5 * 60_000;
 
 export async function proAutoRenewState(
   db: Database | Tx,
@@ -208,7 +209,7 @@ export async function turnOffProAutoRenew(
 export async function renewalFailedIn(
   tx: Tx,
   sealing: MailSealing,
-  row: Pick<PurchaseRow, 'profileId' | 'renewsPeriodId'>,
+  row: Pick<PurchaseRow, 'profileId' | 'businessId' | 'renewsPeriodId'>,
   now: Date,
 ): Promise<void> {
   if (!row.renewsPeriodId) return;
@@ -217,6 +218,9 @@ export async function renewalFailedIn(
     .from(proPeriods)
     .where(eq(proPeriods.id, row.renewsPeriodId));
   if (!period) return;
+  // A business's own card (Business Pro): its owners are told, never a page.
+  if (row.businessId !== null)
+    return businessRenewalFailedIn(tx, sealing, row.businessId, period, now);
   await tx
     .update(proAutoRenew)
     .set({ failedPeriodId: period.id, updatedAt: now })
@@ -290,7 +294,8 @@ async function afterCharge(
   );
 }
 
-async function chargeOnce(
+/** One charge of a saved card for a purchase already opened, a page's or a business's. */
+export async function chargeOnce(
   db: Database,
   input: {
     provider: ProAutoRenewProvider;

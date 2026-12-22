@@ -1,8 +1,11 @@
 import type { FeatureSwitch, LiveMessage } from '@tipme/contracts';
 import {
+  businessLiveAudience,
   expireDuePeriods,
   livePaymentsHolds,
+  renewBusinessesAutomatically,
   renewProAutomatically,
+  sendBusinessProReminders,
   sendProReminders,
   type Database,
   type MailSealing,
@@ -29,11 +32,14 @@ export async function handleProExpire(deps: {
    * plan. Null or left out when no revalidation secret is set.
    */
   revalidateGiving?: ((slug: string) => Promise<void>) | null;
+  /** A business's public pages, by slug, after Business Pro ended or started again. */
+  revalidateBusiness?: ((slug: string) => Promise<void>) | null;
   publishLive: (messages: LiveMessage[]) => Promise<void>;
   revalidateWithinMs?: number;
   log?: (entry: Record<string, unknown>) => void;
   /** For tests: the sweep itself has its own integration tests. */
   expire?: typeof expireDuePeriods;
+  audience?: typeof businessLiveAudience;
   /** The `giving` switch: Giving organisations' months are swept only while it is on (Task 13). */
   givingOn?: boolean;
 }): Promise<'swept'> {
@@ -57,8 +63,19 @@ export async function handleProExpire(deps: {
           organisations.map((change) => revalidateGiving(change.slug)),
         )
       : Promise.resolve([]);
+  // Business Pro ended or started again: the business's people are told (business.changed) and its
+  // public pages refreshed. Never a page's profile.changed.
+  const businesses = result.businessChanges ?? [];
+  const revalidateBusiness = deps.revalidateBusiness;
+  const businessesDone = Promise.allSettled([
+    ...businesses.map((change) => signalBusinessChanged(deps, change)),
+    ...(revalidateBusiness
+      ? businesses.map((change) => revalidateBusiness(change.slug))
+      : []),
+  ]);
+  const othersDone = Promise.all([givingDone, businessesDone]);
   if (result.changed.length === 0) {
-    await within(givingDone, deps);
+    await within(othersDone, deps);
     return 'swept';
   }
   await deps.publishLive(
@@ -73,8 +90,29 @@ export async function handleProExpire(deps: {
         result.changed.map((page) => revalidate(page.handleLower)),
       )
     : Promise.resolve([]);
-  await within(Promise.all([pagesDone, givingDone]), deps);
+  await within(Promise.all([pagesDone, othersDone]), deps);
   return 'swept';
+}
+
+/** `business.changed` to a business's managers and staff, as the API's signalBusiness sends it. */
+export async function signalBusinessChanged(
+  deps: {
+    db: Database;
+    publishLive: (messages: LiveMessage[]) => Promise<void>;
+    audience?: typeof businessLiveAudience;
+  },
+  { businessId }: { businessId: string },
+): Promise<void> {
+  const users = await (deps.audience ?? businessLiveAudience)(deps.db, {
+    businessId,
+  });
+  if (users.length > 0)
+    await deps.publishLive(
+      users.map((user) => ({
+        to: { user },
+        type: 'business.changed' as const,
+      })),
+    );
 }
 
 /** Waits for the revalidations, but no longer than `revalidateWithinMs`; late is only logged. */
@@ -172,4 +210,86 @@ export async function handleProRenew(deps: {
     holds: holds.length,
   });
   return held ? 'held' : 'renewed';
+}
+
+/** Buying Business Pro is open, besides the live payments hold (the API's rule, POST …/pro/purchases). */
+async function businessBillingOn(
+  switchOn: (key: FeatureSwitch) => Promise<boolean>,
+): Promise<boolean> {
+  const on = await Promise.all([
+    switchOn('business'),
+    switchOn('business_pro'),
+    switchOn('pro_billing'),
+    switchOn('business_pro_billing'),
+  ]);
+  return on.every(Boolean);
+}
+
+/**
+ * Business Pro's half of the `pro.renew` job (plan 2026-11-14, Task B2): charges only while
+ * `pro_auto_renew` is on, as personal Pro's. A new charge also needs buying Business Pro switched on
+ * and live payments not held; otherwise the sweep is held: only lost answers are asked again, with
+ * their own key. Past live payment holds are caught up as for personal Pro.
+ */
+export async function handleBusinessProRenew(deps: {
+  db: Database;
+  sealing: MailSealing;
+  now: () => Date;
+  providers: Iterable<[string, ProAutoRenewProvider]>;
+  switchOn: (key: FeatureSwitch) => Promise<boolean>;
+  log?: (entry: Record<string, unknown>) => void;
+  /** For tests. */
+  renew?: typeof renewBusinessesAutomatically;
+  holds?: typeof livePaymentsHolds;
+}): Promise<'skipped' | 'held' | 'renewed'> {
+  if (!(await deps.switchOn('pro_auto_renew'))) return 'skipped';
+  const held = !(
+    (await businessBillingOn(deps.switchOn)) &&
+    (await deps.switchOn('live_payments'))
+  );
+  const now = deps.now();
+  const holds = held
+    ? []
+    : await (deps.holds ?? livePaymentsHolds)(deps.db, {
+        since: new Date(now.getTime() - HOLD_CATCH_UP_MS),
+        now,
+      });
+  const totals = { charged: 0, retried: 0 };
+  for (const [providerName, provider] of deps.providers) {
+    if (!provider.chargeSavedCard) continue;
+    const result = await (deps.renew ?? renewBusinessesAutomatically)(deps.db, {
+      provider,
+      providerName,
+      now,
+      sealing: deps.sealing,
+      held,
+      holds,
+    });
+    totals.charged += result.charged;
+    totals.retried += result.retried;
+  }
+  deps.log?.({ event: 'business_pro.renew_swept', ...totals, held });
+  return held ? 'held' : 'renewed';
+}
+
+/**
+ * Business Pro's half of the `pro.reminders` job: once per month, 7 days before it ends, to every
+ * owner. Only while buying is switched on: a reminder to renew what can't be bought helps nobody.
+ */
+export async function handleBusinessProReminders(deps: {
+  db: Database;
+  sealing: MailSealing;
+  now: () => Date;
+  switchOn: (key: FeatureSwitch) => Promise<boolean>;
+  log?: (entry: Record<string, unknown>) => void;
+  remind?: typeof sendBusinessProReminders;
+}): Promise<'skipped' | 'reminded'> {
+  if (!(await businessBillingOn(deps.switchOn))) return 'skipped';
+  const { queued } = await (deps.remind ?? sendBusinessProReminders)(deps.db, {
+    now: deps.now(),
+    sealing: deps.sealing,
+    autoRenewOn: await deps.switchOn('pro_auto_renew'),
+  });
+  deps.log?.({ event: 'business_pro.reminders_sent', queued });
+  return 'reminded';
 }

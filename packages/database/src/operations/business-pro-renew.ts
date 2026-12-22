@@ -1,13 +1,49 @@
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import {
+  BUSINESS_PRO_REMINDER_DAYS,
+  businessLimits,
+  lagosDateWords,
+  proPeriodEnd,
+} from '@tipme/domain';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   businesses,
   businessManagers,
   businessProAutoRenew,
+  proPeriods,
+  proPurchases,
   users,
 } from '../schema.js';
+import { mailOwner } from './account-mail.js';
+import { businessHeadcount } from './business-limits.js';
+import { businessManagerUsers } from './business-ops.js';
 import { guarded, OperationError } from './errors.js';
-import type { ProAutoRenewProvider } from './pro-auto-renew.js';
+import type { MailSealing } from './mail-queue.js';
+import {
+  chargeOnce,
+  type ProAutoRenewProvider,
+  RENEW_LEAD_MS,
+  RETRY_AFTER_MS,
+} from './pro-auto-renew.js';
+import { currentProPrice } from './pro-price.js';
+import {
+  isOpenPurchase,
+  type PurchaseRow,
+  requestProPurchase,
+} from './pro-purchases.js';
 
 /*
  * Business Pro on a saved naira card (plan Task B2), behind `pro_auto_renew` as personal Pro's is,
@@ -23,6 +59,20 @@ export interface BusinessAutoRenewState {
   setBy: string | null;
 }
 
+/** The card's owner is still an open owner of the business: only then is it charged. */
+const cardOwnerStays = and(
+  eq(businessManagers.businessId, businessProAutoRenew.businessId),
+  eq(businessManagers.userId, businessProAutoRenew.setBy),
+  eq(businessManagers.role, 'owner'),
+  isNull(businessManagers.removedAt),
+);
+const cardReady = and(
+  eq(businessProAutoRenew.source, 'saved_card'),
+  eq(businessProAutoRenew.enabled, true),
+  isNotNull(businessProAutoRenew.paymentMethodReference),
+);
+
+/** Whether a card renews the business, and whose. */
 export async function businessAutoRenewState(
   db: Database | Tx,
   businessId: string,
@@ -30,23 +80,8 @@ export async function businessAutoRenewState(
   const [row] = await db
     .select({ setBy: businessProAutoRenew.setBy })
     .from(businessProAutoRenew)
-    .innerJoin(
-      businessManagers,
-      and(
-        eq(businessManagers.businessId, businessProAutoRenew.businessId),
-        eq(businessManagers.userId, businessProAutoRenew.setBy),
-        eq(businessManagers.role, 'owner'),
-        isNull(businessManagers.removedAt),
-      ),
-    )
-    .where(
-      and(
-        eq(businessProAutoRenew.businessId, businessId),
-        eq(businessProAutoRenew.source, 'saved_card'),
-        eq(businessProAutoRenew.enabled, true),
-        isNotNull(businessProAutoRenew.paymentMethodReference),
-      ),
-    );
+    .innerJoin(businessManagers, cardOwnerStays)
+    .where(and(eq(businessProAutoRenew.businessId, businessId), cardReady));
   return row
     ? { on: true, source: 'saved_card', setBy: row.setBy }
     : { on: false, source: null, setBy: null };
@@ -176,4 +211,368 @@ export async function turnOffBusinessAutoRenew(
       .where(eq(businessProAutoRenew.businessId, input.businessId)),
   );
   return { on: false };
+}
+
+// ---- The renewal sweep, reminders and notices ----
+
+/** Queues one mail to each of the business's open owners; returns how many were new. */
+async function mailOwners(
+  tx: Tx | Database,
+  sealing: MailSealing,
+  input: {
+    businessId: string;
+    type: string;
+    data: Record<string, unknown>;
+    /** The owner's id is added to it. */
+    dedupeKey: string;
+    now: Date;
+  },
+): Promise<number> {
+  const { businessId, now } = input;
+  const [business] = await tx
+    .select({ name: businesses.name })
+    .from(businesses)
+    .where(eq(businesses.id, businessId));
+  if (!business) return 0;
+  let queued = 0;
+  for (const userId of await businessManagerUsers(tx, businessId, {
+    owners: true,
+  })) {
+    const sent = await mailOwner(tx, sealing, {
+      userId,
+      type: input.type,
+      data: { businessId, businessName: business.name, ...input.data },
+      dedupeKey: `${input.dedupeKey}.${userId}`,
+      now,
+    });
+    if (sent?.created) queued += 1;
+  }
+  return queued;
+}
+
+/**
+ * A renewal refused, in the transaction that failed its purchase: the month is marked, every owner is
+ * told once, and the month runs into its grace. The card isn't tried again for it.
+ */
+export async function businessRenewalFailedIn(
+  tx: Tx,
+  sealing: MailSealing,
+  businessId: string,
+  period: { id: string; endsAt: Date; graceEndsAt: Date },
+  now: Date,
+): Promise<void> {
+  await tx
+    .update(businessProAutoRenew)
+    .set({ failedPeriodId: period.id, updatedAt: now })
+    .where(eq(businessProAutoRenew.businessId, businessId));
+  await mailOwners(tx, sealing, {
+    businessId,
+    type: 'business_pro_renewal_failed',
+    data: {
+      endsOn: lagosDateWords(period.endsAt),
+      graceEndsOn: lagosDateWords(period.graceEndsAt),
+    },
+    dedupeKey: `business_pro_renewal_failed.${period.id}`,
+    now,
+  });
+}
+
+/** The month and its grace are over and the business is on Free: every owner is told, once. */
+export async function mailBusinessProEnded(
+  tx: Tx,
+  sealing: MailSealing,
+  input: { businessId: string; periodId: string; now: Date },
+): Promise<void> {
+  const { businessId, now } = input;
+  const free = businessLimits('free');
+  await mailOwners(tx, sealing, {
+    businessId,
+    type: 'business_pro_ended',
+    data: {
+      ...(await businessHeadcount(tx, businessId, now)),
+      staffLimit: free.staff,
+      locationLimit: free.locations,
+    },
+    dedupeKey: `business_pro_ended.${input.periodId}`,
+    now,
+  });
+}
+
+/**
+ * Business Pro's renewal sweep, as renewProAutomatically is personal Pro's: each month in its last
+ * day whose business has a card on, with no month queued and no purchase open, gets exactly one
+ * `saved_card` purchase at the server's business price and one charge. A lost answer is asked again
+ * with the same key only. `held` (live payments held, or buying Business Pro switched off): no new
+ * charge, lost answers still asked. `holds`: months whose last day fell in a past hold are caught up
+ * while still in their grace.
+ */
+export async function renewBusinessesAutomatically(
+  db: Database,
+  input: {
+    provider: ProAutoRenewProvider;
+    providerName: string;
+    now: Date;
+    sealing: MailSealing;
+    limit?: number;
+    held?: boolean;
+    holds?: { from: Date; to: Date }[];
+  },
+): Promise<{ charged: number; retried: number }> {
+  const { now, provider, providerName, sealing } = input;
+  const totals = { charged: 0, retried: 0 };
+  const due = input.held ? [] : await dueBusinessRenewals(db, input);
+  const price =
+    due.length > 0 ? await currentProPrice(db, now, 'business') : null;
+  for (const row of due) {
+    if (!price || !row.businessId) break;
+    if (!row.customerReference || !row.paymentMethodReference) continue;
+    let purchase: PurchaseRow;
+    try {
+      ({ purchase } = await requestProPurchase(db, {
+        subject: { businessId: row.businessId },
+        boughtBy: row.setBy,
+        method: 'saved_card',
+        expectedAmountMinor: price.amountMinor,
+        // One per month: a second run finds the purchase and stops (renews_period_id is unique).
+        idempotencyKey: `pro-renew.${row.periodId}`,
+        status: 'COLLECTING',
+        extra: { renewsPeriodId: row.periodId, provider: providerName },
+        now,
+      }));
+    } catch (error) {
+      // A purchase opened by hand, a month queued meanwhile, a business suspended, a price changed
+      // this moment: nothing to renew now. Anything else is trouble the job should report.
+      if (error instanceof OperationError) continue;
+      throw error;
+    }
+    if (purchase.status !== 'COLLECTING') continue;
+    await chargeOnce(db, {
+      provider,
+      purchase,
+      customerReference: row.customerReference,
+      paymentMethodReference: row.paymentMethodReference,
+      sealing,
+      now,
+    });
+    totals.charged += 1;
+  }
+  const lost = await db
+    .select({
+      purchase: proPurchases,
+      customerReference: businessProAutoRenew.customerReference,
+      paymentMethodReference: businessProAutoRenew.paymentMethodReference,
+    })
+    .from(proPurchases)
+    .innerJoin(
+      businessProAutoRenew,
+      // The same owner's card as was first charged: never another's for an answer lost.
+      and(
+        eq(businessProAutoRenew.businessId, proPurchases.businessId),
+        eq(businessProAutoRenew.setBy, proPurchases.boughtBy),
+      ),
+    )
+    .innerJoin(businessManagers, cardOwnerStays)
+    .where(
+      and(
+        cardReady,
+        eq(proPurchases.method, 'saved_card'),
+        eq(proPurchases.status, 'UNKNOWN'),
+        eq(proPurchases.provider, providerName),
+        lte(
+          proPurchases.lastCheckedAt,
+          new Date(now.getTime() - RETRY_AFTER_MS),
+        ),
+      ),
+    )
+    .limit(input.limit ?? 50);
+  for (const row of lost) {
+    if (!row.customerReference || !row.paymentMethodReference) continue;
+    await chargeOnce(db, {
+      provider,
+      purchase: row.purchase,
+      customerReference: row.customerReference,
+      paymentMethodReference: row.paymentMethodReference,
+      sealing,
+      now,
+    });
+    totals.retried += 1;
+  }
+  return totals;
+}
+
+/** The months to renew now, each with the card that renews it. */
+function dueBusinessRenewals(
+  db: Database,
+  input: {
+    providerName: string;
+    now: Date;
+    limit?: number;
+    holds?: { from: Date; to: Date }[];
+  },
+) {
+  const { now } = input;
+  const inLastDay = and(
+    eq(proPeriods.status, 'ACTIVE'),
+    gt(proPeriods.endsAt, now),
+    lte(proPeriods.endsAt, new Date(now.getTime() + RENEW_LEAD_MS)),
+  );
+  const keptBack = (input.holds ?? []).map((hold) =>
+    and(
+      inArray(proPeriods.status, ['ACTIVE', 'GRACE']),
+      lte(proPeriods.endsAt, now),
+      gt(proPeriods.graceEndsAt, now),
+      gt(proPeriods.endsAt, hold.from),
+      lt(proPeriods.endsAt, new Date(hold.to.getTime() + RENEW_LEAD_MS)),
+      // Still the latest month: one bought by hand since replaces it.
+      sql`NOT EXISTS (SELECT 1 FROM pro_periods later
+             WHERE later.business_id = ${proPeriods.businessId} AND later.ends_at > ${proPeriods.endsAt})`,
+    ),
+  );
+  return db
+    .select({
+      periodId: proPeriods.id,
+      businessId: proPeriods.businessId,
+      setBy: businessProAutoRenew.setBy,
+      customerReference: businessProAutoRenew.customerReference,
+      paymentMethodReference: businessProAutoRenew.paymentMethodReference,
+    })
+    .from(proPeriods)
+    .innerJoin(
+      businessProAutoRenew,
+      eq(businessProAutoRenew.businessId, proPeriods.businessId),
+    )
+    .innerJoin(businessManagers, cardOwnerStays)
+    .where(
+      and(
+        or(inLastDay, ...keptBack) as SQL,
+        cardReady,
+        eq(businessProAutoRenew.provider, input.providerName),
+        sql`NOT EXISTS (SELECT 1 FROM pro_purchases r WHERE r.renews_period_id = ${proPeriods.id})`,
+        noMonthQueued,
+      ),
+    )
+    .orderBy(asc(proPeriods.endsAt))
+    .limit(input.limit ?? 50);
+}
+
+const noMonthQueued = sql`NOT EXISTS (SELECT 1 FROM pro_periods queued
+  WHERE queued.business_id = ${proPeriods.businessId} AND queued.status = 'SCHEDULED')`;
+
+/**
+ * Business Pro's reminder (plan Task B2): once per month, from 7 days before it ends, to every open
+ * owner of a verified business, and none while the next month is queued or the month renews itself.
+ * After a refused renewal none goes either: its own mail said so. The worker sends these only while
+ * Business Pro can be bought.
+ */
+export async function sendBusinessProReminders(
+  db: Database,
+  input: { now: Date; sealing: MailSealing; autoRenewOn: boolean },
+): Promise<{ queued: number }> {
+  const { now } = input;
+  const horizon = new Date(
+    now.getTime() + BUSINESS_PRO_REMINDER_DAYS * 86_400_000,
+  );
+  const rows = await db
+    .select({
+      id: proPeriods.id,
+      businessId: businesses.id,
+      endsAt: proPeriods.endsAt,
+      graceEndsAt: proPeriods.graceEndsAt,
+    })
+    .from(proPeriods)
+    .innerJoin(businesses, eq(businesses.id, proPeriods.businessId))
+    .where(
+      and(
+        eq(businesses.status, 'verified'),
+        eq(proPeriods.status, 'ACTIVE'),
+        gt(proPeriods.endsAt, now),
+        lte(proPeriods.endsAt, horizon),
+        noMonthQueued,
+        sql`NOT EXISTS (SELECT 1 FROM business_pro_auto_renew failed
+               WHERE failed.business_id = ${proPeriods.businessId}
+                 AND failed.failed_period_id = ${proPeriods.id})`,
+        input.autoRenewOn
+          ? sql`NOT EXISTS (
+              SELECT 1 FROM business_pro_auto_renew renew
+                JOIN business_managers m ON m.business_id = renew.business_id
+                 AND m.user_id = renew.set_by AND m.role = 'owner' AND m.removed_at IS NULL
+               WHERE renew.business_id = ${proPeriods.businessId} AND renew.enabled
+                 AND renew.source = 'saved_card' AND renew.payment_method_reference IS NOT NULL)`
+          : sql`true`,
+      ),
+    );
+  if (rows.length === 0) return { queued: 0 };
+  const price = await currentProPrice(db, now, 'business');
+  let queued = 0;
+  for (const row of rows)
+    queued += await mailOwners(db, input.sealing, {
+      businessId: row.businessId,
+      type: 'business_pro_reminder',
+      data: {
+        endsOn: lagosDateWords(row.endsAt),
+        graceEndsOn: lagosDateWords(row.graceEndsAt),
+        ...(price ? { priceMinor: String(price.amountMinor) } : {}),
+      },
+      dedupeKey: `business_pro_reminder.${row.id}`,
+      now,
+    });
+  return { queued };
+}
+
+/**
+ * After a price change, in its transaction: every owner of each business that renews by itself is
+ * told the old price, the new one and when it is next charged, once per price. Whatever the
+ * auto-renew switch says, since the card is charged when it comes back on.
+ */
+export async function queueBusinessProPriceNotices(
+  tx: Tx,
+  sealing: MailSealing | undefined,
+  input: { priceId: string; fromMinor: bigint; toMinor: bigint; now: Date },
+): Promise<number> {
+  const { now } = input;
+  const renewing = await tx
+    .select({ businessId: businessProAutoRenew.businessId })
+    .from(businessProAutoRenew)
+    .innerJoin(businessManagers, cardOwnerStays)
+    .where(cardReady);
+  let queued = 0;
+  for (const { businessId } of renewing) {
+    const [latest] = await tx
+      .select({
+        endsAt: proPeriods.endsAt,
+        renewal: proPurchases.status,
+      })
+      .from(proPeriods)
+      .leftJoin(proPurchases, eq(proPurchases.renewsPeriodId, proPeriods.id))
+      .where(
+        and(
+          eq(proPeriods.businessId, businessId),
+          gt(proPeriods.graceEndsAt, now),
+        ),
+      )
+      .orderBy(sql`${proPeriods.endsAt} DESC`)
+      .limit(1);
+    // No month left to renew, or its renewal was refused: the card isn't charged.
+    if (!latest) continue;
+    if (latest.renewal !== null && !isOpenPurchase(latest.renewal)) continue;
+    // A charge already on its way took the old price: the new one starts a month later.
+    const ends =
+      latest.renewal === null ? latest.endsAt : proPeriodEnd(latest.endsAt);
+    const renewsAt = new Date(
+      Math.max(ends.getTime() - RENEW_LEAD_MS, now.getTime()),
+    );
+    if (!sealing) throw new OperationError('INVALID_INPUT');
+    queued += await mailOwners(tx, sealing, {
+      businessId,
+      type: 'business_pro_price_notice',
+      data: {
+        fromMinor: String(input.fromMinor),
+        toMinor: String(input.toMinor),
+        renewsOn: lagosDateWords(renewsAt),
+      },
+      dedupeKey: `business_pro_price.${input.priceId}.${businessId}`,
+      now,
+    });
+  }
+  return queued;
 }

@@ -16,6 +16,7 @@ import {
   PRO_PAID_BY,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import { mailBusinessProEnded } from './business-pro-renew.js';
 import { givingOwnerUserId } from './giving-access.js';
 import { applyGivingLapse, restoreGivingLapse } from './giving-plan.js';
 import { givingSettingsInForce } from './giving-settings.js';
@@ -526,8 +527,8 @@ const DUE = (now: Date) =>
  * end has come go into GRACE ("grace started" once), and months whose grace has ended are ENDED
  * ("Pro ended" once, unless something else still keeps Pro on). One profile per transaction, under
  * its lock, so a confirmation racing it lands wholly before or after. Business months (Business
- * Pro) are swept the same way, one business per transaction under the business lock; their
- * notices come with Phase B's mail. Organisation months (Giving Pro) too, under the organisation
+ * Pro) are swept the same way, one business per transaction under the business lock, with "Business
+ * Pro ended" to every owner once. Organisation months (Giving Pro) too, under the organisation
  * lock, with "grace started" and "Giving Pro ended" to the owner once each.
  */
 export async function expireDuePeriods(
@@ -608,7 +609,17 @@ export async function expireDuePeriods(
     const result = await guarded(() =>
       db.transaction(async (tx) => {
         const before = await lockBusiness(tx, businessId);
-        const count = await moveMonths(tx, { businessId }, now, {});
+        const count = await moveMonths(tx, { businessId }, now, {
+          ended: async (row) => {
+            const { plan } = await recomputeBusinessPlan(tx, businessId, now);
+            if (plan === 'free')
+              await mailBusinessProEnded(tx, input.sealing, {
+                businessId,
+                periodId: row.id,
+                now,
+              });
+          },
+        });
         const plan = await recomputeBusinessPlan(tx, businessId, now);
         return {
           change:
@@ -706,7 +717,7 @@ export async function sendProReminders(
     .from(proPeriods)
     .where(
       and(
-        // A business's months have their own reminders (Business Pro, Phase B).
+        // A business's months have their own reminders (sendBusinessProReminders).
         isNotNull(proPeriods.profileId),
         eq(proPeriods.status, 'ACTIVE'),
         gt(proPeriods.endsAt, now),

@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
+import { seedBusiness } from '../../packages/database/test/integration/business-fixtures.mjs';
 import { newTotpSecret, totpAt } from '../../packages/domain/dist/index.js';
 import {
   MAIL_SEAL_KEY,
@@ -600,4 +601,46 @@ test('staff send the old price through the API and read it back on the row', asy
     }),
   });
   assert.equal(refused.status, 400);
+});
+
+test('a new Business Pro price is told to owners of a business that renews itself; the old price alone is not', async () => {
+  await setSwitch(database.pool, 'business', true);
+  await setSwitch(database.pool, 'business_pro', true);
+  const [{ id: owner }] = await q(
+    `INSERT INTO users (id, email, email_verified_at)
+     VALUES (gen_random_uuid(), 'owner-price@example.com', now()) RETURNING id`,
+  );
+  const { businessId } = await seedBusiness(database, { owner });
+  await q(
+    `INSERT INTO business_pro_auto_renew (business_id, source, enabled, provider, customer_reference,
+       payment_method_reference, set_by)
+     VALUES ($1, 'saved_card', true, 'mock', 'cust_1', 'pm_1', $2)`,
+    [businessId, owner],
+  );
+  await q(
+    `INSERT INTO pro_periods (id, business_id, starts_at, ends_at, grace_ends_at, status, paid_by, amount_minor, currency)
+     VALUES (gen_random_uuid(), $1, now(), now() + interval '30 days', now() + interval '33 days', 'ACTIVE', 'card', 500000, 'NGN')`,
+    [businessId],
+  );
+  const session = await opsSignIn(
+    stack.api,
+    database.db,
+    `+23485${String(Date.now()).slice(-8)}`,
+  );
+  const change = async (body) => {
+    const response = await fetch(`${stack.api}/v1/ops/business-pro-price`, {
+      method: 'POST',
+      headers: browserHeaders(session.cookie),
+      body: JSON.stringify({ ...body, reason: REASON }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+  };
+  const notices = () =>
+    q(
+      `SELECT user_id FROM mail_messages WHERE type = 'business_pro_price_notice'`,
+    );
+  await change({ amountMinor: '500000', oldAmountMinor: '700000' });
+  assert.deepEqual(await notices(), []);
+  await change({ amountMinor: '600000' });
+  assert.deepEqual(await notices(), [{ user_id: owner }]);
 });

@@ -758,7 +758,7 @@ export async function confirmProCheckout(
             ...event,
           });
           // An automatic renewal refused: the normal reminders and grace take over.
-          if (row.method === 'saved_card' && row.profileId !== null)
+          if (row.method === 'saved_card')
             await renewalFailedIn(tx, input.sealing, row, now);
         }
         return done('failed');

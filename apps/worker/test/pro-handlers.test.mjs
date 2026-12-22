@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { featureOn, resetFeatureSwitchMemory } from '@tipme/database';
 import {
+  handleBusinessProReminders,
+  handleBusinessProRenew,
   handleProExpire,
   handleProReminders,
   handleProRenew,
@@ -283,4 +285,108 @@ test('pro.renew: a failed read of the hold reads closed, so nothing new is charg
   assert.equal(calls[0].held, true);
   assert.equal(asked.length, 0);
   resetFeatureSwitchMemory();
+});
+
+// ---- Business Pro (plan 2026-11-14, Task B2) ----
+
+test('Business Pro ending refreshes /b/<slug> and tells the business’s people, no page', async () => {
+  const slugs = [];
+  const published = [];
+  await handleProExpire({
+    db: {},
+    sealing,
+    now: () => new Date('2026-12-22T09:00:00Z'),
+    revalidate: async () => assert.fail('no page changed'),
+    revalidateBusiness: async (slug) => slugs.push(slug),
+    publishLive: async (messages) => published.push(...messages),
+    audience: async (_db, { businessId }) => [`${businessId}-owner`],
+    expire: async () => ({
+      moved: 2,
+      changed: [],
+      organisationChanges: [],
+      businessChanges: [
+        { businessId: 'b1', slug: 'yellow-chilli', plan: 'free' },
+        { businessId: 'b2', slug: 'nok', plan: 'pro' },
+      ],
+    }),
+  });
+  assert.deepEqual(slugs, ['yellow-chilli', 'nok']);
+  assert.deepEqual(published, [
+    { to: { user: 'b1-owner' }, type: 'business.changed' },
+    { to: { user: 'b2-owner' }, type: 'business.changed' },
+  ]);
+});
+
+test('the business revalidator posts the slug as the web route takes it', async () => {
+  const { workerBusinessRevalidator } = await import('../dist/revalidate.js');
+  assert.equal(
+    workerBusinessRevalidator({ WEB_ORIGIN: 'https://usetipme.xyz' }),
+    null,
+  );
+  const sent = [];
+  const revalidate = workerBusinessRevalidator(
+    {
+      WEB_ORIGIN: 'https://usetipme.xyz',
+      WEB_REVALIDATE_SECRET: 'test-secret',
+    },
+    {
+      fetchImpl: async (_url, init) => {
+        sent.push(JSON.parse(init.body));
+        return new Response('{}', { status: 200 });
+      },
+    },
+  );
+  await revalidate('yellow-chilli');
+  await revalidate('');
+  assert.deepEqual(sent, [
+    { business: 'yellow-chilli', secret: 'test-secret' },
+  ]);
+});
+
+test('businesses renew only with auto-renew on; any buying switch off, or a hold, charges nothing new', async () => {
+  const run = async (off) => {
+    const { deps, calls } = renewDeps({
+      deps: { switchOn: async (key) => key !== off },
+    });
+    return { outcome: await handleBusinessProRenew(deps), calls };
+  };
+  assert.deepEqual(await run('pro_auto_renew'), {
+    outcome: 'skipped',
+    calls: [],
+  });
+  for (const key of [
+    'live_payments',
+    'business',
+    'business_pro',
+    'pro_billing',
+    'business_pro_billing',
+  ]) {
+    const { outcome, calls } = await run(key);
+    assert.equal(outcome, 'held', key);
+    assert.equal(calls.length, 1, key);
+    assert.equal(calls[0].held, true, key);
+  }
+  const { outcome, calls } = await run(null);
+  assert.equal(outcome, 'renewed');
+  assert.equal(calls[0].held, false);
+});
+
+test('business reminders go only while Business Pro can be bought', async () => {
+  const seen = [];
+  const run = (off) =>
+    handleBusinessProReminders({
+      db: {},
+      sealing,
+      now: () => new Date(),
+      switchOn: async (key) => key !== off,
+      remind: async (_db, input) => {
+        seen.push(input.autoRenewOn);
+        return { queued: 1 };
+      },
+    });
+  assert.equal(await run('business_pro_billing'), 'skipped');
+  assert.equal(await run('pro_billing'), 'skipped');
+  assert.equal(await run('pro_auto_renew'), 'reminded');
+  assert.equal(await run(null), 'reminded');
+  assert.deepEqual(seen, [false, true]);
 });
