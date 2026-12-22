@@ -53,9 +53,12 @@ test('the first start writes every switch: from the old variable if set, else th
       await rows('SELECT key, enabled, source, reason FROM feature_switches')
     ).map((r) => [r.key, r]),
   );
-  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24, and the live payments hold's `live_payments` (spec 2026-12-14) makes 25, and the public API's `developer_api` (spec 2026-12-16) makes 26, and test mode's `developer_test_mode` (step 2) makes 27, and Connect with TipMe's `oauth_apps` (step 8) makes 28, and buying Business Pro's `business_pro_billing` (22 Dec 2026) makes 29, and app fees' `developer_app_fees` (step 9, a money switch) makes 30.
+  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24, and the live payments hold's `live_payments` (spec 2026-12-14) makes 25, and the public API's `developer_api` (spec 2026-12-16) makes 26, and test mode's `developer_test_mode` (step 2) makes 27, and Connect with TipMe's `oauth_apps` (step 8) makes 28, and buying Business Pro's `business_pro_billing` (22 Dec 2026) makes 29, and app fees' `developer_app_fees` (step 9, a money switch) makes 30, and TipMe's own payment page's `own_checkout` (22 Dec 2026, a money switch) makes 31.
   assert.equal(Object.keys(stored).length, FEATURE_SWITCHES.length);
-  assert.equal(FEATURE_SWITCHES.length, 30);
+  assert.equal(FEATURE_SWITCHES.length, 31);
+  // TipMe's own payment page starts off everywhere until the owner turns it on.
+  assert.equal(stored.own_checkout.enabled, false);
+  assert.equal(stored.own_checkout.source, 'default');
   // Buying Business Pro starts off everywhere until the owner turns it on.
   assert.equal(stored.business_pro_billing.enabled, false);
   assert.equal(stored.business_pro_billing.source, 'default');

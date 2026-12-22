@@ -70,6 +70,9 @@ export const FEATURE_SWITCHES = [
   // Public API step 9: an OAuth app's own fee on top of tips (You collect only). A money switch, off;
   // it refuses to turn on until staff store the app fee cap (APP_FEE_CAP_NOT_SET).
   'developer_app_fees',
+  // Paying on TipMe's own page (spec 2026-12-22-own-checkout-design; owner, 22 Dec 2026): tips TipMe
+  // collects open at /pay/<tip> instead of the payment partner's page. Off everywhere.
+  'own_checkout',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -372,6 +375,17 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // Built (owner, 21 Dec 2026, "move app fees like tip shares"): fees move to the app owner's
     // receive-only account and App earnings are withdrawn from there. Turning it on still waits for
     // the cap and the processing payer (APP_FEE_CAP_NOT_SET).
+  },
+  own_checkout: {
+    label: 'Paying on TipMe’s own page',
+    description:
+      'Tips that TipMe collects are paid on TipMe’s own page instead of our payment partner’s. Other tips are unchanged. Off, new tips use the partner’s page; a payment already opened finishes where it started.',
+    money: true,
+    default: false,
+    env: null,
+    // The server side is step 1; the page itself is step 2. Until then turning it on would send
+    // supporters to a page that is not there. The PR that builds the page removes this mark.
+    notBuilt: true,
   },
 };
 
