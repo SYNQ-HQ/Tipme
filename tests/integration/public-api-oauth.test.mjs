@@ -34,6 +34,41 @@ const REDIRECT = 'https://books.example.com/oauth/tipme';
 const RETURN = 'https://books.example.com/thanks';
 const sealing = mailSealing(Buffer.alloc(32, 7));
 
+/**
+ * The limits count calls per clock minute. If the minute turned while `run` was counting, its calls
+ * fell in two windows and prove nothing, so it runs again; `run` makes its own app, so its count
+ * starts at zero each time.
+ */
+async function withinOneMinute(run) {
+  const minute = () => Math.floor(Date.now() / 60_000);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const started = minute();
+    const result = await run();
+    if (minute() === started) return result;
+  }
+  throw new Error('the clock minute turned in each of 3 runs');
+}
+
+/** `count` calls to /v1/me, 20 at a time: how many got each status, and one refused answer. */
+async function manyCalls(token, count) {
+  const statuses = {};
+  let refusal;
+  for (let sent = 0; sent < count; sent += 20) {
+    const answers = await Promise.all(
+      Array.from({ length: Math.min(20, count - sent) }, () =>
+        call('/v1/me', token),
+      ),
+    );
+    for (const answer of answers) {
+      statuses[answer.status] = (statuses[answer.status] ?? 0) + 1;
+      if (answer.status === 200) await answer.arrayBuffer();
+      else if (refusal) await answer.arrayBuffer();
+      else refusal = answer;
+    }
+  }
+  return { statuses, refusal };
+}
+
 let database;
 let stack;
 let redis;
@@ -509,8 +544,12 @@ test('the request log shows the app, never a token', async () => {
 });
 
 test("an app's calls have their own window: 60 a minute unreviewed, not the account's", async () => {
-  const app = await newApp({ reviewed: false });
-  const tokens = await tokensFor(app);
+  const { statuses, refusal } = await withinOneMinute(async () => {
+    const tokens = await tokensFor(await newApp({ reviewed: false }));
+    return manyCalls(tokens.access_token, 61);
+  });
+  assert.deepEqual(statuses, { 200: 60, 429: 1 });
+  await refused(refusal, 429, 'RATE_LIMITED');
   const key = await createApiKey(database.db, {
     userId: ADA.userId,
     name: 'Ada server',
@@ -518,9 +557,6 @@ test("an app's calls have their own window: 60 a minute unreviewed, not the acco
     kind: 'secret',
     scopes: ['pages:read'],
   });
-  let last;
-  for (let i = 0; i < 61; i++) last = await call('/v1/me', tokens.access_token);
-  await refused(last, 429, 'RATE_LIMITED');
   // Ada's own key still has her whole window.
   const mine = await fetch(`${stack.api}/v1/me`, {
     headers: { authorization: `Bearer ${key.key}` },
@@ -719,13 +755,16 @@ test('M-7: the public sweep deletes codes and tokens a day past expiry, nothing 
 });
 
 test('M-12: a reviewed app has 600 calls a minute on an account, then 429', async () => {
-  const app = await newApp();
-  const tokens = await tokensFor(app);
-  const first = await call('/v1/me', tokens.access_token);
-  assert.equal(first.status, 200);
-  assert.equal(first.headers.get('ratelimit-limit'), '600');
-  let last;
-  for (let i = 0; i < 600; i++)
-    last = await call('/v1/me', tokens.access_token);
-  await refused(last, 429, 'RATE_LIMITED');
+  const { limit, statuses, refusal } = await withinOneMinute(async () => {
+    const tokens = await tokensFor(await newApp());
+    const first = await call('/v1/me', tokens.access_token);
+    assert.equal(first.status, 200);
+    return {
+      limit: first.headers.get('ratelimit-limit'),
+      ...(await manyCalls(tokens.access_token, 600)),
+    };
+  });
+  assert.equal(limit, '600');
+  assert.deepEqual(statuses, { 200: 599, 429: 1 });
+  await refused(refusal, 429, 'RATE_LIMITED');
 });
