@@ -5,8 +5,12 @@
     "tip-links-and-qr",
     "api-keys",
     "test-mode",
+    "checkouts",
+    "idempotency",
     "webhooks",
+    "rate-limits",
     "connect-with-tipme",
-    "app-fees"
+    "app-fees",
+    "going-live"
   ]
 }

@@ -73,7 +73,10 @@ export const publicApiCreateCheckoutSchema = z
     currency: z.literal('NGN'),
     /** Shown to the supporter and the recipient, as on the tip page. */
     supporter_name: z.string().trim().min(1).max(60).optional(),
-    /** For the recipient, as on the tip page. Never shown on the pay page. */
+    /**
+     * For the recipient, as on the tip page. On a live checkout it is shown on the hosted pay page,
+     * pre-filled and editable (board C1); private notes belong in `metadata`.
+     */
     message: z.string().trim().min(1).max(280).optional(),
     /** Must equal one of the key's return URLs exactly. */
     return_url: z.string().max(RETURN_URL_MAX_LENGTH).optional(),

@@ -1,0 +1,98 @@
+---
+title: Idempotency
+description: Retry a request safely with an Idempotency-Key, so a timeout never makes a second checkout.
+---
+
+Networks fail. If your request to make a checkout times out, you can't tell whether TipMe made it. An `Idempotency-Key` lets you send the same request again and get the same answer, never a second checkout.
+
+## Which requests need one
+
+Every `POST` to the API needs an `Idempotency-Key` header. Today that is `POST /v1/checkouts`. Without one you get `IDEMPOTENCY_KEY_REQUIRED` (400). `GET` requests change nothing, so they need none.
+
+The key is any 1 to 255 printable characters, and not only spaces.
+
+```bash
+curl https://open.usetipme.xyz/v1/checkouts \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY" \
+  -H "Idempotency-Key: order-1042-1" \
+  -H "Content-Type: application/json" \
+  -d '{"page":"ada","amount":"500000","currency":"NGN"}'
+```
+
+## What happens when you send it again
+
+TipMe keeps each key for **24 hours** from the first request.
+
+- **Same key, same body:** you get the first answer again, exactly as it was, with the same status and the same checkout. The answer carries `Idempotent-Replayed: true`, so you can tell. If the first request is still being answered, the second waits for it.
+- **Same key, different body:** you get `IDEMPOTENCY_CONFLICT` (409). A key belongs to one request: use a new key for a new request.
+- **After 24 hours** TipMe forgets the key, and the same key and body make a new checkout.
+
+A replay is the first answer as it was, not the checkout as it is now: its `status` may say `pending` long after the checkout was paid or expired. For the current status, read `GET /v1/checkouts/{id}`.
+
+"Same body" means the same fields with the same values; the order of the fields doesn't matter.
+
+Only a successful answer is kept. If the first request was refused, for example with `VALIDATION_FAILED` or `RATE_LIMITED`, nothing is kept: fix the request and send it again with the same key.
+
+Keys belong to the API key that sent them. Test and live keys never share one, and the same `Idempotency-Key` sent with a different API key (even a rolled one) is a new request. See [API keys](/guides/api-keys#rolling-a-key).
+
+## Before you make another checkout for an order
+
+An idempotency key protects one request, not the order. Before you make a second checkout for an order, read the checkout you saved on it with `GET /v1/checkouts/{id}`:
+
+- **`paid`**: stop. The order is paid.
+- **`paying`**: wait. The payment is under way; read it again in a little while or wait for the webhook.
+- **`pending`**: reuse it. Send the supporter to its `url` again.
+- **`failed` or `expired`**: make a new checkout with a new key, for example `order-1042-2`, and save both on the order.
+
+Never reuse an old key after 24 hours without that check: TipMe has forgotten it, so it makes a second checkout that can be paid as well as the first. If you change the amount for an order, do the same check first, because the old checkout may still be payable.
+
+## Choosing keys
+
+- **Make one key per checkout attempt**, such as `order-1042-1` or a random UUID, and save it on the order before you send the request, so every retry after a restart uses it.
+- **One key per request.** A new amount or a new attempt gets a new key, after the check above.
+- Don't put personal data, such as email addresses, in keys.
+
+## Retrying safely
+
+Retry with the same key and the same body when:
+
+- the request timed out or the connection dropped;
+- you got `500` (`INTERNAL_ERROR`) or `503` (`DEPENDENCY_UNAVAILABLE`);
+- you got `429` (`RATE_LIMITED`): wait `Retry-After` seconds first.
+
+Wait a little longer before each try (for example 1, 2, then 4 seconds, or `Retry-After` when it is sent) and stop after a few. Don't retry a `400`, `403` or `409` unchanged: the answer won't change.
+
+```js
+import { randomUUID } from 'node:crypto';
+
+// Make the key once and save it on the order before the first request.
+if (!order.idempotencyKey) {
+  order.idempotencyKey = randomUUID();
+  await saveOrder(order);
+}
+
+const tries = 4;
+for (let attempt = 0; attempt < tries; attempt++) {
+  let wait = 1000 * 2 ** attempt;
+  try {
+    const response = await fetch('https://open.usetipme.xyz/v1/checkouts', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}`,
+        'Idempotency-Key': order.idempotencyKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(checkoutBody),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status < 500 && response.status !== 429) return response;
+    const retryAfter = Number(response.headers.get('Retry-After'));
+    if (retryAfter > 0) wait = Math.min(retryAfter, 60) * 1000;
+  } catch {
+    // Timed out or the connection dropped: try again with the same key.
+  }
+  if (attempt < tries - 1)
+    await new Promise((resolve) => setTimeout(resolve, wait));
+}
+throw new Error('TipMe did not answer: try again later with the same key');
+```

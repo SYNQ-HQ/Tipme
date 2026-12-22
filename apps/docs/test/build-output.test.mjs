@@ -40,8 +40,12 @@ const PAGES = [
   'guides/tip-links-and-qr',
   'guides/api-keys',
   'guides/test-mode',
+  'guides/checkouts',
+  'guides/idempotency',
   'guides/webhooks',
+  'guides/rate-limits',
   'guides/connect-with-tipme',
+  'guides/going-live',
   'whats-new',
 ];
 
@@ -51,14 +55,28 @@ test('the static export has every page and a 404 page', { skip }, () => {
   assert.ok(existsSync(join(out, '404.html')));
 });
 
-test('every page shows the preview notice', { skip }, () => {
+// Open in production (owner, 22 Dec 2026): the preview banner is gone from every page.
+test('no page shows the preview notice', { skip }, () => {
   for (const page of PAGES)
-    assert.match(
+    assert.doesNotMatch(
       visible(html(page)),
-      /The TipMe API is not open yet/,
+      /The TipMe API is not open yet|Preview\./,
       page || 'home',
     );
 });
+
+// The API's doc_url is https://docs.usetipme.xyz/errors#CODE: the anchor must survive the build.
+test(
+  'the built errors page has an anchor for each code',
+  { skip },
+  async () => {
+    const { PUBLIC_API_ERROR_CODES } =
+      await import('../../../packages/contracts/src/public-api/errors.ts');
+    const markup = html('errors');
+    for (const code of PUBLIC_API_ERROR_CODES)
+      assert.match(markup, new RegExp(`id="${code}"`), code);
+  },
+);
 
 test(
   'the reference renders GET /v1/me and GET /v1/pages/{handle}',
@@ -75,7 +93,7 @@ test(
       .join('\n');
     assert.match(text, /\/v1\/me\b/);
     assert.match(text, /\/v1\/pages\/\{handle\}/);
-    assert.match(text, /Try it is coming with test mode/);
+    assert.match(text, /Try it isn’t on these pages yet/);
   },
 );
 

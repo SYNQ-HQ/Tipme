@@ -7,10 +7,10 @@ import {
 } from 'fumadocs-ui/layouts/docs/page';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { OpenAPIPage } from '@/components/api-page';
 import { getMDXComponents } from '@/components/mdx';
-import { PreviewNotice } from '@/components/preview-notice';
 import { source } from '@/lib/source';
 
 type Props = { params: Promise<{ slug?: string[] }> };
@@ -23,13 +23,12 @@ export default async function Page({ params }: Props) {
   if (page.type === 'openapi') {
     return (
       <DocsPage full>
-        <PreviewNotice />
         <DocsTitle>{page.data.title}</DocsTitle>
         {/* The operation's own description shows below, from the OpenAPI file. */}
         <DocsBody>
-          <Callout title="Try it is coming with test mode">
-            A console to call this route with a test key will appear here once
-            test mode opens.
+          <Callout title="Try it isn’t on these pages yet">
+            Call this route from your own computer with a test key, as in the{' '}
+            <Link href="/quick-start">quick start</Link>.
           </Callout>
           <OpenAPIPage {...page.data.getOpenAPIPageProps()} />
         </DocsBody>
@@ -40,7 +39,6 @@ export default async function Page({ params }: Props) {
   const { body: MDX, toc } = await page.data.load();
   return (
     <DocsPage toc={toc} full={page.data.full}>
-      <PreviewNotice />
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
