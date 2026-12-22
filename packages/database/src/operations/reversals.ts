@@ -65,7 +65,7 @@ const TIPME_SIDE: ReadonlySet<string> = new Set([
 ]);
 
 const ownerKey = (line: LedgerLine) =>
-  `${line.account}|${line.profileId ?? ''}|${line.businessId ?? ''}`;
+  `${line.account}|${line.profileId ?? ''}|${line.businessId ?? ''}${line.oauthAppId ? `|${line.oauthAppId}` : ''}`;
 
 /**
  * Business release 2 (Q7, Q8): takes back a refunded or charged-back tip. A refund (owner, 14 Nov
@@ -142,6 +142,7 @@ export async function reverseTip(
       account: ledgerAccounts.code,
       profileId: ledgerEntries.profileId,
       businessId: ledgerEntries.businessId,
+      oauthAppId: ledgerEntries.oauthAppId,
       side: ledgerEntries.side,
       amountMinor: ledgerEntries.amountMinor,
     })
@@ -165,6 +166,7 @@ export async function reverseTip(
     amountMinor: row.amountMinor,
     ...(row.profileId ? { profileId: row.profileId } : {}),
     ...(row.businessId ? { businessId: row.businessId } : {}),
+    ...(row.oauthAppId ? { oauthAppId: row.oauthAppId } : {}),
   });
   // What is left of what the payment owed (its credit lines) after earlier reversals. TipMe's own
   // side (the partner balance and the provider fee) is never mirrored: the partner keeps its fee.

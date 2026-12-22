@@ -21,7 +21,7 @@ import {
   struckOldPrice,
   type PlanNotice,
 } from '@/lib/poster-settings';
-import { ASK_FOR_PRO } from '@/lib/pro-buy';
+import { ASK_FOR_PRO, RENEWAL_REFUSED } from '@/lib/pro-buy';
 import { Banner } from '../banner';
 
 /** The plan reads again when it changes (a purchase confirmed, staff turned Pro on). */
@@ -344,7 +344,9 @@ function PlanTiles() {
                 {plan.renewOn && (
                   <div className="dpst-planx-renew">
                     <p className="dpst-planx-note">
-                      Renews automatically on your saved card.
+                      {pro?.autoRenew.refused
+                        ? RENEWAL_REFUSED
+                        : 'Renews automatically on your saved card.'}
                     </p>
                     <button
                       type="button"

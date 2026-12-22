@@ -303,6 +303,16 @@ const chargeSchema = z.object({
   payment_id: z.string().min(1).max(200),
   status: z.string().min(1),
 });
+// https://docs.bachs.io/api-reference/payments/list-payments
+const paymentListSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string().max(200).nullable().optional(),
+      reference: z.string().nullable().optional(),
+    }),
+  ),
+  pagination: z.object({ has_more: z.boolean(), total: z.number() }),
+});
 // Errors the saved-card guide lists: nothing could be charged.
 const SAVED_CARD_REFUSALS = new Set([
   'NO_SAVED_PAYMENT_METHOD',
@@ -1247,6 +1257,32 @@ export function createBachsProvider(
         providerReference: `${PLATFORM_CHARGE_PREFIX}${providerIdentifier(charge.payment_id, 'charge reference')}`,
         // `processing` is not success: only the read-back says it was paid.
         status: status === 'failed' ? 'failed' : 'pending',
+      };
+    },
+
+    // GET /v1/payments?search=<our reference>, as the saved-card guide says to after a lost answer
+    // (guides/payments/charge-a-saved-card, "Errors"). The endpoint's own page doesn't list `search`,
+    // so a list of other payments may mean it was ignored: only an empty one is "not found".
+    async findSavedCardCharge({ reference }) {
+      const query = new URLSearchParams({
+        search: providerIdentifier(reference, 'reference'),
+      });
+      const { items, pagination } = await client.request({
+        method: 'GET',
+        path: `/v1/payments?${query}`,
+        schema: paymentListSchema,
+      });
+      if (items.length === 0 && !pagination.has_more && pagination.total === 0)
+        return null;
+      const [charge, another] = items.filter(
+        (item) => item.reference === reference,
+      );
+      if (!charge?.id || another)
+        throw new BachsProtocolError(
+          'Bachs did not answer a payment search by reference clearly',
+        );
+      return {
+        providerReference: `${PLATFORM_CHARGE_PREFIX}${providerIdentifier(charge.id, 'charge reference')}`,
       };
     },
 

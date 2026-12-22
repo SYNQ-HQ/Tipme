@@ -4,13 +4,23 @@ import {
   assertCurrency,
   feePolicyForPlan,
   planShareBps,
+  priceAppFee,
   priceTip,
   waivedFeeVersion,
+  type AppFeeSetting,
   type FeeBreakdown,
 } from '@tipme/domain';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { feeFreeCredits, profiles, tipQuotes } from '../schema.js';
+import {
+  feeFreeCredits,
+  oauthApps,
+  oauthGrants,
+  profiles,
+  tipQuotes,
+} from '../schema.js';
+import { appFeeCapInForce, feeSettingOf } from './app-fee-settings.js';
+import { cardCostInForce } from './card-cost-settings.js';
 import { shareInForce } from './share-at-tip.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -18,6 +28,7 @@ import { opsPageByHandle, tipAmountsOf } from './profiles.js';
 import { personOf } from './owner.js';
 import { planFeeRatesInForce } from './plan-fee-rates.js';
 import {
+  appOwnerOnCollect,
   collectionModeOf,
   decideCollectionMode,
   type CollectionMode,
@@ -45,6 +56,21 @@ export interface QuoteResult {
   share?: { businessBps: number; businessName: string };
   /** You collect (R7): the recipient's mode, fixed on this quote. */
   collectionMode: CollectionMode;
+  /**
+   * App fees (public API step 9): the app's fee on top of the tip, fixed on this quote; null with
+   * none. `breakdown.payerTotalMinor` is the tip alone; the supporter pays tip + `feeMinor`.
+   */
+  appFee: { appName: string; feeMinor: bigint } | null;
+}
+
+/** A quote made by an OAuth app's checkout (step 8 and 9): its app, grant and the fee it asked. */
+export interface QuoteApp {
+  appId: string;
+  grantId: string;
+  /** The checkout's `app_fee`, or null for the app's setting. */
+  asked: AppFeeSetting | null;
+  /** The `developer_app_fees` switch, read once by the caller. */
+  feesOn: boolean;
 }
 
 type QuoteInput = {
@@ -61,6 +87,8 @@ type QuoteInput = {
    * waivers. Required; a caller without one (untyped tests) reads as "no reading", never paused.
    */
   activeProvider: string;
+  /** Public API: the app whose checkout this is (its custom rate, its fee). */
+  app?: QuoteApp;
 } & (
   | {
       /**
@@ -121,11 +149,17 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
   const plan = profile.plan === 'pro' ? 'pro' : 'free';
   const rates = await planFeeRatesInForce(db, now);
   const policy = feePolicyForPlan(plan, rates);
-  const { bps: shareBps, custom } = planShareBps(
-    plan,
-    profile.customFeeBps === null ? null : BigInt(profile.customFeeBps),
-    rates,
-  );
+  // Public API step 9 (decision 10): an app's agreed rate replaces the plan rate and the account's
+  // own custom rate on tips through that app (a fee waiver or fee-free credit still wins, below).
+  const appRate = input.app ? await appCustomRate(db, input.app.appId) : null;
+  const { bps: shareBps, custom } =
+    appRate !== null
+      ? { bps: BigInt(appRate), custom: BigInt(appRate) }
+      : planShareBps(
+          plan,
+          profile.customFeeBps === null ? null : BigInt(profile.customFeeBps),
+          rates,
+        );
   const baseVersion =
     custom === null ? policy.version : `${policy.version}-custom-${custom}`;
   let breakdown: FeeBreakdown;
@@ -150,6 +184,7 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
     feeWaiverId,
     shared,
     collectionMode,
+    appFee,
   } = await db.transaction(async (tx) => {
     let waived = 0n;
     let chosen = priced;
@@ -224,6 +259,12 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
         addMinor: chosen.recipientNetMinor,
         binding: false,
       });
+    // App fees (step 9): only for a grant's checkout to a recipient TipMe collects for, with the
+    // switch on and a cap stored; priced at Pay, never refused here (Review Focus 4, 5).
+    const appFee =
+      input.app && input.app.feesOn && collectionMode === 'collect'
+        ? await priceQuoteAppFee(tx, input.app, chosen.tipMinor, now)
+        : null;
     await tx.insert(tipQuotes).values({
       id: quoteId,
       shareAgreementId: shared?.agreementId ?? null,
@@ -232,12 +273,17 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
       tipMinor: chosen.tipMinor,
       platformFeeMinor: chosen.platformFeeMinor,
       providerFeeMinor: chosen.providerFeeMinor,
-      payerTotalMinor: chosen.payerTotalMinor,
+      payerTotalMinor: chosen.payerTotalMinor + (appFee?.feeMinor ?? 0n),
       recipientNetMinor: chosen.recipientNetMinor,
       feePolicyVersion: version,
       waivedPlatformFeeMinor: waived,
       feeWaiverId: ruleId,
       collectionMode,
+      // A grant's quote names its app even with no fee: its tips came through the app.
+      appId: input.app?.appId ?? null,
+      appFeeMinor: appFee?.feeMinor ?? 0n,
+      appFeeProcessingMinor: appFee?.processingMinor ?? 0n,
+      appFeeProcessingPayer: appFee ? appFee.payer : null,
       expiresAt,
     });
     return {
@@ -247,6 +293,7 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
       feeWaiverId: ruleId,
       shared,
       collectionMode,
+      appFee,
     };
   });
   breakdown = finalBreakdown;
@@ -263,6 +310,9 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
     feeWaiverId,
     expiresAt,
     collectionMode,
+    appFee: appFee
+      ? { appName: appFee.appName, feeMinor: appFee.feeMinor }
+      : null,
     ...(shared
       ? {
           share: {
@@ -359,4 +409,88 @@ export async function pageHandleOf(
 ): Promise<string | null> {
   const page = await opsPageByHandle(db, raw);
   return page ? page.handle.toLowerCase() : null;
+}
+
+/** An app's agreed TipMe rate (F9), or null: each recipient's plan rate. */
+async function appCustomRate(
+  db: Database,
+  appId: string,
+): Promise<number | null> {
+  const [row] = await db
+    .select({ bps: oauthApps.customFeeBps })
+    .from(oauthApps)
+    .where(eq(oauthApps.id, appId));
+  return row?.bps ?? null;
+}
+
+/** The app's fee setting and the fee this grant allowed, read together; null if either is gone. */
+export async function appFeeTermsOf(
+  db: Database | Tx,
+  appId: string,
+  grantId: string,
+): Promise<{
+  appName: string;
+  setting: AppFeeSetting;
+  allowed: AppFeeSetting;
+} | null> {
+  const [row] = await db
+    .select({
+      appName: oauthApps.name,
+      kind: oauthApps.feeKind,
+      bps: oauthApps.feeBps,
+      amountMinor: oauthApps.feeAmountMinor,
+      allowedKind: oauthGrants.allowedFeeKind,
+      allowedBps: oauthGrants.allowedFeeBps,
+      allowedAmountMinor: oauthGrants.allowedFeeAmountMinor,
+    })
+    .from(oauthGrants)
+    .innerJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
+    .where(and(eq(oauthGrants.id, grantId), eq(oauthGrants.appId, appId)));
+  if (!row) return null;
+  return {
+    appName: row.appName,
+    setting: feeSettingOf(row),
+    allowed: feeSettingOf({
+      kind: row.allowedKind,
+      bps: row.allowedBps,
+      amountMinor: row.allowedAmountMinor,
+    }),
+  };
+}
+
+/**
+ * The app fee on a quote made at Pay: the app's setting (or the checkout's asked fee) cut to the
+ * person's allowed fee and the cap in force now; processing at the card rate in force. Null when no
+ * cap is stored or the fee comes to nothing. The hosted page previews it the same way before Pay.
+ */
+export async function priceQuoteAppFee(
+  tx: Database | Tx,
+  app: QuoteApp,
+  tipMinor: bigint,
+  now: Date,
+): Promise<{
+  appName: string;
+  feeMinor: bigint;
+  processingMinor: bigint;
+  payer: 'app' | 'tipme';
+} | null> {
+  const cap = await appFeeCapInForce(tx, now);
+  if (!cap) return null;
+  // I-3 (owner, 21 Dec 2026, option 1): never a fee whose owner can't be paid. An owner no longer on
+  // You collect means no fee; the hosted page shows none, and a page that showed one reads again.
+  if (!(await appOwnerOnCollect(tx, app.appId))) return null;
+  const terms = await appFeeTermsOf(tx, app.appId, app.grantId);
+  if (!terms) return null;
+  const { cost } = await cardCostInForce(tx, now);
+  const priced = priceAppFee({
+    tipMinor,
+    setting: terms.setting,
+    allowed: terms.allowed,
+    asked: app.asked,
+    capBps: BigInt(cap.capBps),
+    processing: { payer: cap.processingPayer, rateBps: cost.rateBps },
+    atPay: true,
+  });
+  if ('refused' in priced || priced.feeMinor === 0n) return null;
+  return { appName: terms.appName, ...priced };
 }

@@ -23,11 +23,13 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business',
     'business_owners',
     'business_pro',
+    'business_pro_billing',
     'business_shares',
     'business_signup',
     'campaign_pages',
     'dashboard_poster',
     'developer_api',
+    'developer_app_fees',
     'developer_test_mode',
     'giving',
     'giving_collect',
@@ -51,12 +53,15 @@ test('the registered switches, page_studio and refund_fee_return included for th
     assert.ok(entry.label.length > 2, key);
     assert.ok(entry.description.length > 10, key);
     // live_payments replaced no variable (spec 2026-12-14): it has none.
-    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps.
+    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
+    // nor business_pro_billing (owner, 22 Dec 2026).
     if (
+      key === 'business_pro_billing' ||
       key === 'live_payments' ||
       key === 'developer_api' ||
       key === 'developer_test_mode' ||
-      key === 'oauth_apps'
+      key === 'oauth_apps' ||
+      key === 'developer_app_fees'
     )
       assert.equal(entry.env, null);
     else assert.match(entry.env.name, /^[A-Z][A-Z0-9_]+$/);
@@ -68,7 +73,10 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     (key) => FEATURE_SWITCH_CATALOGUE[key].money,
   ).sort();
   assert.deepEqual(money, [
+    'business_pro_billing',
     'business_shares',
+    // Public API step 9: apps' own fee on tips.
+    'developer_app_fees',
     'giving',
     'giving_collect',
     'live_payments',
@@ -372,7 +380,7 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips and business_owners are marked not built; every other switch is built', async () => {
+test('team_tips and business_owners are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
   assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);

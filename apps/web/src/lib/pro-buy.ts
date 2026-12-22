@@ -18,6 +18,10 @@ import { apiFetch } from './session-client';
 
 export const ASK_FOR_PRO = 'mailto:support@usetipme.xyz?subject=TipMe%20Pro';
 
+/** Personal Pro, while the saved card was refused for this month (`MyPro.autoRenew.refused`). */
+export const RENEWAL_REFUSED =
+  'Your saved card was refused, so Pro won’t renew by itself this month. Pay yourself to keep it.';
+
 /** Where Pro is managed and where the checkout returns. */
 export const PLAN_HREF = '/dashboard/settings#plan';
 
@@ -41,41 +45,55 @@ export const readPurchase = (purchaseId: string) =>
     `/v1/me/pro/purchases/${encodeURIComponent(purchaseId)}`,
   );
 
-// The purchase this tab sent to the checkout, so Settings can follow it on the way back. Only an
-// id: no amount, no status. Storage can be blocked; then Settings shows the open purchase instead.
-const RETURN_KEY = 'tipme:pro-purchase';
-
-export function rememberPurchase(purchaseId: string): void {
-  try {
-    window.sessionStorage.setItem(RETURN_KEY, purchaseId);
-  } catch {
-    // Blocked storage: nothing to follow on return, which is safe.
-  }
+/**
+ * The purchase this tab sent to the checkout, so its page can follow it on the way back. Only an id:
+ * no amount, no status. Storage can be blocked; then the page shows the open purchase instead.
+ */
+export function purchaseMemory(key: string) {
+  return {
+    remember(purchaseId: string): void {
+      try {
+        window.sessionStorage.setItem(key, purchaseId);
+      } catch {
+        // Blocked storage: nothing to follow on return, which is safe.
+      }
+    },
+    returning(): string | null {
+      try {
+        return window.sessionStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    forget(): void {
+      try {
+        window.sessionStorage.removeItem(key);
+      } catch {
+        // Nothing stored.
+      }
+    },
+  };
 }
 
-export function returningPurchase(): string | null {
-  try {
-    return window.sessionStorage.getItem(RETURN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function forgetPurchase(): void {
-  try {
-    window.sessionStorage.removeItem(RETURN_KEY);
-  } catch {
-    // Nothing stored.
-  }
-}
+export const {
+  remember: rememberPurchase,
+  returning: returningPurchase,
+  forget: forgetPurchase,
+} = purchaseMemory('tipme:pro-purchase');
 
 export type StartResult =
   { ok: true } | { ok: false; message: string; priceChanged?: boolean };
 
 const REFUSALS: Record<string, string> = {
-  PRO_BILLING_OFF: 'Buying Pro isn’t open yet.',
   PRO_ALREADY_RENEWED:
     'Your next month is already paid. You can pay for another once it starts.',
+  // Only when it can't be continued from here: gone meanwhile, or it renews and this person hasn't said yes.
+  PRO_PURCHASE_OPEN:
+    'A payment is already open. Check it on this page before you pay.',
+  PRO_PAYMENT_IN_REVIEW:
+    'We’re still checking your last payment, so you can’t start a new one yet. We’ll email you when it’s sorted.',
+  BUSINESS_NOT_VERIFIED:
+    'Only a business TipMe has verified can buy this, and yours isn’t right now. Nothing was taken.',
   PRO_CHECKOUT_UNAVAILABLE:
     'Our payment partner can’t take this payment right now. Please try again in a few minutes.',
   NETWORK: 'We couldn’t reach TipMe. Check your connection and try again.',
@@ -96,11 +114,36 @@ const BALANCE_REFUSALS: Record<string, (amountMinor: string) => string> = {
     `Our payment partner couldn’t take this from your balance. Nothing was taken. ${INSTEAD}`,
 };
 
-const PRICE_CHANGED = {
-  ok: false,
+const priceChanged = (name: string) => ({
+  ok: false as const,
   priceChanged: true,
-  message: 'The price of Pro has changed. Check the new price and try again.',
-} as const;
+  message: `The price of ${name} has changed. Check the new price and try again.`,
+});
+
+const refusalOf = (code: string, name: string) =>
+  code === 'PRO_BILLING_OFF'
+    ? `Buying ${name} isn’t open yet.`
+    : (REFUSALS[code] ?? 'Something went wrong on our side. Please try again.');
+
+/** Whose month is bought: the person's own Pro, or a business's Business Pro (lib/business/pro-api.ts). */
+export interface ProSubject {
+  /** As the messages name it. */
+  name: string;
+  purchasesPath: string;
+  /** The purchase already open, to continue it. */
+  readOpen: () => Promise<ProPurchase | null>;
+  remember: (purchaseId: string) => void;
+}
+
+const MY_PRO: ProSubject = {
+  name: 'Pro',
+  purchasesPath: '/v1/me/pro/purchases',
+  readOpen: async () => {
+    const mine = await readMyPro();
+    return mine.ok ? mine.data.openPurchase : null;
+  },
+  remember: rememberPurchase,
+};
 
 /**
  * Opens a purchase at the price the person saw and goes to the checkout. A purchase already open
@@ -109,8 +152,9 @@ const PRICE_CHANGED = {
 export async function startPurchase(
   expectedAmountMinor: string,
   { autoRenew = false }: { autoRenew?: boolean } = {},
+  subject: ProSubject = MY_PRO,
 ): Promise<StartResult> {
-  const result = await apiFetch<ProPurchase>('/v1/me/pro/purchases', {
+  const result = await apiFetch<ProPurchase>(subject.purchasesPath, {
     method: 'POST',
     // autoRenew only when ticked (PRO_AUTO_RENEW): the server refuses it with the flag off.
     body: autoRenew
@@ -118,27 +162,29 @@ export async function startPurchase(
       : { expectedAmountMinor },
     headers: { 'idempotency-key': newUuid() },
   });
-  if (result.ok) return go(result.data);
+  if (result.ok) return go(result.data, subject);
   if (result.code === 'PRO_PURCHASE_OPEN') {
-    const mine = await readMyPro();
-    if (mine.ok && mine.data.openPurchase) return go(mine.data.openPurchase);
+    const open = await subject.readOpen();
+    if (open) return go(open, subject);
   }
-  if (result.code === 'PRO_PRICE_CHANGED') return PRICE_CHANGED;
-  return {
-    ok: false,
-    message:
-      REFUSALS[result.code] ??
-      'Something went wrong on our side. Please try again.',
-  };
+  if (result.code === 'PRO_PRICE_CHANGED') return priceChanged(subject.name);
+  // The switch went off, or another owner's card renews the business: paying without it still works.
+  if (autoRenew && result.code === 'VALIDATION_FAILED')
+    return {
+      ok: false,
+      message:
+        'Auto-renew can’t be turned on with this payment right now. Untick it and pay as usual.',
+    };
+  return { ok: false, message: refusalOf(result.code, subject.name) };
 }
 
-function go(purchase: ProPurchase): StartResult {
+function go(purchase: ProPurchase, subject: ProSubject): StartResult {
   if (!purchase.checkoutUrl)
     return {
       ok: false,
       message: 'This payment can’t be continued. Please start again.',
     };
-  rememberPurchase(purchase.purchaseId);
+  subject.remember(purchase.purchaseId);
   window.location.assign(purchase.checkoutUrl);
   return { ok: true };
 }
@@ -167,14 +213,13 @@ export async function payFromBalance(
     headers: { 'idempotency-key': newUuid() },
   });
   if (result.ok) return { ok: true, purchase: result.data };
-  if (result.code === 'PRO_PRICE_CHANGED') return PRICE_CHANGED;
+  if (result.code === 'PRO_PRICE_CHANGED') return priceChanged(MY_PRO.name);
   const refusal = BALANCE_REFUSALS[result.code];
   return {
     ok: false,
     message: refusal
       ? refusal(expectedAmountMinor)
-      : (REFUSALS[result.code] ??
-        'Something went wrong on our side. Please try again.'),
+      : refusalOf(result.code, MY_PRO.name),
   };
 }
 

@@ -63,7 +63,7 @@ Registered for open pull requests, so they can read the switch instead of adding
 Switches from merge train 2 (owner, 14 Nov 2026: each PR's flag became a switch before it shipped). None of
 these variables was ever in a deploy file, so nothing needs deleting from the servers; each still seeds its
 switch on a database with no row yet (local runs and the e2e stack, `playwright.config.ts`). Buying Business
-Pro (Phase B) is not here.
+Pro has its own switch, `business_pro_billing`, below.
 
 | Variable                  | Switch key        | Money | Default | What it does                                                                                     | Pull request |
 | ------------------------- | ----------------- | ----- | ------- | ------------------------------------------------------------------------------------------------ | ------------ |
@@ -71,6 +71,27 @@ Pro (Phase B) is not here.
 | `BUSINESS_SIGNUP_ENABLED` | `business_signup` | no    | off     | Signing up as a business with no personal page, the "verified" moment, the account switcher      | #211         |
 | `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Co-owners and handover (Phase E). **Not built yet**: can't be turned on (see below)              | #211         |
 | `CAMPAIGN_PAGES_ENABLED`  | `campaign_pages`  | no    | off     | A campaign link's own page (headline, description, cover) above the same tip area                | #220         |
+
+#### Buying Business Pro (22 Dec 2026)
+
+`business_pro_billing` (money, off by default, no variable) lets an owner of a verified business buy a month of
+Business Pro. It needs `business`, `business_pro` and `pro_billing` on too, and `live_payments` not held. Real
+money also needs live payments on and the business's slug let through, as a page's username is for Pro.
+
+1. Set the Business Pro price in Ops first (Business Pro price). A new database starts at ₦5,000 a month; one
+   that already existed keeps the price it has.
+2. Turn on `business_pro_billing`.
+
+Off, the plan still reads (`billingOn: false`) and nothing new can be bought. A payment already started still
+counts, and a month already paid for runs to its end. Automatic renewals also need `pro_auto_renew`; none is
+charged while any of these switches is off. While `live_payments` alone is held, no new renewal is charged, but one
+already sent whose answer was lost is still followed up. It is never simply sent again: the provider is first asked
+whether it has a charge with our reference, whatever the switches. Paid, it is booked; failed, it is a normal
+decline; still processing, or the lookup itself fails, we wait and look again. Only when the provider has no such
+charge, and at least 30 minutes after it was last sent, is it sent again with the same key and reference. After 23
+hours it is never sent again. A renewal still not settled by then, even one the provider has, opens one issue for
+staff, and the business can't buy until it is settled. A suspended business's card isn't charged. Personal Pro
+renewals work the same way. Paying from a business's balance isn't offered.
 
 ### Switches with nothing built behind them (16 Nov 2026)
 
@@ -105,7 +126,8 @@ lone admin can still turn it on alone, with the same owner alert, as for every m
   `paymentsHeld: true`, so it says "Paying online opens here soon." (never that the organisation isn't taking gifts);
 - a retry with the same idempotency key still gets back the tip, purchase or gift it already started, with its
   checkout link, so a payment started before the hold can finish. Only a new attempt or a new partner call is refused;
-- the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still asked again with its key.
+- the `pro.renew` sweep starts no new charge. A charge whose answer was lost is still looked up, and sent again
+  with its key only if the provider never received it.
   Once it is back on, a month whose last day fell in the hold is renewed once only if it is still in its grace at
   that moment and `pro_auto_renew` is on then (and it hasn't been renewed or replaced since). A month whose grace
   ended during the hold lapses as it would have, and is never charged later;

@@ -83,6 +83,11 @@ export interface CollectTransferReader {
 
 export interface SeriousActionServices {
   sealing: MailSealing;
+  /**
+   * This copy is production (isProductionCopy), not staging or a preview. Left out: production, the
+   * safe reading. Round 5 (N-1): the app fees sandbox record gates `developer_app_fees` only here.
+   */
+  production?: boolean;
   authCodeSecret: string;
   /** Used only by `prepare`, outside the transaction. */
   payoutReader?: (name: string) => StaffPayoutReader;

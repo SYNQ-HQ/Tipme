@@ -105,6 +105,8 @@ export function notifTapHint(href: string): string | null {
       ? SETTINGS[hash]
       : page === 'giving'
         ? GIVING[hash]
-        : undefined;
+        : page === 'business' && hash === 'plan'
+          ? 'Plan'
+          : undefined;
   return section ? `Opens ${name} › ${section}` : `Opens ${name}`;
 }

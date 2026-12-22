@@ -15,7 +15,7 @@ import { madeOn, refusal } from '@/lib/developers/developer-words';
 import {
   blankAppForm,
   bodyOf,
-  fieldErrors,
+  formErrorsOf,
   formOf,
   markedLine,
   reviewWords,
@@ -44,7 +44,9 @@ import {
 } from '../parts';
 import { CodeStep } from '../key-sheets';
 import { AppFormBody, LOGO_REFUSED } from './app-form';
-import { AppTile, ReviewTag, scopeCode, Soon } from './app-parts';
+import { feeRaisedLine } from '@/lib/developers/app-fee-words';
+import { AppEarnings, AppFeeLines } from './app-earnings';
+import { AppTile, ReviewTag, scopeCode } from './app-parts';
 
 // A2–A4 (boards approved 20 Dec 2026): one app's page, its tabs Settings, Credentials, Review and
 // App earnings (step 9: "Coming later" only), and Make an app (A2 new). A secret shows once, in a
@@ -260,7 +262,7 @@ function NewApp() {
       return;
     }
     emailed.close();
-    const fields = r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
+    const fields = formErrorsOf(r);
     setErrors(fields);
     if (!Object.keys(fields).length) setRefused(refusal(r));
   };
@@ -422,6 +424,48 @@ function AppPage({ clientId }: { clientId: string }) {
   );
 }
 
+/** Boards F2 and F4: App earnings, or every fee tip by tip (`?view=fees`). */
+function EarningsTab({ app, back }: { app: OAuthAppView; back: ReactNode }) {
+  const fees = useSearchParams().get('view') === 'fees';
+  if (fees)
+    return (
+      <AppFeeLines
+        clientId={app.clientId}
+        head={({ say }) => (
+          <AppHead
+            app={app}
+            back={back}
+            tab="earnings"
+            chip="Developers · App earnings"
+            title="Every fee, tip by tip"
+            say={say}
+          />
+        )}
+      />
+    );
+  return (
+    <AppEarnings
+      clientId={app.clientId}
+      appName={app.name}
+      head={({ big, say, acts, stamps }) => (
+        <AppHead
+          app={app}
+          back={back}
+          tab="earnings"
+          chip="Developers · App earnings"
+          pre={
+            big ? <div className="dpa-rdy dp-rv">Ready to withdraw:</div> : null
+          }
+          big={big}
+          say={say}
+          acts={acts}
+          stamps={stamps}
+        />
+      )}
+    />
+  );
+}
+
 function AppHead({
   app,
   back,
@@ -429,6 +473,10 @@ function AppHead({
   big,
   say,
   acts,
+  chip,
+  title,
+  pre,
+  stamps,
 }: {
   app: OAuthAppView;
   back: ReactNode;
@@ -436,48 +484,70 @@ function AppHead({
   big?: ReactNode;
   say?: ReactNode;
   acts?: ReactNode;
+  /** Step 9: App earnings' own chip, a title in place of the app's name, and lines above the big. */
+  chip?: string;
+  title?: string;
+  pre?: ReactNode;
+  stamps?: ReactNode;
 }) {
   return (
     <>
       <Head
         pre={back}
-        chip="Developers · App"
+        chip={chip ?? 'Developers · App'}
         hi={
-          <span className="dpa-hi">
-            <AppTile name={app.name} logo={app.logoUploadId} />
-            <span>{app.name}</span>
-          </span>
+          title ?? (
+            <span className="dpa-hi">
+              <AppTile name={app.name} logo={app.logoUploadId} />
+              <span>{app.name}</span>
+            </span>
+          )
         }
-        big={big}
+        big={
+          pre || big ? (
+            <>
+              {pre}
+              {big}
+            </>
+          ) : undefined
+        }
         say={say}
         acts={acts}
+        stamps={stamps}
         after={
-          <div className="dpa-state">
-            <ReviewTag
-              state={app.reviewState}
-              changes={app.pendingRevision !== null}
-            />
-            <span>
-              <b>{app.connections.live}</b> live · <b>{app.connections.test}</b>{' '}
-              test connections
-            </span>
-          </div>
+          app.deletedAt ? (
+            <div className="dpa-state">
+              <span className="dpd-tag">Deleted app</span>
+            </div>
+          ) : (
+            <div className="dpa-state">
+              <ReviewTag
+                state={app.reviewState}
+                changes={app.pendingRevision !== null}
+              />
+              <span>
+                <b>{app.connections.live}</b> live ·{' '}
+                <b>{app.connections.test}</b> test connections
+              </span>
+            </div>
+          )
         }
       />
       <nav className="dpd-nav dpa-tabs" aria-label={app.name}>
-        {TABS.map(([id, label]) => (
-          <a
-            key={id}
-            href={developerHref.app(
-              app.clientId,
-              id === 'settings' ? undefined : id,
-            )}
-            aria-current={id === tab ? 'page' : undefined}
-          >
-            {label}
-            {id === 'earnings' && <span className="dpa-later">Later</span>}
-          </a>
-        ))}
+        {(app.deletedAt ? TABS.filter(([id]) => id === 'earnings') : TABS).map(
+          ([id, label]) => (
+            <a
+              key={id}
+              href={developerHref.app(
+                app.clientId,
+                id === 'settings' ? undefined : id,
+              )}
+              aria-current={id === tab ? 'page' : undefined}
+            >
+              {label}
+            </a>
+          ),
+        )}
       </nav>
     </>
   );
@@ -500,18 +570,9 @@ function AppBody({
     return <Credentials app={app} back={back} onChange={onChange} />;
   if (tab === 'review')
     return <Review app={app} back={back} onChange={onChange} />;
-  if (tab === 'earnings')
-    return (
-      <>
-        <AppHead app={app} back={back} tab={tab} />
-        <Card title="App earnings">
-          <Soon>
-            Apps will be able to add their own fee to tips, shown to supporters
-            before they pay, and withdraw it from here.
-          </Soon>
-        </Card>
-      </>
-    );
+  // A deleted app still holding money (round 5, N-3) opens only its App earnings.
+  if (tab === 'earnings' || app.deletedAt)
+    return <EarningsTab app={app} back={back} />;
   return <Settings app={app} back={back} onChange={onChange} reload={reload} />;
 }
 
@@ -533,6 +594,8 @@ function Settings({
   const [refused, setRefused] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  // F1 "raised": the words for a higher fee, said once after it saves.
+  const [raised, setRaised] = useState<string | null>(null);
   const [secrets, setSecrets] = useState<Secret[] | null>(null);
   const emailed = useAppCode();
   useStepFocus(emailed.open ? 'code' : null);
@@ -558,6 +621,7 @@ function Settings({
     if (r.ok) {
       setErrors({});
       emailed.close();
+      setRaised(r.data.app.fee ? feeRaisedLine(app.fee, r.data.app.fee) : null);
       onChange(r.data.app);
       setSaved(true);
       const made = secretsOf(r.data);
@@ -571,7 +635,7 @@ function Settings({
       return;
     }
     emailed.close();
-    const fields = r.code === 'VALIDATION_FAILED' ? fieldErrors(r.fields) : {};
+    const fields = formErrorsOf(r);
     setErrors(fields);
     if (!Object.keys(fields).length) setRefused(refusal(r));
   };
@@ -644,9 +708,11 @@ function Settings({
             <span className={saved ? 'dpd-status ok' : 'dpd-sr'} role="status">
               {saved && <Icon name="check" />}
               {saved
-                ? reviewed
-                  ? 'Saved. Changes to the name, logo, website, sign-in addresses or scopes go to TipMe for review; the reviewed ones keep working until then.'
-                  : 'Saved.'
+                ? raised
+                  ? raised
+                  : reviewed
+                    ? 'Saved. Changes to the name, logo, website, sign-in addresses or scopes go to TipMe for review; the reviewed ones keep working until then.'
+                    : 'Saved.'
                 : ''}
             </span>
           }

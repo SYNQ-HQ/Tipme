@@ -116,7 +116,8 @@ export async function creditDisputeHolds(
       : sql`x.tip_id IN (SELECT t.id FROM tips t WHERE t.profile_id = ${i.profileId})`;
   const candidates = sql`x.settled_at IS NULL AND x.status IN ('open', 'responded', 'lost')
       AND x.share_step = 'balance'
-      AND NOT EXISTS (SELECT 1 FROM collect_transfers b WHERE b.dispute_id = x.id AND b.kind = 'back')`;
+      AND NOT EXISTS (SELECT 1 FROM collect_transfers b WHERE b.dispute_id = x.id AND b.kind = 'back'
+                        AND b.oauth_app_id IS NULL)`;
   // Their tips first, then the disputes (no-ops for a caller already holding the tip).
   const tipIds = (
     await tx.execute<{ tip_id: string }>(sql`
@@ -140,7 +141,8 @@ export async function creditDisputeHolds(
         inArray(disputes.status, ['open', 'responded', 'lost']),
         eq(disputes.shareStep, 'balance'),
         sql`NOT EXISTS (SELECT 1 FROM collect_transfers b
-                         WHERE b.dispute_id = ${disputes.id} AND b.kind = 'back')`,
+                         WHERE b.dispute_id = ${disputes.id} AND b.kind = 'back'
+                           AND b.oauth_app_id IS NULL)`,
       ),
     )
     .orderBy(asc(disputes.createdAt), asc(disputes.id))
@@ -166,6 +168,7 @@ export async function creditDisputeHolds(
         and(
           eq(collectTransfers.tipId, target.tipId),
           eq(collectTransfers.kind, 'share'),
+          isNull(collectTransfers.oauthAppId),
         ),
       );
     if (!share) continue;
@@ -178,7 +181,8 @@ export async function creditDisputeHolds(
           (SELECT COALESCE(SUM(x.held_minor), 0) FROM disputes x
             WHERE x.tip_id = ${target.tipId} AND x.held_minor > 0
               AND NOT EXISTS (SELECT 1 FROM collect_transfers b
-                               WHERE b.dispute_id = x.id AND b.kind = 'back'))::text AS held,
+                               WHERE b.dispute_id = x.id AND b.kind = 'back'
+                                 AND b.oauth_app_id IS NULL))::text AS held,
           GREATEST((SELECT COALESCE(SUM(CASE c.kind WHEN 'back' THEN c.amount_minor
                                                     ELSE -c.amount_minor END), 0)
                       FROM collect_transfers c

@@ -27,6 +27,7 @@ import {
   claimApiCheckout,
   featureOn,
   findApiCheckout,
+  hostedAppFeeOf,
   OperationError,
   releaseApiCheckoutClaim,
   type ApiCheckoutRecord,
@@ -68,13 +69,21 @@ export function hostedReturnLinkOf(record: ApiCheckoutRecord): string | null {
 
 /**
  * Pay's body, checked inside the handler after the closed-feature 404 and the id's shape (review m-1).
- * No body (older pages) means no words: the checkout's own are used.
+ * No body (older pages) means no words and no app fee: the checkout's own words are used, and only a
+ * payment with no app fee goes ahead (step 9, review I-2).
  */
 const payBody = new DeferredZodValidation(hostedCheckoutPayRequestSchema);
 
 export const viewOf = (
   record: ApiCheckoutRecord,
-  { appName = null }: { appName?: string | null } = {},
+  {
+    appName = null,
+    appFee = null,
+  }: {
+    appName?: string | null;
+    /** App fees (step 9, F6): the app's fee shown before Pay, or null with none. */
+    appFee?: { appName: string; feeMinor: bigint } | null;
+  } = {},
 ): HostedCheckoutView => ({
   status: record.status,
   amountMinor: record.amountMinor.toString(),
@@ -99,6 +108,18 @@ export const viewOf = (
   expiresAt: record.expiresAt.toISOString(),
   // Only once paid; the receipt's token stays in the tab that paid.
   tipId: record.receiptTipId,
+  // Only on an app's checkout, so a key's page reads exactly as before.
+  ...(record.grantUuid
+    ? {
+        appFee: appFee
+          ? {
+              appName: appFee.appName,
+              feeMinor: appFee.feeMinor.toString(),
+              totalMinor: (record.amountMinor + appFee.feeMinor).toString(),
+            }
+          : null,
+      }
+    : {}),
 });
 
 /**
@@ -140,7 +161,21 @@ export class HostedCheckoutController {
     const appName = record.grantUuid
       ? await apiCheckoutAppName(db, record.grantUuid)
       : null;
-    return { data: viewOf(record, { appName }) };
+    return {
+      data: viewOf(record, { appName, appFee: await this.appFeeOf(record) }),
+    };
+  }
+
+  /** App fees (step 9): what the page shows, priced as Pay's quote prices it (or that quote's). */
+  private async appFeeOf(
+    record: ApiCheckoutRecord,
+  ): Promise<{ appName: string; feeMinor: bigint } | null> {
+    if (record.grantUuid === null) return null;
+    const db = this.database.db;
+    return hostedAppFeeOf(db, record, {
+      feesOn: await featureOn(db, 'developer_app_fees'),
+      now: new Date(),
+    });
   }
 
   /**
@@ -230,15 +265,43 @@ export class HostedCheckoutController {
       throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
     for (let attempt = 0; ; attempt++) {
       if (record.status === 'pending') {
-        const quote = await this.checkout.quote({
-          handle: record.handle,
-          amountMinor: record.amountMinor.toString(),
-          currency: 'NGN',
-        });
-        // The supporter pays exactly what the page showed, or nothing (review of #526).
+        // App fees (step 9): an app's checkout is quoted with its app, so the fee is fixed on the
+        // quote. The page sent the fee it showed (review I-2).
+        const feesOn =
+          record.grantUuid !== null &&
+          (await featureOn(db, 'developer_app_fees'));
+        const quote = await this.checkout.quote(
+          {
+            handle: record.handle,
+            amountMinor: record.amountMinor.toString(),
+            currency: 'NGN',
+          },
+          record.grantUuid !== null && record.appUuid !== null
+            ? {
+                app: {
+                  appId: record.appUuid,
+                  grantId: record.grantUuid,
+                  asked: record.appFeeAsked,
+                  feesOn,
+                },
+              }
+            : {},
+        );
+        // The supporter pays exactly what the page showed, or nothing (review of #526): the tip,
+        // plus the app's fee the page showed and sent (review I-2). A fee that changed since (the
+        // app's setting raised within what was allowed, the cap moved, the switch turned off, a
+        // recipient decided) is refused; the page then reads again and shows the fee as it is.
         const shown = record.amountMinor.toString();
-        if (quote.tipMinor !== shown || quote.payerTotalMinor !== shown)
+        const fee = quote.appFee?.feeMinor ?? '0';
+        if (
+          quote.tipMinor !== shown ||
+          quote.payerTotalMinor !==
+            (record.amountMinor + BigInt(fee)).toString()
+        )
           throw new CodedHttpException(409, 'TIP_NOT_PAYABLE');
+        // Review I-2: the fee the page showed. An older page sends none: only no fee goes ahead.
+        if (fee !== (words.appFeeMinor ?? '0'))
+          throw new CodedHttpException(409, 'APP_FEE_CHANGED');
         record =
           (await claimApiCheckout(db, id, quote.quoteId, new Date())).record ??
           null;

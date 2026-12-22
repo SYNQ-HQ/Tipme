@@ -59,6 +59,9 @@ import '@/components/dashboard-poster/dashboard-poster-studio.css';
 // The poster Business (Create your business and the business home), the same way: all under .dpb,
 // linked here only (dashboard-poster-business-css.test.mjs).
 import '@/components/dashboard-poster/dashboard-poster-business.css';
+// Business Pro: Business → Plan and the notices when Free is full, under .dpbz, linked here only
+// (dashboard-poster-business-pro-css.test.mjs).
+import '@/components/dashboard-poster/dashboard-poster-business-pro.css';
 // The poster Giving (the Giving board, 15 Dec 2026), the same way: all under .dpg, linked here only
 // (dashboard-poster-giving-css.test.mjs), one file per screen. The Giving home and Transactions come
 // first: their .dpg-* and .dpgt-* pieces are the base the other screens reuse. Every other screen's

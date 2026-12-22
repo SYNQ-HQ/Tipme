@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { AuthorizeCheck } from '../../packages/contracts/src';
 import { ok } from './developer-stubs';
@@ -85,6 +86,26 @@ async function stub(page: Page, api: Stub) {
 }
 
 const allow = (page: Page) => page.getByRole('button', { name: 'Allow' });
+
+/** Phone and desktop photos for the PR when APP_FEES_SCREENS names a folder (step 9, round 4). */
+async function photos(page: Page, name: string) {
+  const dir = process.env.APP_FEES_SCREENS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  for (const [width, height, label] of [
+    [390, 844, 'phone'],
+    [1440, 900, 'desktop'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: `${dir}/${name}-${label}.png`,
+      fullPage: true,
+      animations: 'disabled',
+      caret: 'hide',
+    });
+  }
+}
 const cancel = (page: Page) => page.getByRole('button', { name: 'Cancel' });
 
 test.describe('consent screen', () => {
@@ -381,5 +402,64 @@ test.describe('consent screen, fix round 1', () => {
     await page.goto(PAGE);
     await page.waitForURL(/\/legal\/terms\?code=abc&state=xyz$/);
     expect(decided).toEqual(['allow']);
+  });
+});
+
+test.describe('consent screen, app fees (step 9, board F5)', () => {
+  test('a percent fee is the first line, with what a ₦5,000 tip costs; Allow sends its token back', async ({
+    page,
+  }) => {
+    const sent: Record<string, unknown>[] = [];
+    const api: Stub = {
+      check: {
+        ...ASK,
+        fee: { kind: 'percent', bps: 500, isNew: false },
+        feeToken: 'tok_shown',
+      },
+      decide: (body) => {
+        sent.push(body);
+        return {
+          view: 'auto',
+          redirect: `${WEB_ORIGIN}/legal/terms?code=c0de&state=xyz`,
+        };
+      },
+    };
+    await stub(page, api);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(PAGE);
+    const fee = page.locator('.apc-fee');
+    await expect(fee).toContainText(
+      'Adds 5% to each tip to you, paid by supporters',
+    );
+    await expect(fee).toContainText(
+      'On a ₦5,000 tip, the supporter pays ₦5,250 and Example Books gets ₦250.',
+    );
+    await expectAccessible(page);
+    await photos(page, 'f5-percent');
+    await allow(page).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ decision: 'allow', feeToken: 'tok_shown' });
+  });
+
+  test('round 4: test mode shows the board’s test line; no one pays it', async ({
+    page,
+  }) => {
+    await stub(page, {
+      check: {
+        ...ASK,
+        mode: 'test',
+        fee: { kind: 'percent', bps: 500, isNew: false },
+        feeToken: 'tok_test',
+      },
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(PAGE);
+    const fee = page.locator('.apc-fee');
+    await expect(fee).toContainText('Adds 5% to each test tip');
+    await expect(fee).toContainText(
+      'Test tips use no real money, so no one pays it.',
+    );
+    await expectAccessible(page);
+    await photos(page, 'f5-test');
   });
 });

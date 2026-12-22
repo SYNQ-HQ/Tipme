@@ -27,6 +27,7 @@ import {
   keepPreviewTicket,
   useDashboardPreview,
 } from '@/components/dashboard/dashboard-preview-toggle';
+import { forgetAllPendingInvites } from '@/lib/business/pending-invite';
 import { accountOnlyRoute } from '@/lib/account-only';
 import { loadAccountOnly } from '@/lib/account-only-api';
 import { useReleaseFlags } from '@/components/release-flags-context';
@@ -356,6 +357,8 @@ export function DashboardShell({
   const signingOut = useRef(false);
   const signOut = async () => {
     signingOut.current = true;
+    // An invitation typed here is this person's, not the next one's.
+    forgetAllPendingInvites();
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
     // The new dashboard's preview ticket names this person: never left for the next one.
     await keepPreviewTicket(null);
@@ -365,6 +368,7 @@ export function DashboardShell({
   // A session ended elsewhere (sign out other devices): the same redirect as a signed-out load.
   const signedOutElsewhere = useCallback(() => {
     if (signingOut.current) return;
+    forgetAllPendingInvites();
     void keepPreviewTicket(null);
     router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
   }, [router, pathname]);

@@ -69,11 +69,11 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review` |
 | `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed` |
-| `developers.manage` | GET `/v1/ops/developers/alerts`<br>POST `/v1/ops/developers/alerts/{id}/handled`<br>GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>POST `/v1/ops/developers/apps/{clientId}/approve`<br>POST `/v1/ops/developers/apps/{clientId}/reject`<br>POST `/v1/ops/developers/apps/{clientId}/restore`<br>POST `/v1/ops/developers/apps/{clientId}/suspend`<br>GET `/v1/ops/developers/apps/{clientId}/url-check`<br>GET `/v1/ops/developers/keys`<br>POST `/v1/ops/developers/keys/{keyId}/revoke`<br>GET `/v1/ops/developers/limits`<br>POST `/v1/ops/developers/limits`<br>GET `/v1/ops/developers/overview` |
-| `developers.view` | GET `/v1/ops/developers/alerts`<br>GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>GET `/v1/ops/developers/apps/{clientId}/url-check`<br>GET `/v1/ops/developers/keys`<br>GET `/v1/ops/developers/limits`<br>GET `/v1/ops/developers/overview` |
+| `developers.manage` | GET `/v1/ops/developers/alerts`<br>POST `/v1/ops/developers/alerts/{id}/handled`<br>GET `/v1/ops/developers/app-fees`<br>GET `/v1/ops/developers/app-fees/{appId}`<br>GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>POST `/v1/ops/developers/apps/{clientId}/approve`<br>POST `/v1/ops/developers/apps/{clientId}/reject`<br>POST `/v1/ops/developers/apps/{clientId}/restore`<br>POST `/v1/ops/developers/apps/{clientId}/suspend`<br>GET `/v1/ops/developers/apps/{clientId}/url-check`<br>GET `/v1/ops/developers/keys`<br>POST `/v1/ops/developers/keys/{keyId}/revoke`<br>GET `/v1/ops/developers/limits`<br>POST `/v1/ops/developers/limits`<br>GET `/v1/ops/developers/overview` |
+| `developers.view` | GET `/v1/ops/developers/alerts`<br>GET `/v1/ops/developers/app-fees`<br>GET `/v1/ops/developers/app-fees/{appId}`<br>GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>GET `/v1/ops/developers/apps/{clientId}/url-check`<br>GET `/v1/ops/developers/keys`<br>GET `/v1/ops/developers/limits`<br>GET `/v1/ops/developers/overview` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `email.read` | GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/messages/{id}/content`<br>GET `/v1/ops/email/messages/{id}/timeline`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
-| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
+| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>POST `/v1/ops/developers/app-fees/cap`<br>POST `/v1/ops/developers/app-fees/sandbox`<br>POST `/v1/ops/developers/apps/{appId}/rate`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
 | `giving.fees` | GET `/v1/ops/giving/fees`<br>POST `/v1/ops/giving/fees`<br>GET `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/organisations/{organisationId}/fee` |
 | `giving.manage` | GET `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/request-more`<br>POST `/v1/ops/giving/organisations/{id}/restore`<br>GET `/v1/ops/giving/organisations/{id}/route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account/refresh`<br>POST `/v1/ops/giving/organisations/{id}/suspend`<br>POST `/v1/ops/giving/organisations/{id}/verify`<br>GET `/v1/ops/giving/organisations/{organisationId}/money` |
 | `giving.route` | POST `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account`<br>POST `/v1/ops/giving/organisations/{id}/route/switch` |
@@ -83,7 +83,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `pages.plan` | POST `/v1/ops/pages/{handle}/handle-changes`<br>POST `/v1/ops/pages/{profileId}/plan`<br>GET `/v1/ops/pages/{profileId}/pro` |
 | `pages.suspend` | GET `/v1/ops/pages/{profileId}/images/{image}`<br>POST `/v1/ops/pages/{profileId}/images/{image}/remove`<br>GET `/v1/ops/pages/{profileId}/studio-images/{imageId}`<br>POST `/v1/ops/pages/{profileId}/studio-images/{imageId}/remove`<br>POST `/v1/ops/pages/{profileId}/suspend`<br>POST `/v1/ops/pages/{profileId}/unsuspend` |
 | `payments.recheck` | POST `/v1/ops/recheck` |
-| `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
+| `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/businesses/{businessId}/payments`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
 | `payouts.resolve` | POST `/v1/ops/issues/{id}/payout-apply`<br>POST `/v1/ops/issues/{id}/payout-mark-failed`<br>POST `/v1/ops/issues/{id}/payout-read`<br>POST `/v1/ops/issues/{id}/payout-resume`<br>GET `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>POST `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>GET `/v1/ops/withdrawals-switch`<br>POST `/v1/ops/withdrawals-switch` |
 | `private.view` | POST `/v1/ops/business-notes/{tipId}/reveal`<br>POST `/v1/ops/businesses/{id}/reveal`<br>POST `/v1/ops/email/messages/{id}/reveal-recipient`<br>POST `/v1/ops/giving/organisations/{id}/documents/{docId}/open`<br>POST `/v1/ops/giving/organisations/{id}/reveal`<br>POST `/v1/ops/issues/{id}/reveal`<br>POST `/v1/ops/providers/suppressions/lookup`<br>POST `/v1/ops/users/{id}/reveal` |
 | `pro.price` | GET `/v1/ops/business-pro-price`<br>POST `/v1/ops/business-pro-price`<br>GET `/v1/ops/giving-pro-price`<br>POST `/v1/ops/giving-pro-price`<br>GET `/v1/ops/pro-price`<br>POST `/v1/ops/pro-price` |
@@ -262,6 +262,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/businesses/{id}/members/{memberId}/shift/start` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/notes` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/notes/{tipId}/report` | yes | – | – |
+| GET | `/v1/me/businesses/{id}/pro` | n/a (read) | – | – |
+| POST | `/v1/me/businesses/{id}/pro/auto-renew/off` | yes | – | – |
+| POST | `/v1/me/businesses/{id}/pro/purchases` | yes | – | – |
+| GET | `/v1/me/businesses/{id}/pro/purchases/{purchaseId}` | n/a (read) | – | – |
 | GET | `/v1/me/businesses/{id}/shares` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/shares` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/shares/{agreementId}/accept` | yes | – | – |
@@ -293,6 +297,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | DELETE | `/v1/me/developer/apps/{clientId}` | yes | `developer_apps` | – |
 | GET | `/v1/me/developer/apps/{clientId}` | n/a (read) | – | – |
 | PATCH | `/v1/me/developer/apps/{clientId}` | yes | `developer_apps` | – |
+| GET | `/v1/me/developer/apps/{clientId}/earnings` | n/a (read) | – | – |
+| GET | `/v1/me/developer/apps/{clientId}/earnings/fees` | n/a (read) | – | – |
+| GET | `/v1/me/developer/apps/{clientId}/earnings/fees.csv` | n/a (read) | – | – |
+| POST | `/v1/me/developer/apps/{clientId}/earnings/withdrawals` | yes | – | – |
 | POST | `/v1/me/developer/apps/{clientId}/review` | yes | `developer_apps` | – |
 | POST | `/v1/me/developer/apps/{clientId}/roll-secret` | yes | `developer_apps` | – |
 | PUT | `/v1/me/developer/apps/logo` | yes | `avatars` | – |
@@ -541,7 +549,12 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/database-budget` | `issues.view` | n/a (read) | – | – |
 | GET | `/v1/ops/developers/alerts` | `developers.view,developers.manage` | n/a (read) | – | – |
 | POST | `/v1/ops/developers/alerts/{id}/handled` | `developers.manage` | yes | – | – |
+| GET | `/v1/ops/developers/app-fees` | `developers.view,developers.manage` | n/a (read) | – | – |
+| GET | `/v1/ops/developers/app-fees/{appId}` | `developers.view,developers.manage` | n/a (read) | – | – |
+| POST | `/v1/ops/developers/app-fees/cap` | `fees.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/developers/app-fees/sandbox` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/developers/apps` | `developers.view,developers.manage` | n/a (read) | – | – |
+| POST | `/v1/ops/developers/apps/{appId}/rate` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/developers/apps/{clientId}` | `developers.view,developers.manage` | n/a (read) | – | – |
 | POST | `/v1/ops/developers/apps/{clientId}/approve` | `developers.manage` | yes | – | – |
 | POST | `/v1/ops/developers/apps/{clientId}/reject` | `developers.manage` | yes | – | – |
@@ -632,6 +645,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/plan-fees` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/pro-price` | `pro.price` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/pro-price` | `pro.price` | yes | `ops_request` | – |
+| GET | `/v1/ops/pro/businesses/{businessId}/payments` | `payments.repair` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/pro/pages/{profileId}/payments` | `payments.repair` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/pro/purchases/{purchaseId}/refund` | `payments.repair` | yes | `ops_request` | – |
 | GET | `/v1/ops/providers/mail` | `issues.view,providers.manage` | n/a (read) | – | – |

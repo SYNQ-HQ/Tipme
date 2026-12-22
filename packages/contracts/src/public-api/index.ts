@@ -8,3 +8,4 @@ export * from './reads.js';
 export * from './webhooks.js';
 export * from './dashboard.js';
 export * from './oauth.js';
+export * from './app-fees.js';

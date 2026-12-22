@@ -62,6 +62,18 @@ async function countLocations(
   return result.rows[0]?.n ?? 0;
 }
 
+/** The people seated and the open locations, without invitations: what a lapse mail counts. */
+export async function businessHeadcount(
+  db: Database | Tx,
+  businessId: string,
+  now: Date,
+): Promise<{ staff: number; locations: number }> {
+  return {
+    staff: await countStaff(db, businessId, false, now),
+    locations: await countLocations(db, businessId),
+  };
+}
+
 /** Locks the business row (callers in a transaction) and reads its plan. */
 async function lockedPlan(tx: Tx, businessId: string): Promise<BusinessPlan> {
   const result = await tx.execute<{ plan: string }>(sql`

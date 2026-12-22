@@ -9,6 +9,7 @@ import { givingOrganisations, proPeriods, proPurchases } from '../schema.js';
 import { givingAdminOf } from './giving-access.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { guarded, OperationError } from './errors.js';
+import { paidMonthsAt } from './paid-months.js';
 import { currentProPrice } from './pro-price.js';
 import {
   openProCheckout,
@@ -67,10 +68,7 @@ export function givingProState(
       .from(proPeriods)
       .where(eq(proPeriods.organisationId, organisationId))
       .orderBy(asc(proPeriods.startsAt));
-    const current =
-      periods.find((row) => row.startsAt <= now && now < row.graceEndsAt) ??
-      null;
-    const next = periods.find((row) => row.status === 'SCHEDULED') ?? null;
+    const { current, next } = paidMonthsAt(periods, now);
     const [open] = await db
       .select()
       .from(proPurchases)
@@ -93,10 +91,7 @@ export function givingProState(
             status: now < current.endsAt ? 'ACTIVE' : 'GRACE',
           }
         : null,
-      next:
-        next && next !== current
-          ? { startsAt: next.startsAt, endsAt: next.endsAt }
-          : null,
+      next: next ? { startsAt: next.startsAt, endsAt: next.endsAt } : null,
       openPurchase: open ? view(open) : null,
       lapsedAt: plan === 'pro' ? null : organisation.proLapsedAt,
     };

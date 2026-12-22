@@ -161,4 +161,10 @@ export const PREVIOUS_SAMPLES = {
   // Public API step 10: new types.
   api_key_leaked: MAIL_TYPES.api_key_leaked.sample,
   api_key_revoked_by_staff: MAIL_TYPES.api_key_revoked_by_staff.sample,
+  // Business Pro (plan Task B4): new types.
+  business_pro_receipt: MAIL_TYPES.business_pro_receipt.sample,
+  business_pro_reminder: MAIL_TYPES.business_pro_reminder.sample,
+  business_pro_renewal_failed: MAIL_TYPES.business_pro_renewal_failed.sample,
+  business_pro_ended: MAIL_TYPES.business_pro_ended.sample,
+  business_pro_price_notice: MAIL_TYPES.business_pro_price_notice.sample,
 };

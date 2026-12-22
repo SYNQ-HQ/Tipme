@@ -377,7 +377,11 @@ export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
           ) : (
             <ul>
               {all.map((n) => {
-                const link = notificationLink(n.kind, n.givingOrganisationId);
+                const link = notificationLink(
+                  n.kind,
+                  n.givingOrganisationId,
+                  n.businessId,
+                );
                 return (
                   <li key={n.id}>
                     <strong>{n.title}</strong>

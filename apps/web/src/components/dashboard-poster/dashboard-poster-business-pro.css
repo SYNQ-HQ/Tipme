@@ -1,0 +1,393 @@
+/*
+ * Business Pro (board BP1 Business → Plan and BP2 When Free is full, owner 22 Dec 2026). Values are the
+ * board's (bz.css, with the skill reference's .gslip 900-910 and .gback 844). The Plan screen is
+ * div.dp.dppro.dpbz: the poster Pro's look, so this sheet holds only what differs from it. The slip is
+ * also used on the business home. Linked only by app/dashboard/layout.tsx.
+ */
+
+/* A short page: the footer sits at the bottom of the screen, and the page's own part takes the room. */
+.dps:has(.dpbz) {
+  display: flex;
+  flex-direction: column;
+}
+.dps:has(.dpbz) .dps-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: 100%;
+}
+.dps .dps-view > .dpbz {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.dpbz .dpbz-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dpbz .dpbz-back svg {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  transform: rotate(180deg);
+}
+.dpbz .dpbz-back span {
+  overflow-wrap: anywhere;
+}
+.dpbz .dp-hi {
+  font-size: clamp(30px, 4vw, 54px);
+}
+.dpbz .dppro-hd .dp-say {
+  max-width: 25ch;
+}
+@media (min-width: 861px) {
+  .dpbz .dp-acts .dp-pill {
+    height: 56px;
+    padding: 0 26px;
+  }
+}
+/* The heading takes focus when the screen opens; it is not a control, so it draws no ring. */
+.dpbz .dp-hi:focus {
+  outline: none;
+}
+
+/* The price, the old one struck through after it, and "On." or "Free." in the price's place. */
+.dpbz .dppro-hd .dp-giant {
+  font-size: min(
+    clamp(64px, 16.5vw, 250px),
+    calc(var(--dp-room) / var(--dp-fit, 1))
+  );
+}
+.dpbz .dpbz-was {
+  font-weight: 600;
+  font-size: 18px;
+  text-decoration: line-through;
+}
+.dpbz .dpbz-word {
+  margin: 2px 0 0 -0.03em;
+  font-weight: 500;
+  font-size: clamp(64px, 15vw, 230px);
+  letter-spacing: -0.065em;
+  line-height: 0.86;
+}
+
+/* What it unlocks: the poster Pro's stamps with bigger words, their small lines at full strength. */
+.dpbz .dppro-stamps {
+  margin-top: 30px;
+}
+.dpbz .dppro-stamp {
+  max-width: 250px;
+}
+.dpbz .dppro-stamp b {
+  font-weight: 600;
+  font-size: clamp(24px, 2.4vw, 34px);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+.dpbz .dppro-stamp span,
+.dpbz .dppro-stamp small {
+  color: #d9d6d0;
+  font-weight: 700;
+  font-size: 13px;
+  opacity: 1;
+}
+.dpbz .dppro-stamp-w span,
+.dpbz .dppro-stamp-w small {
+  color: #45423d;
+}
+
+/* How much of the plan is used. */
+.dpbz .dpbz-use {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  margin: 0 0 40px;
+}
+.dpbz .dpbz-use h2 {
+  margin: 0 0 12px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dpbz .dpbz-use-n {
+  margin: 0 0 12px;
+  font-weight: 600;
+  font-size: 44px;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+.dpbz .dpbz-use-n small {
+  color: var(--sub);
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.dpbz .dpbz-bar {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.dpbz .dpbz-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--hl);
+}
+.dpbz .dpbz-use-note {
+  margin: 12px 0 0;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* The slip: cream paper on the purple Plan screen, the scene's own paper on the business home. */
+.dpbz-slip {
+  --slip-fg: #0b0b0b;
+  --slip-sub: #45423d;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin: 0 0 24px;
+  padding: 16px 16px 16px 18px;
+  border-radius: 22px;
+  background: #fffdf9;
+  box-shadow: inset 0 0 0 1.5px rgba(11, 11, 11, 0.12);
+  color: var(--slip-fg);
+}
+.dps[data-scene='ink'] .dpbz-slip {
+  --slip-fg: var(--fg);
+  --slip-sub: var(--sub);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpbz-slip .dpbz-slip-ic {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: #e8e5df;
+  color: #0b0b0b;
+}
+.dpbz-slip .dpbz-slip-ic svg {
+  width: 20px;
+  height: 20px;
+}
+.dpbz-slip-waiting .dpbz-slip-ic {
+  background: #fdf0dc;
+  color: #9a4405;
+}
+.dpbz-slip-error .dpbz-slip-ic {
+  background: #fbe3e4;
+  color: #c0262d;
+}
+.dps[data-scene='ink'] .dpbz-slip-waiting .dpbz-slip-ic {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+.dpbz-slip .dpbz-slip-txt {
+  display: flex;
+  flex: 1;
+  /* A title alone sits beside the middle of its icon. */
+  align-self: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dpbz-slip .dpbz-slip-txt b {
+  font-size: 15.5px;
+}
+.dpbz-slip .dpbz-slip-txt > span {
+  color: var(--slip-sub);
+  font-weight: 500;
+}
+.dpbz-slip .dpbz-slip-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b0b0b;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.dps[data-scene='ink'] .dpbz-slip .dpbz-slip-pill {
+  background: #fff;
+  color: #0b0b0b;
+}
+.dpbz .dpbz-slip :focus-visible {
+  outline-color: #7a32f9;
+}
+
+/* The checkout sheet's rows and its renew choice, on the poster Pro sheet's tokens. */
+.dpbz .dpbz-kv {
+  margin: 0;
+  padding: 4px 18px;
+  border-radius: 22px;
+  background: #fff;
+}
+.dps[data-theme='dark'] .dpbz .dpbz-kv {
+  background: #171717;
+}
+.dpbz .dpbz-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.dpbz .dpbz-kv > div:first-child {
+  border-top: 0;
+}
+.dpbz .dpbz-kv dt {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dpbz .dpbz-kv dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.dpbz .dpbz-chk {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dpbz .dpbz-chk input {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: #7a32f9;
+}
+.dpbz .dpbz-chk small {
+  display: block;
+  margin-top: 2px;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 13.5px;
+}
+.dpbz .dpbz-fine {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* Loading: a light tint with a soft band of light gliding over it, in the page's own shape. */
+.dpbz .dpbz-ld {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+.dpbz .dpbz-ld i {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.13);
+}
+.dpbz .dpbz-ld i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.13) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: dpbz-glow 2.2s ease-in-out infinite;
+}
+@keyframes dpbz-glow {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+/* As tall as the price that takes its place. */
+.dpbz .dpbz-ld .dpbz-ld-big {
+  width: min(72%, 600px);
+  height: clamp(64px, 14.2vw, 215px);
+}
+.dpbz .dpbz-ld .dpbz-ld-l1 {
+  width: min(92%, 460px);
+  height: 20px;
+}
+.dpbz .dpbz-ld .dpbz-ld-l2 {
+  width: min(70%, 350px);
+  height: 20px;
+}
+.dpbz .dpbz-ld .dpbz-ld-pill {
+  width: 180px;
+  height: 58px;
+  margin-top: 6px;
+  border-radius: 999px;
+}
+.dpbz .dpbz-ld .dpbz-ld-two {
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  margin-top: 44px;
+}
+.dpbz .dpbz-ld .dpbz-ld-two i {
+  flex: 1 1 0;
+  max-width: 250px;
+  height: 146px;
+  border-radius: 26px;
+}
+
+@media (max-width: 860px) {
+  .dpbz .dppro-hd .dp-giant {
+    font-size: min(
+      clamp(64px, 19vw, 250px),
+      calc(var(--dp-room) / var(--dp-fit, 1))
+    );
+  }
+}
+@media (max-width: 700px) {
+  .dpbz .dppro-stamp {
+    max-width: none;
+  }
+  .dpbz .dppro-stamp b {
+    font-size: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpbz .dpbz-ld i::after {
+    animation: none;
+    opacity: 0;
+  }
+}

@@ -76,6 +76,7 @@ const EVENT_KINDS: Record<string, IssueKind> = {
   'pro.conflict': 'pro_conflict',
   'pro.reversed': 'pro_reversed',
   'pro.collect_unknown': 'pro_collect_unknown',
+  'pro.charge_unknown': 'pro_collect_unknown',
   'pro.refund_failed': 'pro_refund_failed',
 };
 export const ISSUE_EVENT_NAMES: ReadonlySet<string> = new Set(
@@ -181,7 +182,17 @@ function summaryOf(
   subject: IssueSubject = {},
   otherHandle: string | null = null,
 ): string {
-  const page = handle ? `@${handle}` : 'a recipient';
+  // Business Pro (owner, 22 Dec 2026): a business's payment names no page.
+  const page = handle
+    ? `@${handle}`
+    : subject.businessId && kind.startsWith('pro_')
+      ? 'a business'
+      : 'a recipient';
+  // Closing the issue is what settles a business's review (businessPaymentUnderReview).
+  const blocksBuying =
+    page === 'a business'
+      ? " The business can't pay for Pro again until this issue is closed."
+      : '';
   switch (kind) {
     case 'payment_mismatch':
       // TipMe Giving (Task 18): a gift's read-back, not a tip's.
@@ -253,16 +264,20 @@ function summaryOf(
     case 'share_report':
       return 'Someone who works at a business reported it over a share of their tips. The business is never told.';
     case 'balance_below_zero':
-      return `A reversed tip left a balance below zero (${page} or a business). Withdrawals for it stop until it is back above zero. Nothing is collected automatically.`;
+      return subject.oauthAppId
+        ? "A lost dispute took an app's fee back after it was withdrawn, so the app's App earnings are below zero. Its withdrawals stop until they are back above zero. Nothing is collected automatically."
+        : `A reversed tip left a balance below zero (${page} or a business). Withdrawals for it stop until it is back above zero. Nothing is collected automatically.`;
     case 'pending_recovery':
       return `Someone asked to move ${handle ? `@${handle}’s` : 'an'} account to a new number by email recovery. It waits 24 hours.`;
     case 'pro_amount_mismatch':
-      return `A Pro payment for ${page} came back from the partner with a different amount or currency than its purchase. Nothing was booked and no Pro month started. Check it in the partner dashboard.`;
+      return `A Pro payment for ${page} came back from the partner with a different amount or currency than its purchase. Nothing was booked and no Pro month started. Check it in the partner dashboard.${blocksBuying}`;
     case 'pro_late_payment':
       return `A Pro payment for ${page} was confirmed after its checkout had ended (a late bank transfer). It was credited: their Pro month starts from the confirmation.`;
     case 'pro_conflict':
-      return `The partner reported a Pro payment for ${page} as failed after TipMe had confirmed it paid, or a paid one that couldn't start a month. Check it in the partner dashboard.`;
+      return `The partner reported a Pro payment for ${page} as failed after TipMe had confirmed it paid, or a paid one that couldn't start a month. Check it in the partner dashboard.${blocksBuying}`;
     case 'pro_collect_unknown':
+      if (subject.chargePurchaseId)
+        return `An automatic Pro renewal for ${page} was sent to the partner 23 hours ago or more and still isn't settled: no clear answer came, or the partner has the charge and hasn't said paid or failed. The card may have been charged. TipMe won't charge it again, and nothing else can be bought until this is settled. Look for reference ${subject.chargePurchaseId} in the partner dashboard.`;
       return `A Pro payment from ${page}'s TipMe balance got no clear answer from the partner and none was found when read back. Its amount stays reserved; nothing was booked. Check the partner dashboard for a transfer from their account before releasing it.`;
     case 'pro_refund_failed':
       return `The partner could not refund a Pro card payment for ${page}. Their Pro month is unchanged and nothing was booked. A failed refund doesn't count, so it can be asked again.`;
@@ -526,6 +541,7 @@ export function openIssueFromEvent(
     'attemptId',
     'payoutId',
     'profileId',
+    'businessId',
     'providerEventRowId',
   ] as const) {
     const id = idOf(payload[key]);
@@ -536,6 +552,10 @@ export function openIssueFromEvent(
     const actor = idOf(payload.requestedBy);
     if (actor) subject.userId = actor;
   }
+  // The charge's own reference at the partner, for staff to look it up.
+  const purchaseId = idOf(payload.purchaseId);
+  if (input.eventType === 'pro.charge_unknown' && purchaseId)
+    subject.chargePurchaseId = purchaseId;
   const requestId = idOf(payload.requestId);
   if (input.eventType === 'ops.approval_pending' && requestId)
     subject.requestId = requestId;
@@ -937,6 +957,17 @@ export function autoResolveIssues(
          AND (p.status NOT IN ('REQUESTED', 'PROCESSING')
               OR (p.provider_reference IS NOT NULL
                   AND i.dedupe_key NOT LIKE 'payout_stuck.%'))
+      UNION ALL
+      -- App fees (step 9, decision 7): an app's App earnings back at or above zero (a later fee, or
+      -- staff putting it right). A person's or a business's stays for staff to close, as before.
+      SELECT i.id, 'The app''s App earnings are back at or above zero.'
+        FROM issues i
+       WHERE i.status = 'open' AND i.kind = 'balance_below_zero'
+         AND i.subject ? 'oauthAppId'
+         AND (SELECT COALESCE(SUM(CASE WHEN e.side = 'credit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+                FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+               WHERE a.code = 'app_payable'
+                 AND a.oauth_app_id = (i.subject->>'oauthAppId')::uuid) >= 0
       UNION ALL
       -- A payout with its own open issue is a person's now, and no longer the reserve's to answer for.
       SELECT i.id, 'No withdrawal is waiting on the reserve any more.'

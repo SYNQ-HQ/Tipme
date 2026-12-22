@@ -129,6 +129,9 @@ test('scenes follow the reference’s OSC map, pages under a route take its scen
   assert.equal(opsSceneFor('/ops/developers/alerts'), null);
   assert.equal(opsSceneFor('/ops/developers/apps'), null);
   assert.equal(opsSceneFor('/ops/developers/apps/x'), null);
+  // Step 9: the App fees tab (F8) is lilac like Limits; one app's earnings (F10) is on the base.
+  assert.equal(opsSceneFor('/ops/developers/app-fees'), 'lilac');
+  assert.equal(opsSceneFor('/ops/developers/app-fees/x'), null);
 });
 
 test('the All screens sheet groups today’s menu as SCREENS.md: Now, People, Money, Platform, Record, Staff', () => {

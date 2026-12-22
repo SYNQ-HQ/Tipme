@@ -25,6 +25,9 @@ export const FEATURE_SWITCHES = [
   'refund_fee_return',
   // Merge train 2 (owner, 14 Nov 2026: fewer variables): each PR's flag became a switch.
   'business_pro',
+  // Buying Business Pro (owner, 22 Dec 2026): its own money switch, since `business_pro` is already on
+  // for the limits. Off until the owner opens it.
+  'business_pro_billing',
   'business_signup',
   'business_owners',
   'campaign_pages',
@@ -64,6 +67,9 @@ export const FEATURE_SWITCHES = [
   // Public API step 8: "Connect with TipMe" (OAuth apps). Off by default everywhere; production only
   // when the owner opens it.
   'oauth_apps',
+  // Public API step 9: an OAuth app's own fee on top of tips (You collect only). A money switch, off;
+  // it refuses to turn on until staff store the app fee cap (APP_FEE_CAP_NOT_SET).
+  'developer_app_fees',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -213,6 +219,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: truthy('BUSINESS_PRO_ENABLED'),
   },
+  business_pro_billing: {
+    label: 'Buying Business Pro',
+    description:
+      'Owners of a verified business can buy a month of Business Pro. Needs TipMe for businesses, Business Pro and Pro billing on. Set the Business Pro price first. Payments already started still count while it is off.',
+    money: true,
+    default: false,
+    env: null,
+  },
   business_signup: {
     label: 'Business sign-up',
     description:
@@ -347,6 +361,17 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: false,
     default: false,
     env: null,
+  },
+  developer_app_fees: {
+    label: 'App fees (apps’ own fee on tips)',
+    description:
+      'Connected apps can add their own fee on top of tips, only for You collect recipients who allowed that fee, and the fee goes to the app’s App earnings. It can’t be turned on until the app fee cap is set in Ops. Off, no new checkout carries an app fee.',
+    money: true,
+    default: false,
+    env: null,
+    // Built (owner, 21 Dec 2026, "move app fees like tip shares"): fees move to the app owner's
+    // receive-only account and App earnings are withdrawn from there. Turning it on still waits for
+    // the cap and the processing payer (APP_FEE_CAP_NOT_SET).
   },
 };
 

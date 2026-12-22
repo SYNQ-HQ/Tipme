@@ -67,6 +67,9 @@ const OPERATIONS_SCHEMA = [
   'devTestCheckouts',
   'devTestEvents',
   'devTestTips',
+  // Step 9, round 4 (board F5): read only, for the app's name on an app's test checkout.
+  'oauthApps',
+  'oauthGrants',
   'profiles',
 ];
 const OPERATIONS_MODULES = [
@@ -168,6 +171,10 @@ const TEST_MODE_FILES = {
     'createTestCheckout',
     'developerLimits',
     'developerPlanOf',
+    // Step 9, round 4 (board F5): the app fee switch, and the app's fee on a test checkout as test
+    // money (api-checkouts.ts): reads the app's setting, the allowed fee, the cap and the card rate;
+    // writes nothing, and no quote, intent, ledger or partner.
+    'featureOn',
     'findTestCheckout',
     'normaliseHandle',
     // Step 8: an OAuth app's open test checkouts, counted per grant (developer-test.ts).
@@ -176,6 +183,7 @@ const TEST_MODE_FILES = {
     'pageHandleExists',
     // The shared public view of a test checkout (api-event-views.ts): no query, no table.
     'publicTestCheckout',
+    'testCheckoutAppFee',
     'testCheckoutPage',
     'withIdempotency',
   ],

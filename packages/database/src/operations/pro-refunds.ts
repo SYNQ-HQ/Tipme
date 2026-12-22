@@ -4,15 +4,31 @@ import {
   PRO_REFUND_TRANSITIONS,
   type ProRefundStatus,
 } from '@tipme/domain';
-import { and, asc, desc, eq, inArray, isNull, lte, ne, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  type SQL,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { proPeriods, proPurchases, proRefunds } from '../schema.js';
-import { personOf } from './owner.js';
+import { businesses, proPeriods, proPurchases, proRefunds } from '../schema.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
 import { postLedgerTransaction } from './ledger.js';
 import { enqueueOutbox } from './outbox.js';
-import { endPaidMonth, lockPurchase } from './pro-purchases.js';
+import {
+  aboutPurchase,
+  endPaidMonth,
+  lockPurchase,
+  purchaseOwner,
+  type EndedMonth,
+} from './pro-purchases.js';
 import { recordTransition } from './transitions.js';
 
 /*
@@ -46,7 +62,7 @@ export type ProRefundRefusal =
 const REFUSAL_WORDS: Record<ProRefundRefusal, string> = {
   not_paid: 'Only a paid Pro month can be refunded.',
   not_a_page:
-    'Only a page’s own Pro month can be refunded from here. Business Pro and Giving Pro months can’t be refunded yet.',
+    'Only a page’s or a business’s Pro month can be refunded from here. Giving Pro months can’t be refunded yet.',
   bank_transfer:
     'This payment was made by bank transfer, so it can’t be refunded through our payment partner. Any return is handled outside TipMe.',
   balance:
@@ -67,6 +83,8 @@ export interface ProRefundFacts {
   profileId: string | null;
   /** A Business Pro month's business (then `profileId` is null). */
   businessId: string | null;
+  /** Who paid for a business's month: the refund goes to their card. Null for a page's own. */
+  boughtBy: string | null;
   refund: { id: string; status: ProRefundStatus } | null;
   /** The Pro month this payment bought, for staff reading the history. */
   period: { startsAt: Date; endsAt: Date } | null;
@@ -107,12 +125,9 @@ export async function proRefundFacts(
   const refusal: ProRefundRefusal | null =
     !purchase || purchase.status !== 'PAID' || !purchase.paidAt
       ? 'not_paid'
-      : // Final review A, M2: a business's or organisation's month has no page, and a failed
-        // refund, `refund.paid` (endPaidMonth) and a reversal all read the page (personOf), so
-        // they would throw NOT_A_PERSON and roll back, leaving the refund stuck. TODO(giving-live):
-        // refunds that end a business's or organisation's month (Giving Pro is pretend money
-        // until then, ruling G-R40).
-        !purchase.profileId
+      : // TODO(giving-live): an organisation's month has neither a page nor a business, and nothing
+        // here ends one yet (Giving Pro is pretend money until then, ruling G-R40).
+        !purchase.profileId && !purchase.businessId
         ? 'not_a_page'
         : paidBy === 'bank_transfer'
           ? 'bank_transfer'
@@ -136,6 +151,7 @@ export async function proRefundFacts(
     paidBy,
     profileId: purchase?.profileId ?? null,
     businessId: purchase?.businessId ?? null,
+    boughtBy: purchase?.boughtBy ?? null,
     refund: refund
       ? { id: refund.id, status: refund.status as ProRefundStatus }
       : null,
@@ -241,7 +257,7 @@ export interface ProRefundProvider {
 async function failRefund(
   tx: Tx,
   row: RefundRow,
-  profileId: string,
+  purchase: typeof proPurchases.$inferSelect,
   now: Date,
   cause: 'provider_event' | 'system',
 ): Promise<void> {
@@ -249,7 +265,7 @@ async function failRefund(
   await enqueueOutbox(tx, {
     eventType: 'pro.refund_failed',
     aggregateId: row.id,
-    payload: { purchaseId: row.purchaseId, profileId, refundId: row.id },
+    payload: { ...aboutPurchase(purchase), refundId: row.id },
   });
 }
 
@@ -379,13 +395,7 @@ export async function sendProRefunds(
           outcome.kind === 'refused' ||
           (outcome.kind === 'answered' && outcome.status === 'failed')
         ) {
-          await failRefund(
-            tx,
-            locked,
-            personOf(purchase.profileId),
-            now,
-            'system',
-          );
+          await failRefund(tx, locked, purchase, now, 'system');
           failed += 1;
           return;
         }
@@ -426,12 +436,9 @@ export async function applyProRefundEvent(
     refundFeeMinor: bigint | null;
     now: Date;
   },
-): Promise<{
-  outcome: 'noted' | 'refunded' | 'failed' | 'already';
-  profileId: string;
-  handleLower: string | null;
-  planChanged: boolean;
-}> {
+): Promise<
+  EndedMonth & { outcome: 'noted' | 'refunded' | 'failed' | 'already' }
+> {
   const { now } = input;
   const partnerRef = input.partnerRefundId?.startsWith('refund.')
     ? input.partnerRefundId.slice('refund.'.length)
@@ -441,14 +448,13 @@ export async function applyProRefundEvent(
       const purchase = await lockPurchase(tx, input.purchaseId);
       const result = (
         outcome: 'noted' | 'refunded' | 'failed' | 'already',
-        planChanged = false,
-        handleLower: string | null = null,
-      ) => ({
-        outcome,
-        profileId: personOf(purchase.profileId),
-        handleLower,
-        planChanged,
-      });
+        ended: EndedMonth = {
+          ...purchaseOwner(purchase),
+          handleLower: null,
+          businessSlug: null,
+          planChanged: false,
+        },
+      ) => ({ outcome, ...ended });
       const ours = /^tipme-pro-refund-([0-9a-f-]{36})$/.exec(
         input.operationReference ?? '',
       )?.[1];
@@ -472,8 +478,7 @@ export async function applyProRefundEvent(
           aggregateId: purchase.id,
           dedupeSuffix: input.eventRowId,
           payload: {
-            purchaseId: purchase.id,
-            profileId: purchase.profileId,
+            ...aboutPurchase(purchase),
             providerEventRowId: input.eventRowId,
           },
         });
@@ -491,13 +496,7 @@ export async function applyProRefundEvent(
       if (input.refundState === 'failed') {
         if (!row || row.status === 'PAID' || row.status === 'FAILED')
           return result('already');
-        await failRefund(
-          tx,
-          row,
-          personOf(purchase.profileId),
-          now,
-          'provider_event',
-        );
+        await failRefund(tx, row, purchase, now, 'provider_event');
         return result('failed');
       }
       // Paid: final. Booked once per payment (the partner allows one refund per payment).
@@ -527,33 +526,31 @@ export async function applyProRefundEvent(
           },
         });
       if (!booked.created) return result('already');
-      const ended = await endPaidMonth(tx, purchase, now);
-      return result('refunded', ended.planChanged, ended.handleLower);
+      return result('refunded', await endPaidMonth(tx, purchase, now));
     }),
   );
 }
 
-/** A page's paid Pro payments, newest first, with whether each can be refunded (for staff). */
-export async function opsProPayments(
+export type ProPaymentRow = ProRefundFacts & {
+  purchaseId: string;
+  amountMinor: bigint;
+};
+
+/** Someone's paid Pro payments, newest first, with whether each can be refunded (for staff). */
+async function paidPayments(
   db: Database,
-  profileId: string,
+  whose: SQL,
   now: Date,
-): Promise<(ProRefundFacts & { purchaseId: string; amountMinor: bigint })[]> {
+): Promise<ProPaymentRow[]> {
   const rows = await guarded(() =>
     db
       .select({ id: proPurchases.id })
       .from(proPurchases)
-      .where(
-        and(
-          eq(proPurchases.profileId, profileId),
-          inArray(proPurchases.status, ['PAID']),
-        ),
-      )
+      .where(and(whose, eq(proPurchases.status, 'PAID')))
       .orderBy(desc(proPurchases.paidAt))
       .limit(24),
   );
-  const out: (ProRefundFacts & { purchaseId: string; amountMinor: bigint })[] =
-    [];
+  const out: ProPaymentRow[] = [];
   for (const row of rows) {
     const facts = await proRefundFacts(db, row.id, now);
     out.push({
@@ -563,4 +560,35 @@ export async function opsProPayments(
     });
   }
   return out;
+}
+
+/** A page's own Pro payments. */
+export const opsProPayments = (
+  db: Database,
+  profileId: string,
+  now: Date,
+): Promise<ProPaymentRow[]> =>
+  paidPayments(db, eq(proPurchases.profileId, profileId), now);
+
+/** A business's Business Pro payments, with its name. */
+export async function opsBusinessProPayments(
+  db: Database,
+  businessId: string,
+  now: Date,
+): Promise<{ businessName: string; payments: ProPaymentRow[] }> {
+  const [business] = await guarded(() =>
+    db
+      .select({ name: businesses.name })
+      .from(businesses)
+      .where(eq(businesses.id, businessId)),
+  );
+  if (!business) throw new OperationError('BUSINESS_NOT_FOUND');
+  return {
+    businessName: business.name,
+    payments: await paidPayments(
+      db,
+      eq(proPurchases.businessId, businessId),
+      now,
+    ),
+  };
 }

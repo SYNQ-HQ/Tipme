@@ -457,6 +457,9 @@ export async function releaseDisputeHold(
         and(
           eq(collectTransfers.tipId, row.tipId),
           eq(collectTransfers.kind, 'share'),
+          // The person's own share, never an app fee's (review I-10): an app's fee is never held
+          // in review by a dispute; it waits on the dispute itself and goes once this settles it.
+          isNull(collectTransfers.oauthAppId),
         ),
       );
     if (share) {

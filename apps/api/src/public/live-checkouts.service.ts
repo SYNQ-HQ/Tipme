@@ -10,9 +10,11 @@ import {
   appCardTestingPause,
   apiCheckoutsMadeSince,
   cardTestingPause,
+  checkApiCheckoutAppFee,
   createApiCheckout,
   developerLimits,
   developerPlanOf,
+  featureOn,
   findApiCheckout,
   normaliseHandle,
   openApiCheckoutsOf,
@@ -128,6 +130,17 @@ export class LiveCheckoutsService {
               ),
             ),
           });
+        // App fees (step 9): checked as the person allowed it, against the cap in force now. Only an
+        // app's grant may ask; a key's checkout never carries one.
+        if (body.app_fee !== undefined)
+          await checkApiCheckoutAppFee(tx, {
+            grantUuid: owner.grantUuid,
+            profileId: page.profileId,
+            amountMinor: amount,
+            asked: body.app_fee,
+            feesOn: await featureOn(tx, 'developer_app_fees'),
+            now,
+          });
         const record = await createApiCheckout(tx, {
           userId: key.userId,
           keyUuid: owner.keyUuid,
@@ -138,6 +151,7 @@ export class LiveCheckoutsService {
           message: body.message ?? null,
           returnUrl: body.return_url ?? null,
           metadata: body.metadata ?? {},
+          ...(body.app_fee !== undefined ? { appFee: body.app_fee } : {}),
           now,
         });
         return {

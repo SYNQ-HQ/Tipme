@@ -624,4 +624,42 @@ test.describe('the poster, per browser', () => {
     );
     await atBothWidths(page, 'style-clear');
   });
+
+  test('F7 (round 5): a tip with an app’s fee names the fee and what was paid; a tip without one doesn’t', async ({
+    page,
+  }) => {
+    await lookOf(page);
+    await answer(
+      page,
+      view('paid', {
+        appFee: {
+          appName: 'Example Books',
+          feeMinor: '25000',
+          paidMinor: '525000',
+        },
+      }),
+    );
+    await page.goto(receipt(randomUUID()));
+    await expect(h1(page, 'Ada Okafor got your tip.')).toBeVisible();
+    await expect(live(page)).toContainText(
+      '₦5,250 (your ₦5,000 tip and Example Books’s ₦250 fee), confirmed by our payment partner.',
+    );
+    const paper = page.getByRole('region', { name: /^Your receipt/ });
+    await expect(paper.getByText('Example Books’s fee')).toBeVisible();
+    await expect(paper.getByText('You paid')).toBeVisible();
+    await expect(paper).toContainText('₦250');
+    await expect(paper).toContainText('₦5,250');
+    await noPartnerName(page);
+    await atBothWidths(page, 'f7-app-fee');
+    // Without an app's fee: the one-line amount, no fee rows.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await lookOf(page);
+    await answer(page, view('paid'));
+    await page.goto(receipt(randomUUID()));
+    await expect(live(page)).toContainText(
+      '₦5,000, confirmed by our payment partner.',
+    );
+    await expect(page.getByText('You paid')).toHaveCount(0);
+    await expect(page.getByText(/’s fee/)).toHaveCount(0);
+  });
 });

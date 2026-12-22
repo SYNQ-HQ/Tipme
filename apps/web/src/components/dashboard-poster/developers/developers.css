@@ -1742,6 +1742,13 @@
   font-size: 14.5px;
   color: var(--sub);
 }
+/* I-3 (round 6): "Get help" in the move-to-You-collect line reads as a link. */
+.dpd .dpa-soon a {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .dpd .dpa-soon .dpa-later {
   height: 24px;
 }
@@ -1856,4 +1863,187 @@
 }
 .dpd .dpd-kv dd .dpd-mono + .dpd-mono {
   margin-left: 6px;
+}
+
+/* Public API step 9 (board F1): the app fee. The cap shows as the dashed "set in Ops" chip. */
+.dpd .dpa-fee {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dpd .dpa-ops {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1.5px dashed currentColor;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--fg);
+  vertical-align: middle;
+  line-height: 1;
+}
+.dpd .dpa-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+}
+.dpd .dpa-unit input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dpd .dpa-unit b {
+  font-weight: 800;
+  font-size: 18px;
+}
+.dpd .dpa-ex {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--card2);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.dpd .dpa-exlab {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--sub);
+}
+.dpd .dpa-exrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--sub);
+  flex-wrap: wrap;
+}
+.dpd .dpa-exrow b {
+  color: var(--fg);
+  font-weight: 800;
+  text-align: right;
+}
+
+/* Public API step 9 (boards F2 and F4): App earnings. */
+.dpd .dpa-rdy {
+  font-weight: 800;
+  font-size: 15.5px;
+  margin-top: 6px;
+}
+.dpd .dpa-neg {
+  color: #c2272d;
+}
+.dpd .dpa-wd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.dpd .dpa-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  .dpd .dpa-grid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+  }
+}
+.dpd .dpa-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+.dpd .dpa-empty b {
+  font-weight: 800;
+  font-size: 17px;
+}
+.dpd .dpa-tipid {
+  display: block;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  color: var(--sub);
+}
+.dpd .dpa-why {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sub);
+  max-width: 34ch;
+}
+
+/* Board F3 (Withdraw App earnings): the hold pill fills as it is held (useHold's --h), the total
+   row, the bank row and the SENT stamp. */
+.dpd .dpa-hold {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dpd .dpa-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.28);
+  transform: scaleX(var(--h, 0));
+  transform-origin: left;
+}
+.dpd .dpa-hold span {
+  position: relative;
+}
+.dpd .dpa-exrow.tot {
+  border-top: 1.5px solid var(--line);
+  color: var(--fg);
+  font-weight: 800;
+}
+.dpd .dpa-bank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 2px;
+}
+.dpd .dpa-bank > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dpd .dpa-bank b {
+  font-weight: 800;
+  font-size: 15px;
+}
+.dpd .dpa-bank small {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: var(--weight-quiet);
+}
+.dpd .dpa-done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.dpd .dpa-stamp {
+  display: inline-block;
+  padding: 4px 12px;
+  border: 2.5px solid var(--fg);
+  border-radius: 8px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  transform: rotate(-4deg);
+}
+
+.dpd .dpd-status.dpa-wstatus {
+  display: block;
+  min-height: 2.8em;
+  margin-top: 10px;
 }

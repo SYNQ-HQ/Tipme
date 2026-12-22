@@ -197,6 +197,8 @@ const messages: Record<ApiErrorCode, string> = {
     'The Pro price has changed. Check the new price and try again.',
   PRO_PURCHASE_OPEN:
     'A Pro payment is already open. Finish it, or wait for it to end.',
+  PRO_PAYMENT_IN_REVIEW:
+    'We’re still checking your last payment, so a new one can’t be started yet.',
   PRO_ALREADY_RENEWED: 'Your next Pro month is already paid.',
   PRO_CHECKOUT_UNAVAILABLE:
     'Paying for Pro isn’t available right now. Nothing was charged. Please try again later.',
@@ -439,10 +441,23 @@ const messages: Record<ApiErrorCode, string> = {
     'You have as many apps as your plan allows. Delete one you no longer use first.',
   OAUTH_APP_NOT_FOUND: 'We couldn’t find that app.',
   OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
+  OAUTH_APP_HAS_EARNINGS:
+    'You can’t delete this app while it has App earnings. Withdraw what’s ready and wait for fees on their way. Once App earnings read ₦0, you can delete it.',
   // Ops → Developers (public API step 10).
   KEY_ALERT_NOT_FOUND: 'We couldn’t find that alert.',
   DEVELOPER_LIMITS_CONFIRM_REQUIRED:
     'That cuts a limit to less than half. Confirm the big change to go ahead.',
+  // App fees (public API step 9).
+  APP_FEE_UNAVAILABLE: 'This tip can’t carry an app fee.',
+  APP_FEE_TOO_HIGH:
+    'That’s above the cap TipMe sets. Lower it to the cap or under.',
+  APP_FEE_CAP_NOT_SET:
+    'App fees can’t be turned on until the app fee cap is set in Ops → Developers → App fees.',
+  APP_FEE_CHANGED: 'The app’s fee changed. Check the new total, then pay.',
+  APP_FEE_OWNER_NOT_COLLECT:
+    'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
+  APP_FEE_SANDBOX_NOT_PASSED:
+    'In production, app fees can’t be turned on until the sandbox test is recorded as passed in Ops → Developers → App fees.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -640,6 +655,7 @@ const operationErrors: Partial<
   PRO_PRICE_NOT_SET: { status: 404, code: 'PRO_PRICE_NOT_SET' },
   PRO_PRICE_CHANGED: { status: 409, code: 'PRO_PRICE_CHANGED' },
   PRO_PURCHASE_OPEN: { status: 409, code: 'PRO_PURCHASE_OPEN' },
+  PRO_PAYMENT_IN_REVIEW: { status: 409, code: 'PRO_PAYMENT_IN_REVIEW' },
   PRO_ALREADY_RENEWED: { status: 409, code: 'PRO_ALREADY_RENEWED' },
   PRO_CHECKOUT_UNAVAILABLE: { status: 503, code: 'PRO_CHECKOUT_UNAVAILABLE' },
   PRO_PURCHASE_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
@@ -889,10 +905,20 @@ const operationErrors: Partial<
   APP_LIMIT_REACHED: { status: 403, code: 'APP_LIMIT_REACHED' },
   OAUTH_APP_NOT_FOUND: { status: 404, code: 'OAUTH_APP_NOT_FOUND' },
   OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
+  OAUTH_APP_HAS_EARNINGS: { status: 409, code: 'OAUTH_APP_HAS_EARNINGS' },
   // Ops → Developers (public API step 10).
   DEVELOPER_LIMITS_CONFIRM_REQUIRED: {
     status: 400,
     code: 'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
+  },
+  // App fees (public API step 9).
+  APP_FEE_UNAVAILABLE: { status: 422, code: 'APP_FEE_UNAVAILABLE' },
+  APP_FEE_TOO_HIGH: { status: 422, code: 'APP_FEE_TOO_HIGH' },
+  APP_FEE_OWNER_NOT_COLLECT: { status: 422, code: 'APP_FEE_OWNER_NOT_COLLECT' },
+  APP_FEE_CAP_NOT_SET: { status: 409, code: 'APP_FEE_CAP_NOT_SET' },
+  APP_FEE_SANDBOX_NOT_PASSED: {
+    status: 409,
+    code: 'APP_FEE_SANDBOX_NOT_PASSED',
   },
 };
 

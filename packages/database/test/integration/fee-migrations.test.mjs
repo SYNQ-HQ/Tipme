@@ -39,7 +39,7 @@ test('a freshly migrated database charges ₦5,000 for Pro, with ₦2,500 kept a
   for (const statement of await migration('0093_pro_price_5000'))
     await database.pool.query(statement);
   assert.equal(
-    // Personal prices only: Business Pro's own ₦7,000 row (0102, merge train 2) is not Pro's.
+    // Personal prices only: Business Pro's own ₦5,000 row (0102, merge train 2) is not Pro's.
     (
       await database.pool.query(
         `SELECT count(*)::int AS n FROM pro_prices WHERE plan = 'personal'`,
