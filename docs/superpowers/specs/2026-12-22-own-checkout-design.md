@@ -82,6 +82,8 @@ The first answer is fixed on the attempt under today's claim, so two tabs or a r
 
 **5. Switch.** `own_checkout`, money, off by default. Off, everything is as today; payments already opened finish the way they started.
 
+**6. Board.** Screens PY1 to PY5 (39 states, phone and desktop) are in the design artifact at `#/pay`, version 1797935126-90d5, 22 Dec 2026. Proposed, waiting for the owner. The PIN and code boxes are drawn from the partner's docs, not seen in the sandbox.
+
 ## Order of work
 
 | Step | What                                                                                               | Needs             |
