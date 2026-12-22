@@ -10,9 +10,11 @@ import {
   expireDuePeriods,
   givingProState,
   mailSealing,
+  openIssueFromEvent,
   proRefundFacts,
   reconcileProPurchases,
   recomputeOrganisationPlan,
+  resolveIssue,
   sendProReminders,
   setProPrice,
   startOrganisationPaidPeriod,
@@ -193,6 +195,63 @@ test('Giving Pro', async (t) => {
           .amountMinor,
         PRICE,
       );
+    },
+  );
+
+  await t.test(
+    'while a payment is under review no second one can be started, until staff settle it',
+    async () => {
+      await database.fresh();
+      await setGivingPrice(db, PRICE);
+      const org = await seedOrganisation(pool);
+      await emailUser(pool, org.ownerId, 'owner.review@example.com');
+      const checkout = fakeCheckout();
+      const buy = () =>
+        buyGivingPro(
+          db,
+          org.ownerId,
+          org.organisationId,
+          {
+            method: 'card',
+            expectedAmountMinor: PRICE,
+            idempotencyKey: randomUUID(),
+          },
+          checkout,
+          URLS,
+        );
+      const bought = await buy();
+      const { outcome } = await confirmProCheckout(db, {
+        purchaseId: bought.purchaseId,
+        verified: {
+          status: 'succeeded',
+          amountMinor: PRICE - 100n,
+          currency: 'NGN',
+          feeMinor: 10_500n,
+        },
+        now: new Date(),
+        sealing,
+      });
+      assert.equal(outcome, 'review');
+      assert.equal(await codeOf(buy()), 'PRO_PAYMENT_IN_REVIEW');
+      const [event] = await q(
+        `SELECT event_type, dedupe_key, payload FROM outbox_events
+          WHERE event_type = 'pro.amount_mismatch'`,
+      );
+      await openIssueFromEvent(db, {
+        eventType: event.event_type,
+        dedupeKey: event.dedupe_key,
+        payload: event.payload,
+      });
+      assert.equal(await codeOf(buy()), 'PRO_PAYMENT_IN_REVIEW');
+      assert.equal(checkout.calls.length, 1);
+      const [issue] = await q(`SELECT id FROM issues WHERE status = 'open'`);
+      await resolveIssue(db, {
+        issueId: issue.id,
+        staffUserId: STAFF,
+        reason: 'Sent back at the partner',
+        outcome: 'resolved_by_provider',
+      });
+      assert.equal((await buy()).status, 'PENDING');
     },
   );
 

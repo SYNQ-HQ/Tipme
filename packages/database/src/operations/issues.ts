@@ -188,11 +188,9 @@ function summaryOf(
     : subject.businessId && kind.startsWith('pro_')
       ? 'a business'
       : 'a recipient';
-  // Closing the issue is what settles a business's review (businessPaymentUnderReview).
+  // Closing the issue is what settles a Pro payment's review (proPaymentUnderReview).
   const blocksBuying =
-    page === 'a business'
-      ? " The business can't pay for Pro again until this issue is closed."
-      : '';
+    " They can't pay for Pro again until this issue is closed.";
   switch (kind) {
     case 'payment_mismatch':
       // TipMe Giving (Task 18): a gift's read-back, not a tip's.

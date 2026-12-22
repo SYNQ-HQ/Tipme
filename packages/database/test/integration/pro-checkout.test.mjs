@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import {
   buyProByCheckout,
   confirmProCheckout,
+  DEMO_PROFILES,
   mailSealing,
   openIssueFromEvent,
   reconcileProPurchases,
+  resolveIssue,
   startPaidPeriod,
   OperationError,
 } from '../../dist/index.js';
@@ -28,6 +30,7 @@ const sealing = mailSealing(Buffer.alloc(32, 9));
 let NOW = proClockAfter(new Date());
 const later = (ms) => new Date(NOW.getTime() + ms);
 const MIN = 60_000;
+const STAFF = DEMO_PROFILES[1].userId;
 
 async function setup(t) {
   const db = await useDatabase(t);
@@ -319,6 +322,58 @@ test('a short or over amount, or another currency, goes to REVIEW: a money issue
       'review',
     );
   }
+});
+
+/** The worker's part: the staff issue each review raised. The answer is staff settling them. */
+async function reviewIssues(db) {
+  for (const type of ['pro.amount_mismatch', 'pro.conflict'])
+    for (const event of await outbox(db, type))
+      await openIssueFromEvent(db.db, {
+        eventType: event.event_type,
+        dedupeKey: event.dedupe_key,
+        payload: event.payload,
+      });
+  return async () => {
+    for (const { id } of await q(
+      db,
+      `SELECT id FROM issues WHERE status = 'open'`,
+    ))
+      await resolveIssue(db.db, {
+        issueId: id,
+        staffUserId: STAFF,
+        reason: 'Sent back at the partner',
+        outcome: 'resolved_by_provider',
+      });
+  };
+}
+
+test('while a payment is under review no second one can be started, until staff settle it', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const key = randomUUID();
+  const bought = await buy(db, fake, { idempotencyKey: key });
+  const short = paid({ amountMinor: 200000n });
+  assert.equal((await confirm(db, bought.purchaseId, short)).outcome, 'review');
+  const refused = { code: 'PRO_PAYMENT_IN_REVIEW' };
+  // At once, before the worker has raised the issue, and while it is open.
+  await assert.rejects(buy(db, fake), refused);
+  const settle = await reviewIssues(db);
+  await assert.rejects(buy(db, fake), refused);
+  // Staff are told that closing the issue is what lets them pay again.
+  const [issue] = await q(db, `SELECT summary FROM issues`);
+  assert.match(issue.summary, /can't pay for Pro again until this issue is/);
+  // A retry of the same press still gets its own purchase, and another page can buy.
+  const retried = await buy(db, fake, { idempotencyKey: key });
+  assert.equal(retried.purchaseId, bought.purchaseId);
+  await buy(db, fake, { profileId: DEMO_PROFILES[1].id });
+  assert.equal(fake.calls.length, 2);
+
+  await settle();
+  const again = await buy(db, fake);
+  assert.equal(again.status, 'PENDING');
+  // Settled once is settled: a second review is its own.
+  await confirm(db, again.purchaseId, short);
+  await assert.rejects(buy(db, fake), refused);
 });
 
 test('a price change after the checkout opened confirms at the purchase’s price', async (t) => {
