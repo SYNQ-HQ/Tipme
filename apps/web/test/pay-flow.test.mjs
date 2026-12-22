@@ -474,6 +474,7 @@ test('any other trouble while paying is “may have gone through”, never “tr
   said.checkout.emit('processing');
   said.checkout.answer({ error: { message: 'HTTP 500' } });
   await settle();
+  await said.advance(3_000);
   assert.equal(said.stage(), 'lost');
   const silent = await paying();
   await silent.advance(120_000);
@@ -518,6 +519,48 @@ test('Check again: paid goes to the receipt; not paid opens the same payment aga
   await settle();
   assert.equal(taken.stage(), 'confirming');
   assert.equal(taken.flow.get().long, true);
+});
+
+test('Check again that can’t reopen the payment stays “may have gone through”, and can be pressed again', async () => {
+  for (const broken of ['open', 'init']) {
+    let down = false;
+    const checkout = partner();
+    const t = await paying({
+      checkout,
+      open: () =>
+        down && broken === 'open'
+          ? NETWORK
+          : ok({ ui: 'embedded', clientSecret: 'secret-1', expiresAt: null }),
+      init: () => {
+        if (down && broken === 'init') throw new Error('Could not load');
+        return checkout;
+      },
+    });
+    t.flow.offline();
+    down = true;
+    await t.flow.check();
+    await settle();
+    assert.equal(t.stage(), 'lost', broken);
+    assert.equal(t.flow.get().busy, false, broken);
+    down = false;
+    await t.flow.check();
+    await settle();
+    assert.equal(t.stage(), 'form', broken);
+  }
+});
+
+test('a refusal in words we don’t know waits a moment for the partner’s own “failed”', async () => {
+  const t = await paying();
+  t.checkout.emit('processing');
+  t.checkout.answer({ error: { message: 'Insufficient funds' } });
+  await settle();
+  assert.equal(t.stage(), 'working');
+  t.checkout.emit('failed');
+  await settle();
+  assert.equal(t.stage(), 'form');
+  assert.equal(t.flow.get().note, 'declined');
+  await t.advance(120_000);
+  assert.equal(t.stage(), 'form');
 });
 
 test('a late answer after the connection was lost can still finish it, never undo it', async () => {
@@ -602,6 +645,26 @@ test('another way to pay asks first; the account is dropped only once the partne
     assert.equal(kept.stage(), 'transfer', String(cancel));
     assert.equal(kept.flow.get().refused, true);
     assert.ok(kept.flow.get().transfer);
+  }
+});
+
+test('from a transfer to a card, the bank’s step has its place again, before the card boxes', async () => {
+  const reloaded = await ready({
+    flag: 'transfer',
+    partner: { email: 'tobi@example.com', instructions: DETAILS },
+  });
+  for (const t of [await transfer(), reloaded]) {
+    t.asked.length = 0;
+    t.flow.ask();
+    t.checkout.instructions = null;
+    await t.flow.change();
+    await settle();
+    assert.equal(t.stage(), 'form');
+    assert.deepEqual(
+      t.asked.filter((a) => a === 'bank' || a === 'boxes'),
+      ['bank', 'boxes'],
+    );
+    assert.equal(t.flow.get().boxes, true);
   }
 });
 

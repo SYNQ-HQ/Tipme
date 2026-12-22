@@ -247,8 +247,13 @@ test('a reload during a transfer keeps the same account; paid in one tab, the ot
     .click();
   await at(other, 'form');
   await expect(pay(other)).toBeEnabled({ timeout: 20_000 });
-  await fillCard(other, '4242 4242 4242 4242');
+  // A card whose bank asks for a code: its box must be back after the account details took its place.
+  await fillCard(other, '4000 0000 0000 3184');
   await pay(other).click();
+  await at(other, 'step');
+  const step = other.locator('.pay-box').frameLocator('iframe');
+  await step.getByLabel('One-time code').fill('123456');
+  await step.getByRole('button', { name: 'Continue' }).click();
   await other.waitForURL(`**/tip/${tipId}`);
   await receipt(other);
   await page.bringToFront();

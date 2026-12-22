@@ -122,6 +122,8 @@ const READY_WAIT_MS = 15 * SECOND;
 const WORKING_LONG_MS = 20 * SECOND;
 /** A card takes 7 to 9 s; with no answer after this long, the connection is taken as lost. */
 const WORKING_LOST_MS = 90 * SECOND;
+/** An error in words we don't know: the partner's own "failed" or "succeeded" may be a moment behind. */
+const ANSWER_WAIT_MS = 2 * SECOND;
 const CONFIRMING_LONG_MS = 30 * SECOND;
 const TRANSFER_CHECK_MS = 5 * SECOND;
 const EXPIRED_CHECK_MS = 15 * SECOND;
@@ -194,6 +196,8 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     state = { ...state, ...patch };
     for (const listener of listeners) listener();
   };
+  /** Read afresh after waiting, when the stage may have moved. */
+  const flowStage = (): PayStage => state.stage;
   const cancel = (name: string) => {
     const timer = timers.get(name);
     if (timer !== undefined) deps.clearTimeout(timer);
@@ -328,6 +332,9 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
         return closed(fresh.data);
       }
       default:
+        // After a lost connection the payment may have gone through: never "nothing was started".
+        if (state.stage === 'lost' && status !== 404)
+          return set({ busy: false });
         return to(status === 404 ? 'key' : 'net');
     }
   };
@@ -422,9 +429,7 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
       set({ emailSent: made.email || null });
       if (made.instructions) return show(made.instructions);
       if (state.stage !== 'form') to('form', { boxes: false });
-      await within(READY_WAIT_MS, deps.mountBank(made));
-      if (mine !== run || checkout !== made) return;
-      await select();
+      await places(mine, made);
       // A transfer was under way and the partner hands nothing back: ask it for the account again.
       if (
         state.stage === 'form' &&
@@ -433,8 +438,16 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
       )
         await pay('');
     } catch {
-      if (mine === run && state.stage === 'form') to('net');
+      if (mine !== run) return;
+      if (state.stage === 'form') to('net');
+      else if (state.stage === 'lost') set({ busy: false });
     }
+  };
+
+  /** Gives the partner a place for the bank's step, then its card boxes: the form was drawn anew. */
+  const places = async (mine: number, made: C) => {
+    await within(READY_WAIT_MS, deps.mountBank(made));
+    if (mine === run && checkout === made) await select();
   };
 
   /** Tells the partner the way chosen last, then draws its card boxes for a card. */
@@ -553,7 +566,7 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
       if (!sawProcessing && /complete the payment details/i.test(said))
         return to('form', { note: 'card' });
       if (/declin/i.test(said)) return refusedByBank();
-      return lost();
+      return after('lost', ANSWER_WAIT_MS, lost);
     }
     if ((answer.paymentIntent?.status ?? answer.status) === 'succeeded')
       accepted();
@@ -629,7 +642,14 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
       transfer: null,
       method: methods.includes(other) ? other : state.method,
     });
-    await select();
+    if (from === 'step') return select();
+    // The account details took the form's place, and the partner's frames went with it.
+    try {
+      await places(mine, made);
+    } catch {
+      const now = flowStage();
+      if (mine === run && now === 'form') to('net');
+    }
   }
 
   // --- After a lost connection --------------------------------------------------------------------
