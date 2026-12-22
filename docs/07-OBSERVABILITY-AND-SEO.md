@@ -23,6 +23,8 @@ Events: `profile_viewed`, `tip_cta_clicked`, `amount_selected`, `custom_amount_e
 
 Store minimal properties: event schema version, pseudonymous flow id, device class, traffic source, attribution campaign, recipient segment and timestamps. Do not log raw donor messages, full payment identifiers, bank details or sensitive PII. Define consent and retention before real analytics rollout. Financial truth lives in ledger, NOT analytics.
 
+Recorded for paid tips (ADR-0010, amendment of 22 Dec 2026): `payment_attempts.method`, kept with the payment; `tip_measures` (amount choice, channel, device class) beside the tip for 90 days, then only the daily totals `paid_tips_by_choice`, `paid_tips_by_channel` and `paid_tips_by_device`. None of it is stored with a flow id, IP address or user agent. With Global Privacy Control, Do Not Track or the `analytics` switch off, only the payment method is kept. Staff pages are left out of totals by default; `?staff=include` brings them back on Ops health and visibility. Release the server and privacy page before the web change, and roll back the web before the API.
+
 ## SEO and distribution
 Sitemap excludes private/unapproved/empty profiles; canonical/resolved handles; locale strategy only if content is genuinely localized. Unique OG images with authenticated generation boundaries; measure social previews on WhatsApp/Telegram/X; support `robots.txt`, HTTP redirects, structured data only when applicable. Setup Google Search Console post-domain confirmation.
 
