@@ -417,6 +417,78 @@ test('a pretend collect checkout is on TipMe’s own account, one per attempt, r
   assert.equal(read.chargeReference, `mock_ch_${first.providerReference}`);
 });
 
+// TipMe's own payment page (spec 2026-12-22): the pretend partner opens a payment for either page.
+const collect = (attemptId, ui) => ({
+  attemptId,
+  amountMinor: 1000000n,
+  currency: 'NGN',
+  successUrl: 'http://localhost:3000/return',
+  cancelUrl: 'http://localhost:3000/cancel',
+  idempotencyKey: `tipme-checkout-${attemptId}`,
+  ...(ui ? { ui } : {}),
+});
+
+test('a pretend embedded checkout gives a plainly pretend secret, and a read gives it again', async () => {
+  const mock = provider();
+  const attemptId = randomUUID();
+  const opened = await mock.initializeCollectCheckout(
+    collect(attemptId, 'embedded'),
+  );
+  assert.match(opened.providerReference, /^platform:mock_collect_/);
+  assert.equal(opened.checkoutUrl, null);
+  assert.match(opened.clientSecret, /^mock_secret_pretend_[0-9a-f]{32}$/);
+  assert.deepEqual(await mock.readCheckoutSession(opened.providerReference), {
+    ui: 'embedded',
+    clientSecret: opened.clientSecret,
+    open: true,
+    expiresAt: opened.expiresAt,
+  });
+  // Read by the server's status check like any other payment, and never with the secret.
+  const read = await mock.verifyTransaction(opened.providerReference);
+  assert.equal(read.status, 'pending');
+  assert.equal(Object.values(read).includes(opened.clientSecret), false);
+  for (const status of ['succeeded', 'failed']) {
+    await mock.markStatus(opened.providerReference, status);
+    assert.equal(
+      (await mock.readCheckoutSession(opened.providerReference)).open,
+      false,
+    );
+  }
+});
+
+test('a pretend checkout keeps the page it was first opened for, two starts at once included', async () => {
+  const mock = provider();
+  for (const [first, second] of [
+    ['embedded', 'hosted'],
+    ['hosted', 'embedded'],
+  ]) {
+    const attemptId = randomUUID();
+    const one = await mock.initializeCollectCheckout(collect(attemptId, first));
+    const two = await mock.initializeCollectCheckout(
+      collect(attemptId, second),
+    );
+    assert.deepEqual(two, one);
+    assert.equal(
+      (await mock.readCheckoutSession(one.providerReference)).ui,
+      first,
+    );
+  }
+  for (let round = 0; round < 10; round++) {
+    const attemptId = randomUUID();
+    const [a, b] = await Promise.all([
+      mock.initializeCollectCheckout(collect(attemptId, 'embedded')),
+      mock.initializeCollectCheckout(collect(attemptId, 'hosted')),
+    ]);
+    assert.deepEqual(a, b);
+  }
+});
+
+test('reading a pretend checkout that does not exist fails', async () => {
+  await assert.rejects(
+    provider().readCheckoutSession(`platform:mock_collect_${randomUUID()}`),
+  );
+});
+
 test('the pretend partner raises a dispute on TipMe’s own charge, takes evidence once, and decides it', async (t) => {
   const mock = provider();
   const { providerReference } = await mock.initializeCollectCheckout({
