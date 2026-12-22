@@ -453,3 +453,39 @@ test('measures go after 90 days', async () => {
   assert.equal(tip.status, 'SUCCEEDED');
   assert.deepEqual(await totalsOn(day), totals);
 });
+
+// Last: it makes Tobi's account staff for good.
+test('Ops numbers leave staff pages out unless asked for with ?staff=include', async () => {
+  const flowId = randomUUID();
+  await send(stack.api, {
+    name: 'profile_viewed',
+    flowId,
+    channel: 'qr',
+    handle: 'tobi',
+  });
+  const owner = await opsSignIn(stack.api, database.db, '+2348031110002');
+  const read = async (path) =>
+    (
+      await (
+        await fetch(`${stack.api}/v1/ops/metrics/${path}`, {
+          headers: { cookie: owner.cookie },
+        })
+      ).json()
+    ).data.metrics;
+  const tobi = (metrics) => metrics.topPages.find((p) => p.handle === 'tobi');
+  const all = await read('visibility');
+  assert.ok(tobi(all), 'an ordinary page until its owner is staff');
+  const { grantOwner } = await import('../../packages/database/dist/index.js');
+  await grantOwner(database.db, { phone: '+2348000000002' });
+
+  for (const query of ['', '?staff=yes', '?staff=include&staff=include']) {
+    assert.equal(tobi(await read(`visibility${query}`)), undefined, query);
+    const health = await read(`health${query}`);
+    assert.equal(health.recipients.livePages, 1, query);
+  }
+  assert.deepEqual(tobi(await read('visibility?staff=include')), tobi(all));
+  const health = await read('health?staff=include');
+  assert.equal(health.recipients.livePages, 2);
+  // Asked for once, not remembered.
+  assert.equal(tobi(await read('visibility')), undefined);
+});

@@ -17,6 +17,7 @@ import {
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { runningCampaignId } from './campaigns.js';
+import { notStaffHandle, notStaffUser } from './staff-pages.js';
 
 const ZONE = 'Africa/Lagos';
 const minuteOf = (now: Date) =>
@@ -183,7 +184,8 @@ export function recordServerEvent(
  * Daily totals for one Lagos date (YYYY-MM-DD); rerunning replaces them. A visit is one tab session
  * on one page, and its channel is how that first view arrived, so channels add up to visits.
  * Paid tips are totalled by the measure kept beside them (`unknown` without one), so each of those
- * metrics adds up to the day's paid tips.
+ * metrics adds up to the day's paid tips. Staff pages are left out of all but `campaign_visits`,
+ * which is the creator's own figure.
  */
 export function rollupAnalytics(
   db: Database,
@@ -202,11 +204,12 @@ export function rollupAnalytics(
            WHERE (at_minute AT TIME ZONE ${ZONE})::date = ${input.date}::date
              AND NOT rehearsal
         ),
+        counted AS (SELECT * FROM day WHERE ${notStaffHandle('day.handle')}),
         visits AS (
           SELECT DISTINCT ON (flow_id, coalesce(handle, ''))
                  flow_id, coalesce(handle, '') AS handle, coalesce(channel, 'other') AS channel,
                  coalesce("returning", false) AS is_returning
-            FROM day
+            FROM counted
            WHERE name = 'profile_viewed' AND flow_id IS NOT NULL
            ORDER BY flow_id, coalesce(handle, ''), at_minute, id
         ),
@@ -215,13 +218,16 @@ export function rollupAnalytics(
                  coalesce(m.channel, 'unknown') AS channel,
                  coalesce(m.device, 'unknown') AS device
             FROM tips t
-            JOIN profiles rp ON rp.id = t.profile_id AND rp.rehearsal_run_id IS NULL
+            -- A tip with no profile still counts.
+            LEFT JOIN profiles rp ON rp.id = t.profile_id
             LEFT JOIN tip_measures m ON m.tip_id = t.id
            WHERE t.status = 'SUCCEEDED'
+             AND rp.rehearsal_run_id IS NULL
+             AND ${notStaffUser('rp.user_id')}
              AND (t.completed_at AT TIME ZONE ${ZONE})::date = ${input.date}::date
         ),
         totals (metric, dimension, value) AS (
-          SELECT 'events.' || name, coalesce(channel, ''), count(*) FROM day GROUP BY 1, 2
+          SELECT 'events.' || name, coalesce(channel, ''), count(*) FROM counted GROUP BY 1, 2
           UNION ALL SELECT 'visits', '', count(*) FROM visits
           UNION ALL SELECT 'returning_visits', '', count(*) FROM visits WHERE is_returning
           UNION ALL SELECT 'visits_by_channel', channel, count(*) FROM visits GROUP BY 2
