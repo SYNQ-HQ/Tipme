@@ -18,9 +18,7 @@ import { recordClientEvent, recordWebVital, featureOn } from '@tipme/database';
 import { RateLimit, RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
-
-/** Anything that looks like a phone or tablet; the user agent itself is never stored. */
-const MOBILE = /Mobi|Android|iPhone|iPad|iPod/i;
+import { deviceOf, mayMeasure } from './visitor.js';
 
 /**
  * Anonymous first-party events (ADR-0010): an allow-list of names and properties, no cookies, no
@@ -34,9 +32,7 @@ export class EventsController {
 
   /** The browser said "don't track me": honoured here too, not only in our own script. */
   private async collecting(gpc?: string, dnt?: string): Promise<boolean> {
-    return (
-      gpc !== '1' && dnt !== '1' && featureOn(this.database.db, 'analytics')
-    );
+    return mayMeasure({ gpc, dnt }) && featureOn(this.database.db, 'analytics');
   }
 
   @Post('events')
@@ -51,7 +47,7 @@ export class EventsController {
     if (await this.collecting(gpc, dnt))
       await recordClientEvent(this.database.db, {
         event,
-        device: MOBILE.test(userAgent ?? '') ? 'mobile' : 'desktop',
+        device: deviceOf(userAgent),
       });
     return { data: { accepted: true } };
   }
@@ -69,7 +65,7 @@ export class EventsController {
     if (await this.collecting(gpc, dnt))
       await recordWebVital(this.database.db, {
         vital,
-        device: MOBILE.test(userAgent ?? '') ? 'mobile' : 'desktop',
+        device: deviceOf(userAgent),
       });
     return { data: { accepted: true } };
   }

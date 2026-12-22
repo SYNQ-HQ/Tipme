@@ -848,3 +848,139 @@ test('with PAYMENTS_LIVE off, a same-key retry of a tip that has its checkout is
     notOpenError,
   );
 });
+
+// Measurement (plan 2026-12-22, Task 2): amount choice, channel and device kept beside a tip.
+const PHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+const measureRows = async (tipId) =>
+  (
+    await database.pool.query(
+      'SELECT amount_choice, channel, device FROM tip_measures WHERE tip_id = $1',
+      [tipId],
+    )
+  ).rows;
+/** A fresh quote's intent, sent as a phone, with whatever else the test adds. */
+async function measured(extra = {}, headers = {}, key = randomUUID()) {
+  const { body: q } = await quote(stack.api);
+  return post(
+    stack.api,
+    '/v1/tip-intents',
+    { quoteId: q.data.quoteId, ...extra },
+    { 'idempotency-key': key, 'user-agent': PHONE, ...headers },
+  );
+}
+const BODY_SHAPE = ['checkoutUrl', 'statusToken', 'tipId'];
+
+test('a tip keeps its choice, channel and device', async () => {
+  const phone = await measured({
+    measure: { amountChoice: 'typed', channel: 'qr' },
+  });
+  assert.equal(phone.status, 201);
+  assert.deepEqual(await measureRows(phone.body.data.tipId), [
+    { amount_choice: 'typed', channel: 'qr', device: 'mobile' },
+  ]);
+  const desktop = await measured(
+    { measure: { amountChoice: 'tapped' } },
+    { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+  );
+  assert.deepEqual(await measureRows(desktop.body.data.tipId), [
+    { amount_choice: 'tapped', channel: null, device: 'desktop' },
+  ]);
+});
+
+test('privacy signals store nothing', async (t) => {
+  t.after(() => setSwitch(database.pool, 'analytics', true));
+  const measure = { amountChoice: 'typed', channel: 'qr' };
+  const refused = async (headers) => {
+    const made = await measured({ measure }, headers);
+    assert.equal(made.status, 201);
+    assert.deepEqual(Object.keys(made.body.data).sort(), BODY_SHAPE);
+    assert.deepEqual(await measureRows(made.body.data.tipId), []);
+  };
+  await refused({ 'sec-gpc': '1' });
+  await refused({ dnt: '1' });
+  await setSwitch(database.pool, 'analytics', false);
+  await refused({});
+});
+
+test('a bad measure never refuses a tip', async () => {
+  for (const measure of [
+    'x',
+    null,
+    [],
+    {},
+    { amountChoice: 'other' },
+    { channel: 5, extra: 1 },
+  ]) {
+    const made = await measured({ measure });
+    assert.equal(made.status, 201, JSON.stringify(measure));
+    assert.deepEqual(await measureRows(made.body.data.tipId), []);
+  }
+  // One bad part is dropped alone; an unknown key is ignored.
+  const half = await measured({
+    measure: { amountChoice: 'preselected', channel: 'carrier', extra: 1 },
+  });
+  assert.equal(half.status, 201);
+  assert.deepEqual(await measureRows(half.body.data.tipId), [
+    { amount_choice: 'preselected', channel: null, device: 'mobile' },
+  ]);
+});
+
+test('an older page still works', async () => {
+  const made = await measured();
+  assert.equal(made.status, 201);
+  assert.deepEqual(await measureRows(made.body.data.tipId), []);
+});
+
+test('a replay keeps the first measure', async () => {
+  const { body: q } = await quote(stack.api);
+  const key = randomUUID();
+  const send = (measure) =>
+    post(
+      stack.api,
+      '/v1/tip-intents',
+      { quoteId: q.data.quoteId, ...(measure ? { measure } : {}) },
+      { 'idempotency-key': key, 'user-agent': PHONE },
+    );
+  const first = await send({ amountChoice: 'tapped', channel: 'link' });
+  // Not in the request fingerprint: a different or missing measure is the same request.
+  for (const measure of [{ amountChoice: 'typed', channel: 'qr' }, undefined]) {
+    const again = await send(measure);
+    assert.equal(again.status, 201);
+    assert.equal(again.body.data.tipId, first.body.data.tipId);
+  }
+  assert.deepEqual(await measureRows(first.body.data.tipId), [
+    { amount_choice: 'tapped', channel: 'link', device: 'mobile' },
+  ]);
+});
+
+test('a measure that cannot be saved leaves the tip', async (t) => {
+  await database.pool.query(
+    'ALTER TABLE tip_measures ADD CONSTRAINT tip_measures_broken CHECK (false) NOT VALID',
+  );
+  t.after(() =>
+    database.pool.query(
+      'ALTER TABLE tip_measures DROP CONSTRAINT tip_measures_broken',
+    ),
+  );
+  const logged = stack.logs.length;
+  const made = await measured({ measure: { amountChoice: 'typed' } });
+  assert.equal(made.status, 201);
+  assert.deepEqual(Object.keys(made.body.data).sort(), BODY_SHAPE);
+  assert.deepEqual(await measureRows(made.body.data.tipId), []);
+  const warnings = stack.logs
+    .slice(logged)
+    .filter((line) => line.event === 'checkout.measure_failed');
+  assert.equal(warnings.length, 1);
+  // The event name only: no tip id, values or error text.
+  assert.doesNotMatch(
+    JSON.stringify(warnings[0]),
+    new RegExp(`${made.body.data.tipId}|typed|tip_measures`),
+  );
+  const paid = await pretend(
+    stack.api,
+    made.body.data.checkoutUrl.split('/mock-checkout/')[1],
+    'succeed',
+  );
+  assert.equal(paid.status, 201);
+});

@@ -4579,6 +4579,39 @@ export const tipLinkTags = pgTable(
 );
 
 /**
+ * Anonymous measurement kept beside a tip (plan 2026-12-22): how the amount was picked, where the
+ * visit came from and the kind of device. No flow id, address or user agent, so nothing links it to
+ * a visit. Never shown to owners, businesses, the public API or exports. Written with the tip,
+ * never changed.
+ */
+export const tipMeasures = pgTable(
+  'tip_measures',
+  {
+    tipId: uuid('tip_id')
+      .primaryKey()
+      .references(() => tips.id),
+    amountChoice: text('amount_choice'),
+    channel: text('channel'),
+    device: text('device').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('tip_measures_created_at').on(table.createdAt),
+    check(
+      'tip_measures_amount_choice',
+      sql`${table.amountChoice} IN ('preselected', 'tapped', 'typed')`,
+    ),
+    check(
+      'tip_measures_channel',
+      sql`${table.channel} IN ('qr', 'link', 'instagram', 'x', 'facebook', 'whatsapp', 'search', 'direct', 'other')`,
+    ),
+    check('tip_measures_device', sql`${table.device} IN ('mobile', 'desktop')`),
+  ],
+);
+
+/**
  * When a page's plan changed (plan 2026-11-14 Task 2). Written only by `recomputePlan`, the one place
  * `profiles.plan` changes, so statements know which days were Pro and a goal pauses while Pro has
  * lapsed. Pages that were Pro at the release got one backfilled `pro` row (ruling G6).

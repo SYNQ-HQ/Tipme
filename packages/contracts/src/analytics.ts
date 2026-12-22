@@ -57,6 +57,10 @@ export const ANALYTICS_CHANNELS = [
   'other',
 ] as const;
 
+/** How the supporter picked the amount on the tip page (measurement, plan 2026-12-22). */
+export const AMOUNT_CHOICES = ['preselected', 'tapped', 'typed'] as const;
+
+export type AmountChoice = (typeof AMOUNT_CHOICES)[number];
 export type AnalyticsClientEvent = (typeof ANALYTICS_CLIENT_EVENTS)[number];
 export type AnalyticsServerEvent = (typeof ANALYTICS_SERVER_EVENTS)[number];
 export type AnalyticsChannel = (typeof ANALYTICS_CHANNELS)[number];

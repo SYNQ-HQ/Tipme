@@ -18,6 +18,7 @@ import { activeTraceId, newId } from './ids.js';
 import { recordSupporter, supporterKeyHash } from './supporters.js';
 import { attributeTip } from './campaigns.js';
 import { recordTipLinkTag } from './tip-link-tags.js';
+import { recordTipMeasure, type TipMeasure } from './tip-measures.js';
 import { recordTransition } from './transitions.js';
 import { refuseOverHoldingCap } from './collect-guards.js';
 
@@ -91,6 +92,11 @@ export interface CreatePaymentIntentInput {
    * owner. Like `campaign`, not in the fingerprint; a malformed one records nothing.
    */
   tag?: string;
+  /**
+   * Anonymous measurement kept beside a new tip; the API passes it only when it may be kept. Not in
+   * the fingerprint, never written on a replay, and never able to fail the tip.
+   */
+  measure?: TipMeasure;
   traceId?: string | null;
   now?: Date;
   /** Test-only: throw after the named step to prove the transaction rolls back. Ignored unless NODE_ENV=test. */
@@ -102,6 +108,8 @@ export interface PaymentIntentResult {
   tipId: string;
   attemptId: string;
   replayed: boolean;
+  /** The tip was made but its measure could not be saved, for the caller to log. */
+  measureFailed?: true;
 }
 
 // Control characters removed, whitespace collapsed; at most 60 characters.
@@ -332,6 +340,18 @@ export async function createPaymentIntent(
       if (input.campaign)
         await attributeTip(tx, { profileId, tipId, slug: input.campaign });
       if (input.tag) await recordTipLinkTag(tx, { tipId, tag: input.tag });
+      // Under its own savepoint: a failed insert rolls back alone and the tip goes on. Only opened
+      // when there is something to write.
+      let measureFailed = false;
+      const { measure } = input;
+      if (measure?.amountChoice || measure?.channel)
+        await tx
+          .transaction((savepoint) =>
+            recordTipMeasure(savepoint, { ...measure, tipId }),
+          )
+          .catch(() => {
+            measureFailed = true;
+          });
       // Pro only, read in this transaction: a page that left Pro records no new supporter.
       if (
         keyHash &&
@@ -366,7 +386,13 @@ export async function createPaymentIntent(
         cause: 'system',
         traceId,
       });
-      return { intentId, tipId, attemptId, replayed: false };
+      return {
+        intentId,
+        tipId,
+        attemptId,
+        replayed: false,
+        ...(measureFailed ? { measureFailed: true as const } : {}),
+      };
     }),
   );
 }

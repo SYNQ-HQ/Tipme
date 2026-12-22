@@ -155,6 +155,12 @@ test('erasePageContent clears page content and nothing else', async (t) => {
     `INSERT INTO tip_link_tags (tip_id, tag) VALUES ($1, 'menu'), ($2, 'blog')`,
     [tip.tipId, tobiTip.tipId],
   );
+  // Measures go with the page's tips; another page's stays.
+  await rows(
+    `INSERT INTO tip_measures (tip_id, channel, device)
+     VALUES ($1, 'qr', 'mobile'), ($2, 'link', 'desktop')`,
+    [tip.tipId, tobiTip.tipId],
+  );
   await rows(
     `INSERT INTO monthly_recaps (id, profile_id, month, data) VALUES (gen_random_uuid(), $1, '2026-10', '{}')`,
     [ADA],
@@ -264,6 +270,7 @@ test('erasePageContent clears page content and nothing else', async (t) => {
     ['tip_supporters', 'supporter_id', supporterId],
     ['tip_campaigns', 'campaign_id', campaignId],
     ['tip_link_tags', 'tip_id', tip.tipId],
+    ['tip_measures', 'tip_id', tip.tipId],
     ['campaigns', 'profile_id', ADA],
     ['monthly_recaps', 'profile_id', ADA],
     ['profile_avatars', 'profile_id', ADA],
@@ -289,6 +296,13 @@ test('erasePageContent clears page content and nothing else', async (t) => {
     ]),
     [{ tag: 'blog' }],
     'another page’s tag stays',
+  );
+  assert.deepEqual(
+    await rows('SELECT channel FROM tip_measures WHERE tip_id = $1', [
+      tobiTip.tipId,
+    ]),
+    [{ channel: 'link' }],
+    'another page’s measure stays',
   );
   // The objects are only named, never removed here: the caller removes them after its commit.
   assert.equal(store.objects.size, 3);

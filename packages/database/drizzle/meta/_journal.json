@@ -1261,6 +1261,13 @@
       "when": 1797962473141,
       "tag": "0179_payment_method",
       "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1797963019332,
+      "tag": "0180_tip_measures",
+      "breakpoints": true
     }
   ]
 }
