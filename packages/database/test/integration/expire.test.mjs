@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  claimAttemptStart,
   createPaymentIntent,
   createQuote,
   expireStaleTips,
   markAttemptInitiated,
+  markAttemptUnknown,
   recordProviderEvent,
 } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
@@ -137,6 +139,111 @@ test('stale tip expiry', async (t) => {
         errors: 0,
         expiredTipIds: [],
       });
+    },
+  );
+
+  // A provider that can't look a payment up by TipMe's own id, as the real partner.
+  const cannotLookUp = () => {
+    const provider = fakeProvider();
+    return {
+      ...provider,
+      capabilities: { lookupByOperationReference: false },
+      async findPayment(attemptId) {
+        provider.asked.push(`attempt:${attemptId}`);
+        throw new Error('no lookup');
+      },
+    };
+  };
+
+  await t.test(
+    'a tip whose payment was never opened expires, though the provider has no lookup',
+    async () => {
+      await database.fresh();
+      const tip = await unstartedTip();
+      const provider = cannotLookUp();
+      const run = (now) => expireStaleTips({ db: database.db, provider, now });
+      assert.equal((await run(freshNow)).expired, 0);
+      assert.deepEqual(await run(staleNow), {
+        expired: 1,
+        paid: 0,
+        errors: 0,
+        expiredTipIds: [tip.tipId],
+      });
+      assert.deepEqual(provider.asked, []);
+      assert.deepEqual(await statuses(tip), {
+        tip: 'CANCELLED',
+        attempt: 'EXPIRED',
+      });
+    },
+  );
+
+  await t.test(
+    'a tip whose opening was claimed is left alone: it may have been paid',
+    async () => {
+      for (const status of ['STARTING', 'UNKNOWN']) {
+        await database.fresh();
+        const tip = await unstartedTip();
+        const claim = await claimAttemptStart(database.db, {
+          attemptId: tip.attemptId,
+          provider: 'bachs',
+          now: quoteTime,
+        });
+        assert.equal(claim.outcome, 'claimed');
+        if (status === 'UNKNOWN')
+          await markAttemptUnknown(database.db, {
+            attemptId: tip.attemptId,
+            provider: 'bachs',
+          });
+        const provider = cannotLookUp();
+        const result = await expireStaleTips({
+          db: database.db,
+          provider,
+          now: staleNow,
+        });
+        assert.equal(result.expired, 0);
+        assert.deepEqual(await statuses(tip), {
+          tip: 'AWAITING_PAYMENT',
+          attempt: status,
+        });
+      }
+    },
+  );
+
+  await t.test(
+    'a tip opened while the expiry run was working is not cancelled',
+    async () => {
+      await database.fresh();
+      const tip = await unstartedTip();
+      const client = await database.pool.connect();
+      let run;
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `UPDATE payment_attempts SET status = 'INITIATED', provider = 'bachs',
+                  provider_reference = 'platform:cs_late' WHERE id = $1`,
+          [tip.attemptId],
+        );
+        // The run reads the tip as never opened, then waits for the opening's row.
+        run = expireStaleTips({
+          db: database.db,
+          provider: cannotLookUp(),
+          now: staleNow,
+        });
+        for (;;) {
+          const [{ waiting }] = await q(
+            `SELECT count(*)::int AS waiting FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          if (waiting > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        await client.query('COMMIT');
+      } finally {
+        client.release();
+      }
+      const result = await run;
+      assert.equal(result.expired, 0);
+      assert.equal((await statuses(tip)).attempt, 'INITIATED');
     },
   );
 
