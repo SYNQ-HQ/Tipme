@@ -69,8 +69,8 @@ input{font:inherit;width:100%;box-sizing:border-box;padding:10px;border:1px soli
 <main id="pay" hidden>
 <label for="email">Email</label><input id="email" type="email" autocomplete="email">
 <div><button data-method="card">Card</button><button data-method="bank_transfer">Bank transfer</button></div>
-<div id="card" hidden><label>Card number</label><div id="number"></div>
-<div class="row"><div><label>Expiry</label><div id="expiry"></div></div><div><label>CVC</label><div id="cvc"></div></div></div></div>
+<div id="card" hidden><div id="number"></div>
+<div class="row"><div><div id="expiry"></div></div><div><div id="cvc"></div></div></div></div>
 <div id="verification"></div><pre id="transfer" hidden></pre>
 <button class="main" id="confirm">Pay</button><button id="cancel">Cancel this attempt</button><button id="result">Check result</button>
 </main><h2>What happened</h2><pre id="log" role="log"></pre>
@@ -131,6 +131,14 @@ function page() {
     await boxes[0].mount('#verification');
     transfer(checkout.instructions);
   }
+  /** Saving the email prices the payment again; Pay is refused until that is done. */
+  const priced = async () => {
+    for (let i = 0; i < 50; i++) {
+      await new Promise((done) => setTimeout(done, 200));
+      if (checkout.amount) return;
+    }
+    throw new Error('The price did not load.');
+  };
   const act = (work) => async (event) => {
     event.target.disabled = true;
     try {
@@ -168,6 +176,7 @@ function page() {
     });
   $('confirm').onclick = act(async () => {
     if (!checkout.email) await checkout.updateEmail($('email').value);
+    await priced();
     const result = await checkout.confirm();
     log(
       `Answer: ${result.error?.message ?? result.paymentIntent?.status ?? result.status}`,

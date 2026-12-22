@@ -33,6 +33,8 @@ Seen in the sandbox, 22 Dec 2026, on TipMe's own account:
 - An embedded payment opens (201), and the same key returns the same one.
 - A second payment with the same reference is refused while the first is open.
 - **Reading the payment returns its `client_secret` again**, so TipMe does not need to store it.
+- The three card boxes load and take our colour under the strict policy in "Safety". They draw their own labels, so ours must not repeat them.
+- Pay can be refused with "Complete the payment details first" when it follows the email too closely (cause read from the partner's page code, still to be confirmed): save the email when the person leaves the field, and keep Pay waiting until the price is back.
 - The return address must be public: localhost is refused, so local development needs the pretend partner or a public address.
 
 Still to see (`docs/runbooks/own-checkout-sandbox-check.md`): paying by card and by transfer, reload and cancel, and whether it works on a creator's own partner account.
