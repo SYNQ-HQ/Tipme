@@ -35123,6 +35123,7 @@
                   "BUSINESS_PRO_PRICE_NOT_SET",
                   "PRO_PRICE_CHANGED",
                   "PRO_PURCHASE_OPEN",
+                  "PRO_PAYMENT_IN_REVIEW",
                   "PRO_ALREADY_RENEWED",
                   "PRO_CHECKOUT_UNAVAILABLE",
                   "PRO_BILLING_OFF",

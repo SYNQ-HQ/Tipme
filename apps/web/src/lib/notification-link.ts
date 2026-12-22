@@ -16,6 +16,7 @@ const REFERRAL_KINDS: readonly string[] = REFERRAL_NOTIFICATION_KINDS;
 export function notificationLink(
   kind: string,
   givingOrganisationId: string | null = null,
+  businessId: string | null = null,
 ): { href: string; label: string } | null {
   // Every referral notice leads to the Referrals page.
   if (REFERRAL_KINDS.includes(kind))
@@ -27,6 +28,16 @@ export function notificationLink(
     // A business invitation is answered on the Work page.
     case 'business_invitation':
       return { href: '/dashboard/work', label: 'See the invitation' };
+    // Business Pro ends soon, was refused or has ended: that business's Plan screen.
+    case 'business_pro_ending':
+    case 'business_pro_renewal_failed':
+    case 'business_pro_ended':
+      return businessId
+        ? {
+            href: `/dashboard/business?business=${encodeURIComponent(businessId)}#plan`,
+            label: 'See the plan',
+          }
+        : null;
     // Bank-name check (spec 2026-12-09 BC-9): staff refused the bank, so they add one in their name.
     // A You collect recipient adds a bank on Withdraw, the one place (owner, 17 Dec 2026).
     case 'collect_bank_refused':

@@ -10,6 +10,7 @@ import {
   DEMO_PROFILES,
   expireDuePeriods,
   mailSealing,
+  openIssueFromEvent,
   prepareProAutoRenew,
   queueBusinessProPriceNotices,
   reconcileProPurchases,
@@ -17,6 +18,7 @@ import {
   recordSavedCard,
   renewBusinessesAutomatically,
   renewProAutomatically,
+  resolveIssue,
   sendBusinessProReminders,
   sendProReminders,
   turnOffBusinessAutoRenew,
@@ -98,6 +100,18 @@ const paid = {
   feeMinor: 10000n,
   method: 'NGN_CARD',
 };
+
+/** Who the bell told about this business, and what: [user, kind], by user. */
+const notices = async (q, businessId) =>
+  (
+    await q(
+      `SELECT user_id, kind FROM notifications
+        WHERE business_id = $1 AND kind LIKE 'business_pro_%' ORDER BY user_id, kind`,
+      [businessId],
+    )
+  ).map((row) => [row.user_id, row.kind]);
+const bothOwners = (kind) =>
+  [ADA_USER, TOBI_USER].sort().map((id) => [id, kind]);
 
 async function setup(t) {
   const db = await useDatabase(t);
@@ -264,6 +278,11 @@ test('a refused card tells every owner once, isn’t tried again, and grace runs
     (await mails('business_pro_renewal_failed')).map((m) => m.user_id).sort(),
     [ADA_USER, TOBI_USER].sort(),
   );
+  // And in the bell, once each, however often the sweep runs.
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_renewal_failed'),
+  );
   // That mail says it; no reminder on top.
   assert.deepEqual(await remind(at), { queued: 0 });
   await expireDuePeriods(db.db, { now: plus(period.ends_at, HOUR), sealing });
@@ -271,6 +290,151 @@ test('a refused card tells every owner once, isn’t tried again, and grace runs
     (await businessProState(db.db, biz.businessId, plus(period.ends_at, HOUR)))
       .plan,
     'pro',
+  );
+});
+
+test('the plan says the card was refused for this month, until the next month is paid by hand', async (t) => {
+  const { db, biz, fake, buy, confirm, month, renew } = await setup(t);
+  const refused = async (now) =>
+    (await businessProState(db.db, biz.businessId, now)).renewalRefused;
+  fake.chargeAnswer = 'declined';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  assert.equal(await refused(at), false);
+  await renew(at);
+  assert.equal(await refused(plus(at, HOUR)), true);
+  // Still so in the days to pay, and over once they have passed.
+  assert.equal(await refused(plus(period.ends_at, HOUR)), true);
+  assert.equal(await refused(plus(period.grace_ends_at, HOUR)), false);
+  const next = await buy({ now: plus(at, HOUR) });
+  await confirm(next.purchaseId, paid, plus(at, HOUR));
+  assert.equal(await refused(plus(at, 2 * HOUR)), false);
+});
+
+test('with auto-renew off there is no refusal to report', async (t) => {
+  const { db, biz, fake, month, renew } = await setup(t);
+  fake.chargeAnswer = 'declined';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  await turnOffBusinessAutoRenew(db.db, {
+    businessId: biz.businessId,
+    now: at,
+  });
+  assert.equal(
+    (await businessProState(db.db, biz.businessId, at)).renewalRefused,
+    false,
+  );
+});
+
+test('an open purchase says whether paying it turns auto-renew on', async (t) => {
+  const { db, biz, fake, buy, q } = await setup(t);
+  const open = async () =>
+    (await businessProState(db.db, biz.businessId, NOW)).openPurchase;
+  await buy();
+  assert.equal((await open()).startsAutoRenew, false);
+  await q('DELETE FROM pro_purchases');
+  await buy({ autoRenew: fake });
+  assert.equal((await open()).startsAutoRenew, true);
+});
+
+/** The worker's part: the staff issue each review raised. Then `close` is staff settling them. */
+async function reviewIssues(db, q) {
+  for (const event of await q(
+    `SELECT event_type, dedupe_key, payload FROM outbox_events
+      WHERE event_type IN ('pro.amount_mismatch', 'pro.conflict')`,
+  ))
+    await openIssueFromEvent(db.db, {
+      eventType: event.event_type,
+      dedupeKey: event.dedupe_key,
+      payload: event.payload,
+    });
+  return async () => {
+    for (const { id } of await q(`SELECT id FROM issues WHERE status = 'open'`))
+      await resolveIssue(db.db, {
+        issueId: id,
+        staffUserId: TOBI_USER,
+        reason: 'Sent back at the partner',
+        outcome: 'resolved_by_provider',
+      });
+  };
+}
+const short = { ...paid, amountMinor: PRICE - 100n };
+
+test('a payment under review is reported and nothing more can be bought, until staff settle it', async (t) => {
+  const { db, q, biz, buy, confirm } = await setup(t);
+  const state = async () =>
+    (await businessProState(db.db, biz.businessId, NOW)).paymentUnderReview;
+  assert.equal(await state(), false);
+  await seedManager(db, { businessId: biz.businessId, userId: TOBI_USER });
+  const key = randomUUID();
+  const bought = await buy({ idempotencyKey: key });
+  assert.equal((await confirm(bought.purchaseId, short)).outcome, 'review');
+  const refused = { code: 'PRO_PAYMENT_IN_REVIEW' };
+  // At once, before the worker has raised the issue, and while it is open.
+  assert.equal(await state(), true);
+  await assert.rejects(buy(), refused);
+  await assert.rejects(buy({ userId: TOBI_USER }), refused);
+  const settle = await reviewIssues(db, q);
+  assert.equal(await state(), true);
+  await assert.rejects(buy(), refused);
+  // A retry of the same press still gets its own purchase, and another business can buy.
+  assert.equal(
+    (await buy({ idempotencyKey: key })).purchaseId,
+    bought.purchaseId,
+  );
+  const other = await seedBusiness(db, { slug: 'other-cafe' });
+  await buy({ businessId: other.businessId });
+
+  await settle();
+  assert.equal(await state(), false);
+  const again = await buy();
+  assert.equal(again.status, 'PENDING');
+  // Settled once is settled: a second review is its own.
+  await confirm(again.purchaseId, short);
+  assert.equal(await state(), true);
+  await assert.rejects(buy(), refused);
+});
+
+test('no card is charged for a month while a payment is under review', async (t) => {
+  const { db, q, fake, buy, confirm, month, renew } = await setup(t);
+  const period = await month({ card: true });
+  const byHand = await buy();
+  await confirm(byHand.purchaseId, short);
+  const settle = await reviewIssues(db, q);
+  const lastDay = plus(period.ends_at, -12 * HOUR);
+  await renew(lastDay);
+  assert.equal(fake.charges.length, 0);
+  await settle();
+  await renew(plus(lastDay, HOUR));
+  assert.equal(fake.charges.length, 1);
+});
+
+test('sweeps running at once put each notice in the bell once', async (t) => {
+  const { db, biz, fake, month, renew, remind, q } = await setup(t);
+  await seedManager(db, { businessId: biz.businessId, userId: TOBI_USER });
+  const atOnce = (run) => Promise.all([run(), run(), run(), run()]);
+  const period = await month();
+  await atOnce(() => remind(plus(period.ends_at, -DAY)));
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ending'),
+  );
+  await q('DELETE FROM notifications');
+  const end = plus(period.grace_ends_at, 1000);
+  await atOnce(() => expireDuePeriods(db.db, { now: end, sealing }));
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ended'),
+  );
+  await q('DELETE FROM notifications');
+  NOW = plus(end, DAY);
+  fake.chargeAnswer = 'declined';
+  const later = await month({ card: true });
+  await atOnce(() => renew(plus(later.ends_at, -23 * HOUR)));
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_renewal_failed'),
   );
 });
 
@@ -366,8 +530,20 @@ test('nothing is charged once it is off, the card’s owner has left, or the bus
 });
 
 test('the reminder goes to every owner once per month, 7 days before the end', async (t) => {
-  const { db, biz, month, mails, remind } = await setup(t);
+  const { db, biz, month, mails, remind, q } = await setup(t);
   await seedManager(db, { businessId: biz.businessId, userId: TOBI_USER });
+  // A location manager is not told: only an owner can pay.
+  const manager = randomUUID();
+  await q(
+    `INSERT INTO users (id, email, email_verified_at)
+     VALUES ($1, 'manager@example.com', now())`,
+    [manager],
+  );
+  await seedManager(db, {
+    businessId: biz.businessId,
+    userId: manager,
+    locationId: biz.locations[0].id,
+  });
   const period = await month();
   assert.deepEqual(await remind(plus(period.ends_at, -8 * DAY)), { queued: 0 });
   assert.deepEqual(await remind(plus(period.ends_at, -7 * DAY)), { queued: 2 });
@@ -377,6 +553,18 @@ test('the reminder goes to every owner once per month, 7 days before the end', a
     [ADA_USER, TOBI_USER]
       .sort()
       .map((id) => `business_pro_reminder.${period.id}.${id}`),
+  );
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ending'),
+  );
+  const [notice] = await q(
+    `SELECT title, body FROM notifications WHERE kind = 'business_pro_ending' LIMIT 1`,
+  );
+  assert.equal(notice.title, 'Your Business Pro month ends soon');
+  assert.match(
+    notice.body,
+    /^Business Pro for .+ ends on \d{1,2} \w+ \d{4}\. Renew to keep it, with no gap\.$/,
   );
   // The personal sweep has nothing to say about it.
   await sendProReminders(db.db, {
@@ -424,6 +612,10 @@ test('after grace every owner hears once that the business is on Free, and nobod
     { businessId: biz.businessId, slug: biz.slug, plan: 'free' },
   ]);
   assert.equal((await mails('business_pro_ended')).length, 2);
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ended'),
+  );
   assert.deepEqual(await members(), before);
 });
 

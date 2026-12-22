@@ -84,7 +84,11 @@ test('by default: card only, no auto-renew, and asking for either is refused', a
       await fetch(`${plain.api}/v1/me/pro`, { headers: { cookie } }),
     );
     assert.deepEqual(mine.data.methods, ['card']);
-    assert.deepEqual(mine.data.autoRenew, { available: false, on: false });
+    assert.deepEqual(mine.data.autoRenew, {
+      available: false,
+      on: false,
+      refused: false,
+    });
     assert.equal(
       (await buy(plain.api, cookie, { method: 'balance' })).status,
       400,

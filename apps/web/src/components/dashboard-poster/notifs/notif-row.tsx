@@ -35,7 +35,7 @@ export function NotifRow({
   /** A link was followed: the sheet closes, as the More sheet does. */
   onNavigate?: () => void;
 }) {
-  const link = notificationLink(n.kind, n.givingOrganisationId);
+  const link = notificationLink(n.kind, n.givingOrganisationId, n.businessId);
   const inner = (go?: ReactNode) => (
     <>
       <span className="dpnt-ico" data-icon={notifIcon(n.kind)}>

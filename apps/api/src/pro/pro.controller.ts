@@ -187,6 +187,7 @@ export class ProController {
           on:
             autoRenew &&
             (await proAutoRenewState(this.database.db, profileId)).on,
+          refused: autoRenew && state.renewalRefused,
         },
         // Nothing counted, or the read failed: nothing said, never a made-up number.
         savings,
