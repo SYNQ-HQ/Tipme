@@ -15,8 +15,8 @@ import {
   assertCardIsTheirs,
   rememberBusinessCustomer,
 } from './business-pro-renew.js';
+import { type ProAutoRenewProvider, renewalRefused } from './pro-auto-renew.js';
 import { paidMonthsAt } from './paid-months.js';
-import type { ProAutoRenewProvider } from './pro-auto-renew.js';
 import { currentProPrice, type ProPriceRow } from './pro-price.js';
 import {
   openProCheckout,
@@ -48,9 +48,12 @@ export async function businessProState(
   plan: BusinessPlan;
   current: BusinessPeriodView | null;
   next: BusinessPeriodView | null;
-  openPurchase: ProPurchaseView | null;
+  /** `startsAutoRenew`: its checkout saves the card and turns auto-renew on, whoever pays it. */
+  openPurchase: (ProPurchaseView & { startsAutoRenew: boolean }) | null;
   price: ProPriceRow | null;
   lapsedAt: Date | null;
+  /** The saved card was refused for this month (renewalRefused). */
+  renewalRefused: boolean;
 }> {
   const [business] = await db
     .select({ plan: businesses.plan, proLapsedAt: businesses.proLapsedAt })
@@ -82,9 +85,12 @@ export async function businessProState(
     plan: business.plan === 'pro' ? 'pro' : 'free',
     current: current ? asView(current) : null,
     next: next ? asView(next) : null,
-    openPurchase: open ? view(open) : null,
+    openPurchase: open
+      ? { ...view(open), startsAutoRenew: open.saveCard }
+      : null,
     price: await currentProPrice(db, now, 'business'),
     lapsedAt: business.proLapsedAt,
+    renewalRefused: await renewalRefused(db, { businessId }, now),
   };
 }
 

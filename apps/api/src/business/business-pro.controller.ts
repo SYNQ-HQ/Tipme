@@ -150,7 +150,12 @@ export class BusinessProController {
             }
           : null,
         openPurchase:
-          isOwner && state.openPurchase ? this.wire(state.openPurchase) : null,
+          isOwner && state.openPurchase
+            ? {
+                ...this.wire(state.openPurchase),
+                startsAutoRenew: state.openPurchase.startsAutoRenew,
+              }
+            : null,
         price:
           isOwner && state.price
             ? {
@@ -176,6 +181,7 @@ export class BusinessProController {
             balance: false,
           },
           on: renewing,
+          refused: renewing && state.renewalRefused,
           source: renewing ? renew.source : null,
         },
         lapsedAt: state.lapsedAt?.toISOString() ?? null,

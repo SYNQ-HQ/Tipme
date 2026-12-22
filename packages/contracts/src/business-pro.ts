@@ -28,7 +28,12 @@ export interface BusinessPro {
   /** A month already paid for after this one. */
   next: { startsAt: string; endsAt: string } | null;
   /** A purchase still open, whichever owner opened it. */
-  openPurchase: ProPurchase | null;
+  openPurchase:
+    | (ProPurchase & {
+        /** Paying it saves the card and turns auto-renew on, whichever owner pays. */
+        startsAutoRenew: boolean;
+      })
+    | null;
   /** Null for a location manager. */
   price: ProPrice | null;
   /** Card only for now (the partner's page also takes bank transfer). Empty for a location manager. */
@@ -42,8 +47,10 @@ export interface BusinessPro {
   autoRenew: {
     /** What the opt-in can be offered for. `card` is false while another owner's card renews it. */
     available: { card: boolean; balance: boolean };
-    /** The month will be paid by itself a day before it ends. */
+    /** A saved card pays a day before each month ends, while `billingOn` and the business is verified. */
     on: boolean;
+    /** The card was refused for this month and isn't tried again for it: only paying by hand keeps the plan. */
+    refused: boolean;
     source: 'balance' | 'saved_card' | null;
   };
   /** When Business Pro last ended; null while it runs or never ran. */

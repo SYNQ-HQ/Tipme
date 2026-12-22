@@ -291,6 +291,79 @@ test('a refused card tells every owner once, isn’t tried again, and grace runs
   );
 });
 
+test('the plan says the card was refused for this month, until the next month is paid by hand', async (t) => {
+  const { db, biz, fake, buy, confirm, month, renew } = await setup(t);
+  const refused = async (now) =>
+    (await businessProState(db.db, biz.businessId, now)).renewalRefused;
+  fake.chargeAnswer = 'declined';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  assert.equal(await refused(at), false);
+  await renew(at);
+  assert.equal(await refused(plus(at, HOUR)), true);
+  // Still so in the days to pay, and over once they have passed.
+  assert.equal(await refused(plus(period.ends_at, HOUR)), true);
+  assert.equal(await refused(plus(period.grace_ends_at, HOUR)), false);
+  const next = await buy({ now: plus(at, HOUR) });
+  await confirm(next.purchaseId, paid, plus(at, HOUR));
+  assert.equal(await refused(plus(at, 2 * HOUR)), false);
+});
+
+test('with auto-renew off there is no refusal to report', async (t) => {
+  const { db, biz, fake, month, renew } = await setup(t);
+  fake.chargeAnswer = 'declined';
+  const period = await month({ card: true });
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  await turnOffBusinessAutoRenew(db.db, {
+    businessId: biz.businessId,
+    now: at,
+  });
+  assert.equal(
+    (await businessProState(db.db, biz.businessId, at)).renewalRefused,
+    false,
+  );
+});
+
+test('an open purchase says whether paying it turns auto-renew on', async (t) => {
+  const { db, biz, fake, buy, q } = await setup(t);
+  const open = async () =>
+    (await businessProState(db.db, biz.businessId, NOW)).openPurchase;
+  await buy();
+  assert.equal((await open()).startsAutoRenew, false);
+  await q('DELETE FROM pro_purchases');
+  await buy({ autoRenew: fake });
+  assert.equal((await open()).startsAutoRenew, true);
+});
+
+test('sweeps running at once put each notice in the bell once', async (t) => {
+  const { db, biz, fake, month, renew, remind, q } = await setup(t);
+  await seedManager(db, { businessId: biz.businessId, userId: TOBI_USER });
+  const atOnce = (run) => Promise.all([run(), run(), run(), run()]);
+  const period = await month();
+  await atOnce(() => remind(plus(period.ends_at, -DAY)));
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ending'),
+  );
+  await q('DELETE FROM notifications');
+  const end = plus(period.grace_ends_at, 1000);
+  await atOnce(() => expireDuePeriods(db.db, { now: end, sealing }));
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_ended'),
+  );
+  await q('DELETE FROM notifications');
+  NOW = plus(end, DAY);
+  fake.chargeAnswer = 'declined';
+  const later = await month({ card: true });
+  await atOnce(() => renew(plus(later.ends_at, -23 * HOUR)));
+  assert.deepEqual(
+    await notices(q, biz.businessId),
+    bothOwners('business_pro_renewal_failed'),
+  );
+});
+
 test('a refusal found by the read-back is told the same way', async (t) => {
   const { db, fake, month, mails, renew, q } = await setup(t);
   const period = await month({ card: true });

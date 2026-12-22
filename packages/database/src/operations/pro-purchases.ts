@@ -52,6 +52,7 @@ import {
   lookUpCharge,
   recordSavedCardIn,
   renewalFailedIn,
+  renewalRefused,
   type FindSavedCardCharge,
 } from './pro-auto-renew.js';
 import { currentProPrice } from './pro-price.js';
@@ -1269,6 +1270,8 @@ export async function myProState(
     oldAmountMinor: bigint | null;
     currency: 'NGN';
   } | null;
+  /** The saved card was refused for this month (renewalRefused). */
+  renewalRefused: boolean;
 }> {
   const [page] = await db
     .select({ plan: profiles.plan, staffPro: profiles.staffPro })
@@ -1302,6 +1305,7 @@ export async function myProState(
           currency: 'NGN',
         }
       : null,
+    renewalRefused: await renewalRefused(db, { profileId }, now),
   };
 }
 
