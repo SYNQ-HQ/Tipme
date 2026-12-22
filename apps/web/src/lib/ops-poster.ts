@@ -82,6 +82,9 @@ const SCENES: Record<string, OpsScene | null> = {
   '/ops/developers/limits': 'lilac',
   '/ops/developers/alerts': null,
   '/ops/developers/apps': null,
+  // Step 9: App fees (F8) is lilac like Limits; one app's earnings under it (F10) is on the base.
+  '/ops/developers/app-fees': 'lilac',
+  '/ops/developers/app-fees/': null,
   // Not in the map: Giving sits beside Businesses (lilac) in the People group, and its pages are
   // one menu entry's tabs, so all take one scene (plan 2026-12-14-ops-poster-giving).
   '/ops/giving': 'lilac',
@@ -91,8 +94,15 @@ const SCENES: Record<string, OpsScene | null> = {
 function longestMatch<T>(table: Record<string, T>, pathname: string): T | null {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path in table) return table[path] ?? null;
+  // A key ending in "/" holds only the pages under it, not the page itself.
   const holder = Object.keys(table)
-    .filter((href) => href !== '/ops' && path.startsWith(`${href}/`))
+    .filter(
+      (href) =>
+        href !== '/ops' &&
+        (href.endsWith('/')
+          ? path.startsWith(href)
+          : path.startsWith(`${href}/`)),
+    )
     .sort((a, b) => b.length - a.length)[0];
   return holder ? (table[holder] ?? null) : null;
 }

@@ -135,7 +135,19 @@ test('view-only staff read the queue and the app, and every action is refused', 
   assert.doesNotMatch(JSON.stringify(rows), /@example\.com/);
   const one = await get(`${BASE}/${clientId}`, session);
   assert.equal(one.status, 200);
-  assert.doesNotMatch(JSON.stringify(await one.json()), /tobi\.dev@/);
+  const page = await one.json();
+  assert.doesNotMatch(JSON.stringify(page), /tobi\.dev@/);
+  // Step 9, board F9: the sheet's custom rate section reads the app's id, fee and rate.
+  const [{ id: appId }] = await q(
+    `SELECT id FROM oauth_apps WHERE client_id = $1`,
+    [clientId],
+  );
+  assert.deepEqual(page.data.appFees, {
+    appId,
+    fee: { kind: 'none' },
+    customFeeBps: null,
+    agreement: null,
+  });
   for (const action of ['approve', 'reject', 'suspend', 'restore'])
     assert.equal(
       (await act(clientId, action, session, { reason: 'No' })).status,

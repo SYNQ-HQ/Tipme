@@ -32,6 +32,7 @@ export const PAGES = [
   'guides/webhooks',
   'guides/rate-limits',
   'guides/connect-with-tipme',
+  'guides/app-fees',
   'guides/going-live',
   'whats-new',
 ];
@@ -46,10 +47,13 @@ for (const slug of PAGES) {
 
 // Open in production (owner, 22 Dec 2026: "remove 'Not open yet'"): the developer API, test mode,
 // keys, checkouts, reads, webhooks, the button and tip links. These pages carry no not-open wording.
-// Connect with TipMe (oauth_apps is off) keeps its callout; What's new is generated and says it with
+// Connect with TipMe (oauth_apps is off) and app fees (step 9, not released) keep their callouts; What's new is generated and says it with
 // its own line.
 export const OPEN_PAGES = PAGES.filter(
-  (s) => s !== 'guides/connect-with-tipme' && s !== 'whats-new',
+  (s) =>
+    s !== 'guides/connect-with-tipme' &&
+    s !== 'guides/app-fees' &&
+    s !== 'whats-new',
 );
 
 for (const slug of OPEN_PAGES) {
@@ -100,6 +104,20 @@ test('connect with TipMe is not open yet and describes PKCE, refresh rotation an
   assert.match(text, /app\.authorization\.revoked/);
   assert.match(text, /Bearer \$TIPME_ACCESS_TOKEN/);
   assert.doesNotMatch(text, /tm_cs_[A-Za-z0-9]|tm_ort_[A-Za-z0-9]/);
+});
+
+// Step 9: app fees are built, behind a "Not open yet" callout; the cap is TipMe's and never a number.
+test('app fees are not open yet, name both errors and give no cap number', () => {
+  const text = page('guides/app-fees');
+  assert.match(text, /<Callout title="Not open yet">/);
+  assert.match(text, /APP_FEE_UNAVAILABLE/);
+  assert.match(text, /APP_FEE_TOO_HIGH/);
+  assert.match(text, /set by TipMe/);
+  assert.doesNotMatch(text, /cap (of|is) \d|\b10%/);
+  // Withdrawing is built (owner, 21 Dec 2026: "move app fees like tip shares").
+  assert.doesNotMatch(text, /Coming soon/);
+  assert.match(text, /₦50 withdrawal fee/);
+  assert.match(text, /smallest withdrawal is ₦2,000/);
 });
 
 // The docs build with WHATS_NEW_FEED_URL set (the Deploy docs workflow) replaces the committed page

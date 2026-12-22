@@ -1,6 +1,9 @@
 'use client';
 import {
   looksLikeWholeKey,
+  type AppFeeProcessingPayer,
+  type OpsAppEarnings,
+  type OpsAppFees,
   type DeveloperLimitName,
   type DeveloperPlan,
   type OpsDeveloperLimits,
@@ -74,4 +77,30 @@ export const markHandled = (id: string, note: string) =>
   opsFetch<{ result: 'handled' | 'already' }>(
     `${BASE}/alerts/${encodeURIComponent(id)}/handled`,
     { method: 'POST', body: note.trim() ? { note: note.trim() } : {} },
+  );
+
+// Step 9, boards F8–F10: the app fee cap with who pays processing (one serious action), an app's
+// custom TipMe rate (another), and one app's App earnings.
+export const loadAppFees = () => opsFetch<OpsAppFees>(`${BASE}/app-fees`);
+
+export const changeAppFeeCap = (body: {
+  capBps: number;
+  processingPayer: AppFeeProcessingPayer;
+  reason: string;
+}) => opsAct<OpsAppFees>(`${BASE}/app-fees/cap`, { method: 'POST', body });
+
+/** Approved default 9: record that the app fees sandbox test passed (two people). */
+export const recordAppFeeSandbox = (body: { note: string; reason: string }) =>
+  opsAct<OpsAppFees>(`${BASE}/app-fees/sandbox`, { method: 'POST', body });
+
+export const loadAppEarnings = (appId: string) =>
+  opsFetch<OpsAppEarnings>(`${BASE}/app-fees/${encodeURIComponent(appId)}`);
+
+export const changeAppRate = (
+  appId: string,
+  body: { bps: number | null; agreement: string; reason: string },
+) =>
+  opsAct<{ customFeeBps: number | null }>(
+    `${BASE}/apps/${encodeURIComponent(appId)}/rate`,
+    { method: 'POST', body },
   );

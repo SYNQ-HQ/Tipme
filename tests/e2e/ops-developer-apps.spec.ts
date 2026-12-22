@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { OAuthAppView } from '../../packages/contracts/src';
 import { NOW, ok, refuse } from './developer-stubs';
@@ -287,4 +288,145 @@ test.describe('ops → developer apps', () => {
     const value = (await pair.locator('dd').boundingBox())!;
     expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
   });
+
+  test('F9 (round 5): a custom TipMe rate by agreement, never below 2%, sent for a second person', async ({
+    page,
+  }, testInfo) => {
+    const APP_ID = '0193f000-0000-7000-8000-0000000000a1';
+    await holdApps(page, [app({ reviewState: 'reviewed', reviewedAt: NOW })]);
+    // The sheet's App fees facts (A8 with F9 inside).
+    await page.route(`**/v1/ops/developers/apps/${CLIENT}`, (route) =>
+      ok(route, {
+        app: app({
+          reviewState: 'reviewed',
+          reviewedAt: NOW,
+          ownerOnCollect: true,
+        }),
+        ownerHandle: 'bookshop',
+        ownerPlan: 'pro',
+        ownerSince: NOW,
+        history: [],
+        appFees: {
+          appId: APP_ID,
+          fee: { kind: 'percent', bps: 500 },
+          customFeeBps: null,
+          agreement: null,
+        },
+      }),
+    );
+    const rate = { waiting: false, posted: [] as unknown[] };
+    const waiting = {
+      requestId: '0193f000-0000-7000-8000-0000000000d4',
+      reason: 'Signed partner terms with Example Books.',
+      requestedBy: 's•••@example.com',
+      requestedAt: NOW,
+      mine: true,
+      appId: APP_ID,
+      bps: 300,
+      agreement: 'Partner agreement 2026-12',
+    };
+    await page.route('**/v1/ops/developers/app-fees', (route) =>
+      ok(route, {
+        current: { capBps: 1000, processingPayer: 'app', effectiveFrom: NOW },
+        history: [],
+        waitingRequestId: null,
+        waiting: null,
+        rates: rate.waiting ? [waiting] : [],
+        switchOn: true,
+        sandbox: null,
+        sandboxWaiting: null,
+        apps: [],
+      }),
+    );
+    await page.route(`**/v1/ops/developers/apps/${APP_ID}/rate`, (route) => {
+      rate.posted.push(route.request().postDataJSON());
+      rate.waiting = true;
+      return ok(route, { requestId: waiting.requestId }, 202);
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enrolOwner(page, testInfo);
+    await page.goto('/ops/developers/apps');
+    await page
+      .getByRole('group', { name: 'Show' })
+      .getByRole('button', { name: 'All' })
+      .click();
+    await page.getByRole('button', { name: 'Example Books. Open' }).click();
+    const sheet = page.getByTestId('ops-app-sheet');
+    const section = sheet.getByRole('region', { name: 'Custom TipMe rate' });
+    await expect(
+      section.getByText('Each recipient’s plan rate (no custom rate)'),
+    ).toBeVisible();
+    await expect(section.getByText('5% of the tip')).toBeVisible();
+    // I-3 (round 6): whether the owner can be paid an app fee at all.
+    const owner = sheet
+      .locator('.ops-kv > div')
+      .filter({ hasText: 'Owner on You collect' });
+    await expect(owner.locator('dd')).toHaveText('Yes');
+    await photos(page, 'i3-ops-owner', owner);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await section.getByRole('button', { name: 'Set a custom rate…' }).click();
+    const field = section.getByRole('textbox', { name: 'Custom TipMe rate' });
+    // Below the 2% floor: said at once, and nothing can be sent.
+    await field.fill('1.5');
+    await expect(
+      section.getByText(
+        'Never below 2%. That’s the floor for every TipMe rate.',
+      ),
+    ).toBeVisible();
+    await expect(
+      section.getByRole('button', { name: 'Hold to send for approval' }),
+    ).toBeDisabled();
+    await expectAccessible(page);
+    await photos(page, 'f9-below-floor');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await field.fill('3');
+    await section
+      .getByRole('textbox', { name: 'Agreement' })
+      .fill('Partner agreement 2026-12');
+    await section
+      .getByRole('textbox', { name: 'Why?' })
+      .fill('Signed partner terms with Example Books.');
+    await hold(
+      page,
+      section.getByRole('button', {
+        name: 'Hold to send for approval: this app’s custom TipMe rate',
+      }),
+    );
+    await expect(section.getByText('Sent for approval')).toBeVisible();
+    expect(rate.posted).toEqual([
+      {
+        bps: 300,
+        agreement: 'Partner agreement 2026-12',
+        reason: 'Signed partner terms with Example Books.',
+      },
+    ]);
+    await expect(
+      section.getByText('Waiting for a second person'),
+    ).toBeVisible();
+    await expect(
+      section.getByRole('button', { name: 'Cancel request' }),
+    ).toBeVisible();
+    await expectAccessible(page);
+    await photos(page, 'f9-waiting');
+  });
 });
+
+/** Phone and desktop photos for the PR when APP_FEES_SCREENS names a folder (round 5). */
+async function photos(page: Page, name: string, focus?: Locator) {
+  const dir = process.env.APP_FEES_SCREENS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  for (const [width, height, label] of [
+    [390, 844, 'phone'],
+    [1440, 900, 'desktop'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    if (focus) await focus.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: `${dir}/${name}-${label}.png`,
+      animations: 'disabled',
+      caret: 'hide',
+    });
+  }
+}

@@ -14,6 +14,7 @@ import type {
 } from '@tipme/contracts';
 import { Wordmark } from '@/components/brand';
 import { refusal, type Refused } from '@/lib/developers/developer-words';
+import { consentFeeLine } from '@/lib/developers/app-fee-words';
 import { apiFetch } from '@/lib/session-client';
 import {
   APP_NEVER,
@@ -281,6 +282,9 @@ export function ConsentView() {
   const [next, setNext] = useState('/oauth/authorize');
   const leaving = useRef(false);
   const allowNow = useRef<(() => void) | null>(null);
+  // Step 9 (review I-1): the token of the fee on the screen, sent back with Allow, so only the fee
+  // the person saw is stored. A fee changed meanwhile brings the screen back with the new one.
+  const feeToken = useRef<string | null>(null);
 
   const go = useCallback((check: AuthorizeCheck) => {
     if (check.view === 'auto' && check.redirect) {
@@ -294,6 +298,7 @@ export function ConsentView() {
       allowNow.current?.();
       return;
     }
+    feeToken.current = check.view === 'ask' ? (check.feeToken ?? null) : null;
     setShown({ kind: 'check', check });
   }, []);
 
@@ -328,6 +333,9 @@ export function ConsentView() {
             query: location.search.replace(/^\?/, ''),
             decision,
             ...(emailCode ? { emailCode } : {}),
+            ...(decision === 'allow' && feeToken.current
+              ? { feeToken: feeToken.current }
+              : {}),
           },
         },
       );
@@ -498,15 +506,19 @@ export function ConsentView() {
 
   const test = check.mode === 'test';
   const again = check.scopes.some((s) => s.status === 'new');
+  // Step 9 (F5): the app's fee, first in the card; a raised fee asks again.
+  const fee = consentFeeLine(app.name, check.fee, { test });
   const title = again
     ? `${app.name} is asking for one more thing`
-    : test
-      ? `${app.name} wants to connect to your TipMe account in test mode`
-      : `${app.name} wants to connect to your TipMe account`;
+    : fee?.isNew
+      ? `${app.name} is asking again`
+      : test
+        ? `${app.name} wants to connect to your TipMe account in test mode`
+        : `${app.name} wants to connect to your TipMe account`;
   const state =
     busy === 'allow'
       ? 'busy'
-      : again
+      : again || fee?.isNew
         ? 'again'
         : test
           ? 'test'
@@ -522,6 +534,25 @@ export function ConsentView() {
           chip={test ? 'Connect with TipMe · Test mode' : 'Connect with TipMe'}
         />
         <section className="apc-card" aria-labelledby="apc-ask">
+          {fee && (
+            <div className={fee.tone === 'none' ? 'apc-fee no' : 'apc-fee'}>
+              <span className="apc-coin money" aria-hidden="true">
+                ₦
+              </span>
+              <span>
+                <b>
+                  {fee.title}
+                  {fee.isNew && (
+                    <>
+                      {' '}
+                      <span className="apc-new">New</span>
+                    </>
+                  )}
+                </b>
+                {fee.say}
+              </span>
+            </div>
+          )}
           <h2 id="apc-ask">
             {test
               ? `In test mode, ${app.name} will be able to:`

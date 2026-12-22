@@ -29,7 +29,8 @@ import { openIssue } from './issues.js';
  */
 
 const WINDOW_MS = 3 * 24 * 3_600_000;
-const COLLECT_GROUP = /^tipme-(collect|gift-transfer)-/;
+// M-6: app-fee shares (`tipme-appfee-<tipId>`, step 9) are You collect transfers too.
+const COLLECT_GROUP = /^tipme-(collect|gift-transfer|appfee)-/;
 
 export interface CollectReconReader {
   name: string;
@@ -447,7 +448,7 @@ export function collectTipReconciliation(
                         OR (s.status = 'cancelled' AND EXISTS (
                               SELECT 1 FROM ledger_transactions lt
                                WHERE lt.tip_id = ${tipId} AND lt.operation_type = 'reversal'))
-                      FROM collect_transfers s WHERE s.tip_id = ${tipId} AND s.kind = 'share'),
+                      FROM collect_transfers s WHERE s.tip_id = ${tipId} AND s.kind = 'share' AND s.oauth_app_id IS NULL),
                    true) AS share,
           EXISTS (SELECT 1 FROM disputes d
                    WHERE d.tip_id = ${tipId}

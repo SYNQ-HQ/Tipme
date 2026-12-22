@@ -212,6 +212,14 @@
   text-align: right;
 }
 
+/* App fees (step 9, F6): the app's fee row says whose fee it is, under its name. */
+.tpr-pay .tpr-pay__fee dt small {
+  display: block;
+  font-weight: 600;
+  /* The board's 12.5px at 85%, kept at the app's 13px floor and full --sub colour for contrast. */
+  font-size: 13px;
+}
+
 .tpr-pay .tpr-pay__tot dt {
   color: var(--fg);
   font-weight: 800;

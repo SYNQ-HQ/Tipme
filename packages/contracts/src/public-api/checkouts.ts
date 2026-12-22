@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { appFeeRequestSchema, publicApiAppFeeSchema } from './app-fees.js';
 import { API_KEY_MODES, type ApiKeyMode } from './keys.js';
 
 /**
@@ -80,6 +81,11 @@ export const publicApiCreateCheckoutSchema = z
     /** Must equal one of the key's return URLs exactly. */
     return_url: z.string().max(RETURN_URL_MAX_LENGTH).optional(),
     metadata: publicApiMetadataSchema.optional(),
+    /**
+     * Apps only (step 9): the app's fee on this tip, at most its setting, the fee the person allowed
+     * and TipMe's cap. Left out, the app's setting applies (within the same limits).
+     */
+    app_fee: appFeeRequestSchema.optional(),
   })
   .strict();
 export type PublicApiCreateCheckout = z.infer<
@@ -108,6 +114,8 @@ export const publicApiCheckoutSchema = z.object({
     .string()
     .regex(/^tip_[0-9A-Za-z]{24}$/)
     .nullable(),
+  /** The app's fee as priced when the supporter pressed Pay (step 9); null before, or with none. */
+  app_fee: publicApiAppFeeSchema.optional(),
 });
 export type PublicApiCheckout = z.infer<typeof publicApiCheckoutSchema>;
 
@@ -123,6 +131,8 @@ export interface TestCheckoutView {
   supporterName: string | null;
   returnUrl: string | null;
   expiresAt: string;
+  /** Board F5 (round 4): an app's fee on top, as test money; absent with none. */
+  appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
 }
 
 /**
@@ -171,6 +181,11 @@ export interface HostedCheckoutView {
    * `recipientHandle`.
    */
   tipId?: string | null;
+  /**
+   * The app's fee shown on the page (F6), priced now as Pay would price it; null with no fee. The
+   * name says whose fee it is. Optional, as `recipientHandle`.
+   */
+  appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
 }
 
 /**
@@ -178,16 +193,27 @@ export interface HostedCheckoutView {
  * and message as left in the page's fields, pre-filled from the checkout. A field left out keeps the
  * checkout's own (a page that sends nothing pays as before); an empty or blank one means none. The
  * tip page's limits (`tipIntentRequestSchema`). Once Pay has made the tip, later presses keep its words.
+ *
+ * Step 9 (review I-2): `appFeeMinor` is the app's fee the page showed, in kobo ('0' or absent with
+ * none). Pay charges exactly that fee or refuses (`APP_FEE_CHANGED`, the page then reads again):
+ * never a fee the supporter didn't see. Absent, only a payment with no app fee goes ahead.
  */
 export const hostedCheckoutPayRequestSchema = z
   .object({
     supporterName: z.string().max(60).optional(),
     message: z.string().max(280).optional(),
+    appFeeMinor: z
+      .string()
+      .regex(/^(0|[1-9][0-9]{0,14})$/)
+      .optional(),
   })
   .strict();
 export type HostedCheckoutPayRequest = z.infer<
   typeof hostedCheckoutPayRequestSchema
 >;
+/** Step 9's name for the same body (kept for its callers). */
+export const hostedCheckoutPaySchema = hostedCheckoutPayRequestSchema;
+export type HostedCheckoutPay = HostedCheckoutPayRequest;
 
 /**
  * What Pay answers (app API `POST /v1/hosted-checkouts/:id/pay`): the same as `/v1/tip-intents`,

@@ -16,6 +16,7 @@ import {
   givingAdmins,
   givingOrganisations,
   issues,
+  oauthApps,
   payouts,
   profiles,
   providerSettings,
@@ -156,6 +157,7 @@ import {
 import { queueBusinessProPriceNotices } from './business-pro-renew.js';
 import { acting, servicesOf } from './serious-actions-acting.js';
 import { registerGivingRouteActions } from './serious-actions-giving-route.js';
+import { registerAppFeeActions } from './serious-actions-app-fees.js';
 import { registerDeveloperLimitActions } from './serious-actions-developer-limits.js';
 import { registerGivingSettlementActions } from './serious-actions-giving-settlement.js';
 import {
@@ -1361,10 +1363,28 @@ const tipRefundReturn = acting<{ tipId: string }>({
 const transferOwner = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return [];
-  // A gift's transfer is its organisation's: its own admins can't decide it either.
+  // A gift's transfer is its organisation's: its own admins can't decide it either. An app's fee
+  // is its owner's (step 9): they can't decide it.
+  if (row.oauthAppId !== null) return appOwner(db, row.oauthAppId);
   return row.giftId === null
     ? pageOwner(db, row.profileId)
     : givingOrganisationPeople(db, row.organisationId);
+};
+
+const appOwner = async (db: Database | Tx, oauthAppId: string) => {
+  const [app] = await db
+    .select({ userId: oauthApps.ownerUserId })
+    .from(oauthApps)
+    .where(eq(oauthApps.id, oauthAppId));
+  return app ? [app.userId] : [];
+};
+
+const appNameOf = async (db: Database | Tx, oauthAppId: string) => {
+  const [app] = await db
+    .select({ name: oauthApps.name })
+    .from(oauthApps)
+    .where(eq(oauthApps.id, oauthAppId));
+  return app?.name ?? 'an app';
 };
 
 const organisationNameOf = async (
@@ -1382,9 +1402,11 @@ const transferWords = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return 'a transfer that no longer exists';
   const who =
-    row.giftId === null
-      ? `@${await handleOf(db, row.profileId)}`
-      : await organisationNameOf(db, row.organisationId);
+    row.oauthAppId !== null
+      ? `the app ${await appNameOf(db, row.oauthAppId)}`
+      : row.giftId === null
+        ? `@${await handleOf(db, row.profileId)}`
+        : await organisationNameOf(db, row.organisationId);
   return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to ${who} (group ${row.idempotencyKey})`;
 };
 
@@ -2167,6 +2189,7 @@ const featureSwitchSet = acting<{ key: string; on: boolean }>({
       staffUserId: context.actorId,
       approvedBy: context.approverId ?? null,
       reason: context.reason,
+      production: context.services?.production ?? true,
       now: context.now,
     }).then((set) => ({ ...set, featureSwitchChanged: true as const })),
 });
@@ -2221,6 +2244,7 @@ export function registerRealSeriousActions(): void {
   // Giving phase 2: each slice registers its own actions in its own file.
   registerGivingRouteActions();
   registerDeveloperLimitActions();
+  registerAppFeeActions();
   registerGivingSettlementActions();
 }
 

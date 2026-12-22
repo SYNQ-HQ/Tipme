@@ -19,6 +19,7 @@ import {
   REDIS_URL,
   revokeAllApiKeys,
   setSwitch,
+  truncateOAuthApps,
   startPublicStack,
   WEB,
 } from './helpers.mjs';
@@ -54,7 +55,7 @@ after(async () => {
 beforeEach(async () => {
   await revokeAllApiKeys(database.pool);
   // Everything that points at an app or grant goes with it (this file's own rows).
-  await database.pool.query('TRUNCATE oauth_apps CASCADE');
+  await truncateOAuthApps(database.pool);
   // Room for this file's apps on Ada's plan (the default is 1 on Free).
   await database.pool.query('DELETE FROM developer_limits');
   await database.pool.query(

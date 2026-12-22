@@ -1,0 +1,65 @@
+---
+title: App fees
+description: Add your app's own fee on top of tips, for people who connected your app and allowed it.
+---
+
+<Callout title="Not open yet">
+  App fees are built but not open on usetipme.xyz yet. Until they open, no tip
+  carries an app fee and a checkout that sends `app_fee` is refused with
+  `APP_FEE_UNAVAILABLE`. Details on this page may change before they open.
+</Callout>
+
+An app that people connect with [Connect with TipMe](/docs/guides/connect-with-tipme) can add its own fee on top of each tip it starts for them. The supporter pays the tip and your fee together. The person tipped still gets their tip less TipMe's usual fee: your fee never comes out of their tip.
+
+## Who it applies to
+
+A tip carries your fee only when all of these hold:
+
+- the checkout was made with an access token from a connection, never with an API key;
+- the person tipped connected your app and saw your fee on the consent screen when they allowed it;
+- TipMe collects tips for that person. For people paid straight to their own account, the consent screen says "No fee on tips to you" and their tips carry no fee;
+- TipMe collects tips for you, the app's owner, too: your App earnings move to your own account the way your tips do. If TipMe doesn't collect for you, your app can't charge a fee, and the consent screen shows none.
+
+TipMe sets the most an app may charge on each tip (the cap), and who pays processing on the app fee. Both are set by TipMe, not by you, and the cap applies to new checkouts only.
+
+## Set your fee
+
+In your dashboard, open **Developers → Apps**, choose your app and set **App fee** in its settings:
+
+- **No fee**;
+- **A percent of the tip**, up to two decimals, like 2.5;
+- **A fixed amount** in whole naira. On a small tip a fixed fee is cut to the cap.
+
+If TipMe doesn't collect tips for you, the fee is off and says "Move to You collect to add a fee." Ask us from **Get help** and we'll move your account.
+
+Lowering your fee applies at once. Raising it applies to each person only after they allow it again: TipMe shows them the new fee, marked New, the next time your app sends them to connect. Until then their tips keep the fee they allowed.
+
+## Send a lower fee on one checkout
+
+A checkout made with a connection's access token may send `app_fee` to charge less than your setting on that tip:
+
+```bash
+curl https://open.usetipme.xyz/v1/checkouts \
+  -H "Authorization: Bearer $TIPME_ACCESS_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"page": "yourhandle", "amount": "500000", "currency": "NGN", "app_fee": {"kind": "percent", "bps": 250}}'
+```
+
+`app_fee` is `{"kind": "percent", "bps": …}` (basis points: 250 is 2.5%) or `{"kind": "fixed", "amount": "…"}` (kobo, as digits). Leave it out and your setting applies.
+
+- `APP_FEE_UNAVAILABLE` (422): this tip can't carry an app fee. The checkout was made with an API key, app fees aren't open, or TipMe doesn't collect for the person tipped or for you, the app's owner.
+- `APP_FEE_TOO_HIGH` (422): the fee is above your setting, the fee the person allowed, or the cap.
+
+The checkout's `app_fee` shows the fee in kobo once the supporter pays (`{"amount": "…", "currency": "NGN"}`), or `null` when none applies. The hosted checkout shows the supporter your fee on its own line, "added by the app, not TipMe", before they pay, and their receipt shows it too.
+
+## Refunds and chargebacks
+
+- When TipMe refunds a tip, you keep your fee, as TipMe keeps its own.
+- When a supporter's bank takes a payment back, your fee goes back too, in proportion to what the bank took. If you had already withdrawn it, your App earnings go below zero, and new fees fill that first. You are never asked to pay anything in.
+
+## App earnings
+
+Your fees go to **App earnings** on your app's page, kept apart from your own tips. Each fee is **Waiting** until the tip it came with is released to the person tipped, **Held** while a supporter's bank is checking that tip, and then **Ready**. You can list every fee, tip by tip, and download them as CSV.
+
+Ready fees move to your own TipMe account, as tips do. **Withdraw** sends them to the bank on your TipMe account, with the same ₦50 withdrawal fee as tips; the smallest withdrawal is ₦2,000. Before your first withdrawal TipMe checks who you are, once, as for tips; until then your fees keep coming and wait. While App earnings are below zero, withdrawals wait until new fees fill the gap.
