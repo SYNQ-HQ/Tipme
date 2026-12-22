@@ -514,7 +514,6 @@ test('on the business home: a full plan in place of the location form, and the n
   await answerBusiness(page, businessId, {
     plan: 'free',
     usage: usageOf('free', 3, 1),
-    proLapsedAt: null,
   });
   await page.goto(`/dashboard/business?business=${businessId}`);
   await page.getByRole('button', { name: 'Add location' }).click();
