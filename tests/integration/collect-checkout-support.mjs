@@ -37,16 +37,17 @@ export function recordingProviders({ collectError } = {}) {
       n += 1;
       const providerReference = `platform:cs_${n}`;
       const expiresAt = new Date(Date.now() + 30 * 60_000);
-      const opened =
-        input.ui === 'embedded'
-          ? { ui: 'embedded', clientSecret: `cs_secret_${n}_${randomUUID()}` }
-          : {
-              ui: 'hosted',
-              checkoutUrl: `https://checkout.bachs.test/cs_${n}`,
-            };
-      sessions.set(providerReference, { ...opened, open: true, expiresAt });
-      const { ui: _ui, ...answer } = opened;
-      return { providerReference, checkoutUrl: null, ...answer, expiresAt };
+      const embedded = input.ui === 'embedded';
+      const opened = embedded
+        ? { clientSecret: `cs_secret_${n}_${randomUUID()}` }
+        : { checkoutUrl: `https://checkout.bachs.test/cs_${n}` };
+      sessions.set(providerReference, {
+        ui: embedded ? 'embedded' : 'hosted',
+        ...opened,
+        open: true,
+        expiresAt,
+      });
+      return { providerReference, checkoutUrl: null, ...opened, expiresAt };
     },
     /** What the partner has for a checkout on TipMe's own account (own-checkout.test.mjs). */
     async readCheckoutSession(reference) {
