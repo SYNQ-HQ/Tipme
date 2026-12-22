@@ -101,7 +101,11 @@ async function collectedTip(t, { collected = true, settlementCurrency } = {}) {
 }
 
 /** Bachs' answer for the collected payment, with the fee bearer and TipMe fee as given. */
-const bachs = ({ feePaidBy = 'unknown', platformFeeMinor = 25000n } = {}) => ({
+const bachs = ({
+  feePaidBy = 'unknown',
+  platformFeeMinor = 25000n,
+  method,
+} = {}) => ({
   asked: 0,
   async verifyTransaction(reference, expectation) {
     this.asked += 1;
@@ -115,6 +119,7 @@ const bachs = ({ feePaidBy = 'unknown', platformFeeMinor = 25000n } = {}) => ({
       feeMinor: 7500n,
       feePaidBy,
       platformFeeMinor,
+      ...(method ? { method } : {}),
       ...(feePaidBy === 'platform' && platformFeeMinor === 25000n
         ? {}
         : { collected: true }),
@@ -141,9 +146,18 @@ const confirm = (db, provider, issueId) =>
 
 test('staff confirm a collected tip once Bachs shows the platform paid the fee', async (t) => {
   const { db, q, issueId, tipStatus } = await collectedTip(t);
-  const result = await confirm(db, bachs(), issueId);
+  const result = await confirm(
+    db,
+    bachs({ method: 'NGN_BANK_TRANSFER' }),
+    issueId,
+  );
   assert.equal(result.data.outcome, 'confirmed');
   assert.equal(await tipStatus(), 'SUCCEEDED');
+  const methods = await q(
+    `SELECT method FROM payment_attempts WHERE provider_reference = $1`,
+    [REFERENCE],
+  );
+  assert.deepEqual(methods, [{ method: 'bank_transfer' }]);
   const [audit] = await q(
     `SELECT action, reason FROM audit_events WHERE action = 'payment_attempt.fee_bearer_confirmed'`,
   );

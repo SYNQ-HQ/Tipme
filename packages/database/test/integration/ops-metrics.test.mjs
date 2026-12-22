@@ -339,7 +339,11 @@ test('admin metrics', async (t) => {
     );
     const staffTip = await activity('tobi', TOBI, now);
     await q(
-      `UPDATE tips SET created_at = completed_at - interval '1 hour' WHERE id = $1`,
+      // An hour slow, but never back across the Lagos week start, whenever the test runs.
+      `UPDATE tips SET created_at = greatest(
+          completed_at - interval '1 hour',
+          date_trunc('week', completed_at AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos')
+        WHERE id = $1`,
       [staffTip],
     );
     await tip('failed', 'tobi');

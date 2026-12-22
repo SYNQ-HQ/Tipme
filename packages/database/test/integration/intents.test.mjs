@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { AMOUNT_CHOICES, ANALYTICS_CHANNELS } from '@tipme/contracts';
 import { createPaymentIntent, createQuote } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
 
@@ -444,6 +445,29 @@ test('payment intents', async (t) => {
       assert.equal(await database.count('tips'), 1);
       assert.equal(await database.count('tip_messages'), 1);
       assert.equal(await database.count('payment_attempts'), 1);
+    },
+  );
+
+  await t.test(
+    'the tip_measures checks allow exactly the contract’s lists',
+    async () => {
+      const allowed = async (constraint) => {
+        const { rows } = await database.pool.query(
+          `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+            WHERE conname = $1 AND conrelid = 'tip_measures'::regclass`,
+          [constraint],
+        );
+        return [...rows[0].def.matchAll(/'([^']*)'/g)].map((m) => m[1]).sort();
+      };
+      // A value added to a contract list needs a migration that widens its check.
+      assert.deepEqual(
+        await allowed('tip_measures_channel'),
+        [...ANALYTICS_CHANNELS].sort(),
+      );
+      assert.deepEqual(
+        await allowed('tip_measures_amount_choice'),
+        [...AMOUNT_CHOICES].sort(),
+      );
     },
   );
 });
