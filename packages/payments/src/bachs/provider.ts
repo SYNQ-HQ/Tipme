@@ -1556,6 +1556,7 @@ export function createBachsProvider(
           ? payment.settlement_currency
           : undefined;
 
+      const method = paymentMethodOf(payment);
       return {
         status: unverifiedSuccess ? 'pending' : providerStatus,
         amountMinor,
@@ -1565,6 +1566,7 @@ export function createBachsProvider(
         platformFeeMinor,
         ...(unverifiedSuccess ? { collected: true as const } : {}),
         ...(settledElsewhere ? { settlementCurrency: settledElsewhere } : {}),
+        ...(method ? { method } : {}),
       };
     },
 

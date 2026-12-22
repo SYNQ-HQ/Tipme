@@ -1678,9 +1678,16 @@ export const paymentAttempts = pgTable(
     // When a provider read first showed the money taken while its details (who bore the fee)
     // were not final: the receipt says the payment went through. Not an outcome; nothing is booked.
     collectedAt: timestamp('collected_at', { withTimezone: true }),
+    // How it was paid, as the partner's verified answer said on success: `card`, `bank_transfer`,
+    // or null when it named neither. A measurement: nothing about booking depends on it.
+    method: text('method'),
     createdAt: createdAt(),
   },
   (table) => [
+    check(
+      'payment_attempts_method',
+      sql`${table.method} IN ('card', 'bank_transfer')`,
+    ),
     unique('payment_attempts_number').on(table.intentId, table.attemptNumber),
     unique('payment_attempts_provider_reference').on(
       table.provider,

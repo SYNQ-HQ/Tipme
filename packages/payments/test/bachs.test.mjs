@@ -368,6 +368,48 @@ test('lookup scopes checkout and payment reads to the connected account', async 
   assert.equal(requests[1].init.headers['X-Account-Id'], 'acct_123abc');
 });
 
+test('direct payment read-back names its method', async () => {
+  const readBack = (extra) => {
+    const provider = makeProvider(async (url) =>
+      jsonResponse(
+        url.pathname.includes('checkout-sessions')
+          ? {
+              checkout_id: 'chk_123abc',
+              status: 'completed',
+              amount: '1000.00',
+              currency: 'NGN',
+              payment_status: 'paid',
+              charge: { payment_id: 'ch_123abc' },
+            }
+          : {
+              payment_id: 'ch_123abc',
+              status: 'succeeded',
+              amount: '1000.00',
+              currency: 'NGN',
+              platform_fee: '105.00',
+              fee_paid_by: 'platform',
+              fees: { amount: '15.00', currency: 'NGN' },
+              ...extra,
+            },
+      ),
+    );
+    return provider.verifyTransaction('acct_123abc:chk_123abc', {
+      platformFeeMinor: 10500n,
+    });
+  };
+
+  const unnamed = await readBack({});
+  assert.equal('method' in unnamed, false);
+  assert.deepEqual(
+    await readBack({ payment_method_details: { type: 'card' } }),
+    { ...unnamed, method: 'NGN_CARD' },
+  );
+  assert.deepEqual(await readBack({ payment_method: 'bank_transfer' }), {
+    ...unnamed,
+    method: 'NGN_BANK_TRANSFER',
+  });
+});
+
 test('recipient-borne processing fee holds a completed payment pending', async () => {
   let nextResponse = 0;
   const responses = [

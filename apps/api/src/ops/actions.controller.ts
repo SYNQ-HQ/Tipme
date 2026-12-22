@@ -432,6 +432,7 @@ export class OpsActionsController {
         currency: answer.currency,
         providerFeeMinor: answer.feeMinor,
         environment,
+        ...(answer.method ? { method: answer.method } : {}),
         signatureVerified: true,
         payload: { source: 'staff_checkout_recovery' },
       });
@@ -547,6 +548,7 @@ export class OpsActionsController {
       currency: answer.currency,
       providerFeeMinor: answer.feeMinor,
       environment: this.bachsProvider.environment,
+      ...(answer.method ? { method: answer.method } : {}),
       signatureVerified: true,
       payload: { source: 'staff_fee_bearer_confirmation' },
     });

@@ -66,6 +66,8 @@ export interface TransactionVerifier {
     settlementCurrency?: string;
     /** TipMe's own account: the partner's charge, which a collect tip's refund or dispute names. */
     chargeReference?: string;
+    /** How it was paid, when the provider says. */
+    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
   }>;
 }
 
@@ -210,6 +212,7 @@ export async function reconcileAttempts(input: {
           ...(answer.chargeReference
             ? { chargeReference: answer.chargeReference }
             : {}),
+          ...(answer.method ? { method: answer.method } : {}),
           signatureVerified: true,
           payload: { source: 'reconciliation' },
           now: input.now,

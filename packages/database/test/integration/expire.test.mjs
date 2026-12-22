@@ -498,4 +498,44 @@ test('stale tip expiry', async (t) => {
       );
     },
   );
+
+  await t.test('a booked tip keeps the method', async () => {
+    const booked = async (method) => {
+      await database.fresh();
+      const tip = await initiatedTip();
+      const provider = fakeProvider();
+      provider.answer(tip.reference, 'succeeded');
+      const verify = provider.verifyTransaction;
+      provider.verifyTransaction = async (reference) => ({
+        ...(await verify(reference)),
+        ...(method ? { method } : {}),
+      });
+      const result = await expireStaleTips({
+        db: database.db,
+        provider,
+        now: staleNow,
+      });
+      assert.equal(result.paid, 1);
+      const [attempt] = await q(
+        'SELECT method FROM payment_attempts WHERE id = $1',
+        [tip.attemptId],
+      );
+      const postings = await q(
+        `SELECT a.code, a.kind, e.side, e.amount_minor, e.currency
+           FROM ledger_entries e
+           JOIN ledger_transactions x ON x.id = e.transaction_id
+           JOIN ledger_accounts a ON a.id = e.account_id
+          WHERE x.operation_key = $1
+          ORDER BY a.code, e.side, e.amount_minor`,
+        [`payment.${tip.attemptId}`],
+      );
+      return { method: attempt.method, postings };
+    };
+    const byTransfer = await booked('NGN_BANK_TRANSFER');
+    assert.equal(byTransfer.method, 'bank_transfer');
+    const unnamed = await booked(undefined);
+    assert.equal(unnamed.method, null);
+    assert.ok(unnamed.postings.length > 0);
+    assert.deepEqual(unnamed.postings, byTransfer.postings);
+  });
 });
