@@ -80,7 +80,7 @@
 - Produces:
   - `AMOUNT_CHOICES = ['preselected', 'tapped', 'typed'] as const`, `type AmountChoice`
   - `tipIntentRequestSchema.measure?: { amountChoice?: AmountChoice; channel?: AnalyticsChannel }`, parsed leniently like `campaign`: each bad part is dropped, never refused
-  - `tip_measures(tip_id uuid PK REFERENCES tips, amount_choice text NULL, channel text NULL, device text NOT NULL, created_at timestamptz NOT NULL)`, with CHECKs on the allowed values and an index on `created_at`
+  - `tip_measures(tip_id uuid PK, amount_choice text NULL, channel text NULL, device text NOT NULL, created_at timestamptz NOT NULL)`, with CHECKs on the allowed values and an index on `created_at`; no foreign key to `tips` (adding one could deadlock with a tip being created while migrations run)
   - `recordTipMeasure(tx: Tx, input: { tipId: string; amountChoice?: AmountChoice; channel?: AnalyticsChannel; device: 'mobile' | 'desktop' }): Promise<void>`
   - `deviceOf(userAgent?: string): 'mobile' | 'desktop'` and `mayMeasure(headers: { gpc?: string; dnt?: string }): boolean` in `visitor.ts`, used by both controllers
   - `createIntent(request, idempotencyKey, ip?, visitor?: { device: 'mobile' | 'desktop' })`; `visitor` is absent when the headers say no
