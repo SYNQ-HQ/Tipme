@@ -113,3 +113,14 @@ is provisional until D-07 and a legal check.
   `GET /v1/tips` returns it, so it reaches the account owner's own systems at the https endpoints they register; never
   an email, phone or message. Provisional until D-07 and a legal check: this is not a review of that sharing, and
   nothing here says it is lawful or approved.
+
+## Bot check on sign-in codes
+
+- **What leaves TipMe (`sign_in_bot_check`, off by default).** While it is on, the browser on `/sign-in`, `/sign-up`,
+  `/sign-up/claim` and `/account/reset` loads Cloudflare Turnstile, so Cloudflare receives technical details such as the
+  IP address and browser type. Our server sends Cloudflare only the check's token, our secret key and a random retry
+  id: never the email address or the visitor's IP address.
+- **What TipMe keeps.** Nothing from the check: the token is neither stored nor logged. A refusal logs its reason and
+  Cloudflare's error codes only.
+- **The words.** The privacy page's "Checking for bots" section is the owner's approved text (22 Dec 2026), published
+  before the switch goes on in production. No lawyer has reviewed it.

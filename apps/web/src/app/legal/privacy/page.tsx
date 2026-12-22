@@ -138,6 +138,27 @@ export default function PrivacyPlaceholder() {
           check.
         </p>
       </section>
+      {/* The bot check on sign-in codes (#568): the owner's words of 22 Dec 2026, published before
+          `sign_in_bot_check` is turned on in production. */}
+      <section aria-labelledby="bot-check">
+        <h2 id="bot-check">
+          Checking for bots when you ask for a sign-in code
+        </h2>
+        <p>
+          When you ask for a sign-in or sign-up code, we use Cloudflare
+          Turnstile to check that the request comes from a person and not a bot.
+          Cloudflare receives technical details from your browser, such as your
+          IP address, browser type and the website you are on, and tells us
+          whether the check passed. Cloudflare uses these details to detect bots
+          and, for its own purposes, to improve that detection. We don’t send
+          Cloudflare your email address. This runs only on the pages where you
+          ask for a code. See{' '}
+          <a href="https://www.cloudflare.com/turnstile-privacy-policy/">
+            Cloudflare’s Turnstile privacy notice
+          </a>
+          .
+        </p>
+      </section>
     </LegalPlaceholder>
   );
 }
