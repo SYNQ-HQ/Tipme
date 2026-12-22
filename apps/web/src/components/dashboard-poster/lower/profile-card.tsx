@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { MyProfile } from '@tipme/contracts';
 import { AvatarImage } from '@/components/avatar';
 import { usePaidUntil } from '@/components/dashboard/page-card';
+import { trackOwnPage } from '@/lib/analytics';
 import { hasAvatar } from '@/lib/avatar-source';
 import { dateOf } from '@/lib/lagos-time';
 import { LowerIcon } from './icons';
@@ -31,6 +32,10 @@ export function ProfileCard({
         `${location.origin}/@${profile.handle}`,
       );
       setCopied('Link copied');
+      trackOwnPage('recipient_shared_link', {
+        handle: profile.handle,
+        surface: 'dashboard',
+      });
     } catch {
       setCopied('Couldn’t copy. Select the link and copy it.');
     }

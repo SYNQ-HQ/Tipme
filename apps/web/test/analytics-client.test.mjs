@@ -90,3 +90,68 @@ test('web vitals name only the kind of page, and staff or developer pages send n
   });
   assert.equal(vitalPayload({ name: 'FID', value: 3 }, 'home'), null);
 });
+
+// The sending side (analytics.ts) against a pretend browser: what would leave, and with what.
+async function browser({ search = '', doNotTrack = null } = {}) {
+  const sent = [];
+  const url = `https://tipme.test/@ada${search}`;
+  const nav = { doNotTrack };
+  const globals = {
+    window: { localStorage: null, sessionStorage: null },
+    navigator: nav,
+    document: { referrer: '' },
+    location: new URL(url),
+    history: { state: null, replaceState: () => undefined },
+    fetch: async (_url, init) => void sent.push(JSON.parse(init.body)),
+  };
+  for (const [name, value] of Object.entries(globals))
+    Object.defineProperty(globalThis, name, {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  // A module of its own per test: the flow id and the visit live in its memory.
+  const analytics = await import(`../src/lib/analytics.ts?${Math.random()}`);
+  return { ...analytics, sent, nav };
+}
+
+test('the channel survives removing ?src=qr', async () => {
+  const { profileViewed, visitChannel } = await browser({ search: '?src=qr' });
+  profileViewed('ada');
+  // The address is cleaned, and an effect may run again on the cleaned one: still a scan.
+  globalThis.location = new URL('https://tipme.test/@ada');
+  profileViewed('ada');
+  assert.equal(visitChannel('ada'), 'qr');
+  assert.equal(visitChannel('Ada'), 'qr');
+  assert.equal(visitChannel('bola'), undefined);
+});
+
+test('a share cannot be joined to a visit', async () => {
+  const { track, trackOwnPage, sent } = await browser();
+  track('tip_cta_clicked', { handle: 'ada' });
+  trackOwnPage('recipient_shared_link', { handle: 'ada', surface: 'qr' });
+  trackOwnPage('qr_downloaded', { handle: 'ada' });
+  assert.equal(new Set(sent.map((event) => event.flowId)).size, 3);
+  assert.deepEqual(
+    { ...sent[1], flowId: 'any' },
+    {
+      name: 'recipient_shared_link',
+      flowId: 'any',
+      handle: 'ada',
+      surface: 'qr',
+    },
+  );
+});
+
+test('Do Not Track sends neither', async () => {
+  const off = await browser({ doNotTrack: '1' });
+  off.profileViewed('ada');
+  off.trackOwnPage('qr_printed', { handle: 'ada' });
+  assert.deepEqual(off.sent, []);
+  assert.equal(off.visitChannel('ada'), undefined);
+  // Switched on after the page was counted: the channel is no longer given out.
+  const later = await browser();
+  later.profileViewed('ada');
+  later.nav.doNotTrack = '1';
+  assert.equal(later.visitChannel('ada'), undefined);
+});

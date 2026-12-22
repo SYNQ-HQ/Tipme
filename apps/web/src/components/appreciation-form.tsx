@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, PointerEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type {
+  AmountChoice as AmountChoiceMade,
   StudioStyleId,
   TipAmounts,
   TipPurpose,
@@ -19,7 +20,7 @@ import {
   Slip,
   TextareaField,
 } from '@tipme/ui';
-import { track } from '@/lib/analytics';
+import { track, visitChannel } from '@/lib/analytics';
 import { newUuid } from '@/lib/random-id';
 import { createTip, quoteTip, type ApiFailure } from '@/lib/api-client';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
@@ -172,6 +173,8 @@ export function AppreciationForm({
     options.defaultMinor === null ? '' : String(options.defaultMinor),
   );
   const choseAmount = useRef(false);
+  // Measurement only: how the amount on screen was picked. A link's amount counts as preselected.
+  const choiceMade = useRef<AmountChoiceMade>('preselected');
   const [custom, setCustom] = useState('');
   // A tip link's source tag (?src=, public API step 7), read once while the page hydrates: before
   // any effect, so ?src=qr is still in the address when analytics takes it away. Profile pages only.
@@ -410,6 +413,9 @@ export function AppreciationForm({
     const key = draftKey.current;
     const campaign =
       surface === 'profile' ? campaignFromPath(location.pathname) : undefined;
+    // Only where this visit's page view was counted (never a team tip or a preview), and only when
+    // the browser allows measuring. It changes nothing about the tip.
+    const channel = business ? undefined : visitChannel(handle);
     // The same key and body: the API replays the original tip for it (intents.ts), so the quiet
     // second try can never start a second tip.
     const body = {
@@ -427,6 +433,9 @@ export function AppreciationForm({
       ...(campaign ? { campaign } : {}),
       // The tip link's source tag, for the page owner (never shown to the supporter).
       ...(linkTag ? { tag: linkTag } : {}),
+      ...(channel
+        ? { measure: { amountChoice: choiceMade.current, channel } }
+        : {}),
     };
     const { result } = await sendWithOneRetry('tip-intent', () =>
       createTip(key, body),
@@ -820,6 +829,7 @@ export function AppreciationForm({
         }
         setSelection('other');
         choseAmount.current = true;
+        choiceMade.current = 'typed';
         setCustom(event.target.value);
         setError('');
       }}
@@ -909,6 +919,7 @@ export function AppreciationForm({
                   onChange={() => {
                     setSelection(String(preset.minor));
                     choseAmount.current = true;
+                    choiceMade.current = 'tapped';
                     setCustom('');
                     setError('');
                     track('amount_selected', { surface: 'profile', handle });
@@ -922,6 +933,7 @@ export function AppreciationForm({
                     )
                       return;
                     choseAmount.current = true;
+                    choiceMade.current = 'tapped';
                     track('amount_selected', { surface: 'profile', handle });
                   }}
                 >
@@ -938,12 +950,18 @@ export function AppreciationForm({
                     flushSync(() => {
                       setSelection('other');
                       choseAmount.current = true;
+                      choiceMade.current = 'tapped';
                       setError('');
                     });
                     // A tap or click goes on to the field; arrowing through the choices keeps
                     // focus in the group (WCAG 3.2.2).
                     if (customByPointer.current) customField.current?.focus();
                     customByPointer.current = false;
+                  }}
+                  // Already on it (a link's amount): the tap is a choice too.
+                  onClick={() => {
+                    if (choiceMade.current === 'preselected')
+                      choiceMade.current = 'tapped';
                   }}
                 >
                   Custom

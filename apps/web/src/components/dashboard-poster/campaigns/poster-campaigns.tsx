@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useCampaigns } from '@/app/dashboard/campaigns/use-campaigns';
+import { trackOwnPage } from '@/lib/analytics';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { campaignsPhase, fullReason } from '@/lib/poster-campaigns';
 import { reducedMotion } from '../effects';
@@ -85,6 +86,12 @@ export function PosterCampaigns() {
     try {
       await navigator.clipboard.writeText(url);
       setToast('Link copied');
+      // Every campaign's link is the page's own.
+      if (list)
+        trackOwnPage('recipient_shared_link', {
+          handle: list.handle,
+          surface: 'dashboard',
+        });
     } catch {
       setToast('We couldn’t copy it. Copy the link from the list.');
     }
