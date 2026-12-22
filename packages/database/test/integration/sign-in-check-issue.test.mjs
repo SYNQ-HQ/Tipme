@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  autoResolveIssues,
-  setSignInCheckIssue,
-} from '../../dist/index.js';
+import { autoResolveIssues, setSignInCheckIssue } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
 
 // The bot check on sign-in codes, on but protecting nothing (review of #568, S2): one staff issue

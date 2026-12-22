@@ -35024,6 +35024,8 @@
                   "SIGN_IN_CHECK_REQUIRED",
                   "SIGN_IN_CHECK_FAILED",
                   "SIGN_IN_CHECK_NOT_SET_UP",
+                  "SIGN_IN_CHECK_KEYS_REFUSED",
+                  "SIGN_IN_CHECK_UNREACHABLE",
                   "HANDLE_TAKEN",
                   "HANDLE_CHANGE_PRO_REQUIRED",
                   "HANDLE_CHANGE_LIMIT",

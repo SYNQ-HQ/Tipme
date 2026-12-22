@@ -412,6 +412,7 @@ test.describe('the bot check on sign-in codes @alone', () => {
     test('on a slow network: it says so, downloads the script once, and the code goes', async ({
       page,
     }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
       await pretendCloudflare(page, { scriptMs: 20_000 });
       const { cloudflare, codes } = listen(page);
       await page.goto('/sign-in', { waitUntil: 'domcontentloaded' });
