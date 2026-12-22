@@ -6,6 +6,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  isNull,
   lt,
   lte,
   or,
@@ -29,6 +30,7 @@ import type { MailSealing } from './mail-queue.js';
 import { enqueueOutbox } from './outbox.js';
 import {
   aboutPurchase,
+  isOpenPurchase,
   lockPurchase,
   move,
   proIdempotencyKey,
@@ -120,13 +122,45 @@ export const lostCharges = (at: Date): SQL =>
     ),
   )!;
 
-/** A charge a dead worker left with no answer stored: reconciliation looks it up. */
-export const abandonedCharge = (at: Date): SQL =>
+/**
+ * Saved-card charges reconciliation looks up: the answer was lost before `before`, or never stored
+ * by a worker that has died since.
+ */
+export const chargesToLookUp = (at: Date, before: Date): SQL =>
   and(
     eq(proPurchases.method, 'saved_card'),
-    eq(proPurchases.status, 'COLLECTING'),
-    lte(proPurchases.startClaimedAt, ago(at, ABANDONED_AFTER_MS)),
+    isNull(proPurchases.providerReference),
+    or(
+      and(
+        eq(proPurchases.status, 'UNKNOWN'),
+        or(
+          isNull(proPurchases.lastCheckedAt),
+          lte(proPurchases.lastCheckedAt, before),
+        ),
+      ),
+      and(
+        eq(proPurchases.status, 'COLLECTING'),
+        lte(proPurchases.startClaimedAt, ago(at, ABANDONED_AFTER_MS)),
+      ),
+    ),
   )!;
+
+/**
+ * Looks one lost charge up. It goes to the back of the queue first (`updated_at`, which lost charges
+ * are read in the order of), so one that is never found can't hold up the others. `last_checked_at`,
+ * when it was last sent, stays.
+ */
+export async function lookUpCharge(
+  db: Database,
+  find: FindSavedCardCharge,
+  input: { purchaseId: string; now: Date },
+): Promise<{ providerReference: string } | null> {
+  await db
+    .update(proPurchases)
+    .set({ updatedAt: input.now })
+    .where(eq(proPurchases.id, input.purchaseId));
+  return find({ reference: input.purchaseId });
+}
 
 /**
  * Stores the charge the partner has for a lost one, so it is read back like any other and can't be
@@ -140,7 +174,7 @@ export function attachFoundCharge(
   return guarded(() =>
     db.transaction(async (tx) => {
       const row = await lockPurchase(tx, input.purchaseId);
-      if (row.providerReference) return;
+      if (row.method !== 'saved_card' || row.providerReference) return;
       if (row.status !== 'COLLECTING' && row.status !== 'UNKNOWN') return;
       await move(tx, row, 'PENDING', {
         now,
@@ -175,11 +209,13 @@ export async function resendLostCharges(
   },
 ): Promise<number> {
   const { provider, clock, card, sealing } = input;
-  if (!provider.findSavedCardCharge) return 0;
+  const find = provider.findSavedCardCharge?.bind(provider);
+  if (!find) return 0;
   let retried = 0;
   for (const { id, lastCheckedAt } of input.lost) {
     try {
-      if (await provider.findSavedCardCharge({ reference: id })) continue;
+      if (await lookUpCharge(db, find, { purchaseId: id, now: clock() }))
+        continue;
     } catch {
       // Not an answer: looked up again next run.
       continue;
@@ -250,7 +286,8 @@ function claimLostCharge(
 }
 
 /**
- * Lost charges past their 23 hours: one alert each, for staff to look the charge up at the partner.
+ * Renewal charges still not settled after 23 hours, whether their answer was lost or the partner has
+ * them but never said paid or failed: one alert each, for staff to look the charge up at the partner.
  * Whatever the switches or the card now say. The purchase stays open, so nothing else can be bought
  * while the money is uncertain; the partner's own event still settles it.
  */
@@ -264,7 +301,7 @@ export async function flagLostCharges(
     .where(
       and(
         eq(proPurchases.method, 'saved_card'),
-        inArray(proPurchases.status, ['UNKNOWN', 'COLLECTING']),
+        inArray(proPurchases.status, ['PENDING', 'UNKNOWN', 'COLLECTING']),
         lte(proPurchases.startClaimedAt, ago(input.now, GIVE_UP_AFTER_MS)),
         sql`NOT EXISTS (SELECT 1 FROM outbox_events told
                WHERE told.dedupe_key = 'pro.charge_unknown.' || ${proPurchases.id})`,
@@ -276,7 +313,7 @@ export async function flagLostCharges(
     await guarded(() =>
       db.transaction(async (tx) => {
         const row = await lockPurchase(tx, id);
-        if (row.status !== 'UNKNOWN' && row.status !== 'COLLECTING') return;
+        if (!isOpenPurchase(row.status)) return;
         const told = await enqueueOutbox(tx, {
           eventType: 'pro.charge_unknown',
           aggregateId: id,
@@ -683,7 +720,7 @@ export async function renewProAutomatically(
     };
     let purchase: PurchaseRow;
     try {
-      ({ purchase } = await requestProPurchase(db, {
+      const opened = await requestProPurchase(db, {
         subject: { profileId },
         method: 'saved_card',
         expectedAmountMinor: price.amountMinor,
@@ -698,8 +735,10 @@ export async function renewProAutomatically(
             throw new OperationError('PRO_AUTO_RENEW_OFF');
         },
         now: clock(),
-      }));
-      if (purchase.status !== 'COLLECTING') continue;
+      });
+      // Another sweep opened it and may have sent it: only the lost-charge path below may send it now.
+      if (opened.replayed) continue;
+      ({ purchase } = opened);
     } catch {
       // A purchase opened by hand, a month queued, auto-renew turned off meanwhile: nothing to renew.
       continue;
@@ -726,6 +765,7 @@ export async function renewProAutomatically(
         isNotNull(proAutoRenew.paymentMethodReference),
       ),
     )
+    .orderBy(asc(proPurchases.updatedAt))
     .limit(input.limit ?? 50);
   const retried = await resendLostCharges(db, {
     provider: input.provider,

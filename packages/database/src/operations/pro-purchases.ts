@@ -6,7 +6,17 @@ import {
   PRO_PURCHASE_TRANSITIONS,
   type ProPurchaseStatus,
 } from '@tipme/domain';
-import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   businesses,
@@ -35,9 +45,10 @@ import {
 import { businessPlanPath } from './business-pro.js';
 import { recordBusinessSavedCard } from './business-pro-renew.js';
 import {
-  abandonedCharge,
   attachFoundCharge,
+  chargesToLookUp,
   flagLostCharges,
+  lookUpCharge,
   recordSavedCardIn,
   renewalFailedIn,
   type FindSavedCardCharge,
@@ -84,8 +95,12 @@ export interface ProCheckoutProvider {
     expiresAt: Date;
   }>;
   verifyTransaction(providerReference: string): Promise<ProVerified>;
+}
+
+/** Reconciliation's calls. A partner without the lookup says so, so it can't be left out by mistake. */
+export interface ProReconcileProvider extends ProCheckoutProvider {
   /** For a saved-card renewal whose answer was lost (pro-auto-renew.ts). */
-  findSavedCardCharge?: FindSavedCardCharge;
+  findSavedCardCharge: FindSavedCardCharge | undefined;
 }
 
 export type ProPurchaseMethod = 'card' | 'balance' | 'saved_card';
@@ -958,6 +973,8 @@ export async function confirmProCheckout(
 }
 
 const STALE_AFTER_MS = 2 * 60_000;
+/** Lost renewals looked up in one run, apart from the payments read back: at worst 10 seconds each. */
+const LOOKUPS_PER_RUN = 20;
 
 /**
  * Reconciliation (with the tips', every run): asks the partner about every open purchase older than
@@ -965,13 +982,14 @@ const STALE_AFTER_MS = 2 * 60_000;
  * key first (the partner returns the same checkout; no money moves by creating one). A partner
  * that says failed after the checkout's time expires it, so a new one can start. A saved-card charge
  * whose answer was lost is looked up by its reference, whatever the switches: found, it is settled
- * like any other; not found, only the renewal sweep may send it again. Still unsettled after 23 hours,
- * it is put to staff (flagLostCharges).
+ * like any other; not found, only the renewal sweep may send it again. These have their own places in
+ * a run, the longest unasked first, so ones never found hold nothing up. A renewal still unsettled
+ * after 23 hours is put to staff (flagLostCharges).
  */
 export async function reconcileProPurchases(
   db: Database,
   input: {
-    provider: ProCheckoutProvider;
+    provider: ProReconcileProvider;
     providerName: string;
     now: Date;
     sealing: MailSealing;
@@ -1001,12 +1019,16 @@ export async function reconcileProPurchases(
     .from(proPurchases)
     .where(
       and(
+        inArray(proPurchases.status, ['PENDING', 'UNKNOWN']),
+        // Balance payments have their own read-back (pro-balance.ts); a saved-card charge with no
+        // reference yet is looked up below.
         or(
-          inArray(proPurchases.status, ['PENDING', 'UNKNOWN']),
-          abandonedCharge(now),
+          eq(proPurchases.method, 'card'),
+          and(
+            eq(proPurchases.method, 'saved_card'),
+            isNotNull(proPurchases.providerReference),
+          ),
         ),
-        // Balance payments have their own read-back (pro-balance.ts).
-        inArray(proPurchases.method, ['card', 'saved_card']),
         eq(proPurchases.provider, input.providerName),
         lte(proPurchases.createdAt, before),
         or(
@@ -1017,6 +1039,20 @@ export async function reconcileProPurchases(
     )
     .orderBy(asc(proPurchases.createdAt))
     .limit(input.limit ?? 50);
+  const find = input.provider.findSavedCardCharge?.bind(input.provider);
+  const lost = find
+    ? await db
+        .select()
+        .from(proPurchases)
+        .where(
+          and(
+            chargesToLookUp(now, before),
+            eq(proPurchases.provider, input.providerName),
+          ),
+        )
+        .orderBy(asc(proPurchases.updatedAt))
+        .limit(input.limit ?? LOOKUPS_PER_RUN)
+    : [];
   const paid: {
     profileId: string | null;
     businessId: string | null;
@@ -1027,7 +1063,7 @@ export async function reconcileProPurchases(
   }[] = [];
   const settled: { profileId: string | null; businessId?: string }[] = [];
   let failed = 0;
-  for (const row of rows) {
+  for (const row of [...rows, ...lost]) {
     try {
       let reference = row.providerReference;
       if (
@@ -1064,9 +1100,10 @@ export async function reconcileProPurchases(
         });
         reference = created.providerReference;
       }
-      if (!reference && row.method === 'saved_card') {
-        const found = await input.provider.findSavedCardCharge?.({
-          reference: row.id,
+      if (!reference && row.method === 'saved_card' && find) {
+        const found = await lookUpCharge(db, find, {
+          purchaseId: row.id,
+          now,
         });
         if (found) {
           reference = found.providerReference;
@@ -1106,7 +1143,7 @@ export async function reconcileProPurchases(
   }
   // After the lookups, so staff aren't called for a charge this run settled.
   await flagLostCharges(db, { now });
-  return { paid, settled, checked: rows.length, failed };
+  return { paid, settled, checked: rows.length + lost.length, failed };
 }
 
 /** A Pro month ended early by a paid refund or a lost dispute (ADR-0015): Pro ends at once. */

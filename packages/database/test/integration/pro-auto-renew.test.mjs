@@ -17,6 +17,7 @@ import {
 import { UncertainProviderOutcomeError } from '../../../payments/dist/index.js';
 import {
   ADA,
+  TOBI,
   atLaunchProPrice,
   proClockAfter,
   useDatabase,
@@ -955,4 +956,74 @@ test('found only after 23 hours: booked, and staff are not called for it', async
   await lookAndSettle(db, fake, later(at, 24 * HOUR));
   assert.equal((await renewal(db)).status, 'PAID');
   assert.equal((await lostAlerts(db)).length, 0);
+});
+
+/* Review of the lookup: overlapping sweeps, found but never settled, and one stuck charge. */
+
+for (const off of [false, true])
+  test(`a sweep that meets a renewal another sweep opened leaves it alone${off ? ', auto-renew turned off meanwhile' : ''}`, async (t) => {
+    const db = await setup(t);
+    const fake = partner();
+    fake.chargeAnswer = 'lost';
+    const { period } = await optedIn(db, fake);
+    const at = DAY_BEFORE(period);
+    const result = await renewWith(db, fake, at, {
+      mayCharge: async () => {
+        // The due months are read. Another sweep opens this one and sends it, still waiting (or dead).
+        await renew(db, fake, at);
+        await q(
+          db,
+          `UPDATE pro_purchases SET status = 'COLLECTING', last_checked_at = NULL WHERE method = 'saved_card'`,
+        );
+        if (off) await turnOffProAutoRenew(db.db, { profileId: ADA, now: at });
+        return true;
+      },
+    });
+    assert.deepEqual(result, { charged: 0, retried: 0 });
+    assert.equal(fake.charges.length, 1);
+    assert.equal((await renewal(db)).status, 'COLLECTING');
+  });
+
+for (const how of ['lost, then found', 'answered at once'])
+  test(`a renewal ${how} but never settled is put to staff once, at 23 hours`, async (t) => {
+    const db = await setup(t);
+    const fake = partner();
+    if (how === 'lost, then found') fake.chargeAnswer = 'lost';
+    fake.found = LOOKED_UP;
+    const { period } = await optedIn(db, fake);
+    const at = DAY_BEFORE(period);
+    await renew(db, fake, at);
+    for (const hours of [1, 22])
+      await lookAndSettle(db, fake, later(at, hours * HOUR));
+    assert.equal((await renewal(db)).status, 'PENDING');
+    assert.equal((await lostAlerts(db)).length, 0);
+    for (const hours of [23, 24, 72])
+      await lookAndSettle(db, fake, later(at, hours * HOUR));
+    assert.equal((await lostAlerts(db)).length, 1);
+    assert.equal(fake.charges.length, 1);
+  });
+
+test('a charge that can’t be found never holds up reading a newer payment', async (t) => {
+  const { db, fake, at } = await lostRenewal(t);
+  const bought = await buyProByCheckout(db.db, {
+    profileId: TOBI,
+    expectedAmountMinor: 250000n,
+    idempotencyKey: randomUUID(),
+    provider: fake,
+    providerName: 'bachs',
+    successUrl: 'https://usetipme.xyz/dashboard/settings',
+    cancelUrl: 'https://usetipme.xyz/dashboard/settings',
+    now: later(at, HOUR),
+  });
+  paidRead(fake, `platform:cs_${bought.purchaseId}`);
+  const { paid } = await reconcileProPurchases(db.db, {
+    provider: fake,
+    providerName: 'bachs',
+    now: later(at, 2 * HOUR),
+    sealing,
+    limit: 1,
+  });
+  assert.equal(paid.length, 1);
+  assert.equal(paid[0].profileId, TOBI);
+  assert.equal(fake.lookups.length, 1, 'the lost one is still looked up');
 });

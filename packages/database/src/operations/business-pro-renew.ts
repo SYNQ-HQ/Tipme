@@ -93,7 +93,10 @@ export async function businessAutoRenewState(
     : { on: false, source: null, setBy: null };
 }
 
-/** The card that renews a business now, and whose, read under the business's lock; null once off. */
+/**
+ * The card that renews a business now, and whose, read under the business's lock; null once off, or
+ * while the business isn't verified (suspended).
+ */
 async function cardOfBusiness(
   tx: Tx,
   businessId: string,
@@ -108,9 +111,11 @@ async function cardOfBusiness(
     })
     .from(businessProAutoRenew)
     .innerJoin(businessManagers, cardOwnerStays)
+    .innerJoin(businesses, eq(businesses.id, businessProAutoRenew.businessId))
     .where(
       and(
         eq(businessProAutoRenew.businessId, businessId),
+        eq(businesses.status, 'verified'),
         eq(businessProAutoRenew.provider, providerName),
         cardReady,
       ),
@@ -363,11 +368,13 @@ export async function mailBusinessProEnded(
 /**
  * Business Pro's renewal sweep, as renewProAutomatically is personal Pro's: each month in its last
  * day whose business has a card on, with no month queued and no purchase open, gets exactly one
- * `saved_card` purchase at the server's business price and one charge. A lost answer is asked again
- * with the same key only, for 23 hours (flagLostCharges). Just before each, the switches are read again
- * and, under the business's lock, that auto-renew is on with the same card and its owner still an owner.
- * `held` (live payments held): no new charge, lost answers still asked. `holds`: months whose last day fell in a past hold are caught up
- * while still in their grace.
+ * `saved_card` purchase at the server's business price and one charge, sent only by the sweep that
+ * opened it. A charge whose answer was lost is looked up at the partner first and sent again, with the
+ * same key and reference, only if the partner doesn't have it (resendLostCharges), never past 23
+ * hours (flagLostCharges). Just before each send, the switches are read again and, under the business's
+ * lock, that it is verified and auto-renew is on with the same card and its owner still an owner.
+ * `held` (live payments held): no new charge, lost ones still followed up. `holds`: months whose last
+ * day fell in a past hold are caught up while still in their grace.
  */
 export async function renewBusinessesAutomatically(
   db: Database,
@@ -398,7 +405,7 @@ export async function renewBusinessesAutomatically(
     };
     let purchase: PurchaseRow;
     try {
-      ({ purchase } = await requestProPurchase(db, {
+      const opened = await requestProPurchase(db, {
         subject: { businessId },
         boughtBy: setBy,
         method: 'saved_card',
@@ -413,14 +420,16 @@ export async function renewBusinessesAutomatically(
             throw new OperationError('PRO_AUTO_RENEW_OFF');
         },
         now: clock(),
-      }));
+      });
+      // Another sweep opened it and may have sent it: only the lost-charge path below may send it now.
+      if (opened.replayed) continue;
+      ({ purchase } = opened);
     } catch (error) {
       // A purchase opened by hand, a month queued meanwhile, a business suspended, a price changed
       // this moment, auto-renew turned off or its card's owner gone: nothing to renew now. Anything else is trouble the job should report.
       if (error instanceof OperationError) continue;
       throw error;
     }
-    if (purchase.status !== 'COLLECTING') continue;
     await chargeOnce(db, {
       provider,
       purchase,
@@ -445,6 +454,7 @@ export async function renewBusinessesAutomatically(
     .where(
       and(cardReady, lostCharges(now), eq(proPurchases.provider, providerName)),
     )
+    .orderBy(asc(proPurchases.updatedAt))
     .limit(input.limit ?? 50);
   totals.retried = await resendLostCharges(db, {
     provider,

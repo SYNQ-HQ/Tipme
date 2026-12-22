@@ -909,3 +909,110 @@ test('the card’s owner gone, or auto-renew switched off, during the lookup: no
     assert.equal(fake.charges.length, 1, how);
   }
 });
+
+/* Review of the lookup: overlapping sweeps, found but never settled, stuck charges, suspension. */
+
+for (const off of [false, true])
+  test(`a sweep that meets a renewal another sweep opened leaves it alone${off ? ', auto-renew turned off meanwhile' : ''}`, async (t) => {
+    const { db, biz, fake, month, renew, q } = await setup(t);
+    fake.chargeAnswer = 'lost';
+    const period = await month({ card: true });
+    const at = plus(period.ends_at, -23 * HOUR);
+    const result = await renew(at, {
+      mayCharge: async () => {
+        // The due months are read. Another sweep opens this one and sends it, still waiting (or dead).
+        await renew(at);
+        await q(
+          `UPDATE pro_purchases SET status = 'COLLECTING', last_checked_at = NULL WHERE method = 'saved_card'`,
+        );
+        if (off)
+          await turnOffBusinessAutoRenew(db.db, {
+            businessId: biz.businessId,
+            now: at,
+          });
+        return true;
+      },
+    });
+    assert.deepEqual(result, { charged: 0, retried: 0 });
+    assert.equal(fake.charges.length, 1);
+    assert.equal((await purchases(q))[0].status, 'COLLECTING');
+  });
+
+test('a lost charge found but never settled is put to staff once, at 23 hours', async (t) => {
+  const { fake, q, at, look } = await lostRenewal(t);
+  fake.found = LOOKED_UP;
+  for (const hours of [1, 22]) await look(plus(at, hours * HOUR));
+  assert.equal((await purchases(q))[0].status, 'PENDING');
+  assert.equal((await q(LOST_ALERTS)).length, 0);
+  for (const hours of [23, 24, 72]) await look(plus(at, hours * HOUR));
+  assert.equal((await q(LOST_ALERTS)).length, 1);
+});
+
+/** Two businesses' renewals, both lost; `answer` is what a lookup of the older or newer says. */
+async function twoLost(t, answer) {
+  const all = await setup(t);
+  const { fake, month, renew, q } = all;
+  fake.chargeAnswer = 'lost';
+  const period = await month({ card: true });
+  await secondBusiness(all);
+  const at = plus(period.ends_at, -23 * HOUR);
+  await renew(at);
+  assert.equal(fake.charges.length, 2);
+  const [older, newer] = fake.charges.map((charge) => charge.reference);
+  await q(
+    `UPDATE pro_purchases SET created_at = created_at - interval '1 minute' WHERE id = $1`,
+    [older],
+  );
+  fake.findSavedCardCharge = async function ({ reference }) {
+    this.lookups.push({ reference });
+    return answer(reference === older ? 'older' : 'newer');
+  };
+  return { ...all, at, older, newer };
+}
+
+test('a charge that can’t be found never holds up looking a newer one up', async (t) => {
+  const { db, fake, q, at, newer } = await twoLost(t, (which) =>
+    which === 'older' ? null : LOOKED_UP,
+  );
+  fake.reads.set(LOOKED_UP.providerReference, paid);
+  for (const hours of [1, 2])
+    await reconcileProPurchases(db.db, {
+      provider: fake,
+      providerName: 'bachs',
+      now: plus(at, hours * HOUR),
+      sealing,
+      limit: 1,
+    });
+  assert.equal(
+    (await q('SELECT status FROM pro_purchases WHERE id = $1', [newer]))[0]
+      .status,
+    'PAID',
+  );
+});
+
+test('a charge whose lookup fails never holds up sending a newer one again', async (t) => {
+  const { fake, renew, at, newer } = await twoLost(t, (which) => {
+    if (which === 'older') throw new Error('partner down');
+    return null;
+  });
+  for (const hours of [1, 2]) await renew(plus(at, hours * HOUR), { limit: 1 });
+  assert.deepEqual(
+    fake.charges.slice(2).map((charge) => charge.reference),
+    [newer],
+  );
+});
+
+test('a suspended business’s card is not charged again; verified again, it is', async (t) => {
+  const { biz, fake, renew, q, at } = await lostRenewal(t);
+  await q(
+    `UPDATE businesses SET status = 'suspended', suspended_at = now(), suspended_reason = 'Test' WHERE id = $1`,
+    [biz.businessId],
+  );
+  assert.deepEqual(await renew(plus(at, HOUR)), { charged: 0, retried: 0 });
+  assert.equal(fake.charges.length, 1);
+  await q(
+    `UPDATE businesses SET status = 'verified', suspended_at = NULL, suspended_reason = NULL WHERE id = $1`,
+    [biz.businessId],
+  );
+  assert.deepEqual(await renew(plus(at, 2 * HOUR)), { charged: 0, retried: 1 });
+});

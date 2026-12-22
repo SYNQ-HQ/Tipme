@@ -11,6 +11,7 @@ import {
   applyDisputeEvent,
   applyPayoutSignal,
   applyProRefundEvent,
+  attachFoundCharge,
   applyTipRefundEvent,
   findTipRefund,
   tipRefundIdOf,
@@ -298,6 +299,13 @@ export class WebhookService {
       sealing: this.sealing,
       providerEventRowId: eventRowId,
     });
+    // A renewal whose answer was lost, still processing: the partner has this charge, so keep it.
+    if (result.outcome === 'pending' && verified.status === 'pending')
+      await attachFoundCharge(db, {
+        purchaseId,
+        providerReference: event.providerReference,
+        now,
+      });
     this.signalPurchase(result);
     this.signalPlan(result);
     this.signalBusinessPro(result);

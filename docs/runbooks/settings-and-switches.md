@@ -89,7 +89,8 @@ already sent whose answer was lost is still followed up. It is never simply sent
 whether it has a charge with our reference, whatever the switches. Paid, it is booked; failed, it is a normal
 decline; still processing, or the lookup itself fails, we wait and look again. Only when the provider has no such
 charge, and at least 30 minutes after it was last sent, is it sent again with the same key and reference. After 23
-hours it is never sent again: an issue opens for staff, and the business can't buy until it is settled. Personal Pro
+hours it is never sent again. A renewal still not settled by then, even one the provider has, opens one issue for
+staff, and the business can't buy until it is settled. A suspended business's card isn't charged. Personal Pro
 renewals work the same way. Paying from a business's balance isn't offered.
 
 ### Switches with nothing built behind them (16 Nov 2026)
