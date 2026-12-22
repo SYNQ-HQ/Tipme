@@ -578,6 +578,54 @@ const CASES = [
     { from: 5, to: 2, approvedBy: null },
     'Business Pro live secret keys: 5 → 2',
   ],
+  // Public API step 9: the app fee cap (F8) and an app's custom TipMe rate (F9).
+  [
+    'app_fee_cap.changed',
+    A,
+    {
+      from: null,
+      to: { capBps: '1000', processingPayer: 'app' },
+      approvedBy: B,
+    },
+    'App fee cap: not set → 10%, the app pays processing; approved by staff …00c3d4',
+  ],
+  [
+    'app_fee_cap.changed',
+    A,
+    {
+      from: { capBps: '1000', processingPayer: 'app' },
+      to: { capBps: '750', processingPayer: 'tipme' },
+      approvedBy: null,
+    },
+    'App fee cap: 10%, the app pays processing → 7.5%, TipMe pays processing',
+  ],
+  [
+    'developer_app_rate.changed',
+    A,
+    {
+      from: { bps: null, agreement: null },
+      to: { bps: '300', agreement: 'Signed 20 Dec' },
+      approvedBy: B,
+    },
+    'TipMe rate for app …00a1b2: the plan’s rate → 3%; approved by staff …00c3d4',
+  ],
+  [
+    'developer_app_rate.changed',
+    A,
+    {
+      from: { bps: '300', agreement: 'Signed 20 Dec' },
+      to: { bps: null, agreement: null },
+      approvedBy: null,
+    },
+    'TipMe rate for app …00a1b2: 3% → the plan’s rate',
+  ],
+  // Approved default 9: the record that the app fees sandbox test passed, with its note.
+  [
+    'app_fee_sandbox.passed',
+    A,
+    { to: { note: 'All steps passed.' }, approvedBy: B },
+    'App fees sandbox test recorded as passed (“All steps passed.”); approved by staff …00c3d4',
+  ],
 ];
 
 const SUMMARY = 'Refund ₦5,000 on Pro payment …9f3e21';

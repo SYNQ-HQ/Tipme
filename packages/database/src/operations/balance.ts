@@ -396,6 +396,55 @@ export async function businessBalanceIn(
   };
 }
 
+/**
+ * App fees (public API step 9): what TipMe owes an app (`app_payable`, its balance, which can read
+ * below zero after a lost dispute), and what of it can be withdrawn now. Owner, 21 Dec 2026: an app's
+ * fee is held for it on TipMe's account (`held_for_recipients`, owner the app) until it moves to the
+ * owner's receive-only account, as a tip's share; only moved money can be withdrawn, less withdrawals
+ * in flight and a lost dispute's transfer back not yet paid. Withdrawals lock the app row and refuse
+ * `BALANCE_BELOW_ZERO` there, as the dispute locks it before posting.
+ */
+export async function appBalanceIn(
+  tx: Database | Tx,
+  oauthAppId: string,
+): Promise<{
+  balanceMinor: bigint;
+  availableMinor: bigint;
+  heldMinor: bigint;
+  reservedMinor: bigint;
+}> {
+  const result = await tx.execute<{
+    payable: string | null;
+    held: string | null;
+    reserved: string | null;
+    backs: string | null;
+  }>(sql`
+    SELECT
+      (SELECT COALESCE(SUM(CASE WHEN e.side = 'credit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+         FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+        WHERE a.code = 'app_payable' AND a.oauth_app_id = ${oauthAppId}) AS payable,
+      (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+         FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+        WHERE a.code = 'held_for_recipients' AND a.oauth_app_id = ${oauthAppId}) AS held,
+      (SELECT COALESCE(SUM(p.amount_minor + p.user_fee_minor), 0) FROM payouts p
+        WHERE p.oauth_app_id = ${oauthAppId} AND p.status IN ('REQUESTED', 'PROCESSING')) AS reserved,
+      (SELECT COALESCE(SUM(c.amount_minor), 0) FROM collect_transfers c
+        WHERE c.oauth_app_id = ${oauthAppId} AND c.kind = 'back'
+          AND c.status NOT IN ('paid', 'cancelled')) AS backs
+  `);
+  const row = result.rows[0];
+  const balanceMinor = BigInt(row?.payable ?? '0');
+  const heldMinor = BigInt(row?.held ?? '0');
+  const reservedMinor = BigInt(row?.reserved ?? '0');
+  return {
+    balanceMinor,
+    availableMinor:
+      balanceMinor - heldMinor - reservedMinor - BigInt(row?.backs ?? '0'),
+    heldMinor,
+    reservedMinor,
+  };
+}
+
 /** A business's own balance (R2-B), for its owners. The caller checks the reader is one. */
 export function businessBalanceOf(
   db: Database,

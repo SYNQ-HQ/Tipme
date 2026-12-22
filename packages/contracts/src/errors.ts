@@ -303,12 +303,29 @@ export const apiErrorCodes = [
   'APP_LIMIT_REACHED',
   'OAUTH_APP_NOT_FOUND',
   'OAUTH_APP_STATE',
+  // App fees (step 9, review I-4): deleting an app that still has App earnings, fees on their way,
+  // a withdrawal in flight or a balance below zero (409).
+  'OAUTH_APP_HAS_EARNINGS',
   'LIVE_KEY_HELD',
   'WEBHOOK_TEST_LIMIT',
   // Ops → Developers (public API step 10): no such leak alert (404); a limit cut below half its value
   // in force without `confirmLargeChange` (400, as PLAN_FEES_CONFIRM_REQUIRED).
   'KEY_ALERT_NOT_FOUND',
   'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
+  // App fees (public API step 9): an app fee this checkout can't carry (no grant, a direct recipient,
+  // switch off or no cap; 422); above the app's setting, the person's allowed fee or the cap (422);
+  // turning `developer_app_fees` on before the cap is stored (409).
+  'APP_FEE_UNAVAILABLE',
+  'APP_FEE_TOO_HIGH',
+  'APP_FEE_CAP_NOT_SET',
+  // Review I-2: the hosted page's Pay sent another app fee than the one that applies now (409; the
+  // page reads again and shows it). Approved default 9: turning `developer_app_fees` on before
+  // staff have recorded the sandbox test as passed (409).
+  'APP_FEE_CHANGED',
+  'APP_FEE_SANDBOX_NOT_PASSED',
+  // I-3 (owner, 21 Dec 2026, option 1): saving a fee on an app whose owner isn't on You collect
+  // (422): App earnings move to the owner's receive-only account, which only You collect has.
+  'APP_FEE_OWNER_NOT_COLLECT',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

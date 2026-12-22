@@ -349,3 +349,26 @@
 .dpt .dpt-sheet .dps-sb > * {
   flex-shrink: 0;
 }
+
+/* Public API step 9 (board F7): a tip through an app, refunded or taken back. */
+.dpt .dpt-sheet .dpt-aslip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--card2, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  border-left: 4px solid var(--fg);
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+.dpt .dpt-sheet .dpt-aslip.error {
+  border-left-color: #c2272d;
+}
+.dpt .dpt-sheet .dpt-aslip b {
+  font-weight: 800;
+  font-size: 15.5px;
+}

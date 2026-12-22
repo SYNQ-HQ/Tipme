@@ -28,6 +28,8 @@ const KIND: Record<AccountCode, 'asset' | 'liability' | 'revenue' | 'expense'> =
     held_for_recipients: 'asset',
     // Giving phase 2 (C2): what TipMe owes an organisation, on the organisation's own account.
     organisation_payable: 'liability',
+    // Public API step 9: what TipMe owes an OAuth app for its fees (App earnings).
+    app_payable: 'liability',
     dispute_fee_expense: 'expense',
     dispute_loss_expense: 'expense',
     refund_loss_expense: 'expense',
@@ -40,6 +42,7 @@ async function accountId(
   profileId: string | null,
   businessId: string | null,
   organisationId: string | null,
+  oauthAppId: string | null,
 ): Promise<string> {
   await tx
     .insert(ledgerAccounts)
@@ -51,6 +54,7 @@ async function accountId(
       profileId,
       businessId,
       organisationId,
+      oauthAppId,
     })
     .onConflictDoNothing();
   const [row] = await tx
@@ -70,6 +74,9 @@ async function accountId(
         organisationId === null
           ? isNull(ledgerAccounts.organisationId)
           : eq(ledgerAccounts.organisationId, organisationId),
+        oauthAppId === null
+          ? isNull(ledgerAccounts.oauthAppId)
+          : eq(ledgerAccounts.oauthAppId, oauthAppId),
       ),
     );
   if (!row) throw new Error('ledger account could not be created');
@@ -141,6 +148,7 @@ export async function postLedgerTransaction(
     const profileId = line.profileId ?? null;
     const businessId = line.businessId ?? null;
     const organisationId = line.organisationId ?? null;
+    const oauthAppId = line.oauthAppId ?? null;
     await tx.insert(ledgerEntries).values({
       id: newId(),
       transactionId,
@@ -151,10 +159,12 @@ export async function postLedgerTransaction(
         profileId,
         businessId,
         organisationId,
+        oauthAppId,
       ),
       profileId,
       businessId,
       organisationId,
+      oauthAppId,
       side: line.side,
       amountMinor: line.amountMinor,
       currency: input.currency,

@@ -20,12 +20,14 @@ import {
   createTestCheckout,
   developerLimits,
   developerPlanOf,
+  featureOn,
   findTestCheckout,
   normaliseHandle,
   openGrantTestCheckoutsOf,
   openTestCheckoutsOf,
   pageHandleExists,
   publicTestCheckout,
+  testCheckoutAppFee,
   testCheckoutPage,
   withIdempotency,
 } from '@tipme/database';
@@ -101,6 +103,20 @@ export class PublicCheckoutsController {
         const amount = BigInt(body.amount);
         if (amount < page.minMinor)
           throw new PublicApiException('AMOUNT_BELOW_MINIMUM');
+        // App fees (step 9): a key never asks for one, in either mode. An app's test checkout carries
+        // its fee as test money (board F5, round 4), checked and priced as live.
+        if (body.app_fee !== undefined && key.type === 'key')
+          throw new PublicApiException('APP_FEE_UNAVAILABLE');
+        const appFeeMinor = owner.grantUuid
+          ? await testCheckoutAppFee(tx, {
+              grantUuid: owner.grantUuid,
+              profileId: page.profileId,
+              amountMinor: amount,
+              asked: body.app_fee ?? null,
+              feesOn: await featureOn(tx, 'developer_app_fees'),
+              now,
+            })
+          : null;
         // Exactly as registered: no normalising, so the browser opens what the key's owner listed.
         if (
           body.return_url !== undefined &&
@@ -128,6 +144,7 @@ export class PublicCheckoutsController {
           message: body.message ?? null,
           returnUrl: body.return_url ?? null,
           metadata: body.metadata ?? {},
+          appFeeMinor,
           now,
         });
         return {

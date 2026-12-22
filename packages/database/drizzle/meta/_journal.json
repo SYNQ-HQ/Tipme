@@ -1242,6 +1242,13 @@
       "breakpoints": true
     },
     {
+      "idx": 177,
+      "version": "7",
+      "when": 1797793631006,
+      "tag": "0177_app_fees",
+      "breakpoints": true
+    },
+    {
       "idx": 178,
       "version": "7",
       "when": 1797800000000,

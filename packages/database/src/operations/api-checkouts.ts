@@ -16,17 +16,30 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
+import { priceAppFee, type AppFeeSetting } from '@tipme/domain';
 import { v5 } from 'uuid';
 import type { Database, Tx } from '../client.js';
 import {
   apiCheckouts,
   apiEvents,
   apiKeys,
+  oauthApps,
+  oauthGrants,
   paymentIntents,
   profiles,
   tipMessages,
+  tipQuotes,
   tips,
 } from '../schema.js';
+import {
+  appFeeCapInForce,
+  feeColumnsOf,
+  feeSettingOf,
+} from './app-fee-settings.js';
+import { cardCostInForce } from './card-cost-settings.js';
+import { appOwnerOnCollect, collectionModeOf } from './collection-mode.js';
+import { OperationError } from './errors.js';
+import { appFeeTermsOf, priceQuoteAppFee } from './quotes.js';
 import { developerLimits, developerPlanOf, rollChainOf } from './api-keys.js';
 import { newId } from './ids.js';
 import { openIssue } from './issues.js';
@@ -67,6 +80,8 @@ export interface ApiCheckoutRecord {
   keyUuid: string | null;
   /** Internal; never shown. The OAuth grant that made it (step 8), or null for a key's. */
   grantUuid: string | null;
+  /** Internal; never shown. The page the tip is for. */
+  profileId: string;
   handle: string;
   displayName: string;
   /**
@@ -92,6 +107,12 @@ export interface ApiCheckoutRecord {
   receiptTipId: string | null;
   expiresAt: Date;
   createdAt: Date;
+  /** App fees (step 9). Internal: the grant's app, and the fee the app asked (null: its setting). */
+  appUuid: string | null;
+  appName: string | null;
+  appFeeAsked: AppFeeSetting | null;
+  /** The claimed quote's app fee (0 with none); null until Pay claims a quote. */
+  quoteAppFeeMinor: bigint | null;
 }
 
 export interface ApiCheckoutPage {
@@ -148,6 +169,8 @@ export interface CreateApiCheckoutInput {
   returnUrl: string | null;
   metadata: Record<string, string>;
   now: Date;
+  /** App fees (step 9): the `app_fee` asked, already checked by `checkApiCheckoutAppFee`. */
+  appFee?: AppFeeSetting | null;
 }
 
 export async function createApiCheckout(
@@ -168,6 +191,13 @@ export async function createApiCheckout(
     message: input.message,
     returnUrl: input.returnUrl,
     metadata: input.metadata,
+    ...(input.appFee && input.appFee.kind !== 'none'
+      ? (({ kind, bps, amountMinor }) => ({
+          appFeeKind: kind,
+          appFeeBps: bps,
+          appFeeAmountMinor: amountMinor,
+        }))(feeColumnsOf(input.appFee))
+      : {}),
     expiresAt: new Date(input.now.getTime() + CHECKOUT_TTL_MS),
     createdAt: input.now,
   });
@@ -229,6 +259,7 @@ async function selectApiCheckouts(
       userId: apiCheckouts.userId,
       keyUuid: apiCheckouts.keyId,
       grantUuid: apiCheckouts.grantId,
+      profileId: apiCheckouts.profileId,
       handle: profiles.handle,
       displayName: profiles.displayName,
       photo: profiles.avatarPath,
@@ -247,9 +278,18 @@ async function selectApiCheckouts(
       tipUuid: tips.id,
       expiresAt: apiCheckouts.expiresAt,
       createdAt: apiCheckouts.createdAt,
+      appUuid: oauthApps.id,
+      appName: oauthApps.name,
+      askedKind: apiCheckouts.appFeeKind,
+      askedBps: apiCheckouts.appFeeBps,
+      askedAmountMinor: apiCheckouts.appFeeAmountMinor,
+      quoteAppFeeMinor: tipQuotes.appFeeMinor,
     })
     .from(apiCheckouts)
     .innerJoin(profiles, eq(profiles.id, apiCheckouts.profileId))
+    .leftJoin(oauthGrants, eq(oauthGrants.id, apiCheckouts.grantId))
+    .leftJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
+    .leftJoin(tipQuotes, eq(tipQuotes.id, apiCheckouts.quoteId))
     // The claimed quote's intent and tip, if Pay got that far (a quote funds exactly one tip).
     .leftJoin(paymentIntents, eq(paymentIntents.quoteId, apiCheckouts.quoteId))
     .leftJoin(tips, eq(tips.intentId, paymentIntents.id))
@@ -263,11 +303,22 @@ async function selectApiCheckouts(
       photo,
       pageVisibility,
       pageStatus,
+      askedKind,
+      askedBps,
+      askedAmountMinor,
       ...rest
     }) => {
       const status = statusOf(stored, tipStatus);
       return {
         ...rest,
+        appFeeAsked:
+          askedKind === null
+            ? null
+            : feeSettingOf({
+                kind: askedKind,
+                bps: askedBps,
+                amountMinor: askedAmountMinor,
+              }),
         avatarPath:
           pageVisibility === 'public' && pageStatus === 'active' ? photo : null,
         status,
@@ -725,4 +776,121 @@ export async function apiCheckoutReturnOf(
     return { host: url.host, link: null };
   url.searchParams.set('checkout_id', row.publicId);
   return { host: url.host, link: url.toString() };
+}
+
+/**
+ * App fees at creation (step 9, plan decisions 2 and 4): a checkout's explicit `app_fee` is refused
+ * with APP_FEE_UNAVAILABLE unless it was made by an OAuth grant whose person allowed a fee, for a
+ * recipient TipMe collects for now, with the switch on and a cap stored; and with APP_FEE_TOO_HIGH
+ * above the app's setting, the allowed fee or the cap for this tip. Pay never refuses (quotes.ts).
+ */
+export async function checkApiCheckoutAppFee(
+  db: Database | Tx,
+  input: {
+    grantUuid: string | null;
+    profileId: string;
+    amountMinor: bigint;
+    asked: AppFeeSetting;
+    feesOn: boolean;
+    now: Date;
+  },
+): Promise<void> {
+  if (input.grantUuid === null || !input.feesOn)
+    throw new OperationError('APP_FEE_UNAVAILABLE');
+  const cap = await appFeeCapInForce(db, input.now);
+  if (!cap) throw new OperationError('APP_FEE_UNAVAILABLE');
+  if ((await collectionModeOf(db, input.profileId)) !== 'collect')
+    throw new OperationError('APP_FEE_UNAVAILABLE');
+  const [grant] = await db
+    .select({ appId: oauthGrants.appId })
+    .from(oauthGrants)
+    .where(eq(oauthGrants.id, input.grantUuid));
+  // I-3 (owner, 21 Dec 2026, option 1): only an app whose owner is on You collect charges a fee.
+  if (!grant || !(await appOwnerOnCollect(db, grant.appId)))
+    throw new OperationError('APP_FEE_UNAVAILABLE');
+  const terms = await appFeeTermsOf(db, grant.appId, input.grantUuid);
+  if (!terms || terms.allowed.kind === 'none')
+    throw new OperationError('APP_FEE_UNAVAILABLE');
+  const { cost } = await cardCostInForce(db, input.now);
+  const priced = priceAppFee({
+    tipMinor: input.amountMinor,
+    setting: terms.setting,
+    allowed: terms.allowed,
+    asked: input.asked,
+    capBps: BigInt(cap.capBps),
+    processing: { payer: cap.processingPayer, rateBps: cost.rateBps },
+  });
+  if ('refused' in priced) throw new OperationError('APP_FEE_TOO_HIGH');
+}
+
+/**
+ * Board F5 (round 4): an app's test checkout carries its fee as test money, priced as Pay's quote
+ * would price it now (the app's setting or the asked fee, cut to the person's allowed fee and the
+ * cap; only to a recipient TipMe collects for, with the switch on). Fixed when the checkout is made:
+ * test mode has no Pay quote. An asked fee is checked first, as live (`checkApiCheckoutAppFee`).
+ */
+export async function testCheckoutAppFee(
+  db: Database | Tx,
+  input: {
+    grantUuid: string;
+    profileId: string;
+    amountMinor: bigint;
+    asked: AppFeeSetting | null;
+    feesOn: boolean;
+    now: Date;
+  },
+): Promise<bigint | null> {
+  if (input.asked !== null)
+    await checkApiCheckoutAppFee(db, { ...input, asked: input.asked });
+  if (!input.feesOn) return null;
+  if ((await collectionModeOf(db, input.profileId)) !== 'collect') return null;
+  const [grant] = await db
+    .select({ appId: oauthGrants.appId })
+    .from(oauthGrants)
+    .where(eq(oauthGrants.id, input.grantUuid));
+  if (!grant) return null;
+  const priced = await priceQuoteAppFee(
+    db,
+    {
+      appId: grant.appId,
+      grantId: input.grantUuid,
+      asked: input.asked,
+      feesOn: true,
+    },
+    input.amountMinor,
+    input.now,
+  );
+  return priced ? priced.feeMinor : null;
+}
+
+/**
+ * App fees (step 9, board F6): the fee TipMe's hosted page shows before Pay, priced exactly as Pay's
+ * quote will price it (the app's setting or the asked fee, cut to the person's allowed fee and the
+ * cap in force; only to a recipient TipMe collects for, with the switch on). Once Pay claimed a
+ * quote, that quote's fee, whatever has changed since. Null for a key's checkout and with no fee.
+ */
+export async function hostedAppFeeOf(
+  db: Database | Tx,
+  record: ApiCheckoutRecord,
+  i: { feesOn: boolean; now: Date },
+): Promise<{ appName: string; feeMinor: bigint } | null> {
+  if (record.grantUuid === null || record.appUuid === null) return null;
+  if (record.status !== 'pending')
+    return record.quoteAppFeeMinor !== null && record.quoteAppFeeMinor > 0n
+      ? { appName: record.appName ?? '', feeMinor: record.quoteAppFeeMinor }
+      : null;
+  if (!i.feesOn) return null;
+  if ((await collectionModeOf(db, record.profileId)) !== 'collect') return null;
+  const priced = await priceQuoteAppFee(
+    db,
+    {
+      appId: record.appUuid,
+      grantId: record.grantUuid,
+      asked: record.appFeeAsked,
+      feesOn: true,
+    },
+    record.amountMinor,
+    i.now,
+  );
+  return priced ? { appName: priced.appName, feeMinor: priced.feeMinor } : null;
 }

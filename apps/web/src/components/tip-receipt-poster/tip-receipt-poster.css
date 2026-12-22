@@ -696,6 +696,17 @@ html:has(
   font-variant-numeric: tabular-nums;
 }
 
+/* App fees (step 9, F6): "You paid", the tip and the app's fee together, ruled off as a total. */
+.tpr-rc dl .tpr-rc__paidtot {
+  border-top: 1.5px solid currentColor;
+  font-weight: 800;
+}
+
+.tpr-rc dl .tpr-rc__paidtot dt {
+  color: inherit;
+  font-weight: 800;
+}
+
 .tpr-rc__paid,
 .tpr-rc__refund {
   margin: 0;

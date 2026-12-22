@@ -4,6 +4,7 @@ import {
   recordedProviderName,
 } from '@tipme/contracts';
 import {
+  buildAppShortfallRepayPosting,
   buildCollectReturnPosting,
   buildCollectTransferPosting,
   canTransition,
@@ -16,6 +17,7 @@ import {
   eq,
   inArray,
   isNull,
+  like,
   lte,
   or,
   sql,
@@ -27,6 +29,7 @@ import {
   givingOrganisations,
   issues,
   type IssueSubject,
+  ledgerTransactions,
   tipRefunds,
   paymentAttempts,
   paymentIntents,
@@ -137,6 +140,184 @@ export async function scheduleCollectTransfer(
           isNull(profiles.collectWaitingSince),
         ),
       );
+}
+
+/** An app's fee on a tip (owner, 21 Dec 2026): its share's key, also its `transfer_group`. */
+export const appFeeKey = (tipId: string) => `tipme-appfee-${tipId}`;
+/** A lost dispute's transfer back of an app's fee from its owner's account. */
+export const appFeeBackKey = (disputeId: string) =>
+  `tipme-appfee-back-${disputeId}`;
+
+/**
+ * App fees (public API step 9; owner, 21 Dec 2026: "move app fees like tip shares"). Called with the
+ * collect payment's posting, after the tip's own share is scheduled, in its transaction: the app's
+ * one `share` row for the tip, waiting as the tip's share does (plan decision 5: Ready once the
+ * tip's collect wait is over, so it takes that share's `release_after`). It names the tip and the
+ * app, never a profile: the app owner's receive-only account is read when it is released and
+ * claimed (`currentAccount`), so an owner with no account yet keeps earning and their fees wait.
+ * Once per tip (the key and `collect_transfers_one_app_share`).
+ */
+export async function scheduleAppFeeTransfer(
+  tx: Tx,
+  i: {
+    tipId: string;
+    oauthAppId: string;
+    amountMinor: bigint;
+    currency: string;
+    provider: string;
+    settledAt: Date;
+    environment: 'sandbox' | 'live';
+  },
+): Promise<void> {
+  if (i.amountMinor <= 0n) return;
+  const [tipShare] = await tx
+    .select({ releaseAfter: collectTransfers.releaseAfter })
+    .from(collectTransfers)
+    .where(
+      and(
+        eq(collectTransfers.tipId, i.tipId),
+        eq(collectTransfers.kind, 'share'),
+        isNull(collectTransfers.oauthAppId),
+      ),
+    );
+  await tx
+    .insert(collectTransfers)
+    .values({
+      id: newId(),
+      kind: 'share',
+      tipId: i.tipId,
+      oauthAppId: i.oauthAppId,
+      provider: i.provider,
+      environment: i.environment,
+      amountMinor: i.amountMinor,
+      currency: i.currency,
+      status: 'waiting',
+      idempotencyKey: appFeeKey(i.tipId),
+      releaseAfter: tipShare?.releaseAfter ?? i.settledAt,
+      nextTryAt: i.settledAt,
+    })
+    .onConflictDoNothing();
+}
+
+/**
+ * A repaid shortfall's posting key (review I-9): the first take from an app share is
+ * `app_fee_repay.<tipId>`, each later take from what is left of it `app_fee_repay.<tipId>.<n>`
+ * (round 5, N-2), so a share partly used for one loss still repays the next.
+ */
+export const appFeeRepayKey = (tipId: string, n = 0) =>
+  n === 0 ? `app_fee_repay.${tipId}` : `app_fee_repay.${tipId}.${n}`;
+
+/**
+ * Review I-9: what TipMe has covered of an app's parts of lost disputes (each loss's `app_payable`
+ * debit less what was held for the app and taken from there) and not yet had back from its fees.
+ */
+async function appShortfallOwed(tx: Tx, oauthAppId: string): Promise<bigint> {
+  const result = await tx.execute<{ owed: string }>(sql`
+    SELECT (
+      COALESCE((SELECT SUM(CASE WHEN a.code = 'app_payable' THEN e.amount_minor ELSE -e.amount_minor END)
+         FROM ledger_entries e
+         JOIN ledger_accounts a ON a.id = e.account_id
+         JOIN ledger_transactions x ON x.id = e.transaction_id
+        WHERE x.operation_key LIKE 'dispute_loss.%' AND e.oauth_app_id = ${oauthAppId}
+          AND ((a.code = 'app_payable' AND e.side = 'debit')
+               OR (a.code = 'held_for_recipients' AND e.side = 'credit'))), 0)
+      - COALESCE((SELECT SUM(e.amount_minor)
+         FROM ledger_entries e
+         JOIN ledger_accounts a ON a.id = e.account_id
+         JOIN ledger_transactions x ON x.id = e.transaction_id
+        WHERE x.operation_key LIKE 'app_fee_repay.%' AND e.oauth_app_id = ${oauthAppId}
+          AND a.code = 'held_for_recipients' AND e.side = 'credit'), 0)
+    )::text AS owed`);
+  return BigInt(result.rows[0]?.owed ?? '0');
+}
+
+/**
+ * Review I-9: when TipMe covered part of an app's share of a lost dispute (the app went below zero),
+ * the app's fees still held for it repay TipMe first, oldest first: each is taken (cancelled, or
+ * reduced) and its held money booked back to TipMe's own (`app_fee_repay.<tipId>[.<n>]`), so it never
+ * moves to the owner's account while TipMe is still out of pocket. Once that is cleared, fees move
+ * to the owner as usual. Only shares proven unmoved; one being claimed for a send right now is
+ * skipped (and moves). Call under the app row's lock (a lost dispute, a fee's payment). Returns
+ * what was repaid.
+ */
+export async function repayAppShortfall(
+  tx: Tx,
+  i: { oauthAppId: string; now: Date },
+): Promise<bigint> {
+  let owed = await appShortfallOwed(tx, i.oauthAppId);
+  if (owed <= 0n) return 0n;
+  const shares = await tx
+    .select()
+    .from(collectTransfers)
+    .where(
+      and(
+        eq(collectTransfers.oauthAppId, i.oauthAppId),
+        eq(collectTransfers.kind, 'share'),
+        isNull(collectTransfers.sentAt),
+        inArray(collectTransfers.status, ['waiting', 'ready', 'review']),
+      ),
+    )
+    .orderBy(asc(collectTransfers.createdAt), asc(collectTransfers.id))
+    .for('update', { skipLocked: true });
+  let repaid = 0n;
+  for (const share of shares) {
+    if (owed <= 0n) break;
+    if (share.tipId === null) continue;
+    // A share already partly taken for an earlier loss repays again from what is left of it (its
+    // amount is already reduced), under the next key (round 5, N-2).
+    const [taken] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(ledgerTransactions)
+      .where(
+        or(
+          eq(ledgerTransactions.operationKey, appFeeRepayKey(share.tipId)),
+          like(
+            ledgerTransactions.operationKey,
+            `${appFeeRepayKey(share.tipId)}.%`,
+          ),
+        ),
+      );
+    const key = appFeeRepayKey(share.tipId, taken?.n ?? 0);
+    const take = owed < share.amountMinor ? owed : share.amountMinor;
+    const took =
+      take === share.amountMinor
+        ? await takeUnsentShare(tx, {
+            transferId: share.id,
+            to: 'cancelled',
+            reviewReason: 'dispute',
+            now: i.now,
+          })
+        : await reduceUnsentShare(tx, {
+            transferId: share.id,
+            byMinor: take,
+            now: i.now,
+          });
+    if (!took) continue;
+    await postLedgerTransaction(tx, {
+      operationType: 'collect_transfer',
+      operationKey: key,
+      currency: share.currency,
+      tipId: share.tipId,
+      traceId: null,
+      lines: buildAppShortfallRepayPosting({
+        oauthAppId: i.oauthAppId,
+        amountMinor: take,
+      }),
+    });
+    owed -= take;
+    repaid += take;
+  }
+  return repaid;
+}
+
+/**
+ * The app owner's profile for a collect transfer row aliased `alias` (their page, whose receive-only
+ * account, bank and verification an app's fee uses), as SQL.
+ */
+function appOwnerProfile(alias: string): SQL {
+  const c = sql.raw(alias);
+  return sql`(SELECT op.id FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
+     WHERE oa.id = ${c}.oauth_app_id ORDER BY op.created_at, op.id LIMIT 1)`;
 }
 
 const PLATFORM_CHECKOUT = /^platform:[^:]+$/;
@@ -300,46 +481,98 @@ export interface CollectTransferRun {
 }
 
 type StoredRow = typeof collectTransfers.$inferSelect;
-/** A tip's transfer: it names its tip and its recipient's profile (never a gift). */
-type TipRow = Omit<StoredRow, 'tipId' | 'profileId' | 'giftId'> & {
+/** A tip's transfer: it names its tip and its recipient's profile (never a gift or an app). */
+type TipRow = Omit<
+  StoredRow,
+  'tipId' | 'profileId' | 'giftId' | 'oauthAppId'
+> & {
   tipId: string;
   profileId: string;
   giftId: null;
+  oauthAppId: null;
 };
 /** A You collect gift's transfer (Giving slice 3): it names its gift and organisation, never a tip. */
-type GiftRow = Omit<StoredRow, 'giftId' | 'organisationId'> & {
+type GiftRow = Omit<StoredRow, 'giftId' | 'organisationId' | 'oauthAppId'> & {
   giftId: string;
   organisationId: string;
+  oauthAppId: null;
 };
-type Row = TipRow | GiftRow;
 /**
- * The row as the machine reads it. `collect_transfers_owner` makes a row exactly one of the two, so
- * naming neither would be corrupt data, never a state to handle.
+ * An app's fee on a tip (public API step 9, owner 21 Dec 2026): its share to the app owner's
+ * account, or a lost dispute's transfer back from there. It names its tip and app, no profile.
+ */
+type AppRow = Omit<
+  StoredRow,
+  'tipId' | 'profileId' | 'giftId' | 'oauthAppId'
+> & {
+  tipId: string;
+  profileId: null;
+  giftId: null;
+  oauthAppId: string;
+};
+type Row = TipRow | GiftRow | AppRow;
+/**
+ * The row as the machine reads it. `collect_transfers_owner` makes a row exactly one of the three,
+ * so naming none would be corrupt data, never a state to handle.
  */
 function rowOf(row: StoredRow): Row {
   if (row.giftId !== null && row.organisationId !== null)
-    return { ...row, giftId: row.giftId, organisationId: row.organisationId };
+    return {
+      ...row,
+      giftId: row.giftId,
+      organisationId: row.organisationId,
+      oauthAppId: null,
+    };
+  if (row.oauthAppId !== null && row.tipId !== null && row.profileId === null)
+    return {
+      ...row,
+      tipId: row.tipId,
+      profileId: null,
+      giftId: null,
+      oauthAppId: row.oauthAppId,
+    };
   return tipRowOf(row);
 }
 function tipRowOf(row: StoredRow): TipRow {
-  if (row.tipId === null || row.profileId === null || row.giftId !== null)
-    throw new Error('a collect transfer names a tip or a gift');
-  return { ...row, tipId: row.tipId, profileId: row.profileId, giftId: null };
+  if (
+    row.tipId === null ||
+    row.profileId === null ||
+    row.giftId !== null ||
+    row.oauthAppId !== null
+  )
+    throw new Error('a collect transfer names a tip, a gift or an app');
+  return {
+    ...row,
+    tipId: row.tipId,
+    profileId: row.profileId,
+    giftId: null,
+    oauthAppId: null,
+  };
 }
-/** What an issue about the row is about, by id: its tip and profile, or its gift and organisation. */
-function subjectOf(row: Row):
+const isApp = (row: Row): row is AppRow => row.oauthAppId !== null;
+const isGift = (row: Row): row is GiftRow => row.giftId !== null;
+/**
+ * What an issue about the row is about, by id: its tip and profile, its gift and organisation, or
+ * its tip and app.
+ */
+function subjectOf(
+  row: Row,
+):
   | { tipId: string; profileId: string }
-  | {
-      giftId: string;
-      organisationId: string;
-    } {
-  return row.giftId === null
-    ? { tipId: row.tipId, profileId: row.profileId }
-    : { giftId: row.giftId, organisationId: row.organisationId };
+  | { giftId: string; organisationId: string }
+  | { tipId: string; oauthAppId: string } {
+  if (isApp(row)) return { tipId: row.tipId, oauthAppId: row.oauthAppId };
+  return isGift(row)
+    ? { giftId: row.giftId, organisationId: row.organisationId }
+    : { tipId: row.tipId, profileId: row.profileId };
 }
-/** Who the money is for: the recipient's profile or the organisation. One per owner, per rule. */
+/** Who the money is for: the recipient's profile, the organisation or the app. One per owner. */
 const ownerIdOf = (row: Row): string =>
-  row.giftId === null ? row.profileId : row.organisationId;
+  isApp(row)
+    ? row.oauthAppId
+    : isGift(row)
+      ? row.organisationId
+      : row.profileId;
 type Insert = typeof collectTransfers.$inferInsert;
 /** Columns to set: a value, or SQL computed from the row itself. */
 type RowSet = { [K in keyof Insert]?: Insert[K] | SQL };
@@ -429,8 +662,11 @@ export function releaseWaitingTransfers(
   return guarded(async () => {
     const now = i.now.toISOString();
     // A named profile or organisation has just been read as able to receive, so its backoff is skipped.
+    // A person's own shares, and the fees of the apps they own (their account and bank).
     const scope = i.profileId
-      ? sql`w.profile_id = ${i.profileId}`
+      ? sql`(w.profile_id = ${i.profileId} OR w.oauth_app_id IN (
+          SELECT oa.id FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
+           WHERE op.id = ${i.profileId}))`
       : i.organisationId
         ? sql`w.organisation_id = ${i.organisationId}`
         : sql`w.next_try_at <= ${now}::timestamptz`;
@@ -452,6 +688,7 @@ export function releaseWaitingTransfers(
                          WHERE go.id = w.organisation_id AND go.giving_route = 'direct')))
              AND ${scope}
              AND ${canReceive('w')}
+             AND (w.oauth_app_id IS NULL OR NOT ${tipShareStillWaiting('w', now)})
         ) a
        WHERE c.id = a.id AND c.status = 'waiting' AND a.reference IS NOT NULL
          AND (c.sent_at IS NULL OR c.account_reference IS NOT NULL)
@@ -468,7 +705,14 @@ export function releaseWaitingTransfers(
  */
 function currentAccount(alias: string): SQL {
   const c = sql.raw(alias);
-  return sql`CASE WHEN ${c}.gift_id IS NOT NULL THEN COALESCE(
+  const owner = appOwnerProfile(alias);
+  // An app's fee goes to its owner's account (their page's), read now, as a tip's does.
+  return sql`CASE WHEN ${c}.oauth_app_id IS NOT NULL THEN COALESCE(
+    (SELECT pa.provider_account_reference FROM payment_accounts pa
+      WHERE pa.profile_id = ${owner} AND pa.provider = ${c}.provider
+        AND pa.environment = ${c}.environment),
+    CASE WHEN ${c}.provider = ${PRETEND_PROVIDER} THEN (${owner})::text END)
+  WHEN ${c}.gift_id IS NOT NULL THEN COALESCE(
     (SELECT pa.provider_account_reference FROM payment_accounts pa
       WHERE pa.organisation_id = ${c}.organisation_id AND pa.provider = ${c}.provider
         AND pa.environment = ${c}.environment AND pa.receive_only),
@@ -516,8 +760,49 @@ export function arrivingReadyAtSql(profileId: string, now: Date): SQL {
  */
 function canReceive(alias: string): SQL {
   const c = sql.raw(alias);
-  return sql`((${c}.gift_id IS NULL AND ${tipCanReceive(alias)})
-    OR (${c}.gift_id IS NOT NULL AND ${giftCanReceive(alias)}))`;
+  // An app's fee: its owner can receive on their own page's terms, and the tip is not disputed.
+  return sql`((${c}.gift_id IS NULL AND ${c}.oauth_app_id IS NULL
+               AND ${tipCanReceive(alias, sql`${c}.profile_id`)})
+    OR (${c}.gift_id IS NOT NULL AND ${giftCanReceive(alias)})
+    OR (${c}.oauth_app_id IS NOT NULL
+        AND ${tipCanReceive(alias, appOwnerProfile(alias))}
+        AND NOT ${tipShareHeld(alias)}))`;
+}
+
+/**
+ * Plan decision 5 (review I-7): an app's fee follows the tip it came with, so any hold on that
+ * tip's own share holds the fee too, and releasing the hold releases both: staff's manual check, a
+ * dispute's or a shared bank account's review of the share, and a name recheck or a shared bank
+ * account on the person tipped. Not a refund's review (a refund keeps the fee), nor a partner's
+ * refusal of the share's send (a transfer problem, not a hold). That the person tipped has no
+ * bank or verification yet is not a hold either: the fee is the app owner's, and moves.
+ */
+function tipShareHeld(alias: string): SQL {
+  const c = sql.raw(alias);
+  return sql`EXISTS (
+      SELECT 1 FROM collect_transfers t
+        JOIN profiles tp ON tp.id = t.profile_id
+       WHERE t.tip_id = ${c}.tip_id AND t.kind = 'share' AND t.oauth_app_id IS NULL
+         AND ((t.status = 'review' AND t.review_reason IN ('dispute', 'same_bank', 'staff'))
+              OR tp.collect_name_recheck_at IS NOT NULL
+              OR EXISTS (SELECT 1 FROM collect_transfers r
+                          WHERE r.profile_id = tp.id AND r.status = 'review'
+                            AND r.review_reason = 'same_bank')
+              OR EXISTS (SELECT 1 FROM issues s
+                          WHERE s.kind = 'collect_same_bank' AND s.status = 'open'
+                            AND s.subject->>'profileId' = tp.id::text)))`;
+}
+
+/**
+ * Review I-7: the tip's own share still waiting out a later time than the fee's (its wait was
+ * extended after payment) keeps the fee waiting with it. Read at release, as `release_after` is.
+ */
+function tipShareStillWaiting(alias: string, now: string): SQL {
+  const c = sql.raw(alias);
+  return sql`EXISTS (
+      SELECT 1 FROM collect_transfers t
+       WHERE t.tip_id = ${c}.tip_id AND t.kind = 'share' AND t.oauth_app_id IS NULL
+         AND t.status = 'waiting' AND t.release_after > ${now}::timestamptz)`;
 }
 
 /**
@@ -549,25 +834,26 @@ function giftCanReceive(alias: string): SQL {
        WHERE r.organisation_id = ${c}.organisation_id AND r.status = 'open')`;
 }
 
-function tipCanReceive(alias: string): SQL {
+/** `profile` is the person whose account receives it: the tip's recipient, or an app's owner. */
+function tipCanReceive(alias: string, profile: SQL): SQL {
   const c = sql.raw(alias);
   // Task 15: a legal name support changed is checked by our payment partner again first.
   return sql`EXISTS (
       SELECT 1 FROM profiles p
-       WHERE p.id = ${c}.profile_id AND p.collect_verified_at IS NOT NULL
+       WHERE p.id = ${profile} AND p.collect_verified_at IS NOT NULL
          AND p.collect_name_recheck_at IS NULL)
     AND EXISTS (
       SELECT 1 FROM payout_destinations d
-       WHERE d.profile_id = ${c}.profile_id AND d.provider = ${c}.provider
+       WHERE d.profile_id = ${profile} AND d.provider = ${c}.provider
          AND d.replaced_at IS NULL AND d.status = 'usable')
     AND NOT EXISTS (
       SELECT 1 FROM collect_transfers r
-       WHERE r.profile_id = ${c}.profile_id AND r.status = 'review'
+       WHERE r.profile_id = ${profile} AND r.status = 'review'
          AND r.review_reason = 'same_bank')
     AND NOT EXISTS (
       SELECT 1 FROM issues s
        WHERE s.kind = 'collect_same_bank' AND s.status = 'open'
-         AND s.subject->>'profileId' = ${c}.profile_id::text)
+         AND s.subject->>'profileId' = (${profile})::text)
     AND NOT EXISTS (
       SELECT 1 FROM disputes x
        WHERE x.tip_id = ${c}.tip_id
@@ -642,7 +928,7 @@ async function lockTipOf(tx: Tx, tipId: string): Promise<void> {
 
 /** The row's own subject lock, before the transfer's: its tip, or for a gift the gift. */
 async function lockSubjectOf(tx: Tx, row: Row): Promise<void> {
-  if (row.giftId === null) await lockTipOf(tx, row.tipId);
+  if (!isGift(row)) await lockTipOf(tx, row.tipId);
   else
     await tx.execute(
       sql`SELECT 1 FROM giving_gifts WHERE id = ${row.giftId} FOR UPDATE`,
@@ -682,7 +968,25 @@ async function bookPaid(
     paidAt: now,
   });
   if (!paid) return false;
-  if (row.giftId !== null) {
+  if (isApp(row)) {
+    // An app's fee (owner, 21 Dec 2026): a share moves its held money to the owner's account; a
+    // lost dispute's transfer back brings it back to TipMe's. The app's `app_payable` is unchanged:
+    // the dispute's own posting takes it.
+    const owner = { amountMinor: row.amountMinor, oauthAppId: row.oauthAppId };
+    await postLedgerTransaction(tx, {
+      operationType: 'collect_transfer',
+      operationKey: `collect_transfer.${row.id}`,
+      currency: row.currency,
+      tipId: row.tipId,
+      traceId: null,
+      lines:
+        row.kind === 'back'
+          ? buildCollectReturnPosting(owner)
+          : buildCollectTransferPosting(owner),
+    });
+    return true;
+  }
+  if (isGift(row)) {
     // A gift's share moves the organisation's held money to the clearing account, once. Refunds,
     // returns and disputes of a gift are not modelled yet (TODO(slice 4)), so none of those steps
     // run for it.
@@ -999,7 +1303,15 @@ async function send(
 async function capabilityStuck(tx: Tx, row: Row, now: Date): Promise<void> {
   // When the recipient became able to receive: a person's verification, an organisation's.
   let verifiedAt: Date | null;
-  if (row.giftId === null) {
+  if (isApp(row)) {
+    const result = await tx.execute<{ verified_at: string | null }>(
+      sql`SELECT op.collect_verified_at AS verified_at
+            FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
+           WHERE oa.id = ${row.oauthAppId} ORDER BY op.created_at, op.id LIMIT 1`,
+    );
+    const at = result.rows[0]?.verified_at;
+    verifiedAt = at ? new Date(at) : null;
+  } else if (!isGift(row)) {
     const [profile] = await tx
       .select({ verifiedAt: profiles.collectVerifiedAt })
       .from(profiles)
@@ -1128,9 +1440,11 @@ async function refused(
         .set({ status: 'waiting', nextTryAt, updatedAt: now })
         .where(
           and(
-            row.giftId === null
-              ? eq(collectTransfers.profileId, row.profileId)
-              : eq(collectTransfers.organisationId, row.organisationId),
+            isApp(row)
+              ? eq(collectTransfers.oauthAppId, row.oauthAppId)
+              : isGift(row)
+                ? eq(collectTransfers.organisationId, row.organisationId)
+                : eq(collectTransfers.profileId, row.profileId),
             eq(collectTransfers.provider, row.provider),
             eq(collectTransfers.environment, row.environment),
             eq(collectTransfers.kind, 'share'),
@@ -1420,7 +1734,7 @@ export async function runCollectTransfers(
         -- A gift's transfer ranks by its gift, and its owner is the organisation.
         SELECT c.id, coalesce(t.created_at, g.created_at) AS tip_at,
                row_number() OVER (
-                 PARTITION BY coalesce(c.profile_id, c.organisation_id)
+                 PARTITION BY coalesce(c.profile_id, c.organisation_id, c.oauth_app_id)
                  ORDER BY coalesce(t.created_at, g.created_at), c.id) AS n
           FROM collect_transfers c
           LEFT JOIN tips t ON t.id = c.tip_id
@@ -1596,6 +1910,7 @@ export async function sharePosition(
       and(
         eq(collectTransfers.tipId, tipId),
         eq(collectTransfers.kind, 'share'),
+        isNull(collectTransfers.oauthAppId),
       ),
     );
   if (!row) return { state: 'gone', row: null };

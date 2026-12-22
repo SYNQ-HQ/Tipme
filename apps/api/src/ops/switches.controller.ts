@@ -207,6 +207,7 @@ export class OpsSwitchesController {
         staffUserId: ops.userId,
         approvedBy: null,
         reason: body.reason,
+        production: this.services.production ?? true,
         // An emergency stop: closing needs no second person (owner, 14 Dec 2026).
         // Every owner hears who, when and why, as when a lone admin acts (review item 4).
         ...(entry.closesAlone

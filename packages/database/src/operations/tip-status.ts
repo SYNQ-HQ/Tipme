@@ -9,6 +9,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import {
   businessMembers,
+  oauthApps,
   paymentAttempts,
   paymentIntents,
   profiles,
@@ -64,6 +65,8 @@ export function tipStatusView(
         thanksSigned: profiles.thanksSigned,
         businessMemberId: tips.businessMemberId,
         collectionMode: tipQuotes.collectionMode,
+        appFeeMinor: tipQuotes.appFeeMinor,
+        appName: oauthApps.name,
       })
       .from(tips)
       .innerJoin(profiles, eq(profiles.id, tips.profileId))
@@ -71,6 +74,7 @@ export function tipStatusView(
       // You collect: the mode the tip was quoted under, never the recipient's mode now.
       .leftJoin(paymentIntents, eq(paymentIntents.id, tips.intentId))
       .leftJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
+      .leftJoin(oauthApps, eq(oauthApps.id, tipQuotes.appId))
       .where(eq(tips.id, tipId));
     if (!tip) return null;
     let state: TipStatusState;
@@ -202,6 +206,16 @@ export function tipStatusView(
       // Ruling P16: the receipt says who was paid (Task 14 shows "Paid to TipMe for {Name}").
       ...(tip.collectionMode === 'collect'
         ? { collectedByTipMe: true as const }
+        : {}),
+      // App fees (step 9, board F6): the app's fee the supporter paid on top of the tip.
+      ...(tip.appFeeMinor !== null && tip.appFeeMinor > 0n && tip.appName
+        ? {
+            appFee: {
+              appName: tip.appName,
+              feeMinor: tip.appFeeMinor.toString(),
+              paidMinor: (tip.grossMinor + tip.appFeeMinor).toString(),
+            },
+          }
         : {}),
     };
   });

@@ -166,6 +166,18 @@ Status 403. Too many payments from this app's checkouts on this account failed i
 
 Status 403. You tried to make an app in your dashboard, but your account has as many apps as its plan allows. Delete an app you no longer use, then make the new one.
 
+<a id="APP_FEE_UNAVAILABLE" />
+
+### `APP_FEE_UNAVAILABLE`
+
+Status 422. This checkout can't carry an app fee. App fees aren't open yet. Send the checkout without `app_fee`. See [App fees](/guides/app-fees).
+
+<a id="APP_FEE_TOO_HIGH" />
+
+### `APP_FEE_TOO_HIGH`
+
+Status 422. The `app_fee` is above your app's setting, the fee this person allowed, or TipMe's cap. Send a lower fee, or none to use your setting. See [App fees](/guides/app-fees).
+
 ## Server
 
 <a id="INTERNAL_ERROR" />

@@ -393,6 +393,8 @@ export interface OpsIssueSubject {
   refundedMinor?: string;
   /** A fee the paid refund itself carried, in minor units (decimal string): TipMe's expense. */
   refundFeeMinor?: string;
+  /** Public API step 9: the app whose App earnings a `balance_below_zero` is about. */
+  oauthAppId?: string;
   /** Public API step 3: the developer key (`key_…`, never the key itself) a `developer_key_paused` is about. */
   apiKeyId?: string;
   /** Public API step 8: the app (`app_…`, its client id) a `developer_app_paused` is about. */

@@ -23,6 +23,7 @@ import {
   featureOn,
   screenCollectionMode,
   guarded,
+  type QuoteApp,
 } from '@tipme/database';
 import {
   BachsApiError,
@@ -160,7 +161,14 @@ export class CheckoutService {
     return !handle || !liveCheckoutOpenFor(this.config, handle);
   }
 
-  async quote(request: TipQuoteRequest): Promise<TipQuote> {
+  /**
+   * `options.app` (public API step 9) is the hosted checkout's own: an OAuth app's checkout, whose
+   * fee the quote prices on top of the tip. Never from a request body.
+   */
+  async quote(
+    request: TipQuoteRequest,
+    options: { app?: QuoteApp } = {},
+  ): Promise<TipQuote> {
     if (
       await this.closedNow(async () =>
         pageHandleOf(this.database.db, request.handle),
@@ -190,8 +198,10 @@ export class CheckoutService {
             ),
           }
         : { youCollectOn: false }),
+      ...(options.app ? { app: options.app } : {}),
     });
     const { breakdown } = result;
+    const appFeeMinor = result.appFee?.feeMinor ?? 0n;
     return {
       quoteId: result.quoteId,
       handle: result.handle,
@@ -201,7 +211,7 @@ export class CheckoutService {
       platformFeeMinor: breakdown.platformFeeMinor.toString(),
       providerFeeMinor: breakdown.providerFeeMinor.toString(),
       recipientNetMinor: breakdown.recipientNetMinor.toString(),
-      payerTotalMinor: breakdown.payerTotalMinor.toString(),
+      payerTotalMinor: (breakdown.payerTotalMinor + appFeeMinor).toString(),
       expiresAt: result.expiresAt.toISOString(),
       feePolicyVersion: result.feePolicyVersion,
       feeFree: result.feeFree,
@@ -216,6 +226,14 @@ export class CheckoutService {
         : {}),
       ...(result.collectionMode === 'collect'
         ? { collectedByTipMe: true as const }
+        : {}),
+      ...(result.appFee
+        ? {
+            appFee: {
+              appName: result.appFee.appName,
+              feeMinor: result.appFee.feeMinor.toString(),
+            },
+          }
         : {}),
     };
   }
