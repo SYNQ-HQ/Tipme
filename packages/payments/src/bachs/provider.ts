@@ -1162,23 +1162,24 @@ export function createBachsProvider(
         providerReference,
         checkoutOpeningSchema,
       );
-      const state = {
-        open: !FINAL_CHECKOUT.has(checkout.status.toLowerCase()),
-        expiresAt: statedTime(checkout.expires_at),
-      };
+      const open = !FINAL_CHECKOUT.has(checkout.status.toLowerCase());
+      const expiresAt = statedTime(checkout.expires_at);
       // The address decides: only a payment opened for TipMe's own page has none.
       if (checkout.checkout_url)
         return {
           ui: 'hosted',
           checkoutUrl: bachsHostedUrl(checkout.checkout_url),
-          ...state,
+          open,
+          expiresAt,
         };
+      // Finished: the partner may no longer give the secret, and nobody needs it.
+      if (!open) return { ui: 'embedded', clientSecret: null, open, expiresAt };
       const clientSecret = usableSecret(checkout.client_secret);
       if (!clientSecret)
         throw new BachsProtocolError(
           'Bachs returned neither a checkout URL nor a usable secret',
         );
-      return { ui: 'embedded', clientSecret, ...state };
+      return { ui: 'embedded', clientSecret, open, expiresAt };
     },
 
     // POST /v1/refunds on TipMe's own account. The same idempotency_key on the same payment returns

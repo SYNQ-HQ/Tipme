@@ -232,13 +232,11 @@ export interface OpenCollectCheckout {
   ): Promise<EmbeddedCollectCheckout>;
 }
 
-export type CheckoutSession = {
-  /** False once it is paid, expired or cancelled: it takes no more payment. */
-  open: boolean;
-  expiresAt: Date | null;
-} & (
-  | { ui: 'hosted'; checkoutUrl: string }
-  | { ui: 'embedded'; clientSecret: string }
+/** `open` is false once it is paid, expired or cancelled: it takes no more payment, and has no secret. */
+export type CheckoutSession = { expiresAt: Date | null } & (
+  | { ui: 'hosted'; checkoutUrl: string; open: boolean }
+  | { ui: 'embedded'; clientSecret: string; open: true }
+  | { ui: 'embedded'; clientSecret: null; open: false }
 );
 
 /**

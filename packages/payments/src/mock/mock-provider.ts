@@ -346,17 +346,26 @@ export function createMockProvider(options: {
     const stored = await redis.hgetall(paymentKey(prefix, providerReference));
     if (!stored['status'])
       throw new Error(`No such checkout: ${providerReference}`);
-    const state = {
-      open: stored['status'] !== 'succeeded' && stored['status'] !== 'failed',
-      expiresAt: stored['expiresAt'] ? new Date(stored['expiresAt']) : null,
-    };
-    return stored['clientSecret']
-      ? { ui: 'embedded', clientSecret: stored['clientSecret'], ...state }
-      : {
-          ui: 'hosted',
-          checkoutUrl: `/mock-checkout/${providerReference}`,
-          ...state,
-        };
+    const open =
+      stored['status'] !== 'succeeded' && stored['status'] !== 'failed';
+    const expiresAt = stored['expiresAt']
+      ? new Date(stored['expiresAt'])
+      : null;
+    if (!stored['clientSecret'])
+      return {
+        ui: 'hosted',
+        checkoutUrl: `/mock-checkout/${providerReference}`,
+        open,
+        expiresAt,
+      };
+    return open
+      ? {
+          ui: 'embedded',
+          clientSecret: stored['clientSecret'],
+          open,
+          expiresAt,
+        }
+      : { ui: 'embedded', clientSecret: null, open, expiresAt };
   }
 
   function openCollectCheckout(
@@ -410,14 +419,15 @@ export function createMockProvider(options: {
     }
     const session = await readCheckoutSession(providerReference);
     const expiresAt = session.expiresAt ?? new Date(Date.now() + 30 * 60_000);
-    return session.ui === 'embedded'
-      ? {
-          providerReference,
-          checkoutUrl: null,
-          clientSecret: session.clientSecret,
-          expiresAt,
-        }
-      : { providerReference, checkoutUrl: session.checkoutUrl, expiresAt };
+    if (session.ui === 'hosted')
+      return { providerReference, checkoutUrl: session.checkoutUrl, expiresAt };
+    // As it was opened, though it may have finished since: a repeat gets the first answer.
+    const clientSecret = await redis.hget(
+      paymentKey(prefix, providerReference),
+      'clientSecret',
+    );
+    if (!clientSecret) throw new Error(`No secret for ${providerReference}`);
+    return { providerReference, checkoutUrl: null, clientSecret, expiresAt };
   }
 
   return {

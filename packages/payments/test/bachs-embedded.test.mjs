@@ -190,6 +190,23 @@ test('reading a checkout says how it was opened, whether it is open and until wh
     );
 });
 
+test('a finished payment reads back as closed even when the partner no longer gives its secret', async () => {
+  for (const status of ['completed', 'expired', 'cancelled', 'canceled'])
+    for (const over of [{ client_secret: null }, { client_secret: undefined }])
+      assert.deepEqual(
+        await fake(
+          json(read({ status, ...over })),
+        ).provider.readCheckoutSession(REFERENCE),
+        {
+          ui: 'embedded',
+          clientSecret: null,
+          open: false,
+          expiresAt: new Date('2026-12-22T12:30:00Z'),
+        },
+        status,
+      );
+});
+
 test('a read with neither an address nor a usable secret, or an unsafe address, is refused', async () => {
   for (const over of [
     { client_secret: undefined },

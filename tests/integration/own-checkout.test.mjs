@@ -331,13 +331,19 @@ test('a paid, failed or cancelled tip, or a payment the partner has closed, take
   const tip = await newTip(checkout);
   await checkout.openPayment(tip.tipId, 'embedded');
   const session = providers.sessions.get('platform:cs_1');
-  // Closed at the partner before TipMe has heard: no secret.
-  session.open = false;
+  // Closed at the partner before TipMe has heard: no secret, and the page can still say so.
+  const { clientSecret } = session;
+  Object.assign(session, { open: false, clientSecret: null });
   assert.equal(
     await codeOf(() => checkout.openPayment(tip.tipId, 'embedded')),
     'TIP_NOT_PAYABLE',
   );
-  session.open = true;
+  assert.deepEqual((await checkout.payment(tip.tipId)).payment, {
+    open: false,
+    ui: 'embedded',
+    expiresAt: session.expiresAt.toISOString(),
+  });
+  Object.assign(session, { open: true, clientSecret });
   // Taken, with its details still being confirmed.
   await q(`UPDATE payment_attempts SET collected_at = now()`);
   assert.equal(
