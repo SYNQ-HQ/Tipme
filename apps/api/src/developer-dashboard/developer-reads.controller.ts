@@ -76,15 +76,19 @@ export class DeveloperReadsController {
   async overview(
     @CurrentUser() auth: AuthContext,
   ): Promise<ApiDataResponse<DeveloperOverview>> {
-    const [test, live] = await Promise.all([
+    const [test, live, oauthApps] = await Promise.all([
       this.switches.on('developer_test_mode'),
       this.switches.on('developer_api'),
+      this.switches.on('oauth_apps'),
     ]);
     return {
-      data: await developerOverview(this.database.db, auth.userId, {
-        test,
-        live,
-      }),
+      data: {
+        ...(await developerOverview(this.database.db, auth.userId, {
+          test,
+          live,
+        })),
+        oauthApps,
+      },
     };
   }
 

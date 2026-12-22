@@ -44,11 +44,13 @@ function cutUnits(text, limit) {
 
 const bytesOf = (payload) => Buffer.byteLength(JSON.stringify(payload), 'utf8');
 
-// TipMe reads only two parts of a PR body (draftFromPullRequest in packages/contracts/src/changelog.ts):
-// the first paragraph and the "For users" section. These mirror firstParagraph and forUsersSection
-// there; scripts/changelog-client.test.mjs checks they agree with the built contracts.
+// TipMe reads only three parts of a PR body (draftFromPullRequest in packages/contracts/src/changelog.ts):
+// the first paragraph, the "For users" section and the "For developers" section (public API step 13).
+// These mirror firstParagraph, forUsersSection and forDevelopersSection there;
+// scripts/changelog-client.test.mjs checks they agree with the built contracts.
 const HEADING = /^#{1,6}(\s|$)/;
 const FOR_USERS_HEADING = /^#{1,6}\s*for users\s*$/i;
+const FOR_DEVELOPERS_HEADING = /^#{1,6}\s*for developers\s*$/i;
 const withoutComments = (body) => body.replace(/<!--[\s\S]*?(-->|$)/g, '');
 const collapse = (text) => text.replace(/\s+/g, ' ').trim();
 
@@ -68,21 +70,30 @@ export function firstParagraph(body) {
   return collapse(lines.join(' '));
 }
 
-export function forUsersSection(body) {
+function section(body, heading) {
   if (!body) return '';
   const lines = withoutComments(body).split(/\r?\n/);
-  const start = lines.findIndex((line) => FOR_USERS_HEADING.test(line.trim()));
+  const start = lines.findIndex((line) => heading.test(line.trim()));
   if (start === -1) return '';
-  const section = [];
+  const found = [];
   for (const line of lines.slice(start + 1)) {
     if (HEADING.test(line.trim())) break;
-    section.push(line);
+    found.push(line);
   }
-  return collapse(section.join(' '));
+  return collapse(found.join(' '));
+}
+
+export function forUsersSection(body) {
+  return section(body, FOR_USERS_HEADING);
+}
+
+/** null when absent or empty, as in the contracts. */
+export function forDevelopersSection(body) {
+  return section(body, FOR_DEVELOPERS_HEADING) || null;
 }
 
 /**
- * The body cut down to what TipMe reads: the first paragraph and the "For users" section, so a
+ * The body cut down to what TipMe reads: the first paragraph and the "For users" and "For developers" sections, so a
  * long PR body (a big PR's notes run past 30 000 characters) is sent as a few hundred bytes. If
  * the short body would not read the same as the full one (an odd comment, say), the full body is
  * kept and only the size cut below applies.
@@ -91,12 +102,19 @@ export function essentialBody(body) {
   if (!body) return null;
   const paragraph = firstParagraph(body);
   const forUsers = forUsersSection(body);
+  const forDevelopers = forDevelopersSection(body);
   const short =
-    [paragraph, forUsers && `## For users\n${forUsers}`]
+    [
+      paragraph,
+      forUsers && `## For users\n${forUsers}`,
+      forDevelopers && `## For developers\n${forDevelopers}`,
+    ]
       .filter(Boolean)
       .join('\n\n') || null;
   const same =
-    firstParagraph(short) === paragraph && forUsersSection(short) === forUsers;
+    firstParagraph(short) === paragraph &&
+    forUsersSection(short) === forUsers &&
+    forDevelopersSection(short) === forDevelopers;
   return same ? short : body;
 }
 

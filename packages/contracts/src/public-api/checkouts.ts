@@ -72,7 +72,10 @@ export const publicApiCreateCheckoutSchema = z
     currency: z.literal('NGN'),
     /** Shown to the supporter and the recipient, as on the tip page. */
     supporter_name: z.string().trim().min(1).max(60).optional(),
-    /** For the recipient, as on the tip page. Never shown on the pay page. */
+    /**
+     * For the recipient, as on the tip page. On a live checkout it is shown on the hosted pay page,
+     * pre-filled and editable (board C1); private notes belong in `metadata`.
+     */
     message: z.string().trim().min(1).max(280).optional(),
     /** Must equal one of the key's return URLs exactly. */
     return_url: z.string().max(RETURN_URL_MAX_LENGTH).optional(),
@@ -124,8 +127,8 @@ export interface TestCheckoutView {
 
 /**
  * TipMe's hosted page for a live checkout (app API `GET /v1/hosted-checkouts/:id`; step 3). The
- * message and metadata are never on it. `returnUrl` (with `checkout_id`) only once the checkout is
- * paid, failed or expired; `returnHost` names the site from the start, for "Back to <site>".
+ * metadata is never on it. `returnUrl` (with `checkout_id`) only once the checkout is paid, failed or
+ * expired; `returnHost` names the site from the start, for "Back to <site>".
  */
 export interface HostedCheckoutView {
   status: PublicCheckoutStatus;
@@ -141,7 +144,24 @@ export interface HostedCheckoutView {
   recipientHandle?: string;
   recipientAvatarPath?: string | null;
   recipientVerifiedBusiness?: boolean;
+  /**
+   * The name the site sent, for C1's editable field, only while pending (the view has no auth). Null
+   * once Pay is pressed (ruling m-A): the page draws "Tip from" from what the supporter left.
+   */
   supporterName: string | null;
+  /**
+   * The message the site sent, for C1's editable field, only while pending; null after Pay, so the
+   * message a supporter typed is never on this view. Its presence (even null) tells the page the API
+   * takes Pay's words; without it the page keeps the read-only "Tip from" line.
+   */
+  message?: string | null;
+  /**
+   * The connected app that made the checkout (OAuth), for C1's sharing line; null for a key's
+   * checkout, whose line names `returnHost`. Optional, as `recipientHandle`.
+   */
+  appName?: string | null;
+  /** The checkout came from a connected app, even when its name can't be read. */
+  viaApp?: boolean;
   returnUrl: string | null;
   returnHost: string | null;
   expiresAt: string;
@@ -152,6 +172,22 @@ export interface HostedCheckoutView {
    */
   tipId?: string | null;
 }
+
+/**
+ * What the supporter sends with Pay on the hosted checkout (owner, 20 Dec 2026, board C1): the name
+ * and message as left in the page's fields, pre-filled from the checkout. A field left out keeps the
+ * checkout's own (a page that sends nothing pays as before); an empty or blank one means none. The
+ * tip page's limits (`tipIntentRequestSchema`). Once Pay has made the tip, later presses keep its words.
+ */
+export const hostedCheckoutPayRequestSchema = z
+  .object({
+    supporterName: z.string().max(60).optional(),
+    message: z.string().max(280).optional(),
+  })
+  .strict();
+export type HostedCheckoutPayRequest = z.infer<
+  typeof hostedCheckoutPayRequestSchema
+>;
 
 /**
  * What Pay answers (app API `POST /v1/hosted-checkouts/:id/pay`): the same as `/v1/tip-intents`,

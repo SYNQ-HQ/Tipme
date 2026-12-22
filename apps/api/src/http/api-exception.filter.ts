@@ -434,6 +434,15 @@ const messages: Record<ApiErrorCode, string> = {
     'Your sign-in email changed recently. For your safety, live keys can’t be made or rolled for 72 hours after a change.',
   WEBHOOK_TEST_LIMIT:
     'You’ve sent as many test events as you can today. Try again tomorrow.',
+  // OAuth apps (public API step 8).
+  APP_LIMIT_REACHED:
+    'You have as many apps as your plan allows. Delete one you no longer use first.',
+  OAUTH_APP_NOT_FOUND: 'We couldn’t find that app.',
+  OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
+  // Ops → Developers (public API step 10).
+  KEY_ALERT_NOT_FOUND: 'We couldn’t find that alert.',
+  DEVELOPER_LIMITS_CONFIRM_REQUIRED:
+    'That cuts a limit to less than half. Confirm the big change to go ahead.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -876,6 +885,15 @@ const operationErrors: Partial<
   LIVE_KEY_HELD: { status: 409, code: 'LIVE_KEY_HELD' },
   CODE_LOCKED: { status: 429, code: 'SIGN_IN_LOCKED' },
   WEBHOOK_TEST_LIMIT: { status: 429, code: 'WEBHOOK_TEST_LIMIT' },
+  // OAuth apps (public API step 8).
+  APP_LIMIT_REACHED: { status: 403, code: 'APP_LIMIT_REACHED' },
+  OAUTH_APP_NOT_FOUND: { status: 404, code: 'OAUTH_APP_NOT_FOUND' },
+  OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
+  // Ops → Developers (public API step 10).
+  DEVELOPER_LIMITS_CONFIRM_REQUIRED: {
+    status: 400,
+    code: 'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
+  },
 };
 
 function classify(exception: unknown): {
@@ -932,10 +950,16 @@ function classify(exception: unknown): {
   return { status: 500, code: 'INTERNAL_ERROR' };
 }
 
-const CHANGELOG_PROBLEMS: ReadonlySet<string> = new Set<ChangelogTextProblem>([
+const TEXT_PROBLEMS: readonly ChangelogTextProblem[] = [
   'provider_name',
   'regulatory_claim',
   'too_long',
+  'link_host',
+];
+// The user text's names, and (public API step 13) the developer note's with a developer_ prefix.
+const CHANGELOG_PROBLEMS: ReadonlySet<string> = new Set([
+  ...TEXT_PROBLEMS,
+  ...TEXT_PROBLEMS.map((name) => `developer_${name}`),
 ]);
 
 /**

@@ -13,6 +13,8 @@ import {
   apiCheckouts,
   apiKeys,
   apiRequestLog,
+  oauthApps,
+  oauthGrants,
   webhookEndpoints,
 } from '../schema.js';
 import { liveKeysHeld } from './api-keys.js';
@@ -37,7 +39,7 @@ export async function developerOverview(
   userId: string,
   modes: Record<ApiKeyMode, boolean>,
   now = new Date(),
-): Promise<DeveloperOverview> {
+): Promise<Omit<DeveloperOverview, 'oauthApps'>> {
   const testKeys = and(eq(apiKeys.userId, userId), eq(apiKeys.mode, 'test'));
   const [testKey, testCall, testCheckoutPaid, testEndpoint, liveKey] =
     await Promise.all([
@@ -60,6 +62,8 @@ export async function developerOverview(
               eq(webhookEndpoints.userId, userId),
               eq(webhookEndpoints.mode, 'test'),
               isNull(webhookEndpoints.deletedAt),
+              // An app's own endpoint (step 8) isn't one of the account's.
+              isNull(webhookEndpoints.appId),
             ),
           )
           .limit(1),
@@ -154,9 +158,14 @@ export async function listApiRequests(
       keyName: apiKeys.name,
       keyKind: apiKeys.kind,
       keyLast4: apiKeys.last4,
+      appClientId: oauthApps.clientId,
+      appName: oauthApps.name,
     })
     .from(apiRequestLog)
-    .innerJoin(apiKeys, eq(apiKeys.id, apiRequestLog.keyId))
+    // A key's call, or (step 8) an OAuth app's: its client id and name where the key would show.
+    .leftJoin(apiKeys, eq(apiKeys.id, apiRequestLog.keyId))
+    .leftJoin(oauthGrants, eq(oauthGrants.id, apiRequestLog.grantId))
+    .leftJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
     .where(and(...conditions))
     .orderBy(desc(apiRequestLog.at), desc(apiRequestLog.id))
     .limit(filters.limit + 1);
@@ -170,12 +179,19 @@ export async function listApiRequests(
       status: row.status,
       requestId: row.requestId,
       durationMs: row.durationMs,
-      key: {
-        id: row.keyId,
-        name: row.keyName,
-        kind: row.keyKind as ApiKeyKind,
-        last4: row.keyLast4,
-      },
+      key:
+        row.keyId !== null
+          ? {
+              id: row.keyId,
+              name: row.keyName!,
+              kind: row.keyKind as ApiKeyKind,
+              last4: row.keyLast4!,
+            }
+          : null,
+      app:
+        row.appClientId !== null
+          ? { id: row.appClientId, name: row.appName! }
+          : null,
     })),
     nextCursor:
       rows.length > filters.limit && last
@@ -242,6 +258,7 @@ export async function developerUsageCounts(
             eq(webhookEndpoints.userId, userId),
             eq(webhookEndpoints.mode, mode),
             isNull(webhookEndpoints.deletedAt),
+            isNull(webhookEndpoints.appId),
           ),
         ),
       // The account's live checkouts this hour, as the checkouts_per_hour limit counts them.

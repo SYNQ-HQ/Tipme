@@ -148,6 +148,14 @@ const LINKS: {
     needs: ['issues.view', 'providers.manage'],
   },
   {
+    // Developers (public API step 10, boards O1–O4): the overview, key lookup, limits and leak
+    // alerts, with step 8's Apps (A7–A8) as one more tab while the oauth_apps switch is on.
+    href: '/ops/developers',
+    label: 'Developers',
+    group: 'Email and records',
+    needs: ['developers.view', 'developers.manage'],
+  },
+  {
     // Feature switches (owner, 14 Nov 2026): on and off for features, set here, not in settings files.
     href: '/ops/switches',
     label: 'Switches',

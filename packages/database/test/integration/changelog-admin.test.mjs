@@ -443,3 +443,177 @@ test('staff text edits never touch the revision', async (t) => {
   assert.equal((await rowOf(database, number)).revision, 1);
   assert.equal((await auditOf(database, 'changelog.edited')).length, 1);
 });
+
+// Public API step 13: the "For developers" note goes through the same edit and approval.
+const DEV = 'Webhooks: each delivery carries `data.object`.';
+
+test('developers: a staff-only entry with a note is a draft, the developers view lists only noted entries, and approval copies both texts', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const publisher = await staffUser(database);
+  await entry(database, {
+    pr_number: 301,
+    merged_at: '2026-11-01T10:00:00Z',
+    user_text: null,
+    audience: 'staff',
+    developer_text: DEV,
+  });
+  await entry(database, {
+    pr_number: 302,
+    merged_at: '2026-11-02T10:00:00Z',
+    user_text: null,
+    audience: 'staff',
+  });
+  await entry(database, {
+    pr_number: 303,
+    merged_at: '2026-11-03T10:00:00Z',
+    developer_text: 'Balance: `held` grew.',
+  });
+  await entry(database, { pr_number: 304, merged_at: '2026-11-04T10:00:00Z' });
+
+  const first = await readChangelogEntry(database.db, 301);
+  assert.equal(first.state, 'draft');
+  assert.equal(first.forDevelopers, true);
+  assert.equal(first.developerText, DEV);
+  assert.equal(first.publishedDeveloperText, null);
+  assert.deepEqual(first.developerProblems, []);
+  assert.equal((await readChangelogEntry(database.db, 302)).state, 'recorded');
+  assert.equal(
+    (await readChangelogEntry(database.db, 302)).forDevelopers,
+    false,
+  );
+
+  assert.deepEqual(
+    numbers(await listChangelog(database.db, { view: 'developers' })),
+    [303, 301],
+  );
+  assert.deepEqual(
+    numbers(await listChangelog(database.db, { view: 'drafts' })),
+    [304, 303, 301],
+  );
+  assert.deepEqual(
+    numbers(await listChangelog(database.db, { view: 'staff' })),
+    [302],
+  );
+
+  // A developers-only entry: published as staff for the app (never in What's new), with its note.
+  const approved = await approveChangelogEntry(database.db, {
+    number: 301,
+    revision: 1,
+    approverId: publisher,
+    reason: REASON,
+  });
+  assert.equal(approved.state, 'approved');
+  assert.equal(approved.publishedDeveloperText, DEV);
+  const row = await rowOf(database, 301);
+  assert.equal(row.published_audience, 'staff');
+  assert.equal(row.published_text, null);
+  assert.equal(row.published_developer_text, DEV);
+  assert.deepEqual(await userVisible(database), []);
+  assert.deepEqual(
+    numbers(await listChangelog(database.db, { view: 'staff' })),
+    [302],
+  );
+
+  const both = await approveChangelogEntry(database.db, {
+    number: 303,
+    revision: 1,
+    approverId: publisher,
+    reason: REASON,
+  });
+  assert.equal(both.publishedText, 'You can pin a supporter note.');
+  assert.equal(both.publishedDeveloperText, 'Balance: `held` grew.');
+});
+
+test('developers: editing the note after approval keeps the published copy until it is approved again', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const editor = await staffUser(database);
+  const publisher = await staffUser(database);
+  await entry(database, { pr_number: 310, developer_text: DEV });
+  await approveChangelogEntry(database.db, {
+    number: 310,
+    revision: 1,
+    approverId: publisher,
+    reason: REASON,
+  });
+
+  const edited = await editChangelogEntry(database.db, {
+    staffUserId: editor,
+    number: 310,
+    patch: { revision: 1, developerText: 'Webhooks: `data.object` is whole.' },
+  });
+  assert.equal(edited.revision, 2);
+  assert.equal(edited.unapprovedEdit, true);
+  assert.equal(edited.developerText, 'Webhooks: `data.object` is whole.');
+  assert.equal(edited.publishedDeveloperText, DEV);
+  assert.equal((await rowOf(database, 310)).published_developer_text, DEV);
+  assert.deepEqual(
+    numbers(await listChangelog(database.db, { view: 'drafts' })),
+    [310],
+  );
+  const [audit] = (await auditOf(database, 'changelog.edited')).slice(-1);
+  assert.match(audit.reason, /developerText/);
+  assert.doesNotMatch(audit.reason, /data\.object/);
+
+  // Removing the note is an edit too: the docs keep the approved note until approval.
+  const removed = await editChangelogEntry(database.db, {
+    staffUserId: editor,
+    number: 310,
+    patch: { revision: 2, developerText: null },
+  });
+  assert.equal(removed.revision, 3);
+  assert.equal(removed.developerText, null);
+  assert.equal(removed.publishedDeveloperText, DEV);
+  const again = await approveChangelogEntry(database.db, {
+    number: 310,
+    revision: 3,
+    approverId: publisher,
+    reason: REASON,
+  });
+  assert.equal(again.publishedDeveloperText, null);
+  assert.equal(again.forDevelopers, false);
+});
+
+test('developers: a note naming the payment partner, or linking off the docs, is refused at approval', async (t) => {
+  const database = await useDatabase(t);
+  await database.fresh();
+  const publisher = await staffUser(database);
+  await entry(database, {
+    pr_number: 320,
+    user_text: null,
+    audience: 'staff',
+    developer_text: 'Payouts via Bachs settle faster.',
+  });
+  await entry(database, {
+    pr_number: 321,
+    developer_text: 'Webhooks: see https://example.com/x',
+  });
+  assert.deepEqual(
+    (await readChangelogEntry(database.db, 320)).developerProblems,
+    ['provider_name'],
+  );
+  await assert.rejects(
+    approveChangelogEntry(database.db, {
+      number: 320,
+      revision: 1,
+      approverId: publisher,
+      reason: REASON,
+    }),
+    (error) =>
+      error.code === 'CHANGELOG_TEXT_NOT_ALLOWED' &&
+      error.detail === 'developer_provider_name',
+  );
+  await assert.rejects(
+    approveChangelogEntry(database.db, {
+      number: 321,
+      revision: 1,
+      approverId: publisher,
+      reason: REASON,
+    }),
+    (error) =>
+      error.code === 'CHANGELOG_TEXT_NOT_ALLOWED' &&
+      error.detail === 'developer_link_host',
+  );
+  assert.equal((await rowOf(database, 320)).published_revision, null);
+});

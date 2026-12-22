@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { OpsAccessController } from './ops-access.controller.js';
+import { OpsDeveloperAppsController } from './developer-apps.controller.js';
+import { OpsDevelopersController } from './developers.controller.js';
+import { OAuthAppsOpenGuard } from '../developer-apps/oauth-apps-open.guard.js';
 import { OpsIssuesController } from './issues.controller.js';
 import { OpsActionsController } from './actions.controller.js';
 import { OpsPayoutIssuesController } from './payout-issues.controller.js';
@@ -103,6 +106,10 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsGivingLimitSettingsController,
     // TipMe Giving slice 3 (Task 4): one organisation's money for staff, behind the `giving` switch.
     OpsGivingSettlementOpsController,
+    // Public API step 8: the OAuth app review queue (Developers → Apps).
+    OpsDeveloperAppsController,
+    // Public API step 10: Developers → Overview, Key lookup, Limits and Leak alerts.
+    OpsDevelopersController,
   ],
   providers: [
     CsrfGuard,
@@ -113,6 +120,7 @@ import { seriousServicesProvider } from './serious-services.js';
     seriousServicesProvider,
     BusinessEnabledGuard,
     GivingEnabledGuard,
+    OAuthAppsOpenGuard,
     // Stateless: staff read what this copy can take gifts on (Giving's module has another).
     giftCollectionProvider,
   ],

@@ -7,3 +7,4 @@ export * from './checkouts.js';
 export * from './reads.js';
 export * from './webhooks.js';
 export * from './dashboard.js';
+export * from './oauth.js';

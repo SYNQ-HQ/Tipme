@@ -15,7 +15,7 @@ import {
   PublicListResponse,
   type PublicRequest,
 } from './access.js';
-import { PublicApiException } from './errors.js';
+import { callerOf } from './caller.js';
 import { badCursor } from './reads.js';
 
 /**
@@ -38,8 +38,7 @@ export class PublicPayoutsController {
     @Query(new ZodValidationPipe(publicApiListQuerySchema))
     query: PublicApiListQuery,
   ): Promise<PublicApiList<PublicApiPayout>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     if (key.mode === 'test') {
       // No test payout exists, so any cursor names nothing.
       if (query.cursor !== undefined) throw badCursor();

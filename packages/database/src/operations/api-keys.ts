@@ -273,6 +273,65 @@ async function queueLiveKeyNotice(
   });
 }
 
+/**
+ * The live gates for anything else that gives live access (public API step 8, fix round 1, I-1: an
+ * app's client secret made or rolled, or your own app allowed into your live account): the 72-hour
+ * hold after an email change, then the emailed live key code (the same purpose and lockout as keys),
+ * then `work`, and the "made" notice, all in one transaction. A wrong code is committed towards the
+ * lockout before it is refused, as for keys.
+ */
+export async function withLiveKeyCode<T>(
+  db: Database,
+  input: {
+    userId: string;
+    confirm: LiveKeyConfirm;
+    now: Date;
+    notice: {
+      name: string;
+      last4: string;
+      how:
+        | 'app_secret_made'
+        | 'app_secret_rolled'
+        | 'app_live_access'
+        | 'app_webhook_live';
+      /** app_webhook_live: the new address's host, never its path. */
+      host?: string;
+      /** Unique per action, so one notice goes per action. */
+      dedupe: string;
+    };
+  },
+  work: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  const outcome = await db.transaction(async (tx) => {
+    await refuseWhileHeld(tx, input.userId, input.now);
+    const spent = await spendLiveKeyCodeIn(tx, {
+      userId: input.userId,
+      now: input.now,
+      code: input.confirm.code,
+      secret: input.confirm.secret,
+    });
+    if ('refused' in spent)
+      return { done: false as const, refused: spent.refused };
+    const value = await work(tx);
+    await enqueueMail(tx, input.confirm.sealing, {
+      type: 'developer_live_key_made',
+      to: spent.email,
+      userId: input.userId,
+      data: {
+        name: input.notice.name,
+        last4: input.notice.last4,
+        how: input.notice.how,
+        ...(input.notice.host ? { host: input.notice.host } : {}),
+      },
+      dedupeKey: `developer_live_key_made:${input.notice.dedupe}`,
+      now: input.now,
+    });
+    return { done: true as const, value };
+  });
+  if (!outcome.done) throw codeRefusal(outcome.refused);
+  return outcome.value;
+}
+
 const LIMIT_OF = {
   secret: 'live_secret_keys',
   publishable: 'live_publishable_keys',
@@ -589,8 +648,19 @@ export async function queueSecretKeyInBrowserMail(
   sealing: MailSealing,
   input: { keyUuid: string; now?: Date },
 ): Promise<boolean> {
+  return db.transaction((tx) =>
+    queueSecretKeyInBrowserMailIn(tx, sealing, input),
+  );
+}
+
+/** The same, inside the caller's transaction (step 10 records the leak alert with it). */
+export async function queueSecretKeyInBrowserMailIn(
+  tx: Tx,
+  sealing: MailSealing,
+  input: { keyUuid: string; now?: Date },
+): Promise<boolean> {
   const now = input.now ?? new Date();
-  return db.transaction(async (tx) => {
+  {
     const [row] = await tx
       .select({
         userId: apiKeys.userId,
@@ -619,7 +689,7 @@ export async function queueSecretKeyInBrowserMail(
       now,
     });
     return true;
-  });
+  }
 }
 
 export interface ApiKeyRecord {
@@ -727,7 +797,9 @@ export async function touchApiKey(
 
 export interface ApiRequestRow {
   at: Date;
-  keyId: string;
+  /** The key that called, or null for an OAuth app's call (then `grantId`, step 8). */
+  keyId: string | null;
+  grantId?: string | null;
   userId: string;
   mode: ApiKeyMode;
   method: string;

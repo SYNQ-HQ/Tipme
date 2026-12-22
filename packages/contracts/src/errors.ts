@@ -298,8 +298,17 @@ export const apiErrorCodes = [
   // made or rolled for 72 hours after an email change (409, with `availableFrom`); the account's 200
   // test events a UTC day are used (429).
   'API_KEY_ROLL_RUNNING',
+  // OAuth apps (public API step 8): over the plan's apps (403, the board's slip); not the caller's
+  // app (404); an action the app's review state doesn't allow (409, e.g. editing a suspended app).
+  'APP_LIMIT_REACHED',
+  'OAUTH_APP_NOT_FOUND',
+  'OAUTH_APP_STATE',
   'LIVE_KEY_HELD',
   'WEBHOOK_TEST_LIMIT',
+  // Ops → Developers (public API step 10): no such leak alert (404); a limit cut below half its value
+  // in force without `confirmLargeChange` (400, as PLAN_FEES_CONFIRM_REQUIRED).
+  'KEY_ALERT_NOT_FOUND',
+  'DEVELOPER_LIMITS_CONFIRM_REQUIRED',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

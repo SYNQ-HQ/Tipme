@@ -30,3 +30,6 @@ review-screens/
 # What each e2e and integration run planned and ran (scripts/run-e2e.mjs, scripts/test-integration.mjs)
 /e2e-ledger/
 /integration-ledger/
+
+# The docs build writes it from the changelog feed (public API step 13); never committed.
+apps/docs/public/whats-new-version.txt

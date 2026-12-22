@@ -12,6 +12,8 @@ import {
   purgeDeveloperTestData,
   purgeApiEvents,
   purgeIdempotencyKeys,
+  purgeKeyAlerts,
+  purgeOAuthLeftovers,
   releaseStaleApiCheckoutClaims,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
@@ -25,6 +27,8 @@ import { LOGGER } from '../tokens.js';
 const SWEEP_EVERY_MS = 60_000;
 /** Retention runs every tenth sweep (10 minutes). */
 const PURGE_EVERY_RUNS = 10;
+/** Step 10: key-leak alerts are kept one year. */
+export const KEY_ALERT_DAYS = 365;
 /** Test checkouts, tips and events are kept 30 days. */
 export const TEST_DATA_DAYS = 30;
 const BATCH = 500;
@@ -37,7 +41,7 @@ const RELEASE = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call
 /**
  * The checkouts' clock (step 2; live checkouts from step 3): expires due test and live checkouts so
  * `checkout.expired` is recorded even when nobody reads them, releases live claims whose Pay died
- * before an intent was made, and deletes old test data, idempotency keys and (step 4) live events. Every public process runs it, but
+ * before an intent was made, and deletes old test data, idempotency keys, (step 4) live events and (step 8) expired OAuth codes and tokens. Every public process runs it, but
  * one run at a time: a run is skipped while this process's last one is still going, or while another
  * copy holds the Redis lock, so two copies never run the batched deletes at once. Failures are logged
  * and retried at the next run.
@@ -116,6 +120,15 @@ export class TestModeSweepService
       await purgeApiEvents(
         db,
         new Date(now.getTime() - API_EVENT_DAYS * 86_400_000),
+      );
+      // Step 8, fix round 1 (M-7): OAuth codes and tokens a day past expiry, and unused logos. Here,
+      // not a queued job, so nothing is left in Redis (the 21 Nov Redis-full incident).
+      await purgeOAuthLeftovers(db, now, { batch: BATCH });
+      // Step 10: key-leak alerts, one year.
+      await purgeKeyAlerts(
+        db,
+        new Date(now.getTime() - KEY_ALERT_DAYS * 86_400_000),
+        { batch: BATCH },
       );
     }
   }

@@ -90,6 +90,10 @@ services:
       AUTH_CODE_SECRET: ${AUTH_CODE_SECRET:?}
       # CI signs changelog drafts and deploy syncs with this; blank means those routes are off (404).
       CHANGELOG_SIGNING_SECRET: ${CHANGELOG_SIGNING_SECRET:-}
+      # GitHub secret scanning (public API step 10): GitHub's report-signing keys (blank: GitHub's meta
+      # API) and an optional token sent only there. The public API fetches them over `egress`.
+      GITHUB_SECRET_SCANNING_KEYS_URL: ${GITHUB_SECRET_SCANNING_KEYS_URL:-}
+      GITHUB_SECRET_SCANNING_TOKEN: ${GITHUB_SECRET_SCANNING_TOKEN:-}
       MAIL_DEFAULT_PROVIDER: ${MAIL_DEFAULT_PROVIDER:-mock}
       ZEPTOMAIL_API_KEY: ${ZEPTOMAIL_API_KEY:-}
       ZEPTOMAIL_API_BASE: ${ZEPTOMAIL_API_BASE:-}

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { forbiddenIn } from './forbidden.mjs';
+import { assertWhatsNewSafe, assertWhatsNewShape } from './whats-new-page.mjs';
 
 const content = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -26,8 +27,12 @@ export const PAGES = [
   'guides/tip-links-and-qr',
   'guides/api-keys',
   'guides/test-mode',
+  'guides/checkouts',
+  'guides/idempotency',
   'guides/webhooks',
+  'guides/rate-limits',
   'guides/connect-with-tipme',
+  'guides/going-live',
   'whats-new',
 ];
 
@@ -39,16 +44,30 @@ for (const slug of PAGES) {
   });
 }
 
-// Nothing of the public API is built yet: every page that describes it says so.
-for (const slug of PAGES.filter((s) => s !== 'guides/tip-links-and-qr')) {
-  test(`${slug} marks what is not built as Coming soon`, () => {
-    assert.match(page(slug), /Coming soon/);
+// Open in production (owner, 22 Dec 2026: "remove 'Not open yet'"): the developer API, test mode,
+// keys, checkouts, reads, webhooks, the button and tip links. These pages carry no not-open wording.
+// Connect with TipMe (oauth_apps is off) keeps its callout; What's new is generated and says it with
+// its own line.
+export const OPEN_PAGES = PAGES.filter(
+  (s) => s !== 'guides/connect-with-tipme' && s !== 'whats-new',
+);
+
+for (const slug of OPEN_PAGES) {
+  test(`${slug} is open: no "Not open yet" or "Coming soon"`, () => {
+    assert.doesNotMatch(page(slug), /not open yet|coming soon/i);
   });
 }
 
-// Step 7: ?amount= and ?src= are described, behind a "Not open yet" callout until they open in
-// production; what comes later is still marked Coming soon.
-test('tip links describe the link, the QR code, ?amount= and ?src=, not open yet', () => {
+test('connect with TipMe still says it is not open yet', () => {
+  assert.match(
+    page('guides/connect-with-tipme'),
+    /<Callout title="Not open yet">/,
+  );
+});
+
+// Step 7: ?amount= and ?src= are read by the tip page on main (packages/contracts/src/tip-link.ts,
+// parseTipLink), so they are described with no callout.
+test('tip links describe the link, the QR code, ?amount= and ?src=', () => {
   const text = page('guides/tip-links-and-qr');
   assert.match(text, /https:\/\/usetipme\.xyz\/@yourhandle/);
   assert.match(text, /My QR/);
@@ -56,20 +75,61 @@ test('tip links describe the link, the QR code, ?amount= and ?src=, not open yet
     '## A starting amount and a source tag',
   );
   assert.doesNotMatch(today, /\?amount=|\?src=/);
-  assert.match(rest, /<Callout title="Not open yet">/);
+  assert.doesNotMatch(text, /<Callout/);
   assert.match(rest, /\?amount=5000&src=menu/);
   assert.match(rest, /src=qr/);
 });
 
-test('the button guide is not open yet, checks the origin and is not proof of payment', () => {
+test('the button guide checks the origin and is not proof of payment', () => {
   const text = page('guides/button-and-widget');
-  assert.match(text, /<Callout title="Not open yet">/);
+  assert.doesNotMatch(text, /<Callout title="Not open yet">/);
   assert.doesNotMatch(text, /embed\.js|data-handle/);
   assert.match(text, /\/embed\/v1\.js/);
   assert.match(text, /event\.origin !== 'https:\/\/usetipme\.xyz'/);
   assert.match(text, /not proof of payment/i);
   assert.match(text, /GET \/v1\/tips\/\{id\}/);
 });
+
+// Step 8: Connect with TipMe is built, behind a "Not open yet" callout until oauth_apps opens.
+test('connect with TipMe is not open yet and describes PKCE, refresh rotation and revoking', () => {
+  const text = page('guides/connect-with-tipme');
+  assert.match(text, /<Callout title="Not open yet">/);
+  assert.match(text, /code_challenge_method=S256/);
+  assert.match(text, /grant_type=refresh_token/);
+  assert.match(text, /\/oauth\/revoke/);
+  assert.match(text, /app\.authorization\.revoked/);
+  assert.match(text, /Bearer \$TIPME_ACCESS_TOKEN/);
+  assert.doesNotMatch(text, /tm_cs_[A-Za-z0-9]|tm_ort_[A-Za-z0-9]/);
+});
+
+// The docs build with WHATS_NEW_FEED_URL set (the Deploy docs workflow) replaces the committed page
+// with one made from the live feed, and writes public/whats-new-version.txt beside it. That page is
+// whatever production holds (open or not, empty or not, PR numbers or not), so it is held only to
+// the general rules; the committed copy is also checked word for word (review round 1, I1).
+const feedBuilt = existsSync(
+  join(content, '..', '..', 'public', 'whats-new-version.txt'),
+);
+
+test('What’s new has the page’s shape and nothing in it can run', async () => {
+  const text = page('whats-new');
+  assertWhatsNewShape(text);
+  await assertWhatsNewSafe(text);
+});
+
+test(
+  'the committed What’s new is the generated page: the not-open line, then the 18 Dec notes',
+  { skip: feedBuilt && 'built from the live feed' },
+  () => {
+    const text = page('whats-new');
+    assert.match(text, /Made by scripts\/whats-new\.mjs/);
+    assert.match(text, /^<NotOpenYet \/>$/m);
+    assert.match(text, /^## 18 December 2026$/m);
+    assert.match(text, /^- \*\*Webhooks:\*\* /m);
+    assert.match(text, /^- \*\*Balance:\*\* /m);
+    // No PR numbers, no hand-written callouts.
+    assert.doesNotMatch(text, /#5\d\d|<Callout/);
+  },
+);
 
 test('the quick start uses a test key, never a live one', () => {
   const text = page('quick-start');

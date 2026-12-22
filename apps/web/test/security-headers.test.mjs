@@ -287,3 +287,23 @@ test('the /embed page may be cached for a minute, by shared caches for five (dec
   // (embed-case-redirect.test.mjs, embed-page.spec.ts).
   assert.equal(sentHeaders('/Embed/ada').get('x-frame-options'), undefined);
 });
+
+test('the consent page (/oauth/authorize) is never framed: the site-wide refusal covers it', () => {
+  const source = new RegExp(`^${SITE_SOURCE}$`);
+  assert.match('/oauth/authorize', source);
+  const headers = new Map(
+    securityHeaders({ apiOrigin: API, dev: false, frames: false }).map((h) => [
+      h.key,
+      h.value,
+    ]),
+  );
+  assert.equal(headers.get('X-Frame-Options'), 'DENY');
+  assert.deepEqual(
+    directives(headers.get('Content-Security-Policy')).get('frame-ancestors'),
+    ["'none'"],
+  );
+  // No narrower entry overrides it for this path.
+  for (const route of routeHeaders({ apiOrigin: API, dev: false }))
+    if (route.source !== SITE_SOURCE)
+      assert.doesNotMatch(route.source, /oauth/, route.source);
+});

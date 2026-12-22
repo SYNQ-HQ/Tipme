@@ -3,12 +3,6 @@ title: Quick start
 description: Five minutes from nothing to your first tip button and your first API call.
 ---
 
-<Callout title="Coming soon">
-  The button and test keys are not available yet. This page shows the steps as
-  they will work, so you can plan. Today you can already share your [tip
-  link](/guides/tip-links-and-qr).
-</Callout>
-
 <Steps>
 <Step>
 
@@ -16,10 +10,12 @@ description: Five minutes from nothing to your first tip button and your first A
 
 Sign up at [usetipme.xyz](https://usetipme.xyz) and pick your handle. Your page is `https://usetipme.xyz/@yourhandle`.
 
+A new page starts not live. Put your page live with **Make my page live** in your dashboard: until then the API answers `NOT_FOUND` for it.
+
 </Step>
 <Step>
 
-### Add a tip button (Not open yet)
+### Add a tip button
 
 In your dashboard, open **Developers → Button & links**, pick a style and copy the snippet onto your site. It draws a button that opens your TipMe page, so card details are always entered on TipMe's checkout, never on your site. You need no key for it.
 
@@ -44,30 +40,67 @@ Copy the exact snippet, with its integrity hash, from your dashboard. See [Tip b
 </Step>
 <Step>
 
-### Make a test key (Coming soon)
+### Make a test key
 
-In your dashboard, under Developers, you will make a **test** secret key. Test keys start with `tm_test_sk_` and never touch real money. See [API keys](/guides/api-keys) and [Test mode](/guides/test-mode).
+In your dashboard, under Developers, make a **test** secret key. Test keys start with `tm_test_sk_` and never touch real money. See [API keys](/guides/api-keys) and [Test mode](/guides/test-mode).
 
 </Step>
 <Step>
 
-### Make your first request (Coming soon)
+### Make your first request
 
 Keep the key out of your code: put it in an environment variable, `TIPME_SECRET_KEY`, on your server. Then check it works and see your account, plan, mode and limits:
 
-```bash
+```bash tab="curl"
 curl https://open.usetipme.xyz/v1/me \
   -H "Authorization: Bearer $TIPME_SECRET_KEY"
 ```
 
-Then read any public tip page, enough to draw your own button:
+```js tab="JavaScript"
+// Node 18 or later.
+const response = await fetch('https://open.usetipme.xyz/v1/me', {
+  headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` },
+});
+console.log(await response.json());
+```
+
+```python tab="Python"
+import os
+
+import requests
+
+response = requests.get(
+    "https://open.usetipme.xyz/v1/me",
+    headers={"Authorization": f"Bearer {os.environ['TIPME_SECRET_KEY']}"},
+    timeout=10,
+)
+print(response.json())
+```
+
+```php tab="PHP"
+<?php
+$ch = curl_init('https://open.usetipme.xyz/v1/me');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 10,
+    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . getenv('TIPME_SECRET_KEY')],
+]);
+$raw = curl_exec($ch);
+if ($raw === false) {
+    throw new RuntimeException('TipMe request failed: ' . curl_error($ch));
+}
+curl_close($ch);
+echo $raw;
+```
+
+Then read your own tip page, enough to draw your own button:
 
 ```bash
 curl https://open.usetipme.xyz/v1/pages/yourhandle \
   -H "Authorization: Bearer $TIPME_SECRET_KEY"
 ```
 
-Both routes are in the [API reference](/reference).
+Both routes are in the [API reference](/reference). Next, take a tip with a [checkout](/guides/checkouts).
 
 </Step>
 </Steps>

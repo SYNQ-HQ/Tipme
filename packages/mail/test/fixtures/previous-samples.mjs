@@ -156,4 +156,9 @@ export const PREVIOUS_SAMPLES = {
   developer_live_key_code: MAIL_TYPES.developer_live_key_code.sample,
   api_key_used_in_browser: MAIL_TYPES.api_key_used_in_browser.sample,
   developer_live_key_made: MAIL_TYPES.developer_live_key_made.sample,
+  // Public API step 8: a new type.
+  developer_app_review: MAIL_TYPES.developer_app_review.sample,
+  // Public API step 10: new types.
+  api_key_leaked: MAIL_TYPES.api_key_leaked.sample,
+  api_key_revoked_by_staff: MAIL_TYPES.api_key_revoked_by_staff.sample,
 };

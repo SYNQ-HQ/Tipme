@@ -42,6 +42,13 @@ export const apiConfigSchema = z
     // Signs CI's changelog requests (drafts, pending, releases). Unset: those routes answer 404.
     // Never logged.
     CHANGELOG_SIGNING_SECRET: z.string().min(32).optional(),
+    // GitHub secret scanning (public API step 10): where GitHub's report-signing public keys are
+    // listed, and an optional token sent only there, so GitHub's rate limit for unauthenticated calls
+    // can't refuse the lookup. Staging points the URL at a local file to test before enrolment.
+    GITHUB_SECRET_SCANNING_KEYS_URL: z
+      .url({ protocol: /^https?$/ })
+      .default('https://api.github.com/meta/public_keys/secret_scanning'),
+    GITHUB_SECRET_SCANNING_TOKEN: z.string().min(1).optional(),
     // Preview cookie scope shared by the web and API hosts, e.g. staging.example.com.
     PREVIEW_COOKIE_DOMAIN: z
       .string()

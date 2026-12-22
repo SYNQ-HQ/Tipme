@@ -150,6 +150,12 @@ test('the live side answers only while developer_api is on; the overview says wh
   await setSwitch(database.pool, 'developer_api', false);
   const overview = await (await call('GET', `${BASE}/overview`)).json();
   assert.deepEqual(overview.data.modes, { test: true, live: false });
+  // Connect with TipMe (step 8): the Apps tab shows only while oauth_apps is on.
+  assert.equal(overview.data.oauthApps, false);
+  await setSwitch(database.pool, 'oauth_apps', true);
+  const withApps = await (await call('GET', `${BASE}/overview`)).json();
+  assert.equal(withApps.data.oauthApps, true);
+  await setSwitch(database.pool, 'oauth_apps', false);
   for (const path of [
     `${BASE}/keys?mode=live`,
     `${BASE}/requests?mode=live`,

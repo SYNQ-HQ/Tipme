@@ -14,6 +14,13 @@ export const publicRateBase = (
   userId: string,
 ): string => `rl:${queuePrefix}:public:${mode}:${kind}:${userId}`;
 
+/** An OAuth app's own window (step 8, decision 13): per app and mode, across its grants. */
+export const appRateBase = (
+  queuePrefix: string,
+  mode: ApiKeyMode,
+  appUuid: string,
+): string => `rl:${queuePrefix}:public:${mode}:app:${appUuid}`;
+
 export const publicMinuteKey = (base: string, now: number): string =>
   `${base}:m:${Math.floor(now / RATE_MINUTE_MS)}`;
 

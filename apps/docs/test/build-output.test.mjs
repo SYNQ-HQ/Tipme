@@ -40,8 +40,12 @@ const PAGES = [
   'guides/tip-links-and-qr',
   'guides/api-keys',
   'guides/test-mode',
+  'guides/checkouts',
+  'guides/idempotency',
   'guides/webhooks',
+  'guides/rate-limits',
   'guides/connect-with-tipme',
+  'guides/going-live',
   'whats-new',
 ];
 
@@ -51,14 +55,28 @@ test('the static export has every page and a 404 page', { skip }, () => {
   assert.ok(existsSync(join(out, '404.html')));
 });
 
-test('every page shows the preview notice', { skip }, () => {
+// Open in production (owner, 22 Dec 2026): the preview banner is gone from every page.
+test('no page shows the preview notice', { skip }, () => {
   for (const page of PAGES)
-    assert.match(
+    assert.doesNotMatch(
       visible(html(page)),
-      /The TipMe API is not open yet/,
+      /The TipMe API is not open yet|Preview\./,
       page || 'home',
     );
 });
+
+// The API's doc_url is https://docs.usetipme.xyz/errors#CODE: the anchor must survive the build.
+test(
+  'the built errors page has an anchor for each code',
+  { skip },
+  async () => {
+    const { PUBLIC_API_ERROR_CODES } =
+      await import('../../../packages/contracts/src/public-api/errors.ts');
+    const markup = html('errors');
+    for (const code of PUBLIC_API_ERROR_CODES)
+      assert.match(markup, new RegExp(`id="${code}"`), code);
+  },
+);
 
 test(
   'the reference renders GET /v1/me and GET /v1/pages/{handle}',
@@ -75,7 +93,7 @@ test(
       .join('\n');
     assert.match(text, /\/v1\/me\b/);
     assert.match(text, /\/v1\/pages\/\{handle\}/);
-    assert.match(text, /Try it is coming with test mode/);
+    assert.match(text, /Try it isn’t on these pages yet/);
   },
 );
 
@@ -121,3 +139,57 @@ test('no page loads third-party code or fonts', { skip }, () => {
     );
   }
 });
+
+// Public API step 13 (board W2): What's new as built. The words of the two fixed pieces come from
+// components/mdx.tsx, never from a note.
+test(
+  'What’s new shows the board’s not-open line and day headings',
+  { skip },
+  () => {
+    const text = visible(html('whats-new'));
+    assert.match(text, /What’s new|What's new/);
+    assert.match(
+      text,
+      /Changes for developers, newest first\. From TipMe’s own changelog\./,
+    );
+    if (/<NothingYet|Nothing yet\./.test(text)) return;
+    assert.match(text, /\d{1,2} [A-Z][a-z]+ 20\d\d/);
+  },
+);
+
+// A build from the stub feed (WHATS_NEW_FEED_URL pointing at a local server whose notes try to run
+// code; out/whats-new-version.txt is then the stub's version) must show every attempt as plain text.
+const STUB_VERSION = 'e'.repeat(64);
+const stubBuild =
+  existsSync(join(out, 'whats-new-version.txt')) &&
+  readFileSync(join(out, 'whats-new-version.txt'), 'utf8').trim() ===
+    STUB_VERSION;
+test(
+  'notes that try to run code show as plain text in the built page',
+  { skip: skip || (stubBuild ? false : 'not a stub-feed build') },
+  () => {
+    const markup = html('whats-new');
+    const main = markup.slice(
+      markup.indexOf('<article'),
+      markup.indexOf('</article>'),
+    );
+    const text = visible(main);
+    for (const attempt of [
+      '{process.env.HOME}',
+      '<script>window.pwned=1</script>',
+      '<Callout title="x">callout</Callout>',
+      "import x from 'y'",
+      '{1+1}',
+    ])
+      assert.ok(text.includes(attempt), attempt);
+    assert.doesNotMatch(main, /<script>window\.pwned/);
+    assert.doesNotMatch(main, /<img[^>]+evil/);
+    assert.doesNotMatch(main, /href="(javascript:|https:\/\/evil)/);
+    // `{id}` stays code, and a link to the docs stays a link.
+    assert.match(main, /<code[^>]*>[^<]*\{id\}/);
+    assert.match(
+      main,
+      /href="https:\/\/docs\.usetipme\.xyz\/guides\/webhooks"/,
+    );
+  },
+);

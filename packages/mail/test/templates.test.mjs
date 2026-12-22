@@ -505,6 +505,8 @@ test('no sample value reaches a subject or preheader', () => {
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
     announcement: ['subject', 'preheader'],
     service_notice: ['subject', 'preheader'],
+    // Public API step 8: the developer's own app's name, so they know which app staff decided on.
+    developer_app_review: ['appName'],
   };
   for (const [id, type] of Object.entries(MAIL_TYPES)) {
     const out = renderMail(id, type.sample, ctx);
@@ -1688,6 +1690,96 @@ test('the live key code covers making and rolling; the new-key notice names the 
     renderMail(
       'developer_live_key_made',
       { name: 'x', last4: 'h3Kd', how: 'made', key: 'tm_live_sk_x' },
+      ctx,
+    ),
+  );
+});
+
+test('fix round 1 (I-1): the code covers apps; app secrets and own-app live access send the notice', () => {
+  const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
+  assert.match(code.text, /give your own app live access/);
+  const cases = {
+    app_secret_made:
+      /client secret for your app “Example Books”, ending h3Kd, was made/,
+    app_secret_rolled:
+      /client secret for your app “Example Books” was rolled on your TipMe account\. The new secret ends h3Kd/,
+    app_live_access:
+      /Your app “Example Books” was given access to your live account/,
+  };
+  for (const [how, words] of Object.entries(cases)) {
+    const notice = renderMail(
+      'developer_live_key_made',
+      { name: 'Example Books', last4: 'h3Kd', how },
+      ctx,
+    );
+    assert.equal(
+      notice.subject,
+      how === 'app_live_access'
+        ? 'An app was given live access to your account'
+        : 'A live app secret was made on your account',
+    );
+    assert.match(notice.text, words);
+    assert.match(notice.text, /Developers, Apps/);
+    assert.doesNotMatch(notice.text, /tm_cs_|tm_oat_|tm_ort_/);
+    assert.equal(notice.snapshot, null);
+  }
+});
+
+test('an app review email names the app, carries staff’s reason word for word, and no secret', () => {
+  for (const decision of [
+    'approved',
+    'rejected',
+    'changes_approved',
+    'changes_rejected',
+    'suspended',
+    'restored',
+  ]) {
+    const reason =
+      decision === 'approved' ? null : 'The privacy link is broken.';
+    const out = renderMail(
+      'developer_app_review',
+      { appName: 'Example Books', decision, reason },
+      ctx,
+    );
+    assert.match(out.subject, /Example Books/);
+    if (reason) assert.match(out.text, /The privacy link is broken\./);
+    else assert.doesNotMatch(out.text, /reason:/);
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /tm_cs_|app_[0-9A-Za-z]{24}|bachs|licen[cs]ed|regulat|approved|insured|protected/i,
+    );
+  }
+});
+
+test('fix round 2: a live webhook address set on an app sends the notice, naming only its host', () => {
+  const notice = renderMail(
+    'developer_live_key_made',
+    {
+      name: 'Example Books',
+      last4: 'uvwx',
+      how: 'app_webhook_live',
+      host: 'hooks.example.com',
+    },
+    ctx,
+  );
+  assert.equal(notice.subject, 'A live webhook address was set on your app');
+  assert.match(
+    notice.text,
+    /live webhook address for your app “Example Books” was set to hooks\.example\.com/,
+  );
+  assert.match(notice.text, /connected accounts’ live events/);
+  assert.match(notice.text, /Developers, Apps/);
+  assert.equal(notice.snapshot, null);
+  // The host only for this kind; never a path or query.
+  assert.throws(() =>
+    renderMail(
+      'developer_live_key_made',
+      {
+        name: 'x',
+        last4: 'h3Kd',
+        how: 'app_webhook_live',
+        host: 'a.example/x?y',
+      },
       ctx,
     ),
   );

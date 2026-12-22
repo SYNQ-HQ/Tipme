@@ -1,6 +1,12 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
-import { PUBLIC_API_ERROR_CODES } from '@tipme/contracts';
+import {
+  OAUTH_ERRORS,
+  PUBLIC_API_ERROR_CODES,
+  revokeRequestSchema,
+  tokenRequestSchema,
+  tokenResponseSchema,
+} from '@tipme/contracts';
 import type { z } from 'zod';
 import {
   buildOpenApi,
@@ -10,6 +16,7 @@ import {
   type OpenApiRoute,
 } from '../openapi/document.js';
 import {
+  OAUTH_ENDPOINT,
   PUBLIC_ACCESS,
   PUBLIC_LIST,
   PUBLIC_RESPONSE,
@@ -20,7 +27,54 @@ import { createPublicApp } from './public-app.factory.js';
 type Json = Record<string, unknown>;
 
 /** The public app's guards, as the document shows them: the key, its kinds and scopes. */
+/** The OAuth token and revoke endpoints (step 8): form in, RFC 6749 JSON out, client auth. */
+function describeOAuthEndpoint(kind: 'token' | 'revoke'): Json {
+  return {
+    'x-tipme-access': 'oauth-client',
+    'x-tipme-rate-limit': 'client and address',
+    'x-tipme-switch': 'oauth_apps',
+    security: [{ oauthClient: [] }, {}],
+    requestBody: {
+      required: true,
+      content: {
+        'application/x-www-form-urlencoded': {
+          schema: jsonSchema(
+            kind === 'token' ? tokenRequestSchema : revokeRequestSchema,
+          ),
+        },
+      },
+    },
+    responses: {
+      '200': {
+        description:
+          kind === 'token'
+            ? 'Tokens (RFC 6749 5.1). Never cached.'
+            : 'Revoked, or the token was unknown (RFC 7009 2.2).',
+        content: {
+          'application/json': {
+            schema:
+              kind === 'token'
+                ? jsonSchema(tokenResponseSchema)
+                : { type: 'object' },
+          },
+        },
+      },
+      default: {
+        description: 'An RFC 6749 error (not the TipMe error shape).',
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/OAuthErrorResponse' },
+          },
+        },
+      },
+    },
+  };
+}
+
 function describePublicRoute({ handler, method }: OpenApiRoute): Json {
+  const oauth = Reflect.getMetadata(OAUTH_ENDPOINT, handler) as
+    'token' | 'revoke' | undefined;
+  if (oauth) return describeOAuthEndpoint(oauth);
   const rule = Reflect.getMetadata(PUBLIC_ACCESS, handler) as
     PublicAccessRule | undefined;
   if (!rule) return { 'x-tipme-access': 'public' };
@@ -66,7 +120,7 @@ export const PUBLIC_OPENAPI: OpenApiOptions = {
     title: 'TipMe developer API',
     version: '1',
     description:
-      'The public TipMe API at https://open.usetipme.xyz (generated: pnpm api:public-openapi). Send an API key as `Authorization: Bearer <key>`. Money is integer minor units as strings plus an ISO currency. Errors carry a stable code, a request id and a link to the docs.',
+      'The public TipMe API at https://open.usetipme.xyz (generated: pnpm api:public-openapi). Send an API key, or an app\'s access token from "Connect with TipMe" (`tm_oat_…`), as `Authorization: Bearer <key>`. Money is integer minor units as strings plus an ISO currency. Errors carry a stable code, a request id and a link to the docs.',
   },
   components: {
     securitySchemes: {
@@ -75,7 +129,13 @@ export const PUBLIC_OPENAPI: OpenApiOptions = {
         scheme: 'bearer',
         bearerFormat: 'tm_{test|live}_{sk|pk}_…',
         description:
-          'A TipMe API key. Secret keys (`sk`) only from servers; publishable keys (`pk`) only from the website origins listed on the key.',
+          "A TipMe API key. Secret keys (`sk`) only from servers; publishable keys (`pk`) only from the website origins listed on the key. An app's access token (`tm_oat_…`) works like a secret key with its grant's scopes, for the one account that connected it.",
+      },
+      oauthClient: {
+        type: 'http',
+        scheme: 'basic',
+        description:
+          "A server app's client id and client secret (or `client_id` and `client_secret` in the form). Public apps send `client_id` only.",
       },
     },
     schemas: {
@@ -83,6 +143,14 @@ export const PUBLIC_OPENAPI: OpenApiOptions = {
         type: 'object',
         required: ['data'],
         properties: { data: {} },
+      },
+      OAuthErrorResponse: {
+        type: 'object',
+        required: ['error'],
+        properties: {
+          error: { type: 'string', enum: [...OAUTH_ERRORS] },
+          error_description: { type: 'string' },
+        },
       },
       ErrorResponse: {
         type: 'object',

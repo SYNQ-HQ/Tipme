@@ -3,31 +3,198 @@ title: Connect with TipMe
 description: Let your app act for TipMe users who allow it, with OAuth 2.0.
 ---
 
-<Callout title="Coming soon">
-  Connect with TipMe is not available yet. This page describes it as it is being
-  built. Details may change before it opens.
+<Callout title="Not open yet">
+  Connect with TipMe is built but not open on usetipme.xyz yet. Until it opens,
+  the addresses on this page answer 404. Details on this page may change before
+  it opens.
 </Callout>
 
-## How it will work
+Connect with TipMe lets your app read a TipMe user's tips, balance and withdrawals, and send people to tip them, once that user allows it. It uses OAuth 2.0 with the authorization code flow and PKCE (S256). No app can ever move money, withdraw, change a user's bank, page or settings, or see a supporter's email or phone number.
 
-1. **Register your app** in your dashboard (Developers → Apps): name, logo, website, privacy policy, redirect addresses and the scopes you need. You get a client id starting with `app_` and, for server apps, a client secret starting with `tm_cs_`.
-2. **Send the user to TipMe** to allow your app. Every app uses the authorization code flow with PKCE (S256):
+## 1. Register your app
 
-   ```txt
-   https://usetipme.xyz/oauth/authorize
-   ```
+In your dashboard, open **Developers → Apps** and make an app:
 
-3. **The user sees a consent screen** with your app's name, website, review state and each permission in plain words, and chooses Allow or Cancel.
-4. **Swap the code for tokens** at:
+- its name, logo (optional; a square picture works best, and without one people see its first letter), website and privacy policy;
+- whether it runs on a server or in a browser or on a phone;
+- the redirect URIs TipMe may send people back to, matched exactly: `https` only, no fragment. `http://localhost` and `http://127.0.0.1` work for test connections only;
+- the scopes it asks for.
 
-   ```txt
-   https://open.usetipme.xyz/oauth/token
-   ```
+You get a client id that starts with `app_`. A server app also gets a client secret that starts with `tm_cs_`. TipMe shows the secret once: keep it on your server, never in a web page or an app. You can roll it later from the app's Credentials tab, and keep the old one working for 24 hours.
+
+A client secret works with real tips, so making or rolling one takes the same checks as a live API key: a code TipMe emails you, no new secret for 72 hours after your email changes, and an email telling you it happened.
+
+One app works in test and live. Test connections never touch real money.
+
+## 2. Send the person to TipMe
+
+Make a random `code_verifier` (43 to 128 characters), keep it, and send its SHA-256 as the `code_challenge`:
+
+```txt
+https://usetipme.xyz/oauth/authorize
+  ?response_type=code
+  &client_id=app_…
+  &redirect_uri=https://yourapp.example/oauth/tipme
+  &scope=pages:read tips:read
+  &state=…
+  &code_challenge=…
+  &code_challenge_method=S256
+  &mode=test
+```
+
+`state` is required: check it when the person comes back. `mode` is `live` unless you send `test`.
+
+The person signs in, sees your app's name and website, whether TipMe has reviewed it, and each permission in plain words, and chooses **Allow** or **Cancel**.
+
+- **Allow** sends them to your `redirect_uri` with `code` and your `state`. The code works once, for 10 minutes.
+- **Cancel** sends them back with `error=access_denied` and your `state`.
+- If the client id or redirect URI is wrong, TipMe does not send them back at all: they see that the link isn't right.
+
+Connecting your own app to your own account in live mode takes the live API key checks too: you enter a code TipMe emails you, and you get an email afterwards. It never skips the screen, even when nothing new is asked.
+
+## 3. Swap the code for tokens
+
+From your server, form-encoded:
+
+```bash
+curl https://open.usetipme.xyz/oauth/token \
+  -u "$TIPME_CLIENT_ID:$TIPME_CLIENT_SECRET" \
+  -d grant_type=authorization_code \
+  -d code=… \
+  -d redirect_uri=https://yourapp.example/oauth/tipme \
+  -d code_verifier=…
+```
+
+A server app sends its client id and secret with HTTP Basic (or as `client_id` and `client_secret` in the form). A browser or phone app sends `client_id` only.
+
+```json
+{
+  "access_token": "tm_oat_…",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "refresh_token": "tm_ort_…",
+  "scope": "pages:read tips:read",
+  "account": "acct_…",
+  "mode": "test"
+}
+```
+
+`account` is the connected person's account id: the same id their webhooks carry.
+
+## 4. Call the API
+
+Send the access token like a secret key:
+
+```bash
+curl https://open.usetipme.xyz/v1/tips \
+  -H "Authorization: Bearer $TIPME_ACCESS_TOKEN"
+```
+
+It works for the one account that connected your app, with the scopes they allowed, in the mode of the connection. `GET /v1/me` tells you which app and account a token is for.
+
+## Refresh tokens
+
+An access token lasts one hour. Get a new one with the refresh token:
+
+```bash
+curl https://open.usetipme.xyz/oauth/token \
+  -u "$TIPME_CLIENT_ID:$TIPME_CLIENT_SECRET" \
+  -d grant_type=refresh_token \
+  -d refresh_token="$TIPME_REFRESH_TOKEN"
+```
+
+Every refresh gives you a new refresh token: store it and drop the old one. A refresh token lasts 90 days from when it was made. If an old refresh token is used again, TipMe treats it as stolen: it ends the whole connection and your app receives `app.authorization.revoked` with reason `reuse`.
 
 ## Revoking
 
-A user can disconnect your app at any time in their TipMe settings. Its tokens stop working at once, and your app receives `app.authorization.revoked`.
+Your app can end a connection itself:
+
+```bash
+curl https://open.usetipme.xyz/oauth/revoke \
+  -u "$TIPME_CLIENT_ID:$TIPME_CLIENT_SECRET" \
+  -d token="$TIPME_REFRESH_TOKEN"
+```
+
+It answers 200 whether or not the token was known.
+
+A person can revoke your app at any time in **Settings → Sign-in and security → Connected apps**. Its tokens stop working at once.
+
+## Scopes
+
+| Scope                | What the person reads                                                     |
+| -------------------- | ------------------------------------------------------------------------- |
+| `pages:read`         | See your public tip page                                                  |
+| `checkouts:write`    | Send people to tip you (people always pay on TipMe, never inside the app) |
+| `tips:read`          | See your tips                                                             |
+| `tips.messages:read` | Read the messages with your tips (shown as private)                       |
+| `balance:read`       | See your balance                                                          |
+| `payouts:read`       | See your withdrawals, without bank details                                |
+| `events:read`        | See your recent activity                                                  |
+
+Ask only for what your app needs. If you later ask for more, the person sees which permissions are new.
+
+If you remove a scope from your app (once the change is reviewed, or at once for an app not yet reviewed), every connection loses it straight away, for API calls and webhooks. Your app receives `app.authorization.updated` with the scopes left. A connection left with none ends, with `app.authorization.revoked` and reason `scopes`. Adding a scope never widens a connection: the person has to allow it.
+
+## Test and live
+
+Send `mode=test` to make a test connection. It reads the account's test data, and its checkouts never take real money. Test connections may use `localhost` redirect URIs. See [Test mode](/guides/test-mode).
 
 ## Review
 
-An app works in test mode and on its owner's own account straight away. Before it can connect anyone else, TipMe reviews it.
+An app works in test mode, and on its owner's own account in live, straight away. Before anyone else can connect it live, send it for review from its Review tab. TipMe checks its name, privacy policy, scopes and redirect URIs. Changes to the name, website, redirect URIs or scopes go back to review; the reviewed version keeps working meanwhile.
+
+| App                   | Calls a minute, across all its connections |
+| --------------------- | ------------------------------------------ |
+| Not reviewed, or test | 60                                         |
+| Reviewed              | 600                                        |
+
+If TipMe suspends an app, all its tokens stop working, its open checkouts can't be paid and its queued webhooks stop. While the account that owns an app is suspended or deleted, its queued webhooks don't go out either. A suspended or deleted app's logo is no longer shown anywhere: people see its first letter.
+
+### Failed payments
+
+As with API keys, if many payments from your app's live checkouts fail within an hour on one account (10 on Free, 25 on Pro, 50 on Business Pro), TipMe pauses your app on that account for 24 hours. New checkouts are refused with `APP_PAUSED` (403), and open ones can't be paid. Your app keeps working on other accounts.
+
+Live checkouts never return to `localhost`, even if your app lists a `localhost` return URL for testing.
+
+## Webhooks
+
+Add a test and a live webhook URL to your app. It receives events for the accounts connected to it, only for what each connection's scopes allow: tip events need `tips:read`, withdrawal events `payouts:read`, and checkout events `checkouts:write` (only for checkouts your app made). Each body carries `account`. Bodies never carry a message, email or phone number. See [Webhooks](/guides/webhooks).
+
+The live webhook URL receives every connected account's live events, so adding or changing it takes the same checks as a live API key: a code TipMe emails you, no change for 72 hours after your email changes, and an email naming the new address's host. Removing it, or changing the test URL, needs no code.
+
+When a connection ends, your app receives `app.authorization.revoked`:
+
+```json
+{
+  "object": "authorization",
+  "grant": "grant_…",
+  "account": "acct_…",
+  "reason": "user"
+}
+```
+
+`reason` is `user` (the person revoked it), `app` (your app revoked it), `reuse` (an old refresh token was used again), `deleted` (the app was deleted) or `scopes` (you removed every scope the connection had).
+
+When you remove some of a connection's scopes, your app receives `app.authorization.updated`:
+
+```json
+{
+  "object": "authorization",
+  "grant": "grant_…",
+  "account": "acct_…",
+  "scopes": ["pages:read"]
+}
+```
+
+## Errors
+
+The token and revoke endpoints answer errors in OAuth's own shape, `{ "error": "invalid_grant" }`, not TipMe's usual envelope:
+
+| `error`                  | Means                                                                     |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `invalid_request`        | A field is missing or wrong, or you called too often (with `Retry-After`) |
+| `invalid_client`         | The client id or secret is wrong                                          |
+| `invalid_grant`          | The code or refresh token is wrong, used, expired, or for another app     |
+| `unsupported_grant_type` | Use `authorization_code` or `refresh_token`                               |
+
+The authorize step sends `access_denied`, `invalid_scope` or `invalid_request` back to your redirect URI, with your `state` when it had one.

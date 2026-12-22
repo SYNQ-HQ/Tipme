@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CHANGELOG_AUDIENCES,
+  CHANGELOG_DEVELOPER_TEXT_LIMIT,
   CHANGELOG_STAFF_TEXT_LIMIT,
   CHANGELOG_USER_TEXT_LIMIT,
   PROVIDER_WORD,
@@ -9,9 +10,14 @@ import {
   changelogPendingSchema,
   changelogReleaseSchema,
   changelogState,
+  developerFeedSchema,
+  developerTextProblems,
+  developerLinkAllowed,
   draftFromPullRequest,
   firstParagraph,
+  forDevelopersSection,
   forUsersSection,
+  OPS_CHANGELOG_VIEWS,
   hasUnapprovedEdit,
   opsChangelogEditSchema,
   opsChangelogQuerySchema,
@@ -76,12 +82,18 @@ test('draftFromPullRequest: empty For users makes a staff-only entry', () => {
       title: 'fix(ci): x',
       body: 'Why.\n\n## For users\n',
     }),
-    { staffText: 'fix(ci): x — Why.', userText: null, audience: 'staff' },
+    {
+      staffText: 'fix(ci): x — Why.',
+      userText: null,
+      audience: 'staff',
+      developerText: null,
+    },
   );
   assert.deepEqual(draftFromPullRequest({ title: 'fix(ci): x', body: null }), {
     staffText: 'fix(ci): x',
     userText: null,
     audience: 'staff',
+    developerText: null,
   });
 });
 
@@ -95,8 +107,146 @@ test('draftFromPullRequest: a For users section becomes the working user text, a
       staffText: 'feat(web): pinned notes — Adds pins.',
       userText: 'You can pin a supporter note.',
       audience: 'everyone',
+      developerText: null,
     },
   );
+});
+
+// Public API step 13: a "For developers" section drafts the developer note, beside "For users".
+test('draftFromPullRequest: a For developers section becomes the developer text', () => {
+  assert.deepEqual(
+    draftFromPullRequest({
+      title: 'feat(api): whole object',
+      body: 'Adds data.object.\n\n## For users\nNothing changes for you.\n\n## For developers\n<!-- hint -->\nWebhooks: each delivery carries\n`data.object`.\n\n## Evidence\nok',
+    }),
+    {
+      staffText: 'feat(api): whole object — Adds data.object.',
+      userText: 'Nothing changes for you.',
+      audience: 'everyone',
+      developerText: 'Webhooks: each delivery carries `data.object`.',
+    },
+  );
+  // Developers only: no user text keeps it out of the app.
+  assert.deepEqual(
+    draftFromPullRequest({
+      title: 't',
+      body: 'Why.\n\n### FOR DEVELOPERS\nBalance: `held` grew.',
+    }),
+    {
+      staffText: 't — Why.',
+      userText: null,
+      audience: 'staff',
+      developerText: 'Balance: `held` grew.',
+    },
+  );
+  assert.equal(forDevelopersSection('## For developers\n<!-- x -->\n'), null);
+  assert.equal(forDevelopersSection('## Scope\nx'), null);
+  assert.equal(forDevelopersSection(null), null);
+  assert.equal(forDevelopersSection('## For developers only\nno'), null);
+  const long = draftFromPullRequest({
+    title: 't',
+    body: `## For developers\n${'word '.repeat(300)}`,
+  });
+  assert.equal(CHANGELOG_DEVELOPER_TEXT_LIMIT, 1000);
+  assert.ok(points(long.developerText) <= 1000);
+  assert.match(long.developerText, /^(word )*word…$/);
+});
+
+test('developerTextProblems: the user checks, the length, and links only to the docs', () => {
+  assert.deepEqual(
+    developerTextProblems('Webhooks: see `data.object` in /guides/webhooks.'),
+    [],
+  );
+  assert.deepEqual(
+    developerTextProblems(
+      'Webhooks: read [the guide](https://docs.usetipme.xyz/guides/webhooks) or [this](/errors).',
+    ),
+    [],
+  );
+  // The existing fixture word; the name itself is never written here.
+  assert.deepEqual(developerTextProblems('Payouts via Bachs are faster'), [
+    'provider_name',
+  ]);
+  assert.deepEqual(developerTextProblems('The API is regulated'), [
+    'regulatory_claim',
+  ]);
+  assert.deepEqual(developerTextProblems('x'.repeat(1001)), ['too_long']);
+  assert.deepEqual(developerTextProblems('😀'.repeat(1000)), []);
+  for (const text of [
+    'See https://example.com/x',
+    'See [docs](https://example.com)',
+    'See [docs](http://docs.usetipme.xyz/x)',
+    'See [docs](https://docs.usetipme.xyz.evil.com/x)',
+    'See [docs](//evil.com/x)',
+    'See [docs](javascript:alert(1))',
+    'See https://usetipme.xyz/pricing',
+    'See www.example.com',
+    // Review round 1 (I2): targets a browser or the renderer could turn protocol-relative.
+    'See [the guide](/(/evil.example/login)',
+    'See [docs](/\\/evil.example)',
+    'See [docs](/\\evil.example)',
+    'See [docs](/</evil.example)',
+    'See [docs](/>/evil.example/x)',
+    'See [docs](https://docs.usetipme.xyz/\\/x)',
+    'See [docs](/&#47;evil.example)',
+    'See [docs](/a\tb)',
+  ])
+    assert.deepEqual(developerTextProblems(text), ['link_host'], text);
+  for (const target of [
+    '/',
+    '/errors',
+    '/guides/webhooks#retries',
+    '/errors?code=x',
+    'https://docs.usetipme.xyz',
+    'https://docs.usetipme.xyz/guides/webhooks',
+  ])
+    assert.equal(developerLinkAllowed(target), true, target);
+  for (const target of [
+    '//evil.example',
+    '/\\evil.example',
+    '/(/evil.example',
+    '/a b',
+    '/a)b',
+    '/a&b',
+    'https://docs.usetipme.xyz\\@evil.example',
+    'https://docs.usetipme.xyz.evil.example',
+  ])
+    assert.equal(developerLinkAllowed(target), false, target);
+});
+
+test('the developers view, the edit field and the public feed shape', () => {
+  assert.deepEqual(
+    [...OPS_CHANGELOG_VIEWS],
+    ['all', 'drafts', 'users', 'staff', 'developers'],
+  );
+  assert.equal(
+    opsChangelogQuerySchema.parse({ view: 'developers' }).view,
+    'developers',
+  );
+  for (const developerText of [null, 'x', '😀'.repeat(1000)])
+    assert.equal(
+      opsChangelogEditSchema.safeParse({ revision: 1, developerText }).success,
+      true,
+    );
+  // A note of only whitespace is refused too (review round 1, m5).
+  for (const developerText of ['', ' ', '  \n\t ', 'x'.repeat(1001), 5])
+    assert.equal(
+      opsChangelogEditSchema.safeParse({ revision: 1, developerText }).success,
+      false,
+    );
+  const feed = {
+    entries: [{ number: 548, liveAt: '2026-12-18T13:20:00.000Z', text: 'x' }],
+    version: 'a'.repeat(64),
+  };
+  assert.deepEqual(developerFeedSchema.parse(feed), feed);
+  for (const bad of [
+    { ...feed, version: 'xyz' },
+    { ...feed, extra: 1 },
+    { ...feed, entries: [{ ...feed.entries[0], text: '' }] },
+    { ...feed, entries: [{ ...feed.entries[0], liveAt: 'now' }] },
+    { ...feed, entries: Array(101).fill(feed.entries[0]) },
+  ])
+    assert.equal(developerFeedSchema.safeParse(bad).success, false);
 });
 
 test('staff text and user text are cut at a word within their limits, counted in code points', () => {
@@ -165,6 +315,39 @@ test('changelogState covers draft, approved, live, recorded and withdrawn', () =
       liveAt: '2026-11-06T10:00:00Z',
     }),
     'recorded',
+  );
+  // Step 13: a developer note needs approval even on a staff-only entry; approved, it goes live
+  // on the docs (never in the app).
+  assert.equal(
+    changelogState({ ...base, audience: 'staff', developerText: 'x' }),
+    'draft',
+  );
+  assert.equal(
+    changelogState({ ...base, audience: 'staff', developerText: null }),
+    'recorded',
+  );
+  assert.equal(
+    changelogState({
+      ...base,
+      audience: 'staff',
+      developerText: 'x',
+      publishedAudience: 'staff',
+      publishedDeveloperText: 'x',
+      publishedRevision: 2,
+    }),
+    'approved',
+  );
+  assert.equal(
+    changelogState({
+      ...base,
+      audience: 'staff',
+      developerText: 'x',
+      publishedAudience: 'staff',
+      publishedDeveloperText: 'x',
+      publishedRevision: 2,
+      liveAt: '2026-11-06T10:00:00Z',
+    }),
+    'live',
   );
   assert.equal(changelogState({ ...base, publishedRevision: 1 }), 'approved');
   assert.equal(

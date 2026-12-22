@@ -214,7 +214,7 @@ export class ApiKeysController {
  * LIVE_KEY_HELD with when live keys can be made again, SIGN_IN_LOCKED with when the lock ends; other
  * refusals as the filter maps them.
  */
-async function held<T>(work: () => Promise<T>): Promise<T> {
+export async function held<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {

@@ -1554,3 +1554,502 @@
 .dps .ops-giving-poster .dp-hi {
   overflow-wrap: anywhere;
 }
+
+/* ---------- Developers → Apps (public API step 8, boards A7–A8: .apdet, .aph3, .apquote, .apcheck) ---------- */
+.dps .ops-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dps .ops-empty b {
+  font-size: 18px;
+}
+.dps .ops-kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--card2);
+}
+.dps .ops-kv > div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.dps .ops-kv > div:first-child {
+  border-top: 0;
+}
+.dps .ops-kv dt {
+  flex: 0 0 auto;
+  color: var(--sub);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dps .ops-kv dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  font-weight: 700;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dps .ops-kv code {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-quiet);
+}
+.dps .ops-app-uri {
+  display: block;
+}
+.dps .ops-app-h3 {
+  margin: 8px 0 0;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.dps .ops-app-quote {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  font:
+    400 18px/1.35 var(--font-dm-serif),
+    Georgia,
+    serif;
+  transform: rotate(-0.6deg);
+}
+.dps .ops-app-check {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--sub);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dps .ops-app-quote {
+    transform: none;
+  }
+}
+/* Developers → Apps sits on the base (cream) scene, where the light ok and warn tag pairs fall
+   under AA for the small tags (warn #b45309 on #fdf0dc is 4.46:1), so their text is one step
+   darker (about 6.3:1 each). */
+.dps:not([data-theme='dark']) .ops-apps-poster {
+  --ok: #166534;
+  --warn: #92400e;
+}
+/* Public API step 13 (board W1 list): an entry with a "For developers" note shows on the docs. */
+.dps .ops-tag.ops-docs {
+  background: #7a32f9;
+  color: #ffffff;
+}
+/* Ops → Developers → Apps, fix round 1: the logo, the URL check, the history, and on phones each
+   label over its value (board A8). */
+.dps .ops-app-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 20px;
+  vertical-align: middle;
+}
+.dps .ops-app-tile.img {
+  background: #ffffff;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.dps .ops-app-nologo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.dps .ops-app-urls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.dps .ops-app-urlres {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--fg);
+}
+.dps .ops-app-urlbtn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 2px solid var(--fg);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+.dps .ops-app-urlbtn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.dps .ops-app-urlbtn:focus-visible {
+  outline: 3px solid #7a32f9;
+  outline-offset: 2px;
+}
+.dps .ops-app-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--card2);
+}
+.dps .ops-app-history li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.dps .ops-app-history li:first-child {
+  border-top: 0;
+}
+.dps .ops-app-history span {
+  color: var(--sub);
+  font-weight: 600;
+}
+.dps .ops-app-history q {
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .dps .ops-app .ops-kv > div {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .dps .ops-app .ops-kv dd {
+    text-align: left;
+  }
+}
+
+/* Ops → Developers (public API step 10, boards O1–O4; board CSS .opf). */
+.dps .ops-dev-poster .ops-ot tr.ops-hot {
+  box-shadow: inset 4px 0 0 #c0262d;
+}
+.dps .ops-dev-poster .ops-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  white-space: normal;
+}
+.dps .ops-dev-poster .ops-cell small {
+  font-weight: 600;
+  font-size: var(--text-xs);
+  color: var(--mute);
+}
+.dps .ops-dev-poster .ops-cell code,
+.dps .ops-dev-poster .ops-mono {
+  font:
+    600 13.5px ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.dps .ops-dev-poster .ops-url {
+  font:
+    600 13.5px ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.dps .ops-dev-poster .ops-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.dps .ops-dev-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.dps .ops-dev-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.dps .ops-dev-leaks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.dps .ops-dev-leaks-txt {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dps .ops-dev-leaks-txt small {
+  font-weight: 600;
+  color: var(--sub);
+}
+/* O2: the search is the giant thing (.osearch). */
+.dps .ops-keysearch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.dps .ops-keysearch select,
+.dps .ops-keysearch input {
+  height: 64px;
+  border-radius: 999px;
+  padding: 0 24px;
+  font:
+    700 17px ui-monospace,
+    Menlo,
+    monospace;
+  background: #ffffff;
+  color: #0b0b0b;
+  border: 0;
+  box-shadow: inset 0 0 0 2px #0b0b0b;
+}
+.dps .ops-keysearch input {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+.dps .ops-keysearch input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 3px #c0262d;
+}
+.dps .ops-keysearch .dp-pill {
+  height: 64px;
+  padding: 0 28px;
+  font-size: 17px;
+}
+.dps .ops-keyerr {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #c0262d;
+  font-weight: 700;
+  font-size: 14.5px;
+  max-width: 60ch;
+}
+.dps .ops-keyhint {
+  margin: 10px 0 0;
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--sub);
+  max-width: 60ch;
+}
+.dps .ops-key {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dps .ops-key-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.dps .ops-key-top .ops-key-name {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.dps .ops-key-top .ops-key-name b {
+  display: block;
+  font-weight: 800;
+  font-size: 18px;
+}
+.dps .ops-key-top .ops-key-name code {
+  font:
+    600 13.5px ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.dps .ops-dev-stamp {
+  display: inline-block;
+  margin: 8px 0 0;
+  font-weight: 800;
+  font-size: clamp(38px, 9cqi, 92px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  padding: 0.08em 0.22em 0.12em;
+  border: 0.09em solid currentColor;
+  border-radius: 0.18em;
+  color: #ffffff;
+  background: #7a32f9;
+  transform: rotate(-8deg);
+}
+.dps[data-scene='purple'] .ops-dev-stamp {
+  background: #0b0b0b;
+}
+/* O3: the change as a giant (.ochg), changed rows (.chg), the waiting note (.onote). */
+.dps .ops-chg {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-size: clamp(40px, 10cqi, 84px);
+  margin: 6px 0 4px;
+}
+.dps .ops-chg s {
+  text-decoration-thickness: 0.06em;
+  color: var(--sub);
+}
+.dps .ops-chg span {
+  font-size: 0.5em;
+  color: var(--sub);
+}
+.dps .ops-dev-poster .ops-ot td.ops-changed {
+  font-weight: 800;
+}
+.dps .ops-dev-poster .ops-ot td.ops-changed i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #7a32f9;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.dps .ops-dev-poster .ops-ot td small.ops-def {
+  display: block;
+  font-weight: 600;
+  font-size: var(--text-xs);
+  color: var(--mute);
+}
+.dps .ops-dev-poster .ops-ot tr.ops-ph td {
+  color: var(--sub);
+}
+.dps .ops-onote {
+  padding: 16px 18px;
+  border-radius: 4px;
+  background: #fffdf9;
+  color: #0b0b0b;
+  box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.55);
+  transform: rotate(-1.2deg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 640px;
+  margin-bottom: 12px;
+}
+.dps .ops-onote b {
+  font-weight: 800;
+}
+.dps .ops-onote .ops-onote-sub {
+  color: #45423d;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dps .ops-dev-poster .ops-olink {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.dps .ops-dev-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dps .ops-dev-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dps .ops-dev-form legend {
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.dps .ops-dev-form label.ops-radio {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+}
+.dps .ops-dev-form label.ops-radio small {
+  display: block;
+  color: var(--sub);
+  font-weight: 600;
+}
+.dps .ops-dev-form .ops-fielderr {
+  color: #c0262d;
+  font-weight: 700;
+  font-size: 14px;
+  margin: 4px 0 0;
+}
+@media (max-width: 700px) {
+  .dps .ops-dev-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The board's .gt .op columns drop when their card is narrower than 700px (a container query, as
+   the board's), so the key column keeps room. */
+.dps .ops-dev-poster .ops-card {
+  container: ops-dev-card / inline-size;
+}
+@container ops-dev-card (max-width: 700px) {
+  .dps .ops-dev-poster .ops-ot .ops-op {
+    display: none;
+  }
+}
+/* On the purple scene (O2) a card is black, as the board's .card there. */
+.dps[data-scene='purple'] .ops-dev-poster .ops-card {
+  --card: #0b0b0b;
+}
+
+/* Fix round 1 (boards O2 and O4): the owner's masked email and "Reveal…" (board .oreveal). */
+.dps .ops-dev-poster .ops-oreveal,
+.dps .ops-dev-form .ops-oreveal {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--hl);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.dps .ops-dev-poster .ops-revealed,
+.dps .ops-dev-form .ops-revealed {
+  display: block;
+  font-weight: 600;
+}
+.dps .ops-dev-poster .ops-reveal-form,
+.dps .ops-dev-form .ops-reveal-form {
+  display: block;
+  margin-top: 8px;
+  text-align: left;
+}

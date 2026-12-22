@@ -12,6 +12,7 @@ import {
   GIVING_SETTLEMENT_ISSUE_KINDS,
   GIVING_SETTLEMENT_NOTIFICATION_KINDS,
   GIVING_SETTLEMENT_SERIOUS_ACTIONS,
+  DEVELOPER_OPS_SERIOUS_ACTIONS,
   ISSUE_KINDS,
   OPS_CATALOGUE,
   OPS_PAGE_LOOKUP_PERMISSIONS,
@@ -135,7 +136,8 @@ test('the serious actions are the agreed forty-one', () => {
     new Set(SERIOUS_ACTIONS).size,
     41 +
       GIVING_ROUTE_SERIOUS_ACTIONS.length +
-      GIVING_SETTLEMENT_SERIOUS_ACTIONS.length,
+      GIVING_SETTLEMENT_SERIOUS_ACTIONS.length +
+      DEVELOPER_OPS_SERIOUS_ACTIONS.length,
   );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
@@ -263,7 +265,8 @@ test('changelog.edit is not sensitive; changelog.publish is, and names its serio
   // (account reset, Task 2); referrals.view and referrals.manage (referral links, Task 1);
   // bank_names.review (You collect bank-name check, Task 2).
   // giving.route and giving.fees (Giving phase 2 foundation): owner-only.
-  assert.equal(OPS_PERMISSIONS.length, 35);
+  // developers.view and developers.manage (public API step 8).
+  assert.equal(OPS_PERMISSIONS.length, 37);
   for (const name of ['giving.route', 'giving.fees']) {
     assert.equal(OPS_CATALOGUE[name].sensitive, true, name);
     assert.equal(OPS_CATALOGUE[name].group, 'money', name);

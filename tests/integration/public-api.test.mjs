@@ -145,7 +145,15 @@ test('a revoked key and a deleted owner’s key stop working', async () => {
   const { key, id } = await keyFor(ADA);
   assert.equal((await call('/v1/me', key)).status, 200);
   await revokeApiKey(database.db, id, ADA.userId);
-  await refused(await call('/v1/me', key), 401, 'UNAUTHENTICATED');
+  // Step 10 (fix round 1): a revoked key says so (KEY_REVOKED, 401).
+  await refused(await call('/v1/me', key), 401, 'KEY_REVOKED');
+  // A rolled-out key whose 24 hours ended answers as revoked too.
+  const rolled = await keyFor(ADA);
+  await database.pool.query(
+    `UPDATE api_keys SET expires_at = now() - interval '1 second' WHERE public_id = $1`,
+    [rolled.id],
+  );
+  await refused(await call('/v1/me', rolled.key), 401, 'KEY_REVOKED');
 
   const other = await keyFor(TOBI);
   await database.pool.query(

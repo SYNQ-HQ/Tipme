@@ -1219,6 +1219,27 @@
       "when": 1797683960931,
       "tag": "0173_tip_link_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1797737837045,
+      "tag": "0174_changelog_developer_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1797737897045,
+      "tag": "0175_oauth_apps",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1797767468255,
+      "tag": "0176_developer_key_alerts",
+      "breakpoints": true
     }
   ]
 }

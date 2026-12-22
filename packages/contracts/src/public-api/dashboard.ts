@@ -178,7 +178,10 @@ export interface RequestLogRow {
   status: number;
   requestId: string;
   durationMs: number;
-  key: { id: string; name: string; kind: ApiKeyKind; last4: string };
+  /** The key that called; null for an OAuth app's call (step 8), which shows the app instead. */
+  key: { id: string; name: string; kind: ApiKeyKind; last4: string } | null;
+  /** The app (its client id and name) that called for this account, or null for a key's call. */
+  app: { id: string; name: string } | null;
 }
 
 export interface RequestLogPage {
@@ -197,6 +200,8 @@ export interface RequestLogSummary {
 export interface DeveloperOverview {
   /** Which modes answer now: test while `developer_test_mode` is on, live while `developer_api` is. */
   modes: Record<ApiKeyMode, boolean>;
+  /** Connect with TipMe (step 8): Developers → Apps shows while the `oauth_apps` switch is on. */
+  oauthApps: boolean;
   steps: {
     testKey: boolean;
     testCall: boolean;

@@ -121,6 +121,14 @@ test('scenes follow the reference’s OSC map, pages under a route take its scen
   assert.equal(opsSceneFor('/ops/giving'), 'lilac');
   assert.equal(opsSceneFor('/ops/giving/fees'), 'lilac');
   assert.equal(opsSceneFor('/ops/giving/organisations/abc'), 'lilac');
+  // Public API step 10, boards O1–O4: overview ink, key lookup purple, limits lilac; leak alerts
+  // and step 8's Apps (A7–A8) stay on the base scene.
+  assert.equal(opsSceneFor('/ops/developers'), 'ink');
+  assert.equal(opsSceneFor('/ops/developers/keys'), 'purple');
+  assert.equal(opsSceneFor('/ops/developers/limits'), 'lilac');
+  assert.equal(opsSceneFor('/ops/developers/alerts'), null);
+  assert.equal(opsSceneFor('/ops/developers/apps'), null);
+  assert.equal(opsSceneFor('/ops/developers/apps/x'), null);
 });
 
 test('the All screens sheet groups today’s menu as SCREENS.md: Now, People, Money, Platform, Record, Staff', () => {
@@ -1386,11 +1394,14 @@ test("changelogRow: the staff text's first line, who sees it, today's stamp and 
   assert.deepEqual(changelogRow(CL), {
     change: 'Hold your balance to withdraw',
     forUsers: 'Everyone',
+    docs: false,
     state: 'Draft',
     tone: 'plain',
     merged: '12 Dec',
     notes: [],
   });
+  // Public API step 13: a "For developers" note adds the Docs tag (board W1 list).
+  assert.equal(changelogRow({ ...CL, forDevelopers: true }).docs, true);
   // Staff only: nothing for users, as the reference's dash.
   assert.equal(changelogRow({ ...CL, audience: 'staff' }).forUsers, '—');
   assert.equal(changelogRow({ ...CL, audience: 'pro' }).forUsers, 'Pro pages');

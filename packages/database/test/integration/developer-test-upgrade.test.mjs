@@ -135,6 +135,8 @@ test('0164 upgrades test mode rows written under 0163', async (t) => {
       'response_status',
       'response_body',
       'created_at',
+      // 0174 (step 8): an OAuth grant's entries.
+      'grant_id',
     ],
   );
   assert.equal((await q('SELECT * FROM api_idempotency_keys')).length, 0);
@@ -151,7 +153,9 @@ test('0164 upgrades test mode rows written under 0163', async (t) => {
     links.map((l) => `${l.t}->${l.r}:${l.d}`),
     [
       'api_idempotency_keys->api_keys:c',
+      'api_idempotency_keys->oauth_grants:c',
       'dev_test_checkouts->api_keys:c',
+      'dev_test_checkouts->oauth_grants:c',
       'dev_test_checkouts->profiles:c',
       'dev_test_checkouts->users:c',
       'dev_test_events->dev_test_checkouts:c',

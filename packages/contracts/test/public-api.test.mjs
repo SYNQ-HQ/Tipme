@@ -110,6 +110,9 @@ test('every public error code has a status, a message and a docs link, and names
   assert.equal(PUBLIC_API_ERRORS.API_CLOSED.status, 503);
   // Step 3: a key paused for card testing.
   assert.equal(PUBLIC_API_ERRORS.KEY_PAUSED.status, 403);
+  // Step 10 (fix round 1): a revoked or rolled-out key says so.
+  assert.equal(PUBLIC_API_ERRORS.KEY_REVOKED.status, 401);
+  assert.ok(PUBLIC_API_ERROR_CODES.includes('KEY_REVOKED'));
 });
 
 test('limits by plan are the spec’s defaults', () => {
@@ -124,6 +127,7 @@ test('limits by plan are the spec’s defaults', () => {
       live_secret_keys: 2,
       live_publishable_keys: 2,
       webhook_endpoints: 1,
+      oauth_apps: 1,
     },
     pro: {
       requests_per_minute: 300,
@@ -134,6 +138,7 @@ test('limits by plan are the spec’s defaults', () => {
       live_secret_keys: 10,
       live_publishable_keys: 10,
       webhook_endpoints: 5,
+      oauth_apps: 5,
     },
     business_pro: {
       requests_per_minute: 600,
@@ -144,6 +149,7 @@ test('limits by plan are the spec’s defaults', () => {
       live_secret_keys: 20,
       live_publishable_keys: 20,
       webhook_endpoints: 10,
+      oauth_apps: 10,
     },
   });
   assert.equal(TEST_MODE_REQUESTS_PER_MINUTE, 60);

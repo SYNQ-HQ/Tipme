@@ -18,6 +18,11 @@ export type OperationErrorCode =
   | 'INVALID_INPUT'
   // Public API keys: the account holds as many live secret keys as its plan allows.
   | 'KEY_LIMIT_REACHED'
+  // OAuth apps (public API step 8): over the plan's apps; not one of the caller's apps (or deleted);
+  // an action the app's state doesn't allow (a suspended app's edit, a second review request).
+  | 'APP_LIMIT_REACHED'
+  | 'OAUTH_APP_NOT_FOUND'
+  | 'OAUTH_APP_STATE'
   // The dashboard's key routes (step 6a): not one of the caller's working keys; a 24-hour roll while
   // another of that mode and kind runs; live keys held after an email change (`detail`: until when);
   // too many wrong live key codes.
@@ -32,6 +37,7 @@ export type OperationErrorCode =
   | 'PRO_REQUIRED'
   | 'PRO_ALREADY_RENEWED'
   | 'PLAN_FEES_CONFIRM_REQUIRED'
+  | 'DEVELOPER_LIMITS_CONFIRM_REQUIRED'
   | 'FEE_WAIVER_CONFIRM_REQUIRED'
   | 'PRO_PRICE_NOT_SET'
   | 'PRO_PRICE_CHANGED'

@@ -47,6 +47,8 @@ const PUBLIC_REVIEWED = [
   'POST /v1/auth/recover/code',
   'POST /v1/auth/recover/complete',
   'POST /v1/auth/verify',
+  // Step 8, fix round 1: an app's logo by its unguessable id, as the consent screen shows it.
+  'GET /v1/app-logos/{file}',
   'GET /v1/avatars/{profileId}/{file}',
   // TipMe Giving (Task 8): the giver's page, reads only, no rate limit (cached at the edge).
   // TipMe Giving (Task 12): a giver's receipt, read with the gift's status token like a tip's.
@@ -72,12 +74,16 @@ const PUBLIC_REVIEWED = [
   'POST /v1/handles/claim-link/preview',
   'GET /v1/mail/unsubscribe',
   'POST /v1/mail/unsubscribe',
+  // Public API step 8: the consent page asks which screen to show; it changes nothing.
+  'GET /v1/oauth/authorize/check',
   // Paid Pro (ADR-0015): the monthly price, read only and cached publicly; nothing private.
   'GET /v1/pro/price',
   // Business Pro's monthly price, same read-only shape and public cache as the personal one.
   'GET /v1/pro/business-price',
   // TipMe's fee per plan (owner, 18 Nov 2026), for copy: read only.
   'GET /v1/plan-fees',
+  // Public API step 13: approved, live developer notes for the docs' What's new: read only.
+  'GET /v1/changelog/developers',
   // The new dashboard's preview (owner, 13 Dec 2026): the web server asks with a signed ticket from
   // its own cookie (it can't read the API's session); answers one boolean, false for any bad ticket.
   'GET /v1/dashboard-preview',

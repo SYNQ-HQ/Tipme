@@ -28,6 +28,10 @@ export const EMPTY: Record<OpsChangelogView, { title: string; text: string }> =
       title: 'No staff-only entries.',
       text: 'Entries with no text for users are recorded here.',
     },
+    developers: {
+      title: 'No entries for developers.',
+      text: 'Entries tagged Developers show on docs.usetipme.xyz/whats-new once live.',
+    },
   };
 
 export function useChangelogList() {

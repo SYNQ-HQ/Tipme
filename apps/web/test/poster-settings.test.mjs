@@ -63,6 +63,8 @@ test('sectionForHash: a link to one part opens the section that holds it', () =>
     'this-device': 'notifications',
     contact: 'security',
     recovery: 'security',
+    // Connect with TipMe (step 8, board A5): the last part of Sign-in and security.
+    'connected-apps': 'security',
     pro: 'plan',
   };
   for (const [part, section] of Object.entries(parts))

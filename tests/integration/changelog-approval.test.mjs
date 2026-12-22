@@ -371,3 +371,42 @@ test('a text naming the payment provider cannot be asked for', async () => {
     code: 'CHANGELOG_EDITED_ELSEWHERE',
   });
 });
+
+// Public API step 13: a developers-only entry (no user text) is asked for and approved the same
+// way; the approver reads the note in the summary, and it is published as staff for the app.
+test('a developer note on its own is asked for, shown in full to the publisher, and published with no user text', async () => {
+  const publisher = await person();
+  const asker = await editor();
+  await entry({
+    user_text: null,
+    audience: 'staff',
+    developer_text: 'Webhooks: each delivery carries `data.object`.',
+  });
+  const outcome = await ask(asker);
+  assert.equal(outcome.state, 'pending');
+  const [row] = await q(`SELECT summary FROM approval_requests WHERE id = $1`, [
+    outcome.requestId,
+  ]);
+  assert.equal(
+    row.summary,
+    'Show developers this note on the docs, not in the app (#400). For developers (docs.usetipme.xyz/whats-new): “Webhooks: each delivery carries `data.object`.”',
+  );
+  await approve(outcome.requestId, publisher);
+  const [after] = await q(
+    `SELECT published_text, published_audience, published_developer_text FROM changelog_entries WHERE pr_number = 400`,
+  );
+  assert.deepEqual(after, {
+    published_text: null,
+    published_audience: 'staff',
+    published_developer_text: 'Webhooks: each delivery carries `data.object`.',
+  });
+  await entry({
+    pr_number: 402,
+    developer_text: 'Payouts via Bachs settle faster.',
+  });
+  await assert.rejects(ask(asker, 402), (error) => {
+    assert.equal(error.code, 'CHANGELOG_TEXT_NOT_ALLOWED');
+    assert.equal(error.detail, 'developer_provider_name');
+    return true;
+  });
+});

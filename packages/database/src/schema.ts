@@ -3840,6 +3840,10 @@ export const changelogEntries = pgTable(
     publishedText: text('published_text'),
     publishedAudience: text('published_audience'),
     publishedRevision: integer('published_revision'),
+    // Public API step 13: the "For developers" note (docs.usetipme.xyz/whats-new), edited and
+    // approved with the user text. The docs read only the published copy, once live.
+    developerText: text('developer_text'),
+    publishedDeveloperText: text('published_developer_text'),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     approvedBy: uuid('approved_by').references(() => users.id),
     // First time staging, then production, ran a commit containing merge_sha. live_at is never cleared.
@@ -3893,6 +3897,14 @@ export const changelogEntries = pgTable(
       sql`(${table.audience} = 'staff') = (${table.userText} IS NULL)`,
     ),
     check('changelog_entries_revision', sql`${table.revision} >= 1`),
+    check(
+      'changelog_entries_developer_text',
+      sql`${table.developerText} IS NULL OR char_length(${table.developerText}) BETWEEN 1 AND 1000`,
+    ),
+    check(
+      'changelog_entries_published_developer_text',
+      sql`${table.publishedDeveloperText} IS NULL OR char_length(${table.publishedDeveloperText}) BETWEEN 1 AND 1000`,
+    ),
     check(
       'changelog_entries_published_text',
       sql`${table.publishedText} IS NULL OR char_length(${table.publishedText}) BETWEEN 1 AND 280`,
@@ -6322,9 +6334,16 @@ export const apiKeys = pgTable(
     // The key this one was rolled from (step 6a): a roll chain shares its card-testing failures and
     // open checkouts, so rolling never resets a key's limits.
     rolledFrom: uuid('rolled_from').references((): AnyPgColumn => apiKeys.id),
+    // Step 10: who revoked it when its owner didn't (staff, or null for GitHub's report), and why.
+    revokedBy: uuid('revoked_by').references(() => users.id),
+    revokedReason: text('revoked_reason'),
   },
   (table) => [
     check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'api_keys_revoked_reason',
+      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('leaked', 'abuse', 'other', 'github')`,
+    ),
     check('api_keys_kind', sql`${table.kind} IN ('secret', 'publishable')`),
     check('api_keys_name', sql`char_length(${table.name}) BETWEEN 1 AND 60`),
     check('api_keys_hash', sql`octet_length(${table.secretHash}) = 32`),
@@ -6344,6 +6363,67 @@ export const apiKeys = pgTable(
 );
 
 /**
+ * Public API step 10: each time a key was found in public (GitHub secret scanning) or sent from a
+ * browser, and what TipMe did. One row per key and place (`dedupe`: `github:` and the SHA-256 of the
+ * address, or `browser:` and the UTC day), so a report sent again records nothing new. Kept one year
+ * (the public app's daily sweep). Never the key itself.
+ */
+export const developerKeyAlerts = pgTable(
+  'developer_key_alerts',
+  {
+    id: uuid('id').primaryKey(),
+    keyId: uuid('key_id')
+      .notNull()
+      .references(() => apiKeys.id),
+    kind: text('kind').notNull(),
+    outcome: text('outcome').notNull(),
+    // GitHub's `source` (commit, content, gist_content…); null for a browser call.
+    source: text('source'),
+    // The public address GitHub sent: shown to staff as text, never fetched.
+    url: text('url'),
+    dedupe: text('dedupe').notNull(),
+    ownerEmailed: boolean('owner_emailed').notNull(),
+    foundAt: timestamp('found_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    handledBy: uuid('handled_by').references(() => users.id),
+    handledNote: text('handled_note'),
+  },
+  (table) => [
+    unique('developer_key_alerts_key_dedupe').on(table.keyId, table.dedupe),
+    index('developer_key_alerts_found').on(table.foundAt.desc()),
+    index('developer_key_alerts_open')
+      .on(table.foundAt)
+      .where(sql`handled_at IS NULL`),
+    check(
+      'developer_key_alerts_kind',
+      sql`${table.kind} IN ('github', 'browser')`,
+    ),
+    check(
+      'developer_key_alerts_outcome',
+      sql`${table.outcome} IN ('revoked', 'kept_test', 'already_revoked', 'refused_browser')`,
+    ),
+    check(
+      'developer_key_alerts_source',
+      sql`${table.source} IS NULL OR char_length(${table.source}) BETWEEN 1 AND 40`,
+    ),
+    check(
+      'developer_key_alerts_url',
+      sql`${table.url} IS NULL OR (char_length(${table.url}) <= 2048 AND ${table.url} LIKE 'https://%')`,
+    ),
+    check(
+      'developer_key_alerts_note',
+      sql`${table.handledNote} IS NULL OR char_length(${table.handledNote}) BETWEEN 1 AND 500`,
+    ),
+    check(
+      'developer_key_alerts_handled',
+      sql`(${table.handledAt} IS NULL) = (${table.handledBy} IS NULL)`,
+    ),
+  ],
+);
+
+/**
  * One row per authenticated public API call, for the developer's request log (30 days, then deleted
  * by the public app). The route is its pattern (`/v1/pages/:handle`), never the URL: no query
  * strings, no bodies, no headers.
@@ -6355,9 +6435,9 @@ export const apiRequestLog = pgTable(
       .primaryKey()
       .generatedAlwaysAsIdentity(),
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
-    keyId: uuid('key_id')
-      .notNull()
-      .references(() => apiKeys.id),
+    // Exactly one of the two (step 8): the API key, or the OAuth grant whose token made the call.
+    keyId: uuid('key_id').references(() => apiKeys.id),
+    grantId: uuid('grant_id').references((): AnyPgColumn => oauthGrants.id),
     userId: uuid('user_id').notNull(),
     mode: text('mode').notNull(),
     method: text('method').notNull(),
@@ -6377,6 +6457,10 @@ export const apiRequestLog = pgTable(
       table.status,
     ),
     index('api_request_log_at').on(table.at),
+    check(
+      'api_request_log_caller',
+      sql`num_nonnulls(${table.keyId}, ${table.grantId}) = 1`,
+    ),
   ],
 );
 
@@ -6404,7 +6488,7 @@ export const developerLimits = pgTable(
     ),
     check(
       'developer_limits_name',
-      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'live_publishable_keys', 'webhook_endpoints')`,
+      sql`${table.name} IN ('requests_per_minute', 'requests_per_day', 'open_checkouts', 'checkouts_per_hour', 'failed_payments_per_hour', 'live_secret_keys', 'live_publishable_keys', 'webhook_endpoints', 'oauth_apps')`,
     ),
     check('developer_limits_value', sql`${table.value} BETWEEN 1 AND 1000000`),
     check('developer_limits_reason', sql`char_length(${table.reason}) > 0`),
@@ -6426,9 +6510,11 @@ export const devTestCheckouts = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    keyId: uuid('key_id')
-      .notNull()
-      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    // Exactly one of the two (step 8): the key, or the OAuth grant, that made it.
+    keyId: uuid('key_id').references(() => apiKeys.id, { onDelete: 'cascade' }),
+    grantId: uuid('grant_id').references((): AnyPgColumn => oauthGrants.id, {
+      onDelete: 'cascade',
+    }),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => profiles.id, { onDelete: 'cascade' }),
@@ -6462,6 +6548,13 @@ export const devTestCheckouts = pgTable(
     index('dev_test_checkouts_key_open')
       .on(table.keyId)
       .where(sql`status = 'pending'`),
+    index('dev_test_checkouts_grant_open')
+      .on(table.grantId)
+      .where(sql`status = 'pending'`),
+    check(
+      'dev_test_checkouts_caller',
+      sql`num_nonnulls(${table.keyId}, ${table.grantId}) = 1`,
+    ),
   ],
 );
 
@@ -6540,9 +6633,11 @@ export const devTestEvents = pgTable(
 export const apiIdempotencyKeys = pgTable(
   'api_idempotency_keys',
   {
-    keyId: uuid('key_id')
-      .notNull()
-      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    // Exactly one of the two (step 8): per API key, or per OAuth grant.
+    keyId: uuid('key_id').references(() => apiKeys.id, { onDelete: 'cascade' }),
+    grantId: uuid('grant_id').references((): AnyPgColumn => oauthGrants.id, {
+      onDelete: 'cascade',
+    }),
     key: text('key').notNull(),
     requestHash: bytea('request_hash').notNull(),
     responseStatus: integer('response_status'),
@@ -6550,7 +6645,13 @@ export const apiIdempotencyKeys = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    primaryKey({ columns: [table.keyId, table.key] }),
+    // Was the primary key (key_id, key) until step 8 made key_id nullable.
+    unique('api_idempotency_keys_key_id_key').on(table.keyId, table.key),
+    unique('api_idempotency_keys_grant_id_key').on(table.grantId, table.key),
+    check(
+      'api_idempotency_keys_caller',
+      sql`num_nonnulls(${table.keyId}, ${table.grantId}) = 1`,
+    ),
     check(
       'api_idempotency_keys_key',
       sql`char_length(${table.key}) BETWEEN 1 AND 255`,
@@ -6574,9 +6675,9 @@ export const apiCheckouts = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
-    keyId: uuid('key_id')
-      .notNull()
-      .references(() => apiKeys.id),
+    // Exactly one of the two (step 8): the key, or the OAuth grant, that made it.
+    keyId: uuid('key_id').references(() => apiKeys.id),
+    grantId: uuid('grant_id').references((): AnyPgColumn => oauthGrants.id),
     profileId: uuid('profile_id')
       .notNull()
       .references(() => profiles.id),
@@ -6624,6 +6725,13 @@ export const apiCheckouts = pgTable(
     index('api_checkouts_key_paying')
       .on(table.keyId, table.payStartedAt)
       .where(sql`status = 'paying'`),
+    index('api_checkouts_grant_open')
+      .on(table.grantId)
+      .where(sql`status = 'pending'`),
+    check(
+      'api_checkouts_caller',
+      sql`num_nonnulls(${table.keyId}, ${table.grantId}) = 1`,
+    ),
   ],
 );
 
@@ -6738,6 +6846,9 @@ export const webhookEndpoints = pgTable(
       .notNull()
       .defaultNow(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    // Step 8: an OAuth app's own endpoint (one per mode), owned by the app's owner (user_id). It gets
+    // every connected account's events its grants allow, and isn't shown in the Webhooks tab.
+    appId: uuid('app_id').references((): AnyPgColumn => oauthApps.id),
   },
   (table) => [
     check('webhook_endpoints_mode', sql`${table.mode} IN ('test', 'live')`),
@@ -6765,6 +6876,255 @@ export const webhookEndpoints = pgTable(
     index('webhook_endpoints_user')
       .on(table.userId, table.mode)
       .where(sql`deleted_at IS NULL`),
+    uniqueIndex('webhook_endpoints_app_mode')
+      .on(table.appId, table.mode)
+      .where(sql`app_id IS NOT NULL AND deleted_at IS NULL`),
+  ],
+);
+
+/*
+ * "Connect with TipMe" (public API step 8; spec "OAuth"). An app belongs to one TipMe account (its
+ * owner) and holds both modes; a grant is one account's permission for one app in one mode. Client
+ * secrets, codes and tokens are kept only as SHA-256 hashes; the client id (`app_…`) is the app's
+ * public id and is not a secret.
+ */
+export const oauthApps = pgTable(
+  'oauth_apps',
+  {
+    id: uuid('id').primaryKey(),
+    clientId: text('client_id').notNull().unique(),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.id),
+    name: text('name').notNull(),
+    // Reserved for the app logo (step 8 ships the first-letter tile; see the PR body).
+    logoUploadId: text('logo_upload_id'),
+    kind: text('kind').notNull(),
+    website: text('website').notNull(),
+    privacyUrl: text('privacy_url').notNull(),
+    redirectUris: text('redirect_uris').array().notNull(),
+    returnUrls: text('return_urls').array().notNull().default([]),
+    scopes: text('scopes').array().notNull(),
+    description: text('description').notNull().default(''),
+    // Null for public apps (they get none).
+    clientSecretHash: bytea('client_secret_hash'),
+    clientSecretLast4: text('client_secret_last4'),
+    clientSecretMadeAt: timestamp('client_secret_made_at', {
+      withTimezone: true,
+    }),
+    // After a roll kept the old secret: it still authenticates until previous_secret_until.
+    previousSecretHash: bytea('previous_secret_hash'),
+    previousSecretUntil: timestamp('previous_secret_until', {
+      withTimezone: true,
+    }),
+    reviewState: text('review_state').notNull().default('draft'),
+    // The developer's note sent with the last review request.
+    reviewNote: text('review_note'),
+    reviewSentAt: timestamp('review_sent_at', { withTimezone: true }),
+    // Staff's last reason (reject or suspend), shown to the developer word for word.
+    reviewReason: text('review_reason'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewedBy: uuid('reviewed_by').references(() => users.id),
+    // The state before a suspension, so restoring puts it back.
+    stateBeforeSuspension: text('state_before_suspension'),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('oauth_apps_kind', sql`${table.kind} IN ('server', 'public')`),
+    check(
+      'oauth_apps_review_state',
+      sql`${table.reviewState} IN ('draft', 'under', 'rejected', 'reviewed', 'suspended')`,
+    ),
+    check(
+      'oauth_apps_public_no_secret',
+      sql`${table.kind} = 'server' OR (${table.clientSecretHash} IS NULL AND ${table.previousSecretHash} IS NULL)`,
+    ),
+    check('oauth_apps_name', sql`char_length(${table.name}) BETWEEN 1 AND 40`),
+    check(
+      'oauth_apps_hash',
+      sql`${table.clientSecretHash} IS NULL OR octet_length(${table.clientSecretHash}) = 32`,
+    ),
+    check(
+      'oauth_apps_uris',
+      sql`cardinality(${table.redirectUris}) BETWEEN 1 AND 10 AND cardinality(${table.returnUrls}) <= 10 AND cardinality(${table.scopes}) >= 1`,
+    ),
+    check(
+      'oauth_apps_description',
+      sql`char_length(${table.description}) <= 1000`,
+    ),
+    index('oauth_apps_owner')
+      .on(table.ownerUserId)
+      .where(sql`deleted_at IS NULL`),
+    index('oauth_apps_review')
+      .on(table.reviewState, table.reviewSentAt)
+      .where(sql`deleted_at IS NULL`),
+  ],
+);
+
+/**
+ * Edits to a reviewed app's reviewed fields (decision 5): kept here until staff decide, while the
+ * reviewed values stay in force. At most one undecided revision per app.
+ */
+export const oauthAppRevisions = pgTable(
+  'oauth_app_revisions',
+  {
+    id: uuid('id').primaryKey(),
+    appId: uuid('app_id')
+      .notNull()
+      .references(() => oauthApps.id),
+    name: text('name').notNull(),
+    logoUploadId: text('logo_upload_id'),
+    website: text('website').notNull(),
+    privacyUrl: text('privacy_url').notNull(),
+    redirectUris: text('redirect_uris').array().notNull(),
+    returnUrls: text('return_urls').array().notNull(),
+    scopes: text('scopes').array().notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decision: text('decision'),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    reason: text('reason'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'oauth_app_revisions_decision',
+      sql`${table.decision} IS NULL OR ${table.decision} IN ('approved', 'rejected', 'withdrawn')`,
+    ),
+    uniqueIndex('oauth_app_revisions_open')
+      .on(table.appId)
+      .where(sql`decided_at IS NULL`),
+  ],
+);
+
+/** One account's permission for one app in one mode. One active grant per (app, user, mode). */
+export const oauthGrants = pgTable(
+  'oauth_grants',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    appId: uuid('app_id')
+      .notNull()
+      .references(() => oauthApps.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    mode: text('mode').notNull(),
+    scopes: text('scopes').array().notNull(),
+    createdAt: createdAt(),
+    // Allow pressed (first time, or again for new scopes).
+    allowedAt: timestamp('allowed_at', { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokedReason: text('revoked_reason'),
+    // The person removed a suspended app from Connected apps (it stays revoked).
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    // Card testing (fix round 1, I-4): many failed payments from this app's checkouts on this account
+    // within an hour pause it here for 24 hours. A new grant of the same app and account takes it on.
+    pausedUntil: timestamp('paused_until', { withTimezone: true }),
+  },
+  (table) => [
+    check('oauth_grants_mode', sql`${table.mode} IN ('test', 'live')`),
+    check(
+      'oauth_grants_revoked',
+      sql`(${table.revokedAt} IS NULL) = (${table.revokedReason} IS NULL)`,
+    ),
+    check(
+      'oauth_grants_reason',
+      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('user', 'app', 'reuse', 'deleted', 'suspended', 'scopes')`,
+    ),
+    check('oauth_grants_scopes', sql`cardinality(${table.scopes}) >= 1`),
+    uniqueIndex('oauth_grants_active')
+      .on(table.appId, table.userId, table.mode)
+      .where(sql`revoked_at IS NULL`),
+    index('oauth_grants_user').on(table.userId),
+    index('oauth_grants_app').on(table.appId, table.mode),
+  ],
+);
+
+/**
+ * App logos (fix round 1): the server's own 256×256 WebP re-encoding of an upload, kept here (they
+ * are small), owned by the account that uploaded it. An app or a waiting change names one by id; one
+ * nobody saved is purged after a day.
+ */
+export const oauthAppLogos = pgTable(
+  'oauth_app_logos',
+  {
+    id: uuid('id').primaryKey(),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.id),
+    bytes: bytea('bytes').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('oauth_app_logos_owner').on(table.ownerUserId),
+    index('oauth_app_logos_created').on(table.createdAt),
+  ],
+);
+
+/** Authorization codes: 10 minutes, single use, bound to the redirect URI and the PKCE challenge. */
+export const oauthCodes = pgTable(
+  'oauth_codes',
+  {
+    id: uuid('id').primaryKey(),
+    codeHash: bytea('code_hash').notNull().unique(),
+    grantId: uuid('grant_id')
+      .notNull()
+      .references(() => oauthGrants.id),
+    redirectUri: text('redirect_uri').notNull(),
+    codeChallenge: text('code_challenge').notNull(),
+    scopes: text('scopes').array().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('oauth_codes_hash', sql`octet_length(${table.codeHash}) = 32`),
+    index('oauth_codes_expires').on(table.expiresAt),
+  ],
+);
+
+/**
+ * Access (1 hour) and refresh (90 days, rotated on each use) tokens. `code_id` ties every token back
+ * to the code that started its chain, so a second use of a code revokes them all.
+ */
+export const oauthTokens = pgTable(
+  'oauth_tokens',
+  {
+    id: uuid('id').primaryKey(),
+    grantId: uuid('grant_id')
+      .notNull()
+      .references(() => oauthGrants.id),
+    codeId: uuid('code_id').references(() => oauthCodes.id),
+    kind: text('kind').notNull(),
+    tokenHash: bytea('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    // Refresh tokens only: set when it was swapped for a new pair.
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    replacedBy: uuid('replaced_by').references(
+      (): AnyPgColumn => oauthTokens.id,
+    ),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('oauth_tokens_kind', sql`${table.kind} IN ('access', 'refresh')`),
+    check('oauth_tokens_hash', sql`octet_length(${table.tokenHash}) = 32`),
+    check(
+      'oauth_tokens_used',
+      sql`${table.kind} = 'refresh' OR ${table.usedAt} IS NULL`,
+    ),
+    index('oauth_tokens_grant_live')
+      .on(table.grantId)
+      .where(sql`revoked_at IS NULL`),
+    index('oauth_tokens_code').on(table.codeId),
+    index('oauth_tokens_expires').on(table.expiresAt),
   ],
 );
 

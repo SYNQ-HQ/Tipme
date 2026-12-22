@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { publicApiCheckoutSchema } from './checkouts.js';
 import { API_KEY_MODES } from './keys.js';
+import { PUBLIC_API_SCOPES } from './scopes.js';
 
 /**
  * Reads of the public API (spec 2026-12-16-public-api-design, "First public routes"; step 4): the key
@@ -26,6 +27,10 @@ export const PUBLIC_API_EVENT_TYPES = [
   'tip.reversed',
   'payout.paid',
   'payout.failed',
+  // Step 8: sent only to the app whose grant ended, never written to the events tables.
+  'app.authorization.revoked',
+  // Fix round 1 (review of #558, I-3): the app's scopes were narrowed, and so was this connection.
+  'app.authorization.updated',
 ] as const;
 export type PublicApiEventType = (typeof PUBLIC_API_EVENT_TYPES)[number];
 
@@ -43,7 +48,8 @@ export const PUBLIC_PAYOUT_STATUSES = [
 export type PublicPayoutStatus = (typeof PUBLIC_PAYOUT_STATUSES)[number];
 
 /** `tipme`: the tip page, a link, a QR code or the button. `api_key`: a hosted checkout. */
-export const PUBLIC_TIP_SOURCES = ['tipme', 'api_key'] as const;
+// `app` (step 8): through a checkout an OAuth app made; `key` is then null.
+export const PUBLIC_TIP_SOURCES = ['tipme', 'api_key', 'app'] as const;
 
 export const publicApiTipSchema = z.object({
   object: z.literal('tip'),
@@ -125,6 +131,40 @@ export const publicApiPayoutSchema = z.object({
 });
 export type PublicApiPayout = z.infer<typeof publicApiPayoutSchema>;
 
+/** Why a connection ended, as `app.authorization.revoked` says (decision 17). */
+export const PUBLIC_AUTHORIZATION_REVOKE_REASONS = [
+  'user',
+  'app',
+  'reuse',
+  'deleted',
+  'scopes',
+] as const;
+
+/** `app.authorization.revoked`'s object: which grant ended, for which account, and why. */
+export const publicApiAuthorizationSchema = z.object({
+  object: z.literal('authorization'),
+  grant: idOf('grant'),
+  account: idOf('acct'),
+  reason: z.enum(PUBLIC_AUTHORIZATION_REVOKE_REASONS),
+});
+export type PublicApiAuthorization = z.infer<
+  typeof publicApiAuthorizationSchema
+>;
+
+/**
+ * `app.authorization.updated`'s object (fix round 1, I-3): the connection still works, with only these
+ * scopes now. Sent when the app's scopes were narrowed by an approved change or an edit.
+ */
+export const publicApiAuthorizationUpdateSchema = z.object({
+  object: z.literal('authorization'),
+  grant: idOf('grant'),
+  account: idOf('acct'),
+  scopes: z.array(z.enum(PUBLIC_API_SCOPES)).min(1),
+});
+export type PublicApiAuthorizationUpdate = z.infer<
+  typeof publicApiAuthorizationUpdateSchema
+>;
+
 /** An event and its object as it stands now (spec "Webhooks": each event carries current status). */
 export const publicApiEventSchema = z.object({
   object: z.literal('event'),
@@ -137,8 +177,12 @@ export const publicApiEventSchema = z.object({
       publicApiTipSchema,
       publicApiPayoutSchema,
       publicApiCheckoutSchema,
+      publicApiAuthorizationSchema,
+      publicApiAuthorizationUpdateSchema,
     ]),
   }),
+  /** App webhooks only (step 8): the connected account the event is about. */
+  account: idOf('acct').optional(),
 });
 export type PublicApiEvent = z.infer<typeof publicApiEventSchema>;
 

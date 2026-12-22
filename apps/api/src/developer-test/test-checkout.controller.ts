@@ -80,6 +80,14 @@ export class TestCheckoutController {
     body: z.infer<typeof decisionSchema>,
   ): Promise<ApiDataResponse<TestCheckoutView>> {
     await this.open();
+    // An app's test checkout takes no decision while the `oauth_apps` switch is off (fix round 1, I-2).
+    const before = await findTestCheckout(this.database.db, id);
+    if (
+      before?.grantUuid &&
+      before.status === 'pending' &&
+      !(await featureOn(this.database.db, 'oauth_apps'))
+    )
+      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
     const record = await decideTestCheckout(this.database.db, id, body.outcome);
     if (!record) throw new NotFoundException();
     if (record.status === 'expired')

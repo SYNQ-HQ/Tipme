@@ -1379,6 +1379,7 @@ export async function startJobWorker(
                       ...(live ? (['live'] as const) : []),
                     ];
                   },
+                  appsOpen: () => featureOn(database.db, 'oauth_apps'),
                   send: (request) => sendWebhook(request),
                   // 0 = delivery off: a run queued before the schedule was removed does nothing.
                   intervalMs: config.WEBHOOK_DELIVERY_INTERVAL_MS,

@@ -4,6 +4,11 @@
  * so a permission is described, grouped and marked sensitive in exactly one place.
  */
 import {
+  DEVELOPER_OPS_SERIOUS_ACTIONS,
+  DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,
+  DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
+} from './developer-ops-copy.js';
+import {
   GIVING_ROUTE_SERIOUS_ACTIONS,
   GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
   GIVING_ROUTE_SERIOUS_ACTION_WORDS,
@@ -50,6 +55,9 @@ export const OPS_PERMISSIONS = [
   'bank_names.review',
   'giving.route',
   'giving.fees',
+  // Public API step 8: developer apps (OAuth) in Ops. Step 10 builds on both.
+  'developers.view',
+  'developers.manage',
 ] as const;
 export type OpsPermission = (typeof OPS_PERMISSIONS)[number];
 
@@ -258,6 +266,20 @@ export const OPS_CATALOGUE: Record<OpsPermission, OpsCatalogueEntry> = {
     description: 'Search pages, tips, withdrawals and ledger entries',
     group: 'content',
     sensitive: false,
+  },
+  // Public API step 8: developer apps. Managing is sensitive: suspending cuts every connected account's
+  // access to an app at once.
+  'developers.view': {
+    description:
+      'See developer apps, API use, keys (never whole), limits and key-leak alerts',
+    group: 'settings',
+    sensitive: false,
+  },
+  'developers.manage': {
+    description:
+      'Approve, reject, suspend and restore developer apps; revoke API keys, mark leak alerts handled and ask for API limit changes',
+    group: 'settings',
+    sensitive: true,
   },
   // Feature switches (owner, 14 Nov 2026): sensitive, as a money switch's serious action needs it.
   'switches.manage': {
@@ -634,6 +656,8 @@ export const SERIOUS_ACTIONS = [
   // Giving phase 2: each slice adds its actions in its own file, never in this list.
   ...GIVING_ROUTE_SERIOUS_ACTIONS,
   ...GIVING_SETTLEMENT_SERIOUS_ACTIONS,
+  // Public API step 10: a plan's API limit (Ops → Developers → Limits).
+  ...DEVELOPER_OPS_SERIOUS_ACTIONS,
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -686,6 +710,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'collect_bank_name.approve': 'Approve a bank name that didn’t match',
   ...GIVING_ROUTE_SERIOUS_ACTION_WORDS,
   ...GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
+  ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -734,4 +759,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'collect_bank_name.approve': 'bank_names.review',
     ...GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
     ...GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
+    ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,
   };

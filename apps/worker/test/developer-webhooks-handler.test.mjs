@@ -28,6 +28,7 @@ function fakes({
     claim: [],
     record: [],
     purge: [],
+    failApps: 0,
     sent: [],
     log: [],
   };
@@ -61,6 +62,10 @@ function fakes({
         purge: async (_db, before) => {
           calls.purge.push(before);
           return 0;
+        },
+        failApps: async () => {
+          calls.failApps += 1;
+          return 4;
         },
       },
       send: async (request) => {
@@ -263,6 +268,7 @@ test('with delivery off (interval 0) a run already queued does nothing at all', 
     claim: [],
     record: [],
     purge: [],
+    failApps: 0,
     sent: [],
     log: [],
   });
@@ -282,4 +288,21 @@ test('an event whose object was gone at fan-out is logged by its id, and the run
     ),
     [{ event: 'developer_webhooks.object_missing', event_id: 'evt_gone' }],
   );
+});
+
+test('fix round 1 (I-2): with oauth_apps off, apps get nothing fanned out or sent and their queued deliveries stop', async () => {
+  const off = fakes({ claims: [[delivery(1)]] });
+  off.deps.appsOpen = async () => false;
+  await handleDeveloperWebhooks(off.deps);
+  assert.equal(off.calls.fanOutOptions[0].apps, false);
+  assert.equal(off.calls.claim[0].apps, false);
+  assert.equal(off.calls.failApps, 1);
+  // Keys' webhooks carry on.
+  assert.equal(off.calls.sent.length, 1);
+  const on = fakes();
+  on.deps.appsOpen = async () => true;
+  await handleDeveloperWebhooks(on.deps);
+  assert.equal(on.calls.fanOutOptions[0].apps, true);
+  assert.equal(on.calls.claim[0].apps, true);
+  assert.equal(on.calls.failApps, 0);
 });

@@ -7,7 +7,7 @@ import {
 import { apiBalanceOf, testAvailableMinor } from '@tipme/database';
 import { DatabaseProvider } from '../infra/database.js';
 import { PublicAccess, PublicResponse, type PublicRequest } from './access.js';
-import { PublicApiException } from './errors.js';
+import { callerOf } from './caller.js';
 
 /**
  * The key owner's balance, read only (spec "First public routes"; step 4). Live: the dashboard's own
@@ -26,8 +26,7 @@ export class PublicBalanceController {
   async read(
     @Req() request: PublicRequest,
   ): Promise<PublicApiData<PublicApiBalance>> {
-    const key = request.apiKey;
-    if (!key) throw new PublicApiException('UNAUTHENTICATED');
+    const key = callerOf(request);
     if (key.mode === 'test') {
       const available = await testAvailableMinor(this.database.db, key.userId);
       return {
