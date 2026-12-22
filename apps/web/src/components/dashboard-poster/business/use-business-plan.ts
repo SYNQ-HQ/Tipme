@@ -9,7 +9,11 @@ import {
   startBusinessPurchase,
   turnOffBusinessAutoRenew,
 } from '@/lib/business/pro-api';
-import { keptOutcome, type FollowedPayment } from '@/lib/business/pro-plan';
+import {
+  endedAs,
+  keptOutcome,
+  type FollowedPayment,
+} from '@/lib/business/pro-plan';
 import { createOnce, resetsBusyOnPageshow } from '@/lib/poster-pro';
 import { startProConfirmLoop } from '@/lib/pro-confirm-loop';
 
@@ -99,6 +103,10 @@ export function useBusinessPlan(businessId: string, manager: boolean) {
   useEffect(() => {
     if (!following) return;
     const memory = businessPurchaseMemory(businessId);
+    // This tab's own payment, or one opened after the saved card was refused: not the automatic charge.
+    const byHand =
+      memory.returning() === following ||
+      last.current?.autoRenew.refused === true;
     let stopped = false;
     const running = startProConfirmLoop({
       read: async () => {
@@ -113,13 +121,10 @@ export function useBusinessPlan(businessId: string, manager: boolean) {
         memory.forget();
         const status = result.ok ? result.data.status : null;
         setOutcome(
-          status === 'FAILED'
-            ? 'failed'
-            : status === 'EXPIRED'
-              ? 'expired'
-              : status === 'REVIEW'
-                ? 'review'
-                : null,
+          endedAs(status, {
+            byHand,
+            refused: last.current?.autoRenew.refused === true,
+          }),
         );
         if (status === 'PAID') setConfirmed(true);
         setFollowing(null);

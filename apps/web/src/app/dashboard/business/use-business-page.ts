@@ -14,7 +14,7 @@ import { useBusinessRevision } from '@/lib/business/use-business-live';
  * else the first), its detail kept with the business it belongs to, and its logo.
  */
 export function useBusinessPage() {
-  const [roles, setRoles] = useState<MyBusinessRoles | null | undefined>(
+  const [list, setList] = useState<MyBusinessRoles | null | undefined>(
     undefined,
   );
   const { asked: named, plan, choose } = useBusinessAddress();
@@ -24,9 +24,32 @@ export function useBusinessPage() {
     detail: BusinessDetail | null;
   } | null>(null);
 
+  /** The address the list was last read for, since this page was last shown. */
+  const [readFor, setReadFor] = useState<{ named: string | null } | null>(null);
+
+  // Read again for each address: Next keeps this page, and its old list, while another one shows, so a
+  // business added or accepted since is not in it yet.
   useEffect(() => {
-    void loadBusinessRoles().then(setRoles);
-  }, []);
+    let left = false;
+    void loadBusinessRoles().then((read) => {
+      if (left) return;
+      // Not answered for a business already shown: what is shown stays.
+      setList((shown) =>
+        read === null && shown?.manages.some((b) => b.businessId === named)
+          ? shown
+          : read,
+      );
+      setReadFor({ named });
+    });
+    return () => {
+      left = true;
+      setReadFor(null);
+    };
+  }, [named]);
+  const known =
+    named === null || list?.manages.some((b) => b.businessId === named);
+  // An old list proves nothing about a business it doesn't have: as if still loading.
+  const roles = known || readFor?.named === named ? list : undefined;
   const manages = roles?.manages ?? [];
   const mine = manages.find((entry) => entry.businessId === named);
   const current = mine ?? manages[0];

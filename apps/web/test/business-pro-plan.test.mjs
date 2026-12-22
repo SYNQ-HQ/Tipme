@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  endedAs,
+  keptLine,
   keptOutcome,
   lapseCopy,
   limitCopy,
@@ -25,6 +27,7 @@ const FREE = {
   current: null,
   next: null,
   openPurchase: null,
+  paymentUnderReview: false,
   price: PRICE,
   methods: ['card'],
   balanceMinor: null,
@@ -178,7 +181,7 @@ test('3 Payment being confirmed: no buy button, the way back to the checkout, ne
   assert.equal(view(FREE, { followed: 'confirming' }).state, 'pending');
 });
 
-test('4 Payment failed, timed out or checked by a person: the plan hasn’t changed', () => {
+test('4 Payment failed or timed out: the plan hasn’t changed', () => {
   const failed = view(FREE, { followed: 'failed' });
   assert.equal(failed.state, 'failed');
   assert.deepEqual(failed.slips[0], {
@@ -191,9 +194,6 @@ test('4 Payment failed, timed out or checked by a person: the plan hasn’t chan
   assert.deepEqual(labels(failed), ['Get Business Pro']);
   assert.deepEqual(slips(view(FREE, { followed: 'expired' })), [
     'This payment timed out',
-  ]);
-  assert.deepEqual(slips(view(FREE, { followed: 'review' })), [
-    'We’re checking this payment',
   ]);
   const quiet = view({ ...FREE, openPurchase: OPEN }, { followed: 'gave-up' });
   assert.deepEqual(quiet.acts, []);
@@ -220,7 +220,7 @@ test('a payment that turns auto-renew on says so beside its button, whoever open
       { resumeHref: OPEN.checkoutUrl, ...over },
     ).slips[0].body;
   const says =
-    /Paying also turns on auto-renew\. It renews every month from the card you pay with, at the current price \(₦7,500 today\)\. You can turn it off any time\.$/;
+    /Paying by card also turns on auto-renew\. It renews every month from the card you pay with, at the current price \(₦7,500 today\)\. You can turn it off any time\.$/;
   assert.match(body({}), says);
   assert.match(body({ followed: 'gave-up' }), says);
   assert.match(body({}, { ...ON, openPurchase: renewing }), says);
@@ -345,10 +345,18 @@ test('a refused card says so, with the way to pay, on the last day and in the da
     'Renew Business Pro',
     'Turn off auto-renew',
   ]);
-  // The tab that followed that charge doesn't say it twice; a payment under way speaks alone.
-  assert.deepEqual(
-    slips(view({ ...ON, autoRenew: refused }, { followed: 'failed' })),
-    ['The saved card was refused'],
+  // Then paid by hand, and that failed or timed out too: both are said. A payment under way speaks alone.
+  for (const [followed, title] of [
+    ['failed', 'The payment didn’t go through'],
+    ['expired', 'This payment timed out'],
+  ])
+    assert.deepEqual(slips(view({ ...ON, autoRenew: refused }, { followed })), [
+      title,
+      'The saved card was refused',
+    ]);
+  assert.doesNotMatch(
+    say(view({ ...ON, autoRenew: refused, openPurchase: OPEN })),
+    /renews/,
   );
   assert.deepEqual(
     slips(view({ ...ON, autoRenew: refused, openPurchase: OPEN })),
@@ -359,6 +367,97 @@ test('a refused card says so, with the way to pay, on the last day and in the da
     view({ ...ON, autoRenew: refused, billingOn: false }).slips[0].body,
     'We won’t try it again for this month.',
   );
+});
+
+test('a payment under review is always said, with nothing to buy beside it', () => {
+  const REVIEW = {
+    id: 'review',
+    tone: 'unsure',
+    title: 'We’re checking a payment',
+    body: 'Something about it needs a person to look, so you can’t start another one yet. We’ll email you when it’s sorted.',
+    acts: [],
+  };
+  const checked = (pro) => view({ ...pro, paymentUnderReview: true });
+  const refused = { ...RENEWS, refused: true };
+  for (const pro of [
+    FREE,
+    ON,
+    GRACE,
+    ENDED,
+    { ...ON, autoRenew: RENEWS },
+    { ...ON, autoRenew: refused },
+    { ...GRACE, autoRenew: refused },
+  ]) {
+    const v = checked(pro);
+    assert.deepEqual(v.slips[0], REVIEW);
+    assert.ok(!v.acts.some((act) => act.kind === 'buy'));
+    assert.doesNotMatch(everyWord(v), /yourself|Pay by|Pay for/);
+  }
+  // The refusal is still said beside it.
+  assert.deepEqual(slips(checked({ ...ON, autoRenew: refused })), [
+    'We’re checking a payment',
+    'The saved card was refused',
+  ]);
+  assert.deepEqual(slips(checked({ ...GRACE, autoRenew: refused })), [
+    'We’re checking a payment',
+    'The saved card was refused',
+    'The days to pay end on 18 January 2027',
+  ]);
+  // Nothing is charged by itself either while it is checked, the last day included.
+  for (const now of [NOW, Date.parse('2027-02-15T00:00:00Z')])
+    assert.equal(
+      say(
+        view({ ...ON, autoRenew: RENEWS, paymentUnderReview: true }, { now }),
+      ),
+      'Paid until 15 February 2027. It won’t renew by itself while we’re checking a payment.',
+    );
+  // Settled: everything is offered again, whatever this tab followed.
+  assert.deepEqual(labels(view(FREE)), ['Get Business Pro']);
+  assert.deepEqual(labels(view({ ...ON, autoRenew: refused })), [
+    'Pay for next month',
+    'Turn off auto-renew',
+    'See staff',
+  ]);
+  // The home's notice doesn't ask for a payment either.
+  const lapse = (pro) =>
+    lapseCopy({
+      lapsedAt: ENDED.lapsedAt,
+      usage: ENDED.usage,
+      owner: true,
+      pro,
+    }).act;
+  assert.equal(
+    lapse({ ...ENDED, paymentUnderReview: true }),
+    'See Business Pro',
+  );
+  assert.equal(lapse(ENDED), 'Renew · ₦7,500');
+});
+
+test('how a followed payment ended: the automatic charge refused is said once, a payment by hand always', () => {
+  assert.equal(endedAs('FAILED', { byHand: true, refused: true }), 'failed');
+  assert.equal(endedAs('FAILED', { byHand: false, refused: true }), null);
+  assert.equal(endedAs('FAILED', { byHand: false, refused: false }), 'failed');
+  assert.equal(endedAs('EXPIRED', { byHand: true, refused: true }), 'expired');
+  // The plan itself says these two; not found says nothing.
+  for (const status of ['PAID', 'REVIEW', null])
+    assert.equal(endedAs(status, { byHand: true, refused: false }), null);
+});
+
+test('the kept email: after an upgrade only when one can be bought', () => {
+  const line = (act, pro) => keptLine('bola@example.com', act, pro);
+  assert.equal(
+    line('plan', FREE),
+    'We’ve kept bola@example.com. You can send the invitation after you upgrade.',
+  );
+  const room =
+    'We’ve kept bola@example.com. You can send the invitation once there’s room.';
+  assert.equal(line('plan', { ...FREE, billingOn: false }), room);
+  assert.equal(line('plan', { ...FREE, canBuy: false }), room);
+  assert.equal(line('plan', { ...FREE, price: null }), room);
+  assert.equal(line('plan', null), room);
+  assert.equal(line(null, ON), room);
+  // Still reading the plan: nothing that may turn out untrue.
+  assert.equal(line('plan', undefined), 'We’ve kept bola@example.com.');
 });
 
 test('paid during the days to pay: on, the new date, and nothing to renew', () => {
@@ -433,10 +532,8 @@ test('9 Buying switched off: the price, "Ask for Business Pro" and no way to pay
     assert.equal(v.big.kind, 'price');
   }
   assert.equal(view({ ...FREE, billingOn: false }).state, 'closed');
-  assert.equal(
-    view({ ...FREE, billingOn: false }).slips[0].body,
-    'Until then, the TipMe team can help if you need more staff or places.',
-  );
+  // Owner, 22 Dec 2026: no help is promised, now or at Business Pro's own limit.
+  assert.equal(view({ ...FREE, billingOn: false }).slips[0].body, null);
   // No price set yet: never a made-up one.
   const none = view({ ...FREE, price: null });
   assert.deepEqual(none.big, { kind: 'soon' });
@@ -564,12 +661,16 @@ test('BP2: a location manager hears whom to ask, and no price', () => {
 test('BP2: at Business Pro’s own limit', () => {
   assert.deepEqual(limit({ usage: usage('pro', 25, 4), pro: ON }), {
     title: 'All 25 staff spots are used',
-    body: 'That includes open invitations, and it’s the most Business Pro allows. Talk to us if you need more. You can still invite an owner or a location manager.',
-    act: 'talk',
+    body: 'That includes open invitations, and it’s the most Business Pro allows. You can still invite an owner or a location manager.',
+    act: null,
   });
-  assert.equal(
-    limit({ kind: 'place', usage: usage('pro', 9, 25), pro: ON }).title,
-    'You have 25 places',
+  assert.deepEqual(
+    limit({ kind: 'place', usage: usage('pro', 9, 25), pro: ON }),
+    {
+      title: 'You have 25 places',
+      body: 'That’s the most Business Pro allows.',
+      act: null,
+    },
   );
 });
 

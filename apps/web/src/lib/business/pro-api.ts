@@ -49,8 +49,11 @@ export const startBusinessPurchase = (
     readOpen: async () => {
       const now = await loadBusinessPro(businessId);
       const open = now.ok ? now.data.openPurchase : null;
-      // Another owner's payment that turns auto-renew on isn't continued unasked: the screen says so first.
-      return open?.startsAutoRenew && !options.autoRenew ? null : open;
+      // Another owner's payment is continued only if it does what was ticked here: one that turns
+      // auto-renew on isn't joined unasked, nor a one-month one by someone who asked to renew.
+      return open && Boolean(open.startsAutoRenew) === options.autoRenew
+        ? open
+        : null;
     },
     remember: businessPurchaseMemory(businessId).remember,
   });

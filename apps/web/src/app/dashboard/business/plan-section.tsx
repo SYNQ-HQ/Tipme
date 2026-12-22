@@ -113,14 +113,16 @@ export function PlanSection({
                 ))
               }
             >
-              <p>{slip.body}</p>
+              {slip.body && <p>{slip.body}</p>}
             </Slip>
           ))}
           <p className="tm-hint">
             {view.usage
-              .map(({ label, used, limit }) => `${label}: ${used} of ${limit}`)
-              .join('. ')}
-            . Staff includes open invitations.
+              .map(
+                ({ label, used, limit, note }) =>
+                  `${label}: ${used} of ${limit}. ${note ?? ''}`,
+              )
+              .join(' ')}
           </p>
           {renewOffered && (
             <div className="tip-remember">

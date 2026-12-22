@@ -259,6 +259,7 @@ const FREE: BusinessPro = {
   current: null,
   next: null,
   openPurchase: null,
+  paymentUnderReview: false,
   price: {
     amountMinor: '640000',
     oldAmountMinor: '1100000',
@@ -389,6 +390,22 @@ const STATES: {
     never: ['Renews on', 'renews from the saved card'],
   },
   {
+    id: '4-review',
+    pro: {
+      ...ON,
+      current: month(-29.5),
+      paymentUnderReview: true,
+      autoRenew: {
+        available: { card: true, balance: false },
+        on: true,
+        refused: true,
+        source: 'saved_card',
+      },
+    },
+    says: ['We’re checking a payment', 'The saved card was refused'],
+    never: ['Pay for next month', 'Pay for next month yourself'],
+  },
+  {
     id: '3-pending-renews',
     pro: {
       ...FREE,
@@ -422,7 +439,7 @@ const STATES: {
     id: '9-closed',
     pro: { ...FREE, billingOn: false },
     says: ['₦6,400', 'Ask for Business Pro', 'Buying opens soon'],
-    never: ['Get Business Pro'],
+    never: ['Get Business Pro', 'team can help'],
   },
   {
     id: '11-loading',
@@ -554,7 +571,7 @@ test('the checkout sheet offers to renew only when the API does, and never ticke
   await expect(page).toHaveURL(/#plan$/);
   await escapeSheet(page);
   await expect(page.getByTestId('plan-pending')).toContainText(
-    'Paying also turns on auto-renew.',
+    'Paying by card also turns on auto-renew.',
   );
   await answerPlan(page, businessId, FREE);
   await page.reload();
@@ -598,6 +615,82 @@ test('a payment that failed says so, and the plan has not changed', async ({
   await shoot(page, '4-failed');
 });
 
+test('a paid month whose plan can’t be read at first: asked again, never stuck on "confirming"', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(PHONE);
+  const { businessId } = await owner(page, testInfo);
+  await answerPlan(page, businessId, { ...FREE, openPurchase: PURCHASE });
+  let reads = 0;
+  await page.route(
+    `**/businesses/${businessId}/pro/purchases/*`,
+    async (route) => {
+      reads += 1;
+      // The plan fails once the payment is in, then answers.
+      await answerPlan(page, businessId, reads === 1 ? null : ON);
+      await route.fulfill({ json: { data: { ...PURCHASE, status: 'PAID' } } });
+    },
+  );
+  await page.goto(planUrl(businessId));
+  await expect(page.getByTestId('plan-word')).toHaveText('On.', {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId('plan-pending')).toHaveCount(0);
+});
+
+test('a refused payment says why, and the sheet stays to try again', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize(PHONE);
+  const { businessId } = await owner(page, testInfo);
+  await answerPlan(page, businessId, {
+    ...FREE,
+    autoRenew: { ...FREE.autoRenew, available: { card: true, balance: false } },
+  });
+  let code = '';
+  await page.route(`**/businesses/${businessId}/pro/purchases`, (route) =>
+    route.fulfill({ status: 409, json: { error: { code } } }),
+  );
+  await page.goto(planUrl(businessId));
+  await page.getByRole('button', { name: 'Get Business Pro' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Get Business Pro' });
+  const pay = sheet.getByRole('button', { name: 'Continue to payment' });
+  for (const [answer, says] of [
+    [
+      'BUSINESS_NOT_VERIFIED',
+      'Only a business TipMe has verified can buy this',
+    ],
+    ['PRO_PURCHASE_OPEN', 'A payment is already open.'],
+    ['PRO_PAYMENT_IN_REVIEW', 'We’re still checking your last payment'],
+  ] as const) {
+    code = answer;
+    await pay.click();
+    await expect(sheet.getByRole('alert')).toContainText(says);
+    await expect(pay).toBeEnabled();
+  }
+  await sheet.getByLabel(/Renew every month/).check();
+  code = 'VALIDATION_FAILED';
+  await pay.click();
+  await expect(sheet.getByRole('alert')).toContainText(
+    'Untick it and pay as usual.',
+  );
+  // Another owner's one-month payment is open: joining it would renew nothing, so it isn't joined.
+  await answerPlan(page, businessId, {
+    ...FREE,
+    autoRenew: { ...FREE.autoRenew, available: { card: true, balance: false } },
+    openPurchase: {
+      ...PURCHASE,
+      checkoutUrl: `${WEB_ORIGIN}/mock-checkout/mock_pro_theirs`,
+    },
+  });
+  code = 'PRO_PURCHASE_OPEN';
+  await pay.click();
+  await expect(sheet.getByRole('alert')).toContainText(
+    'A payment is already open.',
+  );
+  await expect(page).toHaveURL(/#plan$/);
+});
+
 /** The business as a copy with Business Pro on answers it, over the real one. */
 async function answerBusiness(
   page: Page,
@@ -634,6 +727,13 @@ test('on the business home: a full plan in place of the location form, and the n
   await expect(
     page.getByRole('button', { name: 'Add location' }),
   ).toBeFocused();
+  // A place was closed elsewhere: the form takes the notice's place by itself, with the keyboard.
+  await answerPlan(page, businessId, { ...FREE, usage: usageOf('free', 3, 0) });
+  await page.getByRole('button', { name: 'Add location' }).click();
+  await expect(page.getByLabel('Location name')).toBeFocused();
+  await expect(place).toHaveCount(0);
+  await answerPlan(page, businessId, FREE);
+  await page.reload();
   const card = page.getByRole('region', { name: 'Plan', exact: true });
   await expect(card).toContainText(
     'Example Café is on Free: 3 of 3 staff spots used, invitations included',
@@ -652,7 +752,19 @@ test('on the business home: a full plan in place of the location form, and the n
     'for ₦6,400 a month',
   );
   await partAccessible(page, '.business-limit');
+  await expect(page.getByTestId('business-limit-staff')).toContainText(
+    'You can send the invitation after you upgrade.',
+  );
   await shoot(page, 'BP2-1-staff');
+
+  // Buying closed: there is no upgrade to wait for.
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await answerPlan(page, businessId, { ...FREE, billingOn: false });
+  await invite(page, 'bola@example.com');
+  await expect(page.getByTestId('business-limit-staff')).toContainText(
+    'You can send the invitation once there’s room.',
+  );
+  await shoot(page, 'BP2-1-staff-closed');
 
   // Someone left meanwhile: the form comes back by itself, with what was typed.
   await answerPlan(page, businessId, {
@@ -845,6 +957,78 @@ test('an invitation kept in the tab is cleared on sign-out', async ({
   expect(await kept()).not.toContain('bola@example.com');
 });
 
+for (const look of ['today’s', 'the new'] as const)
+  test(`a business added since Business was opened opens itself on ${look} dashboard, never the first one`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(WIDE);
+    if (look === 'the new') await posterOn(page);
+    const who = await signUpRecipient(page, testInfo);
+    const { userId } = await accountOf(who.email);
+    const first = await seedBusiness({ owner: userId, name: 'First Café' });
+    await page.goto('/dashboard/business');
+    const heading = page
+      .getByRole('heading', { level: 1 })
+      .filter({ visible: true });
+    const showsAddress = (businessId: string) =>
+      expect(page).toHaveURL(new RegExp(`business=${businessId}(#plan)?$`));
+    const home = page.locator('main').filter({ visible: true });
+    await expect(home).toContainText('First Café');
+    // The app's own links, so this page's old list is still there.
+    const follow = (href: string) =>
+      page.evaluate(
+        (to) =>
+          (
+            window as unknown as {
+              next: { router: { push: (href: string) => void } };
+            }
+          ).next.router.push(to),
+        href,
+      );
+
+    // From another page of the dashboard, with a list that comes late.
+    await follow('/dashboard/settings');
+    await expect(page).toHaveURL(/\/dashboard\/settings/);
+    const second = await seedBusiness({ owner: userId, name: 'Second Café' });
+    await page.route('**/v1/me/business-roles', async (route) => {
+      const response = await route.fetch();
+      await new Promise((done) => setTimeout(done, 700));
+      await route.fulfill({ response });
+    });
+    const addresses: string[] = [];
+    page.on('framenavigated', (frame) => addresses.push(frame.url()));
+    await follow(`/dashboard/business?business=${second.businessId}`);
+    await expect(heading).toBeVisible();
+    await expect(home).toContainText('Second Café');
+    await showsAddress(second.businessId);
+    expect(addresses.join(' ')).not.toContain(first.businessId);
+
+    // On the page itself, straight to its plan: never "can't find" while the list is read.
+    const third = await seedBusiness({ owner: userId, name: 'Third Café' });
+    await page.evaluate(() => {
+      const seen = window as unknown as { missing?: boolean };
+      new MutationObserver(() => {
+        if (document.body.innerText.includes('We can’t find this business'))
+          seen.missing = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await follow(`/dashboard/business?business=${third.businessId}#plan`);
+    await expect(home).toContainText('Third Café');
+    await showsAddress(third.businessId);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { missing?: boolean }).missing ?? false,
+      ),
+    ).toBe(false);
+
+    // One that really isn't theirs still falls back to the first, once the list says so.
+    await follow(
+      '/dashboard/business?business=6f4be1fb-0000-4000-8000-00000000000a',
+    );
+    await showsAddress(first.businessId);
+    await expect(home).toContainText('First Café');
+  });
+
 test('today’s dashboard shows the plan where the bell, the mails and the checkout lead', async ({
   page,
 }, testInfo) => {
@@ -871,6 +1055,18 @@ test('today’s dashboard shows the plan where the bell, the mails and the check
   expect(await fits(page)).toBe(true);
   await partAccessible(page, '#plan');
   await shoot(page, 'today-1-free');
+
+  // Buying closed: that is all it says, and the counts over Free's limits say everyone stays.
+  await answerPlan(page, businessId, {
+    ...FREE,
+    billingOn: false,
+    usage: usageOf('free', 3, 4),
+  });
+  await page.reload();
+  await expect(plan.getByTestId('plan-closed')).toHaveText('Buying opens soon');
+  await expect(plan).toContainText('All 4 keep working.');
+  await partAccessible(page, '#plan');
+  await shoot(page, 'today-3-closed');
 
   await answerPlan(page, businessId, {
     ...ON,

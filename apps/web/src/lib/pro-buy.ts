@@ -90,6 +90,8 @@ const REFUSALS: Record<string, string> = {
   // Only when it can't be continued from here: gone meanwhile, or it renews and this person hasn't said yes.
   PRO_PURCHASE_OPEN:
     'A payment is already open. Check it on this page before you pay.',
+  PRO_PAYMENT_IN_REVIEW:
+    'We’re still checking your last payment, so you can’t start a new one yet. We’ll email you when it’s sorted.',
   BUSINESS_NOT_VERIFIED:
     'Only a business TipMe has verified can buy this, and yours isn’t right now. Nothing was taken.',
   PRO_CHECKOUT_UNAVAILABLE:

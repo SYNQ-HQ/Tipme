@@ -6,7 +6,7 @@ const ICON = { waiting: 'clock', error: 'info', unsure: 'info' } as const;
 
 /**
  * A notice as the board's slip (Business Pro, 22 Dec 2026): an icon tile in its tone's colours, a bold
- * line, one sentence, and its button under them. Read out when it appears.
+ * line, one sentence if it needs one, and its button under them. Read out when it appears.
  */
 export function BusinessSlip({
   tone,
@@ -17,7 +17,7 @@ export function BusinessSlip({
 }: {
   tone: keyof typeof ICON;
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
   actions?: (
     { label: string; href: string } | { label: string; onClick: () => void }
   )[];
@@ -34,7 +34,7 @@ export function BusinessSlip({
       </span>
       <div className="dpbz-slip-txt">
         <b>{title}</b>
-        <span>{children}</span>
+        {children && <span>{children}</span>}
         {actions.map((action) =>
           'href' in action ? (
             <Link

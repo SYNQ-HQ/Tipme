@@ -200,6 +200,8 @@
 .dpbz-slip .dpbz-slip-txt {
   display: flex;
   flex: 1;
+  /* A title alone sits beside the middle of its icon. */
+  align-self: center;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;

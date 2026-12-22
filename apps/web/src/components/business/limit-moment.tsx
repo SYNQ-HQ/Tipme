@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import type { BusinessDetail, BusinessUsage } from '@tipme/contracts';
 import { Button } from '@tipme/ui';
 import { PLAN_HASH } from '@/lib/business/pro-api';
-import { limitCopy } from '@/lib/business/pro-plan';
+import { keptLine, limitCopy } from '@/lib/business/pro-plan';
 import { useBusinessProRead } from './use-business-pro-read';
 
 /**
@@ -85,20 +85,12 @@ export function LimitMoment({
         {pro === undefined ? ' ' : copy.body}
       </p>
       {keptEmail && owner && (
-        <p className="tm-hint">
-          We’ve kept {keptEmail}. You can send the invitation{' '}
-          {copy.act === 'plan' ? 'after you upgrade' : 'once there’s room'}.
-        </p>
+        <p className="tm-hint">{keptLine(keptEmail, copy.act, pro)}</p>
       )}
       <div className="business-limit__keys">
         {copy.act === 'plan' && (
           <Link className="tm-button tm-button--primary" href={PLAN_HASH}>
             See Business Pro
-          </Link>
-        )}
-        {copy.act === 'talk' && (
-          <Link className="tm-button tm-button--primary" href="/dashboard/help">
-            Talk to us
           </Link>
         )}
         <Button
