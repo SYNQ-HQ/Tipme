@@ -338,3 +338,163 @@ test('the guides are in the agreed order', () => {
     'going-live',
   ]);
 });
+
+// ---------------------------------------------------------------- Review of #562
+
+/** A guide's code blocks for one tab, by what their body shows. */
+const tabBlocks = (slug, tab, shows) =>
+  blocks(page(slug)).filter(
+    (b) => b.meta.includes(`tab="${tab}"`) && shows(b.body),
+  );
+const readsCheckout = (body) => /\/v1\/checkouts\/[^\s'"]/.test(body);
+
+// M1: a replay is the first answer as it was, and the key is forgotten after 24 hours
+// (packages/database/src/operations/api-idempotency.ts), so a key per order can replay a dead checkout
+// or, a day later, make a second payable one.
+test('idempotency: replays are a snapshot; read the saved checkout before making another', () => {
+  const text = page('guides/idempotency');
+  assert.match(text, /as it was/i);
+  assert.match(text, /GET \/v1\/checkouts\/\{id\}/);
+  assert.match(text, /\*\*`paid`\*\*[^\n]*stop/i);
+  assert.match(text, /\*\*`paying`\*\*[^\n]*wait/i);
+  assert.match(text, /\*\*`pending`\*\*[^\n]*`url`/i);
+  assert.match(text, /\*\*`failed` or `expired`\*\*[^\n]*order-1042-2/i);
+  assert.match(text, /never reuse an old key after 24 hours/i);
+  assert.match(text, /changed amount|change the amount/i);
+  for (const slug of ['guides/idempotency', 'guides/checkouts'])
+    assert.doesNotMatch(
+      page(slug),
+      /`order-\$\{order\.id\}`|f"order-\{order_id\}"|'Idempotency-Key: order-' \. \$orderId/,
+      slug,
+    );
+});
+
+// M2: a publishable key lets anyone set amount and metadata, so "paid" checks the saved id too.
+test('checkouts: the paid check compares the saved id, the amount and the currency', () => {
+  for (const tab of ['JavaScript', 'Python', 'PHP']) {
+    const [read] = tabBlocks('guides/checkouts', tab, readsCheckout);
+    assert.ok(read, tab);
+    assert.match(
+      read.body,
+      /saved|checkout_id\]|checkoutId ===|== order/i,
+      tab,
+    );
+    assert.match(read.body, /\.id|\["id"\]|\['id'\]/, tab);
+    assert.match(read.body, /amount/, tab);
+    assert.match(read.body, /currency/, tab);
+  }
+  const browser =
+    page('guides/checkouts').split('## From the browser')[1] ?? '';
+  assert.match(browser, /untrusted|can't trust|not trust/i);
+  assert.match(browser, /amount/);
+  assert.match(browser, /metadata/);
+  assert.match(page('guides/going-live'), /saved on the order/i);
+});
+
+// M3: one payment sends checkout.paid and tip.paid, with different event ids.
+test('fulfil on checkout.paid only, once per checkout', () => {
+  for (const slug of ['guides/checkouts', 'guides/going-live']) {
+    const text = page(slug);
+    assert.match(text, /fulfil[^\n]*`checkout\.paid`[^\n]*only/i, slug);
+    assert.match(text, /once per checkout/i, slug);
+  }
+});
+
+// M4: GET /v1/pages/{handle} reads your own page only (pages.controller.ts), and new pages start
+// not live (profiles.page_state defaults to not_live), which answers NOT_FOUND.
+test('pages: your own page, put live first, NOT_FOUND when it is not live', () => {
+  assert.doesNotMatch(page('quick-start'), /any public tip page/i);
+  assert.match(page('quick-start'), /put your page live/i);
+  assert.doesNotMatch(
+    page('guides/api-keys'),
+    /read a public tip page|Read public tip pages/i,
+  );
+  assert.match(
+    page('guides/checkouts'),
+    /\[`NOT_FOUND`\]\(\/errors#NOT_FOUND\)/,
+  );
+  assert.match(errorSections().get('NOT_FOUND'), /not live/);
+});
+
+// M5: the message is pre-filled and editable on the live pay page (hosted-checkout-view.tsx).
+test('checkouts: the message is shown on the pay page; private notes go in metadata', () => {
+  const text = page('guides/checkouts');
+  assert.doesNotMatch(text, /never shown on the pay page/i);
+  assert.match(
+    text,
+    /`message`\*\*[^\n]*shown on the pay page[^\n]*`metadata`/i,
+  );
+  assert.doesNotMatch(
+    source('packages/contracts/src/public-api/checkouts.ts'),
+    /Never shown on the pay page\. \*\/\n\s*message:/,
+  );
+});
+
+// M6: metadata is capped at 4,096 characters as JSON (METADATA_MAX_CHARACTERS).
+test('checkouts: the metadata total cap', () => {
+  assert.match(
+    source('packages/contracts/src/public-api/checkouts.ts'),
+    /METADATA_MAX_CHARACTERS = 4_096;/,
+  );
+  assert.match(page('guides/checkouts'), /4,096 characters/);
+});
+
+// M7: `fields` is left out when there are none (apps/api/src/public/errors.ts).
+test('the example error has no empty fields', () => {
+  const json = blocks(page('errors')).find((b) => b.lang === 'json');
+  assert.equal('fields' in JSON.parse(json.body).error, false);
+});
+
+test('retry samples honour Retry-After, stop, and save the key first', () => {
+  const [retry] = blocks(page('guides/idempotency')).filter((b) =>
+    b.body.includes('for (let attempt'),
+  );
+  assert.ok(retry);
+  assert.match(retry.body, /Retry-After/);
+  assert.match(retry.body, /throw /);
+  assert.ok(
+    retry.body.indexOf('save') < retry.body.indexOf('fetch('),
+    'the key is saved before the request',
+  );
+  const limits = page('guides/rate-limits');
+  const [wait] = blocks(limits).filter((b) => b.body.includes('Retry-After'));
+  assert.match(wait.body, /RATE_LIMITED/);
+  assert.match(wait.body, /Math\.min|maxWait/);
+  assert.match(limits, /503[^\n]*`Retry-After`|`Retry-After`[^\n]*503/);
+  assert.match(limits, /standard limits/i);
+});
+
+test('revoking a key stops its open live checkouts being paid', () => {
+  for (const slug of ['guides/api-keys', 'guides/going-live'])
+    assert.match(
+      page(slug),
+      /open live checkouts can no longer be paid/i,
+      slug,
+    );
+});
+
+test('going live checks tipping_open with pages:read', () => {
+  assert.match(page('guides/going-live'), /`tipping_open`[^\n]*`pages:read`/);
+});
+
+test('apps are marked as not open, and APP_LIMIT_REACHED comes from the dashboard', () => {
+  assert.match(
+    page('errors').split('## Apps')[1],
+    /isn’t open yet|isn't open yet/,
+  );
+  assert.match(errorSections().get('APP_LIMIT_REACHED'), /dashboard/);
+  assert.match(
+    errorSections().get('APP_LIMIT_REACHED'),
+    /make an app|making an app/i,
+  );
+  assert.match(
+    page('guides/rate-limits'),
+    /Connect with TipMe isn’t open yet|Connect with TipMe isn't open yet/,
+  );
+});
+
+test('PHP samples handle curl_exec failing', () => {
+  for (const slug of ['quick-start', 'guides/checkouts'])
+    for (const b of blocks(page(slug)).filter((b) => b.lang === 'php'))
+      assert.match(b.body, /=== false/, `${slug}: ${b.meta}`);
+});
