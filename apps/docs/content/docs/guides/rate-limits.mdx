@@ -1,0 +1,87 @@
+---
+title: Rate limits
+description: How many requests and checkouts your account may make, the headers that tell you where you stand, and what to do when you hit a limit.
+---
+
+Limits keep the API fast for everyone and make card testing hard. They are set by your TipMe plan and count your **whole account**: making more keys doesn't give you more requests.
+
+## Limits by plan
+
+These are the live limits. TipMe may change them; `GET /v1/me` always answers with your own request limits.
+
+| Limit                  | Free  | Pro    | Business Pro |
+| ---------------------- | ----- | ------ | ------------ |
+| Requests a minute      | 60    | 300    | 600          |
+| Requests a day         | 5,000 | 50,000 | 200,000      |
+| Open checkouts per key | 100   | 1,000  | 2,000        |
+| Live checkouts an hour | 60    | 600    | 1,200        |
+| Live secret keys       | 2     | 10     | 20           |
+| Live publishable keys  | 2     | 10     | 20           |
+| Live webhook endpoints | 1     | 5      | 10           |
+| Apps you own           | 1     | 5      | 10           |
+
+- **Requests** are counted for each mode and each kind of key apart: your secret keys share one count, and your publishable keys (which anyone can copy from a web page) have their own, so a busy web page can't use up your server's requests. Refused requests count too.
+- **The day** starts at midnight UTC (1:00 am in Lagos).
+- **Open checkouts** are checkouts that are not yet paid and have not expired. A rolled key keeps its old key's open checkouts.
+- **Live checkouts an hour** counts every live checkout your account made in the last hour, whichever key made it.
+- **Revoked keys** don't count towards the key limits.
+
+### Test mode
+
+Test keys get 60 requests a minute on every plan, with no daily limit, so you can build everything on Free first. Open checkouts per key count in test mode too; live checkouts an hour do not.
+
+### Every address
+
+Before any key is looked up, one internet address may make 1,200 requests a minute. You won't reach it from one server in normal use.
+
+### Connect with TipMe apps
+
+An app's calls have their own count, across every account it is connected to: 60 requests a minute in test mode or until the app is reviewed, then 600. They don't use up the connected account's own requests.
+
+## Where you stand: the headers
+
+Every answer to a counted request carries:
+
+| Header                | What it is                                             |
+| --------------------- | ------------------------------------------------------ |
+| `RateLimit-Limit`     | The limit of the window you're closest to using up.    |
+| `RateLimit-Remaining` | How many requests that window has left.                |
+| `RateLimit-Reset`     | Seconds until that window starts again.                |
+| `Retry-After`         | Only on a `429`: seconds to wait before you try again. |
+
+When you're over a limit, the headers describe the window that keeps you waiting longest.
+
+## When you hit a limit
+
+### `RATE_LIMITED` (429)
+
+Too many requests this minute or this day, or too many live checkouts this hour. Wait the number of seconds in `Retry-After`, then try again. Don't retry straight away in a loop: refused requests count too.
+
+```js
+async function callTipMe(url, init, tries = 3) {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(url, init);
+    if (response.status !== 429 || attempt === tries) return response;
+    const wait = Number(response.headers.get('Retry-After') ?? '1');
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+  }
+}
+```
+
+For a `POST`, keep the same `Idempotency-Key` on every try. See [Idempotency](/guides/idempotency).
+
+### `TOO_MANY_OPEN_CHECKOUTS` (429)
+
+This key holds as many unpaid checkouts as your plan allows. Unpaid checkouts expire after 60 minutes. Make a checkout only when the supporter is ready to pay, not when a page loads.
+
+### `KEY_PAUSED` (403)
+
+When many payments from your account's live checkouts fail within an hour, it looks like card testing: someone trying stolen card numbers through your site. All your live keys are then paused for 24 hours and can't make checkouts. Failed payments count across your whole account, whichever key made the checkout, so a new key doesn't lift the pause.
+
+If it happens:
+
+- Check your logs for checkouts you didn't expect, such as many from one visitor.
+- Make checkouts only for real supporters: put them behind your own sign-in or a bot check if you can.
+- If it's a mistake, contact TipMe support with a `request_id`.
+
+See [Errors](/errors) for every code.

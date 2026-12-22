@@ -1,0 +1,55 @@
+---
+title: Going live
+description: A checklist for moving from test keys to live keys and real tips.
+---
+
+Everything works the same in test and live, except that live moves real money. Go through this list before you switch.
+
+The developer terms will be linked here once they are published.
+
+## Keys
+
+- [ ] **Make a live secret key.** In your dashboard, under Developers, make a key in live mode. We email a six-digit code to your account's address first; type it in to make the key. The key is shown once: put it straight into your server's environment as `TIPME_SECRET_KEY`. See [API keys](/guides/api-keys).
+- [ ] **Give it only the scopes you use.** `checkouts:write` to take tips; add `tips:read` or others only if your code reads them.
+- [ ] **Keep secret keys on your server.** Never in a web page, an app or a code repository. A secret key sent from a browser is refused.
+- [ ] **Publishable keys list your real websites.** A live publishable key works only from the sites you list on it, so add your production address (`https://shop.example.com`), not `localhost`.
+- [ ] **Know how to roll a key.** If a key leaks, roll it (or revoke it) in your dashboard straight away. Practise once with a test key.
+
+## What changes in live
+
+- Live keys start `tm_live_`; test keys start `tm_test_`. Each mode sees only its own data: live tips, checkouts and events never show to a test key, and the other way round.
+- A live checkout opens TipMe's real pay page and the supporter pays for real. There are no Pay (test) and Fail (test) buttons.
+- Live checkouts can go through `paying` before `paid` or `failed`.
+- Live requests have a daily limit and your plan's minute limit, and live checkouts are limited per hour. See [Rate limits](/guides/rate-limits).
+- Live webhooks go only to live endpoints.
+
+## Return URLs
+
+- [ ] **List your live return URLs on the live key**, exactly as you'll send them, `https` only. Live checkouts never return to `http://localhost`.
+- [ ] **Send `return_url` character for character** as you listed it, or you get `RETURN_URL_NOT_ALLOWED`.
+
+## Checking payments
+
+- [ ] **Never trust the return link.** When the supporter comes back with `?checkout_id=…`, read `GET /v1/checkouts/{id}` on your server, and check `status` is `paid` and the checkout is the one you made for this order (for example by its `metadata`). See [Checkouts](/guides/checkouts).
+- [ ] **Never trust a browser message.** The button's `tipme:paid` message is not proof of payment.
+- [ ] **Handle `paying`.** Show that the payment is being checked, and read the checkout again or wait for the webhook.
+- [ ] **Send an `Idempotency-Key` with every `POST`**, and keep it with the order so retries reuse it. See [Idempotency](/guides/idempotency).
+
+## Webhooks
+
+- [ ] **Add a live endpoint** for `checkout.paid`, `checkout.expired` and `tip.paid` (or every event), on your public `https` address.
+- [ ] **Check every delivery's `TipMe-Signature`** with the live endpoint's signing secret, against the raw body, and refuse old timestamps. See [Webhooks](/guides/webhooks#check-the-signature).
+- [ ] **Skip repeats** by the event's id, and don't rely on the order events arrive in.
+- [ ] **Answer `2xx` within 10 seconds**, then do slow work afterwards.
+
+## Errors and limits
+
+- [ ] **Handle every error code** by its `code`, and treat a code you don't know by its HTTP status. See [Errors](/errors).
+- [ ] **Log the `request_id`** of every error, so support can find it.
+- [ ] **Respect `Retry-After`** on `429`, and back off on `500` and `503`. See [Rate limits](/guides/rate-limits).
+- [ ] **Make checkouts only for real supporters**, when they're ready to pay, so open checkouts don't pile up and card testers can't use your site.
+
+## Staying up
+
+- [ ] **Watch [status.usetipme.xyz](https://status.usetipme.xyz)** for TipMe's own status, and check it first when calls start failing.
+- [ ] **Read [What's new](/whats-new)** for changes to the API.
