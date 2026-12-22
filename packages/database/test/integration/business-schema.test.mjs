@@ -391,7 +391,13 @@ test('business schema', async (t) => {
           [randomUUID(), kind, `${kind}.${randomUUID()}`],
         );
       const { businessId } = await seedBusiness(database);
-      for (const kind of ['business_invitation', 'business_verified'])
+      for (const kind of [
+        'business_invitation',
+        'business_verified',
+        'business_pro_ending',
+        'business_pro_renewal_failed',
+        'business_pro_ended',
+      ])
         await q(
           `INSERT INTO notifications (id, user_id, kind, business_id, title, body) VALUES ($1, $2, $3, $4, 't', 'b')`,
           [randomUUID(), ADA_USER, kind, businessId],

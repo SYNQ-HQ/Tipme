@@ -24,13 +24,16 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
   isNull,
+  notInArray,
   or,
   sql,
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   auditEvents,
+  collectTransfers,
   oauthAppLogos,
   oauthAppRevisions,
   oauthApps,
@@ -46,7 +49,16 @@ import {
   withLiveKeyCode,
 } from './api-keys.js';
 import type { LiveKeyConfirm } from './developer-key-codes.js';
+import type { AppFeeSetting } from '@tipme/domain';
+import {
+  appFeeCapInForce,
+  appFeesOpen,
+  feeColumnsOf,
+  feeSettingOf,
+} from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
+import { appBalanceIn } from './balance.js';
+import { userOnCollect } from './collection-mode.js';
 import { maskEmail } from './email-address.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -145,6 +157,9 @@ const viewColumns = {
   clientSecretLast4: oauthApps.clientSecretLast4,
   clientSecretMadeAt: oauthApps.clientSecretMadeAt,
   createdAt: oauthApps.createdAt,
+  feeKind: oauthApps.feeKind,
+  feeBps: oauthApps.feeBps,
+  feeAmountMinor: oauthApps.feeAmountMinor,
 };
 type ViewRow = OAuthAppRecord & {
   description: string;
@@ -155,6 +170,9 @@ type ViewRow = OAuthAppRecord & {
   clientSecretLast4: string | null;
   clientSecretMadeAt: Date | null;
   createdAt: Date;
+  feeKind: string;
+  feeBps: number | null;
+  feeAmountMinor: bigint | null;
 };
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
@@ -167,6 +185,14 @@ async function viewsOf(
 ): Promise<OAuthAppView[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.uuid);
+  // App fees (step 9, F1): whether fees are open (switch and a cap), never the cap itself.
+  const feesOpen = await appFeesOpen(db, now);
+  // I-3 (owner, 21 Dec 2026, option 1): whether each owner is on You collect (only they can charge
+  // a fee). One account usually owns them all; each is read once.
+  const owners = new Map<string, boolean>();
+  for (const row of rows)
+    if (!owners.has(row.ownerUserId))
+      owners.set(row.ownerUserId, await userOnCollect(db, row.ownerUserId));
   const [revisions, endpoints, counts] = await Promise.all([
     db
       .select()
@@ -195,7 +221,8 @@ async function viewsOf(
     return {
       clientId: row.clientId,
       name: row.name,
-      logoUploadId: row.logoUploadId,
+      // A deleted app's logo is no longer served (round 5, N-3): its initials show.
+      logoUploadId: row.deletedAt ? null : row.logoUploadId,
       kind: row.kind,
       website: row.website,
       privacyUrl: row.privacyUrl,
@@ -203,6 +230,13 @@ async function viewsOf(
       returnUrls: row.returnUrls,
       scopes: row.scopes,
       description: row.description,
+      fee: feeSettingOf({
+        kind: row.feeKind,
+        bps: row.feeBps,
+        amountMinor: row.feeAmountMinor,
+      }),
+      feesOpen,
+      ownerOnCollect: owners.get(row.ownerUserId) ?? false,
       reviewState: row.reviewState,
       reviewNote: row.reviewNote,
       reviewSentAt: iso(row.reviewSentAt),
@@ -236,6 +270,8 @@ async function viewsOf(
       webhooks: endpoints.get(row.uuid) ?? { test: null, live: null },
       connections: { live: count('live'), test: count('test') },
       createdAt: row.createdAt.toISOString(),
+      // Round 5 (N-3): only a deleted app still holding money is ever read (see deletedWithMoney).
+      ...(row.deletedAt ? { deletedAt: row.deletedAt.toISOString() } : {}),
     };
   });
 }
@@ -406,6 +442,10 @@ export async function createOAuthApp(
   const run = async (tx: Tx) => {
     await lockOwner(tx, ownerUserId);
     await checkLogo(tx, ownerUserId, app.logoUploadId);
+    if (app.fee) {
+      await refuseOwnerNotCollect(tx, ownerUserId, app.fee);
+      await refuseAboveCap(tx, app.fee, now);
+    }
     const [{ held }] = (await tx
       .select({ held: sql<number>`count(*)::int` })
       .from(oauthApps)
@@ -435,6 +475,7 @@ export async function createOAuthApp(
       returnUrls: app.returnUrls,
       scopes: app.scopes,
       description: app.description,
+      ...(app.fee ? appFeeColumnsOf(app.fee) : {}),
       clientSecretHash: secret ? hashApiKey(secret) : null,
       clientSecretLast4: secret ? secret.slice(-4) : null,
       clientSecretMadeAt: secret ? now : null,
@@ -502,17 +543,59 @@ export async function listOwnerApps(
   const limits = await developerLimits(db, plan);
   return {
     apps: await viewsOf(db, rows as unknown as ViewRow[]),
+    deleted: await viewsOf(db, await deletedWithMoney(db, ownerUserId)),
     plan,
     limit: limits.oauth_apps,
   };
 }
 
-/** One of the owner's apps, or null (another account's reads as none). */
-export const findOwnerApp = (
+/**
+ * Round 5 (N-3): the owner's deleted apps that still have money with them (newest first). Deletion
+ * is refused while an app has money (I-4), but a payment already under way, or a lost dispute
+ * after, can still land on it; its owner must still see that and withdraw it, so these stay readable
+ * (App earnings only) until nothing is left. Optionally one app, by its client id.
+ */
+async function deletedWithMoney(
+  db: Database | Tx,
+  ownerUserId: string,
+  clientId?: string,
+): Promise<ViewRow[]> {
+  const rows = (await db
+    .select(viewColumns)
+    .from(oauthApps)
+    .where(
+      and(
+        eq(oauthApps.ownerUserId, ownerUserId),
+        isNotNull(oauthApps.deletedAt),
+        clientId === undefined ? undefined : eq(oauthApps.clientId, clientId),
+      ),
+    )
+    .orderBy(
+      desc(oauthApps.deletedAt),
+      desc(oauthApps.id),
+    )) as unknown as ViewRow[];
+  const kept: ViewRow[] = [];
+  for (const row of rows)
+    if (await appHasEarnings(db, row.uuid)) kept.push(row);
+  return kept;
+}
+
+/**
+ * One of the owner's apps, or null (another account's reads as none). A deleted app reads only
+ * while it still has money with it (round 5, N-3), marked by `deletedAt`.
+ */
+export async function findOwnerApp(
   db: Database,
   ownerUserId: string,
   clientId: string,
-): Promise<OAuthAppView | null> => readOwnView(db, ownerUserId, clientId);
+): Promise<OAuthAppView | null> {
+  const live = await readOwnView(db, ownerUserId, clientId);
+  if (live) return live;
+  const [row] = await deletedWithMoney(db, ownerUserId, clientId);
+  if (!row) return null;
+  const [view] = await viewsOf(db, [row]);
+  return view ?? null;
+}
 
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
@@ -571,6 +654,10 @@ export async function updateOAuthApp(
     if (app.reviewState === 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
     await checkLogo(tx, ownerUserId, edit.logoUploadId);
+    if (edit.fee !== undefined) {
+      await refuseOwnerNotCollect(tx, ownerUserId, edit.fee);
+      await refuseAboveCap(tx, edit.fee, now);
+    }
     const [open] = await tx
       .select()
       .from(oauthAppRevisions)
@@ -644,6 +731,9 @@ export async function updateOAuthApp(
         ...(edit.description !== undefined
           ? { description: edit.description }
           : {}),
+        // App fees (step 9, decision 3): grants keep the fee each person allowed; a raise shows
+        // the consent screen again at their next connection, a cut applies at once (min).
+        ...(edit.fee !== undefined ? appFeeColumnsOf(edit.fee) : {}),
         updatedAt: now,
       })
       .where(eq(oauthApps.id, app.uuid));
@@ -781,6 +871,31 @@ export async function rollOAuthAppSecret(
   return { app: view!, clientSecret: secret, webhookSecrets: {} };
 }
 
+/** Whether the app has any money: App earnings not ₦0, or any of its money still moving. */
+async function appHasEarnings(
+  tx: Database | Tx,
+  oauthAppId: string,
+): Promise<boolean> {
+  const balance = await appBalanceIn(tx, oauthAppId);
+  if (
+    balance.balanceMinor !== 0n ||
+    balance.heldMinor !== 0n ||
+    balance.reservedMinor !== 0n
+  )
+    return true;
+  const [moving] = await tx
+    .select({ id: collectTransfers.id })
+    .from(collectTransfers)
+    .where(
+      and(
+        eq(collectTransfers.oauthAppId, oauthAppId),
+        notInArray(collectTransfers.status, ['paid', 'cancelled']),
+      ),
+    )
+    .limit(1);
+  return Boolean(moving);
+}
+
 /**
  * Deletes an app: every connection ends at once (each app gets `app.authorization.revoked` with
  * reason `deleted`), its open checkouts expire, and its client id never works again. Its endpoints
@@ -798,6 +913,12 @@ export async function deleteOAuthApp(
     // A suspended app stays, for Ops and the audit (fix round 1, M-4): its owner can't delete it away.
     if (app.reviewState === 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
+    // App fees (review I-4, Ruling: refuse, the simpler way): an app whose App earnings aren't ₦0
+    // stays, so its money stays readable and withdrawable and a deficit never escapes: money
+    // Ready, fees still on their way to the owner, a withdrawal or a transfer back in flight, or
+    // a balance below zero. Under the app row's lock, which withdrawals and disputes take too.
+    if (await appHasEarnings(tx, app.uuid))
+      throw new OperationError('OAUTH_APP_HAS_EARNINGS');
     await revokeGrantsIn(tx, {
       where: and(
         eq(oauthGrants.appId, app.uuid),
@@ -1213,18 +1334,35 @@ export async function findAppForOps(
   ownerPlan: 'free' | 'pro' | 'business_pro';
   ownerSince: string | null;
   history: OpsAppHistoryEntry[];
+  /** Step 9, board F9: the app's id (for its rate), its fee, and any custom TipMe rate. */
+  appFees: {
+    appId: string;
+    fee: AppFeeSetting;
+    customFeeBps: number | null;
+    agreement: string | null;
+  };
 } | null> {
   const [row] = await db
     .select({
       ...viewColumns,
       ownerHandle: profiles.handle,
       ownerSince: profiles.createdAt,
+      feeAppId: oauthApps.id,
+      customFeeBps: oauthApps.customFeeBps,
+      customFeeAgreement: oauthApps.customFeeAgreement,
     })
     .from(oauthApps)
     .leftJoin(profiles, eq(profiles.userId, oauthApps.ownerUserId))
     .where(and(eq(oauthApps.clientId, clientId), isNull(oauthApps.deletedAt)));
   if (!row) return null;
-  const { ownerHandle, ownerSince, ...rest } = row;
+  const {
+    ownerHandle,
+    ownerSince,
+    feeAppId,
+    customFeeBps,
+    customFeeAgreement,
+    ...rest
+  } = row;
   const [view] = await viewsOf(db, [rest as unknown as ViewRow]);
   return {
     app: view!,
@@ -1232,6 +1370,16 @@ export async function findAppForOps(
     ownerPlan: await developerPlanOf(db, row.ownerUserId),
     ownerSince: ownerSince ? ownerSince.toISOString() : null,
     history: await appHistory(db, clientId),
+    appFees: {
+      appId: feeAppId,
+      fee: feeSettingOf({
+        kind: rest.feeKind,
+        bps: rest.feeBps,
+        amountMinor: rest.feeAmountMinor,
+      }),
+      customFeeBps,
+      agreement: customFeeAgreement,
+    },
   };
 }
 
@@ -1330,4 +1478,49 @@ export async function mailAppDecision(
     dedupeKey: `developer_app_review:${decision.appUuid}:${kind}:${now.toISOString()}`,
     now,
   });
+}
+
+/** The app's own fee columns for a fee setting (step 9). */
+/**
+ * Board F1 (round 4): a percent above the cap in force is refused (APP_FEE_TOO_HIGH, "That’s above
+ * the cap TipMe sets. Lower it to the cap or under."). A fixed fee is never refused: on a small tip
+ * it is cut to the cap at checkout (approved default 5). With no cap stored, fees aren't open and
+ * nothing is compared.
+ */
+async function refuseAboveCap(
+  tx: Tx,
+  fee: AppFeeSetting,
+  now: Date,
+): Promise<void> {
+  if (fee.kind !== 'percent') return;
+  const cap = await appFeeCapInForce(tx, now);
+  if (cap && fee.bps > cap.capBps) throw new OperationError('APP_FEE_TOO_HIGH');
+}
+
+/**
+ * I-3 (owner, 21 Dec 2026, option 1): only an owner on You collect can save a fee other than none or
+ * 0, since App earnings move to the owner's receive-only account, which a direct-route owner can't
+ * get. Judged on the owning account's page (userOnCollect): a business owner's too.
+ */
+async function refuseOwnerNotCollect(
+  tx: Tx,
+  ownerUserId: string,
+  fee: AppFeeSetting,
+): Promise<void> {
+  const zero =
+    fee.kind === 'none' ||
+    (fee.kind === 'percent' && fee.bps === 0) ||
+    (fee.kind === 'fixed' && BigInt(fee.amount) === 0n);
+  if (zero) return;
+  if (!(await userOnCollect(tx, ownerUserId)))
+    throw new OperationError('APP_FEE_OWNER_NOT_COLLECT');
+}
+
+function appFeeColumnsOf(fee: AppFeeSetting): {
+  feeKind: string;
+  feeBps: number | null;
+  feeAmountMinor: bigint | null;
+} {
+  const { kind, bps, amountMinor } = feeColumnsOf(fee);
+  return { feeKind: kind, feeBps: bps, feeAmountMinor: amountMinor };
 }

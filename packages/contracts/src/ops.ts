@@ -4,6 +4,7 @@ import { OPS_PERMISSIONS } from './ops-catalogue.js';
 import { GIVING_ROUTE_ISSUE_KINDS } from './giving-route-copy.js';
 import { GIVING_SETTLEMENT_ISSUE_KINDS } from './giving-settlement-copy.js';
 import type { ProfileReportReason } from './profiles.js';
+import type { SignInCheckProblem } from './switches.js';
 
 // Staff admin area (PR-009, ADR-0010).
 
@@ -371,6 +372,8 @@ export interface OpsIssueSubject {
   recoveryId?: string;
   requestId?: string;
   providerEventRowId?: string;
+  /** Pro: the saved-card charge with no answer (its purchase), the reference staff look up. */
+  chargePurchaseId?: string;
   /** TipMe for businesses: the business (business_waiting) or the noted tip's business. */
   businessId?: string;
   /** TipMe Giving: the organisation waiting to be verified (giving_waiting), or a gift's. */
@@ -391,10 +394,17 @@ export interface OpsIssueSubject {
   refundedMinor?: string;
   /** A fee the paid refund itself carried, in minor units (decimal string): TipMe's expense. */
   refundFeeMinor?: string;
+  /** Public API step 9: the app whose App earnings a `balance_below_zero` is about. */
+  oauthAppId?: string;
   /** Public API step 3: the developer key (`key_…`, never the key itself) a `developer_key_paused` is about. */
   apiKeyId?: string;
   /** Public API step 8: the app (`app_…`, its client id) a `developer_app_paused` is about. */
   appClientId?: string;
+  /**
+   * The bot check on sign-in codes is on but protecting nothing, and why (review of #568). Such an
+   * issue has the `sign_in_code_spike` kind: a kind of its own would need a migration.
+   */
+  signInCheck?: SignInCheckProblem;
 }
 
 export interface OpsIssue {

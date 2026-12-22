@@ -10,6 +10,8 @@ const TABS: (DevelopersTab & { apps?: true })[] = [
   { href: '/ops/developers/keys', label: 'Key lookup' },
   { href: '/ops/developers/limits', label: 'Limits' },
   { href: '/ops/developers/alerts', label: 'Leak alerts' },
+  // Step 9, boards F8 and F10: the app fee cap and each app's App earnings.
+  { href: '/ops/developers/app-fees', label: 'App fees' },
   // Its reads answer 404 while the oauth_apps switch is off.
   { href: '/ops/developers/apps', label: 'Apps', apps: true },
 ];

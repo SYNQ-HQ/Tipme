@@ -9,6 +9,7 @@ import {
   businesses,
   givingOrganisations,
   issues,
+  oauthApps,
   paymentAccounts,
   payoutDestinations,
   payouts,
@@ -534,7 +535,12 @@ async function claimStart(
         // A business's: its owners' takeover holds, owners when it was requested included (R2-B).
         // An organisation's: the takeover holds of whoever asked for it (Task 18). Its suspension is
         // checked below.
-        holdsOf(payoutOwnerOf(payout), payout.createdAt, payout.id),
+        // An app's App earnings (step 9): its owner's own holds, as for their tips.
+        payout.oauthAppId !== null
+          ? sql`${withdrawalHolds.profileId} IN (
+              SELECT op.id FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
+               WHERE oa.id = ${payout.oauthAppId})`
+          : holdsOf(payoutOwnerOf(payout), payout.createdAt, payout.id),
         or(
           isNull(withdrawalHolds.releasedAt),
           gte(withdrawalHolds.createdAt, payout.createdAt),
@@ -551,10 +557,11 @@ async function claimStart(
     .limit(1);
   // Call S12 (Giving slice 3b): a suspended organisation's withdrawals wait, also one it asked for
   // before the suspension. Staff decide it from the issue, as for a hold.
-  const owner = payoutOwnerOf(payout);
+  const owner = payout.oauthAppId === null ? payoutOwnerOf(payout) : null;
   const suspended =
+    owner !== null &&
     ownerKind(owner) === 'organisation' &&
-    !(await organisationMayPayOut(tx, ownerId(owner)));
+    !(await organisationMayPayOut(tx, ownerId(owner!)));
   if (hold || suspended) {
     await openIssue(tx, {
       dedupeKey: `payout_held.${payout.id}`,
@@ -599,8 +606,9 @@ async function claimStart(
 /**
  * Takes an unspent top-up for this account, if one is free. The profile lock makes two payouts
  * choose in turn. It is only spent once a payout is paid, so a failed payout leaves it for the next.
+ * Exported for the lock's test.
  */
-function claimFeeCredit(
+export function claimFeeCredit(
   db: Database,
   payout: Payout,
   accountRef: string,
@@ -609,28 +617,42 @@ function claimFeeCredit(
   return guarded(() =>
     db.transaction(async (tx) => {
       // The lock a withdrawal takes: the person's profile, the business (R2-B), or the
-      // organisation (Giving slice 3b).
-      const owner = payoutOwnerOf(payout);
-      switch (ownerKind(owner)) {
+      // organisation (Giving slice 3b). An app's App earnings leave its owner's receive-only
+      // account, as their tips do, so it takes that account's lock, the owner's profile (review
+      // I-11): their two payouts never claim the same top-up. Then the app row.
+      if (payout.oauthAppId !== null) {
+        await tx.execute(sql`
+          SELECT op.id FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
+           WHERE oa.id = ${payout.oauthAppId}
+           ORDER BY op.created_at, op.id LIMIT 1
+             FOR UPDATE OF op`);
+        await tx
+          .select({ id: oauthApps.id })
+          .from(oauthApps)
+          .where(eq(oauthApps.id, payout.oauthAppId))
+          .for('update');
+      }
+      const owner = payout.oauthAppId === null ? payoutOwnerOf(payout) : null;
+      switch (owner ? ownerKind(owner) : null) {
         case 'business':
           await tx
             .select({ id: businesses.id })
             .from(businesses)
-            .where(eq(businesses.id, ownerId(owner)))
+            .where(eq(businesses.id, ownerId(owner!)))
             .for('update');
           break;
         case 'organisation':
           await tx
             .select({ id: givingOrganisations.id })
             .from(givingOrganisations)
-            .where(eq(givingOrganisations.id, ownerId(owner)))
+            .where(eq(givingOrganisations.id, ownerId(owner!)))
             .for('update');
           break;
         case 'person':
           await tx
             .select({ id: profiles.id })
             .from(profiles)
-            .where(eq(profiles.id, ownerId(owner)))
+            .where(eq(profiles.id, ownerId(owner!)))
             .for('update');
           break;
       }

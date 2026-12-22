@@ -25,6 +25,9 @@ export const FEATURE_SWITCHES = [
   'refund_fee_return',
   // Merge train 2 (owner, 14 Nov 2026: fewer variables): each PR's flag became a switch.
   'business_pro',
+  // Buying Business Pro (owner, 22 Dec 2026): its own money switch, since `business_pro` is already on
+  // for the limits. Off until the owner opens it.
+  'business_pro_billing',
   'business_signup',
   'business_owners',
   'campaign_pages',
@@ -64,6 +67,12 @@ export const FEATURE_SWITCHES = [
   // Public API step 8: "Connect with TipMe" (OAuth apps). Off by default everywhere; production only
   // when the owner opens it.
   'oauth_apps',
+  // Public API step 9: an OAuth app's own fee on top of tips (You collect only). A money switch, off;
+  // it refuses to turn on until staff store the app fee cap (APP_FEE_CAP_NOT_SET).
+  'developer_app_fees',
+  // Cloudflare Turnstile on sign-in code requests (owner, 22 Dec 2026). Off everywhere; it can only be
+  // turned on where the API has both Turnstile keys.
+  'sign_in_bot_check',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -213,6 +222,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: truthy('BUSINESS_PRO_ENABLED'),
   },
+  business_pro_billing: {
+    label: 'Buying Business Pro',
+    description:
+      'Owners of a verified business can buy a month of Business Pro. Needs TipMe for businesses, Business Pro and Pro billing on. Set the Business Pro price first. Payments already started still count while it is off.',
+    money: true,
+    default: false,
+    env: null,
+  },
   business_signup: {
     label: 'Business sign-up',
     description:
@@ -348,6 +365,25 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
   },
+  developer_app_fees: {
+    label: 'App fees (apps’ own fee on tips)',
+    description:
+      'Connected apps can add their own fee on top of tips, only for You collect recipients who allowed that fee, and the fee goes to the app’s App earnings. It can’t be turned on until the app fee cap is set in Ops. Off, no new checkout carries an app fee.',
+    money: true,
+    default: false,
+    env: null,
+    // Built (owner, 21 Dec 2026, "move app fees like tip shares"): fees move to the app owner's
+    // receive-only account and App earnings are withdrawn from there. Turning it on still waits for
+    // the cap and the processing payer (APP_FEE_CAP_NOT_SET).
+  },
+  sign_in_bot_check: {
+    label: 'Bot check on sign-in codes',
+    description:
+      'Asking for a sign-in or sign-up code needs a passed Cloudflare Turnstile check, which most people never see. If Cloudflare can’t be reached, codes still go. Needs both Turnstile keys in the API’s settings. Off, nothing from Cloudflare loads.',
+    money: false,
+    default: false,
+    env: null,
+  },
 };
 
 /** What the first start writes, and what a switch with no row reads (with no variable set). */
@@ -419,6 +455,20 @@ export interface OpsFeatureSwitch {
   history: OpsFeatureSwitchChange[];
 }
 
+/**
+ * What the bot check on sign-in codes is doing while its switch is on (review of #568). Only `working`
+ * protects anything; with the rest, codes go under the ordinary limits. `working` means Cloudflare
+ * accepts the secret key and the site key is not a secret: it can't say the site key is the right one.
+ */
+export const SIGN_IN_CHECK_STATES = [
+  'working',
+  'not_set_up',
+  'keys_refused',
+  'unreachable',
+] as const;
+export type SignInCheckState = (typeof SIGN_IN_CHECK_STATES)[number];
+export type SignInCheckProblem = Exclude<SignInCheckState, 'working'>;
+
 /** `GET /v1/ops/switches`. */
 export interface OpsFeatureSwitches {
   switches: OpsFeatureSwitch[];
@@ -428,6 +478,8 @@ export interface OpsFeatureSwitches {
    * may try the new dashboard while the switch is off. Masked, as every contact in Ops.
    */
   dashboardPreview: OpsDashboardPreviewEmail[];
+  /** The bot check on sign-in codes, last seen; null while its switch is off, or before a first look. */
+  signInCheck: { state: SignInCheckState; seenAt: string } | null;
 }
 
 /** `POST /v1/ops/switches/{key}`: turn it on or off, with a reason. */

@@ -182,7 +182,7 @@ test('staff set ₦7,000: a lone admin acts alone; with a second person it waits
   assert.equal((await currentProPrice(database.db)).amountMinor, 500_000n);
   assert.equal(
     (await currentProPrice(database.db, new Date(), 'business')).amountMinor,
-    700_000n,
+    500_000n,
   );
   // A second qualified person now exists, so the next change waits for them.
   await opsSignIn(

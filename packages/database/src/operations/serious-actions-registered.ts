@@ -16,6 +16,7 @@ import {
   givingAdmins,
   givingOrganisations,
   issues,
+  oauthApps,
   payouts,
   profiles,
   providerSettings,
@@ -153,8 +154,10 @@ import {
   collectTransferForStaff,
   recordReviewTransferPaid,
 } from './collect-transfers.js';
+import { queueBusinessProPriceNotices } from './business-pro-renew.js';
 import { acting, servicesOf } from './serious-actions-acting.js';
 import { registerGivingRouteActions } from './serious-actions-giving-route.js';
+import { registerAppFeeActions } from './serious-actions-app-fees.js';
 import { registerDeveloperLimitActions } from './serious-actions-developer-limits.js';
 import { registerGivingSettlementActions } from './serious-actions-giving-settlement.js';
 import {
@@ -1111,8 +1114,8 @@ const businessProPriceChange = acting<{
       old,
     );
   },
-  act: (tx, { amountMinor, oldAmountMinor }, context) =>
-    setProPrice(tx, {
+  act: async (tx, { amountMinor, oldAmountMinor }, context) => {
+    const set = await setProPrice(tx, {
       amountMinor: checkedProPrice(amountMinor),
       oldAmountMinor: checkedOldPrice(
         oldAmountMinor,
@@ -1123,10 +1126,18 @@ const businessProPriceChange = acting<{
       approvedBy: context.approverId ?? null,
       reason: context.reason,
       now: context.now,
-    }).then((set) => ({
-      id: set.id,
-      amountMinor: String(set.amountMinor),
-    })),
+    });
+    // Businesses that renew by themselves hear of it before the new price is charged (Task B2). The
+    // old price shown beside it may change alone: that charges nobody differently.
+    if (set.previousMinor !== null && set.previousMinor !== set.amountMinor)
+      await queueBusinessProPriceNotices(tx, context.services?.sealing, {
+        priceId: set.id,
+        fromMinor: set.previousMinor,
+        toMinor: set.amountMinor,
+        now: context.now,
+      });
+    return { id: set.id, amountMinor: String(set.amountMinor) };
+  },
 });
 
 /*
@@ -1179,7 +1190,14 @@ const proRefund = acting<{ purchaseId: string }>({
   permission: 'payments.repair',
   subjects: async ({ purchaseId }, db) => {
     const facts = await proRefundFacts(db, purchaseId, new Date());
-    if (facts.businessId) return openBusinessOwners(db, facts.businessId);
+    // Whoever paid too, an owner still or not: the money goes back to their card.
+    if (facts.businessId)
+      return [
+        ...new Set([
+          ...(await openBusinessOwners(db, facts.businessId)),
+          ...(facts.boughtBy ? [facts.boughtBy] : []),
+        ]),
+      ];
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
   target: ({ purchaseId }) => purchaseId,
@@ -1192,7 +1210,7 @@ const proRefund = acting<{ purchaseId: string }>({
     const paidOn = facts.paidAt
       ? facts.paidAt.toISOString().slice(0, 10)
       : 'an unknown day';
-    return `Refund ${naira(facts.amountMinor ?? 0n)} of the Pro card payment ending ${purchaseId.slice(-6)} (paid ${paidOn}) on the member's request. Their Pro month ends when the payment partner confirms the refund; the card fee isn't returned.`;
+    return `Refund ${naira(facts.amountMinor ?? 0n)} of the ${facts.businessId ? 'Business Pro' : 'Pro'} card payment ending ${purchaseId.slice(-6)} (paid ${paidOn}) on the member's request. Their Pro month ends when the payment partner confirms the refund; the card fee isn't returned.`;
   },
   act: (tx, { purchaseId }, context) =>
     askProRefund(tx, {
@@ -1345,10 +1363,28 @@ const tipRefundReturn = acting<{ tipId: string }>({
 const transferOwner = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return [];
-  // A gift's transfer is its organisation's: its own admins can't decide it either.
+  // A gift's transfer is its organisation's: its own admins can't decide it either. An app's fee
+  // is its owner's (step 9): they can't decide it.
+  if (row.oauthAppId !== null) return appOwner(db, row.oauthAppId);
   return row.giftId === null
     ? pageOwner(db, row.profileId)
     : givingOrganisationPeople(db, row.organisationId);
+};
+
+const appOwner = async (db: Database | Tx, oauthAppId: string) => {
+  const [app] = await db
+    .select({ userId: oauthApps.ownerUserId })
+    .from(oauthApps)
+    .where(eq(oauthApps.id, oauthAppId));
+  return app ? [app.userId] : [];
+};
+
+const appNameOf = async (db: Database | Tx, oauthAppId: string) => {
+  const [app] = await db
+    .select({ name: oauthApps.name })
+    .from(oauthApps)
+    .where(eq(oauthApps.id, oauthAppId));
+  return app?.name ?? 'an app';
 };
 
 const organisationNameOf = async (
@@ -1366,9 +1402,11 @@ const transferWords = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return 'a transfer that no longer exists';
   const who =
-    row.giftId === null
-      ? `@${await handleOf(db, row.profileId)}`
-      : await organisationNameOf(db, row.organisationId);
+    row.oauthAppId !== null
+      ? `the app ${await appNameOf(db, row.oauthAppId)}`
+      : row.giftId === null
+        ? `@${await handleOf(db, row.profileId)}`
+        : await organisationNameOf(db, row.organisationId);
   return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to ${who} (group ${row.idempotencyKey})`;
 };
 
@@ -2151,6 +2189,7 @@ const featureSwitchSet = acting<{ key: string; on: boolean }>({
       staffUserId: context.actorId,
       approvedBy: context.approverId ?? null,
       reason: context.reason,
+      production: context.services?.production ?? true,
       now: context.now,
     }).then((set) => ({ ...set, featureSwitchChanged: true as const })),
 });
@@ -2205,6 +2244,7 @@ export function registerRealSeriousActions(): void {
   // Giving phase 2: each slice registers its own actions in its own file.
   registerGivingRouteActions();
   registerDeveloperLimitActions();
+  registerAppFeeActions();
   registerGivingSettlementActions();
 }
 

@@ -7,6 +7,8 @@ import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { OwnPageCard } from '@/components/business/own-page-card';
 import { VerifiedMoment } from '@/components/business/verified-moment';
 import { WaitingSteps } from '@/components/business/waiting-steps';
+import { PLAN_MISSING } from '@/lib/business/pro-plan';
+import { PlanSection } from './plan-section';
 import { orderBusinessSections } from './section-order';
 import { BUSINESS_SECTIONS } from './sections';
 import { useBusinessPage } from './use-business-page';
@@ -35,6 +37,11 @@ export function BusinessView() {
     signup,
     sharesOn,
     onChange,
+    manages,
+    current,
+    plan,
+    missing,
+    refresh,
   } = useBusinessPage();
 
   if (roles === undefined)
@@ -43,8 +50,18 @@ export function BusinessView() {
         <Skeleton label="Loading your business" />
       </div>
     );
-  const manages = roles?.manages ?? [];
-  const current = manages.find((entry) => entry.businessId === chosen);
+  // The link names a business this person can't open: never another one's plan in its place.
+  if (plan && missing)
+    return (
+      <div className="dashboard-section business-page">
+        <EmptySlip
+          title={PLAN_MISSING.title}
+          action={<Link href="/dashboard/business">{PLAN_MISSING.act}</Link>}
+        >
+          <p>{PLAN_MISSING.body}</p>
+        </EmptySlip>
+      </div>
+    );
   return (
     <div className="dashboard-section business-page">
       <header className="business-page__head">
@@ -134,6 +151,13 @@ export function BusinessView() {
                 <Card business={detail} onChange={onChange} />
               </section>
             ))}
+          {detail.usage && (
+            <PlanSection
+              key={detail.id}
+              business={detail}
+              onChanged={refresh}
+            />
+          )}
         </>
       ) : (
         <EmptySlip title="Nothing to set up here yet.">

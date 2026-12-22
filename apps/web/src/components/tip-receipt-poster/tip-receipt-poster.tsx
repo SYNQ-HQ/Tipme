@@ -319,7 +319,16 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
                 <>
                   <h1>{name} got your tip.</h1>
                   <p className="tpr-leadline">
-                    {amount}, confirmed by our payment partner.
+                    {tip.appFee ? (
+                      <>
+                        <Money minor={tip.appFee.paidMinor} /> (your {amount}{' '}
+                        tip and {tip.appFee.appName}’s{' '}
+                        <Money minor={tip.appFee.feeMinor} /> fee), confirmed by
+                        our payment partner.
+                      </>
+                    ) : (
+                      <>{amount}, confirmed by our payment partner.</>
+                    )}
                   </p>
                 </>
               )}
@@ -392,6 +401,22 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
                   <dt>Your tip</dt>
                   <dd>{amount}</dd>
                 </div>
+                {tip.appFee && (
+                  <>
+                    <div>
+                      <dt>{tip.appFee.appName}’s fee</dt>
+                      <dd>
+                        <Money minor={tip.appFee.feeMinor} />
+                      </dd>
+                    </div>
+                    <div className="tpr-rc__paidtot">
+                      <dt>You paid</dt>
+                      <dd>
+                        <Money minor={tip.appFee.paidMinor} />
+                      </dd>
+                    </div>
+                  </>
+                )}
                 <div>
                   <dt>To</dt>
                   <dd>@{tip.recipient.handle}</dd>

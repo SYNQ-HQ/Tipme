@@ -33,6 +33,9 @@ export const PUBLIC_API_ERROR_CODES = [
   'APP_PAUSED',
   // Step 10 (fix round 1): a revoked key, or a rolled-out one past its 24 hours.
   'KEY_REVOKED',
+  // Step 9 (app fees).
+  'APP_FEE_UNAVAILABLE',
+  'APP_FEE_TOO_HIGH',
 ] as const;
 export type PublicApiErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number];
 
@@ -153,6 +156,16 @@ export const PUBLIC_API_ERRORS: Record<
     status: 403,
     message:
       'This account has as many apps as its plan allows. Delete an app you no longer use.',
+  },
+  APP_FEE_UNAVAILABLE: {
+    status: 422,
+    message:
+      'This checkout can’t carry an app fee: app fees need an app connection whose person allowed your fee, and a page where TipMe collects tips. Send the checkout without `app_fee`.',
+  },
+  APP_FEE_TOO_HIGH: {
+    status: 422,
+    message:
+      'The `app_fee` is above your app’s fee setting, the fee this person allowed, or TipMe’s cap. Send a lower fee, or none to use your setting.',
   },
 };
 

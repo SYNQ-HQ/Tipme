@@ -8,6 +8,8 @@ import {
   devTestCheckouts,
   devTestEvents,
   devTestTips,
+  oauthApps,
+  oauthGrants,
   profiles,
 } from '../schema.js';
 import { newId } from './ids.js';
@@ -50,6 +52,10 @@ export interface TestCheckoutRecord {
   tipPublicId: string | null;
   /** Internal: the app grant that made it (step 8), or null for a key's. */
   grantUuid: string | null;
+  /** Step 9 (F5): the app's fee as test money, fixed when it was made; null with none. */
+  appFeeMinor: bigint | null;
+  /** The app's name, for an app's checkout; null for a key's. */
+  appName: string | null;
 }
 
 export interface TestCheckoutPage {
@@ -107,6 +113,8 @@ export interface CreateTestCheckoutInput {
   message: string | null;
   returnUrl: string | null;
   metadata: Record<string, string>;
+  /** Step 9 (F5): the app's fee as test money, priced by `testCheckoutAppFee`. */
+  appFeeMinor?: bigint | null;
   now: Date;
 }
 
@@ -128,6 +136,8 @@ export async function createTestCheckout(
     message: input.message,
     returnUrl: input.returnUrl,
     metadata: input.metadata,
+    appFeeMinor:
+      input.appFeeMinor && input.appFeeMinor > 0n ? input.appFeeMinor : null,
     expiresAt: new Date(input.now.getTime() + CHECKOUT_TTL_MS),
     createdAt: input.now,
   });
@@ -174,10 +184,14 @@ async function selectTestCheckouts(
       createdAt: devTestCheckouts.createdAt,
       tipPublicId: devTestTips.publicId,
       grantUuid: devTestCheckouts.grantId,
+      appFeeMinor: devTestCheckouts.appFeeMinor,
+      appName: oauthApps.name,
     })
     .from(devTestCheckouts)
     .innerJoin(profiles, eq(profiles.id, devTestCheckouts.profileId))
     .leftJoin(devTestTips, eq(devTestTips.checkoutId, devTestCheckouts.id))
+    .leftJoin(oauthGrants, eq(oauthGrants.id, devTestCheckouts.grantId))
+    .leftJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
     .where(where);
   return rows.map((row) => ({
     ...row,
@@ -426,6 +440,8 @@ export interface TestTipRecord {
   /** Null for a checkout an OAuth grant made (step 8). */
   keyPublicId: string | null;
   checkoutPublicId: string;
+  /** Step 9 (F5): the app's fee on its checkout, as test money; null with none. */
+  appFeeMinor: bigint | null;
   createdAt: Date;
 }
 
@@ -453,6 +469,7 @@ async function selectTestTips(
         : sql<string | null>`NULL::text`,
       keyPublicId: apiKeys.publicId,
       checkoutPublicId: devTestCheckouts.publicId,
+      appFeeMinor: devTestCheckouts.appFeeMinor,
       createdAt: devTestTips.createdAt,
     })
     .from(devTestTips)

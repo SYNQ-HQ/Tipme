@@ -8,7 +8,7 @@ import {
 } from '@tipme/database';
 import type { OpsActedAlone, OpsSeriousPending } from '@tipme/contracts';
 import type { MailProvider, MailProviderName } from '@tipme/mail';
-import type { Logger } from '@tipme/observability';
+import { isProductionCopy, type Logger } from '@tipme/observability';
 import type { BachsProvider, MockProvider } from '@tipme/payments';
 import type { Response } from 'express';
 import {
@@ -54,6 +54,8 @@ export const seriousServicesProvider: Provider<SeriousActionServices> = {
     return {
       sealing,
       authCodeSecret: config.AUTH_CODE_SECRET,
+      // Round 5 (N-1): staging and previews aren't production, so the app fees sandbox test can run.
+      production: isProductionCopy(config),
       announcementSender: announcements?.name ?? null,
       payoutReader: (name): StaffPayoutReader => {
         if (name === 'mock') return mock;

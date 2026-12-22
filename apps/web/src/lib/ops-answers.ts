@@ -218,6 +218,12 @@ const REFUSALS: Record<string, string> = {
     'Announcement email isn’t set up on this server. Nothing was sent.',
   CHANGELOG_TEXT_NOT_ALLOWED:
     'This text can’t be shown to users as it is. Nothing changed; see the reasons by the field.',
+  SIGN_IN_CHECK_NOT_SET_UP:
+    'This needs both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY in the API’s settings first, so it can’t be turned on. Nothing changed.',
+  SIGN_IN_CHECK_KEYS_REFUSED:
+    'Cloudflare refused these keys, so it can’t be turned on. Check in the API’s settings that TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY aren’t swapped or mistyped, and are both from this website’s widget. Nothing changed.',
+  SIGN_IN_CHECK_UNREACHABLE:
+    'Cloudflare gave no usable answer about the keys, so it can’t be turned on yet. Try again in a few minutes. Nothing changed.',
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on. Nothing changed.',
   APPROVAL_NO_APPROVER:

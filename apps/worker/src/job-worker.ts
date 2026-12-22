@@ -10,6 +10,7 @@ import {
   proChanged,
   traceCarrierSchema,
   type LiveMessage,
+  type FeatureSwitch,
 } from '@tipme/contracts';
 import {
   createErrorReporter,
@@ -160,11 +161,19 @@ import {
   handleAnnouncements,
 } from './handlers/announcements.js';
 import {
+  bothHalves,
+  handleBusinessProReminders,
+  handleBusinessProRenew,
   handleProExpire,
   handleProReminders,
   handleProRenew,
+  signalBusinessChanged,
 } from './handlers/pro.js';
-import { workerGivingRevalidator, workerRevalidator } from './revalidate.js';
+import {
+  workerBusinessRevalidator,
+  workerGivingRevalidator,
+  workerRevalidator,
+} from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
 import { shareTransferKinds } from './share-transfer-kinds.js';
@@ -371,16 +380,21 @@ export interface ProCollectionPaid {
   planChanged: boolean;
   /** Set for a Giving organisation's purchase (Giving Pro, card only). */
   organisationId?: string | null;
+  /** A business's slug, once its month started (Business Pro, card only). */
+  businessSlug?: string | null;
 }
 
 /** A purchase a read-back moved out of the open states, whatever the outcome (`pro.changed`). */
 export interface ProPurchaseSettled {
   profileId: string | null;
+  /** Set for a business's purchase (Business Pro): its people get `business.changed`. */
+  businessId?: string;
 }
 
 /**
  * One `pro.changed` per settled purchase, to the buyer's page (addendum §3.7). A business's
- * purchase (Business Pro) has no page, so no Settings slip follows it (ruling L-R15).
+ * purchase (Business Pro) has no page, so no Settings slip follows it (ruling L-R15); its people
+ * get `business.changed` instead (announce).
  */
 export function proSettledSignals(
   settled: readonly ProPurchaseSettled[],
@@ -620,6 +634,9 @@ export async function startJobWorker(
   const givingRevalidate = workerGivingRevalidator(config, {
     log: (entry) => logger.warn(entry),
   });
+  const businessRevalidate = workerBusinessRevalidator(config, {
+    log: (entry) => logger.warn(entry),
+  });
   const reporter = createErrorReporter({
     dsn: config.SENTRY_DSN,
     service: 'worker',
@@ -674,6 +691,13 @@ export async function startJobWorker(
   ) => {
     const buyers = proSettledSignals(settled);
     if (buyers.length > 0) void publishLive(buyers);
+    // Business Pro: whatever the outcome, the business's open pages re-read it.
+    for (const { businessId } of settled)
+      if (businessId)
+        void signalBusinessChanged(
+          { db: database.db, publishLive },
+          { businessId },
+        ).catch(() => logger.warn({ event: 'business_pro.signal_failed' }));
     for (const page of pages.filter((p) => p.planChanged)) {
       // Giving Pro started again (Task 14): a renewal restored what the lapse archived, so the
       // organisation's cached giving page is told. No live signal for one (ruling G-R26).
@@ -687,7 +711,9 @@ export async function startJobWorker(
             );
         continue;
       }
-      // A business's month (Business Pro) changes no page; its signals come with Phase B.
+      // A business's month (Business Pro) changes no page, only the business's own public ones.
+      if (page.businessSlug && businessRevalidate)
+        void businessRevalidate(page.businessSlug);
       if (page.profileId === null) continue;
       void publishLive([
         { to: { profile: page.profileId }, type: 'profile.changed' },
@@ -718,6 +744,7 @@ export async function startJobWorker(
             provider.initializePlatformCheckout!(input),
           verifyTransaction: (reference) =>
             provider.verifyTransaction(reference),
+          findSavedCardCharge: provider.findSavedCardCharge?.bind(provider),
         },
         providerName,
         now,
@@ -1146,6 +1173,7 @@ export async function startJobWorker(
               now: () => new Date(),
               revalidate: takeBackRevalidate,
               revalidateGiving: givingRevalidate,
+              revalidateBusiness: businessRevalidate,
               publishLive,
               givingOn: await featureOn(database.db, 'giving'),
               log: (entry) => logger.info({ ...entry, ...fields }),
@@ -1155,26 +1183,43 @@ export async function startJobWorker(
           }
           if (job.name === PRO_RENEW_JOB) {
             // Off: nothing charged. Live payments held: the months due wait (spec 2026-12-14).
-            const outcome = await handleProRenew({
+            const renewal = {
               db: database.db,
               sealing,
               now: () => new Date(),
               providers,
-              switchOn: (key) => featureOn(database.db, key),
-              log: (entry) => logger.info({ ...entry, ...fields }),
-            });
+              switchOn: (key: FeatureSwitch) => featureOn(database.db, key),
+              log: (entry: Record<string, unknown>) =>
+                logger.info({ ...entry, ...fields }),
+            };
+            // Then businesses' own months, on the card an owner saved for them.
+            const outcome = await bothHalves(
+              () => handleProRenew(renewal),
+              () => handleBusinessProRenew(renewal),
+            );
             if (outcome !== 'skipped') processed.add(1, { outcome });
             return outcome;
           }
           if (job.name === PRO_REMINDERS_JOB) {
-            const outcome = await handleProReminders({
-              db: database.db,
-              sealing,
-              autoRenewOn: await featureOn(database.db, 'pro_auto_renew'),
-              givingOn: await featureOn(database.db, 'giving'),
-              now: () => new Date(),
-              log: (entry) => logger.info({ ...entry, ...fields }),
-            });
+            const outcome = await bothHalves(
+              async () =>
+                handleProReminders({
+                  db: database.db,
+                  sealing,
+                  autoRenewOn: await featureOn(database.db, 'pro_auto_renew'),
+                  givingOn: await featureOn(database.db, 'giving'),
+                  now: () => new Date(),
+                  log: (entry) => logger.info({ ...entry, ...fields }),
+                }),
+              () =>
+                handleBusinessProReminders({
+                  db: database.db,
+                  sealing,
+                  now: () => new Date(),
+                  switchOn: (key) => featureOn(database.db, key),
+                  log: (entry) => logger.info({ ...entry, ...fields }),
+                }),
+            );
             processed.add(1, { outcome });
             return outcome;
           }

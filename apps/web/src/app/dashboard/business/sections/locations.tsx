@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { BusinessDetail, BusinessLocationView } from '@tipme/contracts';
 import { Button, InputField, StateLine } from '@tipme/ui';
+import { LimitMoment } from '@/components/business/limit-moment';
 import {
   addLocation,
   closeLocation,
@@ -171,6 +172,15 @@ export function LocationsCard({
   const owner = business.you.role === 'owner';
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /** The plan the API refused one more place on, whatever this page had read. */
+  const [refused, setRefused] = useState<string | null>(null);
+  /** A fresh read showed room, whatever this page had read. */
+  const [room, setRoom] = useState(false);
+  const { usage } = business;
+  const full =
+    usage !== undefined &&
+    (refused === usage.plan ||
+      (!room && usage.locations.used >= usage.locations.limit));
   const [closing, setClosing] = useState<string | null>(null);
   const [said, say] = useState<{ tone: 'error' | 'status'; text: string }>({
     tone: 'status',
@@ -308,7 +318,23 @@ export function LocationsCard({
         ))}
       </ul>
       {owner &&
-        (adding ? (
+        (adding && full ? (
+          <LimitMoment
+            kind="place"
+            business={business}
+            usage={usage}
+            onDismiss={() => {
+              setAdding(false);
+              setRefused(null);
+            }}
+            returnTo={`${id}-add`}
+            onRoom={() => {
+              setRefused(null);
+              setRoom(true);
+            }}
+            roomTo={`${id}-new-name`}
+          />
+        ) : adding ? (
           <LocationForm
             idPrefix={`${id}-new`}
             initial={{ name: '', slug: '', address: '' }}
@@ -316,17 +342,27 @@ export function LocationsCard({
             submitLabel="Add location"
             onCancel={() => setAdding(false)}
             onSubmit={async (draft) => {
-              const refused = answered(
-                await addLocation(business.id, draft),
+              const result = await addLocation(business.id, draft);
+              if (!result.ok && result.code === 'BUSINESS_LOCATION_LIMIT') {
+                setRoom(false);
+                setRefused(usage?.plan ?? null);
+                return null;
+              }
+              const told = answered(
+                result,
                 `${draft.name} is added.`,
                 draft.slug,
               );
-              if (!refused) setAdding(false);
-              return refused;
+              if (!told) setAdding(false);
+              return told;
             }}
           />
         ) : (
-          <Button variant="secondary" onClick={() => setAdding(true)}>
+          <Button
+            id={`${id}-add`}
+            variant="secondary"
+            onClick={() => setAdding(true)}
+          >
             Add location
           </Button>
         ))}

@@ -2053,3 +2053,29 @@
   margin-top: 8px;
   text-align: left;
 }
+/* Step 9, boards F8–F10: a percent field with its unit, a red amount below zero, a plain list. */
+.dps .ops-dev-poster .ops-unitfield,
+.dps .ops-dev-form .ops-unitfield {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+}
+.dps .ops-dev-form .ops-unitfield b {
+  font-weight: 800;
+  font-size: 18px;
+}
+.dps .ops-neg {
+  color: #c0262d;
+  font-weight: 800;
+}
+.dps .ops-dev-poster .ops-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dps .ops-dev-poster .ops-ot tr.ops-bad td {
+  background: rgba(192, 38, 45, 0.06);
+}

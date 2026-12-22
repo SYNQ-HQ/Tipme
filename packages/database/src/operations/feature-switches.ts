@@ -24,6 +24,7 @@ import {
   featureSwitchChanges,
   featureSwitches,
 } from '../schema.js';
+import { appFeeCapInForce, appFeeSandboxPassed } from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -253,12 +254,28 @@ export async function setFeatureSwitch(
      * issue opened), with the change.
      */
     alertOwners?: boolean;
+    /**
+     * This copy is production. Round 5 (N-1): the app fees sandbox record is needed only to turn
+     * `developer_app_fees` on in production; staging turns it on without one, so the sandbox test
+     * (plan Task 11) can run there. Left out: production.
+     */
+    production?: boolean;
     now: Date;
   },
 ): Promise<{ key: FeatureSwitch; on: boolean; previous: boolean }> {
   if (!isFeatureSwitch(input.key) || typeof input.on !== 'boolean')
     throw new OperationError('INVALID_INPUT');
   const key = input.key;
+  // App fees (step 9, decision 8 and approved default 9): no app fee without a cap and a processing
+  // payer, both open money items the owner sets in Ops (F8), and, in production only (round 5, N-1),
+  // a record that the sandbox test passed (staff, two people). Until they are stored the switch
+  // can't turn on; the cap is checked first so staff see what is missing in order.
+  if (input.on && key === 'developer_app_fees') {
+    if (!(await appFeeCapInForce(tx, input.now)))
+      throw new OperationError('APP_FEE_CAP_NOT_SET');
+    if (input.production !== false && !(await appFeeSandboxPassed(tx)))
+      throw new OperationError('APP_FEE_SANDBOX_NOT_PASSED');
+  }
   if (input.on && !featureSwitchBuilt(key))
     throw new OperationError('SWITCH_NOT_BUILT');
   const [row] = await tx

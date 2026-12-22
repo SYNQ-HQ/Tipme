@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import type { OAuthAppList } from '@tipme/contracts';
+import type { OAuthAppList, OAuthAppView } from '@tipme/contracts';
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { madeOn } from '@/lib/developers/developer-words';
@@ -84,6 +84,8 @@ function AppsList({ ctx }: { ctx: DevContext }) {
     );
 
   const { apps, plan, limit } = read.data;
+  // Round 5 (N-3): deleted apps that still have money with them, so it can be seen and withdrawn.
+  const deleted = read.data.deleted ?? [];
   const full = apps.length >= limit;
   const planLabel = PLAN_LABEL[plan];
   const live = apps.reduce((n, a) => n + a.connections.live, 0);
@@ -140,6 +142,7 @@ function AppsList({ ctx }: { ctx: DevContext }) {
               </div>
             </div>
           </Card>
+          {deleted.length > 0 && <DeletedApps apps={deleted} />}
           <Card title="How connecting works">
             <ol className="dpa-steps">
               <li>
@@ -213,14 +216,51 @@ function AppsList({ ctx }: { ctx: DevContext }) {
               </div>
             ))}
           </Card>
-          <Card title="App earnings">
-            <Soon>
-              Apps will be able to add their own fee to tips, shown to
-              supporters before they pay, and withdraw it from here.
-            </Soon>
-          </Card>
+          {deleted.length > 0 ? (
+            <DeletedApps apps={deleted} />
+          ) : (
+            <Card title="App earnings">
+              <Soon>
+                Apps will be able to add their own fee to tips, shown to
+                supporters before they pay, and withdraw it from here.
+              </Soon>
+            </Card>
+          )}
         </>
       )}
     </>
+  );
+}
+
+/**
+ * Round 5 (N-3): a deleted app still holding money (a payment already under way when it was
+ * deleted, or a lost dispute after) stays here, marked "Deleted app", and opens to its App earnings.
+ */
+function DeletedApps({ apps }: { apps: OAuthAppView[] }) {
+  return (
+    <div data-testid="dpa-deleted-apps">
+      <Card title="App earnings">
+        {apps.map((app, i) => (
+          <div className="dpd-row" key={app.clientId}>
+            <AppTile name={app.name} tone={tileTone(i)} logo={null} />
+            <span className="dpd-txt">
+              <b>
+                {app.name} <span className="dpd-tag">Deleted app</span>
+              </b>
+            </span>
+            <div className="dpd-btns">
+              <Pill
+                tone="ghost"
+                sm
+                href={developerHref.app(app.clientId, 'earnings')}
+              >
+                Open<span className="dpd-sr"> {app.name}</span>
+                <Icon name="chev" />
+              </Pill>
+            </div>
+          </div>
+        ))}
+      </Card>
+    </div>
   );
 }

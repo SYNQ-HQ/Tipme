@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { AppFeeSetting } from '../app-fees-copy.js';
+import { appFeeSettingSchema, type AuthorizeFee } from './app-fees.js';
 import { RETURN_URL_MAX_LENGTH } from './checkouts.js';
 import { API_KEY_MODES, type ApiKeyMode } from './keys.js';
 import {
@@ -195,6 +197,8 @@ export const oauthAppInputSchema = z
     webhookUrlTest: webhookUrl,
     webhookUrlLive: webhookUrl,
     description: z.string().max(OAUTH_DESCRIPTION_MAX),
+    /** Step 9 (F1): the app's own fee on each tip. Left out on a new app: no fee. */
+    fee: appFeeSettingSchema.optional(),
   })
   .strict();
 export type OAuthAppInput = z.infer<typeof oauthAppInputSchema>;
@@ -344,10 +348,33 @@ export interface OAuthAppView {
   >;
   connections: { live: number; test: number };
   createdAt: string;
+  /**
+   * Step 9 (F1): the app's fee setting, and whether app fees are open (the switch on and TipMe's cap
+   * stored). Never the cap itself: it shows as "set in Ops". Optional: the web deploys first.
+   */
+  fee?: AppFeeSetting;
+  feesOpen?: boolean;
+  /**
+   * I-3 (owner, 21 Dec 2026, option 1): whether the app's owner is on You collect. Only then can the
+   * app charge a fee (App earnings move to the owner's receive-only account); otherwise the fee
+   * field is off with "Move to You collect to add a fee." Optional: the web deploys first.
+   */
+  ownerOnCollect?: boolean;
+  /**
+   * Round 5 (N-3): when the owner deleted the app, only while money is still with it (App earnings
+   * not ₦0, or a fee or withdrawal still moving: a payment already under way, or a later lost
+   * dispute). Only its App earnings work; it shows as "Deleted app". Absent on a live app.
+   */
+  deletedAt?: string;
 }
 
 export interface OAuthAppList {
   apps: OAuthAppView[];
+  /**
+   * Round 5 (N-3): deleted apps that still have money with them, so their owner can see it and
+   * withdraw it. Not counted against the plan's limit. Optional: the web deploys first.
+   */
+  deleted?: OAuthAppView[];
   plan: 'free' | 'pro' | 'business_pro';
   /** Apps the plan allows (the oauth_apps limit). */
   limit: number;
@@ -419,6 +446,17 @@ export type AuthorizeCheck =
        */
       liveCode: boolean;
       scopes: AuthorizeScope[];
+      /**
+       * Step 9 (F5): the app's fee, first in the card. New when it is higher than the fee this person
+       * allowed; `{ none: 'route' }` when TipMe doesn't collect for them; null with no fee (or app fees
+       * closed). Optional: the web deploys first.
+       */
+      fee?: AuthorizeFee | null;
+      /**
+       * Step 9 (review I-1): the token of the fee shown, sent back with Allow. Allow stores the fee
+       * only while it still matches the app's fee; otherwise the screen comes back with the new one.
+       */
+      feeToken?: string | null;
     };
 
 /** The consent page's choice; the link's query is checked again, never trusted. */
@@ -428,6 +466,8 @@ export const authorizeDecideSchema = z
     decision: z.enum(['allow', 'cancel']),
     /** Allowing your own app into your live account: the emailed live key code (fix round 1, I-1). */
     emailCode: emailCode.optional(),
+    /** Step 9 (review I-1): the `feeToken` of the screen the person allowed. */
+    feeToken: z.string().max(100).optional(),
   })
   .strict();
 export type AuthorizeDecide = z.infer<typeof authorizeDecideSchema>;

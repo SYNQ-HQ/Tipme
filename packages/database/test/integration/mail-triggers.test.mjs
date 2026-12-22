@@ -277,6 +277,45 @@ test('withdrawal_paid and withdrawal_failed are queued once per payout', async (
   assert.equal((await sent('withdrawal_failed')).length, 1);
 });
 
+// Public API step 9 (review I-5): an app's App earnings withdrawal names no person on the payout
+// row; its owner (the app's owner_user_id) is told it was paid or came back, once each.
+test('an app’s withdrawal paid or failed mails the app’s owner, once', async (t) => {
+  const { db, sent, rows, userId } = await fresh(t);
+  const appId = randomUUID();
+  await rows(
+    `INSERT INTO oauth_apps (id, client_id, owner_user_id, name, kind, website, privacy_url,
+       redirect_uris, scopes, client_secret_hash, review_state)
+     VALUES ($1, $2, $3, 'Example Books', 'server', 'https://books.example.com',
+       'https://books.example.com/privacy', ARRAY['https://books.example.com/back'],
+       ARRAY['checkouts:write'], $4, 'reviewed')`,
+    [appId, `app_${randomUUID().slice(0, 8)}`, userId, Buffer.alloc(32, 1)],
+  );
+  const payout = async (id, status) =>
+    rows(
+      `INSERT INTO payouts (id, oauth_app_id, amount_minor, currency, status, idempotency_key,
+                            request_fingerprint)
+       VALUES ($1, $2, 240000, 'NGN', $3, $4, $4)`,
+      [id, appId, status, randomUUID()],
+    );
+  const paid = randomUUID();
+  const failed = randomUUID();
+  await payout(paid, 'PAID');
+  await payout(failed, 'FAILED');
+  for (let i = 0; i < 2; i += 1) {
+    await mailForDomainEvent(db, sealing, 'payout.paid', { payoutId: paid });
+    await mailForDomainEvent(db, sealing, 'payout.failed', {
+      payoutId: failed,
+    });
+  }
+  const paidMail = await sent('withdrawal_paid');
+  assert.equal(paidMail.length, 1);
+  assert.equal(paidMail[0].to, OWNER_EMAIL);
+  assert.equal(paidMail[0].data.amountMinor, '240000');
+  const failedMail = await sent('withdrawal_failed');
+  assert.equal(failedMail.length, 1);
+  assert.equal(failedMail[0].to, OWNER_EMAIL);
+});
+
 // Task 9 (per-provider balances): a request paid as parts is one withdrawal to the person, so it is
 // told once, when every part has settled: one email for what was paid, one for what failed.
 test('a split request is mailed once, when all its parts have settled', async (t) => {

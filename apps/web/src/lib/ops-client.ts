@@ -114,7 +114,8 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   pro_conflict: 'A Pro payment’s status contradicts itself',
   pro_reversed: 'A refund or dispute on a Pro payment',
   support_request: 'Support request',
-  pro_collect_unknown: 'A Pro payment from the balance is unconfirmed',
+  pro_collect_unknown:
+    'A Pro payment from the balance or a saved card is unconfirmed',
   pro_refund_failed: 'A Pro refund failed at the partner',
   share_transfer_stuck: 'A business share movement needs checking',
   tip_refund_failed: 'A tip refund didn’t happen at the partner',
@@ -136,7 +137,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   provider_unconnected_money: 'Money at a disconnected provider',
   fee_waiver_ending: 'A fee waiver ends within a day',
   fee_waivers_paused: 'Fee waivers paused (low balance)',
-  sign_in_code_spike: 'Sign-in code spike (no-account addresses)',
+  sign_in_code_spike: 'Sign-in codes: a spike, or the bot check is down',
   collect_bank_name: 'Bank name needs a decision',
   partner_app_deauthorized: 'Partner app disconnected',
   developer_key_paused: 'Developer key paused for failed payments',

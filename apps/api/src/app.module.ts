@@ -17,6 +17,7 @@ import { DiagnosticsModule } from './diagnostics/diagnostics.module.js';
 import { HealthController } from './health/health.controller.js';
 import { LiveSwitchRecorder } from './health/live-switch.recorder.js';
 import { PaymentsHealthController } from './health/payments-health.controller.js';
+import { SignInCheckStatusModule } from './auth/sign-in-check-status.js';
 import {
   ReleaseInfoController,
   ReleaseRunsController,
@@ -50,6 +51,7 @@ export class AppModule {
       imports: [
         InfraModule,
         LiveModule,
+        SignInCheckStatusModule,
         FeatureSwitchesModule,
         CheckoutModule,
         AuthModule,

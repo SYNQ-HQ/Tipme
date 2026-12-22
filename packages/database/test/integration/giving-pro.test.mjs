@@ -10,9 +10,11 @@ import {
   expireDuePeriods,
   givingProState,
   mailSealing,
+  openIssueFromEvent,
   proRefundFacts,
   reconcileProPurchases,
   recomputeOrganisationPlan,
+  resolveIssue,
   sendProReminders,
   setProPrice,
   startOrganisationPaidPeriod,
@@ -193,6 +195,63 @@ test('Giving Pro', async (t) => {
           .amountMinor,
         PRICE,
       );
+    },
+  );
+
+  await t.test(
+    'while a payment is under review no second one can be started, until staff settle it',
+    async () => {
+      await database.fresh();
+      await setGivingPrice(db, PRICE);
+      const org = await seedOrganisation(pool);
+      await emailUser(pool, org.ownerId, 'owner.review@example.com');
+      const checkout = fakeCheckout();
+      const buy = () =>
+        buyGivingPro(
+          db,
+          org.ownerId,
+          org.organisationId,
+          {
+            method: 'card',
+            expectedAmountMinor: PRICE,
+            idempotencyKey: randomUUID(),
+          },
+          checkout,
+          URLS,
+        );
+      const bought = await buy();
+      const { outcome } = await confirmProCheckout(db, {
+        purchaseId: bought.purchaseId,
+        verified: {
+          status: 'succeeded',
+          amountMinor: PRICE - 100n,
+          currency: 'NGN',
+          feeMinor: 10_500n,
+        },
+        now: new Date(),
+        sealing,
+      });
+      assert.equal(outcome, 'review');
+      assert.equal(await codeOf(buy()), 'PRO_PAYMENT_IN_REVIEW');
+      const [event] = await q(
+        `SELECT event_type, dedupe_key, payload FROM outbox_events
+          WHERE event_type = 'pro.amount_mismatch'`,
+      );
+      await openIssueFromEvent(db, {
+        eventType: event.event_type,
+        dedupeKey: event.dedupe_key,
+        payload: event.payload,
+      });
+      assert.equal(await codeOf(buy()), 'PRO_PAYMENT_IN_REVIEW');
+      assert.equal(checkout.calls.length, 1);
+      const [issue] = await q(`SELECT id FROM issues WHERE status = 'open'`);
+      await resolveIssue(db, {
+        issueId: issue.id,
+        staffUserId: STAFF,
+        reason: 'Sent back at the partner',
+        outcome: 'resolved_by_provider',
+      });
+      assert.equal((await buy()).status, 'PENDING');
     },
   );
 
@@ -455,6 +514,29 @@ test('Giving Pro', async (t) => {
         inGrace,
       );
       assert.equal(state.period.status, 'GRACE');
+      // Had the next month been paid early, that month is the one it is in.
+      const nextId = randomUUID();
+      await q(
+        `INSERT INTO pro_periods (id, organisation_id, starts_at, ends_at, grace_ends_at, status, paid_by,
+             amount_minor, currency)
+           SELECT $1, organisation_id, ends_at, ends_at + interval '31 days',
+             ends_at + interval '45 days', 'SCHEDULED', paid_by, amount_minor, currency
+             FROM pro_periods WHERE id = $2`,
+        [nextId, periodId],
+      );
+      const paidAhead = await givingProState(
+        db,
+        org.ownerId,
+        org.organisationId,
+        inGrace,
+      );
+      assert.equal(paidAhead.period.status, 'ACTIVE');
+      assert.equal(
+        paidAhead.period.startsAt.toISOString(),
+        endsAt.toISOString(),
+      );
+      assert.equal(paidAhead.next, null);
+      await q(`DELETE FROM pro_periods WHERE id = $1`, [nextId]);
       assert.deepEqual(await mails('giving_pro_grace_started'), [
         {
           dedupe_key: `giving_pro_grace_started.${periodId}`,

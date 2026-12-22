@@ -250,10 +250,10 @@ export async function openTestDatabase(): Promise<TestDatabase> {
                 clock_timestamp()
            FROM added`,
       );
-      // And the launch Business Pro price (Business Pro A1), ₦7,000 a month.
+      // And the launch Business Pro price (Business Pro A1), ₦5,000 a month.
       await client.query(
         `INSERT INTO pro_prices (id, amount_minor, currency, effective_from, plan, reason, created_at)
-           VALUES ('00000000-0000-4000-8000-000000700000', 700000, 'NGN', now(), 'business', 'Launch price (owner’s decision, 14 Nov 2026)', now())`,
+           VALUES ('00000000-0000-4000-8000-000000700000', 500000, 'NGN', now(), 'business', 'Launch price (owner’s decision, 22 Dec 2026)', now())`,
       );
       // And the one referral settings row 0146 seeds (2 tips, ₦2,000, 90 days).
       await client.query(

@@ -17,6 +17,9 @@ const flag = z
   .default('false')
   .transform((value) => value === 'true');
 
+const TURNSTILE_VERIFY_URL =
+  'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+
 export const apiConfigSchema = z
   .object({
     // Hosted preview is isolated by the password gateway; production still rejects mocks.
@@ -211,6 +214,14 @@ export const apiConfigSchema = z
       ),
     // Keys sign-in codes (HMAC); never logged.
     AUTH_CODE_SECRET: z.string().min(32),
+    // Cloudflare Turnstile on sign-in codes, behind the sign_in_bot_check switch (owner, 22 Dec 2026).
+    // The site key is public; the secret is never logged. Without both, the switch can't be turned on.
+    TURNSTILE_SITE_KEY: z.string().min(1).optional(),
+    TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
+    // Tests answer for Cloudflare here; refused when NODE_ENV is production.
+    TURNSTILE_VERIFY_URL: z
+      .url({ protocol: /^https?$/ })
+      .default(TURNSTILE_VERIFY_URL),
     // Mail (mail platform spec §4.5). The default sends until staff choose a provider in ops.
     ...mailSettingsShape,
     // Page photos in a private Cloudflare R2 bucket (31 Oct 2026): all four, or none (Postgres).
@@ -295,6 +306,26 @@ export const apiConfigSchema = z
         message: 'not allowed in production',
       });
     }
+    // Anyone answering siteverify decides who passes, and is sent the secret key.
+    if (
+      config.NODE_ENV === 'production' &&
+      config.TURNSTILE_VERIFY_URL !== TURNSTILE_VERIFY_URL
+    )
+      context.addIssue({
+        code: 'custom',
+        path: ['TURNSTILE_VERIFY_URL'],
+        message: 'not allowed in production',
+      });
+    // The site key is sent to every browser, so the secret pasted there would be public.
+    if (
+      config.TURNSTILE_SITE_KEY &&
+      config.TURNSTILE_SITE_KEY === config.TURNSTILE_SECRET_KEY
+    )
+      context.addIssue({
+        code: 'custom',
+        path: ['TURNSTILE_SITE_KEY'],
+        message: 'must be the site key, not the secret key',
+      });
     checkPaymentSettings(config, context, { webhooks: true });
     // Bachs (sandbox or live) sends supporters back to the web app and refuses local addresses.
     // WEB_ORIGIN defaults to localhost, so an unset one is refused here too.

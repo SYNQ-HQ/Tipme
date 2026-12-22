@@ -76,6 +76,8 @@ test(
       // A tunable with a code default (owner, 14 Nov 2026, #216: deploy settings are secrets and
       // addresses only); still an override in the schema for an emergency.
       'ANNOUNCEMENT_SENDS_PER_MINUTE',
+      // Where Turnstile tokens are checked: a deployed copy may ask only Cloudflare (config refuses others).
+      'TURNSTILE_VERIFY_URL',
     ]);
     const services = {
       api: ['api-blue', 'api-green', 'public-api-blue', 'public-api-green'],

@@ -6,7 +6,7 @@ import type {
   OpsBusinessListQuery,
   OpsBusinessRow,
 } from '@tipme/contracts';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   businesses,
@@ -16,6 +16,7 @@ import {
   businessShifts,
   issues,
   notifications,
+  proPeriods,
   profiles,
   users,
 } from '../schema.js';
@@ -24,6 +25,7 @@ import { maskEmail } from './email-address.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { resolveIssue } from './issues.js';
+import { businessUsage } from './business-limits.js';
 import { mailOwnerChange } from './business-owner-mail.js';
 import type { MailSealing } from './mail-queue.js';
 import { queueReferralCheck } from './referral-check.js';
@@ -144,8 +146,19 @@ export function opsBusinessDetail(
       .select({ logoPath: businesses.logoPath })
       .from(businesses)
       .where(eq(businesses.id, id));
+    const now = new Date();
+    const usage = await businessUsage(db, id, now);
+    const [paid] = await db
+      .select({ until: max(proPeriods.endsAt) })
+      .from(proPeriods)
+      .where(
+        and(eq(proPeriods.businessId, id), gt(proPeriods.graceEndsAt, now)),
+      );
     return {
       ...rowOf(row),
+      plan: usage.plan,
+      usage,
+      paidUntil: paid?.until?.toISOString() ?? null,
       locationList: locationList.map(({ closedAt, ...location }) => ({
         ...location,
         closed: closedAt !== null,

@@ -11,6 +11,7 @@ import {
   featureSwitchFromEnv,
   isFeatureSwitch,
   opsFeatureSwitchSetSchema,
+  signInCodeRequestSchema,
 } from '../dist/index.js';
 
 // Owner, 14 Nov 2026: switches move from the environment to admin (docs/runbooks/settings-and-switches.md).
@@ -23,11 +24,13 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business',
     'business_owners',
     'business_pro',
+    'business_pro_billing',
     'business_shares',
     'business_signup',
     'campaign_pages',
     'dashboard_poster',
     'developer_api',
+    'developer_app_fees',
     'developer_test_mode',
     'giving',
     'giving_collect',
@@ -41,6 +44,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'referral_device_match',
     'referrals',
     'refund_fee_return',
+    'sign_in_bot_check',
     'supporter_recognition',
     'team_tips',
     'tip_refunds',
@@ -51,12 +55,16 @@ test('the registered switches, page_studio and refund_fee_return included for th
     assert.ok(entry.label.length > 2, key);
     assert.ok(entry.description.length > 10, key);
     // live_payments replaced no variable (spec 2026-12-14): it has none.
-    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps.
+    // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
+    // nor business_pro_billing (owner, 22 Dec 2026), nor sign_in_bot_check (owner, 22 Dec 2026).
     if (
+      key === 'sign_in_bot_check' ||
+      key === 'business_pro_billing' ||
       key === 'live_payments' ||
       key === 'developer_api' ||
       key === 'developer_test_mode' ||
-      key === 'oauth_apps'
+      key === 'oauth_apps' ||
+      key === 'developer_app_fees'
     )
       assert.equal(entry.env, null);
     else assert.match(entry.env.name, /^[A-Z][A-Z0-9_]+$/);
@@ -68,7 +76,10 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     (key) => FEATURE_SWITCH_CATALOGUE[key].money,
   ).sort();
   assert.deepEqual(money, [
+    'business_pro_billing',
     'business_shares',
+    // Public API step 9: apps' own fee on tips.
+    'developer_app_fees',
     'giving',
     'giving_collect',
     'live_payments',
@@ -372,7 +383,7 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips and business_owners are marked not built; every other switch is built', async () => {
+test('team_tips and business_owners are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
   assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
@@ -479,5 +490,30 @@ test('only live_payments closes alone, and every other switch seeds at its defau
       FEATURE_SWITCH_CATALOGUE[key].default,
       key,
     );
+  }
+});
+
+// Cloudflare Turnstile on sign-in codes (owner, 22 Dec 2026).
+test('sign_in_bot_check is a non-money switch that defaults off', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.sign_in_bot_check;
+  assert.equal(entry.label, 'Bot check on sign-in codes');
+  assert.equal(entry.money, false);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+});
+
+test('a code request may carry one check token, within Cloudflare’s 2,048 characters', () => {
+  for (const who of [{ email: 'ada@example.com' }, { phone: '08030000000' }]) {
+    assert.ok(signInCodeRequestSchema.safeParse(who).success);
+    assert.ok(
+      signInCodeRequestSchema.safeParse({
+        ...who,
+        checkToken: 'x'.repeat(2048),
+      }).success,
+    );
+    for (const checkToken of ['', 'x'.repeat(2049), 7])
+      assert.ok(
+        !signInCodeRequestSchema.safeParse({ ...who, checkToken }).success,
+      );
   }
 });

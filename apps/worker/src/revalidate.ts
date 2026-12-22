@@ -41,6 +41,27 @@ export function workerGivingRevalidator(
   );
 }
 
+/**
+ * The same call for a business's public `/b/<slug>/…` pages (the web route's `business` field), after
+ * Business Pro starts or ends. Null with no secret set, as above.
+ */
+export function workerBusinessRevalidator(
+  config: {
+    WEB_ORIGIN: string;
+    WEB_REVALIDATE_URL?: string | undefined;
+    WEB_REVALIDATE_SECRET?: string | undefined;
+  },
+  deps: {
+    fetchImpl?: typeof fetch;
+    log?: (entry: { event: string; status: number }) => void;
+  } = {},
+): ((slug: string) => Promise<void>) | null {
+  const post = poster(config, deps);
+  return (
+    post && ((slug) => (slug ? post({ business: slug }) : Promise.resolve()))
+  );
+}
+
 function poster(
   config: {
     WEB_ORIGIN: string;
@@ -51,7 +72,11 @@ function poster(
     fetchImpl?: typeof fetch;
     log?: (entry: { event: string; status: number }) => void;
   },
-): ((target: { handle: string } | { giving: string }) => Promise<void>) | null {
+):
+  | ((
+      target: { handle: string } | { giving: string } | { business: string },
+    ) => Promise<void>)
+  | null {
   const secret = config.WEB_REVALIDATE_SECRET;
   if (!secret) return null;
   const url =

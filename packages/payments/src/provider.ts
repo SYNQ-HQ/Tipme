@@ -348,6 +348,14 @@ export interface PaymentProvider<
     status: 'succeeded' | 'pending' | 'failed';
   }>;
   /**
+   * Finds a saved-card charge by the `reference` it was sent with, in whatever state it is, for a
+   * charge whose answer was lost. Null only when the provider clearly has none; anything unclear
+   * throws, so it is never taken for "not charged".
+   */
+  findSavedCardCharge?(input: {
+    reference: string;
+  }): Promise<{ providerReference: string } | null>;
+  /**
    * You collect (plan Task 5): saves staff's evidence on one of TipMe's own disputes, then submits
    * it (irreversible). The same key always sends the same partner keys, so a retry submits once.
    * DisputeEvidenceRefusedError is definite (nothing submitted); UncertainProviderOutcomeError is not.

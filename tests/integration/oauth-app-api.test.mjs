@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
   createApiCheckout,
   createTestCheckout,
   DEMO_PROFILES,
+  findAppForOps,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
 import {
   AUTH_CODE_SECRET,
+  Redis,
+  REDIS_URL,
   browserHeaders,
   setSwitch,
+  truncateOAuthApps,
   signIn,
   startStack,
   WEB,
@@ -50,8 +54,14 @@ beforeEach(async () => {
   await setSwitch(database.pool, 'developer_api', true);
   await setSwitch(database.pool, 'developer_test_mode', true);
   await setSwitch(database.pool, 'oauth_apps', true);
-  await database.pool.query('TRUNCATE oauth_apps CASCADE');
+  await truncateOAuthApps(database.pool);
   await database.pool.query('DELETE FROM developer_limits');
+  // I-3 (owner, 21 Dec 2026, option 1): Tobi, who owns the apps here, is on You collect, so his
+  // apps can charge a fee; the I-3 test moves him off it for itself.
+  await database.pool.query(
+    `UPDATE profiles SET collection_mode = 'collect' WHERE id = $1`,
+    [TOBI.id],
+  );
 });
 
 const call = (method, path, { cookie = ada.cookie, body, headers } = {}) =>
@@ -528,6 +538,348 @@ test('ask, allow, then straight back while nothing new is asked; a new scope ask
     { id: 'tips:read', status: 'had' },
     { id: 'balance:read', status: 'new' },
   ]);
+});
+
+test('app fees (F5): the screen shows the fee to a You collect person; a raise asks again with New', async () => {
+  const q = (text, values = []) => database.pool.query(text, values);
+  const [{ collection_mode: modeBefore }] = (
+    await q('SELECT collection_mode FROM profiles WHERE handle = $1', [
+      ADA.handle,
+    ])
+  ).rows;
+  await q(`UPDATE profiles SET collection_mode = 'collect' WHERE handle = $1`, [
+    ADA.handle,
+  ]);
+  await q(
+    `INSERT INTO app_fee_cap_settings (id, cap_bps, processing_payer, effective_from, reason)
+     VALUES (gen_random_uuid(), 1000, 'app', clock_timestamp() - interval '1 second', 'Test-only cap.')`,
+  );
+  await setSwitch(database.pool, 'developer_app_fees', true);
+  try {
+    const { app } = await tobiApp({ fee: { kind: 'percent', bps: 500 } });
+    const query = authorizeQuery(app.clientId);
+    const asked = await check(query);
+    assert.equal(asked.view, 'ask');
+    assert.deepEqual(asked.fee, { kind: 'percent', bps: 500, isNew: false });
+    assert.equal(
+      (await decide(query, 'allow', ada.cookie, { feeToken: asked.feeToken }))
+        .status,
+      200,
+    );
+    const [grant] = (
+      await q(
+        `SELECT allowed_fee_kind, allowed_fee_bps FROM oauth_grants WHERE revoked_at IS NULL`,
+      )
+    ).rows;
+    assert.deepEqual(grant, {
+      allowed_fee_kind: 'percent',
+      allowed_fee_bps: 500,
+    });
+    // Nothing new: straight back.
+    assert.equal((await check(query)).view, 'again');
+    // The app raises its fee from Settings (F1): not a reviewed field, so it saves at once; the
+    // view says fees are open.
+    const saved = await call('PATCH', `/v1/me/developer/apps/${app.clientId}`, {
+      cookie: tobi.cookie,
+      body: { fee: { kind: 'percent', bps: 700 } },
+    });
+    assert.equal(saved.status, 200);
+    const view = (
+      await (
+        await call('GET', `/v1/me/developer/apps/${app.clientId}`, {
+          cookie: tobi.cookie,
+        })
+      ).json()
+    ).data;
+    assert.deepEqual(view.fee, { kind: 'percent', bps: 700 });
+    assert.equal(view.feesOpen, true);
+    const raised = await check(query);
+    assert.equal(raised.view, 'ask');
+    assert.deepEqual(raised.fee, {
+      kind: 'percent',
+      bps: 700,
+      isNew: true,
+      was: { kind: 'percent', bps: 500 },
+    });
+    // A cut needs nothing.
+    await q(`UPDATE oauth_apps SET fee_bps = 300 WHERE client_id = $1`, [
+      app.clientId,
+    ]);
+    assert.equal((await check(query)).view, 'again');
+  } finally {
+    await setSwitch(database.pool, 'developer_app_fees', false);
+    await q(`UPDATE profiles SET collection_mode = $2 WHERE handle = $1`, [
+      ADA.handle,
+      modeBefore,
+    ]);
+  }
+});
+
+test('I-1: Allow stores only the fee the screen showed; a change meanwhile shows it again; a kind change asks again', async () => {
+  const q = (text, values = []) => database.pool.query(text, values);
+  const [{ collection_mode: modeBefore }] = (
+    await q('SELECT collection_mode FROM profiles WHERE handle = $1', [
+      ADA.handle,
+    ])
+  ).rows;
+  await q(`UPDATE profiles SET collection_mode = 'collect' WHERE handle = $1`, [
+    ADA.handle,
+  ]);
+  await q(
+    `INSERT INTO app_fee_cap_settings (id, cap_bps, processing_payer, effective_from, reason)
+     VALUES (gen_random_uuid(), 1000, 'app', clock_timestamp() - interval '1 second', 'Test-only cap.')`,
+  );
+  await setSwitch(database.pool, 'developer_app_fees', true);
+  const grant = async () =>
+    (
+      await q(
+        `SELECT allowed_fee_kind AS kind, allowed_fee_bps AS bps,
+                allowed_fee_amount_minor::text AS amount
+           FROM oauth_grants WHERE revoked_at IS NULL`,
+      )
+    ).rows;
+  try {
+    const { app } = await tobiApp({ fee: { kind: 'percent', bps: 500 } });
+    const query = authorizeQuery(app.clientId);
+    const shown = await check(query);
+    assert.equal(shown.view, 'ask');
+    assert.equal(typeof shown.feeToken, 'string');
+    // No token, or a wrong one: the screen again, nothing stored.
+    for (const extra of [{}, { feeToken: 'x'.repeat(43) }]) {
+      const again = await (
+        await decide(query, 'allow', ada.cookie, extra)
+      ).json();
+      assert.equal(again.data.view, 'ask');
+    }
+    assert.deepEqual(await grant(), []);
+    // The owner raises it between the screen and Allow: shown again with 7%, nothing stored.
+    await q(`UPDATE oauth_apps SET fee_bps = 700 WHERE client_id = $1`, [
+      app.clientId,
+    ]);
+    const raced = await (
+      await decide(query, 'allow', ada.cookie, { feeToken: shown.feeToken })
+    ).json();
+    assert.equal(raced.data.view, 'ask');
+    assert.equal(raced.data.fee.bps, 700);
+    assert.deepEqual(await grant(), []);
+    // Allowed as shown now.
+    const ok = await (
+      await decide(query, 'allow', ada.cookie, {
+        feeToken: raced.data.feeToken,
+      })
+    ).json();
+    assert.equal(ok.data.view, 'auto');
+    assert.deepEqual(await grant(), [
+      { kind: 'percent', bps: 700, amount: null },
+    ]);
+    // A cut: straight back, and Allow there never rewrites what was allowed.
+    await q(`UPDATE oauth_apps SET fee_bps = 300 WHERE client_id = $1`, [
+      app.clientId,
+    ]);
+    assert.equal((await check(query)).view, 'again');
+    assert.equal((await decide(query, 'allow')).status, 200);
+    assert.deepEqual(await grant(), [
+      { kind: 'percent', bps: 700, amount: null },
+    ]);
+    // A fixed ₦200 instead of 7%: cheaper on a ₦5,000 tip, but a different kind is a raise on
+    // small tips, so the screen shows again.
+    await q(
+      `UPDATE oauth_apps SET fee_kind = 'fixed', fee_bps = NULL, fee_amount_minor = 20000
+        WHERE client_id = $1`,
+      [app.clientId],
+    );
+    const kind = await check(query);
+    assert.equal(kind.view, 'ask');
+    assert.equal(kind.fee.isNew, true);
+  } finally {
+    await setSwitch(database.pool, 'developer_app_fees', false);
+    await q(`UPDATE profiles SET collection_mode = $2 WHERE handle = $1`, [
+      ADA.handle,
+      modeBefore,
+    ]);
+  }
+});
+
+test('F1: a percent above the cap is refused with the board’s words; a fixed fee saves and is cut at checkout', async () => {
+  const q = (text, values = []) => database.pool.query(text, values);
+  await q(
+    `INSERT INTO app_fee_cap_settings (id, cap_bps, processing_payer, effective_from, reason)
+     VALUES (gen_random_uuid(), 1000, 'app', clock_timestamp() - interval '1 second', 'Test-only cap.')`,
+  );
+  const { app } = await tobiApp({ fee: { kind: 'percent', bps: 500 } });
+  const patch = (fee) =>
+    call('PATCH', `/v1/me/developer/apps/${app.clientId}`, {
+      cookie: tobi.cookie,
+      body: { fee },
+    });
+  const over = await patch({ kind: 'percent', bps: 1001 });
+  assert.equal(over.status, 422);
+  const body = await over.json();
+  assert.equal(body.error.code, 'APP_FEE_TOO_HIGH');
+  assert.equal(
+    body.error.message,
+    'That’s above the cap TipMe sets. Lower it to the cap or under.',
+  );
+  const [{ fee_bps }] = (
+    await q('SELECT fee_bps FROM oauth_apps WHERE client_id = $1', [
+      app.clientId,
+    ])
+  ).rows;
+  assert.equal(fee_bps, 500, 'nothing saved');
+  assert.equal((await patch({ kind: 'percent', bps: 1000 })).status, 200);
+  // Approved default 5: a fixed fee is never refused; on a small tip it is cut to the cap.
+  assert.equal((await patch({ kind: 'fixed', amount: '500000' })).status, 200);
+});
+
+/** I-3 (owner, 21 Dec 2026, option 1): Tobi's collection mode for one test, put back after. */
+async function tobiMode(mode, run) {
+  const [{ collection_mode: before }] = (
+    await database.pool.query(
+      'SELECT collection_mode FROM profiles WHERE id = $1',
+      [TOBI.id],
+    )
+  ).rows;
+  await database.pool.query(
+    'UPDATE profiles SET collection_mode = $2 WHERE id = $1',
+    [TOBI.id, mode],
+  );
+  try {
+    return await run();
+  } finally {
+    await database.pool.query(
+      'UPDATE profiles SET collection_mode = $2 WHERE id = $1',
+      [TOBI.id, before],
+    );
+  }
+}
+
+test('I-3 (round 6): an owner not on You collect can’t save a fee, with the board’s words; none saves; Ops sees it', async () => {
+  await tobiMode('direct', async () => {
+    const made = await call('POST', '/v1/me/developer/apps', {
+      cookie: tobi.cookie,
+      body: {
+        ...appBody({ kind: 'public', fee: { kind: 'percent', bps: 500 } }),
+      },
+    });
+    assert.equal(made.status, 422);
+    const refused = await made.json();
+    assert.equal(refused.error.code, 'APP_FEE_OWNER_NOT_COLLECT');
+    assert.equal(
+      refused.error.message,
+      'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
+    );
+    const { app } = await tobiApp({ kind: 'public' });
+    assert.equal(app.ownerOnCollect, false);
+    const patch = (fee) =>
+      call('PATCH', `/v1/me/developer/apps/${app.clientId}`, {
+        cookie: tobi.cookie,
+        body: { fee },
+      });
+    assert.equal((await patch({ kind: 'fixed', amount: '20000' })).status, 422);
+    assert.equal((await patch({ kind: 'none' })).status, 200);
+    const ops = await findAppForOps(database.db, app.clientId);
+    assert.equal(ops.app.ownerOnCollect, false);
+  });
+  await truncateOAuthApps(database.pool);
+  await tobiMode('collect', async () => {
+    const { app } = await tobiApp({
+      kind: 'public',
+      fee: { kind: 'percent', bps: 500 },
+    });
+    assert.equal(app.ownerOnCollect, true);
+    assert.deepEqual(app.fee, { kind: 'percent', bps: 500 });
+    assert.equal(
+      (await findAppForOps(database.db, app.clientId)).app.ownerOnCollect,
+      true,
+    );
+  });
+});
+
+test('App earnings (F2, F4): the owner reads zeros before any fee and the CSV header; anyone else 404', async () => {
+  const { app } = await tobiApp();
+  const base = `/v1/me/developer/apps/${app.clientId}/earnings`;
+  const read = await call('GET', base, { cookie: tobi.cookie });
+  assert.equal(read.status, 200);
+  const { data } = await read.json();
+  assert.equal(data.open, false);
+  assert.equal(data.readyMinor, '0');
+  assert.equal(data.balanceMinor, '0');
+  assert.deepEqual(data.latest, []);
+  const fees = await call('GET', `${base}/fees`, { cookie: tobi.cookie });
+  assert.deepEqual((await fees.json()).data, { lines: [], nextCursor: null });
+  const csv = await call('GET', `${base}/fees.csv`, { cookie: tobi.cookie });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.match(await csv.text(), /^\ufeff?When,Tip,Page,/);
+  for (const path of [base, `${base}/fees`, `${base}/fees.csv`])
+    await refused(await call('GET', path), 404, 'OAUTH_APP_NOT_FOUND');
+  // F3 (owner, 21 Dec 2026): Withdraw is a payout from the owner's receive-only account. Tobi has
+  // none yet; anyone else's request is about an app that isn't theirs.
+  const withdraw = (cookie) =>
+    call('POST', `${base}/withdrawals`, {
+      cookie,
+      headers: { ...browserHeaders(cookie), 'idempotency-key': randomUUID() },
+      body: { amountMinor: '200000' },
+    });
+  await refused(await withdraw(tobi.cookie), 409, 'PAYOUT_SETUP_NEEDED');
+  await refused(await withdraw(ada.cookie), 404, 'OAUTH_APP_NOT_FOUND');
+  const keyless = await call('POST', `${base}/withdrawals`, {
+    cookie: tobi.cookie,
+    body: { amountMinor: '200000' },
+  });
+  assert.equal(keyless.status, 400);
+});
+
+test('M-3: turning developer_api or oauth_apps off never freezes App earnings already earned', async () => {
+  const { app } = await tobiApp();
+  const base = `/v1/me/developer/apps/${app.clientId}/earnings`;
+  await setSwitch(database.pool, 'developer_api', false);
+  await setSwitch(database.pool, 'oauth_apps', false);
+  try {
+    const read = await call('GET', base, { cookie: tobi.cookie });
+    assert.equal(read.status, 200);
+    const fees = await call('GET', `${base}/fees`, { cookie: tobi.cookie });
+    assert.equal(fees.status, 200);
+    const withdraw = await call('POST', `${base}/withdrawals`, {
+      cookie: tobi.cookie,
+      headers: {
+        ...browserHeaders(tobi.cookie),
+        'idempotency-key': randomUUID(),
+      },
+      body: { amountMinor: '200000' },
+    });
+    // Reaches the withdrawal itself (no receive-only account yet), not a closed-switch refusal.
+    await refused(withdraw, 409, 'PAYOUT_SETUP_NEEDED');
+  } finally {
+    await setSwitch(database.pool, 'developer_api', true);
+    await setSwitch(database.pool, 'oauth_apps', true);
+  }
+});
+
+test('M-9: an App earnings withdrawal clears the owner’s partner-quote cache, as a tip withdrawal does', async (t) => {
+  const redis = new Redis(REDIS_URL);
+  t.after(() => redis.quit());
+  const version = async () =>
+    Number(
+      (await redis.get(`pq1:${stack.prefix}:mock:${TOBI.id}:version`)) ?? 0,
+    );
+  const { app } = await tobiApp();
+  const before = await version();
+  const withdraw = await call(
+    'POST',
+    `/v1/me/developer/apps/${app.clientId}/earnings/withdrawals`,
+    {
+      cookie: tobi.cookie,
+      headers: {
+        ...browserHeaders(tobi.cookie),
+        'idempotency-key': randomUUID(),
+      },
+      body: { amountMinor: '200000' },
+    },
+  );
+  await refused(withdraw, 409, 'PAYOUT_SETUP_NEEDED');
+  // Before the request (it spends from the same account); after too when one is made.
+  assert.ok((await version()) > before);
 });
 
 test('a decision for an app suspended after the check is the stopped page', async () => {

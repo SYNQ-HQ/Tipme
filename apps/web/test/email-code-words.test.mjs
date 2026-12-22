@@ -182,3 +182,36 @@ test('recovery (signed out): a late code says so; anything else is the usual wro
     'That code isn’t right or has expired. Check it, or wait 15 minutes and send a new one.',
   );
 });
+
+test('sign-in: the bot check said no, or never ran, and no code was sent', () => {
+  assert.equal(
+    signInCodeWords({ code: 'SIGN_IN_CHECK_FAILED' }),
+    'The security check didn’t pass, so we didn’t send a code. Please try again.',
+  );
+  const required = (why) =>
+    signInCodeWords({ code: 'SIGN_IN_CHECK_REQUIRED' }, why);
+  // Blocked, or no reason known.
+  for (const why of [undefined, 'blocked'])
+    assert.equal(
+      required(why),
+      'We couldn’t run a quick security check, so we didn’t send a code. Refresh the page and try again. If you block ads or scripts, allow challenges.cloudflare.com.',
+    );
+  // Only then does allowing Cloudflare help: every other cause says what does.
+  for (const [why, words] of [
+    ['failed', /didn’t pass.*another browser or network/],
+    ['clock', /date and time/],
+    ['slow', /took too long.*connection/],
+    ['unfinished', /wasn’t finished in time/],
+    ['unsupported', /browser can’t run/],
+    ['our-side', /isn’t working right now.*support@usetipme\.xyz/],
+  ]) {
+    assert.match(required(why), words, why);
+    assert.match(required(why), /we didn’t send a code/, why);
+    assert.doesNotMatch(required(why), /challenges\.cloudflare\.com/, why);
+  }
+  // Another refusal keeps its own words, whatever the check did.
+  assert.equal(
+    signInCodeWords({ code: 'RATE_LIMITED' }, 'clock'),
+    signInCodeWords({ code: 'RATE_LIMITED' }),
+  );
+});

@@ -48,6 +48,14 @@ export function payNoteOf(code: string, host: string | null): PayNote {
         title: 'Tips can’t be taken here right now',
         body: 'You haven’t been charged. Please try again later.',
       };
+    // Step 9 (review I-2): the app's fee changed since the page read it. The page reads again.
+    case 'APP_FEE_CHANGED':
+      return {
+        tone: 'warn',
+        title: 'The app’s fee changed',
+        body: 'You haven’t been charged. Check the new total, then pay.',
+        carryOn: true,
+      };
     case 'TIP_NOT_PAYABLE':
       return {
         tone: 'calm',
@@ -166,6 +174,17 @@ export function payBodyOf(
 ): { supporterName?: string; message?: string } {
   if (view.status !== 'pending' || !takesWords(view)) return {};
   return payWordsOf(words.name, words.message);
+}
+
+/**
+ * Step 9 (review I-2; round 7, R6-1): the app's fee Pay sends, only when the page showed one. With
+ * none it is left out: the API reads absent as no fee, and an API without the field still takes Pay.
+ */
+export function payFeeOf(
+  view: { appFee?: { feeMinor: string } | null } | null,
+): { appFeeMinor?: string } {
+  const fee = view?.appFee?.feeMinor;
+  return fee && fee !== '0' ? { appFeeMinor: fee } : {};
 }
 
 /**

@@ -29,3 +29,12 @@ export const dateTimeOf = (iso: string) =>
     year: 'numeric',
     timeZone: ZONE,
   })}, ${timeOf(iso)}`;
+
+/** 15 January 2027, the Lagos date of an instant, in full. */
+export const longDateOf = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: ZONE,
+  });

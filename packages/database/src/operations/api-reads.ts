@@ -140,6 +140,8 @@ export interface ApiTipRecord {
   feeMinor: bigint;
   shareMinor: bigint;
   netMinor: bigint;
+  /** The app's fee on top (step 9); 0 with none. */
+  appFeeMinor: bigint;
   supporterName: string | null;
   /** Only when asked for; null when there is none or it is hidden or reported. */
   message: string | null;
@@ -183,6 +185,7 @@ async function selectApiTips(
       amountMinor: tipQuotes.tipMinor,
       quotedNetMinor: tipQuotes.recipientNetMinor,
       shareMinor: tipBusinessShares.shareMinor,
+      appFeeMinor: tipQuotes.appFeeMinor,
       supporterName: tips.payerDisplayLabel,
       message: withMessage ? tipMessageSql : sql<string | null>`NULL::text`,
       keyPublicId: apiKeys.publicId,

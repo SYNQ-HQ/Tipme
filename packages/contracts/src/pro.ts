@@ -197,9 +197,10 @@ export interface MyPro {
   billingOn: boolean;
   /**
    * Auto-renew on a saved card (PRO_AUTO_RENEW). `available`: the tick can be offered on a card
-   * checkout. `on`: a saved card will be charged a day before the month ends.
+   * checkout. `on`: a saved card will be charged a day before the month ends. `refused`: it was refused
+   * for this month and isn't tried again for it, so only paying by hand keeps Pro.
    */
-  autoRenew: { available: boolean; on: boolean };
+  autoRenew: { available: boolean; on: boolean; refused: boolean };
   /** Null when no tip could be counted: nothing to say, never a made-up number. */
   savings: ProSavings | null;
 }
@@ -233,6 +234,11 @@ export interface OpsProPayment {
 export interface OpsProPayments {
   refundsOn: boolean;
   payments: OpsProPayment[];
+}
+
+/** `GET /v1/ops/pro/businesses/:businessId/payments`: the same for a business's Business Pro months. */
+export interface OpsBusinessProPayments extends OpsProPayments {
+  businessName: string;
 }
 
 /** `POST /v1/ops/pro/purchases/:purchaseId/refund`: the member's request, in staff's words. */

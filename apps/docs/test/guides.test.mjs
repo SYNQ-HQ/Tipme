@@ -335,6 +335,7 @@ test('the guides are in the agreed order', () => {
     'webhooks',
     'rate-limits',
     'connect-with-tipme',
+    'app-fees',
     'going-live',
   ]);
 });

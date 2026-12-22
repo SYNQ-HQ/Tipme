@@ -21,6 +21,7 @@ import {
   readMyPro,
   readPurchase,
   rememberPurchase,
+  RENEWAL_REFUSED,
   returningPurchase,
   startPurchase,
   turnOffAutoRenew,
@@ -497,7 +498,9 @@ export function ProPlan() {
       {renewOn && (
         <div className="settings-plan__renew">
           <p className="settings-plan__status">
-            Renews automatically on your saved card.
+            {pro?.autoRenew.refused
+              ? RENEWAL_REFUSED
+              : 'Renews automatically on your saved card.'}
           </p>
           <Button
             variant="secondary"

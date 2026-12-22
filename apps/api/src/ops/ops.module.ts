@@ -3,6 +3,7 @@ import { CsrfGuard } from '../auth/csrf.guard.js';
 import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { OpsAccessController } from './ops-access.controller.js';
 import { OpsDeveloperAppsController } from './developer-apps.controller.js';
+import { OpsAppFeesController } from './app-fees.controller.js';
 import { OpsDevelopersController } from './developers.controller.js';
 import { OAuthAppsOpenGuard } from '../developer-apps/oauth-apps-open.guard.js';
 import { OpsIssuesController } from './issues.controller.js';
@@ -110,6 +111,7 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsDeveloperAppsController,
     // Public API step 10: Developers → Overview, Key lookup, Limits and Leak alerts.
     OpsDevelopersController,
+    OpsAppFeesController,
   ],
   providers: [
     CsrfGuard,
