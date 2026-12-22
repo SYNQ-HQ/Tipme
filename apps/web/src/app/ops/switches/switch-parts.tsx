@@ -5,6 +5,7 @@ import type {
   OpsFeatureSwitch,
   OpsFeatureSwitchChange,
   OpsFeatureSwitches,
+  SignInCheckState,
 } from '@tipme/contracts';
 import { Button, InputField, Slip, TextareaField } from '@tipme/ui';
 import {
@@ -34,6 +35,35 @@ export function who(change: OpsFeatureSwitchChange): string {
   return change.approvedBy
     ? `${asked}, approved by ${staffWord(change.approvedBy)}`
     : asked;
+}
+
+const BOT_CHECK_WORDS: Record<SignInCheckState, string> = {
+  working:
+    'Cloudflare accepts our secret key. This can’t tell whether the site key is the right one.',
+  not_set_up:
+    'On, but protecting nothing: a key is missing on the API. Codes go out as if it were off.',
+  keys_refused:
+    'On, but protecting nothing: Cloudflare refuses our keys. Codes go out as if it were off.',
+  unreachable:
+    'On, but protecting nothing: Cloudflare can’t be reached. Codes go out as if it were off.',
+};
+
+/** Beside the bot check's switch while it is on: whether it protects anything (22 Dec 2026). */
+export function BotCheckState({
+  item,
+  check,
+  as: Line = 'p',
+}: {
+  item: OpsFeatureSwitch;
+  check: OpsFeatureSwitches['signInCheck'];
+  as?: 'p' | 'small';
+}) {
+  if (item.key !== 'sign_in_bot_check' || !item.on || !check) return null;
+  return (
+    <Line data-testid="bot-check-state" data-state={check.state}>
+      {BOT_CHECK_WORDS[check.state]} Seen {when(check.seenAt)}.
+    </Line>
+  );
 }
 
 /** The switches and display settings, read on load and again after each change. */

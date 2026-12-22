@@ -506,6 +506,8 @@ export const GIVING_COPY = {
       ownerOnly: 'Only your organisation’s owner can buy Giving Pro.',
       purchaseOpen:
         'A payment for Giving Pro is already open. Continue it below, or check again.',
+      paymentInReview:
+        'We’re still checking your last payment, so you can’t start a new one yet.',
       // Task 14 (spec §7.1): what stays when Giving Pro ends.
       keepTitle: 'If Giving Pro ends',
       keepLead:

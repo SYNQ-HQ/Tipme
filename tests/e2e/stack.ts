@@ -17,6 +17,9 @@ process.env.TIPME_TEST_DATABASE = LANE.databaseName;
 export const WEB_ORIGIN = LANE.webOrigin;
 export const API_ORIGIN = LANE.apiOrigin;
 
+/** Where sign-in-check.spec.ts answers for Cloudflare's siteverify; nothing listens there otherwise. */
+export const E2E_SITEVERIFY_PORT = LANE.apiPort + 5;
+
 /** Test-only values; the developer's .env is never loaded for e2e. */
 export const stackEnv = {
   NODE_ENV: 'test',

@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Inject,
   Param,
@@ -70,6 +71,7 @@ import {
   SessionGuard,
   type AuthContext,
 } from './session.guard.js';
+import { SignInCheck } from './sign-in-check.js';
 import { SignInCodeSpikes } from './sign-in-code-spikes.js';
 
 /** Recipient sign-in with an email and a one-time code (ADR-0003, ADR-0017). */
@@ -82,6 +84,7 @@ export class AuthController {
     @Inject(LIVE_PUBLISHER) private readonly publishLive: PublishLive,
     @Inject(REFERRAL_KEYS) private readonly referralKeys: ReferralKeys,
     @Inject(SignInCodeSpikes) private readonly spikes: SignInCodeSpikes,
+    @Inject(SignInCheck) private readonly check: SignInCheck,
   ) {
     this.sealing = mailSealing(Buffer.from(config.MAIL_SEAL_KEY, 'base64'));
   }
@@ -101,6 +104,8 @@ export class AuthController {
    * 202 when the code is on its way. 429 SIGN_IN_LOCKED (after five wrong codes) or TOO_MANY_CODES
    * (three in the last hour) when none was sent, with how long to wait: both limits are per address,
    * account or not, so no answer reveals whether the address has an account.
+   * While the `sign_in_bot_check` switch is on, 403 SIGN_IN_CHECK_REQUIRED or SIGN_IN_CHECK_FAILED
+   * without a passed Turnstile check, decided before the address is looked at.
    */
   @Post('auth/code')
   @HttpCode(202)
@@ -108,7 +113,10 @@ export class AuthController {
   async code(
     @Body(new ZodValidationPipe(signInCodeRequestSchema))
     body: SignInCodeRequest,
+    @Headers('authorization') authorization: string | undefined,
   ): Promise<ApiDataResponse<{ sent: true }>> {
+    if (!('email' in body)) await this.assertPhoneAllowed();
+    await this.check.assertPassed(body.checkToken, authorization);
     if ('email' in body) {
       const answer = await requestEmailSignInCode(
         this.database.db,
@@ -132,7 +140,6 @@ export class AuthController {
       if (refused) throw refused;
       return { data: { sent: true } };
     }
-    await this.assertPhoneAllowed();
     await requestSignInCode(this.database.db, {
       phone: body.phone,
       secret: this.config.AUTH_CODE_SECRET,

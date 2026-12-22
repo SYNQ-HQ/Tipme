@@ -95,6 +95,7 @@ test('fix 1 (M5): each refusal that is not our fault has its own plain words', a
     'GIVING_NOT_VERIFIED',
     'GIVING_ORGANISATION_NOT_FOUND',
     'PRO_PURCHASE_OPEN',
+    'PRO_PAYMENT_IN_REVIEW',
     'PRO_PRICE_CHANGED',
     'PRO_CHECKOUT_UNAVAILABLE',
     'PRO_ALREADY_RENEWED',

@@ -289,6 +289,8 @@ test('a spike of codes to addresses with no account opens one staff issue an hou
     assert.equal(opened.length, 1);
     assert.equal(opened[0].status, 'open');
     assert.equal(opened[0].severity, 'account');
+    // It tells staff which switch stops it (owner, 22 Dec 2026).
+    assert.match(opened[0].summary, /“Bot check on sign-in codes” in Switches/);
   } finally {
     await stack.stop();
   }

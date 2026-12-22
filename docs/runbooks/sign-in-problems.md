@@ -18,7 +18,8 @@
   - 3 codes per inbox per hour: `john+1@gmail.com`, `j.ohn@gmail.com` and `john@ｇｍａｉｌ.com` (full-width) are
     one inbox, as are a Unicode domain and its punycode spelling, and the code goes to the address as typed (the answer still says "sent"); 5 wrong codes lock the email for 15 minutes;
   - past `RATE_LIMIT_SIGN_IN_CODE_SPIKE_PER_HOUR` (default 1,000) sign-in codes in an hour, across TipMe, to addresses with no
-    account, one `sign_in_code_spike` issue opens for staff. It blocks nothing;
+    account, one `sign_in_code_spike` issue opens for staff. It blocks nothing, and names the switch that does:
+    “Bot check on sign-in codes” (`settings-and-switches.md`);
   - 5 wrong codes lock the number for 15 minutes.
 - **The code request always answers "sent".** It never reveals whether the number has an account.
 - **Delivery** is pretend until a messaging provider is approved (D-11). Codes and links appear in the development inbox (`/dev/inbox`, API `GET /v1/dev/inbox`), which exists only with `MESSAGING_PROVIDER=mock` and is refused in production.
@@ -29,6 +30,11 @@
    - Check the number format. Local numbers ("0803 123 4567") are read as Nigerian.
    - In development, look in the pretend inbox. Messages show only the last four digits.
    - If the number asked for 3 codes in the last hour, it must wait.
+   - "We couldn’t run a quick security check": the bot check is on and their browser couldn't load it. They refresh,
+     or allow `challenges.cloudflare.com` in their ad or script blocker.
+   - Other words about "the security check" name their own cause: a wrong date and time on the device, a connection
+     too slow for 45 seconds, a browser that can't run it, or Cloudflare saying no (another browser or network). "Our
+     security check isn’t working" means our site key or its hostname is wrong: turn the switch off.
 2. **"The code is refused":**
    - Note: anyone who knows a number can lock it this way (known limitation; it clears after 15 minutes).
    - Only the newest code works, for 10 minutes.

@@ -70,6 +70,9 @@ export const FEATURE_SWITCHES = [
   // Public API step 9: an OAuth app's own fee on top of tips (You collect only). A money switch, off;
   // it refuses to turn on until staff store the app fee cap (APP_FEE_CAP_NOT_SET).
   'developer_app_fees',
+  // Cloudflare Turnstile on sign-in code requests (owner, 22 Dec 2026). Off everywhere; it can only be
+  // turned on where the API has both Turnstile keys.
+  'sign_in_bot_check',
   // Paying on TipMe's own page (spec 2026-12-22-own-checkout-design; owner, 22 Dec 2026): tips TipMe
   // collects open at /pay/<tip> instead of the payment partner's page. Off everywhere.
   'own_checkout',
@@ -376,6 +379,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // receive-only account and App earnings are withdrawn from there. Turning it on still waits for
     // the cap and the processing payer (APP_FEE_CAP_NOT_SET).
   },
+  sign_in_bot_check: {
+    label: 'Bot check on sign-in codes',
+    description:
+      'Asking for a sign-in or sign-up code needs a passed Cloudflare Turnstile check, which most people never see. If Cloudflare can’t be reached, codes still go. Needs both Turnstile keys in the API’s settings. Off, nothing from Cloudflare loads.',
+    money: false,
+    default: false,
+    env: null,
+  },
   own_checkout: {
     label: 'Paying on TipMe’s own page',
     description:
@@ -458,6 +469,20 @@ export interface OpsFeatureSwitch {
   history: OpsFeatureSwitchChange[];
 }
 
+/**
+ * What the bot check on sign-in codes is doing while its switch is on (review of #568). Only `working`
+ * protects anything; with the rest, codes go under the ordinary limits. `working` means Cloudflare
+ * accepts the secret key and the site key is not a secret: it can't say the site key is the right one.
+ */
+export const SIGN_IN_CHECK_STATES = [
+  'working',
+  'not_set_up',
+  'keys_refused',
+  'unreachable',
+] as const;
+export type SignInCheckState = (typeof SIGN_IN_CHECK_STATES)[number];
+export type SignInCheckProblem = Exclude<SignInCheckState, 'working'>;
+
 /** `GET /v1/ops/switches`. */
 export interface OpsFeatureSwitches {
   switches: OpsFeatureSwitch[];
@@ -467,6 +492,8 @@ export interface OpsFeatureSwitches {
    * may try the new dashboard while the switch is off. Masked, as every contact in Ops.
    */
   dashboardPreview: OpsDashboardPreviewEmail[];
+  /** The bot check on sign-in codes, last seen; null while its switch is off, or before a first look. */
+  signInCheck: { state: SignInCheckState; seenAt: string } | null;
 }
 
 /** `POST /v1/ops/switches/{key}`: turn it on or off, with a reason. */

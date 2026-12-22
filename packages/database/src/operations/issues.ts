@@ -1,6 +1,7 @@
 import type {
   OpsFreezeReleased,
   OpsIssue,
+  SignInCheckProblem,
   OpsIssueOutcome,
 } from '@tipme/contracts';
 import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
@@ -175,6 +176,16 @@ type GivingSliceKind = (
   typeof GIVING_ROUTE_ISSUE_KINDS | typeof GIVING_SETTLEMENT_ISSUE_KINDS
 )[number];
 
+/** The bot check on sign-in codes is on but protecting nothing (sign-in-check-issue.ts opens these). */
+const SIGN_IN_CHECK_SUMMARY: Record<SignInCheckProblem, string> = {
+  not_set_up:
+    '“Bot check on sign-in codes” is on but protecting nothing: TURNSTILE_SITE_KEY or TURNSTILE_SECRET_KEY is missing from the API’s settings. Codes go out under the ordinary limits. Add both keys, or turn the switch off. This closes itself once the check works.',
+  keys_refused:
+    '“Bot check on sign-in codes” is on but protecting nothing: Cloudflare refused its keys. Check the two weren’t swapped or mistyped, and that the secret wasn’t changed in Cloudflare. Codes go out under the ordinary limits. This closes itself once the check works.',
+  unreachable:
+    '“Bot check on sign-in codes” is on but protecting nothing: TipMe’s server gets no usable answer from Cloudflare. Codes go out under the ordinary limits. Check cloudflarestatus.com. This closes itself once the check works.',
+};
+
 /** Plain words for the inbox. Ids and the public handle only: never names, messages or numbers. */
 function summaryOf(
   kind: IssueKind,
@@ -188,11 +199,9 @@ function summaryOf(
     : subject.businessId && kind.startsWith('pro_')
       ? 'a business'
       : 'a recipient';
-  // Closing the issue is what settles a business's review (businessPaymentUnderReview).
+  // Closing the issue is what settles a Pro payment's review (proPaymentUnderReview).
   const blocksBuying =
-    page === 'a business'
-      ? " The business can't pay for Pro again until this issue is closed."
-      : '';
+    " They can't pay for Pro again until this issue is closed.";
   switch (kind) {
     case 'payment_mismatch':
       // TipMe Giving (Task 18): a gift's read-back, not a tip's.
@@ -327,7 +336,9 @@ function summaryOf(
     case 'fee_waivers_paused':
       return "Fee waivers paused: TipMe's balance is low.";
     case 'sign_in_code_spike':
-      return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs.';
+      if (subject.signInCheck)
+        return SIGN_IN_CHECK_SUMMARY[subject.signInCheck];
+      return 'More sign-in codes than usual went this hour to email addresses with no TipMe account. Someone may be using sign-in to flood inboxes, which harms our sender reputation. Nothing was blocked: check the mail provider and the API logs. If it is an attack, turn on “Bot check on sign-in codes” in Switches.';
     case 'collect_bank_name':
       return `${page}'s bank account name didn't clearly match their legal name. Their withdrawals wait until staff approve or refuse it from You collect → Bank names.`;
     case 'support_request':

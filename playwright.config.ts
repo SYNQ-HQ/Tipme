@@ -5,6 +5,7 @@ import {
   E2E_MAIL_SEAL_KEY,
   E2E_OPS_TOTP_KEY,
   E2E_REVALIDATE_SECRET,
+  E2E_SITEVERIFY_PORT,
   LANE,
   WEB_ORIGIN,
   stackEnv,
@@ -166,6 +167,11 @@ export default defineConfig({
         // minute); the limit is covered by tests/integration/studio-discard-limit.test.mjs.
         RATE_LIMIT_STUDIO_DRAFTS_PER_MIN: '10000',
         LIVE_UPDATES_ENABLED: 'true',
+        // The bot check on sign-in codes: made-up keys and a pretend Cloudflare. Unused while the
+        // sign_in_bot_check switch is off, which only sign-in-check.spec.ts (@alone) changes.
+        TURNSTILE_SITE_KEY: 'e2e-site-key',
+        TURNSTILE_SECRET_KEY: 'e2e-secret-key',
+        TURNSTILE_VERIFY_URL: `http://127.0.0.1:${E2E_SITEVERIFY_PORT}/siteverify`,
         // TipMe for businesses: the e2e stack tests it on (it is off by default everywhere else).
         BUSINESS_ENABLED: 'true',
         // TipMe Giving: the e2e stack tests it on (built in plan Task 20; off by default everywhere else).

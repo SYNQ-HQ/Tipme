@@ -762,7 +762,8 @@ export async function renewProAutomatically(
       if (opened.replayed) continue;
       ({ purchase } = opened);
     } catch {
-      // A purchase opened by hand, a month queued, auto-renew turned off meanwhile: nothing to renew.
+      // A purchase opened by hand, one under review, a month queued, auto-renew turned off meanwhile:
+      // nothing to renew now.
       continue;
     }
     await chargeOnce(db, {

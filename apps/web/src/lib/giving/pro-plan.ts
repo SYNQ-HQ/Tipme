@@ -76,6 +76,7 @@ const REFUSALS: Record<string, string> = {
   GIVING_NOT_VERIFIED: WORDS.notVerifiedYet,
   GIVING_ORGANISATION_NOT_FOUND: WORDS.ownerOnly,
   PRO_PURCHASE_OPEN: WORDS.purchaseOpen,
+  PRO_PAYMENT_IN_REVIEW: WORDS.paymentInReview,
   PRO_PRICE_CHANGED: WORDS.priceChanged,
   PRO_CHECKOUT_UNAVAILABLE: WORDS.unavailable,
   PRO_ALREADY_RENEWED: WORDS.alreadyRenewed,

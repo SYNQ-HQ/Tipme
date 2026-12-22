@@ -4,14 +4,17 @@ import { test } from 'node:test';
 import {
   buyProByCheckout,
   confirmProCheckout,
+  DEMO_PROFILES,
   expireDuePeriods,
   mailSealing,
   myProState,
+  openIssueFromEvent,
   prepareProAutoRenew,
   proAutoRenewState,
   reconcileProPurchases,
   recordSavedCard,
   renewProAutomatically,
+  resolveIssue,
   sendProReminders,
   turnOffProAutoRenew,
 } from '../../dist/index.js';
@@ -380,6 +383,62 @@ test('no charge without a saved card, or when the next month is already queued',
   );
   await renew(db, fake, at);
   assert.equal(fake.charges.length, 0);
+});
+
+test('no card is charged for a month while a payment is under review', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const byHand = await buyProByCheckout(db.db, {
+    profileId: ADA,
+    expectedAmountMinor: 250000n,
+    idempotencyKey: randomUUID(),
+    provider: fake,
+    providerName: 'bachs',
+    successUrl: 'https://usetipme.xyz/dashboard/settings',
+    cancelUrl: 'https://usetipme.xyz/dashboard/settings',
+    now: NOW,
+  });
+  const { outcome } = await confirmProCheckout(db.db, {
+    purchaseId: byHand.purchaseId,
+    verified: {
+      status: 'succeeded',
+      amountMinor: 200000n,
+      currency: 'NGN',
+      feeMinor: 5000n,
+      method: 'NGN_CARD',
+      chargeReference: 'ch_short',
+    },
+    now: NOW,
+    sealing,
+  });
+  assert.equal(outcome, 'review');
+  const at = new Date(new Date(period.ends_at).getTime() - 23 * HOUR);
+  await renew(db, fake, at);
+  assert.equal(fake.charges.length, 0);
+  // Staff settle it: the month is renewed on the next run, once.
+  const [event] = await q(
+    db,
+    `SELECT event_type, dedupe_key, payload FROM outbox_events
+      WHERE event_type = 'pro.amount_mismatch'`,
+  );
+  await openIssueFromEvent(db.db, {
+    eventType: event.event_type,
+    dedupeKey: event.dedupe_key,
+    payload: event.payload,
+  });
+  await renew(db, fake, at);
+  assert.equal(fake.charges.length, 0);
+  const [issue] = await q(db, `SELECT id FROM issues WHERE status = 'open'`);
+  await resolveIssue(db.db, {
+    issueId: issue.id,
+    staffUserId: DEMO_PROFILES[1].userId,
+    reason: 'Sent back at the partner',
+    outcome: 'resolved_by_provider',
+  });
+  await renew(db, fake, at);
+  await renew(db, fake, at);
+  assert.equal(fake.charges.length, 1);
 });
 
 test('a lost charge answer is asked again only with the same key; the month is charged once', async (t) => {

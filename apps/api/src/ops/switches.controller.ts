@@ -39,6 +39,9 @@ import {
   setFeatureSwitch,
   type SeriousActionServices,
 } from '@tipme/database';
+import { SignInCheckStatus } from '../auth/sign-in-check-status.js';
+import { signInCheckKeys } from '../auth/turnstile-siteverify.js';
+import { API_CONFIG, type ApiConfig } from '../config.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import {
@@ -66,15 +69,19 @@ export class OpsSwitchesController {
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(SERIOUS_SERVICES) private readonly services: SeriousActionServices,
     @Inject(FeatureSwitches) private readonly switches: FeatureSwitches,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(SignInCheckStatus) private readonly signInCheck: SignInCheckStatus,
   ) {}
 
   private async read(): Promise<OpsFeatureSwitches> {
-    const [switches, display, dashboardPreview] = await Promise.all([
-      featureSwitchOverview(this.database.db),
-      displaySettingOverview(this.database.db),
-      listDashboardPreviewEmails(this.database.db),
-    ]);
-    return { switches, display, dashboardPreview };
+    const [switches, display, dashboardPreview, signInCheck] =
+      await Promise.all([
+        featureSwitchOverview(this.database.db),
+        displaySettingOverview(this.database.db),
+        listDashboardPreviewEmails(this.database.db),
+        this.signInCheck.seen(),
+      ]);
+    return { switches, display, dashboardPreview, signInCheck };
   }
 
   @Get()
@@ -178,6 +185,8 @@ export class OpsSwitchesController {
     // Refused before any approval is asked: nobody should approve a switch with nothing behind it.
     if (body.on && !featureSwitchBuilt(name))
       throw new CodedHttpException(409, 'SWITCH_NOT_BUILT');
+    if (body.on && name === 'sign_in_bot_check')
+      await this.assertBotCheckReady();
     const entry = FEATURE_SWITCH_CATALOGUE[name];
     if (entry.money && !(entry.closesAlone && !body.on)) {
       const answer = pendingOr(
@@ -220,6 +229,22 @@ export class OpsSwitchesController {
       }),
     );
     this.switches.changed();
+    // Off: an issue about it protecting nothing is over.
+    if (name === 'sign_in_bot_check') await this.signInCheck.switched();
     return { data: await this.read() };
+  }
+
+  /** On only with both keys, and only once Cloudflare has just accepted them (review of #568, S1). */
+  private async assertBotCheckReady(): Promise<void> {
+    if (!signInCheckKeys(this.config))
+      throw new CodedHttpException(409, 'SIGN_IN_CHECK_NOT_SET_UP');
+    const verdict = await this.signInCheck.prove();
+    if (verdict !== 'proven')
+      throw new CodedHttpException(
+        409,
+        verdict === 'keys_refused'
+          ? 'SIGN_IN_CHECK_KEYS_REFUSED'
+          : 'SIGN_IN_CHECK_UNREACHABLE',
+      );
   }
 }

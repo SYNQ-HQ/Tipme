@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { OpsFeatureSwitch } from '@tipme/contracts';
+import type { OpsFeatureSwitch, OpsFeatureSwitches } from '@tipme/contracts';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { useHold } from '@/app/dashboard/use-hold';
 import {
@@ -22,7 +22,13 @@ import {
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { switchesOn, switchHold } from '@/lib/ops-poster';
-import { DisplayCard, useSwitchChange, useSwitches, who } from './switch-parts';
+import {
+  BotCheckState,
+  DisplayCard,
+  useSwitchChange,
+  useSwitches,
+  who,
+} from './switch-parts';
 
 // The admin Switches in the poster style (plan 2026-12-14-ops-poster-platform; reference/admin.html
 // SCREENS.switches and OHOLD.switch). Presentation only: the read, each change's request, its
@@ -96,6 +102,7 @@ export function PosterSwitches() {
               <SwitchRow
                 key={item.key}
                 item={item}
+                check={state.signInCheck}
                 onChanged={read}
                 onSlam={fire}
                 onAsk={setAsking}
@@ -173,7 +180,9 @@ export function PosterSwitches() {
         title={openedItem?.label ?? 'Switch'}
         testId="switch-sheet"
       >
-        {openedItem && <SwitchFacts item={openedItem} />}
+        {openedItem && (
+          <SwitchFacts item={openedItem} check={state?.signInCheck ?? null} />
+        )}
         {/* dashboard_poster's preview emails (owner, 13 Dec 2026), as on today's card. */}
         {openedItem?.key === 'dashboard_poster' && state && (
           <div className="ops-dps-page ops-today">
@@ -233,12 +242,14 @@ type Ask = {
  */
 function SwitchRow({
   item,
+  check,
   onChanged,
   onSlam,
   onAsk,
   onOpen,
 }: {
   item: OpsFeatureSwitch;
+  check: OpsFeatureSwitches['signInCheck'];
   onChanged: () => Promise<void>;
   onSlam: (text: string) => void;
   onAsk: (ask: Ask) => void;
@@ -280,6 +291,7 @@ function SwitchRow({
             )}
           </b>
           <small>{item.description}</small>
+          <BotCheckState as="small" item={item} check={check} />
           {item.waitingRequestId && !outcome && (
             <small>
               <span className="ops-tag ops-warn">Waiting</span> A change is
@@ -322,7 +334,13 @@ function SwitchRow({
 }
 
 /** A switch's facts in its sheet: state, default, the setting it replaced and its history. */
-function SwitchFacts({ item }: { item: OpsFeatureSwitch }) {
+function SwitchFacts({
+  item,
+  check,
+}: {
+  item: OpsFeatureSwitch;
+  check: OpsFeatureSwitches['signInCheck'];
+}) {
   return (
     <div className="ops-dps-page" data-testid="switch-facts">
       <p className="ops-tags">
@@ -341,6 +359,7 @@ function SwitchFacts({ item }: { item: OpsFeatureSwitch }) {
         </div>
         <b data-testid="switch-state">{item.on ? 'On' : 'Off'}</b>
       </div>
+      <BotCheckState item={item} check={check} />
       {/* As today's card: a switch that replaced no variable (live payments) says nothing here. */}
       {item.envName && (
         <div className="ops-dps-row">

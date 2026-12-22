@@ -212,6 +212,8 @@ test('health, release info and signed webhooks need no cookie', async () => {
     dashboardPoster: false,
     // The developer_api switch (off here): the web's /embed/<handle> 404s while it is off.
     developerApi: false,
+    // The sign_in_bot_check switch (off here): no page loads Cloudflare's script.
+    signInCheckSiteKey: null,
   });
   // Unsigned, so refused by the webhook itself (400/401), not by the gate.
   const hook = await fetch(`${gated.api}/v1/webhooks/mock`, {
