@@ -210,6 +210,7 @@ test('@alone a location manager is told whom to ask: no price and nothing to buy
     await expect(
       main.getByRole('button', { name: /Get|Renew|Pay/ }),
     ).toHaveCount(0);
+    await shoot(page, '10-manager');
   } finally {
     await setSwitches(false);
     await ownerPage.context().close();
@@ -565,4 +566,36 @@ test('on the business home: a full plan in place of the location form, and the n
   await expect(page).toHaveURL(/#plan$/);
   await page.goBack();
   await expect(lapsed).toBeVisible();
+
+  // The bell's own notice opens the plan from the very page it is part of.
+  await page.route('**/v1/me/notifications*', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: '6f4be1fb-0000-4000-8000-000000000002',
+            kind: 'business_pro_ended',
+            tipId: null,
+            momentId: null,
+            reportId: null,
+            invitationId: null,
+            givingOrganisationId: null,
+            businessId,
+            title: 'Business Pro has ended',
+            body: 'Example Café is on Free now.',
+            read: true,
+            createdAt: at(-1),
+          },
+        ],
+      },
+    }),
+  );
+  await page.getByRole('button', { name: /notifications/i }).click();
+  await page
+    .getByRole('dialog', { name: 'Notifications' })
+    .getByRole('link', { name: /Business Pro has ended/ })
+    .click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Business Pro has ended.' }),
+  ).toBeVisible();
 });
