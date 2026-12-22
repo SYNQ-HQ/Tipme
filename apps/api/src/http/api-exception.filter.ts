@@ -282,6 +282,10 @@ const messages: Record<ApiErrorCode, string> = {
     'We couldn’t confirm you’re not a robot. Please try again.',
   SIGN_IN_CHECK_NOT_SET_UP:
     'This needs both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY in the API’s settings first, so it can’t be turned on.',
+  SIGN_IN_CHECK_KEYS_REFUSED:
+    'Cloudflare refused these keys, so it can’t be turned on. Check that TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY aren’t swapped or mistyped, and are both from this website’s widget.',
+  SIGN_IN_CHECK_UNREACHABLE:
+    'Cloudflare gave no usable answer about the keys, so it can’t be turned on yet. Try again in a few minutes.',
   HANDLE_TAKEN: 'That username is not available. Please choose another.',
   HANDLE_CHANGE_PRO_REQUIRED: 'Username changes are part of TipMe Pro.',
   HANDLE_CHANGE_LIMIT:

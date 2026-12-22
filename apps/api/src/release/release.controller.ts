@@ -22,7 +22,7 @@ import {
   openReleaseRun,
   type BackupStatus,
 } from '@tipme/database';
-import { signInCheckKeys } from '../auth/sign-in-check.js';
+import { SignInCheckStatus } from '../auth/sign-in-check-status.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { bearerMatches } from '../http/bearer.js';
 import { CodedHttpException } from '../http/coded.exception.js';
@@ -34,6 +34,7 @@ export class ReleaseInfoController {
   constructor(
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(SignInCheckStatus) private readonly signInCheck: SignInCheckStatus,
   ) {}
 
   @Get('health/release')
@@ -65,6 +66,9 @@ export class ReleaseInfoController {
       // The pilot notice and the launch time for the web (owner, 14 Nov 2026, #216). Never throws.
       displaySettingsNow(this.database.db),
     ]);
+    const signInCheckSiteKey = signInCheck
+      ? await this.signInCheck.siteKey()
+      : null;
     return {
       data: {
         kind: this.config.RELEASE_KIND,
@@ -85,10 +89,9 @@ export class ReleaseInfoController {
         dashboardPoster,
         // The tip button's /embed/<handle> frame answers only while it is on (public API step 7).
         developerApi,
-        // Public by design. Null while the switch is off: no page loads Cloudflare's script.
-        signInCheckSiteKey: signInCheck
-          ? (signInCheckKeys(this.config)?.siteKey ?? null)
-          : null,
+        // Public by design, once Cloudflare has said it isn't a secret. Null until then and while the
+        // switch is off: no page loads Cloudflare's script.
+        signInCheckSiteKey,
       },
     };
   }

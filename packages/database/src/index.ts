@@ -89,6 +89,7 @@ export * from './operations/ops-sessions.js';
 export * from './operations/serious-actions.js';
 export * from './operations/serious-actions-registered.js';
 export * from './operations/issues.js';
+export * from './operations/sign-in-check-issue.js';
 export * from './operations/evidence.js';
 export * from './operations/analytics.js';
 export * from './operations/ops-metrics.js';

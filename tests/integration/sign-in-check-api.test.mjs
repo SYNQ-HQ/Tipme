@@ -17,12 +17,17 @@ import {
 
 const SITE_KEY = 'pretend-site-key';
 const SECRET = 'pretend-turnstile-secret-never-logged';
+const OTHER_WIDGETS_SECRET = 'pretend-secret-of-another-widget';
 const RELEASE_TOKEN = 'integration-release-check-token-32-chars!';
 let database;
 let stack;
 let bare;
+/** Copies with the wrong keys, by what is wrong. */
+const wrong = {};
 let cloudflare;
 let down = false;
+/** A whole answer instead of Cloudflare's own, such as a 429. */
+let instead = null;
 let asked = 0;
 const tokens = new Map();
 /** A token as the widget would give it, spent on its first check. */
@@ -47,6 +52,10 @@ before(async () => {
   cloudflare = createServer((request, response) => {
     asked += 1;
     if (down) return void request.socket.destroy();
+    if (instead) {
+      response.writeHead(instead.status, { 'content-type': 'text/html' });
+      return void response.end('<html>no</html>');
+    }
     let body = '';
     request.on('data', (chunk) => (body += chunk));
     request.on('end', () => {
@@ -56,7 +65,7 @@ before(async () => {
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(
         JSON.stringify(
-          secret !== SECRET
+          secret !== SECRET && secret !== OTHER_WIDGETS_SECRET
             ? refusal('invalid-input-secret')
             : (known ?? refusal('invalid-input-response')),
         ),
@@ -85,8 +94,22 @@ before(async () => {
     databaseUrl: database.url,
     apiEnv: { ...env, TURNSTILE_SITE_KEY: SITE_KEY },
   });
+  for (const [name, site, secret] of [
+    ['swapped', SECRET, SITE_KEY],
+    ['mistyped secret', SITE_KEY, `${SECRET}x`],
+    ['another widget’s secret as the site key', OTHER_WIDGETS_SECRET, SECRET],
+  ])
+    wrong[name] = await startStack({
+      databaseUrl: database.url,
+      apiEnv: {
+        ...env,
+        TURNSTILE_SITE_KEY: site,
+        TURNSTILE_SECRET_KEY: secret,
+      },
+    });
 });
 after(async () => {
+  for (const copy of Object.values(wrong)) await copy.stop();
   await bare?.stop();
   await stack?.stop();
   cloudflare?.close();
@@ -94,8 +117,12 @@ after(async () => {
 });
 beforeEach(async () => {
   down = false;
-  asked = 0;
+  instead = null;
+  await database.pool.query('DELETE FROM issues');
+  // The site key is proven on its first read, before the counting starts.
   await setSwitch(database.pool, 'sign_in_bot_check', true);
+  await siteKey(stack.api);
+  asked = 0;
 });
 
 const newEmail = () => `check-${randomUUID()}@sign-in-check.test`;
@@ -222,26 +249,57 @@ test('the release check’s own sign-in passes with its token, on a test copy on
   );
 });
 
-test('staff can’t turn it on without both keys, and hear why; off always works', async () => {
-  await setSwitch(database.pool, 'sign_in_bot_check', false);
-  const session = await opsSignIn(
+const openIssues = async () =>
+  (
+    await database.pool.query(
+      `SELECT summary, subject FROM issues WHERE status = 'open'`,
+    )
+  ).rows;
+/** Waits for `read` to give what `ok` accepts: the issue is written after the answer has gone. */
+async function until(read, ok) {
+  let last;
+  for (let i = 0; i < 50; i += 1) {
+    last = await read();
+    if (ok(last)) return last;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.fail(`never came: ${JSON.stringify(last)}`);
+}
+let staff;
+async function set(api, on) {
+  staff ??= await opsSignIn(
     stack.api,
     database.db,
     `+23481${String(Date.now()).slice(-8)}`,
   );
-  const set = async (api, on) => {
-    const response = await fetch(`${api}/v1/ops/switches/sign_in_bot_check`, {
-      method: 'POST',
-      headers: browserHeaders(session.cookie),
-      body: JSON.stringify({ on, reason: 'Bots are asking for codes today' }),
-    });
-    return { status: response.status, body: await response.json() };
-  };
+  const response = await fetch(`${api}/v1/ops/switches/sign_in_bot_check`, {
+    method: 'POST',
+    headers: browserHeaders(staff.cookie),
+    body: JSON.stringify({ on, reason: 'Bots are asking for codes today' }),
+  });
+  return { status: response.status, body: await response.json() };
+}
+const seen = async (api) => {
+  const response = await fetch(`${api}/v1/ops/switches`, {
+    headers: browserHeaders(staff.cookie),
+  });
+  return (await response.json()).data.signInCheck;
+};
+const isOn = async () =>
+  (
+    await database.pool.query(
+      `SELECT enabled FROM feature_switches WHERE key = 'sign_in_bot_check'`,
+    )
+  ).rows[0].enabled;
+
+test('staff can’t turn it on without both keys, and hear why; off always works', async () => {
+  await setSwitch(database.pool, 'sign_in_bot_check', false);
   const refused = await set(bare.api, true);
   assert.equal(refused.status, 409);
   assert.equal(refused.body.error.code, 'SIGN_IN_CHECK_NOT_SET_UP');
   assert.match(refused.body.error.message, /TURNSTILE_SECRET_KEY/);
   assert.equal(await siteKey(bare.api), null);
+  assert.equal(await seen(stack.api), null, 'off: nothing to say');
   // One person, no second approval: it moves no money.
   const on = await set(stack.api, true);
   assert.equal(on.status, 200);
@@ -249,19 +307,98 @@ test('staff can’t turn it on without both keys, and hear why; off always works
     on.body.data.switches.find((s) => s.key === 'sign_in_bot_check').on,
     true,
   );
-  // On with a key gone (removed later): codes go as today, and it is logged.
+  assert.equal(on.body.data.signInCheck.state, 'working');
+  // On with a key gone (removed later): codes go as today, and staff are told.
   assert.equal(
     (await ask({ email: newEmail() }, { api: bare.api })).status,
     202,
   );
   assert.ok(bare.logs.some((l) => l.event === 'auth.sign_in_check_not_set_up'));
+  await until(openIssues, (rows) => rows.length === 1);
+  assert.equal((await seen(bare.api)).state, 'not_set_up');
   assert.equal((await set(bare.api, false)).status, 200);
+  await until(openIssues, (rows) => rows.length === 0);
+});
+
+test('wrong keys: it can’t be turned on, and Ops hears why', async () => {
+  await setSwitch(database.pool, 'sign_in_bot_check', false);
+  for (const [name, copy] of Object.entries(wrong)) {
+    const refused = await set(copy.api, true);
+    assert.equal(refused.status, 409, name);
+    assert.equal(refused.body.error.code, 'SIGN_IN_CHECK_KEYS_REFUSED', name);
+    assert.match(refused.body.error.message, /swapped/);
+    assert.equal(await isOn(), false, name);
+  }
+  assert.deepEqual(await openIssues(), [], 'off: nothing is unprotected');
+});
+
+test('Cloudflare can’t be reached, or won’t say: it can’t be turned on', async () => {
+  await setSwitch(database.pool, 'sign_in_bot_check', false);
+  for (const fault of [
+    () => (down = true),
+    () => ((down = false), (instead = { status: 429 })),
+    () => (instead = { status: 200 }),
+  ]) {
+    fault();
+    const refused = await set(stack.api, true);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error.code, 'SIGN_IN_CHECK_UNREACHABLE');
+    assert.equal(await isOn(), false);
+  }
+});
+
+test('on but protecting nothing: codes go, staff get one issue, and it closes by itself', async () => {
+  const copy = wrong.swapped;
+  const emails = [newEmail(), newEmail(), newEmail()];
+  for (const email of emails)
+    assert.equal((await ask({ email }, { api: copy.api })).status, 202);
+  const [issue] = await until(openIssues, (rows) => rows.length > 0);
+  assert.equal((await seen(copy.api)).state, 'keys_refused');
+  assert.equal((await openIssues()).length, 1);
+  const told = JSON.stringify(issue);
+  for (const hidden of [SECRET, SITE_KEY, ...emails])
+    assert.ok(!told.includes(hidden));
+  // The keys are put right: a copy whose checks work closes it at its next check.
+  assert.equal((await set(stack.api, false)).status, 200);
+  assert.equal((await set(stack.api, true)).status, 200);
+  await until(openIssues, (rows) => rows.length === 0);
+  assert.equal((await seen(stack.api)).state, 'working');
+});
+
+test('a secret in the site key’s place is never published, even with the switch already on', async () => {
+  for (const [name, copy] of Object.entries(wrong)) {
+    const answer = await (await fetch(`${copy.api}/health/release`)).text();
+    assert.equal(JSON.parse(answer).data.signInCheckSiteKey, null, name);
+    assert.ok(!answer.includes(SECRET), name);
+    assert.ok(!answer.includes(OTHER_WIDGETS_SECRET), name);
+  }
+});
+
+test('Cloudflare limits us or answers nonsense: the code goes, and the log says which', async () => {
+  for (const status of [429, 403, 200]) {
+    instead = { status };
+    asked = 0;
+    const from = stack.logs.length;
+    assert.equal(
+      (await ask({ email: newEmail(), checkToken: token() })).status,
+      202,
+    );
+    // Asking again at once would only add to a limit.
+    assert.equal(asked, status === 429 ? 1 : 2, String(status));
+    const line = stack.logs
+      .slice(from)
+      .find((l) => l.event === 'auth.sign_in_check_unreachable');
+    assert.equal(line.status, status);
+  }
 });
 
 test('neither the secret nor a token is ever logged', () => {
-  const logs = JSON.stringify([...stack.logs, ...bare.logs]);
+  const logs = JSON.stringify(
+    [stack, bare, ...Object.values(wrong)].flatMap((copy) => copy.logs),
+  );
   assert.ok(logs.includes('auth.sign_in_check_refused'));
   assert.ok(!logs.includes(SECRET));
+  assert.ok(!logs.includes(OTHER_WIDGETS_SECRET));
   assert.ok(!logs.includes('token-never-logged'));
   assert.ok(!logs.includes('forged-token'));
 });

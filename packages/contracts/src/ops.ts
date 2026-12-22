@@ -4,6 +4,7 @@ import { OPS_PERMISSIONS } from './ops-catalogue.js';
 import { GIVING_ROUTE_ISSUE_KINDS } from './giving-route-copy.js';
 import { GIVING_SETTLEMENT_ISSUE_KINDS } from './giving-settlement-copy.js';
 import type { ProfileReportReason } from './profiles.js';
+import type { SignInCheckProblem } from './switches.js';
 
 // Staff admin area (PR-009, ADR-0010).
 
@@ -399,6 +400,11 @@ export interface OpsIssueSubject {
   apiKeyId?: string;
   /** Public API step 8: the app (`app_…`, its client id) a `developer_app_paused` is about. */
   appClientId?: string;
+  /**
+   * The bot check on sign-in codes is on but protecting nothing, and why (review of #568). Such an
+   * issue has the `sign_in_code_spike` kind: a kind of its own would need a migration.
+   */
+  signInCheck?: SignInCheckProblem;
 }
 
 export interface OpsIssue {

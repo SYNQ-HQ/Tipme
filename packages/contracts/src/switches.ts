@@ -455,6 +455,20 @@ export interface OpsFeatureSwitch {
   history: OpsFeatureSwitchChange[];
 }
 
+/**
+ * What the bot check on sign-in codes is doing while its switch is on (review of #568). Only `working`
+ * protects anything; with the rest, codes go under the ordinary limits. `working` means Cloudflare
+ * accepts the secret key and the site key is not a secret: it can't say the site key is the right one.
+ */
+export const SIGN_IN_CHECK_STATES = [
+  'working',
+  'not_set_up',
+  'keys_refused',
+  'unreachable',
+] as const;
+export type SignInCheckState = (typeof SIGN_IN_CHECK_STATES)[number];
+export type SignInCheckProblem = Exclude<SignInCheckState, 'working'>;
+
 /** `GET /v1/ops/switches`. */
 export interface OpsFeatureSwitches {
   switches: OpsFeatureSwitch[];
@@ -464,6 +478,8 @@ export interface OpsFeatureSwitches {
    * may try the new dashboard while the switch is off. Masked, as every contact in Ops.
    */
   dashboardPreview: OpsDashboardPreviewEmail[];
+  /** The bot check on sign-in codes, last seen; null while its switch is off, or before a first look. */
+  signInCheck: { state: SignInCheckState; seenAt: string } | null;
 }
 
 /** `POST /v1/ops/switches/{key}`: turn it on or off, with a reason. */

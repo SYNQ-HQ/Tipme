@@ -137,7 +137,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   provider_unconnected_money: 'Money at a disconnected provider',
   fee_waiver_ending: 'A fee waiver ends within a day',
   fee_waivers_paused: 'Fee waivers paused (low balance)',
-  sign_in_code_spike: 'Sign-in code spike (no-account addresses)',
+  sign_in_code_spike: 'Sign-in codes: a spike, or the bot check is down',
   collect_bank_name: 'Bank name needs a decision',
   partner_app_deauthorized: 'Partner app disconnected',
   developer_key_paused: 'Developer key paused for failed payments',
