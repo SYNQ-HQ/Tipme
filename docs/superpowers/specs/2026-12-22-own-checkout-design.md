@@ -28,7 +28,14 @@ Foreign cards and currencies, saved cards and auto-renew, a second payment provi
 - The script can't be pinned to a fixed version (4-hour cache, same address for new versions).
 - One-time payments only.
 
-Not in the docs, so checked in the sandbox (`docs/runbooks/own-checkout-sandbox-check.md`): whether it works on a creator's own partner account, whether the secret can be read again, and how a bank transfer is completed in the sandbox.
+Seen in the sandbox, 22 Dec 2026, on TipMe's own account:
+
+- An embedded payment opens (201), and the same key returns the same one.
+- A second payment with the same reference is refused while the first is open.
+- **Reading the payment returns its `client_secret` again**, so TipMe does not need to store it.
+- The return address must be public: localhost is refused, so local development needs the pretend partner or a public address.
+
+Still to see (`docs/runbooks/own-checkout-sandbox-check.md`): paying by card and by transfer, reload and cancel, and whether it works on a creator's own partner account.
 
 ## Approaches
 
@@ -47,7 +54,7 @@ Not in the docs, so checked in the sandbox (`docs/runbooks/own-checkout-sandbox-
 
 The first answer is fixed on the attempt under today's claim, so two tabs or a retry can't open two payments. All of today's refusals still apply (live payments hold, page paused, quote expired, account changed). Callers keep following `checkoutUrl`, so the tip form and the API checkout page need no change in how they send people.
 
-**2. The secret.** It lets a browser pay one fixed payment until it expires. It is kept sealed with the attempt so a reload or a return from the bank works, given only to a holder of the receipt token, never logged, and deleted at expiry. One small migration.
+**2. The secret.** It lets a browser pay one fixed payment until it expires. TipMe does not store it: on a reload or a return from the bank, the API reads the payment from the partner again. It is given only to a holder of the receipt token and never logged. No migration.
 
 **3. The page.** Who the tip is for and the amount, email, card or bank transfer (only the methods the amount allows, as today), one Pay button.
 
@@ -69,14 +76,14 @@ The first answer is fixed on the attempt under today's claim, so two tabs or a r
 
 ## Order of work
 
-| Step | What                                                                                     | Needs             |
-| ---- | ---------------------------------------------------------------------------------------- | ----------------- |
-| 0    | Sandbox check                                                                            | The owner runs it |
-| 1    | Provider and API: two-step opening, sealed secret, switch; pretend partner too           | Step 0 passes     |
-| 2    | The page, for tips and API checkouts                                                     | Board approved    |
-| 3    | Staging with sandbox money: card, code, declined, transfer, reload, back, blocked script | Steps 1 and 2     |
-| 4    | Production, switch on by the owner                                                       | Partner's answers |
-| 5    | Giving, Pro and Business Pro one-off payments                                            | Step 4 settled    |
+| Step | What                                                                                               | Needs             |
+| ---- | -------------------------------------------------------------------------------------------------- | ----------------- |
+| 0    | Sandbox check                                                                                      | The owner runs it |
+| 1    | Provider and API: two-step opening, secret read back from the partner, switch; pretend partner too | Step 0 passes     |
+| 2    | The page, for tips and API checkouts                                                               | Board approved    |
+| 3    | Staging with sandbox money: card, code, declined, transfer, reload, back, blocked script           | Steps 1 and 2     |
+| 4    | Production, switch on by the owner                                                                 | Partner's answers |
+| 5    | Giving, Pro and Business Pro one-off payments                                                      | Step 4 settled    |
 
 If the sandbox shows it does not work on a creator's own account, those creators keep the hosted page and You collect creators get the new one. The mode is already fixed per tip.
 

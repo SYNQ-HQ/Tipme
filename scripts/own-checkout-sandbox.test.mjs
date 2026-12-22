@@ -111,6 +111,8 @@ test('TipMe’s own account: embedded, naira only, no account header', async () 
   const first = calls[0];
   assert.equal(first.url, `${SANDBOX_API}/v1/checkout-sessions`);
   assert.equal(first.body.ui_mode, 'embedded');
+  // A localhost return address is refused by the partner.
+  assert.match(first.body.success_url, /^https:\/\/usetipme\.xyz\//);
   assert.deepEqual(first.body.pricing, { amount: '2000.00', currency: 'NGN' });
   assert.deepEqual(first.body.payment_method_types, [
     'NGN_CARD',

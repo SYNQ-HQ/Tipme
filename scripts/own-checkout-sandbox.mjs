@@ -206,20 +206,11 @@ const without =
     Object.fromEntries(
       Object.entries(body).filter(([name]) => !names.includes(name)),
     );
-const httpsReturn = (body) => ({
-  ...body,
-  success_url: 'https://usetipme.xyz/tip/sandbox',
-});
 /** What our request has that the partner's embedded example does not, one at a time. */
 const SUSPECTS = [
   ['without customer_creation', without('customer_creation')],
   ['without customer_bears_fee', without('customer_bears_fee')],
-  ['with an https return address', httpsReturn],
-  [
-    'without all three',
-    (body) =>
-      httpsReturn(without('customer_creation', 'customer_bears_fee')(body)),
-  ],
+  ['without either', without('customer_creation', 'customer_bears_fee')],
 ];
 
 /** Answers `{ status, headers, body }` for one request; the server below only carries it. */
@@ -268,7 +259,8 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
         ui_mode: 'embedded',
         pricing: { amount: AMOUNT, currency: 'NGN' },
         reference,
-        success_url: `http://${HOST}/`,
+        // The partner refuses a localhost or private address here (seen 22 Dec 2026).
+        success_url: 'https://usetipme.xyz/tip/sandbox',
         customer_creation: 'if_required',
         payment_method_types: ['NGN_CARD', 'NGN_BANK_TRANSFER'],
         ...(direct
@@ -308,7 +300,7 @@ export function createHandler({ apiKey, account, fetchImpl, log }) {
     say(
       second.status >= 400 ? 'PASS' : 'LOOK',
       'E3 a second payment for the same tip is refused',
-      `HTTP ${second.status} ${second.data.error_code ?? ''}`,
+      reasonOf(second),
     );
     last = { id: made.data.checkout_id, as };
     return json(200, { checkoutId: last.id, clientSecret: secret });
