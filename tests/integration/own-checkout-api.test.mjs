@@ -162,7 +162,9 @@ test('a whole payment on TipMe’s page: read, open, pay, paid; the secret is in
   assert.equal(view.supporterLabel, 'Bola');
   assert.ok(view.methods.includes('bank_transfer'));
   assert.deepEqual(view.payment, { open: false, ui: null, expiresAt: null });
-  assert.equal(view.scriptUrl, null);
+  assert.equal(view.scriptUrl, '/v1/mock-provider/browser/script.js');
+  assert.ok(Math.abs(Date.parse(view.now) - Date.now()) < 60_000);
+  assert.equal('returnUrl' in view, false);
   assert.equal(await referenceOf(tip.tipId), null);
 
   const opened = await open(tip.tipId, tip.statusToken);
@@ -255,6 +257,15 @@ test('a developer’s checkout: Pay goes to TipMe’s page, stays paying, and an
     now: new Date(),
   });
   const pay = () => post(`/v1/hosted-checkouts/${publicId}/pay`, {});
+  // Which words the hosted checkout uses: whether Pay leads to TipMe's own page.
+  const ownPage = async () =>
+    (await (await fetch(`${stack.api}/v1/hosted-checkouts/${publicId}`)).json())
+      .data.ownPage;
+  assert.equal(await ownPage(), true);
+  await setSwitch(database.pool, 'own_checkout', false);
+  assert.equal(await until(ownPage, undefined), undefined);
+  await setSwitch(database.pool, 'own_checkout', true);
+  assert.equal(await until(ownPage, true), true);
   const first = await pay();
   assert.equal(first.status, 201, await first.clone().text());
   const tip = (await first.json()).data;
@@ -263,6 +274,7 @@ test('a developer’s checkout: Pay goes to TipMe’s page, stays paying, and an
   assert.equal((await findApiCheckout(database.db, publicId)).status, 'paying');
   const view = (await (await read(tip.tipId, tip.statusToken)).json()).data;
   assert.equal(view.returnHost, 'shop.example.com');
+  assert.equal(view.returnUrl, `${RETURN}?checkout_id=${publicId}`);
 
   // Never opened: the expiry job cancels it, asking the partner nothing it cannot answer.
   const result = await expireStaleTips({

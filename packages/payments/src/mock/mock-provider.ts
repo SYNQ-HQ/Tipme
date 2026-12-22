@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mockWebhookSchema, type MockWebhook } from '@tipme/contracts';
 import type { Redis } from 'ioredis';
 import { UncertainProviderOutcomeError } from '../bachs/errors.js';
@@ -43,6 +43,14 @@ import {
   resolvedNameKey,
 } from './keys.js';
 import type { CollectScenario, Scenario } from './scenario.js';
+import {
+  createMockBrowserPayments,
+  newMockSecret,
+  type MockBrowserPayments,
+} from './browser-payments.js';
+
+/** The pretend partner's browser script, as a path on the API (mock-payment-script.controller.ts). */
+export const MOCK_SCRIPT_PATH = '/v1/mock-provider/browser/script.js';
 
 /** Same rounding as CURRENT_FEE_POLICY's estimated processing fee (150 bps, half up). */
 export const mockProviderFee = (amountMinor: bigint): bigint =>
@@ -176,6 +184,8 @@ export interface MockProvider
   ): Promise<void>;
   /** Pretend money is never live: a collect tip's transfer records `sandbox` (plan Task 7). */
   readonly environment: 'sandbox';
+  /** Own checkout: the partner's side of its pretend browser script. */
+  readonly browser: MockBrowserPayments;
   initializePayment(input: {
     attemptId: string;
     amountMinor: bigint;
@@ -324,6 +334,8 @@ export function createMockProvider(options: {
   // Every Redis key expires (the 21 Nov full-Redis incident): a marked balance outlives any test.
   const MARKED_BALANCE_TTL_MS = 7 * 24 * 3_600_000;
 
+  const browser = createMockBrowserPayments(redis, prefix);
+
   const readPayout: PayoutPort['fetchPayoutStatus'] = async (
     providerReference,
   ) => {
@@ -398,7 +410,7 @@ export function createMockProvider(options: {
       expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
       ...(ui === 'embedded'
         ? {
-            clientSecret: `mock_secret_pretend_${randomBytes(16).toString('hex')}`,
+            clientSecret: newMockSecret(),
           }
         : {}),
       ...(methods ? { methods: methods.join(',') } : {}),
@@ -427,12 +439,14 @@ export function createMockProvider(options: {
       'clientSecret',
     );
     if (!clientSecret) throw new Error(`No secret for ${providerReference}`);
+    await browser.remember(clientSecret, providerReference);
     return { providerReference, checkoutUrl: null, clientSecret, expiresAt };
   }
 
   return {
     name,
     environment: 'sandbox',
+    browser,
     capabilities: {
       hostedCheckout: true,
       connectedAccounts: false,
@@ -568,7 +582,7 @@ export function createMockProvider(options: {
     readCheckoutSession,
 
     /** The pretend partner has no browser script yet (step 2 of the payment page builds it). */
-    checkoutScriptUrl: null,
+    checkoutScriptUrl: MOCK_SCRIPT_PATH,
 
     async initializePayment({ attemptId, amountMinor, currency, scenario }) {
       // Like a real provider's unique merchant reference: one payment per attempt, however

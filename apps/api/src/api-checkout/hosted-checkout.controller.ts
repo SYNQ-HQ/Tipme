@@ -79,8 +79,11 @@ export const viewOf = (
   {
     appName = null,
     appFee = null,
+    ownPage = false,
   }: {
     appName?: string | null;
+    /** Pay leads to TipMe's own payment page, so the page says so. */
+    ownPage?: boolean;
     /** App fees (step 9, F6): the app's fee shown before Pay, or null with none. */
     appFee?: { appName: string; feeMinor: bigint } | null;
   } = {},
@@ -120,6 +123,7 @@ export const viewOf = (
           : null,
       }
     : {}),
+  ...(ownPage ? { ownPage: true as const } : {}),
 });
 
 /**
@@ -139,7 +143,10 @@ export class HostedCheckoutController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(CheckoutService)
-    private readonly checkout: Pick<CheckoutService, 'quote' | 'createIntent'>,
+    private readonly checkout: Pick<
+      CheckoutService,
+      'quote' | 'createIntent' | 'paysOnOwnPage'
+    >,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
@@ -162,7 +169,11 @@ export class HostedCheckoutController {
       ? await apiCheckoutAppName(db, record.grantUuid)
       : null;
     return {
-      data: viewOf(record, { appName, appFee: await this.appFeeOf(record) }),
+      data: viewOf(record, {
+        appName,
+        appFee: await this.appFeeOf(record),
+        ownPage: await this.checkout.paysOnOwnPage(record.profileId),
+      }),
     };
   }
 

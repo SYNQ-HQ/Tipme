@@ -464,6 +464,7 @@ test('the page reads the tip, the total and the ways to pay, before and after op
     totalMinor: '200000',
     supporterLabel: 'Bola',
     methods: ['bank_transfer', 'card'],
+    now: before.now,
     payment: { open: false, ui: null, expiresAt: null },
     scriptUrl: 'https://partner.test/v1/script.js',
   });

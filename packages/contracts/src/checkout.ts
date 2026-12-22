@@ -272,6 +272,10 @@ export interface TipPaymentView {
   methods: ('card' | 'bank_transfer')[];
   /** A developer's checkout: the host the receipt will link back to. */
   returnHost?: string;
+  /** With it, the registered return URL and its `checkout_id`: "Back to <site>" before paying. */
+  returnUrl?: string;
+  /** The API's clock, so the page's time left is right on a phone whose clock is not. */
+  now: string;
   payment: {
     /** A payment has been started and still takes money. */
     open: boolean;
@@ -279,6 +283,9 @@ export interface TipPaymentView {
     ui: 'embedded' | 'hosted' | null;
     expiresAt: string | null;
   };
-  /** The payment partner's browser script for this environment; null with the pretend partner. */
+  /**
+   * The payment partner's browser script for this environment. The pretend partner's is a path on
+   * the API. Null when there is none: the page then uses the partner's own page.
+   */
   scriptUrl: string | null;
 }

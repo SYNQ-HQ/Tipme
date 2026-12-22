@@ -6,6 +6,11 @@ export * from './bachs/organisation-accounts.js';
 export * from './bachs/provider.js';
 export { disputeAsReversal } from './bachs/webhooks.js';
 export * from './mock/mock-provider.js';
+export {
+  MOCK_CARDS,
+  type MockBrowserPayment,
+  type MockCard,
+} from './mock/browser-payments.js';
 export * from './mock/scenario.js';
 export * from './mock/simulator.js';
 export * from './settings.js';
