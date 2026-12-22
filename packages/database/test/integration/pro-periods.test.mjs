@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   expireDuePeriods,
   mailSealing,
+  myProState,
   publicProfile,
   recomputePlan,
   sendProReminders,
@@ -303,4 +304,17 @@ test('reminders: one 7-day and one 1-day per month, however often the job runs; 
     sealing,
   });
   assert.equal((await mails(db2, 'pro_renewal_reminder')).length, 0);
+});
+
+test('a page that paid its next month early reads the month it is in, never the old one', async (t) => {
+  const db = await setup(t);
+  const first = await pay(db, START);
+  const second = await pay(db, START);
+  const later = new Date(first.endsAt.getTime() + DAY);
+  for (const swept of [false, true]) {
+    if (swept) await expire(db, later);
+    const state = await myProState(db.db, ADA, later);
+    assert.deepEqual(state.current.endsAt, second.endsAt, `swept: ${swept}`);
+    assert.equal(state.next, null, `swept: ${swept}`);
+  }
 });

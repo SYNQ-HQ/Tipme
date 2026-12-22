@@ -44,6 +44,7 @@ import {
 } from './pro-periods.js';
 import { businessPlanPath } from './business-pro.js';
 import { recordBusinessSavedCard } from './business-pro-renew.js';
+import { paidMonthsAt } from './paid-months.js';
 import {
   attachFoundCharge,
   chargesToLookUp,
@@ -1279,9 +1280,7 @@ export async function myProState(
     .from(proPeriods)
     .where(eq(proPeriods.profileId, profileId))
     .orderBy(asc(proPeriods.startsAt));
-  const current =
-    periods.find((p) => p.startsAt <= now && now < p.graceEndsAt) ?? null;
-  const next = periods.find((p) => p.status === 'SCHEDULED') ?? null;
+  const { current, next } = paidMonthsAt(periods, now);
   const price = await currentProPrice(db, now);
   return {
     plan: page.plan === 'pro' ? 'pro' : 'free',
