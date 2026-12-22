@@ -10,6 +10,7 @@ import type {
 } from '@tipme/contracts';
 import { Button, InputField, StateLine } from '@tipme/ui';
 import { AvatarImage } from '@/components/avatar';
+import { LimitMoment } from '@/components/business/limit-moment';
 import { hasAvatar } from '@/lib/avatar-source';
 import {
   invite,
@@ -19,6 +20,11 @@ import {
   revokeInvitation,
   searchInvitees,
 } from '@/lib/business/members-api';
+import {
+  forgetPendingInvite,
+  keepPendingInvite,
+  readPendingInvite,
+} from '@/lib/business/pending-invite';
 import { useBusinessLive } from '@/lib/business/use-business-live';
 
 // Business PR B3: the Business page's People section: the team per location, Remove, the open
@@ -122,11 +128,26 @@ function InviteForm({
   const owner = business.you.role === 'owner';
   const open = business.locations.filter((location) => !location.closed);
   const [as, setAs] = useState<As>('staff');
-  const [locationId, setLocationId] = useState(
-    business.you.locationId ?? open[0]?.id ?? '',
-  );
+  // An invitation typed when Free was full (this tab only), offered again once there is room.
+  const kept =
+    business.usage && business.usage.staff.used < business.usage.staff.limit
+      ? readPendingInvite(business.id)
+      : null;
+  const [pickedLocation, setLocationId] = useState<string | null>(null);
+  const locationId =
+    pickedLocation ??
+    business.you.locationId ??
+    open.find((location) => location.id === kept?.locationId)?.id ??
+    open[0]?.id ??
+    '';
   const [channel, setChannel] = useState<Channel>('email');
-  const [email, setEmail] = useState('');
+  const [typedEmail, setEmail] = useState<string | null>(null);
+  const email = typedEmail ?? kept?.email ?? '';
+  /** The plan refused one more person: the moment takes the form's place until the plan changes. */
+  const [limit, setLimit] = useState<{
+    plan?: string;
+    keptEmail?: string;
+  } | null>(null);
   const [query, setQuery] = useState('');
   // Kept with the query it answers, so a stale answer never shows under a newer query.
   const [answer, setAnswer] = useState<{
@@ -189,6 +210,15 @@ function InviteForm({
     setBusy(true);
     const result = await invite(business.id, request);
     setBusy(false);
+    if (!result.ok && result.code === 'BUSINESS_STAFF_LIMIT') {
+      const typed = target.kind === 'email' ? target.email : null;
+      setLimit(
+        typed && keepPendingInvite(business.id, { email: typed, locationId })
+          ? { plan: business.usage?.plan, keptEmail: typed }
+          : { plan: business.usage?.plan },
+      );
+      return;
+    }
     if (!result.ok) {
       setError({
         ...(target.kind === 'email' && result.code === 'VALIDATION_FAILED'
@@ -205,6 +235,8 @@ function InviteForm({
       return;
     }
     onInvited();
+    if (target.kind === 'email' && target.email === kept?.email)
+      forgetPendingInvite(business.id);
     if (result.data.link) setLink(result.data.link);
     else {
       setSent(
@@ -225,6 +257,17 @@ function InviteForm({
         link={link}
         businessName={business.name}
         onDone={() => setLink(null)}
+      />
+    );
+  if (limit && business.usage?.plan === limit.plan && business.usage)
+    return (
+      <LimitMoment
+        kind="staff"
+        business={business}
+        usage={business.usage}
+        keptEmail={limit.keptEmail}
+        onDismiss={() => setLimit(null)}
+        returnTo={`${id}-send`}
       />
     );
   return (
@@ -300,6 +343,11 @@ function InviteForm({
           onChange={(event) => setEmail(event.target.value)}
         />
       )}
+      {channel === 'email' && kept && email === kept.email && (
+        <p className="tm-hint">
+          We’ve kept {kept.email}. You can send the invitation now.
+        </p>
+      )}
       {channel === 'link' && (
         <p className="tm-hint">
           You’ll get a link to send them yourself, by WhatsApp or a message.
@@ -364,7 +412,7 @@ function InviteForm({
         </div>
       )}
       <div className="business-people__actions">
-        <Button type="submit" disabled={busy}>
+        <Button id={`${id}-send`} type="submit" disabled={busy}>
           {channel === 'link' ? 'Make a link' : 'Send invitation'}
         </Button>
       </div>

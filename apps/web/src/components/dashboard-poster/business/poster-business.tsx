@@ -1,7 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import type {
   BusinessDetail,
   BusinessShareRow,
@@ -36,11 +42,14 @@ import {
   weekNaira,
   type WeekAcross,
 } from '@/lib/poster-business';
+import { PLAN_HASH } from '@/lib/business/pro-api';
 import { Chip } from '../chip';
 import { useCountUp } from '../lower/use-count-up';
 import { PosterSticker } from '../poster-sticker';
 import { Stamp } from '../stamp';
 import { Tape } from '../tape';
+import { BusinessPlanLoading, BusinessPlanScreen } from './business-plan';
+import { LapseNotice, PlanCard } from './plan-notices';
 import { useBusinessMoment } from './moment';
 import { QrCode } from './qr-code';
 import { PlusIcon } from './plus-icon';
@@ -85,7 +94,47 @@ const sticker = (
 export function PosterBusiness() {
   const path = usePathname();
   if (!isBusinessHomePath(path)) return null;
-  return <BusinessHome />;
+  return <BusinessScreens />;
+}
+
+const watchHash = (changed: () => void) => {
+  window.addEventListener('hashchange', changed);
+  window.addEventListener('popstate', changed);
+  return () => {
+    window.removeEventListener('hashchange', changed);
+    window.removeEventListener('popstate', changed);
+  };
+};
+
+/**
+ * One address, two screens: `#plan` is Business → Plan (Business Pro, 22 Dec 2026), where the checkout
+ * returns; anything else is the home. Both share one read of what the person manages.
+ */
+function BusinessScreens() {
+  const page = useBusinessPage();
+  const plan =
+    useSyncExternalStore(
+      watchHash,
+      () => window.location.hash,
+      () => '',
+    ) === PLAN_HASH;
+  const home = <BusinessHome page={page} />;
+  const { roles, current, detail, refresh } = page;
+  if (plan && roles === undefined) return <BusinessPlanLoading />;
+  if (plan && current)
+    return (
+      <BusinessPlanScreen
+        key={current.businessId}
+        business={{
+          ...current,
+          name: detail?.name ?? current.name,
+          status: detail?.status ?? current.status,
+        }}
+        off={home}
+        onChanged={refresh}
+      />
+    );
+  return home;
 }
 
 function Head({
@@ -110,7 +159,7 @@ function Head({
   );
 }
 
-function BusinessHome() {
+function BusinessHome({ page }: { page: ReturnType<typeof useBusinessPage> }) {
   const pickerId = useId();
   const {
     roles,
@@ -125,7 +174,7 @@ function BusinessHome() {
     manages,
     current,
     onChange,
-  } = useBusinessPage();
+  } = page;
 
   if (roles === undefined)
     return (
@@ -301,9 +350,19 @@ function Loaded({
   const { members, shares } = useStaff(business, fire);
   const { week, amounts, attempt, retry } = useWeekAcross(business);
   const money = useBusinessWeek(business, attempt);
+  // Opened at one of its sections ("See staff" on the Plan screen): they are drawn only now, after
+  // the browser looked for the address's target.
+  useEffect(() => {
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (!target?.classList.contains('dpb-sec')) return;
+    target.scrollIntoView();
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }, []);
   return (
     <>
       <canvas ref={canvasRef} className="dpb-burst" aria-hidden="true" />
+      <LapseNotice business={business} />
       <Home
         business={business}
         week={week}
@@ -351,6 +410,7 @@ function Loaded({
               <Card business={business} onChange={onChange} />
             </section>
           ))}
+        <PlanCard business={business} />
       </div>
     </>
   );

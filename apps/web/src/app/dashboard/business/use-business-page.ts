@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { BusinessDetail, MyBusinessRoles } from '@tipme/contracts';
 import { useAccount } from '@/components/account/account-context';
 import { useManagedLogo } from '@/lib/business/logo';
@@ -38,16 +38,19 @@ export function useBusinessPage() {
   }, []);
 
   const revision = useBusinessRevision();
+  const [asked, setAsked] = useState(0);
+  /** Reads the business again: its plan changed on this page (Business → Plan). */
+  const refresh = useCallback(() => setAsked((n) => n + 1), []);
   useEffect(() => {
     if (!chosen) return;
     void apiFetch<BusinessDetail>(`/v1/me/businesses/${chosen}`).then(
       (result) => {
         // A failed re-read keeps what is shown; only the first read shows the failure.
-        if (!result.ok && revision > 0) return;
+        if (!result.ok && revision + asked > 0) return;
         setLoaded({ id: chosen, detail: result.ok ? result.data : null });
       },
     );
-  }, [chosen, revision]);
+  }, [chosen, revision, asked]);
   const detail = loaded?.id === chosen ? loaded.detail : null;
   const logo = useManagedLogo(detail);
   // Business sign-up (Phase D): what happens next while waiting, the verified moment, and a page
@@ -75,5 +78,6 @@ export function useBusinessPage() {
     manages,
     current,
     onChange,
+    refresh,
   };
 }
