@@ -34,7 +34,7 @@ Seen in the sandbox, 22 Dec 2026, on TipMe's own account:
 - A second payment with the same reference is refused while the first is open.
 - **Reading the payment returns its `client_secret` again**, so TipMe does not need to store it.
 - The three card boxes load and take our colour under the strict policy in "Safety". They draw their own labels, so ours must not repeat them.
-- Pay was refused with "Complete the payment details first" when it came straight after the email. Read in the partner's page code: saving the email prices the payment again, starting 250 ms later, and Pay is refused until that price is back. No attempt has started at that point, so trying again is safe. Our page saves the email when the person leaves the field, and retries that one refusal for up to 10 seconds. Still to be seen working in the sandbox.
+- OPEN, blocks the build: Pay by card is refused with "Complete the payment details first". The partner's page never held a price for the payment, although the card, email and method were set. It is not timing: 20 tries over 108 seconds all failed, and the partner's own Pay already waits 4 seconds for a price. Next: read what its price request answers.
 - The return address must be public: localhost is refused, so local development needs the pretend partner or a public address.
 
 Still to see (`docs/runbooks/own-checkout-sandbox-check.md`): paying by card and by transfer, reload and cancel, and whether it works on a creator's own partner account.

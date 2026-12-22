@@ -131,25 +131,6 @@ function page() {
     await boxes[0].mount('#verification');
     transfer(checkout.instructions);
   }
-  /**
-   * Saving the email prices the payment again, about a quarter of a second later. Until that
-   * is done the partner refuses Pay with this answer, before it starts any attempt.
-   */
-  const pay = async () => {
-    for (let tries = 1; ; tries++) {
-      const result = await checkout.confirm();
-      const early = /complete the payment details/i.test(
-        result.error?.message ?? '',
-      );
-      if (!early || tries === 20) {
-        log(
-          `Pay needed ${tries} tries. Price: ${checkout.amount} ${checkout.amountCurrency}, held until ${checkout.quoteExpiresAt}`,
-        );
-        return result;
-      }
-      await new Promise((done) => setTimeout(done, 500));
-    }
-  };
   const act = (work) => async (event) => {
     event.target.disabled = true;
     try {
@@ -192,7 +173,12 @@ function page() {
   $('confirm').onclick = act(async () => {
     if (!checkout.email) await checkout.updateEmail($('email').value);
     log('Pay pressed. Waiting for the partner…');
-    const result = await pay();
+    const from = Date.now();
+    // The partner itself waits about 4 seconds here for its price, then refuses.
+    const result = await checkout.confirm();
+    log(
+      `Took ${((Date.now() - from) / 1000).toFixed(1)} s. Method: ${checkout.method}. Price from the partner: ${checkout.quoteExpiresAt ? 'yes' : 'NONE'}`,
+    );
     log(
       `Answer: ${result.error?.message ?? result.paymentIntent?.status ?? result.status}`,
     );
