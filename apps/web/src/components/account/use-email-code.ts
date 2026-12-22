@@ -14,6 +14,7 @@ import { apiFetch, deviceLabel } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { signInCodeWords, signInVerifyWords } from '@/lib/email-code-words';
+import type { CheckCause } from '@/lib/sign-in-check/turnstile';
 import { getDeviceSignals, getReferralConfig } from '@/lib/referral-client';
 import { referralVerifyFields } from '@/lib/referral-flow';
 
@@ -59,6 +60,8 @@ export function useEmailCode({
   const id = useId();
   const hydrated = useHydrated();
   const [email, setEmail] = useState('');
+  // Where the code went: the next screen, a new code and the check all use it, whatever the field says.
+  const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
   const [step, setStepState] = useState<'email' | 'code'>('email');
   const setStep = (next: 'email' | 'code') => {
@@ -71,8 +74,10 @@ export function useEmailCode({
   const codeField = useRef<HTMLInputElement>(null);
   const codeForm = useRef<HTMLFormElement>(null);
   // The bot check on sign-in codes; null while it is off, and sending is as it always was.
-  const getCheckToken = useSignInCheck();
+  const check = useSignInCheck();
   const checking = useRef(false);
+  // Each send, and "Use a different email", takes the next number: an older send's answer is dropped.
+  const attempt = useRef(0);
   // The first check may have used the code before its answer was lost (states plan, Task 16): the
   // API then calls it invalid, before counting it as a wrong code, so a new code is the way on.
   const [codeUsed, setCodeUsed] = useState(false);
@@ -102,20 +107,24 @@ export function useEmailCode({
 
   const sendCode = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+    const address = step === 'code' ? sentTo : email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(address)) {
       setError('Enter your email address, for example ada@example.com.');
       return;
     }
     // "Send a new code" stays pressable: a second press must not restart a check in progress.
     if (checking.current) return;
     disarm();
+    const mine = ++attempt.current;
     setBusy(true);
     setError('');
     setCodeUsed(false);
     let checkToken: string | null = null;
-    if (getCheckToken) {
+    let why: CheckCause | undefined;
+    if (check) {
       checking.current = true;
-      const outcome = await getCheckToken();
+      const outcome = await check.getToken();
+      if (mine !== attempt.current) return;
       checking.current = false;
       if (outcome === 'cancelled') {
         setBusy(false);
@@ -123,23 +132,26 @@ export function useEmailCode({
         return;
       }
       // None could be had: the API is asked anyway, since it lets codes go while Cloudflare is down.
-      checkToken = outcome;
+      if ('token' in outcome) checkToken = outcome.token;
+      else why = outcome.why;
     }
     // Never retried quietly: a second code replaces the first.
     const result = await apiFetch('/v1/auth/code', {
       method: 'POST',
       body: {
-        email: email.trim(),
+        email: address,
         ...(checkToken ? { checkToken } : {}),
       },
     });
+    if (mine !== attempt.current) return;
     setBusy(false);
     if (!result.ok) {
       // Locked, or three codes this hour: nothing was sent, and the words say for how long.
-      setError(signInCodeWords(result));
-      if (getCheckToken) backToField();
+      setError(signInCodeWords(result, why));
+      if (check) backToField();
       return;
     }
+    setSentTo(address);
     setStep('code');
     // "Send a new code": the field is already there. The first time, the effect above does it.
     requestAnimationFrame(() => codeField.current?.focus());
@@ -170,7 +182,7 @@ export function useEmailCode({
       collect: getDeviceSignals,
     });
     const body = {
-      email: email.trim(),
+      email: sentTo,
       code,
       deviceLabel: deviceLabel(),
       ...extras,
@@ -203,9 +215,13 @@ export function useEmailCode({
     setCode(next);
   };
 
-  /** "Use a different email": back to the email step, the code and its error cleared. */
+  /** "Use a different email": back to the email step, the code and its error cleared, a new code dropped. */
   const differentEmail = () => {
     disarm();
+    attempt.current += 1;
+    checking.current = false;
+    check?.cancel();
+    setBusy(false);
     setStep('email');
     setCode('');
     setError('');
@@ -231,6 +247,6 @@ export function useEmailCode({
     sendCode,
     verify,
     differentEmail,
-    masked: maskEmail(email),
+    masked: maskEmail(sentTo),
   };
 }

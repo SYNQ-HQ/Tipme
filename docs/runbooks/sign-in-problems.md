@@ -32,6 +32,9 @@
    - If the number asked for 3 codes in the last hour, it must wait.
    - "We couldn’t run a quick security check": the bot check is on and their browser couldn't load it. They refresh,
      or allow `challenges.cloudflare.com` in their ad or script blocker.
+   - Other words about "the security check" name their own cause: a wrong date and time on the device, a connection
+     too slow for 45 seconds, a browser that can't run it, or Cloudflare saying no (another browser or network). "Our
+     security check isn’t working" means our site key or its hostname is wrong: turn the switch off.
 2. **"The code is refused":**
    - Note: anyone who knows a number can lock it this way (known limitation; it clears after 15 minutes).
    - Only the newest code works, for 10 minutes.

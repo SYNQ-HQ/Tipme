@@ -4,6 +4,8 @@
  * in the last hour) with `retryAfterSeconds`, and a right code past its 10 minutes is CODE_EXPIRED.
  */
 
+import type { CheckCause } from './sign-in-check/turnstile.ts';
+
 /** A refusal as the session client reads it: the code and, on a 429 from a code request, the wait. */
 export interface CodeRefusal {
   code: string;
@@ -48,20 +50,39 @@ export function codeRequestRefusal(result: CodeRefusal): string | null {
   return null;
 }
 
-/** The bot check on sign-in codes (22 Dec 2026): it said no, or this browser couldn't run it. */
-function botCheckWords(code: string): string | null {
+/** The bot check never gave a token: what this person can do about it. */
+const NO_CHECK_WORDS: Record<CheckCause, string> = {
+  blocked:
+    'We couldn’t run a quick security check, so we didn’t send a code. Refresh the page and try again. If you block ads or scripts, allow challenges.cloudflare.com.',
+  failed:
+    'The security check didn’t pass, so we didn’t send a code. Try again, or try another browser or network. A VPN or an ad blocker can get in the way.',
+  clock:
+    'We couldn’t run a quick security check, so we didn’t send a code. Check that your device’s date and time are right, then refresh the page and try again.',
+  slow: 'The security check took too long, so we didn’t send a code. Check your connection, and that your device’s date and time are right, then try again.',
+  unfinished:
+    'The security check wasn’t finished in time, so we didn’t send a code. Please try again.',
+  unsupported:
+    'This browser can’t run our security check, so we didn’t send a code. Update it, or open this page in another one.',
+  'our-side':
+    'Our security check isn’t working right now, so we didn’t send a code. Please try again later, or write to support@usetipme.xyz.',
+};
+
+/** The bot check on sign-in codes (22 Dec 2026): it said no, or this browser had no token. */
+function botCheckWords(code: string, why: CheckCause): string | null {
   if (code === 'SIGN_IN_CHECK_FAILED')
     return 'The security check didn’t pass, so we didn’t send a code. Please try again.';
-  if (code === 'SIGN_IN_CHECK_REQUIRED')
-    return 'We couldn’t run a quick security check, so we didn’t send a code. Refresh the page and try again. If you block ads or scripts, allow challenges.cloudflare.com.';
+  if (code === 'SIGN_IN_CHECK_REQUIRED') return NO_CHECK_WORDS[why];
   return null;
 }
 
-/** Sign-in's "Send code" refused (use-email-code.ts). */
-export function signInCodeWords(result: CodeRefusal): string {
+/** Sign-in's "Send code" refused (use-email-code.ts); `why` when the bot check gave no token. */
+export function signInCodeWords(
+  result: CodeRefusal,
+  why: CheckCause = 'blocked',
+): string {
   return (
     codeRequestRefusal(result) ??
-    botCheckWords(result.code) ??
+    botCheckWords(result.code, why) ??
     (result.code === 'RATE_LIMITED'
       ? 'Too many codes were requested. Please wait a while and try again.'
       : 'We couldn’t send a code. Check your connection and try again.')

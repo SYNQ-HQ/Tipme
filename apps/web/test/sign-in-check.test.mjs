@@ -6,7 +6,9 @@ import {
   siteKeyOf,
 } from '../src/lib/sign-in-check/site-key.ts';
 import {
+  causeOf,
   createSignInCheck,
+  loadTurnstile,
   mayReload,
 } from '../src/lib/sign-in-check/turnstile.ts';
 
@@ -66,6 +68,7 @@ function pretend(extra = {}) {
   const widgets = [];
   const removed = [];
   const interactive = [];
+  const waiting = [];
   const api = {
     render(host, options) {
       widgets.push({ host, options });
@@ -78,10 +81,12 @@ function pretend(extra = {}) {
     host: 'host',
     load: async () => api,
     onInteractive: (on) => interactive.push(on),
+    onWaiting: (on) => waiting.push(on),
     timeoutMs: 40,
+    waitingMs: 20,
     ...extra,
   });
-  return { check, widgets, removed, interactive };
+  return { check, widgets, removed, interactive, waiting };
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -98,7 +103,7 @@ test('each press gets a new token from a new widget, shown only if Cloudflare ne
     assert.equal(options.appearance, 'interaction-only');
     assert.equal(options['response-field'], false);
     options.callback(`token-${n}`);
-    assert.equal(await asked, `token-${n}`);
+    assert.deepEqual(await asked, { token: `token-${n}` });
     await tick();
     assert.equal(removed.length, n);
   }
@@ -113,7 +118,7 @@ test('a visible step is announced to the page and has no time limit of ours', as
   assert.deepEqual(interactive, [true]);
   await new Promise((resolve) => setTimeout(resolve, 80));
   widgets[0].options.callback('slow');
-  assert.equal(await asked, 'slow');
+  assert.deepEqual(await asked, { token: 'slow' });
   assert.equal(interactive.at(-1), false);
 });
 
@@ -127,17 +132,16 @@ test('cancelled by the person: no token, and the card goes', async () => {
   assert.equal(interactive.at(-1), false);
 });
 
-test('no token when the script, the widget or Cloudflare fails: the API decides then', async () => {
-  assert.equal(
-    await pretend({ load: async () => null }).check.getToken(),
-    null,
-  );
-  assert.equal(
+test('no token: why is told, so the words can match the cause', async () => {
+  assert.deepEqual(await pretend({ load: async () => null }).check.getToken(), {
+    why: 'blocked',
+  });
+  assert.deepEqual(
     await pretend({ load: () => new Promise(() => {}) }).check.getToken(),
-    null,
+    { why: 'slow' },
     'a script that never answers',
   );
-  assert.equal(
+  assert.deepEqual(
     await pretend({
       load: async () => ({
         render() {
@@ -146,21 +150,121 @@ test('no token when the script, the widget or Cloudflare fails: the API decides 
         remove() {},
       }),
     }).check.getToken(),
-    null,
+    { why: 'our-side' },
   );
-  for (const name of [
-    'error-callback',
-    'timeout-callback',
-    'unsupported-callback',
+  for (const [name, given, why] of [
+    ['error-callback', '300030', 'failed'],
+    ['error-callback', '200100', 'clock'],
+    ['timeout-callback', undefined, 'unfinished'],
+    ['unsupported-callback', undefined, 'unsupported'],
   ]) {
     const { check, widgets } = pretend();
     const asked = check.getToken();
     await tick();
-    widgets[0].options[name]();
-    assert.equal(await asked, null, name);
+    widgets[0].options[name](given);
+    assert.deepEqual(await asked, { why }, name);
   }
-  const silent = pretend();
-  assert.equal(await silent.check.getToken(), null, 'a widget that never ends');
+  assert.deepEqual(
+    await pretend().check.getToken(),
+    { why: 'slow' },
+    'a widget that never ends',
+  );
+});
+
+test('Cloudflare’s documented error codes, by what the person can do', () => {
+  for (const [code, why] of [
+    ['200500', 'blocked'],
+    ['200100', 'clock'],
+    ['110600', 'slow'],
+    ['110620', 'unfinished'],
+    ['110100', 'our-side'],
+    ['110110', 'our-side'],
+    ['110200', 'our-side'],
+    ['400020', 'our-side'],
+    ['400021', 'our-side'],
+    ['400070', 'our-side'],
+    ['300010', 'failed'],
+    ['600010', 'failed'],
+    [600010, 'failed'],
+    ['999999', 'failed'],
+    [undefined, 'failed'],
+  ])
+    assert.equal(causeOf(code), why, String(code));
+});
+
+test('a slow check says so while it waits, once, and stops saying it when it ends', async () => {
+  const { check, widgets, waiting } = pretend();
+  const asked = check.getToken();
+  await tick();
+  assert.deepEqual(waiting, []);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(waiting, [true]);
+  widgets[0].options.callback('late');
+  await asked;
+  assert.deepEqual(waiting, [true, false]);
+  // Not while the person has a step to do: the card says enough.
+  const step = pretend();
+  void step.check.getToken();
+  await tick();
+  step.widgets[0].options['before-interactive-callback']();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(step.waiting, []);
+  step.check.cancel();
+});
+
+test('the limit is one total: the person’s own step doesn’t count, and doesn’t start it again', async () => {
+  const { check, widgets } = pretend({ timeoutMs: 100, waitingMs: 1000 });
+  const asked = check.getToken();
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, 70));
+  const { options } = widgets[0];
+  options['before-interactive-callback']();
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  const from = performance.now();
+  options['after-interactive-callback']();
+  assert.deepEqual(await asked, { why: 'slow' });
+  assert.ok(performance.now() - from < 70, 'about 30 ms were left');
+});
+
+test('45 seconds unless told otherwise', () => {
+  const kept = globalThis.setTimeout;
+  const waits = [];
+  globalThis.setTimeout = (_run, ms) => (waits.push(ms), 0);
+  try {
+    void createSignInCheck({
+      siteKey: 'key',
+      host: 'host',
+      load: () => new Promise(() => {}),
+      onInteractive() {},
+      onWaiting() {},
+    }).getToken();
+  } finally {
+    globalThis.setTimeout = kept;
+  }
+  assert.ok(waits.includes(45_000), waits.join());
+});
+
+test('the script is downloaded once while it is on its way, however often it is asked for', async () => {
+  const scripts = [];
+  globalThis.window = {};
+  globalThis.document = {
+    createElement: () => ({ remove() {} }),
+    head: { append: (script) => scripts.push(script) },
+  };
+  try {
+    const first = loadTurnstile();
+    const second = loadTurnstile();
+    assert.equal(scripts.length, 1);
+    globalThis.window.turnstile = { render() {}, remove() {} };
+    scripts[0].onload();
+    assert.equal(await first, globalThis.window.turnstile);
+    assert.equal(await second, globalThis.window.turnstile);
+    await loadTurnstile();
+    assert.equal(scripts.length, 1);
+  } finally {
+    delete globalThis.window;
+    delete globalThis.document;
+  }
 });
 
 test('a page opened under another page’s policy reloads once, never in a loop', () => {

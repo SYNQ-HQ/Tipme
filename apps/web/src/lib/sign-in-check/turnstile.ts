@@ -36,26 +36,75 @@ export function loadTurnstile(): Promise<TurnstileApi<HTMLElement> | null> {
   return loading;
 }
 
-/** A token; null when none could be had (the API then decides); or the person pressed Cancel. */
-export type CheckOutcome = string | null | 'cancelled';
+/** Why there is no token, by what the person can do about it. */
+export type CheckCause =
+  /** The script or frame didn't load: a blocker, or no connection. */
+  | 'blocked'
+  /** Cloudflare ran and said no. */
+  | 'failed'
+  /** The device's clock is wrong. */
+  | 'clock'
+  /** It didn't end in time. */
+  | 'slow'
+  /** The visible step was left undone. */
+  | 'unfinished'
+  | 'unsupported'
+  /** The site key or its hostname is wrong. */
+  | 'our-side';
+
+/** No token is not a refusal by itself: the API is asked, and decides. */
+export type CheckOutcome =
+  { token: string } | { why: CheckCause } | 'cancelled';
+
+/** Cloudflare's client error codes, as documented on 22 Dec 2026 (300 and 600 are families). */
+export function causeOf(code: unknown): CheckCause {
+  switch (String(code)) {
+    case '200500':
+      return 'blocked';
+    case '200100':
+      return 'clock';
+    case '110600':
+      return 'slow';
+    case '110620':
+      return 'unfinished';
+    case '110100':
+    case '110110':
+    case '110200':
+    case '400020':
+    case '400021':
+    case '400070':
+      return 'our-side';
+    default:
+      return 'failed';
+  }
+}
+
+/** A slow phone fetches the script and its frame inside this too. */
+const LIMIT_MS = 45_000;
+const WAITING_MS = 5_000;
 
 /**
  * Tokens for one page. Each call draws a new widget, because a token works once and lasts five
  * minutes, and removes it when it ends. The widget stays unseen unless Cloudflare wants a step
- * from the person: `onInteractive` then shows its place. Our time limit covers only the unseen part.
+ * from the person: `onInteractive` then shows its place. Our time limit is one total for the unseen
+ * parts; after a few seconds of them `onWaiting` says it is still going.
  */
 export function createSignInCheck<Host>({
   siteKey,
   host,
   load,
   onInteractive,
-  timeoutMs = 15_000,
+  onWaiting,
+  timeoutMs = LIMIT_MS,
+  waitingMs = WAITING_MS,
 }: {
   siteKey: string;
   host: Host;
   load: () => Promise<TurnstileApi<Host> | null>;
   onInteractive: (on: boolean) => void;
+  onWaiting: (on: boolean) => void;
   timeoutMs?: number;
+  waitingMs?: number;
 }): { getToken: () => Promise<CheckOutcome>; cancel: () => void } {
   let settle: (outcome: CheckOutcome) => void = () => {};
   const cancel = () => settle('cancelled');
@@ -65,11 +114,35 @@ export function createSignInCheck<Host>({
       let api: TurnstileApi<Host> | null = null;
       let widget: string | undefined;
       let ended = false;
+      let left = timeoutMs;
+      let since = 0;
+      let running = false;
+      let said = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let notice: ReturnType<typeof setTimeout> | undefined;
+      const pause = () => {
+        if (!running) return;
+        running = false;
+        left -= performance.now() - since;
+        clearTimeout(timer);
+        clearTimeout(notice);
+        if (said) onWaiting(false);
+        said = false;
+      };
+      const run = () => {
+        if (running) return;
+        running = true;
+        since = performance.now();
+        timer = setTimeout(() => end({ why: 'slow' }), Math.max(0, left));
+        notice = setTimeout(() => {
+          said = true;
+          onWaiting(true);
+        }, waitingMs);
+      };
       const end = (outcome: CheckOutcome) => {
         if (ended) return;
         ended = true;
-        clearTimeout(timer);
+        pause();
         onInteractive(false);
         resolve(outcome);
         // After Cloudflare's own callback has returned.
@@ -77,16 +150,12 @@ export function createSignInCheck<Host>({
           if (widget !== undefined) api?.remove(widget);
         }, 0);
       };
-      const limit = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => end(null), timeoutMs);
-      };
       settle = end;
-      limit();
+      run();
       void load().then((loaded) => {
         if (ended) return;
         api = loaded;
-        if (!api) return end(null);
+        if (!api) return end({ why: 'blocked' });
         try {
           widget = api.render(host, {
             sitekey: siteKey,
@@ -98,24 +167,24 @@ export function createSignInCheck<Host>({
             // One try a press: the button is the retry, with words that say what happened.
             retry: 'never',
             'refresh-expired': 'never',
-            callback: (token: string) => end(token),
-            'error-callback': () => {
-              end(null);
+            callback: (token: string) => end({ token }),
+            'error-callback': (code?: unknown) => {
+              end({ why: causeOf(code) });
               return true;
             },
-            'timeout-callback': () => end(null),
-            'unsupported-callback': () => end(null),
+            'timeout-callback': () => end({ why: 'unfinished' }),
+            'unsupported-callback': () => end({ why: 'unsupported' }),
             'before-interactive-callback': () => {
               if (ended) return;
-              clearTimeout(timer);
+              pause();
               onInteractive(true);
             },
             'after-interactive-callback': () => {
-              if (!ended) limit();
+              if (!ended) run();
             },
           });
         } catch {
-          end(null);
+          end({ why: 'our-side' });
         }
       });
     });

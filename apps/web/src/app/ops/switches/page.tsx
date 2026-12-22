@@ -3,6 +3,7 @@ import { useId } from 'react';
 import type {
   OpsDashboardPreviewEmail,
   OpsFeatureSwitch,
+  OpsFeatureSwitches,
 } from '@tipme/contracts';
 import { Badge, Lamp, Skeleton, Slip } from '@tipme/ui';
 import { ActionOutcome } from '@/components/ops/action-outcome';
@@ -12,17 +13,25 @@ import { when } from '@/lib/ops-client';
 import { switchApprovalWords } from '@/lib/switch-approval-words';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
-import { DisplayCard, useSwitchChange, useSwitches, who } from './switch-parts';
+import {
+  BotCheckState,
+  DisplayCard,
+  useSwitchChange,
+  useSwitches,
+  who,
+} from './switch-parts';
 import { PosterSwitches } from './poster-switches';
 
 function SwitchCard({
   item,
   previewEmails,
+  check,
   onChanged,
 }: {
   item: OpsFeatureSwitch;
   /** Only for dashboard_poster: its preview emails (owner, 13 Dec 2026). */
   previewEmails?: OpsDashboardPreviewEmail[];
+  check: OpsFeatureSwitches['signInCheck'];
   onChanged: () => Promise<void>;
 }) {
   const id = useId();
@@ -56,6 +65,7 @@ function SwitchCard({
             </span>
           )}
         </p>
+        <BotCheckState item={item} check={check} />
         {last && (
           <p className="tm-hint">
             {when(last.createdAt)} · {who(last)}
@@ -170,6 +180,7 @@ function TodaysSwitches() {
                 ? (state.dashboardPreview ?? [])
                 : undefined
             }
+            check={state.signInCheck}
             onChanged={read}
           />
         ))}

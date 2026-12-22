@@ -99,10 +99,35 @@ renewals work the same way. Paying from a business's balance isn't offered.
 (`POST /v1/auth/code`) needs a passed Cloudflare Turnstile check. Off, no page loads anything from Cloudflare.
 
 1. In Cloudflare, make one Turnstile widget per copy, in **Managed** mode, with only that copy's website hostname.
-2. Put `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in that copy's env file and deploy. Until the API has both,
-   turning the switch on answers `409 SIGN_IN_CHECK_NOT_SET_UP`. Cloudflare's test keys don't work here: their
-   answers carry another hostname, so every check would fail.
-3. The owner approves the privacy wording, then turns the switch on, staging first.
+2. **Add** two lines to that copy's env file (they are not there yet), `TURNSTILE_SITE_KEY=` and
+   `TURNSTILE_SECRET_KEY=`, and deploy. The secret is the longer key. The API won't start if the same key is in both.
+3. Turn the switch on. The API first asks Cloudflare about both keys and refuses, with the reason in Ops:
+
+   | Refusal                          | Meaning                                                                          |
+   | -------------------------------- | -------------------------------------------------------------------------------- |
+   | `409 SIGN_IN_CHECK_NOT_SET_UP`   | A key is missing                                                                 |
+   | `409 SIGN_IN_CHECK_KEYS_REFUSED` | Cloudflare refuses the secret, or the keys are swapped, or they are testing keys |
+   | `409 SIGN_IN_CHECK_UNREACHABLE`  | Cloudflare gave no usable answer (none, an error page, a 429). Try again later   |
+
+4. **Prove it is really on.** A pass logs nothing, so a clean log proves nothing. In a private window, block
+   `challenges.cloudflare.com` in the browser's developer tools and ask for a code: it **must be refused**. If a code
+   arrives, turn the switch off and look for the log events below.
+5. Try `/sign-in`, `/sign-up`, a real `/sign-up/claim` link and a real `/account/reset` link (those two send no
+   referrer), on a phone and a computer, in an in-app browser (Instagram or WhatsApp) and on a slow connection. Stay
+   signed in to Ops until this is done.
+
+Staging may be tested before the privacy wording is approved. **Production: the owner approves the wording and it is
+published before the switch goes on.** Production deploys from `main`, so release `dev` to `main` first, with a full
+staging pass for that commit and the owner's approval.
+
+**What the API can't tell:** whether the site key is the right one, or allows this website. A site key from another
+widget, or a widget without this hostname, refuses everyone (step 5 shows it at once): turn the switch off. If nobody
+on staff is signed in, empty `TURNSTILE_SECRET_KEY` on the server and recreate the API: codes then go unchecked.
+
+**The site key is public, the secret is not.** `/health/release` and the pages carry the site key only while the
+switch is on and Cloudflare has accepted the secret and refused the site key as a secret. So a real secret in the site
+key's place is not published. A string Cloudflare does not know as a secret would be: a mistyped or already deleted
+secret, or some other service's. If one was ever there, make a new one.
 
 For up to 30 seconds after turning it on, a page opened before then has no check to run, so its first request is
 refused and asks the person to refresh.
@@ -114,13 +139,22 @@ What the API does with each request while it is on:
 | Token passes: unused, under 5 minutes old, this website's hostname, our action | The code is sent             | none                                     |
 | No token                                                                       | `403 SIGN_IN_CHECK_REQUIRED` | `auth.sign_in_check_refused` (`missing`) |
 | Token used, expired, forged, or for another hostname or action                 | `403 SIGN_IN_CHECK_FAILED`   | `auth.sign_in_check_refused`             |
-| Cloudflare gives this server no answer in two tries of 3 seconds, token or not | The code is sent             | `auth.sign_in_check_unreachable`         |
+| Cloudflare gives this server no usable answer, token or not                    | The code is sent             | `auth.sign_in_check_unreachable`         |
 | Cloudflare refuses our secret key                                              | The code is sent             | `auth.sign_in_check_secret_refused`      |
+| The keys are not proven yet, so no page has the site key                       | The code is sent             | `auth.sign_in_check_keys_unproven`       |
 | A key was removed while the switch is on                                       | The code is sent             | `auth.sign_in_check_not_set_up`          |
 
-The last three mean **the check is protecting nothing**: fix the key, or wait for Cloudflare. The ordinary limits
-hold in every case. If people say they can't get a code while Cloudflare has a partial outage, turn the switch off:
-one person, at once.
+"No usable answer" is none within 3 seconds, a 5xx, a 429, `internal-error`, or anything that isn't siteverify's JSON.
+It is asked twice, except after a 429, and the log has the HTTP status. Codes go through on purpose: refusing would let
+a flood that gets us limited lock everyone out of signing in.
+
+The last four mean **the check is protecting nothing**. The Switches page says so beside the switch, and one Ops issue
+opens (a "Sign-in codes" one, like the spike's), at once for the keys and after 30 seconds without an answer for
+Cloudflare. It closes by itself when checks work again or the switch goes off. Fix the key, or wait for Cloudflare. The
+ordinary limits hold in every case. If people say they can't get a code while Cloudflare has a partial outage, turn the
+switch off: one person, at once.
+
+The browser gets 45 seconds in all, not counting a step the person must do, and says it is still going after 5.
 
 Not covered: recovery codes (`/recover`), the codes for bank, payout, email and phone changes, and entering a code.
 `scripts/release-enrol.mjs` has no browser, so its `RELEASE_CHECK_TOKEN` passes instead, on test copies only. A new
