@@ -644,6 +644,22 @@ test('the staff counted are the business’s, not its owners', async () => {
   assert.equal((await read(ada, businessId)).data.usage.staff.used, 1);
 });
 
+test('the receipt goes once to the owner who paid, never as a personal Pro receipt', async () => {
+  await withEmail(ada, 'ada-pro@example.com');
+  await withEmail(tobi, 'tobi-pro@example.com');
+  const { businessId } = await adasBusiness();
+  await seedManager(database, { businessId, userId: tobi.userId });
+  const opened = await buy(tobi, businessId);
+  await pay(opened.data);
+  const mails = await q(
+    `SELECT type, user_id FROM mail_messages WHERE dedupe_key LIKE '%' || $1`,
+    [opened.data.purchaseId],
+  );
+  assert.deepEqual(mails, [
+    { type: 'business_pro_receipt', user_id: tobi.userId },
+  ]);
+});
+
 test('a settled purchase tells the business’s people (business.changed), never pro.changed', async (t) => {
   const { businessId } = await adasBusiness();
   const stream = await openEventStream(`${stack.api}/v1/me/events`, {

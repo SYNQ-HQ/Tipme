@@ -878,7 +878,6 @@ export async function confirmProCheckout(
           aggregateId: row.id,
           payload: aboutPurchase(row),
         });
-      // A business's receipt goes to the owner who paid with Phase B's mail (Task B4).
       if (row.profileId !== null)
         await mailOwner(tx, input.sealing, {
           profileId: row.profileId,
@@ -893,6 +892,28 @@ export async function confirmProCheckout(
           dedupeKey: `pro_receipt.${row.id}`,
           now,
         });
+      // Business Pro's receipt goes to the owner who paid, or whose saved card did (`bought_by`).
+      if (row.businessId !== null && row.boughtBy !== null) {
+        const [business] = await tx
+          .select({ name: businesses.name })
+          .from(businesses)
+          .where(eq(businesses.id, row.businessId));
+        await mailOwner(tx, input.sealing, {
+          userId: row.boughtBy,
+          type: 'business_pro_receipt',
+          data: {
+            businessId: row.businessId,
+            businessName: business?.name ?? 'your business',
+            amountMinor: String(row.amountMinor),
+            paidBy,
+            startsOn: lagosDateWords(period.startsAt),
+            endsOn: lagosDateWords(period.endsAt),
+            purchaseRef: row.id.replaceAll('-', '').slice(-8),
+          },
+          dedupeKey: `business_pro_receipt.${row.id}`,
+          now,
+        });
+      }
       // Giving Pro's receipt goes to the owner who paid (`bought_by`), in Giving's words.
       if (row.organisationId !== null && row.boughtBy !== null) {
         const [organisation] = await tx
