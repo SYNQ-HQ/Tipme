@@ -1,7 +1,8 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type { BusinessDetail, BusinessPro } from '../../packages/contracts/src';
 import { accountOf, seedBusiness } from './business-fixtures';
-import { expectAccessible, signUpRecipient } from './helpers';
+import { signUpRecipient, violationLines, withAxe } from './helpers';
 import { sql } from './ops-helpers';
 import { posterOn } from './poster-preview';
 import { API_ORIGIN } from './stack';
@@ -34,6 +35,16 @@ const fits = (page: Page) =>
       document.documentElement.scrollWidth <=
       document.documentElement.clientWidth,
   );
+
+/** axe on this feature's own part: the frame's footer wordmark and the home's tape are not its. */
+const partAccessible = (page: Page, part: string) =>
+  withAxe(async () => {
+    const { violations } = await new AxeBuilder({ page })
+      .include(part)
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violationLines(violations)).toEqual([]);
+  });
 
 const planUrl = (businessId: string) =>
   `/dashboard/business?business=${businessId}#plan`;
@@ -210,6 +221,7 @@ test('@alone a location manager is told whom to ask: no price and nothing to buy
     await expect(
       main.getByRole('button', { name: /Get|Renew|Pay/ }),
     ).toHaveCount(0);
+    await partAccessible(page, '.dpbz');
     await shoot(page, '10-manager');
   } finally {
     await setSwitches(false);
@@ -419,7 +431,7 @@ test('every state of the plan: its words from the API, no sideways scroll, the f
         1,
       );
       await page.setViewportSize(PHONE);
-      if (pro !== 'wait') await expectAccessible(page);
+      await partAccessible(page, '.dpbz');
       await shoot(page, id);
     });
   }
@@ -450,7 +462,7 @@ test('the checkout sheet offers to renew only when the API does, and never ticke
   await get.click();
   await expect(sheet.getByLabel(/Renew every month/)).not.toBeChecked();
   await expect(sheet).toContainText('Pays ₦6,400 from this card a day before');
-  await expectAccessible(page);
+  await partAccessible(page, '.dpbz');
   await shoot(page, '2-sheet-renew');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
@@ -460,6 +472,7 @@ test('the checkout sheet offers to renew only when the API does, and never ticke
     'Paying needs a connection.',
   );
   await expect(get).toBeDisabled();
+  await partAccessible(page, '.dpbz');
   await shoot(page, '13-offline');
   await context.setOffline(false);
 });
@@ -487,6 +500,7 @@ test('a payment that failed says so, and the plan has not changed', async ({
     page.getByRole('button', { name: 'Get Business Pro' }),
   ).toBeVisible();
   await expect(page.getByTestId('plan-word')).toHaveCount(0);
+  await partAccessible(page, '.dpbz');
   await shoot(page, '4-failed');
 });
 
@@ -520,7 +534,7 @@ test('on the business home: a full plan in place of the location form, and the n
   const place = page.getByTestId('business-limit-place');
   await expect(place).toContainText('Free includes one place');
   await expect(place).toContainText('Lekki keeps taking tips as it does now.');
-  await expectAccessible(page);
+  await partAccessible(page, '.business-limit');
   await shoot(page, 'BP2-2-place');
   await place.getByRole('button', { name: 'Not now' }).click();
   await expect(
@@ -541,6 +555,7 @@ test('on the business home: a full plan in place of the location form, and the n
   await expect(page.getByTestId('business-limit-staff')).toContainText(
     'for ₦6,400 a month',
   );
+  await partAccessible(page, '.business-limit');
   await shoot(page, 'BP2-1-staff');
 
   await answerPlan(page, businessId, {
@@ -559,7 +574,7 @@ test('on the business home: a full plan in place of the location form, and the n
   await expect(lapsed).toContainText(
     'Your 12 staff and 4 places keep working and taking tips.',
   );
-  await expectAccessible(page);
+  await partAccessible(page, '.dpbz-slip');
   await shoot(page, 'BP2-5-lapsed');
   await lapsed.getByRole('link', { name: 'Renew · ₦6,400' }).click();
   await expect(page).toHaveURL(/#plan$/);
