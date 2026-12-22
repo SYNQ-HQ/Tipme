@@ -35,13 +35,15 @@ Seen in the sandbox, 22 Dec 2026, on TipMe's own account:
 - **Reading the payment returns its `client_secret` again**, so TipMe does not need to store it.
 - The three card boxes load and take our colour under the strict policy in "Safety". They draw their own labels, so ours must not repeat them.
 - **Paying works** (owner, 22 Dec 2026, 10:54 to 10:59 AM Lagos). The morning's failure, HTTP 500 on the partner's price request, did not come back; the partner did not say what changed. By card with TipMe collecting: `confirm()` answered "succeeded" after 8.7 s and the partner's own record says completed, succeeded (`chk_eug04EcUHEPEAFhS`). By bank transfer with the partner's example: account details drawn on our page, "succeeded" 6 s later, and the record agrees (`chk_YlLOFQLq31PTPdAi`).
+- **A declined card, then a transfer, on the same payment** (`chk_0peInUsPaZkQyh2b`, TipMe collecting, 11:08 AM): the partner said "Your bank or wallet provider declined this payment. Try again, contact them, or use another payment method.", sent `failed` and emptied the card boxes; the supporter then chose bank transfer and it succeeded, with no new payment and no cancel. The page showed success; the partner's record was not read for this one.
+- The partner's amount has 18 decimals and its time is UTC, so TipMe must format both itself.
 - The `succeeded` event also fires when a paid payment is reopened after a reload. It is for the screen only; money still comes from the signed webhook.
 - **Pay must be hidden once a payment has succeeded.** Pressed again, the partner answers "Complete the payment details first", which reads like a failure to someone who has paid.
 - Pay takes 7 to 9 s by card, so the button needs a clear working state.
 - Reading a paid payment says `payment_status: succeeded`; the webhook says `paid`. TipMe's adapter already accepts both on a read.
 - The return address must be public: localhost is refused, so local development needs the pretend partner or a public address.
 
-Still to see (`docs/runbooks/own-checkout-sandbox-check.md`): bank transfer with TipMe collecting, reload during an open transfer, cancel and switch, a failing card, and whether it works on a creator's own partner account.
+Still to see (`docs/runbooks/own-checkout-sandbox-check.md`): reload during an open transfer, cancelling an open transfer to switch, and whether it works on a creator's own partner account.
 
 ## Approaches
 
