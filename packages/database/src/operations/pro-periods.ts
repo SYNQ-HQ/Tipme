@@ -247,7 +247,7 @@ export async function startPaidPeriod(
 
 // ---- Business Pro (plan Task A3): a business's months. Never takes a profile lock. ----
 
-async function lockBusiness(tx: Tx, businessId: string) {
+export async function lockBusiness(tx: Tx, businessId: string) {
   const [row] = await tx
     .select({
       id: businesses.id,

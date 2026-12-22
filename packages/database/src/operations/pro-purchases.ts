@@ -24,7 +24,9 @@ import { type MoneyOwner, ownerColumns, personOf } from './owner.js';
 import type { MailSealing } from './mail-queue.js';
 import { enqueueOutbox } from './outbox.js';
 import {
+  lockBusiness,
   type ProPaidBy,
+  recomputeBusinessPlan,
   recomputePlan,
   startBusinessPaidPeriod,
   startOrganisationPaidPeriod,
@@ -1082,11 +1084,7 @@ export async function reconcileProPurchases(
 export async function endProForReversal(
   db: Database,
   input: { purchaseId: string; eventRowId: string; endPro: boolean; now: Date },
-): Promise<{
-  profileId: string;
-  handleLower: string | null;
-  planChanged: boolean;
-}> {
+): Promise<EndedMonth> {
   return guarded(() =>
     db.transaction(async (tx) => {
       const row = await lockPurchase(tx, input.purchaseId);
@@ -1101,8 +1099,9 @@ export async function endProForReversal(
       });
       if (!input.endPro || row.status !== 'PAID')
         return {
-          profileId: personOf(row.profileId),
+          ...purchaseOwner(row),
           handleLower: null,
+          businessSlug: null,
           planChanged: false,
         };
       return endPaidMonth(tx, row, input.now);
@@ -1110,26 +1109,49 @@ export async function endProForReversal(
   );
 }
 
+/** Whose month a reversal was about, and whether their plan changed: exactly one of the ids. */
+export interface EndedMonth {
+  profileId: string | null;
+  businessId: string | null;
+  handleLower: string | null;
+  businessSlug: string | null;
+  planChanged: boolean;
+}
+
+/**
+ * The page or the business a purchase is for. A Giving organisation's still throws NOT_A_PERSON:
+ * its month can't be refunded or ended here. TODO(giving-live): ruling G-R40.
+ */
+export const purchaseOwner = (row: {
+  profileId: string | null;
+  businessId: string | null;
+}): { profileId: string | null; businessId: string | null } =>
+  row.businessId
+    ? { profileId: null, businessId: row.businessId }
+    : { profileId: personOf(row.profileId), businessId: null };
+
 /**
  * Ends the month one payment bought, now, grace included (it no longer covers `at`); a month not
  * started yet shrinks to nothing. Nothing is deleted. Pro stays if a staff grant or another month
- * still covers now (ruling 4). Called under the purchase's lock.
+ * still covers now (ruling 4). Called under the purchase's lock; the page or the business is
+ * locked before its month changes, as everywhere else.
  */
 export async function endPaidMonth(
   tx: Tx,
-  row: { id: string; profileId: string | null },
+  row: { id: string; profileId: string | null; businessId: string | null },
   at: Date,
-): Promise<{
-  profileId: string;
-  handleLower: string | null;
-  planChanged: boolean;
-}> {
-  const profileId = personOf(row.profileId);
-  const [page] = await tx
-    .select({ handleLower: profiles.handleLower })
-    .from(profiles)
-    .where(eq(profiles.id, profileId))
-    .for('update');
+): Promise<EndedMonth> {
+  const { profileId, businessId } = purchaseOwner(row);
+  let handleLower: string | null = null;
+  if (businessId) await lockBusiness(tx, businessId);
+  else {
+    const [page] = await tx
+      .select({ handleLower: profiles.handleLower })
+      .from(profiles)
+      .where(eq(profiles.id, personOf(profileId)))
+      .for('update');
+    handleLower = page?.handleLower ?? null;
+  }
   await tx.execute(sql`
     UPDATE pro_periods
        SET status = 'ENDED',
@@ -1139,10 +1161,22 @@ export async function endPaidMonth(
                               LEAST(ends_at, ${at}::timestamptz - interval '2 milliseconds'))
                            + interval '1 millisecond'
      WHERE purchase_id = ${row.id} AND status <> 'ENDED'`);
-  const plan = await recomputePlan(tx, profileId, at);
+  if (businessId) {
+    const { changed, slug } = await recomputeBusinessPlan(tx, businessId, at);
+    return {
+      profileId: null,
+      businessId,
+      handleLower: null,
+      businessSlug: slug,
+      planChanged: changed,
+    };
+  }
+  const plan = await recomputePlan(tx, personOf(profileId), at);
   return {
     profileId,
-    handleLower: page?.handleLower ?? null,
+    businessId: null,
+    handleLower,
+    businessSlug: null,
     planChanged: plan.changed,
   };
 }

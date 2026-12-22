@@ -270,6 +270,7 @@ export class WebhookService {
         now,
       });
       this.signalPlan(result);
+      this.signalBusinessPro(result);
       return `pro_refund_${result.outcome}`;
     }
     if (event.kind === 'reversal') {
@@ -277,9 +278,14 @@ export class WebhookService {
         event.refundState === 'paid' ||
         (!event.disputeWon &&
           (disputeLost || /chargeback|\.lost$/.test(event.eventType)));
-      this.signalPlan(
-        await endProForReversal(db, { purchaseId, eventRowId, endPro, now }),
-      );
+      const ended = await endProForReversal(db, {
+        purchaseId,
+        eventRowId,
+        endPro,
+        now,
+      });
+      this.signalPlan(ended);
+      this.signalBusinessPro(ended);
       return 'pro_reversed';
     }
     if (!reader || !event.providerReference) return 'pro_stored';

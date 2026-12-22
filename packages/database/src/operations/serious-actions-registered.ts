@@ -1201,7 +1201,7 @@ const proRefund = acting<{ purchaseId: string }>({
     const paidOn = facts.paidAt
       ? facts.paidAt.toISOString().slice(0, 10)
       : 'an unknown day';
-    return `Refund ${naira(facts.amountMinor ?? 0n)} of the Pro card payment ending ${purchaseId.slice(-6)} (paid ${paidOn}) on the member's request. Their Pro month ends when the payment partner confirms the refund; the card fee isn't returned.`;
+    return `Refund ${naira(facts.amountMinor ?? 0n)} of the ${facts.businessId ? 'Business Pro' : 'Pro'} card payment ending ${purchaseId.slice(-6)} (paid ${paidOn}) on the member's request. Their Pro month ends when the payment partner confirms the refund; the card fee isn't returned.`;
   },
   act: (tx, { purchaseId }, context) =>
     askProRefund(tx, {

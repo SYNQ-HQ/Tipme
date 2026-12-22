@@ -276,7 +276,7 @@ test('a refund of a business month names its open owners as subjects', async (t)
   assert.equal(owners.length, 2);
 });
 
-test('final review A (M2): a paid business card month is refused a refund until refunds know businesses', async (t) => {
+test('a paid business card month can be refunded, once, as a page’s can (R22)', async (t) => {
   const { db, biz, q } = await setup(t);
   const { purchase } = await requestProPurchase(db.db, {
     subject: { businessId: biz.businessId },
@@ -303,9 +303,9 @@ test('final review A (M2): a paid business card month is refused a refund until 
     `charge_${purchase.id}`,
   ]);
   const facts = await proRefundFacts(db.db, purchase.id, T0);
-  assert.equal(facts.refundable, false);
-  assert.equal(facts.refusal, 'not_a_page');
-  await assert.rejects(
+  assert.equal(facts.refundable, true);
+  assert.equal(facts.refusal, null);
+  const ask = () =>
     db.db.transaction((tx) =>
       askProRefund(tx, {
         purchaseId: purchase.id,
@@ -314,11 +314,14 @@ test('final review A (M2): a paid business card month is refused a refund until 
         reason: REASON,
         now: T0,
       }),
-    ),
+    );
+  assert.equal((await ask()).amountMinor, '500000');
+  await assert.rejects(
+    ask(),
     (error) =>
-      error.code === 'PRO_REFUND_REFUSED' && error.detail === 'not_a_page',
+      error.code === 'PRO_REFUND_REFUSED' && error.detail === 'already',
   );
-  assert.equal((await q(`SELECT count(*)::int AS n FROM pro_refunds`))[0].n, 0);
+  assert.equal((await q(`SELECT count(*)::int AS n FROM pro_refunds`))[0].n, 1);
 });
 
 test('business and personal prices move separately', async (t) => {

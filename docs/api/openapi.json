@@ -28068,6 +28068,54 @@
         "x-tipme-permission": "pro.price"
       }
     },
+    "/v1/ops/pro/businesses/{businessId}/payments": {
+      "get": {
+        "operationId": "OpsProPayments.listForBusiness",
+        "tags": [
+          "OpsProPayments"
+        ],
+        "parameters": [
+          {
+            "name": "businessId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "payments.repair"
+      }
+    },
     "/v1/ops/pro/pages/{profileId}/payments": {
       "get": {
         "operationId": "OpsProPayments.list",

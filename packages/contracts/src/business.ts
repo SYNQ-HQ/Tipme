@@ -658,6 +658,11 @@ export interface OpsBusinessDetail extends OpsBusinessRow {
   managers: { managerId: string; userHint: string; role: ManagerRole }[];
   verifiedAt?: string;
   suspendedReason?: string;
+  /** Business Pro: the plan it is on, and what it uses of that plan's limits. */
+  plan: BusinessPlanName;
+  usage: BusinessUsage;
+  /** When the last month paid for ends (its grace comes after); null with none covering now or later. */
+  paidUntil: string | null;
   /** Whether the owners uploaded a logo; staff read it through their own route, whatever the status. */
   hasLogo?: boolean;
 }
