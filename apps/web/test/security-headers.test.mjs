@@ -5,6 +5,7 @@ import { STUDIO_EMBED_ORIGINS } from '@tipme/contracts';
 import { createRequire } from 'node:module';
 import {
   EMBED_SCRIPT_SOURCE,
+  FONT_SOURCE,
   EMBED_SOURCE,
   PUBLIC_PAGE_SOURCE,
   SITE_SOURCE,
@@ -166,10 +167,17 @@ test('every path but /embed/… keeps today’s headers byte for byte', () => {
       SITE_SOURCE,
       EMBED_SOURCE,
       EMBED_SCRIPT_SOURCE,
+      FONT_SOURCE,
       PUBLIC_PAGE_SOURCE,
       STUDIO_PREVIEW_SOURCE,
     ],
   );
+  // The partner's card boxes load our font inside their own frames, so a font file may be read by
+  // any site; nothing else about it changes.
+  assert.equal(FONT_SOURCE, '/_next/static/media/:file*');
+  assert.deepEqual(routes.get(FONT_SOURCE), [
+    { key: 'Access-Control-Allow-Origin', value: '*' },
+  ]);
   assert.deepEqual(
     routes.get(SITE_SOURCE),
     snapshot('DENY', SNAPSHOT_SITE_CSP),

@@ -215,13 +215,21 @@
   gap: 12px 10px;
 }
 
+/* The partner's frames are light pages. On a page marked dark a browser paints white behind a light
+   frame; marked light themselves, they stay clear until their own colour is in. */
+.pay iframe {
+  color-scheme: light;
+}
+
 .pay-frs[hidden] {
   display: none;
 }
 
+/* The partner insets its fields 4px inside each frame: out by as much, they line up with the email. */
 .pay-frs > div {
   position: relative;
   min-width: 0;
+  margin-inline: -4px;
   min-height: 73px;
 }
 

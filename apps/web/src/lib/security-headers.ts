@@ -33,6 +33,12 @@ export const SITE_SOURCE = '/((?!embed/[^/]+$).*)';
 export const EMBED_SCRIPT_SOURCE = '/embed/v1.js';
 
 /**
+ * The build's own font and picture files. The payment partner's card boxes, frames on its address,
+ * load our font from here (lib/pay/box-look.ts), which a browser allows only with CORS.
+ */
+export const FONT_SOURCE = '/_next/static/media/:file*';
+
+/**
  * The Content-Security-Policy. Inline scripts/styles are required by statically rendered Next.js
  * pages (nonces would force dynamic rendering; deferred, threat model X1); every other resource
  * class is restricted, and the browser may reach only this site and the configured API origin.
@@ -166,6 +172,10 @@ export function routeHeaders({
     },
     { source: EMBED_SOURCE, headers: EMBED_PAGE_HEADERS },
     { source: EMBED_SCRIPT_SOURCE, headers: EMBED_SCRIPT_HEADERS },
+    {
+      source: FONT_SOURCE,
+      headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
+    },
     // The public page may also frame a Page Studio video.
     {
       source: PUBLIC_PAGE_SOURCE,

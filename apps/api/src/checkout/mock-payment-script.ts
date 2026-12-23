@@ -37,10 +37,17 @@ const FIELD: Partial<
 export function mockFrameHtml({
   part,
   color,
+  canvas,
+  text,
+  edge,
   webOrigin,
 }: {
   part: MockFramePart;
   color: string;
+  /** The page's own colours, as the partner takes them; clear with light boxes when not given. */
+  canvas: string | undefined;
+  text: string;
+  edge: string;
   webOrigin: string;
 }): string {
   const field = FIELD[part];
@@ -56,11 +63,11 @@ export function mockFrameHtml({
         ? VERIFICATION
         : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${field?.label ?? 'Payment'}</title><style>
-*{box-sizing:border-box}html,body{margin:0;background:transparent}body{font:600 16px/1.3 system-ui,sans-serif;color:#1d1a17;padding:2px}
+*{box-sizing:border-box}html,body{margin:0;background:${canvas ?? 'transparent'}}body{font:600 16px/1.3 system-ui,sans-serif;color:${text};padding:2px}
 label{display:block;margin-bottom:6px;font-weight:700;font-size:14px}
-input{width:100%;height:45px;padding:0 14px;border:1.5px solid #6f6a63;border-radius:14px;background:#fff;color:#1d1a17;font:inherit}
-input::placeholder{color:#6f6a63}input:focus{outline:3px solid ${color};outline-offset:-1px}
-button{width:100%;height:48px;margin-top:12px;border:0;border-radius:14px;background:#1d1a17;color:#fff;font:inherit;font-weight:700}
+input{width:100%;height:45px;padding:0 14px;border:1.5px solid ${edge};border-radius:14px;background:${canvas ?? '#ffffff'};color:${text};font:inherit}
+input::placeholder{color:${edge};opacity:1}input:focus{outline:3px solid ${color};outline-offset:-1px}
+button{width:100%;height:48px;margin-top:12px;border:0;border-radius:14px;background:${text};color:${canvas ?? '#ffffff'};font:inherit;font-weight:700}
 </style></head><body>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
 
@@ -127,18 +134,19 @@ var ORIGIN = new URL(document.currentScript.src).origin;
 var MISSING = 'Complete the payment details first';
 var DECLINED = 'Your bank or wallet provider declined this payment. Try again, contact them, or use another payment method.';
 var TITLES = { cardNumber: 'Card number', cardExpiry: 'Expiry date', cardCvc: 'Security code', verification: 'Your bank’s step', controller: 'Payment' };
-function frame(part, color) {
+function frame(part, vars) {
   var f = document.createElement('iframe');
-  f.src = ORIGIN + '/v1/mock-provider/browser/frame?part=' + part + '&color=' + encodeURIComponent(color);
+  f.src = ORIGIN + '/v1/mock-provider/browser/frame?part=' + part + '&color=' + encodeURIComponent(vars.colorPrimary || '#7a32f9');
+  if (vars.colorBackground) f.src += '&canvas=' + encodeURIComponent(vars.colorBackground) + '&text=' + encodeURIComponent(vars.colorText) + '&edge=' + encodeURIComponent(vars.colorTextPlaceholder);
   f.title = TITLES[part];
   f.style.cssText = 'display:block;width:100%;border:0;height:' + (part === 'verification' ? 0 : 73) + 'px';
   return f;
 }
 function initCheckout(options) {
-  var secret = options.clientSecret, vars = (options.appearance || {}).variables || {}, color = vars.colorPrimary || '#7a32f9';
+  var secret = options.clientSecret, vars = (options.appearance || {}).variables || {};
   var handlers = {}, waiting = {}, next = 1, bankFrame = null, timer = null, done = false;
   var state = { email: null, method: null, currency: null, instructions: null, verification: null };
-  var controller = frame('controller', color);
+  var controller = frame('controller', vars);
   controller.style.cssText = 'display:none';
   controller.tabIndex = -1;
   controller.setAttribute('aria-hidden', 'true');
@@ -190,8 +198,8 @@ function initCheckout(options) {
     var checkout = {
       paymentMethods: payment.paymentMethods,
       on: function (type, handler) { (handlers[type] = handlers[type] || []).push(handler); },
-      create: function (part) {
-        var f = frame(part, color);
+      create: function (part, own) {
+        var f = frame(part, Object.assign({}, vars, ((own || {}).appearance || {}).variables));
         if (part === 'verification') bankFrame = f;
         return {
           mount: function (target) {

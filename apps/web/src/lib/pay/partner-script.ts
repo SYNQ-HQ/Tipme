@@ -1,3 +1,4 @@
+import type { PartnerFont, PartnerLook } from './box-look.ts';
 import type { PartnerCheckout, PartnerScript } from './pay-flow.ts';
 
 // Loads the payment partner's browser script. The script draws every card box, and the bank's step,
@@ -11,12 +12,16 @@ export interface PartnerElement {
 export type PartnerPart =
   'verification' | 'cardNumber' | 'cardExpiry' | 'cardCvc';
 export interface PageCheckout extends PartnerCheckout {
-  create(part: PartnerPart): PartnerElement;
+  create(
+    part: PartnerPart,
+    options?: { appearance: PartnerLook },
+  ): PartnerElement;
 }
 interface PartnerGlobal {
   initCheckout(options: {
     clientSecret: string;
-    appearance: { variables: { colorPrimary: string } };
+    appearance: PartnerLook;
+    fonts: PartnerFont[];
   }): Promise<PageCheckout>;
 }
 
@@ -42,21 +47,20 @@ function load(src: string): Promise<void> {
   return loading;
 }
 
-/** `src` may be a path on the API (the pretend partner's). `color` is read once the page has its look. */
+/** `src` may be a path on the API (the pretend partner's). `look` is read once the page has its own. */
 export async function loadPartnerScript(
   src: string,
   apiOrigin: string,
-  color: () => Promise<string>,
+  look: () => Promise<{ appearance: PartnerLook; fonts: PartnerFont[] }>,
 ): Promise<PartnerScript<PageCheckout>> {
   await load(new URL(src, apiOrigin).toString());
   const make = (window as unknown as { Bachs?: () => PartnerGlobal }).Bachs;
   if (typeof make !== 'function')
     throw new Error('The payment script did not start');
   return {
-    initCheckout: async (clientSecret) =>
-      make().initCheckout({
-        clientSecret,
-        appearance: { variables: { colorPrimary: await color() } },
-      }),
+    initCheckout: async (clientSecret) => {
+      const { appearance, fonts } = await look();
+      return make().initCheckout({ clientSecret, appearance, fonts });
+    },
   };
 }
