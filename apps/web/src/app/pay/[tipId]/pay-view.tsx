@@ -19,6 +19,7 @@ import {
   tipPayment,
   tipStatus,
 } from '@/lib/api-client';
+import { readBoxLook } from '@/lib/pay/box-look';
 import {
   loadPartnerScript,
   type PageCheckout,
@@ -101,7 +102,12 @@ function usePayFlow(tipId: string, root: RefObject<HTMLDivElement | null>) {
         root.current?.querySelector<HTMLElement>(`[data-place="${part}"]`),
       );
       target.replaceChildren();
-      const element = checkout.create(part);
+      const element =
+        part === 'verification' && root.current
+          ? checkout.create(part, {
+              appearance: readBoxLook(root.current).bank,
+            })
+          : checkout.create(part);
       await element.mount(target);
       return element;
     };
@@ -114,10 +120,7 @@ function usePayFlow(tipId: string, root: RefObject<HTMLDivElement | null>) {
         loadPartnerScript(
           url,
           checkoutApiUrl('') || location.origin,
-          async () =>
-            getComputedStyle(await appear(() => root.current))
-              .getPropertyValue('--acc')
-              .trim(),
+          async () => readBoxLook(await appear(() => root.current)),
         ),
       mountBank: async (checkout) => {
         bank?.destroy();

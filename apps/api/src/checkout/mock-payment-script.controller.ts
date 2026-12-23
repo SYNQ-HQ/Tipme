@@ -47,12 +47,13 @@ const confirmBody = z.discriminatedUnion('method', [
 const verifyBody = z
   .object({ secret, code: z.string().regex(/^\d{4,8}$/) })
   .strict();
+const colour = z.string().regex(/^#[0-9a-f]{6}$/i);
 const frameQuery = z.object({
   part: z.enum(MOCK_FRAME_PARTS),
-  color: z
-    .string()
-    .regex(/^#[0-9a-f]{6}$/i)
-    .default('#7a32f9'),
+  color: colour.default('#7a32f9'),
+  canvas: colour.optional(),
+  text: colour.default('#1d1a17'),
+  edge: colour.default('#6f6a63'),
 });
 
 /** How long a pretend transfer takes to arrive. */
@@ -103,7 +104,11 @@ export class MockPaymentScriptController implements OnApplicationShutdown {
       'Content-Security-Policy',
       `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors ${this.webOrigin}`,
     );
-    return mockFrameHtml({ ...parsed.data, webOrigin: this.webOrigin });
+    return mockFrameHtml({
+      ...parsed.data,
+      canvas: parsed.data.canvas,
+      webOrigin: this.webOrigin,
+    });
   }
 
   @Post('read')

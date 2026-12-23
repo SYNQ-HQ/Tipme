@@ -3,6 +3,7 @@ import {
   expect,
   test,
   type FrameLocator,
+  type Locator,
   type Page,
   type Route,
 } from '@playwright/test';
@@ -185,6 +186,30 @@ async function showAccount(page: Page) {
   await page.getByRole('button', { name: 'Show account details' }).click();
 }
 
+/** The colour really on screen at a frame's top left corner. */
+async function cornerOf(page: Page, frame: Locator) {
+  const at = (await frame.boundingBox())!;
+  const png = await page.screenshot({
+    clip: {
+      x: Math.ceil(at.x) + 1,
+      y: Math.ceil(at.y) + 1,
+      width: 1,
+      height: 1,
+    },
+  });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const paint = document.createElement('canvas').getContext('2d')!;
+    paint.drawImage(image, 0, 0);
+    return `#${[...paint.getImageData(0, 0, 1, 1).data]
+      .slice(0, 3)
+      .map((part) => part.toString(16).padStart(2, '0'))
+      .join('')}`;
+  }, png.toString('base64'));
+}
+
 const fits = (page: Page) =>
   page.evaluate(
     () =>
@@ -335,6 +360,27 @@ test.describe('PY1: choose how to pay', () => {
     await drawn(page, 'py1-boxes');
   });
 
+  test('on a dark device the partner’s boxes are as dark as the card, with no white round them', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await visit(page);
+    await at(page, 'form');
+    await expect(pay(page)).toBeEnabled();
+    await fillCard(page);
+    await emailField(page).focus();
+    for (const title of ['Card number', 'Expiry date', 'Security code']) {
+      const frame = page.locator(`iframe[title="${title}"]`);
+      // A frame of another scheme than its page is painted white behind, whatever it draws.
+      await expect(frame).toHaveCSS('color-scheme', 'light');
+      expect(await cornerOf(page, frame), title).toBe('#1e1b18');
+    }
+    const field = box(page, 'Card number').getByLabel('Card number');
+    await expect(field).toHaveCSS('background-color', 'rgb(30, 27, 24)');
+    await expect(field).toHaveCSS('color', 'rgb(243, 242, 238)');
+    await drawn(page, 'py1-dark');
+  });
+
   test('in the creator’s style', async ({ page }) => {
     await visit(page, { look: { style: 'linen', css: LINEN, preload: null } });
     await at(page, 'form');
@@ -347,7 +393,7 @@ test.describe('PY1: choose how to pay', () => {
     // The partner's boxes take the style's colour.
     await expect(page.locator('iframe[title="Card number"]')).toHaveAttribute(
       'src',
-      /color=%23c4362b/i,
+      /color=%23c4362b&canvas=%23fffdf8&text=%232b2520&edge=%236a5f55/i,
     );
     await drawn(page, 'py1-linen');
   });
