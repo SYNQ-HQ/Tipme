@@ -688,10 +688,7 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(
         receipt.getByText(`Paid to TipMe for ${handle}`),
       ).toBeVisible();
-      // One plain line under it (flow fixes #24): TipMe passes it on, no timing or licence.
-      await expect(receipt.getByTestId('receipt-pass-on')).toHaveText(
-        `TipMe passes your tip on to ${handle}.`,
-      );
+      await expect(receipt).not.toContainText('passes your tip on');
 
       // A direct page (the switch is off: a sign-up is undecided, so direct): today's receipt.
       const other = await browser.newContext();
@@ -704,7 +701,6 @@ for (const [label, viewport] of VIEWPORTS) {
       await tipFromProfile(supporter);
       await expect(receipt).toBeVisible({ timeout: 30_000 });
       await expect(receipt).not.toContainText('Paid to TipMe');
-      await expect(receipt.getByTestId('receipt-pass-on')).toHaveCount(0);
       await context.close();
       await other.close();
     });

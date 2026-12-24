@@ -106,13 +106,15 @@ test('#22 the poster Home raises the setup list above the poster on the first da
   assert.match(css, /'stage' 'top' 'todo' 'setup' 'bal' 'copy' 'pile'/);
 });
 
-test('#24 the receipt adds one plain line under "Paid to TipMe for"', () => {
+// Owner, 24 Dec 2026: the second line ("TipMe passes your tip on to …") came off the receipt.
+test('the receipt says "Paid to TipMe for" and adds nothing under it', () => {
   for (const file of [
     'app/tip/[tipId]/status-view.tsx',
     'components/tip-receipt-poster/tip-receipt-poster.tsx',
   ]) {
     const source = read(file);
-    assert.match(source, /COLLECT_COPY\.receiptPassOn\(name\)/, file);
+    assert.match(source, /COLLECT_COPY\.receipt\(name\)/, file);
+    assert.doesNotMatch(source, /receiptPassOn|receipt-pass-on/, file);
   }
 });
 
