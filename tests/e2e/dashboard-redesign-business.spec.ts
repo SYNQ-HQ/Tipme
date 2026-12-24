@@ -1,4 +1,4 @@
-import type { BusinessDetail, BusinessPro } from '@tipme/contracts';
+import type { BusinessDetail, BusinessPro } from '../../packages/contracts/src';
 import { expect, test, type Page } from '@playwright/test';
 import { accountOf, seedBusiness, seedMember } from './business-fixtures';
 import { pagelessLogin } from './business-signup-fixtures';
@@ -364,7 +364,8 @@ test('after Business Pro ends, the owner chooses who takes tips, and the others 
       { slug: 'ikeja', name: 'Ikeja' },
     ],
   });
-  const [yaba, ikeja] = locations as [{ id: string }, { id: string }];
+  const yaba = locations[0]!;
+  const ikeja = locations[1]!;
   const person = (n: number, shownName: string, locationId: string) => ({
     memberId: `6f4be1fb-0000-4000-8000-00000000000${n}`,
     profileHandle: shownName.toLowerCase(),
