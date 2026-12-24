@@ -47,7 +47,13 @@ export function partOf(hash: string): BusinessPart | null {
 }
 
 /** Money is the owners'; the plan shows only where Business Pro is switched on. */
-export const partsFor = ({ owner, plans }: { owner: boolean; plans: boolean }) =>
+export const partsFor = ({
+  owner,
+  plans,
+}: {
+  owner: boolean;
+  plans: boolean;
+}) =>
   BUSINESS_PARTS.filter(
     ({ id }) => (id !== 'money' || owner) && (id !== 'plan' || plans),
   );
@@ -149,7 +155,10 @@ export function pickLine(free: BusinessFreeLimits): string {
 }
 
 /** Why a choice of who takes tips wasn't saved. */
-export function freeChoiceProblem(code: string, availableFrom?: string): string {
+export function freeChoiceProblem(
+  code: string,
+  availableFrom?: string,
+): string {
   switch (code) {
     case 'FREE_CHOICE_WAIT':
       return availableFrom

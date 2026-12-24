@@ -205,10 +205,10 @@ test('the picker says when the choice can change again', () => {
 test('a share: what they keep, and a question only when they asked it', () => {
   const day = (iso) => `day ${iso}`;
   const row = (over) => ({ memberId: 'm', shownName: 'Ime', ...over });
-  assert.deepEqual(
-    shareLine(row({ state: 'no_change' }), 'Mama Put', day),
-    { text: 'Keeps all their tips', tag: null },
-  );
+  assert.deepEqual(shareLine(row({ state: 'no_change' }), 'Mama Put', day), {
+    text: 'Keeps all their tips',
+    tag: null,
+  });
   assert.deepEqual(
     shareLine(row({ state: 'in_force', businessPercent: 10 }), 'Mama Put', day),
     { text: 'Keeps 90%, 10% to Mama Put', tag: null },
@@ -280,7 +280,10 @@ test('the list on a phone says what is so now, and nothing it does not know', ()
   const paused = hubLines({
     status: 'verified',
     free: free(),
-    members: [{ onShift: true, memberId: 'a' }, { onShift: false, memberId: 'd' }],
+    members: [
+      { onShift: true, memberId: 'a' },
+      { onShift: false, memberId: 'd' },
+    ],
     waiting: 0,
     tips: 0,
     places: ['Yaba', 'Ikeja'],
