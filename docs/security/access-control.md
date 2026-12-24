@@ -456,6 +456,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/whats-new` | n/a (read) | – | – |
 | POST | `/v1/me/whats-new/seen` | yes | – | – |
 | GET | `/v1/me/whats-new/status` | n/a (read) | – | – |
+| GET | `/v1/me/withdrawal-pin` | n/a (read) | – | – |
+| PUT | `/v1/me/withdrawal-pin` | yes | `auth_verify` | – |
+| POST | `/v1/me/withdrawal-pin/code` | yes | `auth_code` | – |
 | GET | `/v1/me/withdrawal-quote` | n/a (read) | – | – |
 | GET | `/v1/me/withdrawals` | n/a (read) | – | – |
 | POST | `/v1/me/withdrawals` | yes | – | – |
