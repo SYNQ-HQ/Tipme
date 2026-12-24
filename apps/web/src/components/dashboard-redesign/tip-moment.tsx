@@ -235,7 +235,11 @@ export function TipLine({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={SQUEEZE} alt="" width={38} height={38} />
       <span>
-        {words.who && <b>{words.who} </b>}
+        {words.who && (
+          <b className={words.who.length > 16 ? 'dr-line__long' : undefined}>
+            {words.who}{' '}
+          </b>
+        )}
         {words.rest}
         {words.minor !== null && (
           <>

@@ -23,7 +23,10 @@ async function withOneTip(page: Page, browser: Browser, testInfo: TestInfo) {
 /** The dashboard has read the tips so far, so only later ones are new. */
 const settled = (page: Page) =>
   expect
-    .poll(() => page.evaluate(() => localStorage.getItem('tm-tips-seen')))
+    .poll(
+      () => page.evaluate(() => localStorage.getItem('tm-tips-seen')),
+      ARRIVES,
+    )
     .not.toBeNull();
 const moment = (page: Page) => page.getByTestId('tip-moment');
 const line = (page: Page) => page.getByTestId('tip-line');
