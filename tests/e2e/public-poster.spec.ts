@@ -182,7 +182,7 @@ test('with no preview ticket, the pages are today’s and load no poster styles'
   // E2: the error screen asks the web's route, which says no; today's screen stays.
   const asked = page.waitForResponse('**/api/poster-switch');
   await page.goto('/dev/crash');
-  expect(await (await asked).json()).toEqual({ on: false });
+  expect(await (await asked).json()).toEqual({ on: false, redesign: false });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'This page didn’t load.',
   );
