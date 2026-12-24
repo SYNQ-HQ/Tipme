@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import type { HostedCheckoutView as View } from '@tipme/contracts';
 import { hostedCheckoutPay, hostedCheckoutRead } from '@/lib/api-client';
 import { statusTokenKey } from '@/lib/pending-tip';
+import { handOverEmail, readOwnEmail } from '@/lib/pay/own-email';
 import { withToken } from '@/lib/receipt-token';
 import { AvatarImage } from '@/components/avatar';
 import { Money } from '@/components/money';
@@ -212,6 +213,7 @@ export function HostedCheckoutView() {
     setBusy(true);
     setNote(null);
     // Step 9 (review I-2): the app's fee goes with the words only when this page showed one.
+    const ownEmail = readOwnEmail();
     const result = await hostedCheckoutPay(id, {
       ...(view ? payBodyOf(view, words ?? { name: '', message: '' }) : {}),
       ...payFeeOf(view),
@@ -226,6 +228,7 @@ export function HostedCheckoutView() {
       } catch {
         // Without session storage the receipt asks for its full link; the payment still works.
       }
+      await handOverEmail(result.data.tipId, ownEmail);
       location.assign(
         withToken(
           result.data.checkoutUrl,

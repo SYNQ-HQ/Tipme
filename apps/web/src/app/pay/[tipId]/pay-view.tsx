@@ -20,6 +20,7 @@ import {
   tipStatus,
 } from '@/lib/api-client';
 import { readBoxLook } from '@/lib/pay/box-look';
+import { dropHandedEmail, handedEmail } from '@/lib/pay/own-email';
 import {
   loadPartnerScript,
   type PageCheckout,
@@ -102,12 +103,7 @@ function usePayFlow(tipId: string, root: RefObject<HTMLDivElement | null>) {
         root.current?.querySelector<HTMLElement>(`[data-place="${part}"]`),
       );
       target.replaceChildren();
-      const element =
-        part === 'verification' && root.current
-          ? checkout.create(part, {
-              appearance: readBoxLook(root.current).bank,
-            })
-          : checkout.create(part);
+      const element = checkout.create(part);
       await element.mount(target);
       return element;
     };
@@ -316,7 +312,11 @@ function Paying({
   view: TipPaymentView;
 }) {
   const { stage, method, note, emailSent, boxes } = state;
-  const [email, setEmail] = useState('');
+  const [typed, setTyped] = useState<string | null>(null);
+  const { tipId } = useParams<{ tipId: string }>();
+  // Their TipMe account's email, when they came here signed in (lib/pay/own-email.ts).
+  const [own] = useState(() => handedEmail(tipId));
+  const email = typed ?? own ?? '';
   const field = useRef<HTMLInputElement>(null);
   const id = useId();
   const total = <Money minor={view.totalMinor} />;
@@ -328,6 +328,9 @@ function Paying({
   useEffect(() => {
     if (note === 'email') field.current?.focus();
   }, [note]);
+  useEffect(() => {
+    if (emailSent) dropHandedEmail(tipId);
+  }, [emailSent, tipId]);
 
   return (
     <>
@@ -365,7 +368,7 @@ function Paying({
             aria-invalid={note === 'email' || undefined}
             aria-describedby={`${id}-hint`}
             onChange={(event) => {
-              setEmail(event.target.value);
+              setTyped(event.target.value);
               flow.typed();
             }}
           />
@@ -375,7 +378,9 @@ function Paying({
             </FieldError>
           ) : (
             <p className="tpr-fld__hint" id={`${id}-hint`}>
-              Our payment partner needs it. TipMe doesn’t keep it.
+              {own && email === own
+                ? 'From your TipMe account. Our payment partner needs it.'
+                : 'Our payment partner needs it. TipMe doesn’t keep it.'}
             </p>
           )}
         </div>

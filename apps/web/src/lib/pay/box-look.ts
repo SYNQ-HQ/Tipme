@@ -3,10 +3,11 @@
 // through the options it accepts. It refuses var(), calc(), clear colours and inset shadows, and one
 // refused value drops its whole rule: test/pay-box-look.test.mjs keeps to what it takes.
 
-const TOKENS = ['card', 'card2', 'fg', 'sub', 'acc', 'bad', 'ok'] as const;
+const TOKENS = ['card', 'fg', 'sub', 'acc', 'bad', 'ok'] as const;
 type BoxColours = Record<(typeof TOKENS)[number], string>;
 
 export interface PartnerLook {
+  theme?: 'night';
   variables: Record<string, string>;
   rules?: Record<string, Record<string, string>>;
 }
@@ -20,9 +21,11 @@ export interface PartnerFont {
 export function boxLook(colours: BoxColours, family: string): PartnerLook {
   const { card, fg, sub, acc, bad, ok } = colours;
   return {
+    // The partner checks its words' contrast against its theme's own background: dark for a dark card.
+    ...(isDark(card) && { theme: 'night' as const }),
     variables: {
-      // Solid, not clear: the partner checks its words' contrast against this colour.
-      colorBackground: card,
+      // No colorBackground: with one, its frame stops being clear, and as it rounds the frame's height
+      // up, a line of its white page shows under each box (owner, 24 Dec 2026).
       colorPrimary: acc,
       colorText: fg,
       colorTextSecondary: sub,
@@ -59,11 +62,6 @@ export function boxLook(colours: BoxColours, family: string): PartnerLook {
   };
 }
 
-/** The bank's step sits on the page's second card colour (pay.css .pay-box). */
-export const BANK_BOX_LOOK = ({ card2 }: BoxColours): PartnerLook => ({
-  variables: { colorBackground: card2 },
-});
-
 /**
  * The page's own font, by the stack in use: Inter in a creator's style, else Manrope. The frame loads
  * the site's own file (next.config headers let it), never a font service.
@@ -87,31 +85,45 @@ export function boxFonts(stack: string): {
   };
 }
 
-export const toHex = (pixel: ArrayLike<number>): string =>
-  `#${[0, 1, 2].map((i) => (pixel[i] ?? 0).toString(16).padStart(2, '0')).join('')}`;
+/** A computed colour's parts: red, green and blue from 0 to 255, then how solid it is. */
+function parts(colour: string): [number, number, number, number] {
+  const [r = 0, g = 0, b = 0, solid = 1] = (
+    colour.replace(/^color\(srgb/, '').match(/-?[\d.]+(?:e-?\d+)?/g) ?? []
+  ).map(Number);
+  const scale = colour.startsWith('color(srgb') ? 255 : 1;
+  return [r * scale, g * scale, b * scale, solid];
+}
 
-/** The colours in force on the page now, as plain ones: each is painted over the card and read back. */
+/**
+ * A computed colour as a plain one, laid over the card if it is see-through. Worked out here, not read
+ * back from a canvas: browsers that guard against tracking (Brave) change what a canvas gives back.
+ */
+export function plainColour(colour: string, card: string): string {
+  const [under, over] = [parts(card), parts(colour)];
+  return `#${[0, 1, 2]
+    .map((i) => over[i]! * over[3] + under[i]! * (1 - over[3]))
+    .map((part) => Math.round(Math.min(255, Math.max(0, part))))
+    .map((part) => part.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+function isDark(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return r! * 0.299 + g! * 0.587 + b! * 0.114 < 128;
+}
+
+/** The colours in force on the page now, as plain ones. */
 function readColours(root: HTMLElement): BoxColours {
   const probe = document.createElement('i');
   probe.hidden = true;
   root.append(probe);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1;
-  const paint = canvas.getContext('2d', { willReadFrequently: true });
   const computed = (token: string) => {
     probe.style.color = `var(--${token})`;
     return getComputedStyle(probe).color;
   };
   const card = computed('card');
   const colours = Object.fromEntries(
-    TOKENS.map((token) => {
-      if (!paint) return [token, computed(token)];
-      for (const colour of [card, computed(token)]) {
-        paint.fillStyle = colour;
-        paint.fillRect(0, 0, 1, 1);
-      }
-      return [token, toHex(paint.getImageData(0, 0, 1, 1).data)];
-    }),
+    TOKENS.map((token) => [token, plainColour(computed(token), card)]),
   ) as BoxColours;
   probe.remove();
   return colours;
@@ -121,13 +133,7 @@ function readColours(root: HTMLElement): BoxColours {
 export function readBoxLook(root: HTMLElement): {
   appearance: PartnerLook;
   fonts: PartnerFont[];
-  bank: PartnerLook;
 } {
-  const colours = readColours(root);
   const { family, fonts } = boxFonts(getComputedStyle(root).fontFamily);
-  return {
-    appearance: boxLook(colours, family),
-    fonts,
-    bank: BANK_BOX_LOOK(colours),
-  };
+  return { appearance: boxLook(readColours(root), family), fonts };
 }

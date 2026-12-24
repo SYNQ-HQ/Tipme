@@ -12,10 +12,7 @@ export interface PartnerElement {
 export type PartnerPart =
   'verification' | 'cardNumber' | 'cardExpiry' | 'cardCvc';
 export interface PageCheckout extends PartnerCheckout {
-  create(
-    part: PartnerPart,
-    options?: { appearance: PartnerLook },
-  ): PartnerElement;
+  create(part: PartnerPart): PartnerElement;
 }
 interface PartnerGlobal {
   initCheckout(options: {

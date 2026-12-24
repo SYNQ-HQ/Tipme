@@ -26,6 +26,7 @@ import { createTip, quoteTip, type ApiFailure } from '@/lib/api-client';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
 import { purposeOptions } from '@/lib/tip-purpose';
 import { pendingTipKey, statusTokenKey } from '@/lib/pending-tip';
+import { handOverEmail, readOwnEmail } from '@/lib/pay/own-email';
 import { withToken } from '@/lib/receipt-token';
 import { supporterKeyFor } from '@/lib/supporter-keys';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
@@ -438,6 +439,7 @@ export function AppreciationForm({
     const measured = channel
       ? { ...body, measure: { amountChoice: choiceMade.current, channel } }
       : null;
+    const ownEmail = readOwnEmail();
     let { result } = await sendWithOneRetry('tip-intent', () =>
       createTip(key, measured ?? body),
     );
@@ -469,6 +471,7 @@ export function AppreciationForm({
       } catch {
         // Without session storage the receipt needs its full link; the tip itself still works.
       }
+      await handOverEmail(result.data.tipId, ownEmail);
       track('payment_started', { surface: 'checkout', handle });
       location.assign(
         withToken(

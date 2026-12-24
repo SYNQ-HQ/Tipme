@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  BANK_BOX_LOOK,
-  boxFonts,
-  boxLook,
-  toHex,
-} from '../src/lib/pay/box-look.ts';
+import { boxFonts, boxLook, plainColour } from '../src/lib/pay/box-look.ts';
 
 // The partner draws the card boxes in its own frames, so they wear our page only through the options
 // it accepts (its Appearance guide, read 23 Dec 2026). It drops a whole rule for one value it refuses.
 const DARK = {
   card: '#1e1b18',
-  card2: '#2a2622',
   fg: '#f3f2ee',
   sub: '#dcd8cf',
   acc: '#c8aeff',
@@ -21,8 +15,6 @@ const DARK = {
 
 test('the boxes wear the page’s card, words, edge, focus and error colours', () => {
   const look = boxLook(DARK, "'TipMe Manrope', system-ui");
-  // Painted as the card, so no white shows round a box, and their contrast check is against it.
-  assert.equal(look.variables.colorBackground, DARK.card);
   assert.equal(look.variables.colorPrimary, DARK.acc);
   assert.equal(look.variables.colorText, DARK.fg);
   assert.equal(look.variables.colorTextPlaceholder, DARK.sub);
@@ -53,15 +45,22 @@ test('nothing in the look is a kind of value the partner refuses', () => {
   }
 });
 
-test('the bank’s step sits on the darker box, so its frame is painted as that', () => {
-  assert.deepEqual(BANK_BOX_LOOK(DARK), {
-    variables: { colorBackground: DARK.card2 },
-  });
+test('the frames stay clear, on a dark card and a light one', () => {
+  // A background of ours fills the frame but for a white line at its foot (owner, 24 Dec 2026).
+  const light = { ...DARK, card: '#fffefa', fg: '#000000', sub: '#46433e' };
+  for (const colours of [DARK, light])
+    assert.equal('colorBackground' in boxLook(colours, 'x').variables, false);
+  // Their contrast check is then against their theme: light words need the dark one.
+  assert.equal(boxLook(DARK, 'x').theme, 'night');
+  assert.equal('theme' in boxLook(light, 'x'), false);
 });
 
-test('a painted pixel becomes a plain colour', () => {
-  assert.equal(toHex([30, 27, 24]), '#1e1b18');
-  assert.equal(toHex([255, 0, 9]), '#ff0009');
+test('a computed colour becomes a plain one, laid over the card', () => {
+  const card = 'rgb(30, 27, 24)';
+  assert.equal(plainColour(card, card), '#1e1b18');
+  assert.equal(plainColour('rgba(255, 255, 255, 0.5)', card), '#8f8d8c');
+  assert.equal(plainColour('color(srgb 1 0.5 0)', card), '#ff8000');
+  assert.equal(plainColour('color(srgb 1 1 1 / 0)', card), '#1e1b18');
 });
 
 test('the page’s own font goes with them, from this site only', () => {
