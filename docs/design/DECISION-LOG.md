@@ -833,3 +833,9 @@ Approved on the review board. The heart counts the thank-yous one by one up to f
 waits to be tapped for another note. With no tips it looks puzzled, never glad. The picture a person shares is square and
 holds only the heart, the count and their link: a name, a note or an amount is never handed to the code that draws it, so
 the "Show my total" switch is gone.
+
+## 2026-12-24 — The redesigned Campaigns
+
+Approved on the review board. One table of places, the page's own link first. A place with 1 or 2 tips says "Fewer than
+3" and "Not shown" and never tells more. With no room left, New campaign still opens and says why, so the button is never
+a dead end; only a Free page is pointed to Pro.

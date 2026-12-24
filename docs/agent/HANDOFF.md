@@ -1,3 +1,9 @@
+# Current handoff: the redesigned Campaigns (24 December 2026)
+
+- Branch `feat/dashboard-redesign-campaigns`, on top of the week and month; not merged. New in `components/dashboard-redesign/`: `campaigns.tsx`, `new-campaign-sheet.tsx`, `toast.tsx` (the short line at the bottom, for other screens too), `dashboard-redesign-campaigns.css`; words in `lib/redesign-campaigns.ts`. The reads are `useCampaigns()` and `useCreateCampaign()`, unchanged.
+- QR on a row opens the campaign's own page, as today, until My QR is rebuilt and can open on a campaign.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
 # Current handoff: the redesigned week and month (24 December 2026)
 
 - Branch `feat/dashboard-redesign-lookback`, on top of the redesigned Earnings; not merged. New in `components/dashboard-redesign/`: `week.tsx`, `month.tsx`, `look-back-parts.tsx`, `thank-you-card.tsx` (the count and the notes), `thank-you-picture.ts` (the 1080 square), `heart.tsx` (the four faces, for other screens too), `dashboard-redesign-lookback.css`; words in `lib/redesign-lookback.ts`.

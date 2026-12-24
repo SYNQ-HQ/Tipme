@@ -1,11 +1,14 @@
 import { PosterCampaigns } from '@/components/dashboard-poster/campaigns/poster-campaigns';
+import { RedesignCampaigns } from '@/components/dashboard-redesign/campaigns';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import NewCampaignPage from './new-campaign-view';
 
 export const instant = false;
 
-/** New campaign: the poster list with its New campaign sheet open while the switch is on. */
+/** New campaign: the redesigned or the poster list with its New campaign sheet open while that switch is on. */
 export default async function Page() {
+  if (await getDashboardRedesignOn()) return <RedesignCampaigns />;
   return (await getDashboardPosterOn()) ? (
     <PosterCampaigns />
   ) : (
