@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import type { BusinessDetail, BusinessLocationView } from '@tipme/contracts';
 import { QrCode } from '@/components/dashboard-poster/business/qr-code';
-import { codeUrl, drawLocationSign, SIGN_STYLES } from '@/lib/business-sign';
+import { codeUrl, printedLink } from '@/lib/business-sign';
 import {
   downloadCanvas,
   signLogo,
@@ -19,6 +19,8 @@ import {
   suggestSlug,
   type SetupField,
 } from '@/lib/business/setup-form';
+import { posterCardFont } from '@/lib/poster-share-card';
+import { drawPlaceSign, SIGN_INKS } from '@/lib/redesign-sign';
 import { printHref } from './business-notices';
 import { AddressField, Ask, FAILED, PlanFull } from './business-parts';
 import { useCodes } from './business-reads';
@@ -57,11 +59,13 @@ export function BusinessPlaces({
 
   const download = async (place: BusinessLocationView, url: string) => {
     const canvas = document.createElement('canvas');
-    drawLocationSign(canvas, {
+    drawPlaceSign(canvas, {
       url,
       business: business.name,
-      location: place.name,
-      style: SIGN_STYLES[0]!,
+      place: place.name,
+      link: printedLink(url),
+      ink: SIGN_INKS[0],
+      font: await posterCardFont(),
       width: 1240,
       logo: await signLogo(codes?.business.logoPath),
     });

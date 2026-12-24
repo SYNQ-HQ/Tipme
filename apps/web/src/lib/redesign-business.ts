@@ -265,3 +265,23 @@ export const busiestLine = (
   busiest: NonNullable<LocationInsights['busiest']>,
 ): string =>
   `${DAYS[busiest.day]}, ${hour(busiest.fromHour)} to ${hour(busiest.toHour)}`;
+
+export type SheetShape = 'sign' | 'tent' | 'badge';
+
+/** What the print page was asked for: today's addresses, kept (My team's badges, a place's sign). */
+export function businessCodesQuery(query: {
+  get(name: string): string | null;
+}) {
+  const onlyMember = query.get('member');
+  const format = query.get('format');
+  return {
+    businessId: query.get('business') ?? '',
+    onlyPlace: query.get('location'),
+    onlyMember,
+    start: (onlyMember || format === 'badge'
+      ? 'badge'
+      : format === 'tent'
+        ? 'tent'
+        : 'sign') as SheetShape,
+  };
+}

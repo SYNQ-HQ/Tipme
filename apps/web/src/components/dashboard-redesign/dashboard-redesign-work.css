@@ -84,8 +84,12 @@
   width: 100%;
   max-width: 340px;
   height: auto;
+  aspect-ratio: 85 / 55;
   margin: 6px 0 12px;
   border-radius: 14px;
+  background: #ffffff;
+  /* A white badge on a white panel: its edge. */
+  outline: 1px solid #0b0b0b26;
 }
 .dr .dr-worknotes {
   margin: 0;

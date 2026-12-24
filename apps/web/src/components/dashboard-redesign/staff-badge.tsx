@@ -1,14 +1,21 @@
 'use client';
 import { useEffect, useRef, type ReactNode } from 'react';
-import {
-  codeUrl,
-  drawStaffBadge,
-  printedLink,
-  SIGN_STYLES,
-} from '@/lib/business-sign';
+import { codeUrl, printedLink } from '@/lib/business-sign';
 import { downloadCanvas, useWebOrigin } from '@/lib/business/codes-api';
+import { posterCardFont } from '@/lib/poster-share-card';
+import { drawBadge, SIGN_INKS } from '@/lib/redesign-sign';
 
-const NIGHT = SIGN_STYLES[0]!;
+/** Sharp at 85 mm wide on paper. */
+const draw = (
+  canvas: HTMLCanvasElement,
+  input: { url: string; name: string; business: string; font: string },
+) =>
+  drawBadge(canvas, {
+    ...input,
+    host: location.host,
+    ink: SIGN_INKS[0],
+    width: 1020,
+  });
 
 /** A person's badge at a place: exactly the picture that is saved, opening their tip page there. */
 export function StaffBadge({
@@ -35,19 +42,20 @@ export function StaffBadge({
     ? codeUrl(origin, path.includes('?') ? path : `${path}?src=qr`)
     : '';
   useEffect(() => {
-    if (url && canvas.current)
-      drawStaffBadge(canvas.current, {
-        url,
-        name,
-        business,
-        style: NIGHT,
-        width: 680,
-      });
+    if (!url) return;
+    let live = true;
+    void posterCardFont().then((font) => {
+      if (live && canvas.current)
+        draw(canvas.current, { url, name, business, font });
+    });
+    return () => {
+      live = false;
+    };
   }, [url, name, business]);
-  const download = () => {
-    const big = document.createElement('canvas');
-    drawStaffBadge(big, { url, name, business, style: NIGHT, width: 1020 });
-    void downloadCanvas(big, fileName);
+  const download = async () => {
+    const saved = document.createElement('canvas');
+    draw(saved, { url, name, business, font: await posterCardFont() });
+    await downloadCanvas(saved, fileName);
   };
   return (
     <>
@@ -57,7 +65,7 @@ export function StaffBadge({
         role="img"
         aria-label={`${label}: QR code for ${printedLink(url)}`}
       />
-      {children(download)}
+      {children(() => void download())}
     </>
   );
 }

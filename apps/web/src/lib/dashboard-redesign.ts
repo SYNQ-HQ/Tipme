@@ -64,11 +64,14 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/work',
   // Business (batch 4, approved 24 Dec 2026).
   (pathname) => pathname === '/dashboard/business',
+  // Create your business, and Print your codes (batch 4, approved 24 Dec 2026).
+  (pathname) => /^\/dashboard\/business\/(apply|codes\/print)$/.test(pathname),
 ];
 
 /** The rebuilt screens a login with no page of its own (only a business, or a workplace) can use. */
 const PAGELESS: readonly PathTest[] = [
-  (pathname) => /^\/dashboard\/(business|work)$/.test(pathname),
+  (pathname) =>
+    /^\/dashboard\/(work|business(\/(apply|codes\/print))?)$/.test(pathname),
 ];
 
 export const isRebuilt = (
