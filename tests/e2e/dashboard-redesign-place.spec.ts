@@ -164,7 +164,7 @@ test('after Business Pro, a paused person and a paused place say so without a re
     shownName: 'Tunde Bello',
   });
   await other.close();
-  // The owner kept Ikeja: Yaba, and the person there, are paused.
+  // Business Pro ended 8 days ago, and the owner kept Ikeja: Yaba, and the person there, are paused.
   await sql(
     `INSERT INTO business_free_choices (business_id, location_id, member_ids, updated_at)
      SELECT $1, l.id, ARRAY[m.id], now() FROM business_locations l
@@ -172,7 +172,8 @@ test('after Business Pro, a paused person and a paused place say so without a re
     [businessId, locations[1]!.id],
   );
   await sql(
-    `UPDATE businesses SET free_limit_starts_at = now() - interval '1 day' WHERE id = $1`,
+    `UPDATE businesses SET pro_lapsed_at = now() - interval '8 days',
+       free_limit_starts_at = now() - interval '1 day' WHERE id = $1`,
     [businessId],
   );
   try {
