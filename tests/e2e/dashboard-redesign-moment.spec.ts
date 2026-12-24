@@ -106,6 +106,18 @@ test('While filling in a withdrawal a tip is one line, with See it only after @m
     0,
   );
   await page.keyboard.press('Escape');
+  // The smallest phone still shows all of it, the amount last.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(
+    line(page).getByRole('button', { name: 'See it' }),
+  ).toBeVisible();
+  expect(
+    await line(page)
+      .locator('> span')
+      .evaluate((text) => text.scrollHeight - text.clientHeight),
+  ).toBeLessThanOrEqual(1);
+  await page.setViewportSize(size);
   await line(page).getByRole('button', { name: 'See it' }).click();
   await expect(moment(page)).toContainText('from Bola T');
 });
