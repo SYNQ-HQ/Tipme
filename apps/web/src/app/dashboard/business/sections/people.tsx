@@ -1,53 +1,31 @@
 'use client';
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import type {
   BusinessDetail,
-  InvitationRequest,
   InvitationRow,
-  InviteeCard,
-  ManagerRole,
   MemberRow,
 } from '@tipme/contracts';
 import { Button, InputField, StateLine } from '@tipme/ui';
-import { useAccount } from '@/components/account/account-context';
 import { AvatarImage } from '@/components/avatar';
 import { LimitMoment } from '@/components/business/limit-moment';
 import { hasAvatar } from '@/lib/avatar-source';
 import {
-  invite,
   loadInvitations,
   loadMembers,
   removeMember,
   revokeInvitation,
-  searchInvitees,
 } from '@/lib/business/members-api';
-import {
-  forgetPendingInvite,
-  keepPendingInvite,
-  readPendingInvite,
-} from '@/lib/business/pending-invite';
 import { useBusinessLive } from '@/lib/business/use-business-live';
+import { useInvite, type InviteAs } from './use-invite';
 
 // Business PR B3: the Business page's People section: the team per location, Remove, the open
 // invitations with Revoke, and Invite by email, one-time link or TipMe username. A business never
 // creates an account: whoever accepts uses their own.
 
-type As = 'staff' | ManagerRole;
-type Channel = 'email' | 'link' | 'user';
-const AS_WORDS: Record<As, string> = {
+const AS_WORDS: Record<InviteAs, string> = {
   staff: 'Team member',
   location_manager: 'Location manager',
   owner: 'Owner',
-};
-const ERROR_WORDS: Record<string, string> = {
-  INVITATIONS_BLOCKED:
-    'This person isn’t taking invitations from your business.',
-  INVITEE_UNAVAILABLE: 'No TipMe page can be invited with that username.',
-  ALREADY_A_MEMBER: 'They’re already on this team.',
-  BUSINESS_NOT_VERIFIED:
-    'Your business is paused, so it can’t invite anyone right now.',
-  RATE_LIMITED:
-    'That’s a lot of invitations at once. Wait a minute, then try again.',
 };
 const dateOf = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', {
@@ -129,145 +107,16 @@ function InviteForm({
   onInvited: () => void;
 }) {
   const id = useId();
-  const owner = business.you.role === 'owner';
-  const open = business.locations.filter((location) => !location.closed);
-  const [as, setAs] = useState<As>('staff');
-  // Who is signed in, as the shell knows them: a login with a page is known by its handle.
-  const { account } = useAccount();
-  const person = account?.handle ?? account?.userId;
-  // An invitation typed when Free was full (this tab only), offered again once there is room.
-  const kept =
-    person &&
-    business.usage &&
-    business.usage.staff.used < business.usage.staff.limit
-      ? readPendingInvite(person, business.id)
-      : null;
-  const [pickedLocation, setLocationId] = useState<string | null>(null);
-  const locationId =
-    pickedLocation ??
-    business.you.locationId ??
-    open.find((location) => location.id === kept?.locationId)?.id ??
-    open[0]?.id ??
-    '';
-  const [channel, setChannel] = useState<Channel>('email');
-  const [typedEmail, setEmail] = useState<string | null>(null);
-  const email = typedEmail ?? kept?.email ?? '';
-  /** The plan refused one more person: the moment takes the form's place until the plan changes. */
-  const [limit, setLimit] = useState<{
-    plan?: string;
-    keptEmail?: string;
-  } | null>(null);
-  const [query, setQuery] = useState('');
-  // Kept with the query it answers, so a stale answer never shows under a newer query.
-  const [answer, setAnswer] = useState<{
-    q: string;
-    cards: InviteeCard[];
-  } | null>(null);
-  const searched = query.trim().replace(/^@/, '');
-  const found =
-    answer && answer.q === searched && searched.length >= 2
-      ? answer.cards
-      : null;
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{
-    field?: 'email' | 'user';
-    words: string;
-  } | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
-  const [link, setLink] = useState<string | null>(null);
-
-  // A short pause after typing, so a search doesn't run on every key.
-  useEffect(() => {
-    if (channel !== 'user') return;
-    if (searched.length < 2) return;
-    const timer = setTimeout(() => {
-      void searchInvitees(business.id, searched).then((result) =>
-        setAnswer({ q: searched, cards: result.ok ? result.data : [] }),
-      );
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [business.id, channel, searched]);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    setSent(null);
-    const target =
-      channel === 'email'
-        ? { kind: 'email' as const, email: email.trim() }
-        : channel === 'user'
-          ? { kind: 'user' as const, handle: chosen ?? '' }
-          : { kind: 'link' as const };
-    if (
-      target.kind === 'email' &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target.email)
-    ) {
-      setError({ field: 'email', words: 'Enter an email address.' });
-      return;
-    }
-    if (target.kind === 'user' && !chosen) {
-      setError({ field: 'user', words: 'Choose who to invite from the list.' });
-      return;
-    }
-    const request: InvitationRequest =
-      as === 'staff'
-        ? { kind: 'staff', locationId, target }
-        : as === 'owner'
-          ? { kind: 'manager', role: 'owner', target }
-          : { kind: 'manager', role: 'location_manager', locationId, target };
-    setBusy(true);
-    const result = await invite(business.id, request);
-    setBusy(false);
-    if (!result.ok && result.code === 'BUSINESS_STAFF_LIMIT') {
-      const typed = target.kind === 'email' ? target.email : null;
-      setLimit(
-        typed &&
-          person &&
-          keepPendingInvite(person, business.id, { email: typed, locationId })
-          ? { plan: business.usage?.plan, keptEmail: typed }
-          : { plan: business.usage?.plan },
-      );
-      return;
-    }
-    if (!result.ok) {
-      setError({
-        ...(target.kind === 'email' && result.code === 'VALIDATION_FAILED'
-          ? { field: 'email' as const }
-          : target.kind === 'user'
-            ? { field: 'user' as const }
-            : {}),
-        words:
-          ERROR_WORDS[result.code] ??
-          (result.code === 'VALIDATION_FAILED' && target.kind === 'email'
-            ? 'Enter an email address.'
-            : 'We couldn’t send that. Please try again.'),
-      });
-      return;
-    }
-    onInvited();
-    if (person && target.kind === 'email' && target.email === kept?.email)
-      forgetPendingInvite(person, business.id);
-    if (result.data.link) setLink(result.data.link);
-    else {
-      setSent(
-        target.kind === 'email'
-          ? `Invitation sent to ${target.email}.`
-          : `Invitation sent to @${target.handle}. They’ll see it on their Work page.`,
-      );
-      setEmail('');
-      setQuery('');
-      setChosen(null);
-      setAnswer(null);
-    }
-  };
+  const form = useInvite(business, onInvited);
+  const { owner, open, as, kept, locationId, channel, email, limit } = form;
+  const { query, found, chosen, busy, error, sent, link, submit } = form;
 
   if (link)
     return (
       <OneTimeLink
         link={link}
         businessName={business.name}
-        onDone={() => setLink(null)}
+        onDone={form.clearLink}
       />
     );
   if (limit && business.usage?.plan === limit.plan && business.usage)
@@ -278,7 +127,7 @@ function InviteForm({
         usage={business.usage}
         keptEmail={limit.keptEmail}
         changes={changes}
-        onDismiss={() => setLimit(null)}
+        onDismiss={form.clearLimit}
         returnTo={`${id}-send`}
       />
     );
@@ -294,7 +143,7 @@ function InviteForm({
                 name={`${id}-as`}
                 value={value}
                 checked={as === value}
-                onChange={() => setAs(value)}
+                onChange={() => form.setAs(value)}
               />
               <span>{AS_WORDS[value]}</span>
             </label>
@@ -309,7 +158,7 @@ function InviteForm({
             className="tm-input"
             value={locationId}
             disabled={!owner}
-            onChange={(event) => setLocationId(event.target.value)}
+            onChange={(event) => form.setLocationId(event.target.value)}
           >
             {open.map((location) => (
               <option key={location.id} value={location.id}>
@@ -334,11 +183,7 @@ function InviteForm({
               name={`${id}-channel`}
               value={value}
               checked={channel === value}
-              onChange={() => {
-                setChannel(value);
-                setError(null);
-                setSent(null);
-              }}
+              onChange={() => form.setChannel(value)}
             />
             <span>{words}</span>
           </label>
@@ -352,7 +197,7 @@ function InviteForm({
           autoComplete="off"
           value={email}
           error={error?.field === 'email' ? error.words : undefined}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => form.setEmail(event.target.value)}
         />
       )}
       {channel === 'email' && kept && email === kept.email && (
@@ -374,10 +219,7 @@ function InviteForm({
             autoComplete="off"
             value={query}
             error={error?.field === 'user' ? error.words : undefined}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setChosen(null);
-            }}
+            onChange={(event) => form.setQuery(event.target.value)}
           />
           {found && found.length === 0 && (
             <StateLine tone="status">
@@ -395,7 +237,7 @@ function InviteForm({
                     type="button"
                     className="business-people__card"
                     aria-pressed={chosen === card.handle}
-                    onClick={() => setChosen(card.handle)}
+                    onClick={() => form.setChosen(card.handle)}
                   >
                     <span className="business-people__photo" aria-hidden="true">
                       {hasAvatar(card.avatarPath) ? (
@@ -431,7 +273,13 @@ function InviteForm({
       {error && !error.field && (
         <StateLine tone="error">{error.words}</StateLine>
       )}
-      {sent && <StateLine tone="status">{sent}</StateLine>}
+      {sent && (
+        <StateLine tone="status">
+          {sent.startsWith('@')
+            ? `Invitation sent to ${sent}. They’ll see it on their Work page.`
+            : `Invitation sent to ${sent}.`}
+        </StateLine>
+      )}
     </form>
   );
 }

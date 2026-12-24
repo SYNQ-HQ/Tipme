@@ -1045,7 +1045,8 @@ test('both withdraw screens send the quoted payer with the amount', async () => 
   for (const path of [
     // Both of the person's Withdraw views send through useWithdraw().
     '../src/app/dashboard/withdraw/use-withdraw.ts',
-    '../src/app/dashboard/business/sections/money.tsx',
+    // Both of the business's (today's card and the redesigned one) send through useBusinessMoney().
+    '../src/app/dashboard/business/sections/use-business-money.ts',
   ]) {
     const src = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(

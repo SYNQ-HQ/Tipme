@@ -1,24 +1,15 @@
 'use client';
 import Link from 'next/link';
-import { useId, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useId } from 'react';
 import type { BusinessDetail } from '@tipme/contracts';
 import { Button, InputField, Slip, StateLine } from '@tipme/ui';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
+import { ImagePicker } from '@/components/image-picker/image-picker';
 import {
-  removeBusinessLogo,
-  uploadBusinessLogo,
-  useManagedLogo,
-} from '@/lib/business/logo';
-import { updateBusiness } from '@/lib/business/setup-api';
-import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
-import { shrinkPhoto } from '@/lib/shrink-photo';
-import {
-  ImagePicker,
-  pickerFailure,
-  type PickerOutcome,
-} from '@/components/image-picker/image-picker';
-import { setupFieldErrors, type SetupField } from '@/lib/business/setup-form';
+  useBusinessLogo,
+  useDetailsForm,
+  type DetailsDraft,
+} from './use-details';
 
 /** Where the business stands with TipMe. Never "approved", "licensed" or "regulated" (M10). */
 function Standing({ business }: { business: BusinessDetail }) {
@@ -60,46 +51,10 @@ function LogoField({
   business: BusinessDetail;
   onChange?: (next: BusinessDetail) => void;
 }) {
-  const logo = useManagedLogo(business);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [done, setDone] = useState('');
-  /** The positioned square from the picker; nothing is sent before Save. */
-  const save = async (picture: Blob): Promise<PickerOutcome> => {
-    setBusy(true);
-    setError('');
-    setDone('');
-    // A PNG or WebP that already fits is sent as it is, so a transparent logo stays transparent;
-    // anything else is shrunk first, like a page photo (a phone photo uploads in seconds).
-    const keepsAlpha =
-      (picture.type === 'image/png' || picture.type === 'image/webp') &&
-      picture.size <= PHOTO_LIMIT_BYTES;
-    const logoFile = keepsAlpha ? picture : await shrinkPhoto(picture);
-    if (logoFile.size > PHOTO_LIMIT_BYTES) {
-      setBusy(false);
-      return { ok: false, message: photoErrors['PAYLOAD_TOO_LARGE']! };
-    }
-    const result = await uploadBusinessLogo(business.id, logoFile);
-    setBusy(false);
-    if (!result.ok) return pickerFailure(result.code);
-    onChange?.(result.data);
-    setDone('Logo saved.');
-    return { ok: true };
-  };
-  const removeLogo = async () => {
-    setBusy(true);
-    setError('');
-    setDone('');
-    const result = await removeBusinessLogo(business.id);
-    setBusy(false);
-    if (result.ok) {
-      onChange?.(result.data);
-      setDone('Logo removed.');
-    } else
-      setError(
-        photoErrors[result.code] ?? 'We couldn’t save that. Please try again.',
-      );
-  };
+  const { logo, busy, error, done, save, removeLogo } = useBusinessLogo(
+    business,
+    onChange,
+  );
   return (
     <div className="business-details__logo">
       <p className="tm-hint">
@@ -128,14 +83,6 @@ function LogoField({
   );
 }
 
-const draftOf = (business: BusinessDetail) => ({
-  name: business.name,
-  slug: business.slug,
-  contactName: business.contact.name,
-  contactEmail: business.contact.email,
-  contactPhone: business.contact.phone ?? '',
-});
-
 /** Section "Details" (PR B1): owners edit; a location manager reads the name only. */
 export function DetailsCard({
   business,
@@ -146,48 +93,11 @@ export function DetailsCard({
 }) {
   const id = useId();
   const owner = business.you.role === 'owner';
-  const [draft, setDraft] = useState(() => draftOf(business));
-  const [errors, setErrors] = useState<Partial<Record<SetupField, string>>>({});
-  const [line, setLine] = useState<{ tone: 'error' | 'status'; text: string }>({
-    tone: 'status',
-    text: '',
-  });
-  const [busy, setBusy] = useState(false);
-  // A newer business from the page (a save here or elsewhere) resets the fields to it.
-  const [shown, setShown] = useState(business);
-  if (shown !== business) {
-    setShown(business);
-    setDraft(draftOf(business));
-  }
-
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setErrors({});
-    setLine({ tone: 'status', text: '' });
-    const phone = draft.contactPhone.trim();
-    const result = await updateBusiness(business.id, {
-      // Locked with the slug once verified: sent only while it can change.
-      ...(business.slugLocked ? {} : { name: draft.name }),
-      contactName: draft.contactName,
-      contactEmail: draft.contactEmail,
-      contactPhone: phone ? phone : null,
-      ...(business.slugLocked ? {} : { slug: draft.slug }),
-    });
-    setBusy(false);
-    if (result.ok) {
-      onChange?.(result.data);
-      setLine({ tone: 'status', text: 'Saved.' });
-      return;
-    }
-    const told = setupFieldErrors(result);
-    setErrors(told.fields);
-    if (told.form) setLine({ tone: 'error', text: told.form });
-  };
+  const form = useDetailsForm(business, onChange);
+  const { draft, errors, line, busy, save } = form;
 
   const input = (
-    key: keyof typeof draft,
+    key: keyof DetailsDraft,
     label: string,
     props: Partial<Parameters<typeof InputField>[0]> = {},
   ) => (
@@ -196,9 +106,7 @@ export function DetailsCard({
       label={label}
       value={draft[key]}
       error={errors[key]}
-      onChange={(event) =>
-        setDraft((current) => ({ ...current, [key]: event.target.value }))
-      }
+      onChange={(event) => form.type(key, event.target.value)}
       {...props}
     />
   );
