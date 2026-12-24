@@ -437,6 +437,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/studio-images/{imageId}/{version}/{file}` | n/a (read) | – | – |
 | DELETE | `/v1/me/studio/cover` | yes | `studio_drafts` | – |
 | PUT | `/v1/me/studio/cover` | yes | `avatars` | – |
+| PUT | `/v1/me/studio/cover-design` | yes | `cover_designs` | – |
 | POST | `/v1/me/studio/cover/remove` | yes | `studio_drafts` | – |
 | DELETE | `/v1/me/studio/draft` | yes | `studio_drafts` | – |
 | PUT | `/v1/me/studio/draft` | yes | `studio_drafts` | – |
