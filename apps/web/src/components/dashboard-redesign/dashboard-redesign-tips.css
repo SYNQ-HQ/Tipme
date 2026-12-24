@@ -170,6 +170,8 @@
   margin: 10px 0 6px;
 }
 .dr .dr-filters button {
+  /* Holds its screen-reader words, so they scroll with it and never widen the page. */
+  position: relative;
   flex: none;
   height: 44px;
   padding: 0 16px;
