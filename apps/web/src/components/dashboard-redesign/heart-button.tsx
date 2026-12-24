@@ -58,7 +58,8 @@ export function HeartButton({
         { transform: 'scale(0.97, 1.04)' },
         { transform: 'none' },
       ],
-      { duration: 380, easing: 'ease-out' },
+      // The curve by its numbers: by its name, Tailwind reads a class and ships it on every page.
+      { duration: 380, easing: 'cubic-bezier(0, 0, 0.58, 1)' },
     );
   };
   const rising = Array.from(
