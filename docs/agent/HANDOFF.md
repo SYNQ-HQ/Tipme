@@ -1,3 +1,11 @@
+# Current handoff: the redesigned Tips and One tip (24 December 2026)
+
+- Branch `feat/dashboard-redesign-tips`, on top of `feat/dashboard-redesign-frame` (#581); not merged. New in `components/dashboard-redesign/`: `tips.tsx`, `tip-row.tsx`, `tip-sheet.tsx`, `use-open-tip.ts`, `parts.tsx`, `dashboard-redesign-tips.css`; pure helpers in `lib/redesign-tips.ts`. `/dashboard/tips` and `/dashboard/tips/<id>` are on the rebuilt list.
+- A tip opens as a sheet at its own address, so Back closes it. With the switch off both pages are exactly as before.
+- Passed: web unit tests for the new helpers and styles, types, lint, and `dashboard-redesign-tips.spec.ts` on lane 7. Pictures at 320, 390, 768 and 1280 in the three looks were compared with the approved board. NOT run: the full e2e suite (CI), real phones, a screen reader.
+- Differences from the board: the new-tips button names no number; a refunded tip is said only inside the tip; test mode's small print and the "fee covered by TipMe" line are kept.
+- Next: Withdraw with the PIN, then Home.
+
 # Current handoff: the redesigned dashboard's switch and frame (24 December 2026)
 
 - Branch `feat/dashboard-redesign-frame`. New: the `dashboard_redesign` switch (contracts, `/health/release`, runbook), `apps/web/src/lib/dashboard-redesign.ts` (which screens are rebuilt; empty so far), `dashboard-redesign-api.ts`, `components/dashboard-redesign/` (frame, More sheet, looks, stylesheet). `dashboard-shell.tsx` picks the new frame only on a rebuilt screen; today's shell and the poster frame are untouched.

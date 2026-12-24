@@ -783,3 +783,12 @@ page under the account button (More on a phone). Text is never smaller than 13px
 control on the purple ground gets darker when pressed, never lighter, so its white words keep 4.5 to 1. The bell and the
 sheets are today's own components in the new colours. The landing page is not part of this. The dashboard colour choice
 sits in the More sheet until Settings is rebuilt, which is a later batch.
+
+## 2026-12-24 — The redesigned Tips and One tip
+
+Built from the approved board. Tips are grouped by date, each group with what was kept; a row shows what the person keeps,
+and only a tip that is not simply paid carries a tag, in words. One tip is a sheet: who and how much, the note on lilac,
+the figures, how far the money got, then what can be done with the note. Hiding a note asks first, because it can't be
+undone yet. The board's "confirmed by our payment partner" became a "Checked" step, so no partner is mentioned. Where the
+real data can't back the drawing, the screen says less: the button for new tips names no number, and a group that may go
+on past what is loaded shows no total.

@@ -547,6 +547,10 @@ html:has(
   --pl: var(--dr-sheet-tile);
   --hl: var(--dr-sheet-link);
 }
+.dr .dpnt .dpnt-sheet .dpnt-hint {
+  margin: 0 0 16px;
+  line-height: 1.5;
+}
 .dr[data-look='dark'] .dpnt .dpnt-ico {
   color: #0b0b0b;
 }
