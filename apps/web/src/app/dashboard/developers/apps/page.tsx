@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { AppsScreen } from '@/components/dashboard-poster/developers/apps/apps-list';
+import { DevApps } from '@/components/dashboard-redesign/dev-apps';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 
 export const metadata: Metadata = { title: 'Apps · Developers' };
 
@@ -15,10 +17,7 @@ export const instant = false;
  * this request, it is not found. While the oauth_apps switch is off the routes it reads answer 404.
  */
 export default async function Page() {
-  if (!(await getDashboardPosterOn())) notFound();
-  return (
-    <Suspense>
-      <AppsScreen />
-    </Suspense>
-  );
+  const redesign = await getDashboardRedesignOn();
+  if (!redesign && !(await getDashboardPosterOn())) notFound();
+  return <Suspense>{redesign ? <DevApps /> : <AppsScreen />}</Suspense>;
 }

@@ -81,12 +81,27 @@ test('Design my page is rebuilt (batch 3)', () => {
   assert.equal(isRebuilt('/dashboard/studio/other'), false);
 });
 
+test('every Developers screen is rebuilt', () => {
+  for (const path of [
+    '',
+    '/keys',
+    '/webhooks',
+    '/log',
+    '/usage',
+    '/button',
+    '/apps',
+    '/apps/new',
+    '/apps/app_1',
+  ])
+    assert.equal(isRebuilt(`/dashboard/developers${path}`), true, path);
+});
+
 test('screens nobody has approved are never on the rebuilt list', () => {
   for (const path of [
     '/dashboard/business/other',
     '/dashboard/business/codes',
     '/dashboard/giving',
-    '/dashboard/developers',
+    '/dashboard/developers/other',
     '/dashboard/welcome',
   ])
     assert.equal(isRebuilt(path), false, path);

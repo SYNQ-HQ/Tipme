@@ -66,6 +66,11 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/business',
   // Create your business, and Print your codes (batch 4, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/business\/(apply|codes\/print)$/.test(pathname),
+  // Developers (batch 4, approved 24 Dec 2026).
+  (pathname) =>
+    /^\/dashboard\/developers(\/(keys|webhooks|log|usage|button|apps(\/[^/]+)?))?$/.test(
+      pathname,
+    ),
 ];
 
 /** The rebuilt screens a login with no page of its own (only a business, or a workplace) can use. */

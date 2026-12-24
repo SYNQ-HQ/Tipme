@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { RequestLogScreen } from '@/components/dashboard-poster/developers/request-log';
+import { DevLog } from '@/components/dashboard-redesign/dev-log';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 
 export const metadata: Metadata = { title: 'Request log · Developers' };
 
@@ -16,10 +18,7 @@ export const instant = false;
  * found, and no link leads here. Whether the developer API is open is the page's own read.
  */
 export default async function Page() {
-  if (!(await getDashboardPosterOn())) notFound();
-  return (
-    <Suspense>
-      <RequestLogScreen />
-    </Suspense>
-  );
+  const redesign = await getDashboardRedesignOn();
+  if (!redesign && !(await getDashboardPosterOn())) notFound();
+  return <Suspense>{redesign ? <DevLog /> : <RequestLogScreen />}</Suspense>;
 }

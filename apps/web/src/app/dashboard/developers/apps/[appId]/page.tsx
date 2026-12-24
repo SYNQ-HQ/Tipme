@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { AppScreen } from '@/components/dashboard-poster/developers/apps/app-page';
+import { DevApp } from '@/components/dashboard-redesign/dev-app';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 
 export const metadata: Metadata = { title: 'App · Developers' };
 
@@ -19,13 +21,14 @@ export default async function Page({
 }: {
   params: Promise<{ appId: string }>;
 }) {
-  if (!(await getDashboardPosterOn())) notFound();
+  const redesign = await getDashboardRedesignOn();
+  if (!redesign && !(await getDashboardPosterOn())) notFound();
   const { appId } = await params;
   // A client id only (app_ and 24 letters or digits); anything else is not an app.
   if (!/^app_[0-9A-Za-z]{24}$/.test(appId)) notFound();
   return (
     <Suspense>
-      <AppScreen clientId={appId} />
+      {redesign ? <DevApp clientId={appId} /> : <AppScreen clientId={appId} />}
     </Suspense>
   );
 }
