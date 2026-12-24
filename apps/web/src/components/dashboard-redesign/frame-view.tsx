@@ -80,11 +80,13 @@ export function RedesignFrameView({
   children: ReactNode;
 }) {
   const current = (href: string) =>
-    // A week or a month is a look back from Earnings.
+    // A week or a month is a look back from Earnings; the design is Settings' My page.
     isCurrent(
       pathname.startsWith('/dashboard/reports/')
         ? '/dashboard/earnings'
-        : pathname,
+        : pathname === '/dashboard/studio'
+          ? '/dashboard/settings'
+          : pathname,
       href,
     )
       ? 'page'

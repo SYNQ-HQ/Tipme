@@ -502,7 +502,15 @@ function ItemForm({
   };
   const showMissing = !result.ok && (tried || !action);
   return (
-    <fieldset className="pst-item">
+    // data-unsaved: typed here and not in the block yet (a sheet asks before it saves).
+    <fieldset
+      className="pst-item"
+      data-unsaved={
+        (action
+          ? JSON.stringify(draft) !== JSON.stringify(initial)
+          : !result.ok) || undefined
+      }
+    >
       <legend>{title}</legend>
       {fields({
         value: (k) => String(draft[k] ?? ''),

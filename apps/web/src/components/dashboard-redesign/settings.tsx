@@ -46,6 +46,7 @@ import { SettingsThanks } from './settings-thanks';
 import { Face, SetRow } from './settings-parts';
 import { Toast, useToast } from './toast';
 import { useLook } from './use-look';
+import { useWide } from './use-wide';
 
 const PATH = '/dashboard/settings';
 const PLAN_SIGNALS = ['pro.changed', 'profile.changed'] as const;
@@ -57,12 +58,6 @@ function onHash(tell: () => void) {
     window.removeEventListener('hashchange', tell);
     window.removeEventListener('popstate', tell);
   };
-}
-const WIDE = '(min-width: 861px)';
-function onWidth(tell: () => void) {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener('change', tell);
-  return () => query.removeEventListener('change', tell);
 }
 
 /**
@@ -89,11 +84,7 @@ function Settings() {
     () => location.hash,
     () => '',
   );
-  const wide = useSyncExternalStore(
-    onWidth,
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
+  const wide = useWide();
   const place = placeOf(hash);
   const part = place.part ?? (wide ? 'page' : null);
   const { text, say } = useToast();

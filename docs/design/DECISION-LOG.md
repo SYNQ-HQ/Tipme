@@ -873,3 +873,12 @@ computer keeps the list beside the part. Small jobs (name, links, tip amounts, u
 Notification choices save as they are tapped; words are saved with a button. The thank-you is edited only here, and the
 cover only in Design my page while that is on. What a page looks like is Design my page's to show, so the preview here says
 what the page says, not its style. The example tip in the plan comparison is ₦10,000, because ₦5,000 is also a Pro price.
+
+## 2026-12-24 — Design my page, redesigned
+
+Approved on the review board. Look, Cover, Blocks and Check beside a live preview; on a phone the preview comes first. The
+preview is only a picture: words are typed in one place, Settings, and nothing is typed on the page itself. Undo, Discard
+and Publish stay together, and Publish waits until something changed. A block opens in a sheet over a copy, so it reaches
+the page whole or not at all. The glad heart shows once the server says the design is live. TipMe's own covers are saved
+when picked, because the server keeps them with the profile and not the draft; the screen says so. Everything else waits
+for Publish.

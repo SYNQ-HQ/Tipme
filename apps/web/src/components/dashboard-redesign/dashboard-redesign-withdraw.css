@@ -236,6 +236,17 @@
   background: var(--dr-sheet-ink);
   color: var(--dr-sheet);
 }
+/* Today's dashboard darkens a hovered main button, and here its words are dark too: keep each
+   button's own two colours. */
+@media (hover: hover) and (pointer: fine) {
+  .dr
+    :is(.dr-panel, .dr-wdsheet)
+    .tm-button.tm-button--primary:not(:disabled):hover {
+    background: var(--dr-btn, var(--dr-sheet-tile));
+    color: var(--dr-btn-ink, var(--dr-sheet-ink));
+    box-shadow: none;
+  }
+}
 .dr :is(.dr-panel, .dr-wdsheet) .collect-bank__name {
   font-size: 23px;
   letter-spacing: -0.03em;

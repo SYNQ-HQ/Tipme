@@ -2,8 +2,9 @@
 
 - The owner approved batch 3 on the review board: Settings, Design my page and the Pro page. One branch and draft PR per screen, stacked on Print (#592), behind `dashboard_redesign`. None merged or deployed without the owner.
 - Ruling: paying for Pro from the TipMe balance asks for the withdrawal PIN while `withdrawal_pin` is on (ADR-0017 amended). Stopping Pro runs to the end of the paid month plus the days to pay. The card checkout stays the payment partner's page until TipMe's own payment page can take it.
-- Step 13, branch `feat/dashboard-redesign-pro`: the PIN on the server and the Pro page. Design my page follows.
+- Step 13, branch `feat/dashboard-redesign-pro`: the PIN on the server and the Pro page.
 - Step 14, branch `feat/dashboard-redesign-settings`: Settings, in eight parts. No server change.
+- Step 15, branch `feat/dashboard-redesign-studio`: Design my page, over today's own editor. No server change. The last screen of batch 3; batch 4 is approved and follows.
 
 # Current task: the redesigned dashboard, batch 2 (24 December 2026)
 

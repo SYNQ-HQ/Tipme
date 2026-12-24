@@ -1,4 +1,12 @@
-# Current handoff: the redesigned Settings (24 December 2026)
+# Current handoff: Design my page, redesigned (24 December 2026)
+
+- Branch `feat/dashboard-redesign-studio`, on top of the redesigned Settings; not merged. `components/dashboard-redesign/studio*.tsx` draw it, `dashboard-redesign-studio.css` styles it, `lib/redesign-studio.ts` holds the words and groups.
+- The draft, saving, the check, Publish, Discard and undo are still `useStudioEditor()`, and the preview, block forms and cover picker are today's own. `publish()` and `discard()` now answer whether they worked, and `onShowCover` lets a check's fix open the Cover part. Saving a block's photo moved to `app/dashboard/studio/save-photo.ts`.
+- TipMe's own covers are saved with `PUT /v1/me/cover-design` as soon as one is picked, so they show at once. The owner wants them to wait for Publish (24 December): the next branch, `feat/studio-cover-draft`.
+- Differences from the board: positioning a photo opens in place, not in a sheet; a saved photo can't be moved, only replaced; blocks move with buttons, not by dragging.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Earlier: the redesigned Settings (24 December 2026)
 
 - Branch `feat/dashboard-redesign-settings`, on top of the redesigned Pro page; not merged. `components/dashboard-redesign/settings*.tsx` draw the eight parts, `dashboard-redesign-settings.css` styles them, `lib/redesign-settings.ts` holds the parts, the old links that open them and the words.
 - Today's Settings logic moved out of its cards into hooks both designs use: `settings/sections/use-{my-page,thanks,security,connected-apps}.ts`, `useCloseAccount` (`data.tsx`), `useSavedPrefs` (`notifications.tsx`) and `lib/save-links.ts`. The requests and rules are the same; change them there, once.

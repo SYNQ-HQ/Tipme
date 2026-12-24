@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { PosterStudio } from '@/components/dashboard-poster/studio/poster-studio';
+import { StudioRedesign } from '@/components/dashboard-redesign/studio';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { StudioEditorRoute } from './studio-editor';
 
 export const metadata: Metadata = { title: 'Page Studio' };
@@ -10,14 +12,16 @@ export const metadata: Metadata = { title: 'Page Studio' };
 export const instant = false;
 
 /**
- * Page Studio: the poster Studio while the dashboard_poster switch is on (reference #/studio), today's
- * editor otherwise. Both call useStudioEditor, so the draft, Publish and the check are the same.
+ * Page Studio: the redesigned Design my page while the dashboard_redesign switch is on (a login with
+ * no page keeps the one below), the poster Studio while the dashboard_poster switch is on (reference #/studio), today's
+ * editor otherwise. All three call useStudioEditor, so the draft, Publish and the check are the same.
  * The switch is read on the server for each request; a failed read is off.
  */
 export default async function StudioPage() {
-  return (await getDashboardPosterOn()) ? (
-    <PosterStudio />
-  ) : (
-    <StudioEditorRoute />
-  );
+  const [redesign, poster] = await Promise.all([
+    getDashboardRedesignOn(),
+    getDashboardPosterOn(),
+  ]);
+  const today = poster ? <PosterStudio /> : <StudioEditorRoute />;
+  return redesign ? <StudioRedesign today={today} /> : today;
 }

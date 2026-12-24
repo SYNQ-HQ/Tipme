@@ -66,9 +66,13 @@ test('Settings is rebuilt (batch 3)', () => {
   assert.equal(isRebuilt('/dashboard/settings/other'), false);
 });
 
+test('Design my page is rebuilt (batch 3)', () => {
+  assert.equal(isRebuilt('/dashboard/studio'), true);
+  assert.equal(isRebuilt('/dashboard/studio/other'), false);
+});
+
 test('screens nobody has approved are never on the rebuilt list', () => {
   for (const path of [
-    '/dashboard/studio',
     '/dashboard/business',
     '/dashboard/giving',
     '/dashboard/developers',
