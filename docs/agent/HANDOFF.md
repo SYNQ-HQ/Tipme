@@ -1,3 +1,10 @@
+# Current handoff: the redesigned Earnings (24 December 2026)
+
+- Branch `feat/dashboard-redesign-earnings`, on top of the tip moment (#586); not merged. New in `components/dashboard-redesign/`: `earnings.tsx`, `earnings-period.tsx`, `chart.tsx`, `look-back.tsx` (the week and month rows, shared with Home), `dashboard-redesign-earnings.css`; words in `lib/redesign-earnings.ts`. Every read is today's `use-earnings.ts`.
+- An answer for another range or period never shows under the one chosen: while it is read there are placeholders, and a failure says so with Try again.
+- Differences from the board: Free keeps "Where tips came from", which it has today, so the Pro card no longer lists it as a Pro extra; the average for one week, month or year is after TipMe's fee, and says so; money kept without a bank, or held for a refund, has its own notice; best day is not repeated among the facts.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, a screen reader.
+
 # Current handoff: a tip arriving in the redesigned dashboard (24 December 2026)
 
 - Branch `feat/dashboard-redesign-moment`, on top of the redesigned Home; not merged. `lib/tip-arrival.ts` holds the rules, `components/dashboard-redesign/tip-arrivals.tsx` applies them on every rebuilt screen, `tip-moment.tsx` draws the moment and the line. The bell keeps its other news and the one tip sound (background tab only), and leaves tips to this (`tipsTold`).

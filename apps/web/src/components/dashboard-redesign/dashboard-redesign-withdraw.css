@@ -313,10 +313,10 @@
   .dr .dr-quick {
     gap: 6px;
   }
-  .dr .dr-notice {
+  .dr .dr-notice:has(.dr-btn) {
     flex-wrap: wrap;
   }
-  .dr .dr-notice > span {
+  .dr .dr-notice:has(.dr-btn) > span {
     flex: 1 1 100%;
   }
 }

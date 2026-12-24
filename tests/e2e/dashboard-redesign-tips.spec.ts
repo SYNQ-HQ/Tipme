@@ -37,10 +37,13 @@ test('off, Tips is as it is today; on, only rebuilt screens change', async ({
 
   // Following the menu to a screen that isn't rebuilt leaves the new frame, without a reload.
   await page
-    .getByRole('navigation', { name: 'Main', exact: true })
-    .getByRole('link', { name: 'Earnings' })
+    .getByRole('button', { name: 'Your account and more pages' })
     .click();
-  await expect(page).toHaveURL(/\/dashboard\/earnings$/);
+  await page
+    .locator('dialog.dr-more')
+    .getByRole('link', { name: 'Settings' })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard\/settings/);
   await expect(page.locator('main.dr')).toHaveCount(0);
 });
 

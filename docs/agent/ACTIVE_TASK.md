@@ -1,3 +1,9 @@
+# Current task: the redesigned dashboard, batch 2 (24 December 2026)
+
+- The owner approved batch 2 on the review board: Earnings, Your week and month, Campaigns, One campaign, My QR and Print, including the parts marked "not built yet" there. One branch and draft PR per screen, stacked on batch 1 (step 6, #586). None merged or deployed without the owner.
+- Ruling: the heart's faces may be used where something is being made, is missing or failed, never on a failed payment or withdrawal.
+- Step 7, branch `feat/dashboard-redesign-earnings`: Earnings on the rebuilt list. No API or money change.
+
 # Current task: the redesigned dashboard, batch 1 (24 December 2026)
 
 - Six pull requests into `dev`, none merged or deployed without the owner: (1) the `dashboard_redesign` switch and the new frame, branch `feat/dashboard-redesign-frame`; (2) the withdrawal PIN on the server, `feat/withdrawal-pin-server`; (3) Tips and One tip; (4) Withdraw with the PIN; (5) Home; (6) a tip arriving.

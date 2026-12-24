@@ -10,9 +10,7 @@ import type {
   DashboardSummary,
   EarningsSummary,
   MomentView,
-  MonthlyRecapListItem,
   MyProfile,
-  WeeklyReportData,
 } from '@tipme/contracts';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useWhatsNew } from '@/components/dashboard/whats-new-context';
@@ -23,7 +21,6 @@ import { track } from '@/lib/analytics';
 import { formatNaira } from '@/lib/demo-amount';
 import { tipsCoveredLine } from '@/lib/fee-waiver-recipient';
 import { resolveContext } from '@/lib/landing/context';
-import { monthNameOf } from '@/lib/month-share';
 import type { AttentionItem } from '@/lib/owner-attention';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { keepLine } from '@/lib/poster-home';
@@ -36,6 +33,7 @@ import { hasNewUpdates } from '@/lib/whats-new';
 import { Avatar } from './frame-view';
 import { noticeWords } from './home-words';
 import { Dot } from './more-links';
+import { LookBackRows } from './look-back';
 import { CardLink, GoRow, Money } from './parts';
 
 /** What was kept this week, against the last, and each of the last seven days. */
@@ -165,14 +163,9 @@ export function SharingCard({ pro, now }: { pro: boolean; now: Date }) {
   const panel = usePanel<MomentView[]>('/v1/me/moments', {
     live: ['moments.changed'],
   });
-  const reports = usePanel<{ week: string; data: WeeklyReportData }[]>(
-    '/v1/me/reports',
-    { live: ['reports.changed'] },
-  );
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
   const moment = momentCopy(panel.data, now.getTime(), false);
-  const week = reports.data?.[0]?.week ?? null;
   const toggle = async () => {
     if (!moment.id || busy) return;
     setBusy(true);
@@ -213,37 +206,8 @@ export function SharingCard({ pro, now }: { pro: boolean; now: Date }) {
       <p role="status" className="dr-small">
         {said}
       </p>
-      {week && (
-        <GoRow
-          title="Your week"
-          small="What came in, and a card to share"
-          href={`/dashboard/reports/${week}`}
-        />
-      )}
-      {pro ? (
-        <MonthRow />
-      ) : (
-        <GoRow
-          title="Your month"
-          small="A longer look back. Comes with Pro"
-          href="/dashboard/pro"
-        />
-      )}
+      <LookBackRows pro={pro} />
     </section>
-  );
-}
-
-/** Pro's newest monthly recap; nothing while there is none. */
-function MonthRow() {
-  const recaps = usePanel<MonthlyRecapListItem[]>('/v1/me/recaps');
-  const latest = recaps.data?.[0];
-  if (!latest) return null;
-  return (
-    <GoRow
-      title="Your month"
-      small={`A longer look back at ${monthNameOf(latest.month)}`}
-      href={`/dashboard/reports/month/${latest.month}`}
-    />
   );
 }
 

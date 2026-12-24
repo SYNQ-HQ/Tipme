@@ -816,3 +816,13 @@ only on Home, with nothing open and nothing touched for five seconds. Anywhere e
 corner on a computer) for ten seconds, with "See it"; over an open sheet the line has no button until the sheet is
 closed. Tips that came while the person was away are told together. Hiding tip details in pop-ups now hides the amount
 as well as the name and note. There is one sound, for a new tip in a background tab.
+
+## 2026-12-24 — The redesigned Earnings, and where the heart may appear
+
+The owner approved the second batch of the board. Earnings reads top to bottom: what was kept over a range and its
+chart, four figures, then one week, month or year beside where tips came from. The fee is shown as the share really
+taken, not a fixed rate. While amounts are hidden the bars lie flat, since their heights would give the amounts away.
+Free sees its all-time total, the same figures and sources, and an example chart marked as one.
+
+The heart's faces (glad, puzzled, busy, sorry) may be used wherever something is being made, is missing or fails, but
+never on a failed payment or withdrawal, where a cute face could look careless.
