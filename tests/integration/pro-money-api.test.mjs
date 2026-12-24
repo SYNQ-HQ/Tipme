@@ -127,6 +127,34 @@ test('switched on: the balance is offered, and a balance payment makes the page 
   assert.equal(page.plan, 'pro');
 });
 
+test('with the withdrawal PIN on, the balance asks for it; a card never takes one', async () => {
+  await reset();
+  await setSwitch(database.pool, 'withdrawal_pin', true);
+  try {
+    const { cookie } = await ada();
+    const none = await buy(on.api, cookie, { method: 'balance', pin: '4826' });
+    assert.equal(none.status, 409);
+    assert.equal((await json(none)).error.code, 'WITHDRAWAL_PIN_NOT_SET');
+    assert.equal(
+      (await buy(on.api, cookie, { method: 'balance', pin: '48' })).status,
+      400,
+    );
+    const card = await buy(on.api, cookie, { pin: '4826' });
+    assert.equal(card.status, 400);
+    assert.equal((await json(card)).error.code, 'VALIDATION_FAILED');
+    assert.equal(
+      (
+        await q(
+          `SELECT 1 FROM pro_purchases WHERE status <> 'PAID' AND status <> 'FAILED'`,
+        )
+      ).length,
+      0,
+    );
+  } finally {
+    await setSwitch(database.pool, 'withdrawal_pin', false);
+  }
+});
+
 test('a balance payment with auto-renew is refused: auto-renew is a card opt-in', async () => {
   await reset();
   const { cookie } = await ada();

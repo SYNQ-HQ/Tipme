@@ -13620,6 +13620,10 @@
                   },
                   "autoRenew": {
                     "type": "boolean"
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{4}$"
                   }
                 },
                 "required": [

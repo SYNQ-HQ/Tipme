@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withdrawalPinSchema } from './withdrawal-pin.js';
 import { opsReasonSchema } from './ops.js';
 
 /**
@@ -135,6 +136,20 @@ export const proPurchaseRequestSchema = z
   })
   .strict();
 export type ProPurchaseRequest = z.infer<typeof proPurchaseRequestSchema>;
+
+/**
+ * A person's own Pro: the same, with their withdrawal PIN for a payment from the balance, needed while
+ * `GET /v1/me/withdrawal-pin` says `required` (ADR-0017). Checked, never stored or logged. A card
+ * payment has no PIN and refuses one, as do Business Pro and Giving Pro.
+ */
+export const myProPurchaseRequestSchema = proPurchaseRequestSchema
+  .extend({ pin: withdrawalPinSchema.optional() })
+  .strict()
+  .refine((body) => body.pin === undefined || body.method === 'balance', {
+    path: ['pin'],
+    message: 'only with a payment from the balance',
+  });
+export type MyProPurchaseRequest = z.infer<typeof myProPurchaseRequestSchema>;
 
 export const PRO_PURCHASE_STATUSES = [
   'PENDING',

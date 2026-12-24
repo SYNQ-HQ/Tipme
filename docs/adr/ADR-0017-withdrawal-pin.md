@@ -15,6 +15,7 @@ Anyone holding a signed-in session can withdraw the balance. The money goes only
 The owner's rules:
 
 - 4 digits, entered on every withdrawal of a person's own balance (`POST /v1/me/withdrawals`). Business, Giving and developer app withdrawals are unchanged.
+- Also entered when a person pays for Pro from their TipMe balance (`POST /v1/me/pro/purchases`, `method: balance`; owner, 24 December 2026, batch 3). The same PIN, tries, lock and 24-hour wait. Paying by card or bank transfer asks for none.
 - An emailed code comes before setting one. One digit four times, and runs up or down, are refused.
 - Five wrong tries lock withdrawals until a new PIN is set with an emailed code. The lock does not wear off.
 - Replacing a PIN, locked or not, makes withdrawals wait 24 hours. The first PIN works at once.
@@ -29,6 +30,8 @@ Engineering choices under them:
 5. **Retries.** A request already accepted is found by its idempotency key before the PIN is looked at. Its retry gets the same answer whatever PIN it carries, and is never a wrong try.
 6. **After a sign-in email change**, a set PIN can't be replaced for 72 hours, as for bank changes: a stolen session could otherwise move the email and receive the code. A first PIN is allowed. It gives a thief nothing new, because withdrawals still go only to the bank already saved, which the same 72 hours protect.
 7. **Account reset keeps the PIN**, its lock and its wait, so a reset is no way round them. **Closing the account deletes it.**
+
+8. **Paying for Pro from the balance** uses the same two checks as a withdrawal: before the payment partner is asked about the balance, and again in the transaction that opens the purchase and reserves the money. A retry by its key is found first and never judged. Wrong tries on either count together.
 
 ## Options considered
 
@@ -54,7 +57,7 @@ Support needs an answer for "I'm locked out and my email just changed": they wai
 
 ## Validation evidence
 
-`packages/database/test/integration/withdrawal-pin.test.mjs`, `tests/integration/withdrawal-pin-api.test.mjs`, `packages/contracts/test/withdrawal-pin.test.mjs`. Results are in the pull request.
+`packages/database/test/integration/withdrawal-pin.test.mjs`, `packages/database/test/integration/pro-balance.test.mjs`, `tests/integration/withdrawal-pin-api.test.mjs`, `tests/integration/pro-money-api.test.mjs`, `packages/contracts/test/withdrawal-pin.test.mjs`. Results are in the pull request.
 
 ## Linked PRD requirements
 
