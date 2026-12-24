@@ -26,7 +26,8 @@ test('off, Tips is as it is today; on, only rebuilt screens change', async ({
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
   await page.goto('/dashboard/tips');
-  await expect(page.locator('main.dashboard-page')).toBeVisible();
+  // Not the loading screen's own <main>, which can still be there for a moment.
+  await expect(page.locator('main[data-area=recipient]')).toBeVisible();
   await expect(page.locator('main.dr')).toHaveCount(0);
 
   await redesignOn(page);
