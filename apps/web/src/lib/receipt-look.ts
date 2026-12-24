@@ -62,6 +62,46 @@ const MODE_FIXED: Record<'light' | 'dark', Record<string, string>> = {
   },
 };
 
+/** The receipt paper in light, and always at a business: cream with ink, whatever the style. */
+const CREAM: Record<string, string> = {
+  rc: '#fbfaf6',
+  rcfg: '#0b0b0b',
+  rcsub: '#45423d',
+  rcdash: '#b9b4ab',
+  rcline: '#e4e0d8',
+  rcring: 'rgba(0, 0, 0, 0)',
+  rcshade: 'rgba(0, 0, 0, 0.45)',
+  rcacc: '#7a32f9',
+  rcaccfg: '#ffffff',
+  rclink: '#5a22cc',
+  rcwarn: '#9a4405',
+  rcbad: '#b3261e',
+  rcnote: '#f1eee7',
+  rcedge: '#8a857d',
+};
+
+/**
+ * The receipt paper in dark (owner, 24 Dec 2026, "Dark receipts approved"): the style's own raised
+ * dark surface and ink, its accent on Done. Written out per mode, not with light-dark(): the build
+ * rewrites that to follow the sheet's own mode, not one a creator fixed.
+ */
+const darkPaper = (named: Record<string, string>): Record<string, string> => ({
+  rc: named.card2 ?? '',
+  rcfg: named.fg ?? '',
+  rcsub: named.sub ?? '',
+  rcdash: '#7d766b',
+  rcline: 'rgba(255, 255, 255, 0.14)',
+  rcring: 'rgba(255, 255, 255, 0.09)',
+  rcshade: 'rgba(0, 0, 0, 0.8)',
+  rcacc: named.acc ?? '',
+  rcaccfg: named.accfg ?? '',
+  rclink: named.hl ?? '',
+  rcwarn: named.warn ?? '',
+  rcbad: named.bad ?? '',
+  rcnote: named.card ?? '',
+  rcedge: named.fld ?? '',
+});
+
 /** One mode's tokens as the board's names (pb.css .pbcl): the style's neutrals and accent. */
 export function receiptTokens(
   tokens: StudioTokenMap,
@@ -85,6 +125,7 @@ export function receiptTokens(
     avfg: pick('bg', ''),
     ...fixed,
   };
+  Object.assign(named, mode === 'dark' ? darkPaper(named) : CREAM);
   // styleTokens drops any key or value that is not plain; its prefix becomes the board's.
   const safe: Record<string, string> = {};
   for (const [key, value] of Object.entries(
