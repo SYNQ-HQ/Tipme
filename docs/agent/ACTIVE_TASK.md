@@ -5,6 +5,11 @@
 - Step 1 changes nothing anyone sees: no screen is on the rebuilt list yet. Its pull request is #581.
 - Step 3, branch `feat/dashboard-redesign-tips` (on top of step 1), puts Tips and One tip on the rebuilt list. Reads, rules and requests are today's own (`useTips()`); no API or money change.
 
+# Current task: the withdrawal PIN, server only (24 December 2026)
+
+- Branch `feat/withdrawal-pin-server` from `origin/dev`; one draft PR into `dev`, not merged or deployed. A 4-digit PIN on a person's own withdrawals (`POST /v1/me/withdrawals`), `GET`/`PUT /v1/me/withdrawal-pin` and `POST /v1/me/withdrawal-pin/code`, behind the money switch `withdrawal_pin` (off, marked `notBuilt`). ADR-0017; migration 0181. D-04 and D-06 stay OPEN.
+- Next: the screens that set and ask for the PIN (a separate branch), which remove the `notBuilt` mark.
+
 # Current task: measuring paid tips and sharing (22 December 2026)
 
 - Branch `feat/measurement`, plan `docs/superpowers/plans/2026-12-22-measurement.md`; two PRs into `dev`, neither merged or deployed. First: server, privacy page, Ops words and records (migrations 0179 and 0180). Second (`feat/measurement-web`, built on the first): the web sends amount choice, channel and per-page link and QR shares, and resends a tip once without `measure` when an older API copy refuses it. Both are built. Ruling in ADR-0010 (amendment of 22 Dec); D-07 stays OPEN.

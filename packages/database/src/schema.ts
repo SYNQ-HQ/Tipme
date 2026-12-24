@@ -218,7 +218,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -254,7 +254,39 @@ export const emailCodeLockouts = pgTable(
     primaryKey({ columns: [table.email, table.purpose] }),
     check(
       'email_code_purpose_lockouts_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')`,
+    ),
+  ],
+);
+
+/**
+ * Each person's withdrawal PIN (owner, 24 Dec 2026; ADR-0017), one row once they have set one. Only
+ * a salted scrypt hash of the PIN keyed with a server secret, never the PIN. `version` changes with
+ * every new PIN, so a request checked against the old one can't go on under the new one. Kept by an
+ * account reset; deleteAccount removes the row.
+ */
+export const withdrawalPins = pgTable(
+  'withdrawal_pins',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id),
+    pinHash: text('pin_hash').notNull(),
+    version: uuid('version').notNull(),
+    /** Wrong tries in a row since the last right one; the fifth locks. */
+    failures: integer('failures').notNull().default(0),
+    /** Five wrong tries: withdrawals stay refused until a new PIN is set. */
+    lockedAt: timestamp('locked_at', { withTimezone: true }),
+    /** After a new PIN replaced one: no withdrawal before this. */
+    waitUntil: timestamp('wait_until', { withTimezone: true }),
+    setAt: timestamp('set_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check('withdrawal_pins_hash', sql`pin_hash LIKE 'scrypt$%'`),
+    check(
+      'withdrawal_pins_failures',
+      sql`failures BETWEEN 0 AND 5 AND (failures = 5) = (locked_at IS NOT NULL)`,
     ),
   ],
 );

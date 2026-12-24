@@ -35,6 +35,16 @@ export const apiErrorCodes = [
   'WITHDRAWAL_UNAVAILABLE',
   'WITHDRAWALS_PAUSED',
   'WITHDRAWALS_SWITCHED_OFF',
+  // The withdrawal PIN (24 Dec 2026, ADR-0017): none set yet; none sent; a wrong one (`triesLeft`);
+  // locked after five; the 24 hours after a new one, and the 72 hours after the sign-in email moved
+  // when none can be replaced (both `availableFrom`); one too easy to guess.
+  'WITHDRAWAL_PIN_NOT_SET',
+  'WITHDRAWAL_PIN_REQUIRED',
+  'WITHDRAWAL_PIN_WRONG',
+  'WITHDRAWAL_PIN_LOCKED',
+  'WITHDRAWAL_PIN_WAIT',
+  'WITHDRAWAL_PIN_HELD',
+  'WITHDRAWAL_PIN_TOO_EASY',
   'PAYOUT_SETUP_NEEDED',
   'PAYOUT_DESTINATION_NEEDED',
   'PAYOUT_DESTINATION_REFUSED',
@@ -359,8 +369,13 @@ export interface ApiErrorResponse {
      * digits), for the summary to show before the giver gives again (Task 19).
      */
     giverTotalMinor?: string;
-    /** LIVE_KEY_HELD: when live keys can be made or rolled again (ISO 8601). */
+    /**
+     * When this can be done again (ISO 8601). LIVE_KEY_HELD: live keys can be made or rolled.
+     * WITHDRAWAL_PIN_WAIT: withdrawals open. WITHDRAWAL_PIN_HELD: the PIN can be replaced.
+     */
     availableFrom?: string;
+    /** WITHDRAWAL_PIN_WRONG: tries left before withdrawals lock, 1 to 4. */
+    triesLeft?: number;
     /**
      * SIGN_IN_LOCKED and TOO_MANY_CODES from a route that sends an email code: whole seconds until a
      * new code can be asked for (the lock's end, or when the oldest code of the hour ages out). The

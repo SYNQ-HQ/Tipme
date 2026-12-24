@@ -167,4 +167,8 @@ export const PREVIOUS_SAMPLES = {
   business_pro_renewal_failed: MAIL_TYPES.business_pro_renewal_failed.sample,
   business_pro_ended: MAIL_TYPES.business_pro_ended.sample,
   business_pro_price_notice: MAIL_TYPES.business_pro_price_notice.sample,
+  // The withdrawal PIN (ADR-0017): new types.
+  withdrawal_pin_code: MAIL_TYPES.withdrawal_pin_code.sample,
+  withdrawal_pin_changed: MAIL_TYPES.withdrawal_pin_changed.sample,
+  withdrawal_pin_locked: MAIL_TYPES.withdrawal_pin_locked.sample,
 };

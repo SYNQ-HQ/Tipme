@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { TipPurpose } from './checkout.js';
+import { withdrawalPinSchema } from './withdrawal-pin.js';
 
 /** What a recipient's dashboard shows. Amounts are decimal strings of minor units. */
 export interface DashboardSummary {
@@ -245,6 +246,15 @@ export const withdrawalRequestSchema = z
     amountMinor: z.string().regex(/^\d{1,12}$/),
     feePaidBy: z.enum(['user', 'tipme']).optional(),
   })
+  .strict();
+
+/**
+ * A person's own withdrawal (`POST /v1/me/withdrawals`): the same, with their withdrawal PIN, needed
+ * while `GET /v1/me/withdrawal-pin` says `required` (ADR-0017). It is checked, never stored or logged,
+ * and ignored while the switch is off. A business's request has no PIN and refuses one.
+ */
+export const myWithdrawalRequestSchema = withdrawalRequestSchema
+  .extend({ pin: withdrawalPinSchema.optional() })
   .strict();
 
 /** What the recipient can withdraw now and, if nothing, why. Amounts are minor units of NGN. */

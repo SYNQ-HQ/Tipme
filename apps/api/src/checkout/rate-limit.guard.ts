@@ -64,7 +64,8 @@ type RateLimitedRoute =
   | 'developer_keys'
   | 'developer_test_events'
   | 'oauth_authorize'
-  | 'developer_apps';
+  | 'developer_apps'
+  | 'withdrawal_pin';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -82,6 +83,9 @@ const LIVE_CONNECTS_PER_USER_PER_MIN = 30;
 // 15 minutes; past them the receipt polls as it does with live updates off.
 const TIP_LIVE_CONNECTS_PER_WINDOW = 10;
 const TIP_LIVE_CONNECT_WINDOW_MS = 900_000;
+// Withdrawals sent with a PIN (ADR-0017), per signed-in person: each may cost one slow hash. Wrong
+// tries stop at five in the database; this only keeps a script from loading the server.
+const WITHDRAWAL_PINS_PER_USER_PER_MIN = 20;
 // TipMe's own payment page, per tip: each read or opening may ask the payment partner once. A page
 // reads on load and opens once, so 30 a minute is far past real use.
 const TIP_PAYMENT_PER_MIN = 30;
@@ -214,7 +218,13 @@ export class RateLimitGuard implements CanActivate {
         windowMs: 60_000,
       });
     // Counted by their routes themselves, per tip and only once its token checked out.
-    if (route === 'tip_live_connect' || route === 'tip_payment') return true;
+    if (
+      route === 'tip_live_connect' ||
+      route === 'tip_payment' ||
+      // Counted by consumeForPerson, only for a withdrawal that carries a PIN.
+      route === 'withdrawal_pin'
+    )
+      return true;
     if (route === 'business_apply')
       return this.count(route, `user:${userId}`, {
         limit: BUSINESS_APPLICATIONS_PER_USER_PER_HOUR,
@@ -437,22 +447,28 @@ export class RateLimitGuard implements CanActivate {
 
   /**
    * For a route where only some requests count, or that counts per person only once signed in:
-   * `ops_request` (per hour) and `live_connect_user` (per minute). Both fail open, as count() does.
+   * `ops_request` (per hour), `live_connect_user` and `withdrawal_pin` (per minute). All fail open,
+   * as count() does.
    */
   async consumeForPerson(
-    route: 'ops_request' | 'live_connect_user',
+    route: 'ops_request' | 'live_connect_user' | 'withdrawal_pin',
     userId: string,
   ): Promise<void> {
-    await this.count(
-      route,
-      `user:${userId}`,
-      route === 'ops_request'
-        ? {
-            limit: this.config.RATE_LIMIT_OPS_REQUEST_PER_HOUR,
-            windowMs: 3_600_000,
-          }
-        : { limit: LIVE_CONNECTS_PER_USER_PER_MIN, windowMs: 60_000 },
-    );
+    const window = {
+      ops_request: {
+        limit: this.config.RATE_LIMIT_OPS_REQUEST_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      live_connect_user: {
+        limit: LIVE_CONNECTS_PER_USER_PER_MIN,
+        windowMs: 60_000,
+      },
+      withdrawal_pin: {
+        limit: WITHDRAWAL_PINS_PER_USER_PER_MIN,
+        windowMs: 60_000,
+      },
+    }[route];
+    await this.count(route, `user:${userId}`, window);
   }
 
   /**

@@ -1268,6 +1268,13 @@
       "when": 1797963019332,
       "tag": "0180_tip_measures",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1798093584011,
+      "tag": "0181_withdrawal_pin",
+      "breakpoints": true
     }
   ]
 }

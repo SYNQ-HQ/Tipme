@@ -558,6 +558,33 @@ test('a business balance and its withdrawals', async (t) => {
   );
 
   await t.test(
+    'the withdrawal PIN switch asks nothing of a business (ADR-0017)',
+    async () => {
+      await database.fresh();
+      const shared = await atBusiness();
+      await paidTip(shared);
+      await q(
+        `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+         VALUES ('withdrawal_pin', true, 'staff', now(), 'Test')`,
+      );
+      const made = await withdraw(shared.businessId, 500000n);
+      assert.equal(made.replayed, false);
+      // The same owner's own balance does ask.
+      assert.equal(
+        await codeOf(
+          requestWithdrawal(db, {
+            profileId: TOBI.id,
+            amountMinor: 200000n,
+            idempotencyKey: randomUUID(),
+            providers: { active: provider(), withdrawOnly: [] },
+          }),
+        ),
+        'WITHDRAWAL_PIN_NOT_SET',
+      );
+    },
+  );
+
+  await t.test(
     'a retry with the same key replays; another amount on it, or a person’s key, conflicts',
     async () => {
       await database.fresh();

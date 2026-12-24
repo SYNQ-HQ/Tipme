@@ -79,6 +79,7 @@ export const FEATURE_SWITCHES = [
   // The redesigned dashboard (owner, 24 Dec 2026): its own switch, apart from dashboard_poster. Only
   // screens that are rebuilt and approved change; every other one keeps the look it has today.
   'dashboard_redesign',
+  'withdrawal_pin',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -407,6 +408,19 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: false,
     default: false,
     env: null,
+  },
+  withdrawal_pin: {
+    label: 'Withdrawal PIN',
+    description:
+      'A person enters their 4-digit PIN each time they withdraw their own balance, and sets one first with a code we email them. Business, Giving and developer app withdrawals are unchanged. Off, withdrawals ask for no PIN.',
+    money: true,
+    // Off, and never what a withdrawal falls back to: it reads this switch from the database each
+    // time, and one that can't be read refuses the withdrawal (ADR-0017).
+    default: false,
+    env: null,
+    // The server part only (24 Dec 2026). On without the screens that set and ask for the PIN,
+    // nobody could withdraw: the step that adds them removes this mark.
+    notBuilt: true,
   },
 };
 

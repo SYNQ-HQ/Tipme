@@ -68,6 +68,7 @@ import {
   signInLockouts,
   supportRequests,
   users,
+  withdrawalPins,
 } from '../schema.js';
 import {
   cancelResetsOnDeletion,
@@ -1348,6 +1349,10 @@ export function deleteAccount(
       await tx
         .delete(changelogReads)
         .where(eq(changelogReads.userId, input.userId));
+      // The withdrawal PIN's hash and lock too (ADR-0017). An account reset keeps them.
+      await tx
+        .delete(withdrawalPins)
+        .where(eq(withdrawalPins.userId, input.userId));
       return { handle: row?.handleLower ?? '' };
     });
     // After the commit: an account's photos must not outlive it in the bucket.

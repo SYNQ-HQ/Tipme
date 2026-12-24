@@ -16396,6 +16396,141 @@
         ]
       }
     },
+    "/v1/me/withdrawal-pin": {
+      "get": {
+        "operationId": "WithdrawalPin.state",
+        "tags": [
+          "WithdrawalPin"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "WithdrawalPin.set",
+        "tags": [
+          "WithdrawalPin"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{4}$"
+                  }
+                },
+                "required": [
+                  "emailCode",
+                  "pin"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "auth_verify",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/withdrawal-pin/code": {
+      "post": {
+        "operationId": "WithdrawalPin.requestCode",
+        "tags": [
+          "WithdrawalPin"
+        ],
+        "responses": {
+          "202": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "auth_code",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/withdrawal-quote": {
       "get": {
         "operationId": "Dashboard.quoteWithdrawal",
@@ -16523,6 +16658,10 @@
                       "user",
                       "tipme"
                     ]
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{4}$"
                   }
                 },
                 "required": [
@@ -35541,6 +35680,13 @@
                   "WITHDRAWAL_UNAVAILABLE",
                   "WITHDRAWALS_PAUSED",
                   "WITHDRAWALS_SWITCHED_OFF",
+                  "WITHDRAWAL_PIN_NOT_SET",
+                  "WITHDRAWAL_PIN_REQUIRED",
+                  "WITHDRAWAL_PIN_WRONG",
+                  "WITHDRAWAL_PIN_LOCKED",
+                  "WITHDRAWAL_PIN_WAIT",
+                  "WITHDRAWAL_PIN_HELD",
+                  "WITHDRAWAL_PIN_TOO_EASY",
                   "PAYOUT_SETUP_NEEDED",
                   "PAYOUT_DESTINATION_NEEDED",
                   "PAYOUT_DESTINATION_REFUSED",
