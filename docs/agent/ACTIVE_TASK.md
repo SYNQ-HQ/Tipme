@@ -4,11 +4,12 @@
 - The approved review board (`design-review/`, not committed) is the source for markup, words and values. Only batch 1 is approved to build. The landing page, money logic, fees and payouts are off limits, except the approved PIN.
 - Step 1 changes nothing anyone sees: no screen is on the rebuilt list yet. Its pull request is #581.
 - Step 3, branch `feat/dashboard-redesign-tips` (on top of step 1), puts Tips and One tip on the rebuilt list. Reads, rules and requests are today's own (`useTips()`); no API or money change.
+- Step 4, branch `feat/dashboard-redesign-withdraw` (on top of steps 2 and 3), puts Withdraw on the rebuilt list with the PIN screens, and makes the admin refuse the two switches in the wrong order.
 
 # Current task: the withdrawal PIN, server only (24 December 2026)
 
 - Branch `feat/withdrawal-pin-server` from `origin/dev`; one draft PR into `dev`, not merged or deployed. A 4-digit PIN on a person's own withdrawals (`POST /v1/me/withdrawals`), `GET`/`PUT /v1/me/withdrawal-pin` and `POST /v1/me/withdrawal-pin/code`, behind the money switch `withdrawal_pin` (off, marked `notBuilt`). ADR-0017; migration 0181. D-04 and D-06 stay OPEN.
-- Next: the screens that set and ask for the PIN (a separate branch), which remove the `notBuilt` mark.
+- The screens that set and ask for the PIN are step 4 above; it removed the `notBuilt` mark.
 
 # Current task: measuring paid tips and sharing (22 December 2026)
 

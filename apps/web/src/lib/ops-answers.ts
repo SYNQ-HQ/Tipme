@@ -226,6 +226,10 @@ const REFUSALS: Record<string, string> = {
     'Cloudflare gave no usable answer about the keys, so it can’t be turned on yet. Try again in a few minutes. Nothing changed.',
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on. Nothing changed.',
+  SWITCH_NEEDS_ANOTHER_ON:
+    'The withdrawal PIN needs the redesigned dashboard: only its Withdraw screen can ask for a PIN. Turn the redesigned dashboard on first. Nothing changed.',
+  SWITCH_NEEDED_BY_ANOTHER:
+    'The withdrawal PIN is on and only the redesigned dashboard can ask for it, so nobody could withdraw. Turn the PIN off first. Nothing changed.',
   APPROVAL_NO_APPROVER:
     'Nobody who can approve this is set up yet. Nothing changed; ask an owner to give someone changelog.publish.',
 };

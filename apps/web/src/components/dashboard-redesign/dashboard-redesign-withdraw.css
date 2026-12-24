@@ -1,0 +1,322 @@
+/*
+ * The redesigned Withdraw and the withdrawal PIN (approved on the review board, 24 Dec 2026), and the
+ * white panel other rebuilt screens change things on. Behind dashboard_redesign: every rule sits
+ * under .dr (dashboard-redesign.css has the looks and the frame; the tips sheet has cards and rows).
+ */
+
+.dr .dr-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+/* ---------- a white panel, for changing ---------- */
+.dr .dr-panel {
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--dr-sheet);
+  color: var(--dr-sheet-ink);
+}
+.dr .dr-panel :focus-visible {
+  outline-offset: 2px;
+}
+.dr .dr-panel h2 {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.dr .dr-panel h2:focus {
+  outline: 0;
+}
+.dr .dr-panel .dr-btn {
+  margin-top: 10px;
+}
+.dr[data-look='dark'] .dr-panel .dr-btn--black:not(:disabled) {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr .dr-panel .dr-bone {
+  background: #ece8f3;
+}
+.dr[data-look='dark'] .dr-panel .dr-bone {
+  background: #ffffff1a;
+}
+.dr .dr-panel__link {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 44px;
+  color: var(--dr-sheet-link);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.dr .dr-parts {
+  margin: 0 0 12px;
+}
+.dr .dr-box {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--dr-sheet-tile);
+  font-size: 15px;
+}
+.dr .dr-box b {
+  display: block;
+}
+.dr .dr-box ul {
+  margin-top: 4px;
+  padding-left: 18px;
+}
+.dr .dr-panel .pilot-notice {
+  display: block;
+  margin-top: 12px;
+  color: var(--dr-sheet-quiet);
+  font-size: 14.5px;
+}
+.dr .dr-panel .pilot-notice a {
+  color: inherit;
+}
+
+/* ---------- the amount ---------- */
+.dr .dr-amount {
+  display: flex;
+  align-items: baseline;
+  margin: 2px 0 6px;
+  border-bottom: 2px solid var(--dr-sheet-ink);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 44px;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.dr .dr-amount:focus-within {
+  border-color: #7a32f9;
+  box-shadow: 0 1px 0 #7a32f9;
+}
+.dr[data-look='dark'] .dr-amount:focus-within {
+  border-color: #b58cff;
+  box-shadow: 0 1px 0 #b58cff;
+}
+.dr .dr-amount input {
+  flex: 1;
+  min-width: 0;
+  height: 62px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.dr .dr-amount input::placeholder {
+  color: var(--dr-sheet-quiet);
+  opacity: 1;
+}
+.dr .dr-amount input[data-masked] {
+  -webkit-text-security: disc;
+}
+.dr .dr-panel .dr-problem {
+  min-height: 24px;
+  margin: 8px 0;
+}
+.dr .dr-quick {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+.dr .dr-quick button {
+  flex: 1;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--dr-sheet-tile);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dr .dr-quick button[aria-pressed='true'] {
+  background: var(--dr-sheet-ink);
+  color: var(--dr-sheet);
+}
+.dr .dr-quick button:disabled {
+  color: var(--dr-sheet-quiet);
+  cursor: not-allowed;
+}
+
+/* ---------- fields ---------- */
+.dr .dr-field {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dr .dr-input {
+  display: block;
+  width: 100%;
+  height: 54px;
+  margin-top: 6px;
+  padding: 0 15px;
+  border: 1.5px solid #8b8596;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #0b0b0b;
+  font: inherit;
+  font-weight: 600;
+  font-size: 17px;
+}
+.dr .dr-input:focus-visible {
+  outline: 2.5px solid #7a32f9;
+  outline-offset: 0;
+}
+.dr[data-look='dark'] .dr-input {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.dr[data-look='dark'] .dr-input:focus-visible {
+  outline-color: #b58cff;
+}
+.dr .dr-input--digits {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-size: 24px;
+  letter-spacing: 0.4em;
+}
+
+/* The add-bank form (collect-bank-form.tsx) in this design's fields and buttons. */
+.dr .dr-panel .collect-bank__panel {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.dr .dr-panel .collect-bank .tm-hint {
+  color: var(--dr-sheet-quiet);
+  font-size: 15px;
+}
+.dr .dr-panel .tm-field label {
+  color: inherit;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dr .dr-panel .tm-input {
+  height: 54px;
+  padding: 0 15px;
+  border: 1.5px solid #8b8596;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #0b0b0b;
+  box-shadow: none;
+  font-weight: 600;
+  font-size: 17px;
+}
+.dr[data-look='dark'] .dr-panel .tm-input {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.dr .dr-panel .tm-button {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--dr-sheet-tile);
+  color: var(--dr-sheet-ink);
+  box-shadow: none;
+  font-weight: 700;
+}
+.dr .dr-panel .tm-button--continue {
+  background: var(--dr-sheet-ink);
+  color: var(--dr-sheet);
+}
+.dr .dr-panel .collect-bank__name {
+  font-size: 23px;
+  letter-spacing: -0.03em;
+}
+
+/* ---------- your withdrawals ---------- */
+.dr .dr-outs h2 {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.dr .dr-outs ul {
+  list-style: none;
+}
+.dr .dr-outs li + li .dr-row {
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr .dr-outs__row {
+  align-items: flex-start;
+}
+.dr .dr-outs__took {
+  color: var(--dr-card-quiet);
+  font-size: 14px;
+}
+.dr .dr-row__words small.dr-outs__back {
+  color: #8ce8b4;
+}
+.dr .dr-why {
+  margin-top: 10px;
+  padding: 6px 20px;
+}
+.dr .dr-why summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.dr .dr-why summary::-webkit-details-marker {
+  display: none;
+}
+.dr .dr-why summary::after {
+  content: '+';
+  font-weight: 500;
+  font-size: 24px;
+}
+.dr .dr-why[open] summary::after {
+  content: '–';
+}
+.dr .dr-why p {
+  padding-bottom: 18px;
+  color: var(--dr-card-quiet);
+}
+.dr .dps-sheet .withdraw__parts {
+  margin: 10px 0;
+  color: var(--dr-sheet-ink);
+}
+
+@media (max-width: 860px) {
+  .dr .dr-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .dr .dr-panel {
+    padding: 22px 20px;
+  }
+  .dr .dr-amount {
+    font-size: 36px;
+  }
+  .dr .dr-quick {
+    gap: 6px;
+  }
+  .dr .dr-notice {
+    flex-wrap: wrap;
+  }
+  .dr .dr-notice > span {
+    flex: 1 1 100%;
+  }
+}

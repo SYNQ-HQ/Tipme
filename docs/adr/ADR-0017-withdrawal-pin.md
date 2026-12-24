@@ -1,7 +1,7 @@
 # ADR-0017 — A PIN on a person's withdrawals
 
 Date: 2026-12-24
-Status: ACCEPTED. The owner agreed the rules and approved the build on 24 December 2026. The switch `withdrawal_pin` is off everywhere and marked not built until the screens exist.
+Status: ACCEPTED. The owner agreed the rules and approved the build on 24 December 2026. The switch `withdrawal_pin` is off everywhere.
 Owners: Product (owner), Engineering
 
 This is a product and security decision. It is not a legal, regulatory or payment-partner approval, and no D-item changes: D-04 and D-06 stay OPEN.
@@ -44,7 +44,7 @@ No fee, ledger posting or payout amount changes. Someone with a stolen session c
 ## Rollout and rollback
 
 - Migration `0181_withdrawal_pin` only adds: a table and one allowed code purpose. The previous release runs on it unchanged.
-- The switch can't be turned on while it is marked `notBuilt`; the step that adds the screens removes the mark. Turn it on only when every API copy runs a release that checks the PIN: an older copy would not ask.
+- Only the redesigned Withdraw asks for the PIN, so the switch goes on only while `dashboard_redesign` is on, and that one can't go off while this one is on (`needs` in the catalogue, checked under a lock). Turn it on only when every API copy runs a release that checks the PIN: an older copy would not ask.
 - Turning it off is the rollback: withdrawals ask for nothing, and PINs, locks and waits are kept for when it is on again.
 - Changing `AUTH_CODE_SECRET` makes every PIN wrong. Turn the switch off first and clear the table as part of that change, or people will be locked out one by one.
 

@@ -8,6 +8,8 @@ import {
   FEATURE_SWITCHES,
   FEATURE_SWITCH_CATALOGUE,
   featureSwitchBuilt,
+  featureSwitchNeededBy,
+  featureSwitchNeeds,
   featureSwitchFromEnv,
   featureSwitchSeed,
   isFeatureSwitch,
@@ -233,10 +235,40 @@ export async function seedFeatureSwitches(
 }
 
 /**
+ * Two switches that go on and off in one order (`needs`): the withdrawal PIN only while the
+ * redesigned dashboard is on, which can't go off under it. `lock` holds every row of the pair, always
+ * in key order, so two changes at once can't pass each other.
+ */
+export async function assertFeatureSwitchOrder(
+  db: Reader,
+  input: { key: FeatureSwitch; on: boolean; lock?: boolean },
+): Promise<void> {
+  const needs = featureSwitchNeeds(input.key);
+  const others = [
+    ...(needs ? [needs] : []),
+    ...featureSwitchNeededBy(input.key),
+  ];
+  if (others.length === 0) return;
+  const query = db
+    .select({ key: featureSwitches.key, enabled: featureSwitches.enabled })
+    .from(featureSwitches)
+    .where(inArray(featureSwitches.key, [input.key, ...others]))
+    .orderBy(asc(featureSwitches.key));
+  const rows = await (input.lock ? query.for('update') : query);
+  const isOn = (key: FeatureSwitch) =>
+    rows.find((row) => row.key === key)?.enabled ?? fallbackFor(key);
+  if (input.on && needs && !isOn(needs))
+    throw new OperationError('SWITCH_NEEDS_ANOTHER_ON');
+  if (!input.on && featureSwitchNeededBy(input.key).some(isOn))
+    throw new OperationError('SWITCH_NEEDED_BY_ANOTHER');
+}
+
+/**
  * Staff turn a switch on or off (inside a transaction: the serious action's, or the route's own). The
  * same value again is refused, so a waiting request that has been overtaken goes stale. A switch
  * with nothing built behind it can't be turned on (`SWITCH_NOT_BUILT`), even by an approval asked
- * before; turning it off always works. Audited.
+ * before; turning it off always works. Switches with an order keep it (`assertFeatureSwitchOrder`).
+ * Audited.
  */
 export async function setFeatureSwitch(
   tx: Tx,
@@ -278,6 +310,7 @@ export async function setFeatureSwitch(
   }
   if (input.on && !featureSwitchBuilt(key))
     throw new OperationError('SWITCH_NOT_BUILT');
+  await assertFeatureSwitchOrder(tx, { key, on: input.on, lock: true });
   const [row] = await tx
     .select({ enabled: featureSwitches.enabled })
     .from(featureSwitches)

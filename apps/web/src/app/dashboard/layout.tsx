@@ -97,6 +97,7 @@ import '@/components/account-poster/account-poster.css';
 // frame's own <main>, linked here only (dashboard-redesign-css.test.mjs).
 import '@/components/dashboard-redesign/dashboard-redesign.css';
 import '@/components/dashboard-redesign/dashboard-redesign-tips.css';
+import '@/components/dashboard-redesign/dashboard-redesign-withdraw.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

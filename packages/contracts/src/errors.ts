@@ -154,6 +154,9 @@ export const apiErrorCodes = [
   'PRO_REFUNDS_OFF',
   // A feature switch with nothing built behind it can't be turned on (16 Nov 2026).
   'SWITCH_NOT_BUILT',
+  // The withdrawal PIN and the redesigned dashboard go on and off in one order (24 Dec 2026).
+  'SWITCH_NEEDS_ANOTHER_ON',
+  'SWITCH_NEEDED_BY_ANOTHER',
   'TIP_REFUNDS_OFF',
   'PRO_AUTO_RENEW_OFF',
   'PRO_AUTO_RENEW_NEEDS_EMAIL',

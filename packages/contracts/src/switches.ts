@@ -115,6 +115,11 @@ export interface FeatureSwitchEntry {
    * off if it is on. The key stays in FEATURE_SWITCHES so stored rows and old variables stay valid.
    */
   notBuilt?: true;
+  /**
+   * The switch that must be on first (owner, 24 Dec 2026). The API refuses turning this one on while
+   * that one is off, and turning that one off while this one is on.
+   */
+  needs?: FeatureSwitch;
 }
 
 const truthy = (name: string) => ({ name, on: 'true', off: 'false' }) as const;
@@ -418,11 +423,18 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // time, and one that can't be read refuses the withdrawal (ADR-0017).
     default: false,
     env: null,
-    // The server part only (24 Dec 2026). On without the screens that set and ask for the PIN,
-    // nobody could withdraw: the step that adds them removes this mark.
-    notBuilt: true,
+    // Only the redesigned Withdraw can set and ask for a PIN: on without it, nobody could withdraw.
+    needs: 'dashboard_redesign',
   },
 };
+
+/** The switch this one needs on first, and the ones that need this one. */
+export const featureSwitchNeeds = (key: FeatureSwitch): FeatureSwitch | null =>
+  FEATURE_SWITCH_CATALOGUE[key].needs ?? null;
+export const featureSwitchNeededBy = (key: FeatureSwitch): FeatureSwitch[] =>
+  FEATURE_SWITCHES.filter(
+    (other) => FEATURE_SWITCH_CATALOGUE[other].needs === key,
+  );
 
 /** What the first start writes, and what a switch with no row reads (with no variable set). */
 export const featureSwitchSeed = (key: FeatureSwitch): boolean =>

@@ -215,6 +215,10 @@ const messages: Record<ApiErrorCode, string> = {
   PRO_REFUNDS_OFF: 'Pro refunds aren’t switched on.',
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on.',
+  SWITCH_NEEDS_ANOTHER_ON:
+    'The withdrawal PIN needs the redesigned dashboard. Turn that on first.',
+  SWITCH_NEEDED_BY_ANOTHER:
+    'The withdrawal PIN needs the redesigned dashboard. Turn the PIN off first.',
   TIP_REFUNDS_OFF: 'Tip refunds aren’t switched on.',
   PRO_AUTO_RENEW_OFF: 'Auto-renew isn’t available.',
   PRO_AUTO_RENEW_NEEDS_EMAIL:
@@ -691,6 +695,8 @@ const operationErrors: Partial<
   PRO_BALANCE_REFUSED: { status: 409, code: 'PRO_BALANCE_REFUSED' },
   PRO_REFUND_REFUSED: { status: 409, code: 'PRO_REFUND_REFUSED' },
   SWITCH_NOT_BUILT: { status: 409, code: 'SWITCH_NOT_BUILT' },
+  SWITCH_NEEDS_ANOTHER_ON: { status: 409, code: 'SWITCH_NEEDS_ANOTHER_ON' },
+  SWITCH_NEEDED_BY_ANOTHER: { status: 409, code: 'SWITCH_NEEDED_BY_ANOTHER' },
   TIP_REFUND_REFUSED: { status: 409, code: 'TIP_REFUND_REFUSED' },
   PRO_AUTO_RENEW_OFF: { status: 404, code: 'PRO_AUTO_RENEW_OFF' },
   PRO_AUTO_RENEW_NEEDS_EMAIL: {

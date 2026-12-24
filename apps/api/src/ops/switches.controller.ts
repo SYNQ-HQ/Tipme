@@ -30,6 +30,7 @@ import {
 } from '@tipme/contracts';
 import {
   addDashboardPreviewEmail,
+  assertFeatureSwitchOrder,
   displaySettingOverview,
   listDashboardPreviewEmails,
   removeDashboardPreviewEmail,
@@ -185,6 +186,12 @@ export class OpsSwitchesController {
     // Refused before any approval is asked: nobody should approve a switch with nothing behind it.
     if (body.on && !featureSwitchBuilt(name))
       throw new CodedHttpException(409, 'SWITCH_NOT_BUILT');
+    // The same: a change the order refuses never waits for a second person. Checked again, under a
+    // lock, when it is made.
+    await assertFeatureSwitchOrder(this.database.db, {
+      key: name,
+      on: body.on,
+    });
     if (body.on && name === 'sign_in_bot_check')
       await this.assertBotCheckReady();
     const entry = FEATURE_SWITCH_CATALOGUE[name];

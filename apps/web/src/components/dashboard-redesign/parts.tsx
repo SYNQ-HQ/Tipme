@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
 import type { TagTone } from '@/lib/redesign-tips';
@@ -19,6 +20,25 @@ export function Money({ minor }: { minor: string | number | bigint }) {
       <span aria-hidden="true">₦••••</span>
       <span className="sr-only">Amount hidden</span>
     </span>
+  );
+}
+
+const AMOUNT = /([−-]?₦\d[\d,]*(?:\.\d+)?)/;
+
+/** A sentence made elsewhere with amounts in it: each is hidden as <Money> hides one. */
+export function Sentence({ text }: { text: string }) {
+  const hidden = useAmountsHidden();
+  return text.split(AMOUNT).map((part, i) =>
+    // The odd parts are the amounts.
+    i % 2 === 0 ? (
+      part
+    ) : hidden ? (
+      <Money key={i} minor={0} />
+    ) : (
+      <span key={i} className="money">
+        {part}
+      </span>
+    ),
   );
 }
 
@@ -45,6 +65,38 @@ export function Pair({
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
+  );
+}
+
+/** How far money got, step by step: said in words too, never by colour alone. */
+export function Steps({
+  steps,
+}: {
+  steps: { label: string; small: string; state: 'done' | 'next' | 'bad' }[];
+}) {
+  return (
+    <ol className="dr-steps">
+      {steps.map((step) => (
+        <li key={step.label} data-state={step.state}>
+          <i>
+            {step.state !== 'next' && (
+              <NavIcon name={step.state === 'bad' ? 'x' : 'check'} />
+            )}
+          </i>
+          <span>
+            {step.label}
+            <span className="sr-only">
+              {step.state === 'done'
+                ? '. Done'
+                : step.state === 'next'
+                  ? '. Not yet'
+                  : ''}
+            </span>
+            <small>{step.small}</small>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

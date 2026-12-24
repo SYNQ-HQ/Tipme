@@ -1,3 +1,11 @@
+# Current handoff: the redesigned Withdraw and the withdrawal PIN screens (24 December 2026)
+
+- Branch `feat/dashboard-redesign-withdraw`, on top of the redesigned Tips (#582) with the PIN server (#583) merged in; not merged into `dev`. New in `components/dashboard-redesign/`: `withdraw.tsx`, `withdraw-amount.tsx`, `withdraw-confirm.tsx`, `withdraw-pin.tsx`, `withdraw-history.tsx`, `use-withdrawal-pin.ts`, `dashboard-redesign-withdraw.css`; rules in `lib/redesign-withdraw.ts`. The balance, limits, fee and the withdrawal request are today's own (`useWithdraw()`); only a screen that asks for the PIN sends one.
+- Switch order (owner, 24 Dec 2026): `withdrawal_pin` goes on only while `dashboard_redesign` is on, which can't go off while the PIN is on. `needs` in the catalogue, `assertFeatureSwitchOrder`; 409 `SWITCH_NEEDS_ANOTHER_ON` / `SWITCH_NEEDED_BY_ANOTHER`, before an approval is asked and again under a lock.
+- A PIN save with no answer, or a used code, is looked up before it is called failed: saving twice would start the 24-hour wait.
+- Differences from the board: with the PIN off the last step is "Check and confirm"; the fee note stays; history shows the amount sent, and what left the balance only for the one just made; "Forgot PIN" explains the wait first; an account paid straight to its bank adds the bank in Settings.
+- Which checks ran is in the pull request. NOT run: a real payout, a real phone, a screen reader.
+
 # Current handoff: the redesigned Tips and One tip (24 December 2026)
 
 - Branch `feat/dashboard-redesign-tips`, on top of `feat/dashboard-redesign-frame` (#581); not merged. New in `components/dashboard-redesign/`: `tips.tsx`, `tip-row.tsx`, `tip-sheet.tsx`, `use-open-tip.ts`, `parts.tsx`, `dashboard-redesign-tips.css`; pure helpers in `lib/redesign-tips.ts`. `/dashboard/tips` and `/dashboard/tips/<id>` are on the rebuilt list.

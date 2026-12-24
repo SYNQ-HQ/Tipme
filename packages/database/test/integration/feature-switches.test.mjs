@@ -299,6 +299,52 @@ test('setting a switch stores it, keeps history and audits it, and refuses no ch
   assert.equal(overview.length, FEATURE_SWITCHES.length);
 });
 
+test('the withdrawal PIN goes on only under the redesigned dashboard, which can’t go off under it, even two at once', async (t) => {
+  const { db, rows } = await fresh(t);
+  await seedFeatureSwitches(db, {});
+  const set = (key, on) =>
+    db.transaction((tx) =>
+      setFeatureSwitch(tx, {
+        key,
+        on,
+        staffUserId: STAFF,
+        approvedBy: SECOND,
+        reason: 'Checking the order of two switches',
+        now: new Date(),
+      }),
+    );
+  const code = (wanted) => (error) => error.code === wanted;
+  await assert.rejects(
+    set('withdrawal_pin', true),
+    code('SWITCH_NEEDS_ANOTHER_ON'),
+  );
+  await set('dashboard_redesign', true);
+  await set('withdrawal_pin', true);
+  await assert.rejects(
+    set('dashboard_redesign', false),
+    code('SWITCH_NEEDED_BY_ANOTHER'),
+  );
+  await set('withdrawal_pin', false);
+  // At the same moment, whichever is first wins and the other is refused.
+  for (let i = 0; i < 5; i += 1) {
+    const both = await Promise.allSettled([
+      set('withdrawal_pin', true),
+      set('dashboard_redesign', false),
+    ]);
+    assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1);
+    const on = Object.fromEntries(
+      (
+        await rows(
+          `SELECT key, enabled FROM feature_switches WHERE key IN ('withdrawal_pin', 'dashboard_redesign')`,
+        )
+      ).map((r) => [r.key, r.enabled]),
+    );
+    assert.equal(on.withdrawal_pin, on.dashboard_redesign);
+    if (on.withdrawal_pin) await set('withdrawal_pin', false);
+    else await set('dashboard_redesign', true);
+  }
+});
+
 // Fee waivers (spec 2026-11-23 §5): the business payout fee switch is retired. Its stored row stays
 // (rows are never cleaned up by a release) and nothing reads it; its old variable seeds nothing.
 test('business_payout_fee_absorbed is no longer a switch, and a stored row for it is ignored', async (t) => {

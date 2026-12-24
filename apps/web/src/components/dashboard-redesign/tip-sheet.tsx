@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { MyTipDetail } from '@tipme/contracts';
 import { FEE_WAIVER_RECIPIENT_COPY } from '@tipme/contracts/copy';
 import { PROCESSING_INCLUDED_FEE_VERSIONS } from '@tipme/domain';
-import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { usePaymentMode } from '@/components/payment-mode-context';
@@ -14,7 +13,7 @@ import { noteWhen } from '@/lib/poster-home';
 import { appReversalSlip, sheetRows } from '@/lib/poster-tip-sheet';
 import { tipSteps, tipTag } from '@/lib/redesign-tips';
 import { apiFetch } from '@/lib/session-client';
-import { Bone, Money, Pair, Tag } from './parts';
+import { Bone, Money, Pair, Steps, Tag } from './parts';
 
 type View = 'tip' | 'hide' | 'report';
 
@@ -304,30 +303,11 @@ function Detail({
           {FEE_WAIVER_RECIPIENT_COPY.tipCovered}
         </p>
       )}
-      <ol className="dr-steps">
-        {tipSteps(tip.state, reversal !== null).map((step, i) => (
-          <li key={step.label} data-state={step.state}>
-            <i>
-              {step.state !== 'next' && (
-                <NavIcon name={step.state === 'bad' ? 'x' : 'check'} />
-              )}
-            </i>
-            <span>
-              {step.label}
-              <span className="sr-only">
-                {step.state === 'done'
-                  ? '. Done'
-                  : step.state === 'next'
-                    ? '. Not yet'
-                    : ''}
-              </span>
-              <small>
-                {i === 0 ? noteWhen(tip.at, new Date()) : step.small}
-              </small>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <Steps
+        steps={tipSteps(tip.state, reversal !== null).map((step, i) =>
+          i === 0 ? { ...step, small: noteWhen(tip.at, new Date()) } : step,
+        )}
+      />
       {copy.tipFineNote && <p className="dr-fine">{copy.tipFineNote}</p>}
       {tip.message && (
         <div className="dr-pairbtns">

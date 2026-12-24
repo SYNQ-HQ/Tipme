@@ -223,7 +223,7 @@ test('a switch with nothing built behind it is marked, and turning it on is refu
       .filter((s) => s.notBuilt)
       .map((s) => s.key)
       .sort(),
-    ['business_owners', 'team_tips', 'withdrawal_pin'],
+    ['business_owners', 'team_tips'],
   );
   assert.ok(listed.every((s) => typeof s.notBuilt === 'boolean'));
   const before = await q(
@@ -255,6 +255,36 @@ test('a switch with nothing built behind it is marked, and turning it on is refu
   );
   assert.equal(off.status, 200, await off.clone().text());
   assert.equal(await ops.featureOn(database.db, 'business_owners'), false);
+});
+
+// Owner, 24 Dec 2026: only the redesigned Withdraw can ask for the PIN, so the two go in order.
+test('the withdrawal PIN and the redesigned dashboard are refused in the wrong order, before any approval', async () => {
+  const session = await opsSignIn(stack.api, database.db, phone());
+  const asked = async () =>
+    (
+      await q(
+        `SELECT count(*)::int AS n FROM approval_requests WHERE action = 'feature_switch.set'`,
+      )
+    )[0].n;
+  const set = (key, on) =>
+    opsCall(session, 'POST', `/v1/ops/switches/${key}`, { on, reason: REASON });
+  const before = await asked();
+  await setSwitch(database.pool, 'dashboard_redesign', false);
+  await setSwitch(database.pool, 'withdrawal_pin', false);
+  const early = await set('withdrawal_pin', true);
+  assert.equal(early.status, 409);
+  assert.equal((await early.json()).error.code, 'SWITCH_NEEDS_ANOTHER_ON');
+  assert.equal(await asked(), before);
+
+  assert.equal((await set('dashboard_redesign', true)).status, 200);
+  await setSwitch(database.pool, 'withdrawal_pin', true);
+  const late = await set('dashboard_redesign', false);
+  assert.equal(late.status, 409);
+  assert.equal((await late.json()).error.code, 'SWITCH_NEEDED_BY_ANOTHER');
+  assert.equal(await ops.featureOn(database.db, 'dashboard_redesign'), true);
+
+  await setSwitch(database.pool, 'withdrawal_pin', false);
+  assert.equal((await set('dashboard_redesign', false)).status, 200);
 });
 
 test('an approval asked before a switch was marked not built can’t turn it on either', async () => {

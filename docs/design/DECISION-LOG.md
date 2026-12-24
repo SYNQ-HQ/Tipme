@@ -792,3 +792,12 @@ the figures, how far the money got, then what can be done with the note. Hiding 
 undone yet. The board's "confirmed by our payment partner" became a "Checked" step, so no partner is mentioned. Where the
 real data can't back the drawing, the screen says less: the button for new tips names no number, and a group that may go
 on past what is loaded shows no total.
+
+## 2026-12-24 — The redesigned Withdraw and its PIN
+
+The owner approved Withdraw and the withdrawal PIN on the review board (24 Dec 2026).
+
+- One screen: the amount, opening on everything, then one sheet to check. With the PIN on, that sheet asks for it.
+- The first PIN is set where the amount would be, with a code by email. A replaced PIN makes withdrawals wait 24 hours, and "Forgot PIN" says so before anything is sent.
+- The PIN is never shown as typed, and password managers are asked not to save it.
+- The hold circle, the coins and the landing toast are gone from this version. The older screens keep theirs.

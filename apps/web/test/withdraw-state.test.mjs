@@ -1039,7 +1039,10 @@ test('both withdraw screens send the quoted payer with the amount', async () => 
     '../src/app/dashboard/business/sections/money.tsx',
   ]) {
     const src = await readFile(new URL(path, import.meta.url), 'utf8');
-    assert.match(src, /body: withdrawRequestBody\(amount, (figures|summary)\)/);
+    assert.match(
+      src,
+      /body: withdrawRequestBody\(amount, (figures|summary)(, pin)?\)/,
+    );
     assert.doesNotMatch(src, /body: \{ amountMinor: String\(amount\) \}/);
   }
 });
@@ -1052,6 +1055,7 @@ test('only use-withdraw.ts posts a withdrawal', async () => {
   for (const dir of [
     'app/dashboard/withdraw/',
     'components/dashboard-poster/withdraw/',
+    'components/dashboard-redesign/',
   ]) {
     const base = new URL(`../src/${dir}`, import.meta.url);
     for (const entry of await readdir(base, { recursive: true })) {

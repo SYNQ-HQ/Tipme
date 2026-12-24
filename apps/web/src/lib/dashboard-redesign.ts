@@ -37,6 +37,8 @@ type PathTest = (pathname: string) => boolean;
 const REBUILT: readonly PathTest[] = [
   // Tips, and one tip's own link (batch 1, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/tips(\/[^/]*)?$/.test(pathname),
+  // Withdraw (batch 1, approved 24 Dec 2026).
+  (pathname) => pathname === '/dashboard/withdraw',
 ];
 
 export const isRebuilt = (
