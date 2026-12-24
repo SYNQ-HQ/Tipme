@@ -1,3 +1,9 @@
+# Current task: the redesigned dashboard, batch 1 (24 December 2026)
+
+- Six pull requests into `dev`, none merged or deployed without the owner: (1) the `dashboard_redesign` switch and the new frame, branch `feat/dashboard-redesign-frame`; (2) the withdrawal PIN on the server, `feat/withdrawal-pin-server`; (3) Tips and One tip; (4) Withdraw with the PIN; (5) Home; (6) a tip arriving.
+- The approved review board (`design-review/`, not committed) is the source for markup, words and values. Only batch 1 is approved to build. The landing page, money logic, fees and payouts are off limits, except the approved PIN.
+- Step 1 changes nothing anyone sees: no screen is on the rebuilt list yet.
+
 # Current task: measuring paid tips and sharing (22 December 2026)
 
 - Branch `feat/measurement`, plan `docs/superpowers/plans/2026-12-22-measurement.md`; two PRs into `dev`, neither merged or deployed. First: server, privacy page, Ops words and records (migrations 0179 and 0180). Second (`feat/measurement-web`, built on the first): the web sends amount choice, channel and per-page link and QR shares, and resends a tip once without `measure` when an older API copy refuses it. Both are built. Ruling in ADR-0010 (amendment of 22 Dec); D-07 stays OPEN.

@@ -771,3 +771,15 @@ The price moved out of the hero to a section right under it ("The price · One p
 same purple panel with its three feature chips; "See the price" at the foot leads there. On a phone the offer's foot key
 now waits until the price has been scrolled past (it used to show whenever the price was off screen, which with the
 price below the fold would have been at once).
+
+## 2026-12-24 — The redesigned dashboard: its own switch and frame
+
+The owner approved the first batch of the redesigned dashboard on a review board (Home, a tip arriving, Tips, One tip
+and Withdraw) and asked for the new screens to sit behind a new switch. A visual decision, not a regulatory approval.
+`dashboard_redesign` is separate from `dashboard_poster`; off, nothing changes. The frame is one black, white and purple
+system with three looks (purple by default, light, dark): black surfaces are for reading, white ones for changing
+something, lilac for what people wrote. The menu is on top on a computer and at the bottom on a phone, with every other
+page under the account button (More on a phone). Text is never smaller than 13px, every control is at least 44px, and a
+control on the purple ground gets darker when pressed, never lighter, so its white words keep 4.5 to 1. The bell and the
+sheets are today's own components in the new colours. The landing page is not part of this. The dashboard colour choice
+sits in the More sheet until Settings is rebuilt, which is a later batch.

@@ -1,3 +1,9 @@
+# Current handoff: the redesigned dashboard's switch and frame (24 December 2026)
+
+- Branch `feat/dashboard-redesign-frame`. New: the `dashboard_redesign` switch (contracts, `/health/release`, runbook), `apps/web/src/lib/dashboard-redesign.ts` (which screens are rebuilt; empty so far), `dashboard-redesign-api.ts`, `components/dashboard-redesign/` (frame, More sheet, looks, stylesheet). `dashboard-shell.tsx` picks the new frame only on a rebuilt screen; today's shell and the poster frame are untouched.
+- The bell and the sheets are the shared components, dressed by `.dr` rules. No migration.
+- Next: Tips and One tip on this branch, then Withdraw. The admin must also refuse the PIN and redesign switches in the wrong order once both exist.
+
 # Current handoff: measuring paid tips and sharing (22 December 2026)
 
 - Server part, branch `feat/measurement`; not merged, not deployed. `payment_attempts.method`, `tip_measures` (90 days, then `paid_tips_by_*` totals), staff pages out of totals (`?staff=include`), privacy sections "When you tip" and "When you share your page", Ops Visibility line.

@@ -75,6 +75,9 @@ import {
 } from '@/lib/dashboard-nav';
 import { Banner } from '@/components/dashboard-poster/banner';
 import { bannerIcon } from '@/lib/poster-banners';
+import { RedesignFrame } from '@/components/dashboard-redesign/frame';
+import { useLook } from '@/components/dashboard-redesign/use-look';
+import { drawsRedesign } from '@/lib/dashboard-redesign';
 import { DarkReadyContext } from './dark-ready';
 import { PageSceneContext, type PageScene } from './page-scene';
 import { PosterFrame, usePosterTheme } from './poster-frame';
@@ -94,6 +97,7 @@ export function DashboardShell({
   children,
   pilotNotice,
   poster,
+  redesign,
 }: {
   children: React.ReactNode;
   /** The pilot notice, rendered on the server (null outside live mode). */
@@ -103,6 +107,11 @@ export function DashboardShell({
    * 2026-12-12-dashboard-home-fidelity) in place of today's bar. Off (or absent) is today's shell.
    */
   poster?: boolean;
+  /**
+   * The dashboard_redesign switch, read on the server (owner, 24 Dec 2026). It wins over the poster,
+   * but only on the screens rebuilt so far (lib/dashboard-redesign.ts); the rest are as they are.
+   */
+  redesign?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -479,6 +488,48 @@ export function DashboardShell({
         ))}
       </section>
     );
+  // The redesigned frame says the same things in its own white notice: same items, words and links.
+  const redesignNotices = (
+    <>
+      {profile?.suspended && (
+        <div className="dr-notice">
+          <span>
+            <b>TipMe has paused your page</b>
+            Visitors see “This page isn’t available right now” and nobody can
+            start a new tip. Tips already on their way still reach you, and you
+            can still withdraw your balance.
+            {profile.suspendedReason && (
+              <>
+                {' '}
+                Reason: <q>{profile.suspendedReason}</q>
+              </>
+            )}{' '}
+            Questions? Reply to any TipMe email or contact support.
+          </span>
+        </div>
+      )}
+      {shown && shown.length > 0 && (
+        <section aria-label="Needs your attention">
+          {shown.map((item) => (
+            <div key={item.id} className="dr-notice">
+              <span>
+                <b>{item.title}</b>
+                {item.body}
+              </span>
+              {item.action && (
+                <Link
+                  className="dr-btn dr-btn--black dr-btn--small"
+                  href={item.action.href}
+                >
+                  {item.action.label}
+                </Link>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
   // The page itself, in today's shell and the poster frame alike.
   const content = signedIn ? (
     <AccountContext.Provider
@@ -539,6 +590,12 @@ export function DashboardShell({
   // The poster frame: the switch is on, and this login has a page (a login with only a business
   // keeps today's shell).
   const posterOn = poster === true && !(accountOnly && !profile);
+  const redesignOn = drawsRedesign({
+    on: redesign === true,
+    pathname,
+    hasPage: !(accountOnly && !profile),
+  });
+  const [look, chooseLook] = useLook();
   const [theme, toggleTheme] = usePosterTheme();
   // A page outside DARK_READY that is built for dark anyway (the 404): dark-ready.tsx.
   const [darkPage, setDarkPage] = useState(false);
@@ -562,6 +619,48 @@ export function DashboardShell({
       {frame}
     </LiveProvider>
   );
+
+  if (redesignOn)
+    return (
+      <main
+        id="main"
+        tabIndex={-1}
+        className="dashboard-page dr"
+        data-area="recipient"
+        data-look={look}
+      >
+        {live(
+          <RedesignFrame
+            pathname={pathname}
+            tabs={posterTabs(navLinks)}
+            more={moreLinks(navLinks, { developers })}
+            needsFix={needsFix}
+            newUpdates={newUpdates}
+            who={
+              profile && {
+                name: profile.displayName,
+                handle: profile.handle,
+                pro: profile.plan === 'pro',
+                avatarPath: profile.avatarPath ?? null,
+              }
+            }
+            look={look}
+            onLook={chooseLook}
+            badge={badge}
+            bell={signedIn && <NotificationBell variant="poster" />}
+            account={accountSlot('dr-signout')}
+            banners={
+              <>
+                {pilot}
+                {redesignNotices}
+              </>
+            }
+          >
+            {content}
+          </RedesignFrame>,
+        )}
+      </main>
+    );
 
   if (posterOn)
     return (

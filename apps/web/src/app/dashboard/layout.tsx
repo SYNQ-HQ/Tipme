@@ -5,6 +5,7 @@ import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { ReleaseFlagsScope } from '@/components/release-flags-slot';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { DashboardShell } from './dashboard-shell';
 import './dashboard.css';
 // The poster Home's rules (all under .dp), linked here rather than by PosterHome: imported by the
@@ -92,6 +93,9 @@ import '@/components/dashboard-poster/developers/developers.css';
 // The poster welcome (the account entry board A6–A7), the same way: all under .acx. The signed-out
 // poster pages load the same sheet through next/dynamic (components/account-poster/account-poster-styles.tsx).
 import '@/components/account-poster/account-poster.css';
+// The redesigned dashboard (owner, 24 Dec 2026), behind dashboard_redesign: all under .dr, the new
+// frame's own <main>, linked here only (dashboard-redesign-css.test.mjs).
+import '@/components/dashboard-redesign/dashboard-redesign.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
@@ -122,16 +126,23 @@ export default function DashboardLayout({
 }
 
 /**
- * The shell, with the dashboard_poster switch read on the server for this request (a failed read
- * is off: today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
+ * The shell, with the dashboard_poster and dashboard_redesign switches read on the server for this
+ * request (a failed read is off: today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
  */
 async function DashboardFrame({ children }: { children: React.ReactNode }) {
-  const poster = await getDashboardPosterOn();
+  const [poster, redesign] = await Promise.all([
+    getDashboardPosterOn(),
+    getDashboardRedesignOn(),
+  ]);
   return (
     <PaymentModeScope>
       {/* Business sign-up: the flags for the shell (account-only mode, the switcher). */}
       <ReleaseFlagsScope>
-        <DashboardShell pilotNotice={<PilotNotice />} poster={poster}>
+        <DashboardShell
+          pilotNotice={<PilotNotice />}
+          poster={poster}
+          redesign={redesign}
+        >
           {children}
         </DashboardShell>
       </ReleaseFlagsScope>

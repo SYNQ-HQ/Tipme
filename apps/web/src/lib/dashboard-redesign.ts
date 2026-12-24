@@ -1,0 +1,71 @@
+// The redesigned dashboard's choices as pure functions (owner, 24 Dec 2026: the new screens sit
+// behind their own switch, dashboard_redesign). Relative imports only: node --test reads this file.
+
+/**
+ * Whether the redesigned dashboard is switched on, from the API's public /health/release. Anything
+ * unreadable is off, so today's screens stay.
+ */
+export function dashboardRedesignOn(release: unknown): boolean {
+  return (
+    typeof release === 'object' &&
+    release !== null &&
+    (release as { dashboardRedesign?: unknown }).dashboardRedesign === true
+  );
+}
+
+/** One browser's cookie for tests and local previews; it does nothing on its own. */
+export const REDESIGN_PREVIEW_COOKIE = 'tm-redesign';
+
+/**
+ * Tests draw the redesign in one browser without the switch, which everyone on a stack shares. It
+ * takes both the web server's own DASHBOARD_REDESIGN_PREVIEW=1, set only by playwright.config.ts,
+ * and the browser's cookie: without the setting (staging, production) the cookie means nothing.
+ */
+export function redesignPreview(
+  setting: string | undefined,
+  cookie: string | undefined,
+): boolean {
+  return setting === '1' && cookie === '1';
+}
+
+type PathTest = (pathname: string) => boolean;
+
+/**
+ * The screens rebuilt so far. A screen joins this list in the pull request that builds it, and only
+ * once the owner has approved it on the review board. Every other screen keeps today's look.
+ */
+const REBUILT: readonly PathTest[] = [];
+
+export const isRebuilt = (
+  pathname: string,
+  rebuilt: readonly PathTest[] = REBUILT,
+): boolean => rebuilt.some((matches) => matches(pathname));
+
+/** Whether this screen is drawn in the redesigned frame. */
+export function drawsRedesign(
+  input: {
+    /** The switch (or a test's preview), read on the server. */
+    on: boolean;
+    pathname: string;
+    /** False for a login with only a business: it has none of these screens. */
+    hasPage: boolean;
+  },
+  rebuilt: readonly PathTest[] = REBUILT,
+): boolean {
+  return input.on && input.hasPage && isRebuilt(input.pathname, rebuilt);
+}
+
+export const LOOKS = ['purple', 'light', 'dark'] as const;
+export type Look = (typeof LOOKS)[number];
+export const LOOK_LABEL: Record<Look, string> = {
+  purple: 'Purple',
+  light: 'Light',
+  dark: 'Dark',
+};
+
+/** The look a person chose, kept in this browser. */
+export const LOOK_KEY = 'tm-dash-look';
+
+/** The saved look; purple, the design's own, unless a known one was saved. */
+export const parseLook = (saved: string | null): Look =>
+  LOOKS.find((look) => look === saved) ?? 'purple';

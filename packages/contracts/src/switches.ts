@@ -76,6 +76,9 @@ export const FEATURE_SWITCHES = [
   // Paying on TipMe's own page (spec 2026-12-22-own-checkout-design; owner, 22 Dec 2026): tips TipMe
   // collects open at /pay/<tip> instead of the payment partner's page. Off everywhere.
   'own_checkout',
+  // The redesigned dashboard (owner, 24 Dec 2026): its own switch, apart from dashboard_poster. Only
+  // screens that are rebuilt and approved change; every other one keeps the look it has today.
+  'dashboard_redesign',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -396,6 +399,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     env: null,
     // Step 2 (22 Dec 2026) built the page and removed `notBuilt`. Staging first: the runbook has the
     // owner's checks (settings-and-switches.md, "Paying on TipMe's own page").
+  },
+  dashboard_redesign: {
+    label: 'Redesigned dashboard',
+    description:
+      'Signed-in people see the redesigned version of each dashboard screen that has been rebuilt. Screens not rebuilt yet keep the look they have now. Off, nothing changes for anyone.',
+    money: false,
+    default: false,
+    env: null,
   },
 };
 

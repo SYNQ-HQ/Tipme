@@ -27,6 +27,9 @@ async function readData(
   return ((await response.json()) as { data?: unknown }).data;
 }
 
+/** /health/release, read once per request however many switches ask (dashboard-redesign-api.ts). */
+export const readDashboardRelease = cache(() => readData('/health/release'));
+
 /**
  * Whether this request draws the poster-style dashboard, at request time (never at build, where
  * there is no API). The dashboard_poster switch on: everyone. Off: only a person on the preview list
@@ -43,7 +46,7 @@ export const getDashboardPosterOn = cache(async (): Promise<boolean> => {
   try {
     const ticket = (await cookies()).get(DASHBOARD_PREVIEW_COOKIE)?.value;
     return await resolveDashboardPoster({
-      release: () => readData('/health/release'),
+      release: readDashboardRelease,
       ticket,
       preview: (value) => readData('/v1/dashboard-preview', value),
     });

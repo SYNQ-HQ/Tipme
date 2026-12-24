@@ -195,6 +195,22 @@ Off, new tips open the partner's page as before. A payment already opened on our
 tip that had not opened its payment yet gets the partner's page. The live payments hold still closes new
 payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
 
+#### Redesigned dashboard (24 Dec 2026)
+
+`dashboard_redesign` (not money, off by default, no variable) draws the redesigned version of each dashboard screen
+that has been rebuilt, in a new frame. It is apart from `dashboard_poster`. With both on, the redesign wins, but only
+on rebuilt screens; every other screen keeps the look it has. Off, or when the switch can't be read, every screen is as
+it is today. The website reads it from `/health/release` (`dashboardRedesign`), once per page load. A login with only a
+business has none of these screens and never sees the new frame.
+
+The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
+pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
+batch is approved** (owner, 24 Dec 2026).
+
+Tests draw it in one browser without the switch: `DASHBOARD_REDESIGN_PREVIEW=1` on the web server (set only by
+`playwright.config.ts`, never in a deploy file) and the cookie `tm-redesign=1`. Without the setting the cookie does
+nothing.
+
 ### Switches with nothing built behind them (16 Nov 2026)
 
 `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
