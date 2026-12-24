@@ -145,6 +145,7 @@
   border-color: var(--dr-sheet-line);
 }
 .dr .dr-setpart .dr-switch small,
+.dr .dr-setlist .dr-switch small,
 .dr .dr-setsheet .dr-switch small,
 .dr .dr-hint {
   color: var(--dr-sheet-quiet);
