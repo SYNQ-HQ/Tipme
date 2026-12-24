@@ -1,3 +1,10 @@
+# Current handoff: the redesigned My QR (24 December 2026)
+
+- Branch `feat/dashboard-redesign-qr`, on top of the redesigned Campaigns; not merged. New in `components/dashboard-redesign/`: `qr.tsx`, `qr-options.tsx`, `qr-card.tsx` (the square card, and the heart while a design draws), `qr-show.tsx` (saving, sharing, copying and full screen, for One campaign too), `qr-picture.ts` (the 1600 square picture), `dashboard-redesign-qr.css`; words in `lib/redesign-qr.ts`.
+- `useQr()` gained options today's screens don't pass: `start` (a campaign's ending, from `?c=`), `only`, and trying the list or a design again. While a campaign is being found no code is shown, so the page's own is never saved by mistake.
+- Differences from the board: the saved picture of a Pro design is the square card; the website button shows only while Developers is open; a picked code colour stays when another design is chosen.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
 # Current handoff: the redesigned Campaigns (24 December 2026)
 
 - Branch `feat/dashboard-redesign-campaigns`, on top of the week and month; not merged. New in `components/dashboard-redesign/`: `campaigns.tsx`, `new-campaign-sheet.tsx`, `toast.tsx` (the short line at the bottom, for other screens too), `dashboard-redesign-campaigns.css`; words in `lib/redesign-campaigns.ts`. The reads are `useCampaigns()` and `useCreateCampaign()`, unchanged.

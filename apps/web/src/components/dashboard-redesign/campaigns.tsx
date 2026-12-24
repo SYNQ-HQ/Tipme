@@ -206,7 +206,7 @@ function Places({
               href={`${LIST}/${c.id}`}
               results={c}
               url={campaignLink(origin, list.handle, c.slug).url}
-              qrHref={`${LIST}/${c.id}`}
+              qrHref={`/dashboard/qr?c=${c.slug}`}
               onCopy={onCopy}
             />
           ))}

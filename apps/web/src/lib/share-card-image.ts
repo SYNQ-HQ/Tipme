@@ -11,6 +11,8 @@ export async function shareCardImage(
   name: string,
   title: string,
   download = false,
+  /** The link to send with the picture, where there is one. */
+  url?: string,
 ): Promise<'shared' | 'closed' | 'saved' | 'failed'> {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/png'),
@@ -22,10 +24,12 @@ export async function shareCardImage(
     typeof navigator.share === 'function' &&
     navigator.canShare?.({ files: [file] })
   ) {
-    return navigator.share({ files: [file], title }).then(
-      () => 'shared' as const,
-      () => 'closed' as const,
-    );
+    return navigator
+      .share({ files: [file], title, ...(url ? { url } : {}) })
+      .then(
+        () => 'shared' as const,
+        () => 'closed' as const,
+      );
   }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);

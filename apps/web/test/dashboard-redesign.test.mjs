@@ -59,7 +59,6 @@ test('only a rebuilt screen is drawn new, and only with the switch on', () => {
 test('screens nobody has approved are never on the rebuilt list', () => {
   for (const path of [
     '/dashboard/campaigns/0b7e2c1a',
-    '/dashboard/qr',
     '/dashboard/qr/print',
     '/dashboard/settings',
     '/dashboard/studio',

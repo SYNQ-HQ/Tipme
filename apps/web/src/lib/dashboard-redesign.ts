@@ -48,6 +48,8 @@ const REBUILT: readonly PathTest[] = [
     /^\/dashboard\/reports\/(?!month\/?$)(month\/)?[^/]+$/.test(pathname),
   // Campaigns, and its New campaign sheet (batch 2, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/campaigns(\/new)?$/.test(pathname),
+  // My QR (batch 2, approved 24 Dec 2026).
+  (pathname) => pathname === '/dashboard/qr',
 ];
 
 export const isRebuilt = (

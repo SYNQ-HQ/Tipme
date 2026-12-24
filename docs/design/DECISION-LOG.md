@@ -839,3 +839,10 @@ the "Show my total" switch is gone.
 Approved on the review board. One table of places, the page's own link first. A place with 1 or 2 tips says "Fewer than
 3" and "Not shown" and never tells more. With no room left, New campaign still opens and says why, so the button is never
 a dead end; only a Free page is pointed to Pro.
+
+## 2026-12-24 — My QR: one square card everywhere
+
+Approved on the review board. The card, its frame, every design's tile and the saved picture are square. In the dark look
+the card turns black until a person picks a colour; the code itself stays dark on white in every look, because some phones
+can't read one with its colours swapped. While a design draws the heart is busy with it, and when it fails the heart looks
+sorry and offers another try. A Free page sees a Pro design as a preview with no way to save or print it.
