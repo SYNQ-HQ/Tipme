@@ -852,3 +852,9 @@ sorry and offers another try. A Free page sees a Pro design as a preview with no
 Approved on the review board. Results open first; its page and its QR code are a tap away, and words typed on its page are
 kept while another part shows. Stopping asks first, because it can't be undone. The QR code is My QR's card in the look
 saved there, so there is one place to change it. A place, or a week, with 1 or 2 tips never tells its count.
+
+## 2026-12-24 — The redesigned Print
+
+Approved on the review board. Choose a shape, see it, print it: three shapes for a free style, nine for a Pro design. Each
+prints alone on one page of its own size. Paper stays white in the dark look unless a card colour was picked. The style is
+changed in My QR only. A design that hasn't drawn, or one that lost Pro, can't be printed.

@@ -50,12 +50,15 @@ export function useQr({
   extras = false,
   start = PAGE_LINK,
   only,
+  artSize = 1024,
 }: {
   extras?: boolean;
   /** The link chosen first: a campaign's ending, when a campaign opened the screen (the redesign). */
   start?: string;
   /** The one campaign this code is for, already loaded by the caller: no list, no choice. */
   only?: string;
+  /** How sharp a Pro design is drawn, in pixels across. */
+  artSize?: number;
 } = {}) {
   const id = useId();
   const { profile, setProfile } = useRecipient();
@@ -170,7 +173,7 @@ export function useQr({
       : undefined;
   const art = useArtImage(
     design ? design.id : null,
-    1024,
+    artSize,
     `${profile.plan}${artTries || ''}`,
     target === PAGE_LINK ? undefined : target,
     artColour,

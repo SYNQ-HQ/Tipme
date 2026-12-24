@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import {
   artTrouble,
   cardColourNow,
+  cutWords,
+  FREE_SHAPES,
+  paperSize,
   saidWords,
   squareCardLines,
 } from '../src/lib/redesign-qr.ts';
@@ -58,4 +61,19 @@ test('the square picture: words, code and username inside the square, code centr
   const bare = squareCardLines(1000, false);
   assert.deepEqual(bare.code, { x: 80, y: 80, side: 840 });
   assert.equal(bare.scan, null);
+});
+
+test('each shape says its paper and where to cut', () => {
+  assert.deepEqual(
+    FREE_SHAPES.map((s) => [s.id, paperSize(s.id)]),
+    [
+      ['a6', 'A6, postcard size'],
+      ['tent', 'A6, postcard size'],
+      ['sticker', '80 mm across'],
+    ],
+  );
+  assert.equal(paperSize('business'), '90 × 55 mm');
+  assert.match(cutWords('tent'), /dashed line/);
+  assert.match(cutWords('a6'), /stand it on the counter/);
+  assert.equal(cutWords('ticket'), 'Cut along the edge.');
 });

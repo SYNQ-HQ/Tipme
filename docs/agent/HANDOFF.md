@@ -1,3 +1,10 @@
+# Current handoff: the redesigned Print (24 December 2026)
+
+- Branch `feat/dashboard-redesign-print`, on top of the redesigned One campaign; not merged. It ends batch 2. New in `components/dashboard-redesign/`: `print.tsx`, `dashboard-redesign-print.css`. The words of a Pro design's shapes are still `qr/formats/formats.tsx`.
+- A sheet is measured in its own width, so the preview and the paper are one drawing at two sizes. On paper only `.dr-paper` is shown.
+- Batch 3 (Settings, Design my page, Pro page) is drawn on the board and waits for the owner. Nothing of it is built.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), a real printer, real phones, Safari, a screen reader.
+
 # Current handoff: One campaign, redesigned (24 December 2026)
 
 - Branch `feat/dashboard-redesign-campaign`, on top of the redesigned My QR; not merged. New in `components/dashboard-redesign/`: `campaign.tsx`, `campaign-own-page.tsx`, `campaign-code.tsx`, `dashboard-redesign-campaign.css`.

@@ -75,3 +75,24 @@ export function squareCardLines(side: number, lettered: boolean) {
     name: top + code + side * 0.074,
   };
 }
+
+/** The shapes a free style prints in; a Pro design has formats.tsx's. Ids are ?size='s. */
+export const FREE_SHAPES = [
+  { id: 'a6', name: 'Card' },
+  { id: 'tent', name: 'Table tent' },
+  { id: 'sticker', name: 'Sticker' },
+] as const;
+
+export const paperSize = (shape: string) =>
+  shape === 'sticker'
+    ? '80 mm across'
+    : shape === 'business'
+      ? '90 × 55 mm'
+      : 'A6, postcard size';
+
+export const cutWords = (shape: string) =>
+  shape === 'tent'
+    ? 'Cut along the dashed line and stand it on the counter.'
+    : shape === 'a6'
+      ? 'Cut along the edge and stand it on the counter.'
+      : 'Cut along the edge.';
