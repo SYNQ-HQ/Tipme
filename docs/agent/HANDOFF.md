@@ -1,10 +1,18 @@
-# Current handoff: Business Free's limits after Business Pro (24 December 2026)
+# Current handoff: the redesigned dashboard, batch 4 (24 December 2026)
+
+- Branches and order: `ACTIVE_TASK.md`. Not merged. Everything new is in `apps/web/src/components/dashboard-redesign/`, one stylesheet per screen (each rule under `.dr`, linked once in `app/dashboard/layout.tsx`), with the words and rules in `lib/redesign-*.ts`. Which screens are rebuilt is `REBUILT` in `lib/dashboard-redesign.ts`; with the switch off or unreadable, today's screens open unchanged.
+- Today's logic is shared, not copied: `useBusinessMoney()`, the invite and details hooks, `useProPlan()`, and `developer-api.ts` serve both designs. Change a rule there, once.
+- The PIN is asked for on business and app withdrawals only while `withdrawal_pin` is on.
+- What the server has no data for is left out and listed in each pull request, not made up.
+- Which checks ran is in each pull request. NOT run: a real payment or withdrawal, real phones, Safari, a screen reader.
+
+# Earlier: Business Free's limits after Business Pro (24 December 2026)
 
 - Branch `feat/business-free-limits`; not pushed or merged. Rules: `freeLimitSeats` and `freeChoiceChange` (`packages/domain/src/business-plan.ts`). Reads, the choice and the sweep: `packages/database/src/operations/business-free-limits.ts`. Who is paused is worked out each time, never stored; only the start date, the choice and who was told are.
 - Callers pass `freeLimitsOn`; left out, nothing changes. Leaving, removing and closing a location now take the business's lock first, whatever the switch.
 - NOT run: the full suites (CI), e2e, a browser, a real payment.
 
-# Current handoff: the withdrawal PIN on business and app withdrawals (24 December 2026)
+# Earlier: the withdrawal PIN on business and app withdrawals (24 December 2026)
 
 - Branch `feat/pin-business-and-apps`; not pushed or merged. `checkWithdrawalPin` and `assertWithdrawalPin` take a page or a user (`PinHolder`), so an owner with no page is covered. Giving is unchanged.
 - Passed: the PIN, business payouts, Pro balance, Giving withdrawals, app fee, apps API and PIN API integration files, contracts and web unit tests, types, lint. NOT run: the full suites (CI), e2e, a real withdrawal.
