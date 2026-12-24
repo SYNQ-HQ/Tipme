@@ -76,6 +76,7 @@ export const FEATURE_SWITCHES = [
   // Paying on TipMe's own page (spec 2026-12-22-own-checkout-design; owner, 22 Dec 2026): tips TipMe
   // collects open at /pay/<tip> instead of the payment partner's page. Off everywhere.
   'own_checkout',
+  'withdrawal_pin',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -396,6 +397,19 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     env: null,
     // Step 2 (22 Dec 2026) built the page and removed `notBuilt`. Staging first: the runbook has the
     // owner's checks (settings-and-switches.md, "Paying on TipMe's own page").
+  },
+  withdrawal_pin: {
+    label: 'Withdrawal PIN',
+    description:
+      'A person enters their 4-digit PIN each time they withdraw their own balance, and sets one first with a code we email them. Business, Giving and developer app withdrawals are unchanged. Off, withdrawals ask for no PIN.',
+    money: true,
+    // Off, and never what a withdrawal falls back to: it reads this switch from the database each
+    // time, and one that can't be read refuses the withdrawal (ADR-0017).
+    default: false,
+    env: null,
+    // The server part only (24 Dec 2026). On without the screens that set and ask for the PIN,
+    // nobody could withdraw: the step that adds them removes this mark.
+    notBuilt: true,
   },
 };
 

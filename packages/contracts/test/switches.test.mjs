@@ -49,6 +49,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'supporter_recognition',
     'team_tips',
     'tip_refunds',
+    'withdrawal_pin',
     'you_collect',
   ]);
   for (const key of FEATURE_SWITCHES) {
@@ -66,6 +67,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'developer_test_mode' ||
       key === 'oauth_apps' ||
       key === 'own_checkout' ||
+      key === 'withdrawal_pin' ||
       key === 'developer_app_fees'
     )
       assert.equal(entry.env, null);
@@ -93,6 +95,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'refund_fee_return',
     'team_tips',
     'tip_refunds',
+    'withdrawal_pin',
     'you_collect',
   ]);
   for (const key of money)
@@ -386,10 +389,14 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips and business_owners are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
+test('team_tips, business_owners and withdrawal_pin (until its screens) are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
-  assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
+  assert.deepEqual(notBuilt.sort(), [
+    'business_owners',
+    'team_tips',
+    'withdrawal_pin',
+  ]);
   for (const key of notBuilt) {
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].notBuilt, true, key);
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
@@ -532,4 +539,16 @@ test('own_checkout is a money switch, off by default, with no variable, and neve
   assert.equal(entry.notBuilt, undefined);
   assert.match(entry.description, /already opened/);
   assert.doesNotMatch(entry.description, /bachs/i);
+});
+
+// The withdrawal PIN (owner, 24 Dec 2026; ADR-0017).
+test('withdrawal_pin is a money switch, off by default, and waits for its screens', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.withdrawal_pin;
+  assert.equal(entry.label, 'Withdrawal PIN');
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  // On without a screen to set or enter a PIN, nobody could withdraw: the web step removes the mark.
+  assert.equal(entry.notBuilt, true);
 });

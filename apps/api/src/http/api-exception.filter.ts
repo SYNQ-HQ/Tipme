@@ -31,6 +31,7 @@ import {
   CodeWaitException,
   LiveKeyHeldException,
   StudioCheckFailedException,
+  WithdrawalPinHeldException,
 } from './coded.exception.js';
 import { isRetryablePersistenceError } from '../webhooks/retryable.js';
 import { referenceOf } from './reference.js';
@@ -305,6 +306,18 @@ const messages: Record<ApiErrorCode, string> = {
     'Withdrawals are paused for now. Your balance is safe.',
   WITHDRAWALS_PAUSED:
     'Withdrawals are paused while support checks your account. Questions: support@usetipme.xyz',
+  WITHDRAWAL_PIN_NOT_SET:
+    'Set a withdrawal PIN first. You’ll enter it each time you withdraw.',
+  WITHDRAWAL_PIN_REQUIRED: 'Enter your withdrawal PIN.',
+  // With the tries left added (withdrawalPinDetails).
+  WITHDRAWAL_PIN_WRONG: 'That PIN isn’t right.',
+  WITHDRAWAL_PIN_LOCKED:
+    'The wrong PIN was entered 5 times. Your balance is safe. Set a new PIN to withdraw again.',
+  WITHDRAWAL_PIN_WAIT:
+    'You set a new PIN, so withdrawals wait 24 hours. This protects your money if someone else changed it.',
+  WITHDRAWAL_PIN_HELD:
+    'Your sign-in email changed recently, so your PIN can’t be changed yet.',
+  WITHDRAWAL_PIN_TOO_EASY: 'That PIN is too easy to guess. Try another.',
   PAYOUT_SETUP_NEEDED: 'Finish setting up how you get paid to withdraw.',
   PAYOUT_DESTINATION_NEEDED: 'Add the bank account you want to be paid to.',
   PAYOUT_DESTINATION_REFUSED:
@@ -536,6 +549,12 @@ const operationErrors: Partial<
   },
   WITHDRAWALS_PAUSED: { status: 409, code: 'WITHDRAWALS_PAUSED' },
   WITHDRAWALS_SWITCHED_OFF: { status: 409, code: 'WITHDRAWALS_SWITCHED_OFF' },
+  WITHDRAWAL_PIN_NOT_SET: { status: 409, code: 'WITHDRAWAL_PIN_NOT_SET' },
+  WITHDRAWAL_PIN_REQUIRED: { status: 409, code: 'WITHDRAWAL_PIN_REQUIRED' },
+  WITHDRAWAL_PIN_WRONG: { status: 400, code: 'WITHDRAWAL_PIN_WRONG' },
+  WITHDRAWAL_PIN_LOCKED: { status: 409, code: 'WITHDRAWAL_PIN_LOCKED' },
+  WITHDRAWAL_PIN_WAIT: { status: 409, code: 'WITHDRAWAL_PIN_WAIT' },
+  WITHDRAWAL_PIN_TOO_EASY: { status: 400, code: 'WITHDRAWAL_PIN_TOO_EASY' },
   PAYOUT_SETUP_NEEDED: { status: 409, code: 'PAYOUT_SETUP_NEEDED' },
   PAYOUT_DESTINATION_NEEDED: {
     status: 409,
@@ -1035,6 +1054,28 @@ function withdrawalLimitMessage(exception: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * What a withdrawal PIN refusal adds (ADR-0017): the tries left, in words too, or when withdrawals
+ * open. Both come as the OperationError's detail, re-checked here before they are sent.
+ */
+function withdrawalPinDetails(
+  exception: unknown,
+): Partial<ApiErrorResponse['error']> {
+  if (!(exception instanceof OperationError) || !exception.detail) return {};
+  const { code, detail } = exception;
+  if (code === 'WITHDRAWAL_PIN_WRONG' && /^[1-9]$/.test(detail))
+    return {
+      triesLeft: Number(detail),
+      message: `${messages.WITHDRAWAL_PIN_WRONG} ${detail === '1' ? '1 try' : `${detail} tries`} left.`,
+    };
+  if (
+    code === 'WITHDRAWAL_PIN_WAIT' &&
+    /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)
+  )
+    return { availableFrom: detail };
+  return {};
+}
+
 /** Fixed words and codes only: what the next person needs to tell one 503 from another. */
 function dependencyFields(failure: DatabaseFailure | null) {
   if (!failure) return { cause: 'not_database' };
@@ -1104,7 +1145,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body.error.issues = exception.issues;
     if (exception instanceof FeeWaiverConfirmException)
       body.error.costEstimateMinor = exception.costEstimateMinor;
-    if (exception instanceof LiveKeyHeldException)
+    if (
+      exception instanceof LiveKeyHeldException ||
+      exception instanceof WithdrawalPinHeldException
+    )
       body.error.availableFrom = exception.availableFrom;
     if (exception instanceof CodeWaitException)
       body.error.retryAfterSeconds = exception.retryAfterSeconds;
@@ -1114,6 +1158,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
     const limit = withdrawalLimitMessage(exception);
     if (limit) body.error.message = limit;
+    Object.assign(body.error, withdrawalPinDetails(exception));
     const problems = changelogProblemsOf(exception);
     if (problems) body.error.reason = problems;
     if (

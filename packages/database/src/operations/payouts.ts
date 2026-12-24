@@ -107,6 +107,11 @@ import {
   type PayoutProviderSet,
   type ProviderRole,
 } from './payout-providers.js';
+import {
+  assertWithdrawalPin,
+  checkWithdrawalPin,
+  type WithdrawalPinEntry,
+} from './withdrawal-pin.js';
 
 export type { MoneyOwner, PayoutOwner } from './owner.js';
 
@@ -2528,6 +2533,11 @@ type RequestInput = {
   providers: PayoutProviderSet;
   traceId?: string | null;
   onReadFailure?: ProviderReadFailureLog;
+  /**
+   * A person's withdrawal PIN (ADR-0017): checked only for a person's own balance. Left out while the
+   * `withdrawal_pin` switch is on, the withdrawal is refused.
+   */
+  pin?: WithdrawalPinEntry;
   /** The moment "today" is counted at (the Lagos calendar day); tests only. */
   now?: Date;
 };
@@ -2760,6 +2770,16 @@ async function requestFor(
   // Before any provider read: while off nothing about this request needs one.
   if ((await withdrawalsSwitchState(db)).paused)
     throw new OperationError('WITHDRAWALS_SWITCHED_OFF');
+  // ADR-0017: the person's PIN, after the replay (a retry of an accepted request is never judged) and
+  // before anything is read or written for this one. A wrong try is committed before it throws.
+  const pinVersion =
+    kind === 'person'
+      ? await checkWithdrawalPin(db, {
+          profileId: ownerId(owner),
+          pin: input.pin,
+          now,
+        })
+      : null;
   const read = await readRequestParts(db, owner, input);
 
   return guarded(() =>
@@ -2807,6 +2827,13 @@ async function requestFor(
       // Under the lock too, and read for real: a switch that can't be read refuses here.
       if ((await withdrawalsSwitchState(tx)).paused)
         throw new OperationError('WITHDRAWALS_SWITCHED_OFF');
+      // The PIN that was right is still the one set: not replaced, locked or newly asked for since.
+      if (kind === 'person')
+        await assertWithdrawalPin(tx, {
+          profileId: ownerId(owner),
+          version: pinVersion,
+          now,
+        });
       if (await activeHold(tx, owner))
         throw new OperationError('WITHDRAWALS_PAUSED');
       // An organisation's bank under review, refused or in its 24 hours since the read: refused.

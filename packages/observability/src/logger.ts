@@ -14,6 +14,8 @@ const sensitiveKeys = [
   'cvv',
   // A supporter's recognition key (repeat supporters): never logged, even by mistake.
   'supporterKey',
+  // A withdrawal PIN (ADR-0017): never logged, even by mistake.
+  'pin',
 ];
 const redactPaths = [
   ...sensitiveKeys,

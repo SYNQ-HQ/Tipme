@@ -195,9 +195,24 @@ Off, new tips open the partner's page as before. A payment already opened on our
 tip that had not opened its payment yet gets the partner's page. The live payments hold still closes new
 payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
 
+#### Withdrawal PIN (24 Dec 2026)
+
+`withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of
+their own balance (ADR-0017). Business, Giving and developer app withdrawals never ask. Only the server part is
+built, so it is marked `notBuilt` and can't be turned on; the step that adds the screens removes the mark.
+
+- **Turn it on** only after every API copy runs a release with the PIN: an older copy would not ask for it.
+- **It is read from the database for each withdrawal**, not from the 15-second copy. If it can't be read, withdrawals
+  answer 503 and nothing is paid.
+- **Off again**, withdrawals ask for nothing. PINs, locks and 24-hour waits are kept for the next time it is on.
+- **Someone locked out** sets a new PIN with the code we email them, then waits 24 hours. For 72 hours after their
+  sign-in email changed they can't replace a PIN. Staff can't see, set or clear one.
+- **Before changing `AUTH_CODE_SECRET`**, turn this off: every stored PIN stops matching, so people would be locked out
+  one by one. Clear `withdrawal_pins` as part of that change, before turning it on again.
+
 ### Switches with nothing built behind them (16 Nov 2026)
 
-`team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
+`withdrawal_pin` waits for its screens (above). `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
 route reads it) gate nothing yet. (`you_collect` was marked too, from its schema on 19 Nov 2026 until its last task
 built it on 22 Nov 2026, and `own_checkout` until its page was built on 22 Dec 2026.) They stay in `FEATURE_SWITCHES`, so stored rows and old variables stay valid, but
 the catalogue marks them `notBuilt`: `/ops/switches` lists them with a "Not built yet" tag and no "Turn on", and the

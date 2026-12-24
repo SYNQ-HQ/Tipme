@@ -1,0 +1,61 @@
+# ADR-0017 — A PIN on a person's withdrawals
+
+Date: 2026-12-24
+Status: ACCEPTED. The owner agreed the rules and approved the build on 24 December 2026. The switch `withdrawal_pin` is off everywhere and marked not built until the screens exist.
+Owners: Product (owner), Engineering
+
+This is a product and security decision. It is not a legal, regulatory or payment-partner approval, and no D-item changes: D-04 and D-06 stay OPEN.
+
+## Context
+
+Anyone holding a signed-in session can withdraw the balance. The money goes only to the saved bank, and changing that bank needs an emailed code, but nothing asks "is this you?" at the moment money leaves.
+
+## Decision
+
+The owner's rules:
+
+- 4 digits, entered on every withdrawal of a person's own balance (`POST /v1/me/withdrawals`). Business, Giving and developer app withdrawals are unchanged.
+- An emailed code comes before setting one. One digit four times, and runs up or down, are refused.
+- Five wrong tries lock withdrawals until a new PIN is set with an emailed code. The lock does not wear off.
+- Replacing a PIN, locked or not, makes withdrawals wait 24 hours. The first PIN works at once.
+- The person is emailed when a PIN is set, replaced or locked.
+
+Engineering choices under them:
+
+1. **What is stored.** `withdrawal_pins`, one row per person: `scrypt` (N 2^15, r 8, p 1, 16-byte salt) over an HMAC of the person's id and PIN. The HMAC key is derived from `AUTH_CODE_SECRET` with HKDF, so there is no new variable. A 4-digit PIN has 10,000 values, so the server's key, not the hash's cost, protects a leaked table. The PIN is never stored, returned or logged.
+2. **The switch fails closed.** The usual reader (`featureOn`) keeps a value for 15 seconds and falls back to off when it can't read, which would let a withdrawal through without the PIN. So the withdrawal reads `withdrawal_pin` from the database each time, once before the PIN is checked and again in the transaction that writes the payout. A read that fails refuses the withdrawal with 503, for everyone: that blocks people without a PIN too, but only while the database is failing, when nothing can be paid anyway. If the switch's row is missing, a person with a PIN is still asked for it.
+3. **Counting tries.** A try is judged and counted under the PIN's row lock, in its own transaction, committed before the refusal is thrown. The refused withdrawal can't undo the count, and guesses sent together are judged one by one: after the fifth, even the right PIN is answered "locked". The slow hash runs outside the transaction so it holds no connection. A right PIN clears the count.
+4. **Still true at the end.** The PIN has a `version`, new with each PIN. The payout's transaction checks the version that was right is still the one set, not locked and not waiting. A PIN replaced, locked, or a switch turned on in between stops the payout.
+5. **Retries.** A request already accepted is found by its idempotency key before the PIN is looked at. Its retry gets the same answer whatever PIN it carries, and is never a wrong try.
+6. **After a sign-in email change**, a set PIN can't be replaced for 72 hours, as for bank changes: a stolen session could otherwise move the email and receive the code. A first PIN is allowed. It gives a thief nothing new, because withdrawals still go only to the bank already saved, which the same 72 hours protect.
+7. **Account reset keeps the PIN**, its lock and its wait, so a reset is no way round them. **Closing the account deletes it.**
+
+## Options considered
+
+- **Lock for some minutes, then allow more tries.** Rejected by the owner's rule. It would also let a patient thief go through all 10,000.
+- **Read the switch through the usual cache.** Rejected: it falls back to off.
+- **Count the try in the withdrawal's own transaction.** Rejected: the refusal rolls the count back.
+- **Ask again for the emailed code on each withdrawal.** Slower, and no help once the inbox is taken.
+
+## Financial, security, privacy and accessibility impacts
+
+No fee, ledger posting or payout amount changes. Someone with a stolen session can lock withdrawals with five wrong tries; the owner is emailed and opens them with their inbox. Someone with both the session and the inbox can replace the PIN, and the owner then has 24 hours and an email to act on. Staff can't see, set or clear a PIN.
+
+## Rollout and rollback
+
+- Migration `0181_withdrawal_pin` only adds: a table and one allowed code purpose. The previous release runs on it unchanged.
+- The switch can't be turned on while it is marked `notBuilt`; the step that adds the screens removes the mark. Turn it on only when every API copy runs a release that checks the PIN: an older copy would not ask.
+- Turning it off is the rollback: withdrawals ask for nothing, and PINs, locks and waits are kept for when it is on again.
+- Changing `AUTH_CODE_SECRET` makes every PIN wrong. Turn the switch off first and clear the table as part of that change, or people will be locked out one by one.
+
+## Consequences
+
+Support needs an answer for "I'm locked out and my email just changed": they wait out the 72 hours, then set a PIN, then wait 24 hours.
+
+## Validation evidence
+
+`packages/database/test/integration/withdrawal-pin.test.mjs`, `tests/integration/withdrawal-pin-api.test.mjs`, `packages/contracts/test/withdrawal-pin.test.mjs`. Results are in the pull request.
+
+## Linked PRD requirements
+
+PR-008 (withdrawals), D-06 (stays OPEN).

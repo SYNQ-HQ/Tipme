@@ -1,3 +1,9 @@
+# Current handoff: the withdrawal PIN, server only (24 December 2026)
+
+- Branch `feat/withdrawal-pin-server`; not merged, not deployed. New: `packages/database/src/operations/withdrawal-pin.ts`, `apps/api/src/dashboard/withdrawal-pin.controller.ts`, `packages/contracts/src/withdrawal-pin.ts`, three emails, table `withdrawal_pins`, seven `WITHDRAWAL_PIN_*` error codes. Test results are in the PR.
+- For the web: read `GET /v1/me/withdrawal-pin`; send `pin` with the withdrawal while `required`. If saving a PIN gets no answer or `CODE_INVALID`, read the state again before asking for another code: a second save counts as a replacement and starts the 24 hours.
+- NOT run: the full integration and e2e suites (CI). No screen exists, so nothing was looked at in a browser.
+
 # Current handoff: measuring paid tips and sharing (22 December 2026)
 
 - Server part, branch `feat/measurement`; not merged, not deployed. `payment_attempts.method`, `tip_measures` (90 days, then `paid_tips_by_*` totals), staff pages out of totals (`?staff=include`), privacy sections "When you tip" and "When you share your page", Ops Visibility line.
