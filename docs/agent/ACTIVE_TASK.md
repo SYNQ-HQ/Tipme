@@ -1,3 +1,7 @@
+# Current task: the OAuth test clean-up deadlock (24 December 2026)
+
+- Branch `fix/oauth-test-cleanup` from `origin/dev`; one draft PR, not merged. Test code only: `truncateOAuthApps` runs its transaction again when Postgres ends it as a deadlock (40P01), at most 5 times. It had failed CI's integration (4) on two pull requests that change no API code (#585, #589).
+
 # Current task: measuring paid tips and sharing (22 December 2026)
 
 - Branch `feat/measurement`, plan `docs/superpowers/plans/2026-12-22-measurement.md`; two PRs into `dev`, neither merged or deployed. First: server, privacy page, Ops words and records (migrations 0179 and 0180). Second (`feat/measurement-web`, built on the first): the web sends amount choice, channel and per-page link and QR shares, and resends a tip once without `measure` when an older API copy refuses it. Both are built. Ruling in ADR-0010 (amendment of 22 Dec); D-07 stays OPEN.
