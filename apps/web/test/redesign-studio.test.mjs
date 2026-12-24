@@ -14,7 +14,6 @@ import {
   blockProblem,
   blockWords,
   coverKey,
-  coverSaid,
   failureWords,
   kindHint,
   movingHint,
@@ -72,18 +71,6 @@ test('one cover is chosen at a time, and a photo covers TipMe’s own', () => {
     'moving:rise',
   );
   assert.equal(coverKey('yours', none, false), 'auto');
-});
-
-test('a saved cover is only said to be on the page when it is', () => {
-  const danfo = { design: 'danfo', colour: 'neutral' };
-  const now = { photo: false, publishedCover: 'yours', live: true };
-  assert.equal(coverSaid(danfo, now), 'Danfo is on your page now.');
-  assert.match(coverSaid(danfo, { ...now, photo: true }), /Publish to replace/);
-  assert.match(
-    coverSaid(danfo, { ...now, publishedCover: 'gradient' }),
-    /Publish to show/,
-  );
-  assert.equal(coverSaid(danfo, { ...now, live: false }), 'Danfo saved.');
 });
 
 test('moving covers say what Free gets, from the list itself', () => {

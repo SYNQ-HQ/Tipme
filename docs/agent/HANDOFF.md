@@ -2,7 +2,7 @@
 
 - Branch `feat/dashboard-redesign-studio`, on top of the redesigned Settings; not merged. `components/dashboard-redesign/studio*.tsx` draw it, `dashboard-redesign-studio.css` styles it, `lib/redesign-studio.ts` holds the words and groups.
 - The draft, saving, the check, Publish, Discard and undo are still `useStudioEditor()`, and the preview, block forms and cover picker are today's own. `publish()` and `discard()` now answer whether they worked, and `onShowCover` lets a check's fix open the Cover part. Saving a block's photo moved to `app/dashboard/studio/save-photo.ts`.
-- TipMe's own covers are saved with `PUT /v1/me/cover-design` as soon as one is picked, so they show at once. The owner wants them to wait for Publish (24 December): the next branch, `feat/studio-cover-draft`.
+- TipMe's own covers wait for Publish (`feat/studio-cover-draft`): `PUT /v1/me/studio/cover-design` keeps one in `studio_draft_covers` as `action = 'design'` (migration 0182), and publishing puts it on the profile and removes the photo. `PUT /v1/me/cover-design` still saves at once for today's editors, Settings and older pages, and forgets a waiting one. The API must be out before or with the web. Another branch being built (`feat/business-free-limits`) also has a migration 0182: renumber AND re-date whichever merges second.
 - Differences from the board: positioning a photo opens in place, not in a sheet; a saved photo can't be moved, only replaced; blocks move with buttons, not by dragging.
 - Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
 

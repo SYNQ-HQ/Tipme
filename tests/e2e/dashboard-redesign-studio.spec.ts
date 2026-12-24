@@ -174,15 +174,12 @@ test('Free can look at a Pro style, but it is never saved', async ({
   expect((await saved(page)).draft.style).toBe(before);
 });
 
-test('A TipMe cover shows as soon as it is picked; a locked one says why @mobile', async ({
+test('A TipMe cover waits for Publish; a locked one says why @mobile', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize(PHONE);
   await start(page, testInfo);
   await part(page, 'Cover').click();
-  await expect(main(page)).toContainText(
-    'These are saved as soon as you pick one.',
-  );
   const pictures = main(page).getByRole('group', { name: 'Pictures' });
   await expect(pictures.getByRole('button')).toHaveCount(8);
   await main(page)
@@ -191,15 +188,18 @@ test('A TipMe cover shows as soon as it is picked; a locked one says why @mobile
   expect(await pictures.getByRole('button').count()).toBeGreaterThan(8);
   await expect(pictures.getByRole('button').nth(8)).toBeFocused();
 
+  const live = async () =>
+    (await (await page.request.get(`${API_ORIGIN}/v1/me/profile`)).json()).data
+      .coverChoice.design;
+  const before = await live();
   const second = pictures.getByRole('button').nth(1);
   const name = (await second.innerText()).trim();
   await second.click();
-  await toast(page, name);
   await expect(second).toHaveAttribute('aria-pressed', 'true');
-  const profile = async () =>
-    (await (await page.request.get(`${API_ORIGIN}/v1/me/profile`)).json()).data;
-  const design = (await profile()).coverChoice.design;
-  expect(design).toBeTruthy();
+  await expect(said(page)).toHaveText('Saved. Not published yet');
+  expect(await live()).toBe(before);
+  const waiting = (await saved(page)).draftCover;
+  expect(waiting.action).toBe('design');
 
   const locked = main(page)
     .getByRole('group', { name: 'Moving' })
@@ -208,15 +208,50 @@ test('A TipMe cover shows as soon as it is picked; a locked one says why @mobile
   await locked.focus();
   await page.keyboard.press('Enter');
   await toast(page, /comes with Pro\./);
-  expect((await profile()).coverChoice.design).toBe(design);
+  expect((await saved(page)).draftCover.choice).toEqual(waiting.choice);
   expect(await fitsViewport(page)).toBe(true);
+
+  // Still chosen after a reload, then published.
+  await open(page);
+  await part(page, 'Cover').click();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await main(page)
+    .getByRole('button', { name: 'Publish', exact: true })
+    .click();
+  await expect(sheet(page)).toContainText(name);
+  await sheet(page)
+    .getByRole('button', { name: 'Publish', exact: true })
+    .click();
+  await expect(sheet(page)).toContainText('Your new look is live');
+  expect(await live()).toBe(waiting.choice.design);
+  await page.keyboard.press('Escape');
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(said(page)).toHaveText('This is what people see now');
+});
+
+test('Discard takes a waiting TipMe cover back', async ({ page }, testInfo) => {
+  await start(page, testInfo);
+  await part(page, 'Cover').click();
+  const tile = main(page)
+    .getByRole('group', { name: 'Pictures' })
+    .getByRole('button')
+    .first();
+  await tile.click();
+  await expect(said(page)).toHaveText('Saved. Not published yet');
+  await main(page)
+    .getByRole('button', { name: 'Discard', exact: true })
+    .click();
+  await sheet(page).getByRole('button', { name: 'Discard changes' }).click();
+  await toast(page, 'Your changes are gone');
+  await expect(tile).toHaveAttribute('aria-pressed', 'false');
+  expect((await saved(page)).draftCover).toBeNull();
 });
 
 test('A cover that could not be saved goes back to the one before', async ({
   page,
 }, testInfo) => {
   await start(page, testInfo);
-  await page.route('**/v1/me/cover-design', (route) =>
+  await page.route('**/v1/me/studio/cover-design', (route) =>
     route.fulfill({
       status: 500,
       json: { error: { code: 'INTERNAL_ERROR', message: 'No' } },

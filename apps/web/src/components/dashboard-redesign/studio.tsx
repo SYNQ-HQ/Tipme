@@ -147,9 +147,10 @@ function Editor({ initial }: { initial: MyStudio }) {
     editor.input(issue, fixId);
   };
 
-  const discardOff = editor.bar.discardOff;
+  const discardOff = editor.bar.discardOff || pick.resting;
   // Nothing new to put on the page: Publish waits, as Discard does.
-  const publishOff = readOnly || studio.coverBusy || !canDiscard;
+  const publishOff =
+    readOnly || studio.coverBusy || pick.resting || !canDiscard;
   return (
     <>
       <style>{editorFontFaces()}</style>

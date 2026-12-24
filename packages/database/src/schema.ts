@@ -2890,7 +2890,9 @@ export const pageStudios = pgTable('page_studios', {
  * A cover chosen in Page Studio and not yet published (spec 2026-12-07-studio-cover-upload §4.1):
  * one per page. `replace` holds the new band like `profile_covers` does (in Postgres or in R2,
  * exactly one of the two) and its renditions in `studio_draft_cover_renditions`; Publish makes
- * those the live cover. `remove` holds nothing: Publish removes the live cover. Never served
+ * those the live cover. `remove` holds nothing: Publish removes the live cover. `design` is one of
+ * TipMe's own covers, or TipMe's pick when it names none: Publish puts it on the page's profile and
+ * removes the live photo. Never served
  * publicly. `version` is taken from the page's `cover_version` counter, so a draft's files never
  * share an address with any other cover of the page, live or draft.
  */
@@ -2905,12 +2907,20 @@ export const studioDraftCovers = pgTable(
     bytes: bytea('bytes'),
     objectKey: text('object_key'),
     phoneFramed: boolean('phone_framed').notNull().default(false),
+    design: text('design'),
+    colour: text('colour'),
+    animation: text('animation'),
+    motion: text('motion'),
     createdAt: createdAt(),
   },
   () => [
     check(
       'studio_draft_covers_action',
-      sql`(action = 'replace' AND version IS NOT NULL AND (bytes IS NULL) <> (object_key IS NULL)) OR (action = 'remove' AND version IS NULL AND bytes IS NULL AND object_key IS NULL AND NOT phone_framed)`,
+      sql`(action = 'replace' AND version IS NOT NULL AND (bytes IS NULL) <> (object_key IS NULL)) OR (action IN ('remove', 'design') AND version IS NULL AND bytes IS NULL AND object_key IS NULL AND NOT phone_framed)`,
+    ),
+    check(
+      'studio_draft_covers_design',
+      sql`(action = 'design' AND (design IS NULL OR animation IS NULL) AND (motion IS NULL OR animation IS NOT NULL)) OR (design IS NULL AND colour IS NULL AND animation IS NULL AND motion IS NULL)`,
     ),
   ],
 );

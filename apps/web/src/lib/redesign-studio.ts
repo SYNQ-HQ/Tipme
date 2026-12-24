@@ -95,18 +95,6 @@ const coverName = (chosen: CoverDraft): string =>
     : COVER_DESIGNS.find((d) => d.id === chosen.design)?.name) ??
   'TipMe’s pick';
 
-/** What to say once one of TipMe's own covers is saved: only that it shows when it does. */
-export function coverSaid(
-  chosen: CoverDraft,
-  now: { photo: boolean; publishedCover: StudioCoverType; live: boolean },
-): string {
-  const name = coverName(chosen);
-  if (now.photo) return `${name} chosen. Publish to replace your photo.`;
-  if (now.publishedCover !== 'yours')
-    return `${name} chosen. Publish to show it.`;
-  return now.live ? `${name} is on your page now.` : `${name} saved.`;
-}
-
 const free = COVER_ANIMATIONS.filter((a) => !a.pro).map((a) => a.name);
 const FREE_MOVING = (last: string) =>
   `${free.slice(0, -1).join(', ')} ${last} ${free.at(-1)}`;

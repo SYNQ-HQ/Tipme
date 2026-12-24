@@ -879,6 +879,6 @@ what the page says, not its style. The example tip in the plan comparison is ₦
 Approved on the review board. Look, Cover, Blocks and Check beside a live preview; on a phone the preview comes first. The
 preview is only a picture: words are typed in one place, Settings, and nothing is typed on the page itself. Undo, Discard
 and Publish stay together, and Publish waits until something changed. A block opens in a sheet over a copy, so it reaches
-the page whole or not at all. The glad heart shows once the server says the design is live. TipMe's own covers are saved
-when picked, because the server keeps them with the profile and not the draft; the screen says so. Everything else waits
-for Publish.
+the page whole or not at all. The glad heart shows once the server says the design is live. TipMe's own covers wait
+for Publish like everything else (owner, 24 December); a draft cover may now be one of them. Today's editors still save one
+at once, and the last one chosen wins. A cover published after Pro ended is kept as any choice is through a lapse.

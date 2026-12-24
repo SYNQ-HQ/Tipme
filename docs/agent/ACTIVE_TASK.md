@@ -5,6 +5,7 @@
 - Step 13, branch `feat/dashboard-redesign-pro`: the PIN on the server and the Pro page.
 - Step 14, branch `feat/dashboard-redesign-settings`: Settings, in eight parts. No server change.
 - Step 15, branch `feat/dashboard-redesign-studio`: Design my page, over today's own editor. No server change. The last screen of batch 3; batch 4 is approved and follows.
+- On top of it, branch `feat/studio-cover-draft`: TipMe's own covers wait for Publish on that screen (owner, 24 December). `PUT /v1/me/studio/cover-design`, migration 0182 (columns only).
 
 # Current task: the redesigned dashboard, batch 2 (24 December 2026)
 

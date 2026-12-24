@@ -452,3 +452,26 @@ test('the words over the cover: shown on focus, on hover only with a fine pointe
     /white-space: nowrap;/,
   );
 });
+
+test('a TipMe cover waiting for Publish is drawn instead of what is live, as the plan shows it', () => {
+  const choice = {
+    design: null,
+    colour: null,
+    animation: 'pulse',
+    motion: 'loop',
+  };
+  const waiting = { action: 'design', choice, createdAt: 'x' };
+  for (const plan of ['pro', 'free'])
+    assert.deepEqual(
+      previewCover(waiting, profile({ live: true, plan })),
+      resolveCover({
+        handle: 'kemi',
+        coverPath: null,
+        coverDesign: null,
+        coverColour: null,
+        coverAnimation: 'pulse',
+        coverMotion: 'loop',
+        plan,
+      }),
+    );
+});

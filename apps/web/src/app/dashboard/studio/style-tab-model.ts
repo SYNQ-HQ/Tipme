@@ -291,7 +291,7 @@ export function coverStatusLine(
 ): string | null {
   if (!draftCover) return null;
   const said =
-    draftCover.action === 'replace'
+    draftCover.action !== 'remove'
       ? COVER_WORDS.draftPhoto
       : liveHasPhoto
         ? COVER_WORDS.draftRemoval
@@ -319,9 +319,11 @@ export function keepLiveShown(
   return draftCover !== null && liveHasPhoto;
 }
 
-/** The publish summary's cover item: "New cover photo", "Cover photo removed", or none. */
+/** The publish summary's cover item: "New cover photo", "New cover" (one of TipMe's),
+ * "Cover photo removed", or none. */
 export function coverPublishItem(draftCover: StudioDraftCover): string | null {
   if (!draftCover) return null;
+  if (draftCover.action === 'design') return 'New cover';
   return draftCover.action === 'replace'
     ? 'New cover photo'
     : 'Cover photo removed';

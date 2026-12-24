@@ -15,6 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  coverDesignChoiceSchema,
   coverFramesFromQuery,
   studioCoverFileName,
   studioDraftSchema,
@@ -22,6 +23,7 @@ import {
   studioImageFileName,
   studioPublishSchema,
   type ApiDataResponse,
+  type CoverDesignChoice,
   type MyStudio,
   type StudioDraftRequest,
   type StudioFocusRequest,
@@ -39,6 +41,7 @@ import {
   recordStudioVideoChecks,
   saveStudioDraft,
   setStudioDraftCover,
+  setStudioDraftCoverDesign,
   setStudioFocus,
   studioImageFile,
   studioImageMaster,
@@ -362,6 +365,28 @@ export class StudioController {
       data: await markStudioCoverRemoval(
         this.database.db,
         auth.userId,
+        this.store,
+      ),
+    };
+  }
+
+  /**
+   * One of TipMe's own covers, as a draft: `PUT me/cover-design`'s body and allowance, but nothing
+   * shows until Publish.
+   */
+  @Put('me/studio/cover-design')
+  @UseGuards(SessionGuard, CsrfGuard)
+  @RateLimit('cover_designs')
+  async chooseCover(
+    @CurrentUser() auth: AuthContext,
+    @Body(new ZodValidationPipe(coverDesignChoiceSchema))
+    body: CoverDesignChoice,
+  ): Promise<ApiDataResponse<MyStudio>> {
+    return {
+      data: await setStudioDraftCoverDesign(
+        this.database.db,
+        auth.userId,
+        body,
         this.store,
       ),
     };

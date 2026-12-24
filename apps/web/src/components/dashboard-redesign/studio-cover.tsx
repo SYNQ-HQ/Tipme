@@ -4,7 +4,6 @@ import {
   COVER_ANIMATIONS,
   COVER_COLOURS,
   type CoverMotion,
-  type MyProfile,
   type StudioCoverType,
 } from '@tipme/contracts';
 import { StudioCoverPicker } from '@/app/dashboard/studio/cover-picker';
@@ -15,7 +14,6 @@ import {
   withCover,
 } from '@/app/dashboard/studio/style-tab-model';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
-import { useRecipient } from '@/components/account/recipient-context';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { ProfileCover } from '@/components/profile/cover';
 import {
@@ -31,89 +29,58 @@ import {
   PICTURES_FIRST,
   PICTURE_COVERS,
   coverKey,
-  coverSaid,
   movingHint,
   movingLocked,
 } from '@/lib/redesign-studio';
-import { apiFetch } from '@/lib/session-client';
 
 type Say = (words: string) => void;
 /** A few quick changes (a cover, then its colour) are saved once they rest. */
 const SETTLE_MS = 450;
 
 /**
- * One of TipMe's own covers. Today's server keeps these with the profile, not the draft
- * (`PUT /v1/me/cover-design`), so one is saved, and shows, as soon as it is chosen; the screen says
- * so. A photo covers any of them, so with one in play its removal joins the draft. Kept by the
- * screen, not the Cover part, so looking at another part never drops a choice.
+ * One of TipMe's own covers, waiting for Publish with the rest of the design (owner, 24 Dec 2026).
+ * Kept by the screen, not the Cover part, so looking at another part never drops a choice.
  */
 export function useCoverPick(editor: StudioEditorModel, say: Say) {
-  const { profile, setProfile } = useRecipient();
-  const { plan, draft, studio } = editor;
+  const { profile, plan, draft, studio, setCoverPickerBusy } = editor;
   const pro = plan === 'pro';
-  const photo = coverHasPhoto(
-    studio.draftCover,
-    Boolean(profile.coverChoice?.hasPhoto),
-  );
+  const held = studio.draftCover;
+  const photo = coverHasPhoto(held, Boolean(profile.coverChoice?.hasPhoto));
   const [picking, setPicking] = useState<CoverDraft | null>(null);
   const waiting = useRef<CoverDraft | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const round = useRef(0);
 
   const save = async () => {
     const chosen = waiting.current;
     if (!chosen) return;
     waiting.current = null;
-    const mine = round.current;
-    const result = await apiFetch<MyProfile>('/v1/me/cover-design', {
-      method: 'PUT',
-      body: choiceBody(chosen, pro),
-    });
+    const result = await studio.cover.choose(choiceBody(chosen, pro));
     // Another was chosen meanwhile: its own save says how it went.
-    if (mine !== round.current) return;
-    if (!result.ok) {
-      setPicking(null);
+    if (waiting.current) return;
+    if (result === null) {
+      // A photo, or the choice before this one, is still on its way: after it.
+      waiting.current = chosen;
+      timer.current = window.setTimeout(() => void latest.current(), SETTLE_MS);
+      return;
+    }
+    setPicking(null);
+    setCoverPickerBusy(false);
+    if (!result.ok)
       say(
         result.code === 'COVER_DESIGN_PRO_REQUIRED'
           ? 'That cover comes with Pro.'
           : 'We couldn’t save that cover. Please try again.',
       );
-      return;
-    }
-    setProfile(result.data);
-    const now = latest.current;
-    if (now.photo && (await now.remove()) === false) {
-      setPicking(null);
-      say('We couldn’t take your photo off. Please try again.');
-      return;
-    }
-    say(
-      coverSaid(chosen, {
-        photo: now.photo,
-        publishedCover: now.publishedCover,
-        live: now.live,
-      }),
-    );
-    if (!now.photo) void now.refresh();
-    if (mine === round.current) setPicking(null);
   };
-  const now = {
-    save,
-    photo,
-    remove: studio.cover.remove,
-    refresh: studio.refreshCover,
-    publishedCover: studio.published?.cover ?? ('yours' as StudioCoverType),
-    live: profile.pageState === 'live',
-  };
-  const latest = useRef(now);
+  const latest = useRef(save);
   useEffect(() => {
-    latest.current = now;
+    latest.current = save;
   });
   // Leaving the screen saves a choice still resting.
   useEffect(
     () => () => {
       window.clearTimeout(timer.current);
-      void latest.current.save();
+      void latest.current();
     },
     [],
   );
@@ -125,23 +92,26 @@ export function useCoverPick(editor: StudioEditorModel, say: Say) {
         doc.cover === cover ? doc : withCover(doc, cover),
       );
   };
-  const chosen = picking ?? draftFromChoice(profile.coverChoice, pro);
+  const chosen =
+    picking ??
+    draftFromChoice(
+      held?.action === 'design' ? held.choice : profile.coverChoice,
+      pro,
+    );
   return {
     chosen,
+    /** Chosen and not saved yet: Publish and Discard wait for it. */
+    resting: picking !== null,
     /** The chosen tile. While one is on its way it already looks chosen. */
     key: coverKey(draft.cover, chosen, photo && !picking),
     photo,
     choose(next: CoverDraft) {
-      if (studio.coverBusy) return;
       setType('yours');
-      round.current += 1;
       waiting.current = next;
       setPicking(next);
+      setCoverPickerBusy(true);
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(
-        () => void latest.current.save(),
-        SETTLE_MS,
-      );
+      timer.current = window.setTimeout(() => void latest.current(), SETTLE_MS);
     },
     setType,
   };
@@ -256,10 +226,6 @@ export function StudioCover({
       </Tiles>
 
       <h3 className="dr-seth">From TipMe</h3>
-      <p className="dr-hint">
-        These are saved as soon as you pick one. Everything else waits until you
-        publish.
-      </p>
       <h4 className="dr-stu__h">Moving</h4>
       <Tiles label="Moving">
         {COVER_ANIMATIONS.map((a) => {

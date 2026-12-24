@@ -203,6 +203,17 @@ interface PageFacts {
  */
 function withDraftCover(page: PageFacts, draft: StudioDraftCover): PageFacts {
   if (!draft) return page;
+  if (draft.action === 'design')
+    return {
+      ...page,
+      coverKind: coverKindOf({
+        handleLower: page.handle,
+        plan: page.plan,
+        coverPath: null,
+        coverDesign: draft.choice.design,
+        coverAnimation: draft.choice.animation,
+      }),
+    };
   return {
     ...page,
     coverKind:
