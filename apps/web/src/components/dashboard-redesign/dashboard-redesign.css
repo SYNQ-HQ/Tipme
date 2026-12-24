@@ -249,13 +249,6 @@ html:has(
   background: currentColor;
   vertical-align: middle;
 }
-.dr .dr-morelist .dr-dot {
-  background: #7a32f9;
-}
-.dr[data-look='dark'] .dr-morelist .dr-dot {
-  background: #b58cff;
-}
-
 /* The bell, and the round button in a sheet (the shared sheet's own class). */
 .dr .dps-icon {
   position: relative;
@@ -438,127 +431,6 @@ html:has(
   overscroll-behavior: contain;
 }
 
-/* More */
-.dr .dr-more__who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--dr-sheet-quiet);
-}
-.dr .dr-more__who > span:last-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.dr .dr-morelist {
-  margin-top: 10px;
-  list-style: none;
-}
-.dr .dr-morelist a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 50px;
-  border-top: 1px solid var(--dr-sheet-line);
-  color: inherit;
-  font-weight: 700;
-  text-decoration: none;
-}
-.dr .dr-morelist li:first-child a {
-  border: 0;
-}
-.dr .dr-morelist .dps-i {
-  width: 17px;
-  opacity: 0.6;
-}
-.dr .dr-looks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 16px;
-  padding: 14px 0 0;
-  border: 0;
-  border-top: 1px solid var(--dr-sheet-line);
-}
-.dr .dr-looks legend {
-  float: left;
-  width: 100%;
-  padding: 0;
-  font-weight: 700;
-}
-.dr .dr-looks button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 99px;
-  background: var(--dr-sheet-tile);
-  color: inherit;
-  font: inherit;
-  font-weight: 700;
-  font-size: 14.5px;
-  cursor: pointer;
-}
-.dr .dr-looks button[aria-pressed='true'] {
-  background: var(--dr-sheet-ink);
-  color: var(--dr-sheet);
-}
-.dr .dr-more .test-pill {
-  margin-bottom: 12px;
-}
-.dr .dr-more .test-pill summary {
-  color: var(--dr-sheet-ink);
-  font-size: 14px;
-}
-/* In a sheet the sentence opens in the flow: a box laid over it would be cut at its edge. */
-.dr .dr-more .test-pill__sentence {
-  position: static;
-  width: auto;
-  max-width: none;
-  margin-top: 8px;
-}
-.dr .dr-more .hat-switcher {
-  max-width: none;
-}
-.dr .dr-more .hat-menu {
-  position: static;
-  width: auto;
-  max-height: none;
-  margin-top: 8px;
-}
-.dr .dr-signout {
-  width: 100%;
-  min-height: 56px;
-  border: 0;
-  border-radius: 99px;
-  background: var(--dr-sheet-tile);
-  color: var(--dr-sheet-ink);
-  font-weight: 700;
-}
-
-/* The bell's sheet: the shared rows (notif-row.tsx) in this design's colours and sizes. */
-.dr .dpnt .dpnt-sheet {
-  --bg: var(--dr-sheet);
-  --fg: var(--dr-sheet-ink);
-  --sub: var(--dr-sheet-quiet);
-  --mute: var(--dr-sheet-quiet);
-  --line: var(--dr-sheet-line);
-  --chip: var(--dr-sheet-tile);
-  --card: var(--dr-sheet);
-  --pl: var(--dr-sheet-tile);
-  --hl: var(--dr-sheet-link);
-}
-.dr .dpnt .dpnt-sheet .dpnt-hint {
-  margin: 0 0 16px;
-  line-height: 1.5;
-}
-.dr[data-look='dark'] .dpnt .dpnt-ico {
-  color: #0b0b0b;
-}
-.dr .dpnt .dpnt-txt small,
-.dr .dpnt .dpnt-txt .dpnt-go {
-  font-size: 14px;
-}
-
 /* An amount the shared pieces hide (hidden-amount.tsx): its stand-in, blurred. */
 .dr .dp-hide .dp-amt {
   display: inline-block;
@@ -696,7 +568,6 @@ html:has(
 /* The system's own colours: the current page and the sheet keep an edge. */
 @media (forced-colors: active) {
   .dr .dr-menu a[aria-current],
-  .dr .dr-looks button[aria-pressed='true'],
   .dr .dps-sheet {
     outline: 2px solid Highlight;
   }

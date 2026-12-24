@@ -9,7 +9,7 @@ import {
 } from '@/components/dashboard-poster/nav-icons';
 import { hasAvatar } from '@/lib/avatar-source';
 import { isCurrent, TABBAR_HREFS, type NavLink } from '@/lib/dashboard-nav';
-import { Dot } from './more-links';
+import { Dot } from './dot';
 
 /** The signed-in page, as the account button and the More sheet show it. */
 export type Who = {

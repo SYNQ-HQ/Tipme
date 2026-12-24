@@ -37,6 +37,7 @@ import {
   useWhatsNewLoader,
   WhatsNewContext,
 } from '@/components/dashboard/whats-new-context';
+import { hatsOf } from '@/lib/hats';
 import { LiveProvider, useLiveEvents } from '@/components/live/live-provider';
 import { liveProviderEnabled } from '@/lib/live-enabled';
 import { usePaymentMode } from '@/components/payment-mode-context';
@@ -597,7 +598,7 @@ export function DashboardShell({
   // The poster frame: the switch is on, and this login has a page (a login with only a business
   // keeps today's shell).
   const posterOn = poster === true && !(accountOnly && !profile);
-  const [look, chooseLook] = useLook();
+  const [look] = useLook();
   const [theme, toggleTheme] = usePosterTheme();
   // A page outside DARK_READY that is built for dark anyway (the 404): dark-ready.tsx.
   const [darkPage, setDarkPage] = useState(false);
@@ -646,18 +647,27 @@ export function DashboardShell({
                 avatarPath: profile.avatarPath ?? null,
               }
             }
-            look={look}
-            onLook={chooseLook}
-            badge={badge}
+            menu={{
+              hats: account ? hatsOf(account, roles, giving) : [],
+              giving,
+              canAddBusiness: flags?.businessSignup === true,
+              test: copy.dashboardBadge
+                ? {
+                    label: copy.dashboardBadge,
+                    sentence: copy.withdrawNotice,
+                  }
+                : null,
+              preview: previewToggle('dr-menupreview'),
+              onSignOut: () => void signOut(),
+            }}
             bell={
               signedIn && (
                 <NotificationBell
-                  variant="poster"
+                  variant="redesign"
                   tipsTold={Boolean(profile)}
                 />
               )
             }
-            account={accountSlot('dr-signout')}
             banners={
               <>
                 {pilot}

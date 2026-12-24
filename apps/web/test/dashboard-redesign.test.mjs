@@ -19,8 +19,6 @@ const { createElement } = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { RedesignFrameView } =
   await import('../src/components/dashboard-redesign/frame-view.tsx');
-const { MoreLinks } =
-  await import('../src/components/dashboard-redesign/more-links.tsx');
 
 test('the switch is on only when the release says true; anything unreadable is off', () => {
   assert.equal(dashboardRedesignOn({ dashboardRedesign: true }), true);
@@ -160,31 +158,4 @@ test('offline says so above the page; online says nothing', () => {
     view({ online: false }),
     /role="status"[\s\S]*You’re offline\. Showing what we last had\./,
   );
-});
-
-test('More holds every page the phone menu lacks', () => {
-  const more = moreLinks(nav, { developers: true });
-  const html = renderToStaticMarkup(
-    createElement(MoreLinks, {
-      more,
-      needsFix: new Set(['/dashboard/settings']),
-      newUpdates: true,
-      onClose: () => {},
-    }),
-  );
-  const missing = [...html.matchAll(/<span>([^<]+)/g)].map((m) => m[1]);
-  assert.match(html, /Settings<i class="dr-dot">[\s\S]*needs your attention/);
-  assert.match(html, /What’s new<i class="dr-dot">[\s\S]*new updates/);
-  for (const label of [
-    'Earnings',
-    'Campaigns',
-    'My page',
-    'Referrals',
-    'TipMe Pro',
-    'Developers',
-    'Settings',
-    'What’s new',
-    'Get help',
-  ])
-    assert.ok(missing.includes(label), label);
 });

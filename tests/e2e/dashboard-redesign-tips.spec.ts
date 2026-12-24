@@ -157,7 +157,7 @@ test('a link to a tip that isn’t theirs says so and leads to all tips', async 
   await expect(page).toHaveURL(/\/dashboard\/tips$/);
 });
 
-test('More holds the other pages, the colour choice is kept, and signing out is there', async ({
+test('the colour chosen in Settings is kept on every screen', async ({
   page,
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
@@ -165,21 +165,10 @@ test('More holds the other pages, the colour choice is kept, and signing out is 
   await page.goto('/dashboard/tips');
   const main = page.locator('main.dr');
   await expect(main).toHaveAttribute('data-look', 'purple');
-  await page
-    .getByRole('button', { name: 'Your account and more pages' })
-    .click();
-  const more = page.locator('dialog.dr-more');
-  for (const name of [
-    'Earnings',
-    'Campaigns',
-    'Settings',
-    'What’s new',
-    'Get help',
-  ])
-    await expect(more.getByRole('link', { name })).toBeVisible();
-  await more.getByRole('button', { name: 'Dark' }).click();
+  await page.goto('/dashboard/settings#device');
+  await main.getByRole('button', { name: 'Dark' }).click();
   await expect(main).toHaveAttribute('data-look', 'dark');
-  await page.reload();
+  await page.goto('/dashboard/tips');
   await expect(main).toHaveAttribute('data-look', 'dark');
 });
 

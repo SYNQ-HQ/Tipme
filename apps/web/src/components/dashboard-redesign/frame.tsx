@@ -1,14 +1,12 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { useOnline } from '@/components/use-online';
 import type { NavLink } from '@/lib/dashboard-nav';
-import { LOOK_LABEL, LOOKS, type Look } from '@/lib/dashboard-redesign';
-import { Avatar, RedesignFrameView, type Who } from './frame-view';
-import { MoreLinks } from './more-links';
+import { AccountMenu, type AccountMenuData } from './account-menu';
+import { RedesignFrameView, type Who } from './frame-view';
 
 /**
- * The redesigned dashboard's frame and its More sheet. The sheet is the shared one
+ * The redesigned dashboard's frame and its account menu. The menu's sheet is the shared one
  * (poster-sheet.tsx: focus, Escape, the swipe and a send in flight are its own), dressed by this
  * design's stylesheet; so is the bell's.
  */
@@ -19,11 +17,8 @@ export function RedesignFrame({
   needsFix,
   newUpdates,
   who,
-  look,
-  onLook,
-  badge,
+  menu,
   bell,
-  account,
   banners,
   children,
 }: {
@@ -34,19 +29,13 @@ export function RedesignFrame({
   needsFix: ReadonlySet<string>;
   newUpdates: boolean;
   who: Who | null;
-  look: Look;
-  onLook: (look: Look) => void;
-  /** Test mode's badge, or nothing. */
-  badge: ReactNode;
+  menu: AccountMenuData;
   bell: ReactNode;
-  /** The account switcher, or Sign out. */
-  account: ReactNode;
   banners: ReactNode;
   children: ReactNode;
 }) {
   const online = useOnline();
   const [moreOpen, setMoreOpen] = useState(false);
-  const close = () => setMoreOpen(false);
   return (
     <>
       <RedesignFrameView
@@ -62,42 +51,16 @@ export function RedesignFrame({
       >
         {children}
       </RedesignFrameView>
-      <PosterSheet
+      <AccountMenu
         open={moreOpen}
-        onClose={close}
-        title={who?.name ?? 'More'}
-        className="dr-more"
-      >
-        {who && (
-          <p className="dr-more__who">
-            <Avatar who={who} size={34} />
-            <span>
-              @{who.handle}, on {who.pro ? 'Pro' : 'Free'}
-            </span>
-          </p>
-        )}
-        <MoreLinks
-          more={more}
-          needsFix={needsFix}
-          newUpdates={newUpdates}
-          onClose={close}
-        />
-        <fieldset className="dr-looks">
-          <legend>Dashboard colour</legend>
-          {LOOKS.map((each) => (
-            <button
-              key={each}
-              type="button"
-              aria-pressed={look === each}
-              onClick={() => onLook(each)}
-            >
-              {LOOK_LABEL[each]}
-            </button>
-          ))}
-        </fieldset>
-        {badge}
-        {account}
-      </PosterSheet>
+        onClose={() => setMoreOpen(false)}
+        pathname={pathname}
+        who={who}
+        more={more}
+        needsFix={needsFix}
+        newUpdates={newUpdates}
+        data={menu}
+      />
     </>
   );
 }

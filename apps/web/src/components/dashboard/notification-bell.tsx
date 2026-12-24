@@ -30,6 +30,7 @@ import { notificationLink } from '@/lib/notification-link';
 import { announce, type AnnouncerState } from '@/lib/tip-announcement';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { NotifRow } from '@/components/dashboard-poster/notifs/notif-row';
+import { Notices } from '@/components/dashboard-redesign/notices';
 import { AmountText } from '@/components/dashboard-poster/hidden-amount';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { createTipSound, type TipSound } from '@/lib/tip-sound';
@@ -141,13 +142,14 @@ function usePopupPrefs(): PopupPrefs {
 /**
  * The bell and the "You got a tip" toast. `variant="poster"` (the poster dashboard's frame) draws
  * the button as the frame's round icon with a dot, and the panel as a sheet; every behaviour is
- * the same, and without it the markup is today's.
+ * the same, and without it the markup is today's. `variant="redesign"` is the poster's button and
+ * sheet with the redesign's own list (notices.tsx), which also says when it is loading or failed.
  */
 export function NotificationBell({
   variant,
   tipsTold = false,
 }: {
-  variant?: 'poster';
+  variant?: 'poster' | 'redesign';
   /** The redesigned dashboard tells a new tip itself (tip-arrivals.tsx): no toast for one here. */
   tipsTold?: boolean;
 } = {}) {
@@ -168,6 +170,7 @@ export function NotificationBell({
     return () => window.removeEventListener(RECOVERY_EMAIL_CHANGED, refresh);
   }, [pathname, accountRound]);
   const [all, setAll] = useState<NotificationView[] | null>(null);
+  const [listFailed, setListFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -265,10 +268,17 @@ export function NotificationBell({
       return;
     }
     setOpen(true);
+    await readList();
+  };
+  const readList = async () => {
+    setListFailed(false);
     // Not the last open's rows: they were read before the POST and would show the unread tint.
-    if (variant === 'poster') setAll(null);
+    if (variant) setAll(null);
     const result = await apiFetch<NotificationView[]>('/v1/me/notifications');
     if (result.ok) setAll(result.data);
+    else setListFailed(true);
+    // The redesign says the list failed: nobody has seen these, so they stay unread.
+    if (!result.ok && variant === 'redesign') return;
     if (unread.length > 0) {
       await apiFetch('/v1/me/notifications/read', {
         method: 'POST',
@@ -279,7 +289,7 @@ export function NotificationBell({
   };
 
   const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread`;
-  if (variant === 'poster') {
+  if (variant) {
     // A followed link closes the sheet at once (it is modal, and the page it leads to is behind
     // it); focus stays with the page that opens, not the bell.
     const leave = () => setOpen(false);
@@ -316,15 +326,28 @@ export function NotificationBell({
               setOpen(false);
             }}
           >
-            {hint}
-            {all === null ? null : all.length === 0 ? (
-              <p className="dpnt-empty">Nothing yet.</p>
+            {variant === 'redesign' ? (
+              <Notices
+                all={all}
+                failed={listFailed}
+                needsRecoveryEmail={needsRecoveryEmail}
+                now={now.getTime()}
+                onRetry={() => void readList()}
+                onLeave={leave}
+              />
             ) : (
-              <ul className="dpnt-list">
-                {all.map((n) => (
-                  <NotifRow key={n.id} n={n} now={now} onNavigate={leave} />
-                ))}
-              </ul>
+              <>
+                {hint}
+                {all === null ? null : all.length === 0 ? (
+                  <p className="dpnt-empty">Nothing yet.</p>
+                ) : (
+                  <ul className="dpnt-list">
+                    {all.map((n) => (
+                      <NotifRow key={n.id} n={n} now={now} onNavigate={leave} />
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </PosterSheet>
         )}

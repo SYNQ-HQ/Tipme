@@ -32,7 +32,7 @@ import { usePlanFees } from '@/lib/use-plan-fees';
 import { hasNewUpdates } from '@/lib/whats-new';
 import { Avatar } from './frame-view';
 import { noticeWords } from './home-words';
-import { Dot } from './more-links';
+import { Dot } from './dot';
 import { LookBackRows } from './look-back';
 import { CardLink, GoRow, Money } from './parts';
 
