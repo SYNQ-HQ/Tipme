@@ -43,6 +43,25 @@ export function wrapWords(
   return line ? [...out, line] : out;
 }
 
+/** The largest size from `size` down to `least` at which `text` fits whole; `least` when none does. */
+export function fitSize(
+  text: string,
+  width: number,
+  lines: number,
+  { size, least }: { size: number; least: number },
+  measure: (text: string, size: number) => number,
+): number {
+  const whole = text.trim().split(/\s+/).join(' ');
+  for (let now = size; now > least; now *= 0.94)
+    if (
+      wrapWords(text, width, lines, (words) => measure(words, now)).join(
+        ' ',
+      ) === whole
+    )
+      return now;
+  return least;
+}
+
 type Ctx = CanvasRenderingContext2D;
 
 /** The code in a square of `side`, its own white and quiet zone included. */
@@ -96,19 +115,30 @@ function write(
     lines: number;
     font: string;
     size: number;
+    /** Shrink this far before cutting it short. */
+    least?: number;
     weight: number;
     /** Grow up from `y` instead: `y` is the last line's foot. */
     up?: boolean;
   },
 ): number {
-  ctx.font = `${at.weight} ${at.size}px ${at.font}`;
-  const lines = wrapWords(
-    text,
-    at.width,
-    at.lines,
-    (words) => ctx.measureText(words).width,
+  const measure = (words: string, size: number) => {
+    ctx.font = `${at.weight} ${size}px ${at.font}`;
+    return ctx.measureText(words).width;
+  };
+  const size = at.least
+    ? fitSize(
+        text,
+        at.width,
+        at.lines,
+        { size: at.size, least: at.least },
+        measure,
+      )
+    : at.size;
+  const lines = wrapWords(text, at.width, at.lines, (words) =>
+    measure(words, size),
   );
-  const step = at.size * 1.14;
+  const step = size * 1.14;
   const first = at.up ? at.y - step * (lines.length - 1) : at.y;
   lines.forEach((line, i) => ctx.fillText(line, at.x, first + step * i));
   return at.up ? first : first + step * (lines.length - 1);
@@ -181,6 +211,7 @@ export function drawPlaceSign(
     lines: 1,
     font,
     size: width * 0.045,
+    least: width * 0.032,
     weight: 600,
   });
   // The place tells one sign from another: its own lines, whatever the business is called.
@@ -191,6 +222,7 @@ export function drawPlaceSign(
     lines: 2,
     font,
     size: width * 0.064,
+    least: width * 0.045,
     weight: 700,
     up: true,
   });
@@ -231,6 +263,7 @@ export function drawBadge(
     lines: 3,
     font,
     size: width * 0.08,
+    least: width * 0.03,
     weight: 800,
   });
   const foot = height - edge;
@@ -250,6 +283,7 @@ export function drawBadge(
     lines: 3,
     font,
     size: width * 0.046,
+    least: width * 0.032,
     weight: 700,
     up: true,
   });

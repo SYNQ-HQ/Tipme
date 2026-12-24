@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIGN_INKS, wrapWords } from '../src/lib/redesign-sign.ts';
+import { fitSize, SIGN_INKS, wrapWords } from '../src/lib/redesign-sign.ts';
 import { businessCodesQuery } from '../src/lib/redesign-business.ts';
 import { contrastRatio } from '../src/lib/qr-render.ts';
 
@@ -22,6 +22,23 @@ test('a name on a sign wraps, and ends in … only when it doesn’t fit', () =>
   assert.deepEqual(wrap('', 6, 2), []);
   for (const line of wrap('Iya Basira and Daughters Amala', 9, 3))
     assert.ok(Array.from(line).length <= 9, line);
+});
+
+test('a name that would be cut is written smaller, down to a smallest size', () => {
+  // One letter is as wide as its size.
+  const fit = (text, width, lines) =>
+    fitSize(
+      text,
+      width,
+      lines,
+      { size: 10, least: 4 },
+      (words, size) => Array.from(words).length * size,
+    );
+  assert.equal(fit('Tip Ime', 70, 1), 10);
+  const smaller = fit('Tip Blessing Okafor', 70, 3);
+  assert.ok(smaller < 10 && smaller > 8, String(smaller));
+  assert.ok(8 * smaller <= 70);
+  assert.equal(fit('Oluwaseunfunmilayo', 60, 3), 4);
 });
 
 test('the words on both papers can be read', () => {

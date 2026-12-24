@@ -140,3 +140,9 @@
     object-fit: contain;
   }
 }
+
+/* On a dark panel an empty circle or box is dark too, so the chosen one stands out. */
+.dr[data-look='dark'] .dr-choices input {
+  color-scheme: dark;
+  accent-color: #b58cff;
+}
