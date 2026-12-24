@@ -846,3 +846,9 @@ Approved on the review board. The card, its frame, every design's tile and the s
 the card turns black until a person picks a colour; the code itself stays dark on white in every look, because some phones
 can't read one with its colours swapped. While a design draws the heart is busy with it, and when it fails the heart looks
 sorry and offers another try. A Free page sees a Pro design as a preview with no way to save or print it.
+
+## 2026-12-24 — One campaign, redesigned
+
+Approved on the review board. Results open first; its page and its QR code are a tap away, and words typed on its page are
+kept while another part shows. Stopping asks first, because it can't be undone. The QR code is My QR's card in the look
+saved there, so there is one place to change it. A place, or a week, with 1 or 2 tips never tells its count.

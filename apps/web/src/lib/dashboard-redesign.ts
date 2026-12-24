@@ -46,8 +46,8 @@ const REBUILT: readonly PathTest[] = [
   // Your week and your month (batch 2, approved 24 Dec 2026).
   (pathname) =>
     /^\/dashboard\/reports\/(?!month\/?$)(month\/)?[^/]+$/.test(pathname),
-  // Campaigns, and its New campaign sheet (batch 2, approved 24 Dec 2026).
-  (pathname) => /^\/dashboard\/campaigns(\/new)?$/.test(pathname),
+  // Campaigns, its New campaign sheet, and one campaign (batch 2, approved 24 Dec 2026).
+  (pathname) => /^\/dashboard\/campaigns(\/[^/]+)?$/.test(pathname),
   // My QR (batch 2, approved 24 Dec 2026).
   (pathname) => pathname === '/dashboard/qr',
 ];

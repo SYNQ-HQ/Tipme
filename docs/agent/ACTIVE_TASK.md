@@ -6,6 +6,7 @@
 - Step 8, branch `feat/dashboard-redesign-lookback`: Your week and Your month, the heart and its square picture. No API or money change.
 - Step 9, branch `feat/dashboard-redesign-campaigns`: the Campaigns list and its New campaign sheet. One campaign follows My QR, whose square card it uses.
 - Step 10, branch `feat/dashboard-redesign-qr`: My QR and its square card. No API change.
+- Step 11, branch `feat/dashboard-redesign-campaign`: One campaign, with its results, its own page and its QR code. No API change.
 
 # Current task: the redesigned dashboard, batch 1 (24 December 2026)
 

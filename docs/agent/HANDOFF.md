@@ -1,3 +1,10 @@
+# Current handoff: One campaign, redesigned (24 December 2026)
+
+- Branch `feat/dashboard-redesign-campaign`, on top of the redesigned My QR; not merged. New in `components/dashboard-redesign/`: `campaign.tsx`, `campaign-own-page.tsx`, `campaign-code.tsx`, `dashboard-redesign-campaign.css`.
+- Today's reads and saves moved as they were into `campaigns/[id]/use-campaign.ts` and `use-campaign-page.ts`; both looks call them.
+- Differences from the board: Change opens today's covers and "How it plays" in place (their own design is in batch 3, not approved); a week with 1 or 2 tips is left flat and says why. Renaming goes away once a campaign is stopped, as drawn; today it stays.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
 # Current handoff: the redesigned My QR (24 December 2026)
 
 - Branch `feat/dashboard-redesign-qr`, on top of the redesigned Campaigns; not merged. New in `components/dashboard-redesign/`: `qr.tsx`, `qr-options.tsx`, `qr-card.tsx` (the square card, and the heart while a design draws), `qr-show.tsx` (saving, sharing, copying and full screen, for One campaign too), `qr-picture.ts` (the 1600 square picture), `dashboard-redesign-qr.css`; words in `lib/redesign-qr.ts`.
