@@ -22,6 +22,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'analytics',
     'bank_name_backfill',
     'business',
+    'business_free_limits',
     'business_owners',
     'business_pro',
     'business_pro_billing',
@@ -60,7 +61,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     // live_payments replaced no variable (spec 2026-12-14): it has none.
     // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
     // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
-    // dashboard_redesign (owner, 24 Dec 2026).
+    // dashboard_redesign and business_free_limits (owner, 24 Dec 2026).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -71,6 +72,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'own_checkout' ||
       key === 'dashboard_redesign' ||
       key === 'withdrawal_pin' ||
+      key === 'business_free_limits' ||
       key === 'developer_app_fees'
     )
       assert.equal(entry.env, null);
@@ -83,6 +85,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     (key) => FEATURE_SWITCH_CATALOGUE[key].money,
   ).sort();
   assert.deepEqual(money, [
+    'business_free_limits',
     'business_pro_billing',
     'business_shares',
     // Public API step 9: apps' own fee on tips.
@@ -392,10 +395,14 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips and business_owners are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
+test('team_tips, business_owners and business_free_limits (until its screens) are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
-  assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
+  assert.deepEqual(notBuilt.sort(), [
+    'business_free_limits',
+    'business_owners',
+    'team_tips',
+  ]);
   for (const key of notBuilt) {
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].notBuilt, true, key);
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
@@ -570,4 +577,18 @@ test('withdrawal_pin is a money switch, off by default, and needs the redesigned
     'withdrawal_pin',
   ]);
   assert.equal(featureSwitchNeeds('dashboard_redesign'), null);
+});
+
+// Business Free's limits after Business Pro (owner, 24 Dec 2026).
+test('business_free_limits is a money switch, off by default, needs Business Pro and waits for its screens', async () => {
+  const { featureSwitchNeeds } = await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.business_free_limits;
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(featureSwitchNeeds('business_free_limits'), 'business_pro');
+  assert.equal(entry.notBuilt, true);
+  assert.match(entry.description, /Nobody is removed/);
+  assert.match(entry.description, /already started still complete/);
 });

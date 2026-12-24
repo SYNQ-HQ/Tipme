@@ -117,3 +117,67 @@ test('the price notice gives the old price, the new one and when it starts', () 
   assert.match(out.text, /₦6,500/);
   assert.match(out.text, /21 January 2027/);
 });
+
+// Business Free's limits after Business Pro (owner, 24 Dec 2026), behind business_free_limits.
+const LIMITS = { startsOn: '25 January 2027', staffLimit: 3, locationLimit: 1 };
+
+test('with the limits on, each mail before the end says who stops taking tips, and when', () => {
+  for (const id of ['business_pro_reminder', 'business_pro_renewal_failed']) {
+    const out = render(id, { freeLimits: LIMITS });
+    assert.match(
+      out.text,
+      /From 25 January 2027, only 3 staff at 1 location can take tips at The Yellow Chilli/,
+    );
+    assert.match(out.text, /Choose who in your dashboard before then/);
+    assert.match(out.text, /[Nn]obody is removed/);
+    assert.doesNotMatch(render(id).text, /can take tips/, 'off: as it was');
+  }
+});
+
+test('with the limits on, the end of Business Pro no longer promises tips carry on for everyone', () => {
+  const soon = render('business_pro_ended', { freeLimits: LIMITS });
+  const now = render('business_pro_ended', {
+    freeLimits: { ...LIMITS, startsOn: null },
+  });
+  for (const out of [soon, now]) {
+    assert.doesNotMatch(`${out.text} ${out.html}`, /carry on as before/);
+    assert.doesNotMatch(out.text, /every code still works/);
+    assert.match(out.text, /Nobody is removed/);
+    for (const line of [out.subject, preheaderOf(out.html)])
+      assert.doesNotMatch(line, /Yellow|\d/);
+  }
+  assert.match(soon.text, /From 25 January 2027, only 3 staff at 1 location/);
+  assert.match(
+    now.text,
+    /From today, only 3 staff at 1 location can take tips/,
+  );
+  // Off: as it was.
+  assert.match(render('business_pro_ended').text, /Tips carry on as before/);
+  assert.match(render('business_pro_ended').text, /every code still works/);
+});
+
+test('an owner whose Business Pro ended earlier is told the date and where to choose', () => {
+  const out = renderMail(
+    'business_free_limit_starting',
+    { businessId: BUSINESS_ID, businessName: NAME, ...LIMITS },
+    ctx,
+  );
+  assert.match(out.text, /From 25 January 2027, only 3 staff at 1 location/);
+  assert.match(out.text, new RegExp(`business=${BUSINESS_ID}[^ ]*#plan`));
+  assert.doesNotMatch(`${out.subject}${preheaderOf(out.html)}`, /Yellow|\d/);
+});
+
+test('staff hear that their tips there are paused or back, and nothing about the plan', () => {
+  const place = { businessName: NAME, locationName: 'Lekki' };
+  const paused = renderMail('business_tips_paused', place, ctx);
+  const back = renderMail('business_tips_resumed', place, ctx);
+  assert.match(paused.text, /The Yellow Chilli, Lekki are paused for now/);
+  assert.match(paused.text, /still on the team/);
+  assert.match(paused.text, /own TipMe page takes tips as always/);
+  assert.match(back.text, /Lekki are back on/);
+  for (const out of [paused, back])
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /Business Pro|Business Free|\bplan\b|renew|limit|bachs/i,
+    );
+});

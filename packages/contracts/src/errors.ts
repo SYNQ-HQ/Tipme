@@ -212,6 +212,13 @@ export const apiErrorCodes = [
   // Business Pro (plan Task A4): adding past the plan's limit. Nobody already there is touched.
   'BUSINESS_STAFF_LIMIT',
   'BUSINESS_LOCATION_LIMIT',
+  // Business Free's limits after Business Pro (24 Dec 2026). To a supporter, a staff member or a
+  // manager: tips there are paused (never why). To an owner saving who takes tips: a choice that
+  // can't be saved; too soon after the last change (`availableFrom`); a business with no such limit.
+  'TIPS_PAUSED_HERE',
+  'FREE_CHOICE_INVALID',
+  'FREE_CHOICE_WAIT',
+  'FREE_LIMITS_NOT_NEEDED',
   // Business release 2 (R2-0).
   'SHARE_NOT_ALLOWED',
   'SHARE_CHANGE_TOO_SOON',
@@ -374,7 +381,7 @@ export interface ApiErrorResponse {
     giverTotalMinor?: string;
     /**
      * When this can be done again (ISO 8601). LIVE_KEY_HELD: live keys can be made or rolled.
-     * WITHDRAWAL_PIN_WAIT: withdrawals open. WITHDRAWAL_PIN_HELD: the PIN can be replaced.
+     * FREE_CHOICE_WAIT: who takes tips can be changed. WITHDRAWAL_PIN_WAIT: withdrawals open. WITHDRAWAL_PIN_HELD: the PIN can be replaced.
      */
     availableFrom?: string;
     /** WITHDRAWAL_PIN_WRONG: tries left before withdrawals lock, 1 to 4. */

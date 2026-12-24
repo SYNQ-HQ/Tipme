@@ -3306,6 +3306,11 @@ export const businesses = pgTable(
     plan: text('plan').notNull().default('free'),
     // Set when Business Pro ends, cleared when it starts again: drives the lapse banner.
     proLapsedAt: timestamp('pro_lapsed_at', { withTimezone: true }),
+    // Business Free's limits after Business Pro (24 Dec 2026): the start its owners were told. In
+    // force only from then, while the plan is free and Business Pro has ended; a paid month clears it.
+    freeLimitStartsAt: timestamp('free_limit_starts_at', {
+      withTimezone: true,
+    }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -3443,6 +3448,9 @@ export const businessMembers = pgTable(
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull(),
     leftAt: timestamp('left_at', { withTimezone: true }),
     leftBy: text('left_by'),
+    // When this person was told their tips here are paused (Business Free's limits); cleared when they
+    // are told they are back. Only what was said: who is paused is worked out from the business's rows.
+    tipsPausedToldAt: timestamp('tips_paused_told_at', { withTimezone: true }),
   },
   (table) => [
     check(
@@ -3534,6 +3542,24 @@ export const businessInvitationBlocks = pgTable(
     index('business_invitation_blocks_user').on(table.userId),
   ],
 );
+
+/**
+ * Who the owners chose to keep taking tips once Business Pro has ended (24 Dec 2026): one place and
+ * staff there. Kept through a renewal. Members who have left stay listed and are ignored.
+ */
+export const businessFreeChoices = pgTable('business_free_choices', {
+  businessId: uuid('business_id')
+    .primaryKey()
+    .references(() => businesses.id),
+  locationId: uuid('location_id')
+    .notNull()
+    .references(() => businessLocations.id),
+  memberIds: uuid('member_ids').array().notNull(),
+  // The last change made while the limit was in force: the next waits 30 days from it.
+  changedAt: timestamp('changed_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
 
 /** On shift at a location. Reads ignore an open row older than SHIFT_MAX_HOURS. */
 export const businessShifts = pgTable(

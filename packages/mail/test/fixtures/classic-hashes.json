@@ -452,5 +452,17 @@
   "withdrawal_pin_code#previous@settings": "7cf65904f9b2486588968f85c53adae96bad4bc904dbb149b4f5db708e4125c2",
   "withdrawal_pin_code#previous@plain": "cdfd93903e8ced7681b72fd7deccbf50d597bd42b191c145fbe6ff7e315caf28",
   "withdrawal_pin_locked#previous@settings": "88b1b4f82d8acf3c8531c215bf481b29b1aaf16723648565f86f92f6ab9dd787",
-  "withdrawal_pin_locked#previous@plain": "363e1a10c3be60ae9c42ff3ea816d8da1866042e0bbf1b23eac1e959095ca084"
+  "withdrawal_pin_locked#previous@plain": "363e1a10c3be60ae9c42ff3ea816d8da1866042e0bbf1b23eac1e959095ca084",
+  "business_free_limit_starting#sample@settings": "d8b4eecab02a3e2c14e09b9b871e543177024b948058038ff5dca61b2f801b08",
+  "business_free_limit_starting#sample@plain": "668dd1a0d5e45845bf34276102547f0b44426159c74375bf57a7fe8287c116ad",
+  "business_tips_paused#sample@settings": "e925d9930c517c8b8fec316e42c8d89bf386421ef3ea06c2dbd45e37a0727185",
+  "business_tips_paused#sample@plain": "7c1379a13d686426fb14374aefc64edbcabe29014a39db007895146c5370d742",
+  "business_tips_resumed#sample@settings": "7078e5682eb94179f451b067eb97ac5eda57ab5c7b2a3152ad120af9350f1589",
+  "business_tips_resumed#sample@plain": "36b23440cf3213bdbfd0a2a85411e56dd7500b458d72f43e00eb1e21918f1112",
+  "business_free_limit_starting#previous@settings": "d8b4eecab02a3e2c14e09b9b871e543177024b948058038ff5dca61b2f801b08",
+  "business_free_limit_starting#previous@plain": "668dd1a0d5e45845bf34276102547f0b44426159c74375bf57a7fe8287c116ad",
+  "business_tips_paused#previous@settings": "e925d9930c517c8b8fec316e42c8d89bf386421ef3ea06c2dbd45e37a0727185",
+  "business_tips_paused#previous@plain": "7c1379a13d686426fb14374aefc64edbcabe29014a39db007895146c5370d742",
+  "business_tips_resumed#previous@settings": "7078e5682eb94179f451b067eb97ac5eda57ab5c7b2a3152ad120af9350f1589",
+  "business_tips_resumed#previous@plain": "36b23440cf3213bdbfd0a2a85411e56dd7500b458d72f43e00eb1e21918f1112"
 }

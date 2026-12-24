@@ -57,6 +57,9 @@ export default async function BusinessLocationPage({
       <PageRetry href={withQrSource(`/b/${business}/${location}`, query)} />
     );
   if (!page) return poster ? <PosterUnavailable /> : <BusinessUnavailable />;
+  // Its code is good, but nobody can be tipped at this place right now.
+  if (page.notTakingTips)
+    return poster ? <PosterUnavailable place /> : <BusinessUnavailable place />;
   if (poster) return <PosterLocation page={page} qr={query['src'] === 'qr'} />;
   return (
     <main id="main" tabIndex={-1} className="business-public">

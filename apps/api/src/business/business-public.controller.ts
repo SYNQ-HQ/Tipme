@@ -19,6 +19,7 @@ import {
   type StaffPageRedirect,
 } from '@tipme/contracts';
 import {
+  businessFreeLimitsOn,
   featureOn,
   publicBusiness,
   publicLocation,
@@ -53,11 +54,13 @@ export class BusinessPublicController {
    * and a staff member on You collect needs none (spec §11: option B's single leg).
    */
   private async options(): Promise<PublicReadOptions> {
-    // Behind BusinessEnabledGuard, so only the shares switch is left to read.
+    // Behind BusinessEnabledGuard: that one is on.
     const sharesOn = await featureOn(this.database.db, 'business_shares');
+    const freeLimitsOn = await businessFreeLimitsOn(this.database.db);
     return {
       ...tipReadiness(this.database.db, this.config.PAYMENT_PROVIDER),
       ...(sharesOn ? { sharesOn } : {}),
+      ...(freeLimitsOn ? { freeLimitsOn } : {}),
     };
   }
 
@@ -67,7 +70,9 @@ export class BusinessPublicController {
   async business(
     @Param('business') business: string,
   ): Promise<ApiDataResponse<PublicBusiness>> {
-    const page = await publicBusiness(this.database.db, business);
+    const page = await publicBusiness(this.database.db, business, {
+      freeLimitsOn: await businessFreeLimitsOn(this.database.db),
+    });
     if (!page) throw new NotFoundException();
     return { data: page };
   }

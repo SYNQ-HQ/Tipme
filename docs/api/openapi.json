@@ -3908,6 +3908,84 @@
         ]
       }
     },
+    "/v1/me/businesses/{id}/free-limits": {
+      "put": {
+        "operationId": "BusinessFreeLimits.choose",
+        "tags": [
+          "BusinessFreeLimits"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "locationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "memberIds": {
+                    "maxItems": 25,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  }
+                },
+                "required": [
+                  "locationId",
+                  "memberIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/businesses/{id}/insights": {
       "get": {
         "operationId": "BusinessInsights.insights",
@@ -35942,6 +36020,10 @@
                   "BUSINESS_NOT_VERIFIED",
                   "BUSINESS_STAFF_LIMIT",
                   "BUSINESS_LOCATION_LIMIT",
+                  "TIPS_PAUSED_HERE",
+                  "FREE_CHOICE_INVALID",
+                  "FREE_CHOICE_WAIT",
+                  "FREE_LIMITS_NOT_NEEDED",
                   "SHARE_NOT_ALLOWED",
                   "SHARE_CHANGE_TOO_SOON",
                   "SHARE_NOT_OPEN",

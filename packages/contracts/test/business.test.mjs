@@ -4,6 +4,8 @@ import {
   BUSINESS_NOTE_LIMIT,
   BUSINESS_NOTE_TAGS,
   BUSINESS_NOTIFICATION_KINDS,
+  BUSINESS_PRO_NOTICES,
+  freeLimitChoiceSchema,
   INVITATION_TARGETS,
   ISSUE_KINDS,
   MIN_GROUP,
@@ -345,4 +347,35 @@ test('noteReviewSchema: restored or removed, with a written reason of 10 to 500 
     !ok(noteReviewSchema, { outcome: 'removed', reason: 'x'.repeat(501) }),
   );
   assert.ok(!ok(noteReviewSchema, { outcome: 'removed', reason, extra: 1 }));
+});
+
+// Business Free's limits after Business Pro (owner, 24 Dec 2026).
+test('the free limit notices give the date, and only the switched-on ones say people stop taking tips', () => {
+  const { endedOverFree, freeLimitStarting, ended } = BUSINESS_PRO_NOTICES;
+  assert.equal(
+    ended('Mama Put').body,
+    'Mama Put is on Free now. Nobody is removed, and your staff and places keep taking tips.',
+  );
+  for (const notice of [
+    endedOverFree('Mama Put', '5 January 2027'),
+    freeLimitStarting('Mama Put', '5 January 2027'),
+  ]) {
+    assert.match(
+      notice.body,
+      /From 5 January 2027, not everyone can take tips/,
+    );
+    assert.doesNotMatch(notice.body, /keep taking tips/);
+  }
+  assert.match(endedOverFree('Mama Put', null).body, /Not everyone can .* now/);
+});
+
+test('a free limit choice names one location and each person once', () => {
+  const id = (n) => `0b7e3a52-6a1c-4c53-9a3e-1f2d4b6c8e9${n}`;
+  const ok = (value) => freeLimitChoiceSchema.safeParse(value).success;
+  assert.ok(ok({ locationId: id(0), memberIds: [id(1), id(2)] }));
+  assert.ok(ok({ locationId: id(0), memberIds: [] }));
+  assert.ok(!ok({ locationId: id(0), memberIds: [id(1), id(1)] }));
+  assert.ok(!ok({ locationId: 'here', memberIds: [] }));
+  assert.ok(!ok({ locationId: id(0) }));
+  assert.ok(!ok({ locationId: id(0), memberIds: [], plan: 'pro' }));
 });

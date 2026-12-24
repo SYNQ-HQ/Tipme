@@ -132,6 +132,13 @@ const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NOT_VERIFIED: 'This business isn’t verified yet.',
   BUSINESS_STAFF_LIMIT: 'Your business is at its staff limit.',
   BUSINESS_LOCATION_LIMIT: 'Your business is at its location limit.',
+  // Said to supporters, staff and managers alike, so never why.
+  TIPS_PAUSED_HERE: 'Tips here are paused right now.',
+  FREE_CHOICE_INVALID:
+    'Choose an open location and staff who work there, then save again.',
+  FREE_CHOICE_WAIT:
+    'You can change who takes tips once every 30 days. You can still fill an empty place on the list.',
+  FREE_LIMITS_NOT_NEEDED: 'This business has no limit on who takes tips.',
   SHARE_NOT_ALLOWED: 'A share isn’t possible here.',
   SHARE_CHANGE_TOO_SOON:
     'A share can change at most once a month. Try a later start date.',
@@ -313,7 +320,7 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_PIN_NOT_SET:
     'Set a withdrawal PIN first. You’ll enter it each time you withdraw.',
   WITHDRAWAL_PIN_REQUIRED: 'Enter your withdrawal PIN.',
-  // With the tries left added (withdrawalPinDetails).
+  // With the tries left added (refusalDetails).
   WITHDRAWAL_PIN_WRONG: 'That PIN isn’t right.',
   WITHDRAWAL_PIN_LOCKED:
     'The wrong PIN was entered 5 times. Your balance is safe. Set a new PIN to withdraw again.',
@@ -836,6 +843,10 @@ const operationErrors: Partial<
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
   BUSINESS_LOCATION_LIMIT: { status: 409, code: 'BUSINESS_LOCATION_LIMIT' },
+  TIPS_PAUSED_HERE: { status: 409, code: 'TIPS_PAUSED_HERE' },
+  FREE_CHOICE_INVALID: { status: 400, code: 'FREE_CHOICE_INVALID' },
+  FREE_CHOICE_WAIT: { status: 409, code: 'FREE_CHOICE_WAIT' },
+  FREE_LIMITS_NOT_NEEDED: { status: 409, code: 'FREE_LIMITS_NOT_NEEDED' },
   // Business release 2 (R2-0).
   SHARE_NOT_ALLOWED: { status: 409, code: 'SHARE_NOT_ALLOWED' },
   SHARE_CHANGE_TOO_SOON: { status: 409, code: 'SHARE_CHANGE_TOO_SOON' },
@@ -1062,9 +1073,10 @@ function withdrawalLimitMessage(exception: unknown): string | undefined {
 
 /**
  * What a withdrawal PIN refusal adds (ADR-0017): the tries left, in words too, or when withdrawals
- * open. Both come as the OperationError's detail, re-checked here before they are sent.
+ * open; and when an owner can next change who takes tips. Each comes as the OperationError's detail,
+ * re-checked here before it is sent.
  */
-function withdrawalPinDetails(
+function refusalDetails(
   exception: unknown,
 ): Partial<ApiErrorResponse['error']> {
   if (!(exception instanceof OperationError) || !exception.detail) return {};
@@ -1075,7 +1087,7 @@ function withdrawalPinDetails(
       message: `${messages.WITHDRAWAL_PIN_WRONG} ${detail === '1' ? '1 try' : `${detail} tries`} left.`,
     };
   if (
-    code === 'WITHDRAWAL_PIN_WAIT' &&
+    (code === 'WITHDRAWAL_PIN_WAIT' || code === 'FREE_CHOICE_WAIT') &&
     /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)
   )
     return { availableFrom: detail };
@@ -1164,7 +1176,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
     const limit = withdrawalLimitMessage(exception);
     if (limit) body.error.message = limit;
-    Object.assign(body.error, withdrawalPinDetails(exception));
+    Object.assign(body.error, refusalDetails(exception));
     const problems = changelogProblemsOf(exception);
     if (problems) body.error.reason = problems;
     if (

@@ -134,3 +134,24 @@ test('each business page chooses the poster with the public switch, beside its o
   assert.match(staff, /<PosterStaff page=\{page\} panel=\{panel\}/);
   assert.match(staff, /\{panel\}\s*<\/aside>/);
 });
+
+// Business Free's limits (24 Dec 2026): a paused person or place never gets the tip form.
+test('a paused person or place says so instead of offering a tip, on both looks', () => {
+  const staff = src('app/b/[business]/[location]/[handle]/page.tsx');
+  assert.ok(
+    staff.indexOf('page.notTakingTips ?') <
+      staff.indexOf('<AppreciationForm') &&
+      staff.includes('page.notTakingTips ?'),
+  );
+  const words = src('components/profile/tips-not-ready.tsx');
+  assert.match(words, /isn’t taking tips here right now\./);
+  const place = src('app/b/[business]/[location]/page.tsx');
+  assert.match(
+    place,
+    /if \(page\.notTakingTips\)\s+return poster \? \(?\s*<PosterUnavailable place \/>\s*\)? : \(?\s*<BusinessUnavailable place \/>/,
+  );
+  assert.ok(
+    place.indexOf('page.notTakingTips') < place.indexOf('<PosterLocation page'),
+  );
+  assert.doesNotMatch(words, /Business Pro|Business Free/);
+});

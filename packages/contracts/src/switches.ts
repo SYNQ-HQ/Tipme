@@ -80,6 +80,8 @@ export const FEATURE_SWITCHES = [
   // screens that are rebuilt and approved change; every other one keeps the look it has today.
   'dashboard_redesign',
   'withdrawal_pin',
+  // Business Free's limits once Business Pro has ended (owner, 24 Dec 2026): who can take tips there.
+  'business_free_limits',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -425,6 +427,18 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     env: null,
     // Only the redesigned Withdraw can set and ask for a PIN: on without it, nobody could withdraw.
     needs: 'dashboard_redesign',
+  },
+  business_free_limits: {
+    label: 'Business Free limits after Business Pro',
+    description:
+      'When Business Pro ends, only what Business Free covers (3 staff at 1 location) can take tips at the business. Nobody is removed, and everyone’s own page keeps working. Owners choose who, and hear at least a week before it starts for a business whose Business Pro has already ended. Tips already started still complete. Off, nobody is paused. Needs Business Pro on.',
+    money: true,
+    default: false,
+    env: null,
+    needs: 'business_pro',
+    // The server part only (24 Dec 2026). The screens that let an owner choose, and today's plan
+    // words that say everyone keeps taking tips, come next: that step removes this mark.
+    notBuilt: true,
   },
 };
 

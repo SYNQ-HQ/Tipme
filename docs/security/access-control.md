@@ -252,6 +252,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/businesses/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/businesses/{id}` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/codes` | n/a (read) | – | – |
+| PUT | `/v1/me/businesses/{id}/free-limits` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/insights` | n/a (read) | – | – |
 | GET | `/v1/me/businesses/{id}/invitations` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/invitations` | yes | `handles` | – |

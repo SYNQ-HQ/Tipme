@@ -232,9 +232,27 @@ in one order:
 - **Before changing `AUTH_CODE_SECRET`**, turn this off: every stored PIN stops matching, so people would be locked out
   one by one. Clear `withdrawal_pins` as part of that change, before turning it on again.
 
+#### Business Free's limits after Business Pro (24 Dec 2026)
+
+`business_free_limits` (money, off by default, no variable, needs `business_pro`) limits who can take tips at a
+business whose Business Pro has ended to what Business Free covers: 3 staff at 1 location. Nobody is removed. The server
+part is built; it is marked not built, so admin can't turn it on, until the screens where owners choose who are in.
+
+- **Who is affected:** only a business whose Business Pro has ended and that has more than 3 staff or 1 open location. The
+  minute job `pro.expire` works through them.
+- **When it starts:** when the grace days end, if the 7-day reminder (or the refused-card mail) gave that date to every
+  owner. Otherwise, for one that had already ended when this was turned on or that ended with a refund, 7 days after its
+  owners are emailed. The date is `businesses.free_limit_starts_at`; a paid month clears it.
+- **What stops:** a new tip or shift at the business for a paused person (`409 TIPS_PAUSED_HERE`). Tips already started,
+  webhooks, the ledger, shares and withdrawals never read it, and their own page takes tips.
+- **Off:** within 15 seconds nobody is paused. The next minute's job forgets the dates and emails the staff who had been
+  told of a pause that they are back. On again, every business gets its 7 days' notice again.
+- **If the switch can't be read** nobody is paused, and the minute job does nothing until it can.
+- Owners' choices are kept in `business_free_choices`, through renewals and while this is off.
+
 ### Switches with nothing built behind them (16 Nov 2026)
 
-`withdrawal_pin` waits for its screens (above). `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
+`withdrawal_pin` and `business_free_limits` wait for their screens (above). `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
 route reads it) gate nothing yet. (`you_collect` was marked too, from its schema on 19 Nov 2026 until its last task
 built it on 22 Nov 2026, and `own_checkout` until its page was built on 22 Dec 2026.) They stay in `FEATURE_SWITCHES`, so stored rows and old variables stay valid, but
 the catalogue marks them `notBuilt`: `/ops/switches` lists them with a "Not built yet" tag and no "Turn on", and the

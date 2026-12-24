@@ -8,6 +8,11 @@ import { onShift } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { managerOf, ownMembership } from './business-access.js';
+import {
+  freePauseOfUser,
+  type FreePause,
+  lockBusinessOfMember,
+} from './business-free-limits.js';
 import { guarded, OperationError } from './errors.js';
 import { endShareAgreements } from './share-agreements.js';
 
@@ -37,10 +42,16 @@ type MembershipRow = {
 const asDate = (value: Date | string | null) =>
   value === null ? null : value instanceof Date ? value : new Date(value);
 
-function membershipView(row: MembershipRow, now: Date): MyMembership {
+function membershipView(
+  row: MembershipRow,
+  now: Date,
+  pause: FreePause | null,
+): MyMembership {
   const startedAt = asDate(row.started_at);
   const shift = startedAt ? { startedAt, endedAt: asDate(row.ended_at) } : null;
-  const shifting = onShift(shift, now);
+  const paused = pause?.pausedMemberIds.has(row.member_id) ?? false;
+  // Paused, their shift is ending: nobody is on shift where they can't be tipped.
+  const shifting = !paused && onShift(shift, now);
   return {
     memberId: row.member_id,
     business: {
@@ -62,7 +73,13 @@ function membershipView(row: MembershipRow, now: Date): MyMembership {
       ? { shiftStartedAt: startedAt.toISOString() }
       : {}),
     staffCodePath: `/b/${row.business_slug}/${row.location_slug}/${row.handle}`,
+    ...(paused ? { tipsPaused: true as const } : {}),
   };
+}
+
+export interface WorkOptions {
+  /** The business_free_limits switch: a membership whose tips are paused then says so. */
+  freeLimitsOn?: boolean;
 }
 
 /** The signed-in person's open memberships, or one of them. */
@@ -71,6 +88,7 @@ async function memberships(
   userId: string,
   now: Date,
   memberId?: string,
+  opts: WorkOptions = {},
 ): Promise<MyMembership[]> {
   const result = await db.execute<MembershipRow>(sql`
     SELECT bm.id AS member_id, b.id AS business_id, b.name AS business_name,
@@ -86,7 +104,11 @@ async function memberships(
      WHERE p.user_id = ${userId} AND bm.left_at IS NULL
        ${memberId ? sql`AND bm.id = ${memberId}` : sql``}
      ORDER BY b.name, l.name, bm.id`);
-  return result.rows.map((row) => membershipView(row, now));
+  const pause =
+    opts.freeLimitsOn && result.rows.length > 0
+      ? await freePauseOfUser(db, userId, now)
+      : null;
+  return result.rows.map((row) => membershipView(row, now, pause));
 }
 
 /** One membership of the signed-in person, as the Work page shows it. */
@@ -95,8 +117,9 @@ export async function myMembership(
   userId: string,
   memberId: string,
   now: Date = new Date(),
+  opts: WorkOptions = {},
 ): Promise<MyMembership> {
-  const [found] = await memberships(db, userId, now, memberId);
+  const [found] = await memberships(db, userId, now, memberId, opts);
   if (!found) throw new OperationError('NO_MEMBERSHIP');
   return found;
 }
@@ -106,8 +129,9 @@ export function myWork(
   db: Database,
   userId: string,
   now: Date = new Date(),
+  opts: WorkOptions = {},
 ): Promise<MyMembership[]> {
-  return guarded(() => memberships(db, userId, now));
+  return guarded(() => memberships(db, userId, now, undefined, opts));
 }
 
 /** Ends a membership, its open shift and any share, in the caller's transaction. */
@@ -194,6 +218,8 @@ export function removeMember(
         await managerOf(tx, userId, businessId);
         throw new OperationError('NO_MEMBERSHIP');
       }
+      // The business's row first: a choice of who takes tips, or a lapse, lands before or after.
+      await lockBusinessOfMember(tx, memberId);
       const found = await tx.execute<{ location_id: string }>(sql`
         SELECT bm.location_id
           FROM business_members bm
@@ -225,6 +251,7 @@ export function leaveBusiness(
   return guarded(() =>
     db.transaction(async (tx) => {
       await ownMembership(tx, userId, memberId);
+      await lockBusinessOfMember(tx, memberId);
       await endMembership(tx, memberId, 'self', now);
     }),
   );
@@ -237,6 +264,7 @@ export function updateMyMembership(
   memberId: string,
   patch: MemberDisplay,
   now: Date = new Date(),
+  opts: WorkOptions = {},
 ): Promise<MyMembership> {
   return guarded(() =>
     db.transaction(async (tx) => {
@@ -247,7 +275,7 @@ export function updateMyMembership(
              SET shown_name = ${patch.shownName ?? sql`shown_name`},
                  show_photo = ${patch.showPhoto ?? sql`show_photo`}
            WHERE id = ${memberId}`);
-      return myMembership(tx, userId, memberId, now);
+      return myMembership(tx, userId, memberId, now, opts);
     }),
   );
 }

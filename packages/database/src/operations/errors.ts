@@ -238,6 +238,12 @@ export type OperationErrorCode =
   // Business Pro (plan Task A4).
   | 'BUSINESS_STAFF_LIMIT'
   | 'BUSINESS_LOCATION_LIMIT'
+  // Business Free's limits after Business Pro: tips or a shift where they are paused; a choice of
+  // who takes tips that can't be saved, too soon (`detail`: when), or for a business without one.
+  | 'TIPS_PAUSED_HERE'
+  | 'FREE_CHOICE_INVALID'
+  | 'FREE_CHOICE_WAIT'
+  | 'FREE_LIMITS_NOT_NEEDED'
   // Business release 2 (R2-0).
   | 'SHARE_NOT_ALLOWED'
   | 'SHARE_CHANGE_TOO_SOON'

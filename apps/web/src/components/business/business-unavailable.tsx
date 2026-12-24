@@ -6,11 +6,22 @@ import { QuietScreen } from '@/components/quiet-screen';
  * A business location or staff page that can't take tips (M11): unknown, waiting to be verified,
  * paused, closed, or the feature switched off. One screen for every case, so nothing is revealed.
  */
-export function BusinessUnavailable({ lead }: { lead?: ReactNode } = {}) {
+export function BusinessUnavailable({
+  lead,
+  place,
+}: {
+  lead?: ReactNode;
+  /** Only this place takes no tips now, not the business. */
+  place?: boolean;
+} = {}) {
   return (
     <QuietScreen
       lead={lead}
-      title="This business isn’t taking tips on TipMe right now."
+      title={
+        place
+          ? 'This place isn’t taking tips right now.'
+          : 'This business isn’t taking tips on TipMe right now.'
+      }
       action={
         <ActionLink variant="continue" href="/">
           Go to TipMe

@@ -1,3 +1,8 @@
+# Current task: Business Free's limits after Business Pro (24 December 2026)
+
+- Branch `feat/business-free-limits`, on top of `feat/pin-business-and-apps`; server only, not pushed or merged. The owner's rule of 24 Dec 2026 (`docs/00-DECISIONS.md`, "When Business Pro ends"), behind `business_free_limits`: off, and marked not built. Migration 0183.
+- Next: the screens that show `freeLimits` and save the choice (`PUT /v1/me/businesses/{id}/free-limits`), and `apps/web/src/lib/business/pro-plan.ts`, whose words still say everyone keeps taking tips. That step removes the mark.
+
 # Current task: the withdrawal PIN on business and app withdrawals (24 December 2026)
 
 - Branch `feat/pin-business-and-apps`, on top of the redesigned Pro page; server only, not pushed or merged. The signed-in owner's own PIN on `POST /v1/me/businesses/{businessId}/withdrawals` and `POST /v1/me/developer/apps/{clientId}/earnings/withdrawals`, behind `withdrawal_pin` (still off). ADR-0017 amended. No migration.

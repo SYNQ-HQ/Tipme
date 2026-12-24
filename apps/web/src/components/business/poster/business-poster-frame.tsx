@@ -243,12 +243,23 @@ export function PosterQuiet({
  * The page can't take tips (board UNAVAIL, M11): one screen for every reason, so nothing is
  * revealed. Today's words.
  */
-export function PosterUnavailable({ note }: { note?: ReactNode } = {}) {
+export function PosterUnavailable({
+  note,
+  place,
+}: {
+  note?: ReactNode;
+  /** Only this place takes no tips now, not the business. */
+  place?: boolean;
+} = {}) {
   return (
     <PosterQuiet
       label="unavailable"
       chip="Not taking tips"
-      title="This business isn’t taking tips on TipMe right now."
+      title={
+        place
+          ? 'This place isn’t taking tips right now.'
+          : 'This business isn’t taking tips on TipMe right now.'
+      }
       say="If you came here from a code at a business, please ask a member of staff."
       phrase="ask a member of staff"
       action={

@@ -11,7 +11,10 @@ import {
 } from '@/components/business/poster/business-poster-frame';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PageRetry } from '@/components/profile/page-retry';
-import { TipsNotReady } from '@/components/profile/tips-not-ready';
+import {
+  TipsNotReady,
+  TipsPausedHere,
+} from '@/components/profile/tips-not-ready';
 import { TippingOpensSoon } from '@/components/tipping-opens-soon';
 import { loadStaffTipPage, withQrSource } from '@/lib/business/public-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
@@ -86,7 +89,9 @@ export default async function BusinessStaffPage({
     `/b/${page.business.slug}/${page.location.slug}`,
     query,
   );
-  const panel = opensSoon ? (
+  const panel = page.notTakingTips ? (
+    <TipsPausedHere recipient={firstName} place={page.location.name} />
+  ) : opensSoon ? (
     <TippingOpensSoon handle={profile.handle} name={firstName} />
   ) : profile.acceptingTips === false ? (
     <TipsNotReady recipient={firstName} />

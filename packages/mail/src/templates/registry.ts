@@ -77,11 +77,14 @@ import {
   proRenewalReminder,
 } from './types/pro-notices.js';
 import {
+  businessFreeLimitStarting,
   businessProEnded,
   businessProPriceNotice,
   businessProReceipt,
   businessProReminder,
   businessProRenewalFailed,
+  businessTipsPaused,
+  businessTipsResumed,
 } from './types/business-pro-notices.js';
 import { tipReceived } from './types/tip-received.js';
 import { collectReminder } from './types/collect-reminder.js';
@@ -143,6 +146,9 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     businessProRenewalFailed,
     businessProEnded,
     businessProPriceNotice,
+    businessFreeLimitStarting,
+    businessTipsPaused,
+    businessTipsResumed,
     weeklyReport,
     monthlyRecap,
     emailVerificationLink,

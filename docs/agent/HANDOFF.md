@@ -1,3 +1,9 @@
+# Current handoff: Business Free's limits after Business Pro (24 December 2026)
+
+- Branch `feat/business-free-limits`; not pushed or merged. Rules: `freeLimitSeats` and `freeChoiceChange` (`packages/domain/src/business-plan.ts`). Reads, the choice and the sweep: `packages/database/src/operations/business-free-limits.ts`. Who is paused is worked out each time, never stored; only the start date, the choice and who was told are.
+- Callers pass `freeLimitsOn`; left out, nothing changes. Leaving, removing and closing a location now take the business's lock first, whatever the switch.
+- NOT run: the full suites (CI), e2e, a browser, a real payment.
+
 # Current handoff: the withdrawal PIN on business and app withdrawals (24 December 2026)
 
 - Branch `feat/pin-business-and-apps`; not pushed or merged. `checkWithdrawalPin` and `assertWithdrawalPin` take a page or a user (`PinHolder`), so an owner with no page is covered. Giving is unchanged.
@@ -7,7 +13,7 @@
 
 - Branch `feat/dashboard-redesign-studio`, on top of the redesigned Settings; not merged. `components/dashboard-redesign/studio*.tsx` draw it, `dashboard-redesign-studio.css` styles it, `lib/redesign-studio.ts` holds the words and groups.
 - The draft, saving, the check, Publish, Discard and undo are still `useStudioEditor()`, and the preview, block forms and cover picker are today's own. `publish()` and `discard()` now answer whether they worked, and `onShowCover` lets a check's fix open the Cover part. Saving a block's photo moved to `app/dashboard/studio/save-photo.ts`.
-- TipMe's own covers wait for Publish (`feat/studio-cover-draft`): `PUT /v1/me/studio/cover-design` keeps one in `studio_draft_covers` as `action = 'design'` (migration 0182), and publishing puts it on the profile and removes the photo. `PUT /v1/me/cover-design` still saves at once for today's editors, Settings and older pages, and forgets a waiting one. The API must be out before or with the web. Another branch being built (`feat/business-free-limits`) also has a migration 0182: renumber AND re-date whichever merges second.
+- TipMe's own covers wait for Publish (`feat/studio-cover-draft`): `PUT /v1/me/studio/cover-design` keeps one in `studio_draft_covers` as `action = 'design'` (migration 0182), and publishing puts it on the profile and removes the photo. `PUT /v1/me/cover-design` still saves at once for today's editors, Settings and older pages, and forgets a waiting one. The API must be out before or with the web.
 - Differences from the board: positioning a photo opens in place, not in a sheet; a saved photo can't be moved, only replaced; blocks move with buttons, not by dragging.
 - Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
 
