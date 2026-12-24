@@ -122,20 +122,32 @@ type Decode = (
 ) => { data: string } | null;
 const jsQR = createRequire(resolve('apps/web/package.json'))('jsqr') as Decode;
 
-/** What a phone's camera reads from the drawn sheet. */
+// sharp is the API's dependency (resolved from there), as in qr.spec.ts.
+const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+) => {
+  ensureAlpha(): {
+    raw(): {
+      toBuffer(o: { resolveWithObject: true }): Promise<{
+        data: Buffer;
+        info: { width: number; height: number };
+      }>;
+    };
+  };
+};
+
+/** What a phone's camera reads from the drawn sheet (sent as a PNG, at the size it prints). */
 async function scan(canvas: Locator): Promise<string | undefined> {
-  const drawn = await canvas.evaluate((element) => {
-    const { width, height } = element as HTMLCanvasElement;
-    // Smaller than it prints, so the whole of it crosses in one message.
-    const small = document.createElement('canvas');
-    small.width = 620;
-    small.height = Math.round((620 * height) / width);
-    const ctx = small.getContext('2d')!;
-    ctx.drawImage(element as HTMLCanvasElement, 0, 0, 620, small.height);
-    const { data } = ctx.getImageData(0, 0, 620, small.height);
-    return { height: small.height, data: Array.from(data) };
-  });
-  return jsQR(new Uint8ClampedArray(drawn.data), 620, drawn.height)?.data;
+  const png = await canvas.evaluate((element) =>
+    (element as HTMLCanvasElement).toDataURL('image/png'),
+  );
+  const { data, info } = await sharp(
+    Buffer.from(png.replace(/^data:image\/png;base64,/, ''), 'base64'),
+  )
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
 }
 
 test('each sign, table card and badge opens its own page, one on each sheet of paper', async ({

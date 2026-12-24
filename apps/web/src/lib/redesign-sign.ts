@@ -174,18 +174,28 @@ export function drawPlaceSign(
     weight: 600,
     up: true,
   });
-  const names = write(ctx, `${input.business}, ${input.place}`, {
+  write(ctx, input.business, {
     x: middle,
-    y: foot - width * 0.1,
+    y: foot - width * 0.085,
+    width: room,
+    lines: 1,
+    font,
+    size: width * 0.045,
+    weight: 600,
+  });
+  // The place tells one sign from another: its own lines, whatever the business is called.
+  const names = write(ctx, input.place, {
+    x: middle,
+    y: foot - width * 0.145,
     width: room,
     lines: 2,
     font,
-    size: width * 0.056,
+    size: width * 0.064,
     weight: 700,
     up: true,
   });
   const from = top + height * 0.025;
-  const space = names - width * 0.056 - height * 0.02 - from;
+  const space = names - width * 0.064 - height * 0.02 - from;
   const side = Math.min(width * 0.74, space);
   drawCode(ctx, input.url, middle - side / 2, from + (space - side) / 2, side);
 }

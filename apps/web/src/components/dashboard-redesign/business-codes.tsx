@@ -190,7 +190,7 @@ function Codes({
           {sheets.length > 0 && (
             <button
               type="button"
-              className="dr-btn dr-btn--purple dr-btn--full"
+              className="dr-btn dr-btn--purple dr-codes__go"
               disabled={!ready}
               onClick={() => {
                 track('qr_printed', { surface: 'qr' });

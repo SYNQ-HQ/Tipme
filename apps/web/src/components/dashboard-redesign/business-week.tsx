@@ -304,8 +304,9 @@ function Retry({ words, onRetry }: { words: string; onRetry: () => void }) {
 /** What customers said most about this person; words only, as any count under 3 is never shown. */
 function saidMost(person: MemberWeek): string {
   const rank = (id: (typeof BUSINESS_NOTE_TAGS)[number]['id']) => {
-    const shown = person.tags[id];
-    return 'n' in shown ? shown.n : 1;
+    // A tag this page knows and the API doesn't yet counts as never said.
+    const shown: MemberWeek['tags'][typeof id] | undefined = person.tags[id];
+    return !shown ? 0 : 'n' in shown ? shown.n : 1;
   };
   const [top] = [...BUSINESS_NOTE_TAGS].sort((a, b) => rank(b.id) - rank(a.id));
   return top && rank(top.id) > 0 ? top.label : '–';
