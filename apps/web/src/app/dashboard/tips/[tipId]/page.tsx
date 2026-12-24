@@ -1,5 +1,7 @@
 import { PosterTips } from '@/components/dashboard-poster/tips/poster-tips';
+import { RedesignTips } from '@/components/dashboard-redesign/tips';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import TipDetailPage from './tip-view';
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
@@ -7,7 +9,8 @@ import TipDetailPage from './tip-view';
 export const instant = false;
 
 /**
- * One tip: with the dashboard_poster switch on, the Tips feed with this tip's sheet open (plan
+ * One tip: with the dashboard_redesign switch on, the redesigned Tips with this tip's sheet open; else
+ * with the dashboard_poster switch on, the Tips feed with this tip's sheet open (plan
  * 2026-12-13-dashboard-tips-fidelity); today's tip page otherwise.
  */
 export default async function Page({
@@ -16,6 +19,7 @@ export default async function Page({
   params: Promise<{ tipId: string }>;
 }) {
   const { tipId } = await params;
+  if (await getDashboardRedesignOn()) return <RedesignTips openTipId={tipId} />;
   return (await getDashboardPosterOn()) ? (
     <PosterTips openTipId={tipId} />
   ) : (

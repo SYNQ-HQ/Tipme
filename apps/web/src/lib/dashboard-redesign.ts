@@ -34,7 +34,10 @@ type PathTest = (pathname: string) => boolean;
  * The screens rebuilt so far. A screen joins this list in the pull request that builds it, and only
  * once the owner has approved it on the review board. Every other screen keeps today's look.
  */
-const REBUILT: readonly PathTest[] = [];
+const REBUILT: readonly PathTest[] = [
+  // Tips, and one tip's own link (batch 1, approved 24 Dec 2026).
+  (pathname) => /^\/dashboard\/tips(\/[^/]*)?$/.test(pathname),
+];
 
 export const isRebuilt = (
   pathname: string,

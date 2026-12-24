@@ -555,6 +555,13 @@ html:has(
   font-size: 14px;
 }
 
+/* An amount the shared pieces hide (hidden-amount.tsx): its stand-in, blurred. */
+.dr .dp-hide .dp-amt {
+  display: inline-block;
+  filter: blur(0.3em);
+  user-select: none;
+}
+
 /* ---------- phones and small tablets: the menu is at the bottom ---------- */
 @media (max-width: 1000px) {
   .dr .dr-bar {

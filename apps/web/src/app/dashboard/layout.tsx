@@ -96,6 +96,7 @@ import '@/components/account-poster/account-poster.css';
 // The redesigned dashboard (owner, 24 Dec 2026), behind dashboard_redesign: all under .dr, the new
 // frame's own <main>, linked here only (dashboard-redesign-css.test.mjs).
 import '@/components/dashboard-redesign/dashboard-redesign.css';
+import '@/components/dashboard-redesign/dashboard-redesign-tips.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
