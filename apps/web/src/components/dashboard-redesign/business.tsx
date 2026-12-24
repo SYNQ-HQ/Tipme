@@ -133,12 +133,14 @@ function Business() {
         title="You don’t run a business on TipMe"
         words="Add yours so customers can tip your staff."
       >
-        <Link
-          className="dr-btn dr-btn--white dr-btn--small"
-          href="/dashboard/business/apply"
-        >
-          Create your business
-        </Link>
+        {page.signup && (
+          <Link
+            className="dr-btn dr-btn--white dr-btn--small"
+            href="/dashboard/business/apply"
+          >
+            Create your business
+          </Link>
+        )}
       </Empty>
     );
   if (!detail)

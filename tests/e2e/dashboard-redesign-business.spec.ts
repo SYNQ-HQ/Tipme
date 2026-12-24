@@ -1,0 +1,575 @@
+import type { BusinessDetail, BusinessPro } from '@tipme/contracts';
+import { expect, test, type Page } from '@playwright/test';
+import { accountOf, seedBusiness, seedMember } from './business-fixtures';
+import { pagelessLogin } from './business-signup-fixtures';
+import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import { sql } from './ops-helpers';
+import { redesignOn } from './redesign-preview';
+
+// The redesigned Business (batch 4, approved 24 Dec 2026), on real businesses. What needs another
+// switch (Business Pro and its limits) or a payment partner's answer is answered here.
+
+test.slow();
+
+type TestInfo = Parameters<typeof signUpRecipient>[1];
+type Extra = Omit<Parameters<typeof seedBusiness>[0], 'owner'>;
+
+async function running(page: Page, testInfo: TestInfo, extra: Extra = {}) {
+  const who = await signUpRecipient(page, testInfo);
+  const { userId, profileId } = await accountOf(who.email);
+  const business = await seedBusiness({
+    owner: userId,
+    name: 'Mama Put',
+    ...extra,
+  });
+  await redesignOn(page);
+  return { ...who, ...business, userId, profileId };
+}
+const main = (page: Page) => page.locator('main.dr');
+const phone = (page: Page) =>
+  page.evaluate(() => matchMedia('(max-width: 860px)').matches);
+
+test('every part opens, reads well, and has its own way back @mobile', async ({
+  page,
+}, testInfo) => {
+  const { locations, profileId } = await running(page, testInfo);
+  await seedMember({ locationId: locations[0]!.id, profileId });
+  await page.goto('/dashboard/business');
+  const at = main(page);
+  await expect(
+    at.getByRole('heading', { level: 1, name: 'Mama Put' }),
+  ).toBeVisible();
+  await expectAccessible(page);
+  const nav = at.getByRole('navigation', { name: 'Business', exact: true });
+  for (const part of [
+    'This week',
+    'On today',
+    'Team',
+    'Places and codes',
+    'Share of tips',
+    'Money',
+    'Details',
+  ]) {
+    await nav.getByRole('link', { name: new RegExp(`^${part}`) }).click();
+    await expect(at.getByRole('region', { name: part })).toBeVisible();
+    await expect(at.locator('.dr-setpart .dr-bone')).toHaveCount(0);
+    await expectAccessible(page);
+    expect(await fitsViewport(page)).toBe(true);
+    if (await phone(page)) {
+      await expect(at.getByRole('heading', { level: 1 })).toBeFocused();
+      await at.getByRole('link', { name: 'Mama Put' }).click();
+    }
+  }
+  // Business Pro is switched off here: there is no plan to show.
+  await expect(nav.getByRole('link', { name: 'Plan' })).toHaveCount(0);
+  // An older link still opens its part.
+  await page.goto('/dashboard/business#people');
+  await expect(at.getByRole('region', { name: 'Team' })).toBeVisible();
+});
+
+test('an invitation goes out and is cancelled, a link is made once, and someone is removed', async ({
+  page,
+}, testInfo) => {
+  const { locations, profileId, businessId } = await running(page, testInfo);
+  const { memberId } = await seedMember({
+    locationId: locations[0]!.id,
+    profileId,
+    shownName: 'Tunde',
+  });
+  await page.goto('/dashboard/business#team');
+  const at = main(page);
+  await at.getByRole('button', { name: 'Invite someone' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Invite someone' });
+  await sheet.getByLabel('Their email').fill('chidi@');
+  await sheet.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(sheet.getByText('Enter an email address.')).toBeVisible();
+  await expectAccessible(page);
+  await sheet.getByLabel('Their email').fill('chidi@example.com');
+  await sheet.getByRole('button', { name: 'Send invitation' }).click();
+  const sent = page.getByRole('dialog', { name: 'Invitation sent' });
+  await expect(sent).toContainText('chidi@example.com has 7 days to answer.');
+  await sent.getByRole('button', { name: 'Invite someone else' }).click();
+  await sheet.getByRole('button', { name: 'Link', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Make a link' }).click();
+  const link = page.getByRole('dialog', { name: 'Your link is ready' });
+  await expect(link).toContainText('It works once, for 7 days.');
+  await page.keyboard.press('Escape');
+
+  await at
+    .getByRole('button', { name: 'Cancel the invitation: chidi@example.com' })
+    .click();
+  const ask = page.getByRole('dialog', { name: 'Cancel this invitation?' });
+  await ask.getByRole('button', { name: 'Cancel it' }).click();
+  await expect(at.getByText('Invitation cancelled')).toBeVisible();
+  await expect(at.getByText('chidi@example.com')).toHaveCount(0);
+  const [asked] = await sql<{ all: number; off: number }>(
+    'SELECT count(*)::int AS all, count(revoked_at)::int AS off FROM business_invitations WHERE business_id = $1',
+    [businessId],
+  );
+  expect(asked).toEqual({ all: 2, off: 1 });
+
+  await at.getByRole('button', { name: /^Tunde/ }).click();
+  const person = page.getByRole('dialog', { name: 'Tunde', exact: true });
+  await expect(
+    person.getByRole('img', { name: /^Tunde’s badge/ }),
+  ).toBeVisible();
+  const saved = page.waitForEvent('download');
+  await person.getByRole('button', { name: 'Download badge' }).click();
+  expect((await saved).suggestedFilename()).toMatch(/-badge\.png$/);
+  await person.getByRole('button', { name: 'Remove from the team' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove Tunde?' });
+  await remove.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(at.getByText('Nobody has joined yet')).toBeVisible();
+  const [row] = await sql<{ gone: boolean }>(
+    'SELECT left_at IS NOT NULL AS gone FROM business_members WHERE id = $1',
+    [memberId],
+  );
+  expect(row?.gone).toBe(true);
+});
+
+test('a switch puts someone on and off today, and goes back when it can’t', async ({
+  page,
+}, testInfo) => {
+  const { locations, profileId } = await running(page, testInfo);
+  const { memberId } = await seedMember({
+    locationId: locations[0]!.id,
+    profileId,
+    shownName: 'Tunde',
+  });
+  const open = async () =>
+    (
+      await sql<{ n: number }>(
+        'SELECT count(*)::int AS n FROM business_shifts WHERE member_id = $1 AND ended_at IS NULL',
+        [memberId],
+      )
+    )[0]!.n;
+  await page.goto('/dashboard/business#today');
+  const tunde = page.getByRole('switch', { name: 'Tunde' });
+  await tunde.click();
+  await expect(tunde).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(open).toBe(1);
+  await page.reload();
+  await expect(tunde).toHaveAttribute('aria-checked', 'true');
+  await page.route('**/shift/*', (route) =>
+    route.request().method() === 'GET'
+      ? route.fallback()
+      : route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL_ERROR', message: 'No' } },
+        }),
+  );
+  await tunde.click();
+  await expect(main(page).locator('.dr-problem:not(:empty)')).toBeVisible();
+  await expect(tunde).toHaveAttribute('aria-checked', 'true');
+  expect(await open()).toBe(1);
+});
+
+test('a place is added, changed and closed, and its code is saved', async ({
+  page,
+}, testInfo) => {
+  const { slug } = await running(page, testInfo, {
+    locations: [{ slug: 'yaba', name: 'Yaba' }],
+  });
+  await page.goto('/dashboard/business#places');
+  const at = main(page);
+  const yaba = at.getByRole('region', { name: 'Yaba' });
+  await expect(
+    yaba.getByRole('img', { name: 'QR code for Yaba' }),
+  ).toBeVisible();
+  await expect(yaba).toContainText(`/b/${slug}/yaba`);
+  const saved = page.waitForEvent('download');
+  await yaba.getByRole('button', { name: /^Download/ }).click();
+  expect((await saved).suggestedFilename()).toBe(`tipme-${slug}-yaba.png`);
+
+  await at.getByRole('button', { name: 'Add a place' }).click();
+  const add = page.getByRole('dialog', { name: 'Add a place' });
+  await add.getByLabel('Name', { exact: true }).fill('Ikeja');
+  await expect(add.getByLabel('Address on TipMe')).toHaveValue('ikeja');
+  await add.getByRole('button', { name: 'Add it' }).click();
+  await expect(
+    add.getByText('Enter the address, up to 200 characters.'),
+  ).toBeVisible();
+  await add.getByLabel('Street address').fill('8 Allen Avenue, Ikeja');
+  await add.getByRole('button', { name: 'Add it' }).click();
+  await expect(add).toBeHidden();
+  const ikeja = at.getByRole('region', { name: 'Ikeja' });
+  await expect(ikeja).toBeVisible();
+
+  await ikeja.getByRole('button', { name: 'Edit Ikeja' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit Ikeja' });
+  // Printed codes use it, so it never changes.
+  await expect(edit.getByLabel('Address on TipMe')).toBeDisabled();
+  await expectAccessible(page);
+  await edit.getByRole('button', { name: 'Close this place' }).click();
+  const close = page.getByRole('dialog', { name: 'Close Ikeja?' });
+  await close.getByRole('button', { name: 'Close it' }).click();
+  await expect(at.getByRole('region', { name: 'Closed places' })).toContainText(
+    'Ikeja',
+  );
+});
+
+test('the owner asks for a share and it waits for the person', async ({
+  page,
+}, testInfo) => {
+  const { locations, profileId } = await running(page, testInfo);
+  await seedMember({
+    locationId: locations[0]!.id,
+    profileId,
+    shownName: 'Tunde',
+  });
+  await page.goto('/dashboard/business#share');
+  const at = main(page);
+  await at.getByRole('button', { name: /^Tunde Keeps all their tips/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Tunde' });
+  await sheet.getByLabel('80%, 20%').check();
+  await expect(sheet).toContainText(/it starts on \d+ \w+ \d{4}/);
+  await expectAccessible(page);
+  await sheet.getByRole('button', { name: 'Ask them' }).click();
+  await expect(
+    at.getByText('Sent. Nothing changes until they answer.'),
+  ).toBeVisible();
+  await expect(at.getByRole('button', { name: /^Tunde/ })).toContainText(
+    /You asked them to keep 80%.*Waiting/,
+  );
+});
+
+test('details are saved, and what TipMe checked is locked', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo);
+  await page.goto('/dashboard/business#details');
+  const at = main(page);
+  await expect(at.getByLabel('Business name')).toBeDisabled();
+  const email = at.getByLabel('Email');
+  await email.fill('nope');
+  await at.getByRole('button', { name: 'Save' }).click();
+  await expect(at.getByText('Enter an email address.')).toBeVisible();
+  await email.fill('hello@mamaput.example');
+  await at.getByRole('button', { name: 'Save' }).click();
+  await expect(at.getByText('Saved.')).toBeVisible();
+  await page.reload();
+  await expect(email).toHaveValue('hello@mamaput.example');
+});
+
+const NO_ERROR = { code: 'WITHDRAWAL_PIN_WRONG', message: 'No', triesLeft: 3 };
+
+test('the business’s money is withdrawn with the owner’s PIN; a wrong one is said at the PIN @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId } = await running(page, testInfo);
+  const base = `**/v1/me/businesses/${businessId}`;
+  await page.route(`${base}/balance`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          currency: 'NGN',
+          balanceMinor: '3420000',
+          onTheWayMinor: '0',
+          heldBackMinor: '0',
+          payoutAccount: 'ready',
+        },
+      },
+    }),
+  );
+  await page.route(`${base}/withdrawal-quote`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          state: 'ready',
+          ledgerMinor: '3420000',
+          availableMinor: '3420000',
+          withdrawableMinor: '3420000',
+          feeMinor: '5000',
+          feePaidBy: 'user',
+          destination: { bankName: 'Pretend Bank', last4: '0932' },
+          inReview: false,
+        },
+      },
+    }),
+  );
+  await page.route('**/v1/me/withdrawal-pin', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          required: true,
+          set: true,
+          locked: false,
+          withdrawalsFrom: null,
+          triesLeft: 5,
+          resetFrom: null,
+        },
+      },
+    }),
+  );
+  const asked: { amountMinor: string; pin?: string }[] = [];
+  const keys = new Set<string | undefined>();
+  await page.route(`${base}/withdrawals`, (route) => {
+    asked.push(route.request().postDataJSON());
+    keys.add(route.request().headers()['idempotency-key']);
+    return asked.length === 1
+      ? route.fulfill({ status: 400, json: { error: NO_ERROR } })
+      : route.fulfill({
+          status: 201,
+          json: {
+            data: {
+              payoutId: '6f4be1fb-0000-4000-8000-0000000000aa',
+              state: 'requested',
+            },
+          },
+        });
+  });
+  await page.goto('/dashboard/business#money');
+  const at = main(page);
+  await expect(at.getByText('Ready to withdraw')).toBeVisible();
+  await expect(at.getByRole('region', { name: 'Balance' })).toContainText(
+    '₦34,200',
+  );
+  await at.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Withdraw', exact: true });
+  await expect(sheet.getByLabel('Amount to withdraw, in naira')).toHaveValue(
+    '34,200',
+  );
+  await expect(sheet).toContainText('₦34,150');
+  await sheet.getByRole('button', { name: /^Withdraw ₦/ }).click();
+  await expect(sheet.getByText('Enter all 4 digits.')).toBeVisible();
+  expect(asked).toHaveLength(0);
+  const pin = sheet.getByLabel('Withdrawal PIN');
+  await pin.fill('1111');
+  await sheet.getByRole('button', { name: /^Withdraw ₦/ }).click();
+  await expect(
+    sheet.getByText('That PIN isn’t right. 3 tries left.'),
+  ).toBeVisible();
+  await expect(pin).toHaveValue('');
+  await expect(pin).toBeFocused();
+  await expectAccessible(page);
+  await pin.fill('4826');
+  await sheet.getByRole('button', { name: /^Withdraw ₦/ }).click();
+  const sent = page.getByRole('dialog', { name: 'On its way' });
+  await expect(sent).toContainText('₦34,150');
+  await expect(sent).toContainText('Pretend Bank ••0932');
+  expect(asked.map((body) => body.pin)).toEqual(['1111', '4826']);
+  // The same request, so a second try can never withdraw twice.
+  expect(keys.size).toBe(1);
+});
+
+const DAY = 86_400_000;
+const inDays = (n: number) => new Date(Date.now() + n * DAY).toISOString();
+
+test('after Business Pro ends, the owner chooses who takes tips, and the others stay on the team', async ({
+  page,
+}, testInfo) => {
+  const { businessId, locations } = await running(page, testInfo, {
+    locations: [
+      { slug: 'yaba', name: 'Yaba' },
+      { slug: 'ikeja', name: 'Ikeja' },
+    ],
+  });
+  const [yaba, ikeja] = locations as [{ id: string }, { id: string }];
+  const person = (n: number, shownName: string, locationId: string) => ({
+    memberId: `6f4be1fb-0000-4000-8000-00000000000${n}`,
+    profileHandle: shownName.toLowerCase(),
+    shownName,
+    showPhoto: true,
+    onShift: false,
+    joinedAt: inDays(-90 + n),
+    locationId,
+  });
+  const team = [
+    person(1, 'Ime', yaba.id),
+    person(2, 'Blessing', yaba.id),
+    person(3, 'Musa', yaba.id),
+    person(4, 'Chioma', yaba.id),
+    person(5, 'Tunde', ikeja.id),
+  ];
+  const ids = team.map((entry) => entry.memberId);
+  const free = {
+    applies: true,
+    startsAt: inDays(-1),
+    overLimit: true,
+    staffLimit: 3,
+    locationLimit: 1,
+    chosen: false,
+    locationId: yaba.id,
+    memberIds: ids.slice(0, 3),
+    emptySeats: 0,
+    pausedLocationIds: [ikeja.id],
+    pausedMemberIds: ids.slice(3),
+    canChange: true,
+    canChangeFrom: null,
+  };
+  const usage: BusinessPro['usage'] = {
+    plan: 'free',
+    staff: { used: 5, limit: 3 },
+    locations: { used: 2, limit: 1 },
+  };
+  let limits = free;
+  let detail: BusinessDetail | null = null;
+  const base = `**/v1/me/businesses/${businessId}`;
+  const shown = () => ({
+    json: {
+      data: {
+        ...detail,
+        plan: 'free',
+        usage,
+        proLapsedAt: inDays(-8),
+        freeLimits: limits,
+      },
+    },
+  });
+  await page.route(base, async (route) => {
+    detail ??= (await (await route.fetch()).json()).data;
+    await route.fulfill(shown());
+  });
+  await page.route(`${base}/members`, (route) =>
+    route.fulfill({ json: { data: team } }),
+  );
+  await page.route(`${base}/pro`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          plan: 'free',
+          usage,
+          current: null,
+          next: null,
+          openPurchase: null,
+          paymentUnderReview: false,
+          price: { amountMinor: '640000', currency: 'NGN', interval: 'month' },
+          methods: ['card'],
+          balanceMinor: null,
+          billingOn: true,
+          canBuy: true,
+          autoRenew: {
+            available: { card: true, balance: false },
+            on: false,
+            refused: false,
+            source: null,
+          },
+          lapsedAt: inDays(-8),
+          ownerName: null,
+        } as BusinessPro,
+      },
+    }),
+  );
+  let asked: unknown;
+  let refuse = true;
+  await page.route(`${base}/free-limits`, (route) => {
+    asked = route.request().postDataJSON();
+    if (refuse) {
+      refuse = false;
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: 'FREE_CHOICE_WAIT',
+            message: 'No',
+            availableFrom: '2027-01-24T09:00:00Z',
+          },
+        },
+      });
+    }
+    limits = {
+      ...free,
+      chosen: true,
+      memberIds: [ids[0]!, ids[1]!, ids[3]!],
+      pausedMemberIds: [ids[2]!, ids[4]!],
+    };
+    return route.fulfill(shown());
+  });
+  await page.goto('/dashboard/business#team');
+  const at = main(page);
+  await expect(at.getByTestId('business-notice')).toContainText(
+    'Free covers 3 staff at one place, so 2 of your 5 staff can’t take tips here now. Nobody has left your team.',
+  );
+  const paused = at.getByRole('region', { name: 'Tips paused' });
+  await expect(paused).toContainText('Chioma');
+  await expect(paused).toContainText('Tunde');
+  await expectAccessible(page);
+  await at.getByRole('button', { name: 'Choose who takes tips' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Who takes tips on Free?' });
+  await expect(sheet).toContainText('3 of 3 chosen');
+  await expect(sheet.getByLabel('Chioma')).toBeDisabled();
+  await sheet.getByLabel('Musa').uncheck();
+  await sheet.getByLabel('Chioma').check();
+  await expectAccessible(page);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    sheet.getByText('You can change this again on 24 January 2027.'),
+  ).toBeVisible();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toBeHidden();
+  expect(asked).toEqual({
+    locationId: yaba.id,
+    memberIds: [ids[0], ids[1], ids[3]],
+  });
+  await expect(paused).toContainText('Musa');
+  await expect(paused).not.toContainText('Chioma');
+
+  // The plan says the same thing, and buying opens from the notice too.
+  await at.getByRole('link', { name: /^Plan/ }).click();
+  await expect(at.getByTestId('plan-usage')).toContainText(
+    'Staff taking tips3 of 3',
+  );
+  await at
+    .getByTestId('business-notice')
+    .getByRole('button', { name: 'Renew Business Pro' })
+    .click();
+  const buy = page.getByRole('dialog', { name: 'Business Pro' });
+  await expect(buy).toContainText('₦6,400');
+  await expect(
+    buy.getByRole('switch', { name: 'Renew each month' }),
+  ).toHaveAttribute('aria-checked', 'false');
+});
+
+test('a business waiting for TipMe, one it paused, and none at all @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId, userId } = await running(page, testInfo, {
+    status: 'pending',
+  });
+  await page.goto('/dashboard/business');
+  const at = main(page);
+  await expect(
+    at.getByText('Waiting for TipMe', { exact: true }),
+  ).toBeVisible();
+  await expect(at.getByText('TipMe checks your details')).toBeVisible();
+  await expectAccessible(page);
+  await sql(
+    "UPDATE businesses SET status = 'suspended', suspended_reason = 'The address couldn’t be confirmed.' WHERE id = $1",
+    [businessId],
+  );
+  await page.goto('/dashboard/business#team');
+  await page.reload();
+  await expect(at.getByRole('region', { name: 'Who runs it' })).toBeVisible();
+  await expect(at.getByRole('button', { name: 'Invite someone' })).toHaveCount(
+    0,
+  );
+  await sql('DELETE FROM business_managers WHERE user_id = $1', [userId]);
+  await page.goto('/dashboard/business');
+  await expect(at.getByText('You don’t run a business on TipMe')).toBeVisible();
+});
+
+test('a login with no page has its own few links and its account button @mobile', async ({
+  page,
+}, testInfo) => {
+  const { userId } = await pagelessLogin(page, testInfo);
+  await seedBusiness({ owner: userId, name: 'Mama Put' });
+  await redesignOn(page);
+  await page.goto('/dashboard/business');
+  const at = main(page);
+  await expect(
+    at.getByRole('heading', { level: 1, name: 'Mama Put' }),
+  ).toBeVisible();
+  const nav = at.getByRole('navigation', {
+    name: (await phone(page)) ? 'Main, bottom' : 'Main',
+    exact: true,
+  });
+  await expect(nav.getByRole('link', { name: 'Tips' })).toHaveCount(0);
+  await expect(at.getByText('Want tips yourself?')).toBeVisible();
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  await at
+    .getByRole('button', { name: 'Your account and more pages' })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
