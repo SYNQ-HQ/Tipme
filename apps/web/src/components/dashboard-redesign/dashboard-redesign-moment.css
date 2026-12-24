@@ -226,6 +226,13 @@
   }
 }
 
+/* The bell's other news, clear of the phone's bottom menu. */
+@media (max-width: 860px) {
+  .dr .toast-region {
+    bottom: 96px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dr .dr-moment[open],
   .dr .dr-line {
