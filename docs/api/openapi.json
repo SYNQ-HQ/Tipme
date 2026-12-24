@@ -17686,6 +17686,379 @@
         "x-tipme-access": "public"
       }
     },
+    "/v1/mock-provider/browser/cancel": {
+      "post": {
+        "operationId": "MockPaymentScript.cancel",
+        "tags": [
+          "MockPaymentScript",
+          "pretend only"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "secret": {
+                    "type": "string",
+                    "pattern": "^mock_secret_pretend_[0-9a-f]{32}$"
+                  }
+                },
+                "required": [
+                  "secret"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/mock-provider/browser/confirm": {
+      "post": {
+        "operationId": "MockPaymentScript.confirm",
+        "tags": [
+          "MockPaymentScript",
+          "pretend only"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "secret": {
+                        "type": "string",
+                        "pattern": "^mock_secret_pretend_[0-9a-f]{32}$"
+                      },
+                      "method": {
+                        "type": "string",
+                        "const": "bank_transfer"
+                      }
+                    },
+                    "required": [
+                      "secret",
+                      "method"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "secret": {
+                        "type": "string",
+                        "pattern": "^mock_secret_pretend_[0-9a-f]{32}$"
+                      },
+                      "method": {
+                        "type": "string",
+                        "const": "card"
+                      },
+                      "card": {
+                        "type": "string",
+                        "enum": [
+                          "ok",
+                          "declined",
+                          "pin",
+                          "otp"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "secret",
+                      "method",
+                      "card"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/mock-provider/browser/email": {
+      "post": {
+        "operationId": "MockPaymentScript.email",
+        "tags": [
+          "MockPaymentScript",
+          "pretend only"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "secret": {
+                    "type": "string",
+                    "pattern": "^mock_secret_pretend_[0-9a-f]{32}$"
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  }
+                },
+                "required": [
+                  "secret",
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/mock-provider/browser/frame": {
+      "get": {
+        "operationId": "MockPaymentScript.frame",
+        "tags": [
+          "MockPaymentScript",
+          "pretend only"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/mock-provider/browser/read": {
+      "post": {
+        "operationId": "MockPaymentScript.read",
+        "tags": [
+          "MockPaymentScript",
+          "pretend only"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "secret": {
+                    "type": "string",
+                    "pattern": "^mock_secret_pretend_[0-9a-f]{32}$"
+                  }
+                },
+                "required": [
+                  "secret"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/mock-provider/browser/script.js": {
+      "get": {
+        "operationId": "MockPaymentScript.script",
+        "tags": [
+          "MockPaymentScript",
+          "pretend only"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
+    "/v1/mock-provider/browser/verify": {
+      "post": {
+        "operationId": "MockPaymentScript.verify",
+        "tags": [
+          "MockPaymentScript",
+          "pretend only"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "secret": {
+                    "type": "string",
+                    "pattern": "^mock_secret_pretend_[0-9a-f]{32}$"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{4,8}$"
+                  }
+                },
+                "required": [
+                  "secret",
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public"
+      }
+    },
     "/v1/mock-provider/checkout/{reference}": {
       "get": {
         "operationId": "MockCheckout.summary",
@@ -34436,6 +34809,33 @@
                   "tag": {
                     "type": "string",
                     "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+                  },
+                  "measure": {
+                    "type": "object",
+                    "properties": {
+                      "amountChoice": {
+                        "type": "string",
+                        "enum": [
+                          "preselected",
+                          "tapped",
+                          "typed"
+                        ]
+                      },
+                      "channel": {
+                        "type": "string",
+                        "enum": [
+                          "qr",
+                          "link",
+                          "instagram",
+                          "x",
+                          "facebook",
+                          "whatsapp",
+                          "search",
+                          "direct",
+                          "other"
+                        ]
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -34615,6 +35015,109 @@
         },
         "x-tipme-access": "status-token",
         "x-tipme-rate-limit": "live_connect"
+      }
+    },
+    "/v1/tips/{tipId}/payment": {
+      "get": {
+        "operationId": "TipPayment.view",
+        "tags": [
+          "TipPayment"
+        ],
+        "parameters": [
+          {
+            "name": "tipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "status-token"
+      },
+      "post": {
+        "operationId": "TipPayment.open",
+        "tags": [
+          "TipPayment"
+        ],
+        "parameters": [
+          {
+            "name": "tipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ui": {
+                    "type": "string",
+                    "enum": [
+                      "embedded",
+                      "hosted"
+                    ]
+                  }
+                },
+                "required": [
+                  "ui"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "status-token"
       }
     },
     "/v1/tips/{tipId}/recognition/stop": {

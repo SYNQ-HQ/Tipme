@@ -4,8 +4,8 @@
  * .pbty, .pbrc, .pbrec, .pbch, .pbown, .pbwait, .pbpulse, .pbside, .pbnot, .pbslipc, .pbbn, .pbtags,
  * .pbpilot, .pbacts, .pbsk; the base .paper, .pill, .glink and svg.i). The defaults are Classic's
  * (the fallback), light or dark as the device is; a creator's Page Studio style swaps the tokens and
- * faces only (lib/receipt-look.ts writes them on .tpr.tpr). Paper is a fixed material: the same in
- * light and dark. Only the receipt page loads this sheet (tip-receipt-styles.tsx), and every rule
+ * faces only (lib/receipt-look.ts writes them on .tpr.tpr). The receipt paper is cream in light and
+ * dark in dark (owner, 24 Dec 2026); the thank-you card and the note are the same in both. Only the receipt page loads this sheet (tip-receipt-styles.tsx), and every rule
  * sits under .tpr (or reads it from the document, with the shown-page guard).
  */
 
@@ -78,6 +78,21 @@ html:has(
   --ok: #137a3f;
   --av: #0b0b0b;
   --avfg: #ffffff;
+  /* The receipt paper: cream in light, the raised dark surface in dark (owner, 24 Dec 2026). */
+  --rc: #fbfaf6;
+  --rcfg: #0b0b0b;
+  --rcsub: #45423d;
+  --rcdash: #b9b4ab;
+  --rcline: #e4e0d8;
+  --rcring: rgba(0, 0, 0, 0);
+  --rcshade: rgba(0, 0, 0, 0.45);
+  --rcacc: #7a32f9;
+  --rcaccfg: #ffffff;
+  --rclink: #5a22cc;
+  --rcwarn: #9a4405;
+  --rcbad: #b3261e;
+  --rcnote: #f1eee7;
+  --rcedge: #8a857d;
   --rdisp: var(--font-dm-serif);
   --rdispw: 400;
   --rui: var(--font-manrope);
@@ -120,6 +135,20 @@ html:has(
     --ok: #4ade80;
     --av: #f3f2ee;
     --avfg: #141210;
+    --rc: #2a2622;
+    --rcfg: #f3f2ee;
+    --rcsub: #dcd8cf;
+    --rcdash: #7d766b;
+    --rcline: rgba(255, 255, 255, 0.14);
+    --rcring: rgba(255, 255, 255, 0.09);
+    --rcshade: rgba(0, 0, 0, 0.8);
+    --rcacc: #c8aeff;
+    --rcaccfg: #141210;
+    --rclink: #c8aeff;
+    --rcwarn: #fbbf24;
+    --rcbad: #ff8f87;
+    --rcnote: #1e1b18;
+    --rcedge: #77736c;
     color-scheme: dark;
   }
 }
@@ -148,6 +177,20 @@ html:has(
   --ok: #4ade80;
   --av: #ffffff;
   --avfg: #0b0b0b;
+  --rc: #fbfaf6;
+  --rcfg: #0b0b0b;
+  --rcsub: #45423d;
+  --rcdash: #b9b4ab;
+  --rcline: #e4e0d8;
+  --rcring: rgba(0, 0, 0, 0);
+  --rcshade: rgba(0, 0, 0, 0.45);
+  --rcacc: #7a32f9;
+  --rcaccfg: #ffffff;
+  --rclink: #5a22cc;
+  --rcwarn: #9a4405;
+  --rcbad: #b3261e;
+  --rcnote: #f1eee7;
+  --rcedge: #8a857d;
   --rdisp: var(--font-manrope);
   --rdispw: 500;
   --rui: var(--font-manrope);
@@ -610,12 +653,13 @@ html:has(
   gap: 14px;
   padding: 26px 22px 34px;
   border-radius: 3px 3px 0 0;
-  background: #fbfaf6;
-  color: #0b0b0b;
+  background: var(--rc);
+  color: var(--rcfg);
   transform: rotate(-0.8deg);
   box-shadow:
+    inset 0 0 0 1px var(--rcring),
     0 1px 1px rgba(0, 0, 0, 0.14),
-    0 24px 36px -18px rgba(0, 0, 0, 0.45);
+    0 24px 36px -18px var(--rcshade);
   -webkit-mask-image:
     linear-gradient(#000, #000),
     radial-gradient(circle at 8px 100%, transparent 6px, #000 6.5px);
@@ -639,7 +683,7 @@ html:has(
 }
 
 .tpr-rc :focus-visible {
-  outline-color: #5a22cc;
+  outline-color: var(--rclink);
 }
 
 .tpr-rc h2 {
@@ -655,7 +699,7 @@ html:has(
 
 .tpr-rc h2 span {
   font-weight: 600;
-  color: #45423d;
+  color: var(--rcsub);
 }
 
 .tpr-rc__amt {
@@ -671,7 +715,7 @@ html:has(
   display: flex;
   flex-direction: column;
   margin: 0;
-  border-top: 1.5px dashed #b9b4ab;
+  border-top: 1.5px dashed var(--rcdash);
 }
 
 .tpr-rc dl div {
@@ -679,13 +723,13 @@ html:has(
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid #e4e0d8;
+  border-bottom: 1px solid var(--rcline);
   font-size: 15px;
 }
 
 .tpr-rc dt {
   font-weight: 600;
-  color: #45423d;
+  color: var(--rcsub);
 }
 
 .tpr-rc dd {
@@ -715,7 +759,7 @@ html:has(
 }
 
 .tpr-rc__refund {
-  color: #9a4405;
+  color: var(--rcwarn);
 }
 
 .tpr-rc .tpr-pill {
@@ -726,12 +770,17 @@ html:has(
 }
 
 .tpr-rc .tpr-pill--ol {
-  color: #0b0b0b;
-  box-shadow: inset 0 0 0 2px #0b0b0b;
+  color: var(--rcfg);
+  box-shadow: inset 0 0 0 2px var(--rcfg);
+}
+
+.tpr-rc .tpr-pill--pp {
+  background: var(--rcacc);
+  color: var(--rcaccfg);
 }
 
 .tpr-rc .tpr-glink {
-  color: #0b0b0b;
+  color: var(--rcfg);
   font-size: 14.5px;
 }
 
@@ -755,13 +804,13 @@ html:has(
 }
 
 .tpr-rc .pilot-notice {
-  background: #f1eee7;
-  color: #0b0b0b;
-  box-shadow: inset 0 0 0 1.5px #8a857d;
+  background: var(--rcnote);
+  color: var(--rcfg);
+  box-shadow: inset 0 0 0 1.5px var(--rcedge);
 }
 
 .tpr-rc .pilot-notice a {
-  color: #5a22cc;
+  color: var(--rclink);
 }
 
 /* "We see you" (.pbrec) and the supporter's choices (.pbch). */
@@ -793,7 +842,7 @@ html:has(
   flex-direction: column;
   gap: 6px;
   padding-top: 12px;
-  border-top: 1.5px dashed #b9b4ab;
+  border-top: 1.5px dashed var(--rcdash);
 }
 
 .tpr-ch p {
@@ -804,17 +853,18 @@ html:has(
 
 .tpr-ch .tpr-glink {
   align-self: flex-start;
-  min-height: 40px;
+  min-height: 44px;
 }
 
 .tpr-ch .tpr-err {
   margin: 0;
-  color: #b3261e;
+  color: var(--rcbad);
   font-weight: 700;
   font-size: 14px;
 }
 
 .tpr-own {
+  min-height: 44px;
   color: var(--fg);
   font-weight: 700;
   font-size: 15px;

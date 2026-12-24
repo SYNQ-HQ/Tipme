@@ -22,7 +22,7 @@ import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
 // and the worst-case pages run the same built web app against a stand-in API (profile-fixtures).
 
 const TRUST = 'No account needed. You pay exactly this amount.';
-const LIVE_LINE = 'You pay exactly this. You’ll confirm on our partner’s page.';
+const LIVE_LINE = 'You pay exactly this. Next, you’ll choose how to pay.';
 const openDetails = (page: Page) =>
   page.getByText('Add a message, reason or your name').click();
 const tipButton = (page: Page) => page.getByRole('button', { name: /^Tip\b/ });
@@ -1448,5 +1448,101 @@ test.describe('tip links', () => {
     await page.getByRole('button', { name: /^Pay/ }).click();
     await page.waitForURL(/\/tip\//);
     expect(await tagOf(tipIdFrom(page.url()))).toBe(null);
+  });
+});
+
+// Measurement (plan 2026-12-22, Task 5): the intent says how the amount was picked and where the
+// visit came from. The amount itself (in the quote) is whatever it always was.
+test.describe('what a tip says about the choice', () => {
+  /** Press Tip and read what left: the quoted amount and the intent's `measure`. No tip is made. */
+  async function sentOnTip(page: Page) {
+    await page.route('**/v1/tip-intents', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/json' }),
+    );
+    const quote = page.waitForRequest('**/v1/tip-quotes');
+    const intent = page.waitForRequest('**/v1/tip-intents');
+    // A phone's Tip bar steps aside while a field has focus.
+    await page.evaluate(() =>
+      (document.activeElement as HTMLElement | null)?.blur(),
+    );
+    await tipButton(page).click();
+    return {
+      amountMinor: (await quote).postDataJSON().amountMinor as string,
+      measure: (await intent).postDataJSON().measure as unknown,
+    };
+  }
+
+  const tap = (page: Page, naira: string) =>
+    page.getByRole('radio', { name: `${naira} NGN` }).click();
+  const type = (page: Page, value: string) =>
+    page.getByLabel(/^Other amount/).fill(value);
+  const cases: [
+    string,
+    string,
+    (page: Page) => Promise<void>,
+    string,
+    string,
+  ][] = [
+    ['untouched', '', async () => {}, '200000', 'preselected'],
+    [
+      "a link's amount",
+      '?amount=7500',
+      async () => {},
+      '750000',
+      'preselected',
+    ],
+    ['a tap', '', (page) => tap(page, '5,000'), '500000', 'tapped'],
+    ['typed', '', (page) => type(page, '7500'), '750000', 'typed'],
+    [
+      'typed then tapped',
+      '',
+      async (page) => {
+        await type(page, '7500');
+        await tap(page, '2,000');
+      },
+      '200000',
+      'tapped',
+    ],
+    [
+      "a key's value typed",
+      '',
+      (page) => type(page, '5000'),
+      '500000',
+      'typed',
+    ],
+  ];
+  for (const [name, query, choose, amountMinor, amountChoice] of cases)
+    test(`${name} is sent as ${amountChoice}`, async ({ page }) => {
+      await page.goto(`/@ada${query}`);
+      if (query)
+        await expect(page.getByLabel(/^Other amount/)).toHaveValue(/./);
+      await choose(page);
+      expect(await sentOnTip(page)).toEqual({
+        amountMinor,
+        measure: { amountChoice, channel: 'direct' },
+      });
+    });
+
+  test('a scan is still a scan after the address is cleaned', async ({
+    page,
+  }) => {
+    await page.goto('/@ada?src=qr');
+    await expect(page).toHaveURL(/\/@ada$/);
+    expect((await sentOnTip(page)).measure).toEqual({
+      amountChoice: 'preselected',
+      channel: 'qr',
+    });
+  });
+
+  test('Do Not Track sends nothing about the choice', async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'doNotTrack', { get: () => '1' }),
+    );
+    await page.goto('/@ada');
+    await tap(page, '5,000');
+    expect(await sentOnTip(page)).toEqual({
+      amountMinor: '500000',
+      measure: undefined,
+    });
   });
 });

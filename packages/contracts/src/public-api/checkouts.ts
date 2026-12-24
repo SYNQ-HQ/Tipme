@@ -186,6 +186,8 @@ export interface HostedCheckoutView {
    * name says whose fee it is. Optional, as `recipientHandle`.
    */
   appFee?: { appName: string; feeMinor: string; totalMinor: string } | null;
+  /** Pay leads to TipMe's own payment page (`own_checkout`), so the page says so. Absent: it doesn't. */
+  ownPage?: true;
 }
 
 /**

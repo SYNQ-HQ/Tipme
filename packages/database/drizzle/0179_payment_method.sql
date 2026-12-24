@@ -1,0 +1,2 @@
+ALTER TABLE "payment_attempts" ADD COLUMN "method" text;--> statement-breakpoint
+ALTER TABLE "payment_attempts" ADD CONSTRAINT "payment_attempts_method" CHECK ("payment_attempts"."method" IN ('card', 'bank_transfer'));

@@ -591,7 +591,7 @@ test.describe('the poster, per browser', () => {
     );
   });
 
-  test('a creator’s Page Studio style swaps the receipt’s tokens; the paper stays', async ({
+  test('a creator’s Page Studio style swaps the receipt’s tokens; a light-only one keeps cream paper', async ({
     page,
   }) => {
     await lookOf(page, {
@@ -599,7 +599,7 @@ test.describe('the poster, per browser', () => {
       css:
         // As lib/receipt-look.ts writes a light-only style: every token, so the device's dark
         // setting changes nothing.
-        '.tpr.tpr{--bg:#ffffff;--card:#f5f5f7;--card2:#ececf0;--fg:#1d1d1f;--sub:#4b4b52;--mute:#5c5c63;--line:#d2d2d7;--acc:#0a5bd3;--accfg:#ffffff;--hl:#0a5bd3;--av:#1d1d1f;--avfg:#ffffff;--fld:#8a857d;--chip:#e6e4de;--pl:#efe6ff;--bad:#b3261e;--badbg:#fbe3e4;--warn:#9a4405;--warnbg:#fdf0dc;--ok:#137a3f;color-scheme:light;}',
+        '.tpr.tpr{--bg:#ffffff;--card:#f5f5f7;--card2:#ececf0;--fg:#1d1d1f;--sub:#4b4b52;--mute:#5c5c63;--line:#d2d2d7;--acc:#0a5bd3;--accfg:#ffffff;--hl:#0a5bd3;--av:#1d1d1f;--avfg:#ffffff;--fld:#8a857d;--chip:#e6e4de;--pl:#efe6ff;--bad:#b3261e;--badbg:#fbe3e4;--warn:#9a4405;--warnbg:#fdf0dc;--ok:#137a3f;--rc:#fbfaf6;--rcfg:#0b0b0b;--rcsub:#45423d;--rcdash:#b9b4ab;--rcline:#e4e0d8;--rcring:rgba(0, 0, 0, 0);--rcshade:rgba(0, 0, 0, 0.45);--rcacc:#7a32f9;--rcaccfg:#ffffff;--rclink:#5a22cc;--rcwarn:#9a4405;--rcbad:#b3261e;--rcnote:#f1eee7;--rcedge:#8a857d;color-scheme:light;}',
       preload: null,
     });
     await answer(page, view('paid'));
@@ -617,12 +617,53 @@ test.describe('the poster, per browser', () => {
       'background-color',
       'rgb(10, 91, 211)',
     );
-    // The receipt is paper: the same whatever the style.
+    // The receipt is cream paper in light, whatever the style, and stays so on a light-only page
+    // when the device is dark.
+    await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('.tpr-rc')).toHaveCSS(
       'background-color',
       'rgb(251, 250, 246)',
     );
     await atBothWidths(page, 'style-clear');
+  });
+
+  // Owner, 24 Dec 2026: "Dark receipts approved".
+  test('in dark mode the receipt is on dark paper; in light it is cream; a business receipt stays cream', async ({
+    page,
+  }) => {
+    await lookOf(page);
+    await answer(page, view('paid', { collectedByTipMe: true }));
+    await page.goto(receipt(randomUUID()));
+    const paper = page.locator('.tpr-rc');
+    const cream = 'rgb(251, 250, 246)';
+    await expect(paper).toHaveCSS('background-color', cream);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(paper).toHaveCSS('background-color', 'rgb(42, 38, 34)');
+    await expect(paper).toHaveCSS('color', 'rgb(243, 242, 238)');
+    await expect(
+      paper.getByRole('button', { name: 'Copy receipt link' }),
+    ).toHaveCSS('color', 'rgb(243, 242, 238)');
+    await atBothWidths(page, 'paper');
+    // A business receipt, on a dark device.
+    await page.unroute('**/v1/tips/*/status');
+    await answer(
+      page,
+      view('paid', {
+        businessNote: {
+          open: true,
+          written: false,
+          person: 'Ada',
+          business: 'Example Café',
+        },
+      }),
+    );
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(receipt(randomUUID()));
+    await expect(page.locator('[data-tpr="tip"]')).toHaveAttribute(
+      'data-scene',
+      'ink',
+    );
+    await expect(paper).toHaveCSS('background-color', cream);
   });
 
   test('F7 (round 5): a tip with an app’s fee names the fee and what was paid; a tip without one doesn’t', async ({

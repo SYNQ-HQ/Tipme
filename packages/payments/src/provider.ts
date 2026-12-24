@@ -190,6 +190,55 @@ export type WebhookVerification<TEvent = NormalizedProviderEvent> =
  */
 export type CheckoutMethod = 'card' | 'bank_transfer';
 
+export interface CollectCheckoutInput {
+  attemptId: string;
+  amountMinor: bigint;
+  currency: 'NGN';
+  successUrl: string;
+  /** Hosted only: TipMe's own page is where the supporter already is. */
+  cancelUrl: string;
+  idempotencyKey: string;
+  /**
+   * Methods to offer, in order. Omitted: card and bank transfer. Empty, unknown or repeated is
+   * refused. The idempotency key does not include the methods: the caller must fix them per attempt.
+   */
+  paymentMethods?: readonly CheckoutMethod[];
+}
+
+export interface HostedCollectCheckout {
+  providerReference: `platform:${string}`;
+  checkoutUrl: string;
+  expiresAt: Date;
+}
+
+export interface EmbeddedCollectCheckout {
+  providerReference: `platform:${string}`;
+  checkoutUrl: null;
+  /** Lets a browser pay this one payment until it expires. Never stored, never logged. */
+  clientSecret: string;
+  expiresAt: Date;
+}
+
+/**
+ * `hosted` (the default) opens the provider's own page; `embedded` opens the payment for TipMe's
+ * page. A payment can't change from one to the other, so the caller fixes `ui` once per attempt.
+ */
+export interface OpenCollectCheckout {
+  (
+    input: CollectCheckoutInput & { ui?: 'hosted' },
+  ): Promise<HostedCollectCheckout>;
+  (
+    input: CollectCheckoutInput & { ui: 'embedded' },
+  ): Promise<EmbeddedCollectCheckout>;
+}
+
+/** `open` is false once it is paid, expired or cancelled: it takes no more payment, and has no secret. */
+export type CheckoutSession = { expiresAt: Date | null } & (
+  | { ui: 'hosted'; checkoutUrl: string; open: boolean }
+  | { ui: 'embedded'; clientSecret: string; open: true }
+  | { ui: 'embedded'; clientSecret: null; open: false }
+);
+
 /**
  * What every payment provider adapter must offer (subset of PRD 6.5). Provider-specific formats
  * (signatures, status names, references) stay inside each adapter.
@@ -247,23 +296,14 @@ export interface PaymentProvider<
    * PlatformCheckoutUnavailableError when TipMe's account is refused, UncertainProviderOutcomeError
    * when the outcome is unknown.
    */
-  initializeCollectCheckout?(input: {
-    attemptId: string;
-    amountMinor: bigint;
-    currency: 'NGN';
-    successUrl: string;
-    cancelUrl: string;
-    idempotencyKey: string;
-    /**
-     * Methods to offer, in order. Omitted: card and bank transfer. Empty, unknown or repeated is
-     * refused. The idempotency key does not include the methods: the caller must fix them per attempt.
-     */
-    paymentMethods?: readonly CheckoutMethod[];
-  }): Promise<{
-    providerReference: `platform:${string}`;
-    checkoutUrl: string;
-    expiresAt: Date;
-  }>;
+  initializeCollectCheckout?: OpenCollectCheckout;
+  /**
+   * How a checkout was opened, read back from the provider: the hosted page's address, or the
+   * secret TipMe's own page pays with. TipMe never stores the secret, so a reload reads it here.
+   */
+  readCheckoutSession?(providerReference: string): Promise<CheckoutSession>;
+  /** The browser script TipMe's own payment page loads, for this environment; null without one. */
+  checkoutScriptUrl?: string | null;
   /** Server-to-server status check: the authority for reconciliation. */
   verifyTransaction(
     providerReference: string,

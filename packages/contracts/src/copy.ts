@@ -49,8 +49,6 @@ export const COLLECT_COPY = {
   pausedSupporter: (name: string) =>
     `${name} can’t take tips right now. Please try again later.`,
   receipt: (name: string) => `Paid to TipMe for ${name}`,
-  /** Under the receipt line (flow fixes #24): only that TipMe passes it on, no timing or licence. */
-  receiptPassOn: (name: string) => `TipMe passes your tip on to ${name}.`,
   /** A bullet in Withdraw's "New accounts" box (flow fixes #12), so the box's title says "new". */
   firstWithdrawalCap: (amount: string) =>
     `Your first withdrawal can be up to ${amount}.`,

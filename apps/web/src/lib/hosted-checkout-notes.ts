@@ -28,6 +28,36 @@ export const STARTED_NOTE: PayNote = {
 };
 
 /**
+ * The words around Pay. `ownPage` (board PY5, owner 22 Dec 2026): Pay leads to TipMe's own payment
+ * page, so nothing here sends anyone to the partner's. Without it, everything reads as it did.
+ */
+export function nextWordsOf(view: { ownPage?: true }): {
+  own: boolean;
+  busy: string;
+  trust: string;
+  started: PayNote;
+} {
+  return view.ownPage
+    ? {
+        own: true,
+        busy: 'One moment',
+        trust:
+          'Next, pay by card or bank transfer. TipMe never sees your card details.',
+        started: {
+          ...STARTED_NOTE,
+          body: 'Continue to finish. It’s still one tip and one payment.',
+        },
+      }
+    : {
+        own: false,
+        busy: 'Taking you there',
+        trust:
+          'You pay on our payment partner’s secure page, by card or bank. TipMe never stores your card details.',
+        started: STARTED_NOTE,
+      };
+}
+
+/**
  * What Pay's refusal says (C3, C6). TIPPING_NOT_OPEN covers a paused or revoked key, the live
  * payments hold and a page not taking tips; PAYMENT_ACCOUNT_REQUIRED (the page can't be paid out
  * yet) gets the same words, since Try again can't help: one neutral message that never says which.

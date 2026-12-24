@@ -52,7 +52,7 @@ const TRUST = 'No account needed. You pay exactly this amount.';
  * form starts nothing unless the quote's tipMinor and payerTotalMinor equal the key's amount, and
  * a provider event books nothing unless it matches payerTotalMinor exactly.
  */
-const PARTNER = 'You pay exactly this. You’ll confirm on our partner’s page.';
+const PARTNER = 'You pay exactly this. Next, you’ll choose how to pay.';
 const EXAMPLE_TITLE = 'Tip the people you know';
 const EXAMPLE_BODY =
   'Ada is a fictional example. To send a tip, open the TipMe page of the person you want to tip.';

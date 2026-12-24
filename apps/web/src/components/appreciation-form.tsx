@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, PointerEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type {
+  AmountChoice as AmountChoiceMade,
   StudioStyleId,
   TipAmounts,
   TipPurpose,
@@ -19,12 +20,14 @@ import {
   Slip,
   TextareaField,
 } from '@tipme/ui';
-import { track } from '@/lib/analytics';
+import { track, visitChannel } from '@/lib/analytics';
 import { newUuid } from '@/lib/random-id';
 import { createTip, quoteTip, type ApiFailure } from '@/lib/api-client';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
 import { purposeOptions } from '@/lib/tip-purpose';
 import { pendingTipKey, statusTokenKey } from '@/lib/pending-tip';
+import { handOverEmail, readOwnEmail } from '@/lib/pay/own-email';
+import { withToken } from '@/lib/receipt-token';
 import { supporterKeyFor } from '@/lib/supporter-keys';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
@@ -172,6 +175,8 @@ export function AppreciationForm({
     options.defaultMinor === null ? '' : String(options.defaultMinor),
   );
   const choseAmount = useRef(false);
+  // Measurement only: how the amount on screen was picked. A link's amount counts as preselected.
+  const choiceMade = useRef<AmountChoiceMade>('preselected');
   const [custom, setCustom] = useState('');
   // A tip link's source tag (?src=, public API step 7), read once while the page hydrates: before
   // any effect, so ?src=qr is still in the address when analytics takes it away. Profile pages only.
@@ -410,6 +415,9 @@ export function AppreciationForm({
     const key = draftKey.current;
     const campaign =
       surface === 'profile' ? campaignFromPath(location.pathname) : undefined;
+    // Only where this visit's page view was counted (never a team tip or a preview), and only when
+    // the browser allows measuring. It changes nothing about the tip.
+    const channel = business ? undefined : visitChannel(handle);
     // The same key and body: the API replays the original tip for it (intents.ts), so the quiet
     // second try can never start a second tip.
     const body = {
@@ -428,9 +436,23 @@ export function AppreciationForm({
       // The tip link's source tag, for the page owner (never shown to the supporter).
       ...(linkTag ? { tag: linkTag } : {}),
     };
-    const { result } = await sendWithOneRetry('tip-intent', () =>
-      createTip(key, body),
+    const measured = channel
+      ? { ...body, measure: { amountChoice: choiceMade.current, channel } }
+      : null;
+    const ownEmail = readOwnEmail();
+    let { result } = await sendWithOneRetry('tip-intent', () =>
+      createTip(key, measured ?? body),
     );
+    // An API copy from before `measure` (during a release, or after a rollback with this page still
+    // open) refuses the whole body for it, before storing anything. The measure must never cost the
+    // tip: send the same draft and key once more without it, and take that answer whatever it is.
+    if (
+      measured &&
+      !result.ok &&
+      result.status === 400 &&
+      result.code === 'VALIDATION_FAILED'
+    )
+      result = await createTip(key, body);
     if (result.ok) {
       try {
         // The receipt token stays in this tab: it never travels through the provider's pages.
@@ -449,8 +471,15 @@ export function AppreciationForm({
       } catch {
         // Without session storage the receipt needs its full link; the tip itself still works.
       }
+      await handOverEmail(result.data.tipId, ownEmail);
       track('payment_started', { surface: 'checkout', handle });
-      location.assign(result.data.checkoutUrl);
+      location.assign(
+        withToken(
+          result.data.checkoutUrl,
+          result.data.tipId,
+          result.data.statusToken,
+        ),
+      );
       return;
     }
     setSubmitting(false);
@@ -820,6 +849,7 @@ export function AppreciationForm({
         }
         setSelection('other');
         choseAmount.current = true;
+        choiceMade.current = 'typed';
         setCustom(event.target.value);
         setError('');
       }}
@@ -909,6 +939,7 @@ export function AppreciationForm({
                   onChange={() => {
                     setSelection(String(preset.minor));
                     choseAmount.current = true;
+                    choiceMade.current = 'tapped';
                     setCustom('');
                     setError('');
                     track('amount_selected', { surface: 'profile', handle });
@@ -922,6 +953,7 @@ export function AppreciationForm({
                     )
                       return;
                     choseAmount.current = true;
+                    choiceMade.current = 'tapped';
                     track('amount_selected', { surface: 'profile', handle });
                   }}
                 >
@@ -938,12 +970,18 @@ export function AppreciationForm({
                     flushSync(() => {
                       setSelection('other');
                       choseAmount.current = true;
+                      choiceMade.current = 'tapped';
                       setError('');
                     });
                     // A tap or click goes on to the field; arrowing through the choices keeps
                     // focus in the group (WCAG 3.2.2).
                     if (customByPointer.current) customField.current?.focus();
                     customByPointer.current = false;
+                  }}
+                  // Already on it (a link's amount): the tap is a choice too.
+                  onClick={() => {
+                    if (choiceMade.current === 'preselected')
+                      choiceMade.current = 'tapped';
                   }}
                 >
                   Custom

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRecipient } from '@/components/account/recipient-context';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 
 /**
  * The poster's "Share link" (moved out of poster-home.tsx for Withdraw's empty state, plan
@@ -14,7 +14,10 @@ export function useShareLink(): { share: () => Promise<void>; shared: string } {
   const firstName = profile.displayName.split(/\s+/)[0] ?? profile.displayName;
   const share = async () => {
     const url = `${location.origin}/@${profile.handle}`;
-    track('recipient_shared_link', { surface: 'dashboard' });
+    trackOwnPage('recipient_shared_link', {
+      handle: profile.handle,
+      surface: 'dashboard',
+    });
     try {
       if (navigator.share)
         await navigator.share({ title: `Tip ${firstName} on TipMe`, url });

@@ -212,7 +212,7 @@ test('a non-money switch changes at once with a reason, is audited, and gates it
 // 16 Nov 2026: team_tips (no routes) and business_owners (read by no screen) have nothing built
 // behind them. They stay registered, marked, and can't be turned on; off always works. You collect
 // was marked too until its last task (plan Task 16) built it, giving until plan Task 20, and
-// giving_collect until Giving phase 2 plan Task 7.
+// giving_collect until Giving phase 2 plan Task 7. own_checkout until its page (22 Dec 2026).
 test('a switch with nothing built behind it is marked, and turning it on is refused before any approval', async () => {
   const session = await opsSignIn(stack.api, database.db, phone());
   const listed = (

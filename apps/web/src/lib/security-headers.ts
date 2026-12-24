@@ -33,6 +33,12 @@ export const SITE_SOURCE = '/((?!embed/[^/]+$).*)';
 export const EMBED_SCRIPT_SOURCE = '/embed/v1.js';
 
 /**
+ * The build's own font and picture files. The payment partner's card boxes, frames on its address,
+ * load our font from here (lib/pay/box-look.ts), which a browser allows only with CORS.
+ */
+export const FONT_SOURCE = '/_next/static/media/:file*';
+
+/**
  * The Content-Security-Policy. Inline scripts/styles are required by statically rendered Next.js
  * pages (nonces would force dynamic rendering; deferred, threat model X1); every other resource
  * class is restricted, and the browser may reach only this site and the configured API origin.
@@ -50,6 +56,7 @@ export function contentSecurityPolicy({
   framedBySelf = false,
   framedByAnyone = false,
   botCheck = false,
+  payment,
 }: {
   apiOrigin: string;
   dev: boolean;
@@ -60,21 +67,29 @@ export function contentSecurityPolicy({
   framedByAnyone?: boolean;
   /** Pages asking for a sign-in code, while the bot check is on (proxy.ts): Cloudflare Turnstile. */
   botCheck?: boolean;
+  /**
+   * TipMe's own payment page only (lib/pay/pay-policy.ts, proxy.ts): the partner's script and its
+   * frames, nothing else in a frame, and only the calls the page makes.
+   */
+  payment?: { script: string | null; connect: string[] };
 }): string {
   const cloudflare = botCheck ? ` ${TURNSTILE_ORIGIN}` : '';
+  const partner = payment?.script ? ` ${payment.script}` : '';
   return [
     "default-src 'self'",
     // React's development build needs eval() for its debugging tools; production never does.
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}${cloudflare}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}${cloudflare}${partner}`,
     "style-src 'self' 'unsafe-inline'",
     // Uploaded profile and Studio photos are served by the API (/v1/avatars/..., /v1/studio-images/...).
     `img-src 'self' data: blob: ${apiOrigin}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${apiOrigin}`,
+    `connect-src ${payment ? payment.connect.join(' ') || "'none'" : `'self' ${apiOrigin}`}`,
     "media-src 'self'",
     "manifest-src 'self'",
     "worker-src 'self' blob:",
-    `frame-src ${frames ? `${STUDIO_EMBED_ORIGINS.join(' ')} ` : ''}'self' blob:${cloudflare}`,
+    payment
+      ? `frame-src ${payment.script ?? "'none'"}`
+      : `frame-src ${frames ? `${STUDIO_EMBED_ORIGINS.join(' ')} ` : ''}'self' blob:${cloudflare}`,
     `frame-ancestors ${framedByAnyone ? '*' : framedBySelf ? "'self'" : "'none'"}`,
     "base-uri 'self'",
     "form-action 'self'",
@@ -157,6 +172,10 @@ export function routeHeaders({
     },
     { source: EMBED_SOURCE, headers: EMBED_PAGE_HEADERS },
     { source: EMBED_SCRIPT_SOURCE, headers: EMBED_SCRIPT_HEADERS },
+    {
+      source: FONT_SOURCE,
+      headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
+    },
     // The public page may also frame a Page Studio video.
     {
       source: PUBLIC_PAGE_SOURCE,

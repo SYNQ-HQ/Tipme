@@ -19,9 +19,15 @@ import { RateLimitGuard } from './rate-limit.guard.js';
 import { ReceiptCheckService } from './receipt-check.service.js';
 import { StatusController } from './status.controller.js';
 import { TipLiveController } from './tip-live.controller.js';
+import { TipPaymentController } from './tip-payment.controller.js';
 
 @Module({
-  controllers: [CheckoutController, StatusController, TipLiveController],
+  controllers: [
+    CheckoutController,
+    StatusController,
+    TipLiveController,
+    TipPaymentController,
+  ],
   providers: [
     CheckoutService,
     ReceiptCheckService,

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { DeveloperReturnLink } from '@/components/developer-return-link';
 import { firstNameOf } from '@tipme/contracts';
@@ -15,7 +15,6 @@ import { RecognitionChoice } from './recognition-choice';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { Money } from '@/components/money';
 import { FINAL, useTipReceipt } from './use-tip-receipt';
-import { postTipmePaid } from '@/lib/embed/tipme-paid';
 
 export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const copy = paymentModeCopy(usePaymentMode());
@@ -34,12 +33,6 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
     forget,
     checkAgain,
   } = useTipReceipt();
-  // Public API step 7: a tip made through a tip button tells the page that opened it, once the API
-  // says it is paid (postTipmePaid keeps it to once per tip).
-  const shown = screen.kind === 'tip' ? screen.view : null;
-  useEffect(() => {
-    if (shown) postTipmePaid(shown);
-  }, [shown]);
   if (screen.kind === 'loading' && (noAnswer || stopped))
     return (
       <Card className="tip-status-card">
@@ -241,15 +234,7 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
           {/* You collect (spec §2.2, ruling P16): TipMe took this payment, so the card statement
               says TipMe. Only when the API says so; older APIs send nothing. */}
           {tip.collectedByTipMe && (
-            <>
-              <p className="tip-thanks__paid-to">
-                {COLLECT_COPY.receipt(name)}
-              </p>
-              {/* Flow fixes #24: one plain line, no timing and no licence. */}
-              <p className="tip-thanks__paid-to" data-testid="receipt-pass-on">
-                {COLLECT_COPY.receiptPassOn(name)}
-              </p>
-            </>
+            <p className="tip-thanks__paid-to">{COLLECT_COPY.receipt(name)}</p>
           )}
           {tip.refund && (
             <p className="tip-thanks__refund" data-testid="receipt-refund">

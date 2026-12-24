@@ -1254,6 +1254,20 @@
       "when": 1797800000000,
       "tag": "0178_business_pro_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1797962473141,
+      "tag": "0179_payment_method",
+      "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1797963019332,
+      "tag": "0180_tip_measures",
+      "breakpoints": true
     }
   ]
 }

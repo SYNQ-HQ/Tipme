@@ -42,6 +42,7 @@ type RateLimitedRoute =
   | 'live_connect'
   | 'live_connect_user'
   | 'tip_live_connect'
+  | 'tip_payment'
   | 'business_public'
   | 'business_note'
   | 'business_apply'
@@ -81,6 +82,9 @@ const LIVE_CONNECTS_PER_USER_PER_MIN = 30;
 // 15 minutes; past them the receipt polls as it does with live updates off.
 const TIP_LIVE_CONNECTS_PER_WINDOW = 10;
 const TIP_LIVE_CONNECT_WINDOW_MS = 900_000;
+// TipMe's own payment page, per tip: each read or opening may ask the payment partner once. A page
+// reads on load and opens once, so 30 a minute is far past real use.
+const TIP_PAYMENT_PER_MIN = 30;
 // Applying for a business (PR B1), per signed-in person: each one opens an issue for TipMe staff.
 // A real owner applies once or twice; a script filling the staff inbox stops here.
 const BUSINESS_APPLICATIONS_PER_USER_PER_HOUR = 10;
@@ -209,8 +213,8 @@ export class RateLimitGuard implements CanActivate {
         limit: LIVE_CONNECTS_PER_USER_PER_MIN,
         windowMs: 60_000,
       });
-    // Counted by the receipt's stream route itself, per tip and only once its token checked out.
-    if (route === 'tip_live_connect') return true;
+    // Counted by their routes themselves, per tip and only once its token checked out.
+    if (route === 'tip_live_connect' || route === 'tip_payment') return true;
     if (route === 'business_apply')
       return this.count(route, `user:${userId}`, {
         limit: BUSINESS_APPLICATIONS_PER_USER_PER_HOUR,
@@ -493,6 +497,14 @@ export class RateLimitGuard implements CanActivate {
     await this.count('tip_live_connect', `tip:${tipId}`, {
       limit: TIP_LIVE_CONNECTS_PER_WINDOW,
       windowMs: TIP_LIVE_CONNECT_WINDOW_MS,
+    });
+  }
+
+  /** Reading or opening a tip's payment, counted as consumeForTip counts a stream connect. */
+  async consumeTipPayment(tipId: string): Promise<void> {
+    await this.count('tip_payment', `tip:${tipId}`, {
+      limit: TIP_PAYMENT_PER_MIN,
+      windowMs: 60_000,
     });
   }
 

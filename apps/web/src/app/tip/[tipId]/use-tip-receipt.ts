@@ -3,13 +3,15 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams } from 'next/navigation';
 import type { TipStatusView } from '@tipme/contracts';
 import { tipStatus } from '@/lib/api-client';
-import { readPendingTip, statusTokenKey } from '@/lib/pending-tip';
+import { readPendingTip } from '@/lib/pending-tip';
+import { currentToken, keepToken } from '@/lib/receipt-token';
 import { startReceiptLoop } from '@/lib/receipt-loop';
 import { followTip } from '@/lib/tip-live';
 import type { LiveStatus } from '@/lib/live-client';
 import { forgetSupporterKeys } from '@/lib/supporter-keys';
 import { onReconnect } from '@/lib/connection';
 import { useOnline } from '@/components/use-online';
+import { postTipmePaid } from '@/lib/embed/tipme-paid';
 import {
   forgetMyTips,
   recognitionMessage,
@@ -30,16 +32,6 @@ export type Screen =
 
 export const FINAL = new Set(['paid', 'declined', 'cancelled']);
 
-/** The receipt token: from the #t= fragment, else from this tab's session. Null when absent. */
-function currentToken(tipId: string): string | null {
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get('t');
-  if (fromHash) return fromHash;
-  try {
-    return sessionStorage.getItem(statusTokenKey(tipId));
-  } catch {
-    return null;
-  }
-}
 const noSubscription = () => () => undefined;
 
 export function useTipReceipt() {
@@ -66,13 +58,7 @@ export function useTipReceipt() {
 
   // Keep the token for this tab, then take it out of the address bar (and history).
   useEffect(() => {
-    if (!token || !location.hash) return;
-    try {
-      sessionStorage.setItem(statusTokenKey(tipId), token);
-      history.replaceState(null, '', location.pathname);
-    } catch {
-      // Without session storage the fragment stays: it is the only copy of the token.
-    }
+    if (token) keepToken(tipId, token);
   }, [tipId, token]);
 
   // Celebrate once, only for a verified paid tip, only if the supporter opted in on this device.
@@ -158,6 +144,13 @@ export function useTipReceipt() {
     // celebrate only reads refs and storage; polling restarts on the token or "Check again".
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipId, token, round]);
+
+  // Public API step 7: a tip made through a tip button tells the page that opened it, once the API
+  // says it is paid (postTipmePaid keeps it to once per tip). Here, so both receipts send it.
+  const shown = screen.kind === 'tip' ? screen.view : null;
+  useEffect(() => {
+    if (shown) postTipmePaid(shown);
+  }, [shown]);
 
   const copyReceipt = async () => {
     if (!token) return;

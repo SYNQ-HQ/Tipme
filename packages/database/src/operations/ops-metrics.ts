@@ -10,6 +10,7 @@ import type { Database } from '../client.js';
 import { webVitalsSummary } from './analytics.js';
 import { guarded } from './errors.js';
 import { currentLiveSwitch } from './live-switch.js';
+import { notStaffHandle, notStaffUser } from './staff-pages.js';
 import { withdrawalsSwitchState } from './withdrawals-switch.js';
 import { latestReserveReading, reserveIsStale } from './payment-reserve.js';
 
@@ -33,12 +34,18 @@ const rateOf = (failed: unknown, total: unknown) =>
 const secondsOf = (value: unknown) =>
   value === null || value === undefined ? null : Math.round(Number(value));
 
-/** Admin health: this week (Monday 00:00 Lagos to now) against last week, from the money tables. */
+/**
+ * Admin health: this week (Monday 00:00 Lagos to now) against last week, from the money tables.
+ * Staff pages are left out unless asked for; stuck payments, open issues, the reserve and the
+ * switches always count them.
+ */
 export function healthMetrics(
   db: Database,
-  input: { now: Date },
+  input: { now: Date; includeStaff?: boolean },
 ): Promise<OpsHealth> {
   return guarded(async () => {
+    const owner = (column: string) =>
+      input.includeStaff ? sql`true` : notStaffUser(column);
     const one = async (query: ReturnType<typeof sql>): Promise<Row> =>
       ((await db.execute(query)).rows[0] ?? {}) as Row;
     const weeks = await one(sql`
@@ -59,7 +66,7 @@ export function healthMetrics(
                q.platform_fee_minor, q.waived_platform_fee_minor, q.fee_waiver_id
           FROM tips t JOIN payment_intents i ON i.id = t.intent_id JOIN tip_quotes q ON q.id = i.quote_id
           JOIN profiles rp ON rp.id = t.profile_id AND rp.rehearsal_run_id IS NULL
-         WHERE t.status = 'SUCCEEDED')
+         WHERE t.status = 'SUCCEEDED' AND ${owner('rp.user_id')})
       SELECT count(*) FILTER (WHERE wk = 'this')::int AS count_this,
              count(*) FILTER (WHERE wk = 'last')::int AS count_last,
              coalesce(sum(gross_minor) FILTER (WHERE wk = 'this'), 0)::text AS gross_this,
@@ -82,11 +89,12 @@ export function healthMetrics(
       SELECT coalesce(sum(cash_minor) FILTER (WHERE ${week(sql.raw('created_at'))} = 'this'), 0) AS this,
              coalesce(sum(cash_minor) FILTER (WHERE ${week(sql.raw('created_at'))} = 'last'), 0) AS last
         FROM reward_grants g
-       WHERE EXISTS (SELECT 1 FROM profiles rp WHERE rp.id = g.profile_id AND rp.rehearsal_run_id IS NULL)`);
+       WHERE EXISTS (SELECT 1 FROM profiles rp WHERE rp.id = g.profile_id AND rp.rehearsal_run_id IS NULL
+                        AND ${owner('rp.user_id')})`);
     const started = await one(sql`
       WITH t AS (SELECT ${week(sql.raw('tips.created_at'))} AS wk, tips.status FROM tips
                    JOIN profiles rp ON rp.id = tips.profile_id AND rp.rehearsal_run_id IS NULL
-                  WHERE tips.status IN ('SUCCEEDED', 'FAILED'))
+                  WHERE tips.status IN ('SUCCEEDED', 'FAILED') AND ${owner('rp.user_id')})
       SELECT count(*) FILTER (WHERE wk = 'this' AND status = 'FAILED') AS failed_this,
              count(*) FILTER (WHERE wk = 'this') AS total_this,
              count(*) FILTER (WHERE wk = 'last' AND status = 'FAILED') AS failed_last,
@@ -106,8 +114,9 @@ export function healthMetrics(
         FROM issues WHERE status = 'open' AND NOT rehearsal`);
     const people = await one(sql`
       WITH u AS (SELECT * FROM users WHERE NOT EXISTS (
-                   SELECT 1 FROM profiles rp WHERE rp.user_id = users.id AND rp.rehearsal_run_id IS NOT NULL)),
-           p AS (SELECT * FROM profiles WHERE rehearsal_run_id IS NULL)
+                   SELECT 1 FROM profiles rp WHERE rp.user_id = users.id AND rp.rehearsal_run_id IS NOT NULL)
+                   AND ${owner('users.id')}),
+           p AS (SELECT * FROM profiles WHERE rehearsal_run_id IS NULL AND ${owner('user_id')})
       SELECT (SELECT count(*) FROM u WHERE ${week(sql.raw('created_at'))} = 'this')::int AS signups_this,
              (SELECT count(*) FROM u WHERE ${week(sql.raw('created_at'))} = 'last')::int AS signups_last,
              (SELECT count(*) FROM p WHERE user_id IS NOT NULL AND ${week(sql.raw('created_at'))} = 'this')::int AS pages_this,
@@ -115,7 +124,8 @@ export function healthMetrics(
              (SELECT count(*) FROM p WHERE page_state = 'live' AND status = 'active')::int AS live`);
     const funnel = await one(sql`
       WITH e AS (SELECT * FROM analytics_events
-                  WHERE at_minute >= ${thisStart} AND at_minute <= ${now} AND NOT rehearsal)
+                  WHERE at_minute >= ${thisStart} AND at_minute <= ${now} AND NOT rehearsal
+                    AND ${input.includeStaff ? sql`true` : notStaffHandle('handle')})
       SELECT (SELECT count(*) FROM (SELECT DISTINCT flow_id, handle FROM e
                 WHERE name = 'profile_viewed' AND flow_id IS NOT NULL) v)::int AS visits,
              (SELECT count(DISTINCT flow_id) FROM e WHERE name = 'amount_selected')::int AS amount,
@@ -199,10 +209,11 @@ export function healthMetrics(
 /**
  * Visibility over the last `days` Lagos days, from raw events (kept 90 days). A visit is one page
  * visit flow on one page; its channel is how its first view arrived, so channels add up to visits.
+ * Staff pages are left out unless asked for.
  */
 export function visibilityMetrics(
   db: Database,
-  input: { now: Date; days?: number },
+  input: { now: Date; days?: number; includeStaff?: boolean },
 ): Promise<OpsVisibility> {
   const days = Math.min(Math.max(input.days ?? 28, 1), 90);
   return guarded(async () => {
@@ -215,7 +226,8 @@ export function visibilityMetrics(
       WITH e AS (
         SELECT *, (at_minute AT TIME ZONE ${ZONE})::date AS day FROM analytics_events
          WHERE (at_minute AT TIME ZONE ${ZONE})::date BETWEEN ${range.from}::date AND ${range.to}::date
-           AND NOT rehearsal),
+           AND NOT rehearsal
+           AND ${input.includeStaff ? sql`true` : notStaffHandle('handle')}),
       v AS (
         SELECT DISTINCT ON (flow_id, coalesce(handle, ''))
                flow_id, handle, day, coalesce(channel, 'other') AS channel, coalesce("returning", false) AS is_returning
@@ -251,6 +263,7 @@ export function visibilityMetrics(
       SELECT count(*)::int AS n FROM tips
         JOIN profiles rp ON rp.id = tips.profile_id AND rp.rehearsal_run_id IS NULL
        WHERE tips.status = 'SUCCEEDED' AND tips.celebration_moment_id IS NOT NULL
+         AND ${input.includeStaff ? sql`true` : notStaffUser('rp.user_id')}
          AND (tips.completed_at AT TIME ZONE ${ZONE})::date BETWEEN ${range.from}::date AND ${range.to}::date`);
 
     const visitsPerDay = perDay.rows.map((row) => ({

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { AMOUNT_CHOICES, ANALYTICS_CHANNELS } from '@tipme/contracts';
 import { createPaymentIntent, createQuote } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
 
@@ -387,6 +388,86 @@ test('payment intents', async (t) => {
       });
       assert.equal(again.replayed, true);
       assert.equal(again.tipId, first.tipId);
+    },
+  );
+
+  await t.test(
+    'a measure is written beside a new tip only, and never in the fingerprint',
+    async () => {
+      await database.fresh();
+      const { quoteId } = await quote();
+      const key = randomUUID();
+      const request = { quoteId, idempotencyKey: key };
+      const first = await createPaymentIntent(database.db, {
+        ...request,
+        measure: { channel: 'qr', device: 'mobile' },
+      });
+      assert.equal('measureFailed' in first, false);
+      const replay = await createPaymentIntent(database.db, {
+        ...request,
+        measure: { amountChoice: 'typed', channel: 'x', device: 'desktop' },
+      });
+      assert.equal(replay.replayed, true);
+      // A device alone is no measure.
+      const other = await createPaymentIntent(database.db, {
+        quoteId: (await quote()).quoteId,
+        idempotencyKey: randomUUID(),
+        measure: { device: 'mobile' },
+      });
+      const { rows } = await database.pool.query(
+        'SELECT tip_id, amount_choice, channel, device FROM tip_measures',
+      );
+      assert.deepEqual(rows, [
+        {
+          tip_id: first.tipId,
+          amount_choice: null,
+          channel: 'qr',
+          device: 'mobile',
+        },
+      ]);
+      assert.notEqual(other.tipId, first.tipId);
+    },
+  );
+
+  await t.test(
+    'a measure the database refuses leaves the whole intent, and says so',
+    async () => {
+      await database.fresh();
+      const { quoteId } = await quote();
+      const made = await createPaymentIntent(database.db, {
+        quoteId,
+        idempotencyKey: randomUUID(),
+        message: 'Thank you',
+        measure: { amountChoice: 'guessed', device: 'mobile' },
+      });
+      assert.equal(made.measureFailed, true);
+      assert.equal(await database.count('tip_measures'), 0);
+      assert.equal(await database.count('tips'), 1);
+      assert.equal(await database.count('tip_messages'), 1);
+      assert.equal(await database.count('payment_attempts'), 1);
+    },
+  );
+
+  await t.test(
+    'the tip_measures checks allow exactly the contract’s lists',
+    async () => {
+      const allowed = async (constraint) => {
+        const { rows } = await database.pool.query(
+          `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+            WHERE conname = $1 AND conrelid = 'tip_measures'::regclass`,
+          [constraint],
+        );
+        return [...rows[0].def.matchAll(/'([^']*)'/g)].map((m) => m[1]).sort();
+      };
+      // A value added to a contract list needs a migration that widens its check.
+      assert.deepEqual(
+        await allowed('tip_measures_channel'),
+        [...ANALYTICS_CHANNELS].sort(),
+      );
+      assert.deepEqual(
+        await allowed('tip_measures_amount_choice'),
+        [...AMOUNT_CHOICES].sort(),
+      );
     },
   );
 });

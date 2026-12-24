@@ -1,12 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   TipIntentCreated,
   TipIntentRequest,
+  TipPaymentOpened,
+  TipPaymentRequest,
+  TipPaymentView,
   TipQuote,
   TipQuoteRequest,
 } from '@tipme/contracts';
 import { checkoutMethodsFor } from '@tipme/domain';
 import {
+  apiCheckoutReturnOf,
   cardCostAt,
   claimAttemptStart,
   createPaymentIntent,
@@ -15,13 +19,16 @@ import {
   quoteHandleOf,
   findAttemptStart,
   findQuoteCharge,
+  findTipPayment,
   getReadyPaymentAccount,
   markAttemptStartFailed,
   markAttemptUnknown,
   markAttemptInitiated,
   OperationError,
   featureOn,
+  previewCollectionMode,
   screenCollectionMode,
+  tipStatusView,
   guarded,
   type QuoteApp,
 } from '@tipme/database';
@@ -34,7 +41,10 @@ import {
   liveCheckoutOpenFor,
   recordedProviderName,
   type BachsProvider,
+  type CheckoutSession,
+  type CollectCheckoutInput,
   type MockProvider,
+  type PaymentProvider,
 } from '@tipme/payments';
 import type { Logger } from '@tipme/observability';
 import { API_CONFIG, type ApiConfig } from '../config.js';
@@ -111,6 +121,23 @@ export function classifyBachsStartError(error: unknown): {
         : {}),
     },
   };
+}
+
+type CheckoutUi = TipPaymentRequest['ui'];
+
+/** A payment that passed every check made before a provider is asked: `begin` asks it. */
+interface OpeningPlan {
+  provider: 'bachs' | 'mock';
+  collect: boolean;
+  quoteExpiresAt: Date;
+  /** A direct start's account, re-checked by the claim under the page's profile lock. */
+  recipientAccountReference?: string;
+  begin(ui: CheckoutUi): Promise<{
+    providerReference: string;
+    checkoutUrl?: string | null;
+    clientSecret?: string;
+    expiresAt?: Date;
+  }>;
 }
 
 @Injectable()
@@ -254,6 +281,8 @@ export class CheckoutService {
     idempotencyKey: string,
     /** The supporter's address, as the rate limit sees it; stored only as a keyed hash. */
     ip?: string,
+    /** Absent when the browser asked not to be measured (see visitor.ts). */
+    visitor?: { device: 'mobile' | 'desktop' },
   ): Promise<TipIntentCreated> {
     // The config gate first, as always: a closed copy or page answers nothing, a replay included.
     if (
@@ -265,10 +294,14 @@ export class CheckoutService {
     // The hold: only a replay by this key answers.
     const closed = !(await featureOn(this.database.db, 'live_payments'));
     const { db } = this.database;
-    const [recognitionOn, businessOn, sharesOn] = await Promise.all([
+    const [recognitionOn, businessOn, sharesOn, measureOn] = await Promise.all([
       featureOn(db, 'supporter_recognition'),
       featureOn(db, 'business'),
       featureOn(db, 'business_shares'),
+      // A measurement never fails a tip: a switch that can't be read records nothing.
+      request.measure && visitor
+        ? featureOn(db, 'analytics').catch(() => false)
+        : false,
     ]);
     // Keyed with the receipt-token secret under its own label (see intentAddressKey).
     const addressKey = intentAddressKey(this.config.STATUS_TOKEN_SECRET, ip);
@@ -294,33 +327,202 @@ export class CheckoutService {
         ? { businessMemberId: request.businessMemberId }
         : {}),
       ...(businessOn && sharesOn ? { sharesOn: true } : {}),
+      ...(measureOn && visitor
+        ? { measure: { ...request.measure, device: visitor.device } }
+        : {}),
     }).catch((error: unknown) => {
       // Closed, every refusal reads the same (an unknown quote too): only a replay gets through.
       if (closed && error instanceof OperationError)
         throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
       throw error;
     });
+    // The event name alone: nothing about the tip, what was sent or the database's error.
+    if (intent.measureFailed)
+      this.logger.warn({ event: 'checkout.measure_failed' });
     const start = await findAttemptStart(db, intent.attemptId);
     if (!start) throw new OperationError('ATTEMPT_NOT_FOUND');
     // Rows record 'bachs' for either environment; this copy's adapter is the one configured.
     const providerName =
       start.provider ?? recordedProviderName(this.defaultProvider.name);
 
-    if (start.reference)
+    if (start.reference) {
+      const session = await this.openedAt(providerName, start.reference);
+      // Opened for TipMe's own page: it finishes there, whatever the switch says now.
       return this.intentResponse(
         intent.tipId,
-        await this.checkoutUrl(providerName, start.reference),
+        session.ui === 'embedded'
+          ? this.payPage(intent.tipId)
+          : session.checkoutUrl,
       );
+    }
     // A replay with no checkout yet would call the provider: closed, that is new, so it waits.
     if (closed) throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+    this.refuseStarted(start.status);
 
-    if (start.status !== 'CREATED') {
-      if (start.status === 'STARTING' || start.status === 'UNKNOWN')
-        throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
-      throw new OperationError('TIP_NOT_PAYABLE');
+    const opening = {
+      tipId: intent.tipId,
+      attemptId: intent.attemptId,
+      quoteId: request.quoteId,
+    };
+    const plan = await this.planOpening(opening, providerName);
+    if (plan.collect && (await featureOn(db, 'own_checkout'))) {
+      // Paid on TipMe's own page, which opens the payment itself (openPayment). A courtesy check:
+      // the claim's binds when it opens.
+      if (plan.quoteExpiresAt.getTime() <= Date.now())
+        throw new OperationError('QUOTE_EXPIRED');
+      return this.intentResponse(intent.tipId, this.payPage(intent.tipId));
     }
+    const opened = await this.open(opening, plan, 'hosted');
+    return this.intentResponse(
+      intent.tipId,
+      opened.ui === 'embedded'
+        ? this.payPage(intent.tipId)
+        : opened.checkoutUrl,
+    );
+  }
 
-    const quote = await findQuoteCharge(db, request.quoteId);
+  /** Whether a new tip to this page would be paid on TipMe's own page: a preview, writing nothing. */
+  async paysOnOwnPage(profileId: string): Promise<boolean> {
+    const { db } = this.database;
+    return (
+      (await featureOn(db, 'own_checkout')) &&
+      (await previewCollectionMode(db, {
+        profileId,
+        switchOn: await featureOn(db, 'you_collect'),
+        ...quoteRouting(
+          this.defaultProvider.name,
+          this.bachsProvider?.environment,
+        ),
+      })) === 'collect'
+    );
+  }
+
+  /** What TipMe's own payment page shows. The caller has checked the receipt token. */
+  async payment(tipId: string): Promise<TipPaymentView> {
+    const { db } = this.database;
+    const [tip, view] = await Promise.all([
+      findTipPayment(db, tipId),
+      tipStatusView(db, tipId, new Date()),
+    ]);
+    if (!tip || !view) throw new NotFoundException();
+    const [quote, start, back] = await Promise.all([
+      findQuoteCharge(db, tip.quoteId),
+      findAttemptStart(db, tip.attemptId),
+      apiCheckoutReturnOf(db, tipId),
+    ]);
+    if (!quote || !start) throw new NotFoundException();
+    const provider =
+      start.provider ?? recordedProviderName(this.defaultProvider.name);
+    let payment: TipPaymentView['payment'] = {
+      open: false,
+      ui: null,
+      expiresAt: null,
+    };
+    if (tip.payable && start.reference)
+      payment = await this.openedAt(provider, start.reference).then(
+        ({ ui, open, expiresAt }) => ({
+          open,
+          ui,
+          expiresAt: expiresAt?.toISOString() ?? null,
+        }),
+        (error: unknown) => {
+          // The page still shows the tip; what is open is then only what TipMe itself recorded.
+          this.logger.warn({
+            event: 'payment.read_failed',
+            provider,
+            attempt_id: tip.attemptId,
+            error: error instanceof Error ? error.name : typeof error,
+          });
+          return { open: true, ui: null, expiresAt: null };
+        },
+      );
+    return {
+      state: view.state,
+      recipient: view.recipient,
+      currency: view.currency,
+      amountMinor: view.amountMinor,
+      ...(view.appFee
+        ? {
+            appFee: {
+              appName: view.appFee.appName,
+              feeMinor: view.appFee.feeMinor,
+            },
+          }
+        : {}),
+      totalMinor: quote.payerTotalMinor.toString(),
+      supporterLabel: tip.supporterLabel,
+      methods: await this.methodsOf(quote),
+      ...(back ? { returnHost: back.host, returnUrl: back.url } : {}),
+      now: new Date().toISOString(),
+      payment,
+      scriptUrl:
+        (provider === 'bachs'
+          ? this.bachsProvider?.checkoutScriptUrl
+          : this.mockProvider.checkoutScriptUrl) ?? null,
+    };
+  }
+
+  /**
+   * Opens a tip's payment for the page asking, or returns the one already open: the first `ui` wins,
+   * since a payment can't change page. The caller has checked the receipt token. Refused like a new
+   * start (createIntent), and also when the recipient's page stopped taking tips since the tip was
+   * made. Only a tip TipMe collects opens on TipMe's page, and only while `own_checkout` is on.
+   */
+  async openPayment(tipId: string, ui: CheckoutUi): Promise<TipPaymentOpened> {
+    const { db } = this.database;
+    const tip = await findTipPayment(db, tipId);
+    if (!tip) throw new NotFoundException();
+    if (await this.closedByConfig(() => quoteHandleOf(db, tip.quoteId)))
+      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+    if (!tip.payable) throw new OperationError('TIP_NOT_PAYABLE');
+    const start = await findAttemptStart(db, tip.attemptId);
+    if (!start) throw new OperationError('ATTEMPT_NOT_FOUND');
+    const providerName =
+      start.provider ?? recordedProviderName(this.defaultProvider.name);
+    if (start.reference) return this.openAnswer(providerName, start.reference);
+    // The hold: a payment already open answers above; opening one now would be new money in.
+    if (!(await featureOn(db, 'live_payments')))
+      throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+    this.refuseStarted(start.status);
+    if (!tip.pageOpen) throw new CodedHttpException(409, 'PAGE_PAUSED');
+    const opening = {
+      tipId,
+      attemptId: tip.attemptId,
+      quoteId: tip.quoteId,
+    };
+    const plan = await this.planOpening(opening, providerName);
+    const own = plan.collect && (await featureOn(db, 'own_checkout'));
+    return this.open(opening, plan, own ? ui : 'hosted');
+  }
+
+  /** An attempt with no checkout that is past CREATED: its start is unknown, or it is finished. */
+  private refuseStarted(status: string): void {
+    if (status === 'CREATED') return;
+    if (status === 'STARTING' || status === 'UNKNOWN')
+      throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
+    throw new OperationError('TIP_NOT_PAYABLE');
+  }
+
+  // Profit guards (Part 2): card only when TipMe's quoted share covers the card cost as it stood
+  // when the quote was made, so every start of this attempt sends the same list (the idempotency
+  // key does not include it). Bank transfer always. A database error fails the start.
+  private async methodsOf(
+    quote: NonNullable<Awaited<ReturnType<typeof findQuoteCharge>>>,
+  ) {
+    return checkoutMethodsFor({
+      amountMinor: quote.payerTotalMinor,
+      tipmeShareMinor: quote.platformFeeMinor + quote.providerFeeMinor,
+      card: await guarded(() => cardCostAt(this.database.db, quote.createdAt)),
+    });
+  }
+
+  /** Every check made before a provider is asked, for either page; it asks and writes nothing. */
+  private async planOpening(
+    o: { tipId: string; attemptId: string; quoteId: string },
+    providerName: string,
+  ): Promise<OpeningPlan> {
+    const { db } = this.database;
+    const quote = await findQuoteCharge(db, o.quoteId);
     if (!quote) throw new OperationError('QUOTE_NOT_FOUND');
     // Fix round 3 (re-review 2, m1): a direct quote made while You collect was off is not paid once
     // the page's screens say "Tips start soon" (the switch turned on during the sign-ups pause): the
@@ -341,200 +543,199 @@ export class CheckoutService {
       ).startsSoon
     )
       throw new CodedHttpException(409, 'PAGE_PAUSED');
-    // Profit guards (Part 2): card only when TipMe's quoted share covers the card cost as it stood
-    // when the quote was made, so every start of this attempt sends the same list (the idempotency
-    // key does not include it). Bank transfer always. A database error fails the start.
-    const paymentMethods = checkoutMethodsFor({
-      amountMinor: quote.payerTotalMinor,
-      tipmeShareMinor: quote.platformFeeMinor + quote.providerFeeMinor,
-      card: await guarded(() => cardCostAt(db, quote.createdAt)),
-    });
+    const paymentMethods = await this.methodsOf(quote);
+    if (providerName !== 'bachs' && providerName !== 'mock')
+      throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
+    const receipt = new URL(`/tip/${o.tipId}`, this.webOrigin).toString();
+    const urls = {
+      successUrl: receipt,
+      cancelUrl: receipt,
+      idempotencyKey: `tipme-checkout-${o.attemptId}`,
+    };
+    // The mode fixed on the quote, never the person's mode now (plan, "mode is fixed per tip").
+    const collect = quote.collectionMode === 'collect';
+    const plan = {
+      provider: providerName,
+      collect,
+      quoteExpiresAt: quote.expiresAt,
+    } as const;
+    if (providerName === 'bachs' && !this.bachsProvider)
+      throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
 
-    if (providerName === 'bachs') {
-      if (!this.bachsProvider)
+    if (collect) {
+      // You collect: on TipMe's own account, so the recipient needs no partner account yet (the
+      // pretend provider's is `platform:mock_collect_…`).
+      const provider: Pick<PaymentProvider, 'initializeCollectCheckout'> =
+        providerName === 'bachs' ? this.bachsProvider! : this.mockProvider;
+      if (!provider.initializeCollectCheckout)
         throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
-      const bachs = this.bachsProvider;
-      const successUrl = new URL(
-        `/tip/${intent.tipId}`,
-        this.webOrigin,
-      ).toString();
-      const cancelUrl = new URL(
-        `/tip/${intent.tipId}`,
-        this.webOrigin,
-      ).toString();
-      const idempotencyKey = `tipme-checkout-${intent.attemptId}`;
-      // The mode fixed on the quote, never the person's mode now (plan, "mode is fixed per tip").
-      const collect = quote.collectionMode === 'collect';
-      let begin: () => Promise<{
-        providerReference: string;
-        checkoutUrl?: string;
-      }>;
-      // A direct start's account, re-checked by the claim under the page's profile lock.
-      let recipientAccountReference: string | undefined;
-      if (collect) {
-        // You collect: on TipMe's own account, so the recipient needs no partner account yet.
-        const collectCheckout = bachs.initializeCollectCheckout?.bind(bachs);
-        if (!collectCheckout)
-          throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
-        const currency = quote.currency;
-        if (currency !== 'NGN') throw new OperationError('TIP_NOT_PAYABLE');
-        begin = () =>
-          collectCheckout({
-            attemptId: intent.attemptId,
-            amountMinor: quote.payerTotalMinor,
-            currency,
-            successUrl,
-            cancelUrl,
-            idempotencyKey,
-            paymentMethods,
-          });
-      } else {
-        const accountReference = await getReadyPaymentAccount(db, {
-          profileId: quote.profileId,
-          provider: 'bachs',
-          environment: bachs.environment,
-        });
-        if (!accountReference)
-          throw new CodedHttpException(409, 'PAYMENT_ACCOUNT_REQUIRED');
-        recipientAccountReference = accountReference;
-        begin = () =>
-          bachs.initializePayment({
-            attemptId: intent.attemptId,
+      const { currency } = quote;
+      if (currency !== 'NGN') throw new OperationError('TIP_NOT_PAYABLE');
+      const input: CollectCheckoutInput = {
+        attemptId: o.attemptId,
+        amountMinor: quote.payerTotalMinor,
+        currency,
+        ...urls,
+        paymentMethods,
+      };
+      return {
+        ...plan,
+        begin: (ui) =>
+          ui === 'embedded'
+            ? provider.initializeCollectCheckout!({ ...input, ui })
+            : provider.initializeCollectCheckout!(input),
+      };
+    }
+    if (providerName === 'mock')
+      return {
+        ...plan,
+        begin: () =>
+          this.mockProvider.initializePayment({
+            attemptId: o.attemptId,
             amountMinor: quote.payerTotalMinor,
             currency: quote.currency,
-            recipientAccountReference: accountReference,
-            tipmeShareMinor: quote.platformFeeMinor + quote.providerFeeMinor,
-            successUrl,
-            cancelUrl,
-            idempotencyKey,
             paymentMethods,
-          });
-      }
-      // Logged only for collect, so direct starts log exactly as before.
-      const mode = collect ? { collection_mode: 'collect' } : {};
+          }),
+      };
+    const bachs = this.bachsProvider!;
+    const accountReference = await getReadyPaymentAccount(db, {
+      profileId: quote.profileId,
+      provider: 'bachs',
+      environment: bachs.environment,
+    });
+    if (!accountReference)
+      throw new CodedHttpException(409, 'PAYMENT_ACCOUNT_REQUIRED');
+    return {
+      ...plan,
+      recipientAccountReference: accountReference,
+      begin: () =>
+        bachs.initializePayment({
+          attemptId: o.attemptId,
+          amountMinor: quote.payerTotalMinor,
+          currency: quote.currency,
+          recipientAccountReference: accountReference,
+          tipmeShareMinor: quote.platformFeeMinor + quote.providerFeeMinor,
+          ...urls,
+          paymentMethods,
+        }),
+    };
+  }
 
-      const claim = await claimAttemptStart(db, {
-        attemptId: intent.attemptId,
-        provider: 'bachs',
-        ...(recipientAccountReference ? { recipientAccountReference } : {}),
-      });
-      // Account reset (Task 12): a reset archived the account after it was read. The attempt stays
-      // CREATED and nothing reached the provider; answered as if the account had never been read.
-      if (claim.outcome === 'account_changed')
-        throw new CodedHttpException(409, 'PAYMENT_ACCOUNT_REQUIRED');
-      if (claim.outcome !== 'claimed') {
-        const current = await findAttemptStart(db, intent.attemptId);
-        if (current?.reference)
-          return this.intentResponse(
-            intent.tipId,
-            await this.checkoutUrl(
-              current.provider ?? 'bachs',
-              current.reference,
-            ),
-          );
-        if (current?.status === 'STARTING' || current?.status === 'UNKNOWN') {
-          throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
-        }
-        throw new OperationError('TIP_NOT_PAYABLE');
-      }
+  /**
+   * The one place a tip's payment is opened, for the tip form and for TipMe's own page: once per
+   * attempt, under its claim. Whoever loses the claim gets the payment that won.
+   */
+  private open(
+    o: { attemptId: string },
+    plan: OpeningPlan,
+    ui: CheckoutUi,
+  ): Promise<TipPaymentOpened> {
+    return plan.provider === 'bachs'
+      ? this.openAtPartner(o.attemptId, plan, ui)
+      : this.openPretend(o.attemptId, plan, ui);
+  }
 
-      // Started once per claimed attempt; an uncertain start stays UNKNOWN and is never retried here.
-      let started: Awaited<ReturnType<typeof begin>>;
-      try {
-        started = await begin();
-      } catch (error) {
-        const { outcome, diagnostic } = classifyBachsStartError(error);
-        if (outcome === 'failed') {
-          await markAttemptStartFailed(db, {
-            attemptId: intent.attemptId,
-            provider: 'bachs',
-          });
-          this.logger.warn({
-            event: 'payment.start_rejected',
-            provider: 'bachs',
-            attempt_id: intent.attemptId,
-            ...mode,
-            ...diagnostic,
-          });
-          throw new CodedHttpException(502, 'PAYMENT_START_REJECTED');
-        }
-        await markAttemptUnknown(db, {
-          attemptId: intent.attemptId,
-          provider: 'bachs',
-        });
+  private async openAtPartner(
+    attemptId: string,
+    plan: OpeningPlan,
+    ui: CheckoutUi,
+  ): Promise<TipPaymentOpened> {
+    const { db } = this.database;
+    const { recipientAccountReference } = plan;
+    // Logged only for collect and for TipMe's own page, so other starts log exactly as before.
+    const mode = {
+      ...(plan.collect ? { collection_mode: 'collect' } : {}),
+      ...(ui === 'embedded' ? { ui } : {}),
+    };
+
+    const claim = await claimAttemptStart(db, {
+      attemptId,
+      provider: 'bachs',
+      ...(recipientAccountReference ? { recipientAccountReference } : {}),
+    });
+    // Account reset (Task 12): a reset archived the account after it was read. The attempt stays
+    // CREATED and nothing reached the provider; answered as if the account had never been read.
+    if (claim.outcome === 'account_changed')
+      throw new CodedHttpException(409, 'PAYMENT_ACCOUNT_REQUIRED');
+    if (claim.outcome !== 'claimed') {
+      const current = await findAttemptStart(db, attemptId);
+      if (current?.reference)
+        return this.openAnswer(current.provider ?? 'bachs', current.reference);
+      if (current?.status === 'STARTING' || current?.status === 'UNKNOWN') {
+        throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
+      }
+      throw new OperationError('TIP_NOT_PAYABLE');
+    }
+
+    // Started once per claimed attempt; an uncertain start stays UNKNOWN and is never retried here.
+    let started: Awaited<ReturnType<OpeningPlan['begin']>>;
+    try {
+      started = await plan.begin(ui);
+    } catch (error) {
+      const { outcome, diagnostic } = classifyBachsStartError(error);
+      if (outcome === 'failed') {
+        await markAttemptStartFailed(db, { attemptId, provider: 'bachs' });
         this.logger.warn({
-          event: 'payment.start_unknown',
+          event: 'payment.start_rejected',
           provider: 'bachs',
-          attempt_id: intent.attemptId,
+          attempt_id: attemptId,
           ...mode,
           ...diagnostic,
         });
-        const current = await findAttemptStart(db, intent.attemptId);
-        if (current?.reference && current.provider === 'bachs')
-          return this.intentResponse(
-            intent.tipId,
-            await this.checkoutUrl('bachs', current.reference),
-          );
-        throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
+        throw new CodedHttpException(502, 'PAYMENT_START_REJECTED');
       }
-
-      const outcome = await markAttemptInitiated(db, {
-        attemptId: intent.attemptId,
+      await markAttemptUnknown(db, { attemptId, provider: 'bachs' });
+      this.logger.warn({
+        event: 'payment.start_unknown',
         provider: 'bachs',
-        providerReference: started.providerReference,
+        attempt_id: attemptId,
+        ...mode,
+        ...diagnostic,
       });
-      if (outcome !== 'initiated' && outcome !== 'already') {
-        const current = await findAttemptStart(db, intent.attemptId);
-        if (current?.reference && current.provider === 'bachs')
-          return this.intentResponse(
-            intent.tipId,
-            await this.checkoutUrl('bachs', current.reference),
-          );
-        throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
-      }
-      const checkoutUrl =
-        started.checkoutUrl ??
-        (await bachs.getCheckoutUrl(started.providerReference));
-      return this.intentResponse(intent.tipId, checkoutUrl);
+      return this.recordedElsewhere(attemptId);
     }
 
-    if (providerName !== 'mock')
-      throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
+    const outcome = await markAttemptInitiated(db, {
+      attemptId,
+      provider: 'bachs',
+      providerReference: started.providerReference,
+    });
+    if (outcome !== 'initiated' && outcome !== 'already')
+      return this.recordedElsewhere(attemptId);
+    if (started.clientSecret)
+      return {
+        ui: 'embedded',
+        clientSecret: started.clientSecret,
+        expiresAt: started.expiresAt?.toISOString() ?? null,
+      };
+    return started.checkoutUrl
+      ? { ui: 'hosted', checkoutUrl: started.checkoutUrl }
+      : this.openAnswer('bachs', started.providerReference);
+  }
 
-    // You collect: the pretend provider's checkout on TipMe's own account (`platform:mock_collect_…`).
-    let started: { providerReference: string };
-    if (quote.collectionMode === 'collect') {
-      const collectCheckout = this.mockProvider.initializeCollectCheckout?.bind(
-        this.mockProvider,
-      );
-      const currency = quote.currency;
-      if (!collectCheckout)
-        throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
-      if (currency !== 'NGN') throw new OperationError('TIP_NOT_PAYABLE');
-      // A courtesy before the pretend provider is asked; markAttemptInitiated's check binds.
-      if (quote.expiresAt.getTime() <= Date.now())
-        throw new OperationError('QUOTE_EXPIRED');
-      started = await collectCheckout({
-        attemptId: intent.attemptId,
-        amountMinor: quote.payerTotalMinor,
-        currency,
-        successUrl: new URL(`/tip/${intent.tipId}`, this.webOrigin).toString(),
-        cancelUrl: new URL(`/tip/${intent.tipId}`, this.webOrigin).toString(),
-        idempotencyKey: `tipme-checkout-${intent.attemptId}`,
-        paymentMethods,
-      });
-    } else {
-      started = await this.mockProvider.initializePayment({
-        attemptId: intent.attemptId,
-        amountMinor: quote.payerTotalMinor,
-        currency: quote.currency,
-        paymentMethods,
-      });
-    }
+  /** After an uncertain start: a signed event may have recorded the checkout meanwhile. */
+  private async recordedElsewhere(
+    attemptId: string,
+  ): Promise<TipPaymentOpened> {
+    const current = await findAttemptStart(this.database.db, attemptId);
+    if (current?.reference && current.provider === 'bachs')
+      return this.openAnswer('bachs', current.reference);
+    throw new CodedHttpException(503, 'PROVIDER_OUTCOME_UNKNOWN');
+  }
+
+  private async openPretend(
+    attemptId: string,
+    plan: OpeningPlan,
+    ui: CheckoutUi,
+  ): Promise<TipPaymentOpened> {
+    // A courtesy before the pretend provider is asked; markAttemptInitiated's check binds.
+    if (plan.collect && plan.quoteExpiresAt.getTime() <= Date.now())
+      throw new OperationError('QUOTE_EXPIRED');
+    const started = await plan.begin(ui);
     // You collect (fix round 4): opening a checkout, so an expired collect quote is refused here
     // as the partner's claim refuses it. A direct tip is unaffected.
-    const outcome = await markAttemptInitiated(db, {
-      attemptId: intent.attemptId,
+    const outcome = await markAttemptInitiated(this.database.db, {
+      attemptId,
       provider: 'mock',
       providerReference: started.providerReference,
       opensCheckout: true,
@@ -542,23 +743,64 @@ export class CheckoutService {
     const reference =
       outcome === 'initiated'
         ? started.providerReference
-        : ((await findAttemptStart(db, intent.attemptId))?.reference ?? null);
+        : ((await findAttemptStart(this.database.db, attemptId))?.reference ??
+          null);
     if (!reference) throw new OperationError('ATTEMPT_NOT_FOUND');
-    return this.intentResponse(
-      intent.tipId,
-      `${this.webOrigin}/mock-checkout/${encodeURIComponent(reference)}`,
-    );
+    return this.openAnswer('mock', reference);
   }
 
-  private async checkoutUrl(
+  /** The payment behind a recorded reference, as its page needs it; refused once it is closed. */
+  private async openAnswer(
     provider: string,
     reference: string,
-  ): Promise<string> {
-    if (provider === 'mock')
-      return `${this.webOrigin}/mock-checkout/${encodeURIComponent(reference)}`;
+  ): Promise<TipPaymentOpened> {
+    const session = await this.openedAt(provider, reference);
+    if (!session.open) throw new OperationError('TIP_NOT_PAYABLE');
+    if (session.ui === 'hosted')
+      return { ui: 'hosted', checkoutUrl: session.checkoutUrl };
+    return {
+      ui: 'embedded',
+      clientSecret: session.clientSecret,
+      expiresAt: session.expiresAt?.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * How a recorded checkout was opened, asked of the provider: nothing about it, its secret least of
+   * all, is stored. A direct tip's is always the partner's own page, read as it always was.
+   */
+  private async openedAt(
+    provider: string,
+    reference: string,
+  ): Promise<CheckoutSession> {
+    const collect = reference.startsWith('platform:');
+    if (provider === 'mock') {
+      const session =
+        collect && this.mockProvider.readCheckoutSession
+          ? await this.mockProvider.readCheckoutSession(reference)
+          : null;
+      if (session?.ui === 'embedded') return session;
+      return {
+        ui: 'hosted',
+        checkoutUrl: `${this.webOrigin}/mock-checkout/${encodeURIComponent(reference)}`,
+        open: session?.open ?? true,
+        expiresAt: session?.expiresAt ?? null,
+      };
+    }
     if (provider === 'bachs' && this.bachsProvider)
-      return this.bachsProvider.getCheckoutUrl(reference);
+      return collect
+        ? this.bachsProvider.readCheckoutSession(reference)
+        : {
+            ui: 'hosted',
+            checkoutUrl: await this.bachsProvider.getCheckoutUrl(reference),
+            open: true,
+            expiresAt: null,
+          };
     throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
+  }
+
+  private payPage(tipId: string): string {
+    return `${this.webOrigin}/pay/${tipId}`;
   }
 
   private intentResponse(tipId: string, checkoutUrl: string): TipIntentCreated {

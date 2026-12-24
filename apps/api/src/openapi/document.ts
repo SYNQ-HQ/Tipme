@@ -56,6 +56,8 @@ const OTHER_ACCESS: Record<string, string> = {
   StatusController: 'status-token',
   // The receipt's live stream (addendum §3.6): the same token, in the Authorization header.
   TipLiveController: 'status-token',
+  // TipMe's own payment page: the same token reads or opens the tip's payment.
+  TipPaymentController: 'status-token',
   // PR B5: the supporter's note after paying (its session routes are classed by their guard).
   BusinessNotesController: 'status-token',
   // The payment provider: a signature over the raw body, with a replay window.

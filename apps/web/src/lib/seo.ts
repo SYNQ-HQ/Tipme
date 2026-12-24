@@ -17,6 +17,7 @@ export const PRIVATE_PATHS = [
   '/test-checkout',
   '/checkout',
   '/tip/',
+  '/pay/',
   '/gift/',
   '/preview-login',
   '/preview-states',

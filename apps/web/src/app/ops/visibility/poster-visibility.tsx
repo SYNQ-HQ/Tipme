@@ -41,8 +41,8 @@ export function PosterVisibility() {
           />
         }
         say={{
-          text: 'Anonymous: no names, numbers or ids that link visits together.',
-          highlight: 'no names, numbers or ids',
+          text: 'No names, numbers or ids that link visits together. Staff pages are left out.',
+          highlight: 'No names, numbers or ids',
         }}
         sticker={{ kind: 'heart', tilt: -10 }}
       >

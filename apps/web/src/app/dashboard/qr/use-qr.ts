@@ -28,7 +28,7 @@ import { paperCard, paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { applyLook, type CardColour, type CodeColour } from '@/lib/qr-look';
 import { qrSvg } from '@/lib/qr-svg';
 import { styleById } from '@/lib/qr-render';
-import { track } from '@/lib/analytics';
+import { trackOwnPage } from '@/lib/analytics';
 import { apiFetch } from '@/lib/session-client';
 import { fetchArt, useArtImage } from '@/lib/qr-art-client';
 
@@ -284,7 +284,10 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
         ? `tipme-${profile.handle}-${design.id}.png`
         : `tipme-${profile.handle}-${target}-${design.id}.png`;
     download.click();
-    track('qr_downloaded', { surface: 'qr' });
+    trackOwnPage('qr_downloaded', {
+      handle: profile.handle,
+      surface: 'qr',
+    });
     setTimeout(() => URL.revokeObjectURL(download.href), 1000);
   };
 
@@ -337,7 +340,10 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
           title: `Tip ${profile.displayName} on TipMe`,
           url: link,
         });
-        track('recipient_shared_link', { surface: 'qr' });
+        trackOwnPage('recipient_shared_link', {
+          handle: profile.handle,
+          surface: 'qr',
+        });
       } catch {
         // Closed the share sheet.
       }
@@ -347,7 +353,10 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     download.href = URL.createObjectURL(blob);
     download.download = name;
     download.click();
-    track('qr_downloaded', { surface: 'qr' });
+    trackOwnPage('qr_downloaded', {
+      handle: profile.handle,
+      surface: 'qr',
+    });
     setTimeout(() => URL.revokeObjectURL(download.href), 1000);
   };
 
@@ -367,7 +376,10 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     download.href = URL.createObjectURL(blob);
     download.download = qrFileName(profile.handle, target, 'svg');
     download.click();
-    track('qr_downloaded', { surface: 'qr' });
+    trackOwnPage('qr_downloaded', {
+      handle: profile.handle,
+      surface: 'qr',
+    });
     setTimeout(() => URL.revokeObjectURL(download.href), 1000);
   };
 

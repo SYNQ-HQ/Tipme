@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DESIGN_CHECK_VERSION, studioTokens } from '@tipme/contracts';
+import {
+  DESIGN_CHECK_VERSION,
+  STUDIO_ACCENT_IDS,
+  STUDIO_STYLE_IDS,
+  studioTokens,
+} from '@tipme/contracts';
 import { receiptLook, receiptTokens } from '../src/lib/receipt-look.ts';
 
 // The poster tip receipt (the public board's R1, owner 16 Dec 2026) wears the creator's Page Studio
@@ -47,6 +52,79 @@ function sheetTokens(from) {
   );
 }
 
+/** The receipt paper's own colours. */
+const PAPER = [
+  '--rc',
+  '--rcfg',
+  '--rcsub',
+  '--rcdash',
+  '--rcline',
+  '--rcring',
+  '--rcshade',
+  '--rcacc',
+  '--rcaccfg',
+  '--rclink',
+  '--rcwarn',
+  '--rcbad',
+  '--rcnote',
+  '--rcedge',
+];
+
+const rgb = (hex) =>
+  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+const luminance = (hex) => {
+  const [r, g, b] = rgb(hex).map((v) =>
+    v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
+
+// Owner, 24 Dec 2026 ("Dark receipts approved"): charcoal paper in dark mode, cream in light.
+test('the receipt paper is cream in light, and the style’s own dark surface in dark', () => {
+  for (const style of STUDIO_STYLE_IDS) {
+    const light = receiptTokens(studioTokens(style, null).light, 'light');
+    assert.equal(light['--rc'], '#fbfaf6', style);
+    assert.equal(light['--rcfg'], '#0b0b0b', style);
+    const dark = receiptTokens(studioTokens(style, null).dark, 'dark');
+    assert.equal(dark['--rc'], dark['--card2'], style);
+    assert.equal(dark['--rcfg'], dark['--fg'], style);
+    assert.equal(dark['--rcacc'], dark['--acc'], style);
+  }
+});
+
+test('every word on the paper is readable, in every style, accent and mode', () => {
+  for (const style of STUDIO_STYLE_IDS)
+    for (const accent of [null, ...STUDIO_ACCENT_IDS])
+      for (const mode of ['light', 'dark']) {
+        const t = receiptTokens(studioTokens(style, accent)[mode], mode);
+        for (const [ink, paper] of [
+          ['--rcfg', '--rc'],
+          ['--rcsub', '--rc'],
+          ['--rcwarn', '--rc'],
+          ['--rcbad', '--rc'],
+          ['--rcaccfg', '--rcacc'],
+          ['--rcfg', '--rcnote'],
+          ['--rclink', '--rcnote'],
+        ])
+          assert.ok(
+            contrast(t[ink], t[paper]) >= 4.5,
+            `${style} ${accent} ${mode} ${ink} on ${paper}`,
+          );
+      }
+});
+
+test('a business receipt keeps cream paper on its ink page, light or dark', () => {
+  const light = receiptTokens(studioTokens('classic', null).light, 'light');
+  const start = sheet.indexOf(".tpr:has(.tpr-r[data-scene='ink']) {");
+  const ink = sheet.slice(start, sheet.indexOf('}', start));
+  for (const key of PAPER)
+    assert.ok(ink.includes(`${key}: ${light[key]};`), key);
+});
+
 test('no page, a moved or reset page, or no design: Classic, the sheet’s own values', () => {
   assert.equal(receiptLook(null, API), null);
   assert.equal(receiptLook({ movedTo: 'ada' }, API), null);
@@ -89,6 +167,7 @@ test('the sheet’s defaults are Classic’s own tokens, light and dark', () => 
     '--bad',
     '--warn',
     '--ok',
+    ...PAPER,
   ]) {
     assert.equal(own[key], light[key], `light ${key}`);
     assert.equal(ownDark[key], dark[key], `dark ${key}`);

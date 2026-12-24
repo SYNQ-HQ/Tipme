@@ -1,0 +1,451 @@
+/*
+ * TipMe's own payment page (boards PY1–PY4, owner 22 Dec 2026), on top of the receipt's sheet
+ * (tip-receipt-poster.css) and the hosted checkout's (hosted-checkout.css). Values are ported from the
+ * board (py.css: .pyopts, .pyfrs, .pyerr, .pyto, .pystep, .pybox, .pyacc, .pycopy, .pyleft, .pyrow,
+ * .pyghost, .pysk). Every rule sits under .pay, the page's own scope.
+ */
+
+/* The frame's middle is a flex column, where a block with auto margins shrinks to its content. The
+   board's columns fill the width, whatever the state holds. */
+.tpr-w:has(> .pay) {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.pay .tpr-r {
+  padding-bottom: 36px;
+}
+
+.pay .tpr-pay {
+  gap: 16px;
+}
+
+/* The giant amount: the board's size, smaller for a long one so it stays inside the card. */
+.pay .tpr-pay__big {
+  font-size: min(clamp(64px, 7cqi, 96px), calc(690px / var(--figures, 6)));
+}
+
+.pay .tpr-pay__big .money {
+  letter-spacing: inherit;
+}
+
+.pay .tpr-glink {
+  align-self: center;
+  font-size: 15px;
+}
+
+.pay .tpr-r > div:first-child .tpr-glink {
+  align-self: flex-start;
+}
+
+.pay-narrow {
+  display: flex;
+  justify-content: center;
+}
+
+@container tpr (max-width: 959px) {
+  .pay .pay-wide {
+    display: none;
+  }
+
+  .pay .tpr-r {
+    gap: 16px;
+    padding-top: 0;
+  }
+
+  .pay .tpr-to h1 {
+    font-size: 34px;
+  }
+
+  .pay .tpr-to .tpr-ini {
+    width: 56px;
+    height: 56px;
+    flex-basis: 56px;
+    font-size: 27px;
+  }
+
+  .pay .tpr-to .tpr-k {
+    margin-bottom: 3px;
+  }
+
+  .pay .tpr-to__n {
+    gap: 4px;
+  }
+
+  .pay .tpr-pay__big {
+    font-size: min(60px, 17cqi, calc(136cqi / var(--figures, 6)));
+  }
+}
+
+@container tpr (min-width: 960px) {
+  .pay .pay-narrow {
+    display: none;
+  }
+}
+
+/* ---------- email and errors ---------- */
+.pay .tpr-fld input.pay-bad {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+
+.pay-err {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--bad);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.pay-err .tpr-i {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin-top: 1px;
+}
+
+.pay-to {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.pay-to span {
+  color: var(--sub);
+  font-weight: 600;
+}
+
+.pay-to b {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+/* ---------- how to pay ---------- */
+.pay-how {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pay-how legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+
+.pay-opts {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 8px;
+}
+
+.pay-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1.5px var(--sub);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.pay-opt--on {
+  background: var(--pl);
+  box-shadow: inset 0 0 0 2.5px var(--acc);
+}
+
+/* A creator's style has its own accent, and a wash of it (the board's Linen: 12% on the card). */
+.pay[data-own] .pay-opt--on {
+  background: color-mix(in srgb, var(--acc) 12%, var(--card));
+}
+
+.pay-opt .tpr-i,
+.pay-one .tpr-i {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+
+.pay-opt input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pay-opt:has(input:focus-visible) {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.pay-one {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+/* ---------- the partner's boxes: they draw their own labels ---------- */
+.pay-frs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 10px;
+}
+
+/* The partner's frames are light pages. On a page marked dark a browser paints white behind a light
+   frame; marked light themselves, they stay clear until their own colour is in. */
+.pay iframe {
+  color-scheme: light;
+}
+
+.pay-frs[hidden] {
+  display: none;
+}
+
+/* The partner insets its fields 4px inside each frame: out by as much, they line up with the email. */
+.pay-frs > div {
+  position: relative;
+  min-width: 0;
+  margin-inline: -4px;
+  min-height: 73px;
+}
+
+.pay-frs > div:first-of-type {
+  grid-column: 1 / -1;
+}
+
+.pay-box {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--card2);
+}
+
+/* Not asked for yet: there for the partner, with no size and out of reach. */
+.pay-box--off {
+  height: 0;
+  margin-top: -16px;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Loading: a light tint with a soft band of light gliding over it, never dark (owner, 22 Dec). */
+.pay-sk,
+.pay-frs[data-loading] > div::before {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--chip);
+}
+
+.pay-frs[data-loading] > div::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pay-sk::after,
+.pay-frs[data-loading] > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.09)) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: pay-glow 2.2s ease-in-out infinite;
+}
+
+.pay-frs[data-loading] > div {
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+@keyframes pay-glow {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- the bank's step, and sentences on the card ---------- */
+.pay-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pay-step h3,
+.pay-h {
+  margin: 0;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.pay-step p,
+.pay-p {
+  margin: 0;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.pay-step .tpr-pulse {
+  margin: 6px;
+}
+
+/* A heading takes the focus so a step is read out; it is not something to press. */
+.pay [data-pay-heading]:focus {
+  outline: none;
+}
+
+/* ---------- a bank transfer ---------- */
+.tpr-pay dl.pay-acc > div {
+  align-items: center;
+  min-height: 62px;
+  padding: 10px 0;
+}
+
+.tpr-pay dl.pay-acc > div > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tpr-pay .pay-acc dt {
+  font-size: 14px;
+}
+
+.tpr-pay .pay-acc dd {
+  font-size: 17px;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.tpr-pay .pay-acc .pay-acc__num dd {
+  font-size: 27px;
+  letter-spacing: -0.02em;
+}
+
+.pay-copy {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1.5px var(--sub);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+.pay-copy .tpr-i {
+  width: 16px;
+  height: 16px;
+}
+
+.pay-copy--ok {
+  color: var(--ok);
+  box-shadow: inset 0 0 0 1.5px var(--ok);
+}
+
+.pay-left {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--card2);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.pay-left b {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-left--low {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+
+.pay[data-look='linen'] .pay-left--low {
+  background: light-dark(#fbecd6, rgba(251, 191, 36, 0.12));
+}
+
+.pay-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pay .tpr-pill.pay-ghost {
+  width: 100%;
+  height: 52px;
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1.5px var(--sub);
+  font-size: 15.5px;
+}
+
+.pay .tpr-pill[aria-disabled='true'] {
+  cursor: default;
+}
+
+.pay .tpr-pill[aria-disabled='true']:hover {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pay-sk::after,
+  .pay-frs[data-loading] > div::after {
+    animation: none;
+    opacity: 0;
+  }
+}

@@ -21,7 +21,6 @@ import {
 import type { Logger } from '@tipme/observability';
 import {
   mockProviderFee,
-  planScenario,
   runScenario,
   type MockProvider,
 } from '@tipme/payments';
@@ -35,6 +34,7 @@ import {
 } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LOGGER } from '../tokens.js';
+import { mockWebhookUrl, settleMockTip } from './mock-settlement.js';
 import { PAYMENT_PROVIDER_TOKEN } from './payment-provider.provider.js';
 
 const REFERENCE = /^mock_pay_[0-9a-f-]{36}$/;
@@ -131,38 +131,15 @@ export class MockCheckoutController {
     if (await this.isGift(reference))
       return this.payGift(reference, body, request);
     const checkout = await this.find(reference);
-    // Only the first choice plays; a repeat (back button, double tap) just returns to the receipt.
-    if (await this.provider.chooseScenario(reference, body.outcome)) {
-      const plan = planScenario(body.outcome, {
-        reference,
-        attemptId: checkout.attemptId,
-        amountMinor: checkout.chargeMinor,
-        currency: checkout.currency,
-        feeMinor: mockProviderFee(checkout.chargeMinor),
-      });
-      // The API's own listening socket, never the request's Host header.
-      const local = request.socket.localAddress ?? '127.0.0.1';
-      const host = local.includes(':') ? `[${local}]` : local;
-      const deliver = (part: typeof plan) =>
-        runScenario({
-          plan: part,
-          webhookUrl: `http://${host}:${request.socket.localPort}/v1/webhooks/mock`,
-          secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
-        });
-      const settle = () => this.provider.settle(reference);
-      if (body.outcome === 'pending-then-succeed') {
-        // Return after the first message so the supporter sees "waiting"; the rest follows.
-        await deliver(plan.slice(0, 1));
-        void deliver(plan.slice(1))
-          .then(settle)
-          .catch(() =>
-            this.logger.warn({ event: 'mock_checkout.delivery_failed' }),
-          );
-      } else {
-        await deliver(plan);
-        await settle();
-      }
-    }
+    await settleMockTip({
+      provider: this.provider,
+      reference,
+      checkout,
+      outcome: body.outcome,
+      webhookUrl: mockWebhookUrl(request),
+      secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
+      logger: this.logger,
+    });
     // No receipt token here: holding a provider reference must never be enough to read a receipt.
     // The tab that started the tip already keeps the token for this tip in its session.
     return { data: { returnUrl: `${this.webOrigin}/tip/${checkout.tipId}` } };
@@ -185,8 +162,6 @@ export class MockCheckoutController {
         body.method === 'bank_transfer' ? 'NGN_BANK_TRANSFER' : 'NGN_CARD',
       );
       await this.provider.settle(reference);
-      const local = request.socket.localAddress ?? '127.0.0.1';
-      const host = local.includes(':') ? `[${local}]` : local;
       await runScenario({
         plan: [
           {
@@ -205,7 +180,7 @@ export class MockCheckoutController {
             delayMs: 0,
           },
         ],
-        webhookUrl: `http://${host}:${request.socket.localPort}/v1/webhooks/mock`,
+        webhookUrl: mockWebhookUrl(request),
         secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
       });
     }
@@ -244,8 +219,6 @@ export class MockCheckoutController {
         method === 'card' ? 'NGN_CARD' : 'NGN_BANK_TRANSFER',
       );
       await this.provider.settle(reference);
-      const local = request.socket.localAddress ?? '127.0.0.1';
-      const host = local.includes(':') ? `[${local}]` : local;
       await runScenario({
         plan: [
           {
@@ -264,7 +237,7 @@ export class MockCheckoutController {
             delayMs: 0,
           },
         ],
-        webhookUrl: `http://${host}:${request.socket.localPort}/v1/webhooks/mock`,
+        webhookUrl: mockWebhookUrl(request),
         secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
       });
     }

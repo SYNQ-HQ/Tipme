@@ -190,6 +190,43 @@ test('direct gifts', async (t) => {
   );
 
   await t.test(
+    'a real direct gift stores no payment method; a pretend or You collect gift keeps its own',
+    async () => {
+      const { provider, start } = await setUp();
+      const { giftId } = await start();
+      const [{ provider_reference: reference }] = await q(
+        `SELECT provider_reference FROM giving_gifts WHERE id = $1`,
+        [giftId],
+      );
+      provider.answer(paid());
+      const read = giftReadBack(db, provider);
+      const verified = await read(reference);
+      assert.equal(verified.status, 'succeeded');
+      assert.equal('method' in verified, false);
+      await confirmGift(db, { giftId, verified, sealing, now: new Date() });
+      assert.deepEqual(
+        await q(`SELECT status, method FROM giving_gifts WHERE id = $1`, [
+          giftId,
+        ]),
+        [{ status: 'successful', method: null }],
+      );
+      // A pretend direct gift has always named its method, and still does.
+      await q(`UPDATE giving_gifts SET provider = 'mock' WHERE id = $1`, [
+        giftId,
+      ]);
+      assert.equal((await read(reference)).method, 'NGN_CARD');
+      await q(`UPDATE giving_gifts SET provider = 'fake' WHERE id = $1`, [
+        giftId,
+      ]);
+      // Storing it is covered in giving-collect-confirm.test.mjs; here, that the read-back names it.
+      await q(`UPDATE giving_gifts SET route = 'collect' WHERE id = $1`, [
+        giftId,
+      ]);
+      assert.equal((await read(reference)).method, 'NGN_CARD');
+    },
+  );
+
+  await t.test(
     "a direct gift paid after its organisation's account was restricted is still booked once",
     async () => {
       const { org, accountId, start } = await setUp();

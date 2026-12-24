@@ -8,6 +8,7 @@ import {
   markAttemptInitiated,
   reconcileAttempts,
   reconcilePayouts,
+  recordProviderEvent,
 } from '../../dist/index.js';
 import { ADA, useDatabase } from './helpers.mjs';
 
@@ -557,6 +558,105 @@ test('reconciliation', async (t) => {
       ).map((i) => `${i.kind}:${i.dedupe_key.split('.')[0]}`);
       assert.ok(kinds.includes('payout_unexpected:payout_unexpected'), kinds);
       assert.ok(kinds.includes('payout_unresolved:payout_parked'), kinds);
+    },
+  );
+
+  /** The pretend provider, with the read-back naming `method` (undefined: naming none). */
+  const naming = (method) => ({
+    environment: 'sandbox',
+    verifyTransaction: async (reference) => {
+      const answer = await mock.verifyTransaction(reference);
+      delete answer.method;
+      return method ? { ...answer, method } : answer;
+    },
+  });
+  const attemptRow = async (attemptId) =>
+    (
+      await q('SELECT status, method FROM payment_attempts WHERE id = $1', [
+        attemptId,
+      ])
+    )[0];
+  const postings = (attemptId) =>
+    q(
+      `SELECT a.code, a.kind, e.side, e.amount_minor, e.currency
+         FROM ledger_entries e
+         JOIN ledger_transactions x ON x.id = e.transaction_id
+         JOIN ledger_accounts a ON a.id = e.account_id
+        WHERE x.operation_key = $1
+        ORDER BY a.code, e.side, e.amount_minor`,
+      [`payment.${attemptId}`],
+    );
+  const reconcileOne = (attemptId, provider) =>
+    reconcileAttempts({
+      db: database.db,
+      provider,
+      now: later(3),
+      minAgeMs: 0,
+      attemptId,
+    });
+
+  await t.test('a booked tip keeps the method', async () => {
+    await database.fresh();
+    freshMock();
+    const booked = async (method) => {
+      const { tipId, attemptId } = await initiated({ scenario: 'no-reply' });
+      const result = await reconcileOne(attemptId, naming(method));
+      assert.equal(result.applied, 1);
+      assert.equal(await tipStatus(tipId), 'SUCCEEDED');
+      return {
+        ...(await attemptRow(attemptId)),
+        postings: await postings(attemptId),
+      };
+    };
+    const byTransfer = await booked('NGN_BANK_TRANSFER');
+    assert.equal(byTransfer.method, 'bank_transfer');
+    assert.equal((await booked('NGN_CARD')).method, 'card');
+    const unnamed = await booked(undefined);
+    assert.equal(unnamed.method, null);
+    assert.ok(unnamed.postings.length > 0);
+    assert.deepEqual(unnamed.postings, byTransfer.postings);
+    const odd = await booked('NGN_MOBILE_MONEY');
+    assert.equal(odd.method, null);
+    assert.deepEqual(odd.postings, byTransfer.postings);
+  });
+
+  await t.test(
+    'a failed payment stores no method; a later event does not overwrite one',
+    async () => {
+      await database.fresh();
+      freshMock();
+      const failed = await initiated({ status: 'failed' });
+      await reconcileOne(failed.attemptId, naming('NGN_CARD'));
+      assert.deepEqual(await attemptRow(failed.attemptId), {
+        status: 'VERIFIED_FAILED',
+        method: null,
+      });
+
+      const paid = await initiated({ scenario: 'no-reply' });
+      const event = (providerEventId, method) =>
+        recordProviderEvent(database.db, {
+          provider: 'mock',
+          providerEventId,
+          eventType: 'payment.succeeded',
+          attemptId: paid.attemptId,
+          providerReference: paid.providerReference,
+          amountMinor: 200000n,
+          currency: 'NGN',
+          providerFeeMinor: 1500n,
+          method,
+          signatureVerified: true,
+          payload: {},
+        });
+      assert.equal((await event('evt_first', 'NGN_CARD')).outcome, 'applied');
+      assert.equal(
+        (await event('evt_first', 'NGN_BANK_TRANSFER')).outcome,
+        'duplicate',
+      );
+      assert.equal(
+        (await event('evt_second', 'NGN_BANK_TRANSFER')).outcome,
+        'ignored',
+      );
+      assert.equal((await attemptRow(paid.attemptId)).method, 'card');
     },
   );
 });

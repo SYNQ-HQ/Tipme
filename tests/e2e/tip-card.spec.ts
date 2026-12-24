@@ -25,7 +25,7 @@ const WIDTHS = [320, 360, 390, 768, 1280];
 const OTHER = /^Other amount/;
 const PARTNER = {
   // One line in live mode (public-boards PR 9): it carries "you pay exactly this" too.
-  live: 'You pay exactly this. You’ll confirm on our partner’s page.',
+  live: 'You pay exactly this. Next, you’ll choose how to pay.',
   test: 'A test page stands in for our payment partner. Confirm there.',
 };
 
@@ -422,7 +422,10 @@ for (const m of ['test', 'live'] as const)
     await expect(
       page.locator('.profile-foot').getByText(/partner/),
     ).toHaveCount(0);
-    await expect(panel.getByText(/payment partner|our partner/)).toHaveCount(1);
+    // Live mode's line says what comes next, not whose page it is: the page may be TipMe's own.
+    await expect(panel.getByText(/payment partner|our partner/)).toHaveCount(
+      m === 'test' ? 1 : 0,
+    );
     expect((await panel.ariaSnapshot()).split(PARTNER[m]).length - 1).toBe(1);
     expect(await page.locator('body').innerText()).not.toMatch(/bachs/i);
     if (m === 'live') {
@@ -499,11 +502,138 @@ test('ticking sends celebrationMomentId; ticking then unticking sends nothing', 
     await page.waitForURL(/legal\/terms/);
     expect(sent.intents).toHaveLength(1);
     expect(Object.keys(sent.intents[0]!).sort()).toEqual(
-      tick ? ['celebrationMomentId', 'quoteId'] : ['quoteId'],
+      tick
+        ? ['celebrationMomentId', 'measure', 'quoteId']
+        : ['measure', 'quoteId'],
     );
     if (tick)
       expect(sent.intents[0]!.celebrationMomentId).toBe(CELEBRATION.momentId);
   }
+});
+
+// Measurement: a styled page's "Custom" key pressed, and what it holds sent without typing. It only
+// holds something then when a link put it there; on its own it is empty and nothing can be sent.
+test('a styled page: Custom tapped without typing is sent as tapped', async ({
+  page,
+}) => {
+  const origin = await at('live', '/@kemi', page);
+  const sent = await answerApi(page, origin);
+  await at('live', '/@styleclear?amount=7500', page);
+  await expect(page.getByLabel(OTHER)).toHaveValue('7,500');
+  await page.getByText('Custom', { exact: true }).click();
+  await page.getByLabel(OTHER).blur();
+  await page.locator('.composer-action .composer-submit').click();
+  await page.waitForURL(/legal\/terms/);
+  expect(sent.intents[0]!.measure).toEqual({
+    amountChoice: 'tapped',
+    channel: 'direct',
+  });
+});
+
+// During a release or a rollback, an API copy from before measurement refuses any body naming
+// `measure`. The tip is sent once more without it, and the supporter never sees the refusal.
+test.describe('an API that does not know `measure`', () => {
+  type Answer = 'dropped' | 'created' | { status: number; code: string };
+  const REFUSED = { status: 400, code: 'VALIDATION_FAILED' };
+
+  /** Presses Tip on @kemi's page with ₦5,000 chosen; the intents get `answers`, the last repeating. */
+  async function tipWith(page: Page, answers: Answer[]) {
+    const origin = await at('live', '/@kemi', page);
+    const sent = await answerApi(page, origin);
+    const tries: { key: string | undefined; body: Record<string, unknown> }[] =
+      [];
+    await page.route('**/v1/tip-intents', async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fallback();
+      const answer = answers[Math.min(tries.length, answers.length - 1)]!;
+      tries.push({
+        key: request.headers()['idempotency-key'],
+        body: request.postDataJSON() as Record<string, unknown>,
+      });
+      if (answer === 'created') return route.fallback();
+      if (answer === 'dropped') return route.abort('connectionreset');
+      return route.fulfill({
+        status: answer.status,
+        headers: { 'access-control-allow-origin': origin },
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: answer.code } }),
+      });
+    });
+    await page.getByRole('radio', { name: '5,000 NGN', exact: true }).click();
+    await tipButton(page).click();
+    return { sent, tries };
+  }
+  const notice = (page: Page) =>
+    card(page).getByText(/Please refresh the page to see the current amounts/);
+
+  test('a refused tip is sent once more without it, and goes through', async ({
+    page,
+  }) => {
+    const { sent, tries } = await tipWith(page, [REFUSED, 'created']);
+    await page.waitForURL(/legal\/terms/);
+    expect(tries).toHaveLength(2);
+    const { measure, ...rest } = tries[0]!.body;
+    expect(measure).toEqual({ amountChoice: 'tapped', channel: 'direct' });
+    // The same key and the same quote (which holds the amount), asked for once.
+    expect(tries[0]!.key).toBeTruthy();
+    expect(tries[1]).toEqual({ key: tries[0]!.key, body: rest });
+    expect(rest).toHaveProperty('quoteId');
+    expect(sent.quotes).toBe(1);
+  });
+
+  test('after a dropped connection too: the same request again, then once without it', async ({
+    page,
+  }) => {
+    const { tries } = await tipWith(page, ['dropped', REFUSED, 'created']);
+    await page.waitForURL(/legal\/terms/);
+    expect(tries.map(({ body }) => 'measure' in body)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(new Set(tries.map(({ key }) => key)).size).toBe(1);
+  });
+
+  test('refused again, it stops there and says what it says today', async ({
+    page,
+  }) => {
+    const { tries } = await tipWith(page, [REFUSED]);
+    await expect(notice(page)).toBeVisible();
+    await expect(tipButton(page)).toBeEnabled();
+    expect(tries).toHaveLength(2);
+  });
+
+  test('dropped on the second sending, it stops there', async ({ page }) => {
+    const { tries } = await tipWith(page, [REFUSED, 'dropped']);
+    await expect(
+      card(page).getByText(CONNECTION_COPY.tipDropped),
+    ).toBeVisible();
+    // Longer than the quiet retry's wait (400 to 800 ms): nothing more follows.
+    await page.waitForTimeout(1_000);
+    expect(tries).toHaveLength(2);
+  });
+
+  test('a refusal of a tip that carried none is not sent again', async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'doNotTrack', { get: () => '1' }),
+    );
+    const { tries } = await tipWith(page, [REFUSED]);
+    await expect(notice(page)).toBeVisible();
+    expect(tries).toHaveLength(1);
+    expect(tries[0]!.body).not.toHaveProperty('measure');
+  });
+
+  test('any other refusal is not sent again', async ({ page }) => {
+    const { tries } = await tipWith(page, [
+      { status: 503, code: 'DEPENDENCY_UNAVAILABLE' },
+    ]);
+    await expect(
+      card(page).getByText(/Our payment partner is unavailable right now/),
+    ).toBeVisible();
+    expect(tries).toHaveLength(1);
+  });
 });
 
 test('where ₦2,000 is not offered the closest preset starts selected, the lower on a tie, and it does not count as choosing', async ({

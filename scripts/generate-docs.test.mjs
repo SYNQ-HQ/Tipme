@@ -116,6 +116,14 @@ const PUBLIC_REVIEWED = [
 // Public routes that exist only while payments or messages are pretend. They are refused in
 // production and are not rate-limited, so a new one must be reviewed as well.
 const PRETEND_PUBLIC_REVIEWED = [
+  // Own checkout: the pretend payment script. Its calls need the payment's own secret.
+  'GET /v1/mock-provider/browser/script.js',
+  'GET /v1/mock-provider/browser/frame',
+  'POST /v1/mock-provider/browser/read',
+  'POST /v1/mock-provider/browser/email',
+  'POST /v1/mock-provider/browser/confirm',
+  'POST /v1/mock-provider/browser/verify',
+  'POST /v1/mock-provider/browser/cancel',
   'GET /v1/dev/inbox',
   'GET /v1/diagnostics/trace-probe/{jobId}',
   // Giving slice 2: the pretend partner's account set-up page, mounted with the pretend checkout.

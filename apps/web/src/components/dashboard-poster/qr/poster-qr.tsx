@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useQr } from '@/app/dashboard/qr/use-qr';
+import { trackOwnPage } from '@/lib/analytics';
 import { FULL_SCREEN_HINT } from '@/lib/poster-qr';
 import { StickerBomb } from '../sticker-bomb';
 import { QrControls } from './qr-controls';
@@ -60,6 +61,10 @@ export function PosterQr() {
     try {
       await navigator.clipboard.writeText(link);
       setSaved('Link copied');
+      trackOwnPage('recipient_shared_link', {
+        handle: profile.handle,
+        surface: 'qr',
+      });
     } catch {
       setSaved('We couldn’t copy the link. Please copy it from the page.');
     }
