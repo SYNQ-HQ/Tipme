@@ -129,9 +129,7 @@ test('nobody is told why: a business still waiting for TipMe, and one that isn�
         name: 'This business isn’t taking tips right now',
       }),
     ).toBeVisible();
-    await expect(
-      at(guest).getByText(/^You haven’t paid anything/),
-    ).toBeVisible();
+    await expect(at(guest).getByText(/^Ask a member of staff/)).toBeVisible();
   }
   await expectAccessible(guest);
   expect(await fitsViewport(guest)).toBe(true);
