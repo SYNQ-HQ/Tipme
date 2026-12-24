@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -77,6 +77,7 @@ import {
 import { Banner } from '@/components/dashboard-poster/banner';
 import { bannerIcon } from '@/lib/poster-banners';
 import { RedesignFrame } from '@/components/dashboard-redesign/frame';
+import { InRedesign } from '@/components/dashboard-redesign/redesign-or';
 import { TipArrivals } from '@/components/dashboard-redesign/tip-arrivals';
 import { useLook } from '@/components/dashboard-redesign/use-look';
 import { drawsRedesign } from '@/lib/dashboard-redesign';
@@ -117,6 +118,7 @@ export function DashboardShell({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const params = useParams();
   const copy = paymentModeCopy(usePaymentMode());
   const [profile, setProfile] = useState<MyProfile | null>(null);
   // From the first profile read only (later writes return a profile without it): with live updates
@@ -537,6 +539,8 @@ export function DashboardShell({
     on: redesign === true,
     pathname,
     hasPage: !(accountOnly && !profile),
+    // Only the catch-all for unknown addresses ([...missing]) names this.
+    lost: params.missing !== undefined,
   });
   // The page itself, in today's shell and the poster frame alike.
   const content = signedIn ? (
@@ -675,7 +679,7 @@ export function DashboardShell({
               </>
             }
           >
-            {content}
+            <InRedesign.Provider value>{content}</InRedesign.Provider>
           </RedesignFrame>,
         )}
       </main>

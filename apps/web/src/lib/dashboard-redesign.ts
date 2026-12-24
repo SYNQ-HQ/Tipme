@@ -56,6 +56,8 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/settings',
   // Design my page (batch 3, approved 24 Dec 2026).
   (pathname) => pathname === '/dashboard/studio',
+  // Referrals (batch 4, approved 24 Dec 2026).
+  (pathname) => pathname === '/dashboard/referrals',
 ];
 
 export const isRebuilt = (
@@ -71,10 +73,16 @@ export function drawsRedesign(
     pathname: string;
     /** False for a login with only a business: it has none of these screens. */
     hasPage: boolean;
+    /** An address no screen has: the lost page (batch 4, approved 24 Dec 2026). */
+    lost?: boolean;
   },
   rebuilt: readonly PathTest[] = REBUILT,
 ): boolean {
-  return input.on && input.hasPage && isRebuilt(input.pathname, rebuilt);
+  return (
+    input.on &&
+    input.hasPage &&
+    (input.lost === true || isRebuilt(input.pathname, rebuilt))
+  );
 }
 
 export const LOOKS = ['purple', 'light', 'dark'] as const;

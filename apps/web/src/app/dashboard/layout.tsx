@@ -96,6 +96,8 @@ import '@/components/account-poster/account-poster.css';
 // The redesigned dashboard (owner, 24 Dec 2026), behind dashboard_redesign: all under .dr, the new
 // frame's own <main>, linked here only (dashboard-redesign-css.test.mjs).
 import '@/components/dashboard-redesign/dashboard-redesign.css';
+// The heart's faces: their own sheet, which the website's lost page links too.
+import '@/components/heart/heart.css';
 import '@/components/dashboard-redesign/dashboard-redesign-tips.css';
 import '@/components/dashboard-redesign/dashboard-redesign-withdraw.css';
 import '@/components/dashboard-redesign/dashboard-redesign-home.css';
@@ -110,6 +112,7 @@ import '@/components/dashboard-redesign/dashboard-redesign-pro.css';
 import '@/components/dashboard-redesign/dashboard-redesign-settings.css';
 import '@/components/dashboard-redesign/dashboard-redesign-studio.css';
 import '@/components/dashboard-redesign/dashboard-redesign-menu.css';
+import '@/components/dashboard-redesign/dashboard-redesign-extras.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
