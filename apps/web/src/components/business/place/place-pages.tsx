@@ -186,7 +186,7 @@ export function NotTakingTips({
     <Quiet
       label="unavailable"
       title={`This ${otherPlaces ? 'place' : 'business'} isn’t taking tips right now`}
-      words="You haven’t paid anything. Ask a member of staff for another way to thank them."
+      words="Ask a member of staff for another way to thank them."
       note={<PlaceManagerNote business={business} shown="unavailable" />}
     >
       {otherPlaces && (
@@ -210,7 +210,7 @@ export function PersonNotTakingTips({
     <Quiet
       label="person-paused"
       title={`${page.person.shownName} isn’t taking tips here right now`}
-      words={`You haven’t paid anything. You can still tip someone else at ${page.business.name}.`}
+      words={`You can still tip someone else at ${page.business.name}.`}
     >
       <Link className="plc-btn" href={someoneElse}>
         See who’s here
@@ -226,7 +226,7 @@ export function PlaceDidNotLoad({ href }: { href: string }) {
       label="unreachable"
       heart={false}
       title="That didn’t load"
-      words="You haven’t paid anything. Check your connection and try again."
+      words="Check your connection and try again."
     >
       <a className="plc-btn" href={href}>
         Try again
