@@ -10,6 +10,13 @@
   margin: 0;
   border: 0;
 }
+.dr .dr-apply fieldset + fieldset {
+  margin-top: 10px;
+}
+.dr .dr-apply .dr-problem:empty {
+  min-height: 0;
+  margin: 0;
+}
 .dr .dr-apply legend {
   float: left;
   width: 100%;
@@ -132,4 +139,10 @@
     border-radius: 0;
     object-fit: contain;
   }
+}
+
+/* On a dark panel an empty circle or box is dark too, so the chosen one stands out. */
+.dr[data-look='dark'] .dr-choices input {
+  color-scheme: dark;
+  accent-color: #b58cff;
 }
