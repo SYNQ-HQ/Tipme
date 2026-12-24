@@ -118,7 +118,7 @@ test('each business page chooses the poster with the public switch, beside its o
     const text = src(page);
     assert.match(
       text,
-      /await Promise\.all\(\[\s*load\w+\([^)]*\),\s*getGivePosterOn\(\),\s*\]\)/,
+      /await Promise\.all\(\[\s*load\w+\([^)]*\),\s*getGivePosterOn\(\),\s*getPublicRedesignOn\(\),\s*\]\)/,
       page,
     );
   }

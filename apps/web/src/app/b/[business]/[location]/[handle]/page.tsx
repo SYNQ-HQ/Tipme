@@ -9,6 +9,11 @@ import {
   PosterRetry,
   PosterUnavailable,
 } from '@/components/business/poster/business-poster-frame';
+import {
+  NotTakingTips,
+  PersonNotTakingTips,
+  PlaceDidNotLoad,
+} from '@/components/business/place/place-pages';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PageRetry } from '@/components/profile/page-retry';
 import {
@@ -18,6 +23,7 @@ import {
 import { TippingOpensSoon } from '@/components/tipping-opens-soon';
 import { loadStaffTipPage, withQrSource } from '@/lib/business/public-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { getDisplaySettings } from '@/lib/display-settings-api';
 import { getPaymentMode } from '@/lib/payment-mode-api';
 import { profileTippingClosed } from '@/lib/payment-mode';
@@ -64,17 +70,31 @@ export default async function BusinessStaffPage({
   // The poster page (the public pages board's B3, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise. Presentation
   // only: the tip panel below is built once and is the same element either way.
-  const [page, poster] = await Promise.all([
+  // The redesign (24 Dec 2026) has this page's quiet screens; the tip page itself comes later.
+  const [page, poster, redesign] = await Promise.all([
     loadStaffTipPage(business, location, handle),
     getGivePosterOn(),
+    getPublicRedesignOn(),
   ]);
   if (page === 'unreachable') {
     const retry = withQrSource(`/b/${business}/${location}/${handle}`, query);
+    if (redesign) return <PlaceDidNotLoad href={retry} />;
     return poster ? <PosterRetry href={retry} /> : <PageRetry href={retry} />;
   }
+  if (!page && redesign) return <NotTakingTips business={business} />;
   if (!page) return poster ? <PosterUnavailable /> : <BusinessUnavailable />;
   // Temporary: they may work here again, and the printed code should follow.
   if ('redirectTo' in page) redirect(withQrSource(page.redirectTo, query));
+  if (redesign && page.notTakingTips)
+    return (
+      <PersonNotTakingTips
+        page={page}
+        someoneElse={withQrSource(
+          `/b/${page.business.slug}/${page.location.slug}`,
+          query,
+        )}
+      />
+    );
   const { profile, person } = page;
   const mode = await getPaymentMode();
   const copy = paymentModeCopy(mode);

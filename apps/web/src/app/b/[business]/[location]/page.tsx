@@ -7,10 +7,20 @@ import {
   PosterRetry,
   PosterUnavailable,
 } from '@/components/business/poster/business-poster-frame';
+import {
+  NotTakingTips,
+  PlaceDidNotLoad,
+  PlacePage,
+} from '@/components/business/place/place-pages';
 import { StaffPicker } from '@/components/business/staff-picker';
 import { PageRetry } from '@/components/profile/page-retry';
-import { loadPublicLocation, withQrSource } from '@/lib/business/public-api';
+import {
+  loadPublicBusiness,
+  loadPublicLocation,
+  withQrSource,
+} from '@/lib/business/public-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 
 // A business location page (`/b/<business>/<location>`, PR B4): the printed location code opens
 // it. Unknown, waiting, paused or closed shows the "isn't taking tips" state, 200 and noindex (M11).
@@ -46,10 +56,36 @@ export default async function BusinessLocationPage({
   const query = await searchParams;
   // The poster page (the public pages board's B2, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise.
-  const [page, poster] = await Promise.all([
+  // The redesigned page (approved 24 Dec 2026) comes before both while dashboard_redesign is on.
+  const [page, poster, redesign] = await Promise.all([
     loadPublicLocation(business, location),
     getGivePosterOn(),
+    getPublicRedesignOn(),
   ]);
+  if (redesign) {
+    if (page === 'unreachable')
+      return (
+        <PlaceDidNotLoad
+          href={withQrSource(`/b/${business}/${location}`, query)}
+        />
+      );
+    if (!page) return <NotTakingTips business={business} />;
+    // Whether there is anywhere else to be: both reads are kept, and a failed one says no.
+    const all = await loadPublicBusiness(business);
+    const others =
+      all !== null &&
+      all !== 'unreachable' &&
+      all.locations.some((place) => place.slug !== page.location.slug);
+    const qr = withQrSource('', query);
+    if (page.notTakingTips)
+      return (
+        <NotTakingTips
+          business={business}
+          otherPlaces={others ? `/b/${page.business.slug}${qr}` : undefined}
+        />
+      );
+    return <PlacePage page={page} qr={qr} otherPlaces={others} />;
+  }
   if (page === 'unreachable')
     return poster ? (
       <PosterRetry href={withQrSource(`/b/${business}/${location}`, query)} />

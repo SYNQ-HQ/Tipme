@@ -60,7 +60,7 @@ export function lengthWords(
 }
 
 /** The Lagos calendar day (YYYY-MM-DD) of an instant. */
-const lagosDay = (at: Date): string =>
+export const lagosDay = (at: Date): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(at);
 
 /** An update's day: Today, then "18 December", with the year only when it isn't this one. */

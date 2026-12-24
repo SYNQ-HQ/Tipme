@@ -10,9 +10,15 @@ import {
   PosterUnavailable,
 } from '@/components/business/poster/business-poster-frame';
 import { PosterManagerNote } from '@/components/business/poster/poster-manager-note';
+import {
+  NotTakingTips,
+  PlaceDidNotLoad,
+  WhereAreYou,
+} from '@/components/business/place/place-pages';
 import { PageRetry } from '@/components/profile/page-retry';
 import { loadPublicBusiness, withQrSource } from '@/lib/business/public-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 
 // The business page (`/b/<business>`, BusinessProfile board Variant A, approved 6 Nov 2026): the
 // business and a card per open location, never a person. One open location sends people straight
@@ -62,12 +68,17 @@ export default async function BusinessPage({ params, searchParams }: Props) {
   const query = await searchParams;
   // The poster page (the public pages board's B1, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise, and on a
-  // failed read. Read beside the page, never after it. Presentation only: the same reads, links
+  // failed read. The redesigned one (approved 24 Dec 2026) comes before both while the
+  // dashboard_redesign switch is on. Read beside the page, never after it. Presentation only: the same reads, links
   // and redirect.
-  const [page, poster] = await Promise.all([
+  const [page, poster, redesign] = await Promise.all([
     loadPublicBusiness(business),
     getGivePosterOn(),
+    getPublicRedesignOn(),
   ]);
+  if (redesign && page === 'unreachable')
+    return <PlaceDidNotLoad href={withQrSource(`/b/${business}`, query)} />;
+  if (redesign && !page) return <NotTakingTips business={business} />;
   if (page === 'unreachable')
     return poster ? (
       <PosterRetry href={withQrSource(`/b/${business}`, query)} />
@@ -90,6 +101,7 @@ export default async function BusinessPage({ params, searchParams }: Props) {
   // when its half-minute memory and this page's cache disagree.
   if (only && others.length === 0)
     redirect(withQrSource(`/b/${slug}/${only.slug}`, query));
+  if (redesign) return <WhereAreYou page={page} qr={withQrSource('', query)} />;
   if (poster) return <PosterBusinessHome page={page} />;
   const count = page.locations.length;
   return (
