@@ -10,6 +10,13 @@
   margin: 0;
   border: 0;
 }
+.dr .dr-apply fieldset + fieldset {
+  margin-top: 10px;
+}
+.dr .dr-apply .dr-problem:empty {
+  min-height: 0;
+  margin: 0;
+}
 .dr .dr-apply legend {
   float: left;
   width: 100%;
