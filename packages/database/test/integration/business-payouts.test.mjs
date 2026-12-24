@@ -16,10 +16,13 @@ import {
   recordProviderEvent,
   requestBusinessWithdrawal,
   requestWithdrawal,
+  requestWithdrawalPinCode,
   reverseTip,
   setPayoutDestination,
+  setWithdrawalPin,
   setWithdrawalsPaused,
   startPayout,
+  withdrawalPinState,
   withdrawalQuote,
 } from '../../dist/index.js';
 import { queuedMail } from '../../dist/test-support.js';
@@ -558,29 +561,123 @@ test('a business balance and its withdrawals', async (t) => {
   );
 
   await t.test(
-    'the withdrawal PIN switch asks nothing of a business (ADR-0017)',
+    'with the PIN switch on, a business withdrawal takes the acting owner’s own PIN, page or no page',
     async () => {
       await database.fresh();
       const shared = await atBusiness();
       await paidTip(shared);
+      // A second owner: an email login with no TipMe page.
+      const pageless = randomUUID();
+      await q(
+        `INSERT INTO users (id, email, email_verified_at) VALUES ($1, 'bisi@example.test', now())`,
+        [pageless],
+      );
+      await seedManager(database, {
+        businessId: shared.businessId,
+        userId: pageless,
+      });
+      await q(
+        `UPDATE users SET email = 'ada-pin@example.test', email_verified_at = now() WHERE id = $1`,
+        [OWNER],
+      );
       await q(
         `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
          VALUES ('withdrawal_pin', true, 'staff', now(), 'Test')`,
       );
-      const made = await withdraw(shared.businessId, 500000n);
-      assert.equal(made.replayed, false);
-      // The same owner's own balance does ask.
+      const secret = 'test-auth-code-secret-at-least-32-chars!';
+      const setPin = async (userId, pin) => {
+        assert.deepEqual(
+          await requestWithdrawalPinCode(db, sealing, { userId, secret }),
+          { status: 'sent' },
+        );
+        const [mail] = (await queuedMail(db, sealing, { limit: 100 })).filter(
+          (sent) => sent.type === 'withdrawal_pin_code',
+        );
+        return setWithdrawalPin(db, sealing, {
+          userId,
+          code: mail.data.code,
+          pin,
+          secret,
+        });
+      };
+      const as = (userId, entered, extra = {}) =>
+        withdraw(shared.businessId, 500000n, {
+          userId,
+          pin: { entered, secret, sealing },
+          ...extra,
+        });
+      const payoutCount = async () =>
+        (await q('SELECT id FROM payouts')).length;
+
       assert.equal(
-        await codeOf(
-          requestWithdrawal(db, {
-            profileId: TOBI.id,
-            amountMinor: 200000n,
-            idempotencyKey: randomUUID(),
-            providers: { active: provider(), withdrawOnly: [] },
-          }),
-        ),
+        await codeOf(withdraw(shared.businessId, 500000n)),
         'WITHDRAWAL_PIN_NOT_SET',
       );
+      assert.equal(
+        await codeOf(as(pageless, '4826')),
+        'WITHDRAWAL_PIN_NOT_SET',
+      );
+      assert.deepEqual(await setPin(OWNER, '7391'), { status: 'set' });
+      assert.deepEqual(await setPin(pageless, '4826'), { status: 'set' });
+      assert.equal(
+        (await withdrawalPinState(db, { userId: pageless })).set,
+        true,
+      );
+      // No PIN, or the other owner's, moves nothing.
+      assert.equal(
+        await codeOf(as(pageless, undefined)),
+        'WITHDRAWAL_PIN_REQUIRED',
+      );
+      assert.equal(await codeOf(as(pageless, '7391')), 'WITHDRAWAL_PIN_WRONG');
+      assert.equal(await payoutCount(), 0);
+      // Someone who isn't an owner is refused as such: their PIN is never judged.
+      assert.equal(await codeOf(as(TOBI.userId, '4826')), 'NOT_A_MANAGER');
+
+      const key = randomUUID();
+      const made = await as(pageless, '4826', { idempotencyKey: key });
+      assert.equal(made.replayed, false);
+      // A retry of it is never judged, whatever PIN it carries.
+      const again = await as(pageless, '9043', { idempotencyKey: key });
+      assert.equal(again.payoutId, made.payoutId);
+      assert.equal(
+        (await withdrawalPinState(db, { userId: pageless })).triesLeft,
+        5,
+      );
+
+      // Replaced after it was checked: seen under the business's lock.
+      const slow = provider();
+      let replaced = false;
+      const read = slow.payoutBalance;
+      slow.payoutBalance = async (...args) => {
+        if (!replaced) {
+          replaced = true;
+          await setPin(pageless, '5820');
+        }
+        return read(...args);
+      };
+      assert.equal(
+        await codeOf(
+          as(pageless, '4826', {
+            providers: { active: slow, withdrawOnly: [] },
+          }),
+        ),
+        'WITHDRAWAL_PIN_WAIT',
+      );
+
+      // Five wrong tries lock that owner alone, and their email says so.
+      for (let i = 0; i < 5; i += 1) await codeOf(as(OWNER, '9043'));
+      assert.equal(await codeOf(as(OWNER, '7391')), 'WITHDRAWAL_PIN_LOCKED');
+      assert.equal(
+        (await queuedMail(db, sealing, { limit: 100 })).filter(
+          (sent) => sent.type === 'withdrawal_pin_locked',
+        ).length,
+        1,
+      );
+      assert.equal(await payoutCount(), 1);
+
+      // Off again: nothing is asked, whatever is locked.
+      await q(`UPDATE feature_switches SET enabled = false`);
+      assert.equal((await as(OWNER, undefined)).replayed, false);
     },
   );
 

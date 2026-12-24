@@ -417,7 +417,7 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   withdrawal_pin: {
     label: 'Withdrawal PIN',
     description:
-      'A person enters their 4-digit PIN each time they withdraw their own balance or pay for Pro from it, and sets one first with a code we email them. Business, Giving and developer app withdrawals are unchanged. Off, neither asks for a PIN.',
+      'A person enters their 4-digit PIN each time they withdraw their own balance, a business’s or their app’s earnings, or pay for Pro from their balance. They set one first with a code we email them. Giving withdrawals are unchanged. Off, none of them asks for a PIN.',
     money: true,
     // Off, and never what a withdrawal falls back to: it reads this switch from the database each
     // time, and one that can't be read refuses the withdrawal (ADR-0017).

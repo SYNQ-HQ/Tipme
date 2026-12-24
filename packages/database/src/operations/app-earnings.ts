@@ -30,6 +30,11 @@ import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordTransition } from './transitions.js';
+import {
+  assertWithdrawalPin,
+  checkWithdrawalPin,
+  type WithdrawalPinEntry,
+} from './withdrawal-pin.js';
 import { withdrawalsSwitchState } from './withdrawals-switch.js';
 
 /**
@@ -450,7 +455,8 @@ async function ownerProfileOf(tx: Tx, ownerUserId: string) {
  * and only moved money can go (`appBalanceIn`). It needs the owner's You collect verification and a
  * checked bank (the bank-name check), as their tips do, and no hold on their withdrawals. Under the
  * app row's lock, which a lost dispute takes too, so two withdrawals at once can't overdraw it and a
- * loss is seen or not, never half. The idempotency key replays the same request.
+ * loss is seen or not, never half. The idempotency key replays the same request. While the
+ * `withdrawal_pin` switch is on it takes the owner's withdrawal PIN, as their tips do (ADR-0017).
  */
 export function requestAppEarningsWithdrawal(
   db: Database,
@@ -461,6 +467,8 @@ export function requestAppEarningsWithdrawal(
     idempotencyKey: string;
     /** The payment partner this copy pays out with (its adapter's name). */
     provider: { name: string; capabilities?: { connectedAccounts: boolean } };
+    /** The owner's withdrawal PIN. Left out while the switch is on, the request is refused. */
+    pin?: WithdrawalPinEntry;
   },
 ): Promise<AppEarningsWithdrawal> {
   const traceId = activeTraceId();
@@ -507,6 +515,13 @@ export function requestAppEarningsWithdrawal(
     if (input.amountMinor <= 0n) throw new OperationError('INVALID_INPUT');
     if ((await withdrawalsSwitchState(db)).paused)
       throw new OperationError('WITHDRAWALS_SWITCHED_OFF');
+    // After the replay (a retry is never judged) and before anything is written.
+    const now = new Date();
+    const pinVersion = await checkWithdrawalPin(db, {
+      userId: app.ownerUserId,
+      pin: input.pin,
+      now,
+    });
     const stored = recordedProviderName(input.provider.name);
     const accountless =
       input.provider.capabilities?.connectedAccounts === false;
@@ -529,6 +544,11 @@ export function requestAppEarningsWithdrawal(
         .for('update');
       const afterLock = await replay(tx);
       if (afterLock) return afterLock;
+      await assertWithdrawalPin(tx, {
+        userId: app.ownerUserId,
+        version: pinVersion,
+        now,
+      });
       if (!owner || owner.verifiedAt === null)
         throw new OperationError('PAYOUT_SETUP_NEEDED');
       // A legal name support changed is checked by the payment partner again first, as for tips.
@@ -602,7 +622,7 @@ export function requestAppEarningsWithdrawal(
       // the first-withdrawal cap and the day's limit, counted with their tip withdrawals.
       refuseOverCollectLimits(
         input.amountMinor,
-        await collectWithdrawalRoom(tx, owner.id, new Date()),
+        await collectWithdrawalRoom(tx, owner.id, now),
       );
       // The smallest tip is the smallest withdrawal, except to take all that is left (review M-4),
       // as for tips: nobody is left with money they can't withdraw.

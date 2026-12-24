@@ -1,4 +1,9 @@
-# Current handoff: Design my page, redesigned (24 December 2026)
+# Current handoff: the withdrawal PIN on business and app withdrawals (24 December 2026)
+
+- Branch `feat/pin-business-and-apps`; not pushed or merged. `checkWithdrawalPin` and `assertWithdrawalPin` take a page or a user (`PinHolder`), so an owner with no page is covered. Giving is unchanged.
+- Passed: the PIN, business payouts, Pro balance, Giving withdrawals, app fee, apps API and PIN API integration files, contracts and web unit tests, types, lint. NOT run: the full suites (CI), e2e, a real withdrawal.
+
+# Earlier: Design my page, redesigned (24 December 2026)
 
 - Branch `feat/dashboard-redesign-studio`, on top of the redesigned Settings; not merged. `components/dashboard-redesign/studio*.tsx` draw it, `dashboard-redesign-studio.css` styles it, `lib/redesign-studio.ts` holds the words and groups.
 - The draft, saving, the check, Publish, Discard and undo are still `useStudioEditor()`, and the preview, block forms and cover picker are today's own. `publish()` and `discard()` now answer whether they worked, and `onShowCover` lets a check's fix open the Cover part. Saving a block's photo moved to `app/dashboard/studio/save-photo.ts`.

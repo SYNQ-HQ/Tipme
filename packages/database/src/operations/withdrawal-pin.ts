@@ -30,7 +30,8 @@ import { BANK_CHANGE_HOLD_MS } from './payout-destinations.js';
 
 /*
  * The withdrawal PIN (owner, 24 Dec 2026; ADR-0017): a person enters 4 digits each time they withdraw
- * their own balance. Businesses, organisations and developer apps never do.
+ * their own balance, a business's they own, or their app's earnings. It is always the acting person's
+ * own PIN, whether or not they have a page. Organisations never ask for one.
  *
  * The switch `withdrawal_pin` is read from the database here every time, never through `featureOn`:
  * that keeps a last value for 15 seconds, and falls back to off when it can't read, which would let a
@@ -147,16 +148,29 @@ function refusalOf(row: PinRow | undefined, now: Date): OperationError | null {
   return null;
 }
 
-/** The PIN row of the profile's person, if they have set one. */
-async function pinOfProfile(
+/**
+ * Whose PIN: the owner of a page, or the signed-in person themselves (a business's owner may have no
+ * page at all).
+ */
+export type PinHolder = { profileId: string } | { userId: string };
+
+/** That person's PIN row, if they have set one. */
+async function pinOf(
   db: Reader,
-  profileId: string,
+  holder: PinHolder,
 ): Promise<PinRow | undefined> {
+  if ('userId' in holder) {
+    const [row] = await db
+      .select()
+      .from(withdrawalPins)
+      .where(eq(withdrawalPins.userId, holder.userId));
+    return row;
+  }
   const [found] = await db
     .select({ row: withdrawalPins })
     .from(profiles)
     .innerJoin(withdrawalPins, eq(withdrawalPins.userId, profiles.userId))
-    .where(eq(profiles.id, profileId));
+    .where(eq(profiles.id, holder.profileId));
   return found?.row;
 }
 
@@ -172,11 +186,11 @@ async function pinOfProfile(
  */
 export async function checkWithdrawalPin(
   db: Database,
-  input: { profileId: string; pin: WithdrawalPinEntry | undefined; now: Date },
+  input: PinHolder & { pin: WithdrawalPinEntry | undefined; now: Date },
 ): Promise<string | null> {
   const { now } = input;
   const { asked, row } = await guarded(async () => {
-    const pin = await pinOfProfile(db, input.profileId);
+    const pin = await pinOf(db, input);
     return { asked: await pinAsked(db, pin !== undefined), row: pin };
   });
   if (!asked) return null;
@@ -251,9 +265,9 @@ export async function checkWithdrawalPin(
  */
 export async function assertWithdrawalPin(
   tx: Tx,
-  input: { profileId: string; version: string | null; now: Date },
+  input: PinHolder & { version: string | null; now: Date },
 ): Promise<void> {
-  const found = await pinOfProfile(tx, input.profileId);
+  const found = await pinOf(tx, input);
   // Read again under its lock: a new PIN or a fifth wrong try committing now is waited for and seen.
   const [row] = found
     ? await tx

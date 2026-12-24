@@ -3,6 +3,7 @@ import type {
   AppFeeLine,
   AppFeeLineState,
 } from '@tipme/contracts';
+import { isPinRefusal, PIN_NOT_ASKED_HERE } from '../withdraw-state.ts';
 import type { TagTone } from './developer-words.ts';
 
 // Public API step 9 (boards F2 and F4): App earnings in words. Amounts stay in kobo strings; the
@@ -125,5 +126,7 @@ export function appWithdrawRefusal(code: string): string {
     return 'Your bank needs a check before money can go to it.';
   if (code === 'WITHDRAWALS_PAUSED')
     return 'Withdrawals are paused on your account.';
+  // The sheet can't ask for the withdrawal PIN yet (ADR-0017).
+  if (isPinRefusal(code)) return PIN_NOT_ASKED_HERE;
   return 'That withdrawal didn’t go. Nothing left your App earnings.';
 }

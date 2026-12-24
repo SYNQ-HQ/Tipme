@@ -298,6 +298,15 @@ test('a refusal the page itself explains reloads with no message', () => {
     assert.deepEqual(withdrawRefusal(code), { message: null, reload: true });
 });
 
+test('a screen with no PIN step says so, and that nothing was sent', () => {
+  for (const code of ['WITHDRAWAL_PIN_REQUIRED', 'WITHDRAWAL_PIN_NOT_SET'])
+    assert.deepEqual(withdrawRefusal(code), {
+      message:
+        'This withdrawal needs your withdrawal PIN, and this screen can’t ask for it yet. Nothing was sent. Your money is safe.',
+      reload: false,
+    });
+});
+
 test('an answer that may follow a recorded request only says so', () => {
   assert.deepEqual(withdrawRefusal('IDEMPOTENCY_CONFLICT'), {
     message:

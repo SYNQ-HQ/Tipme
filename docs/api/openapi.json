@@ -3685,6 +3685,10 @@
                       "user",
                       "tipme"
                     ]
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{4}$"
                   }
                 },
                 "required": [
@@ -7625,6 +7629,10 @@
                   "amountMinor": {
                     "type": "string",
                     "pattern": "^[1-9][0-9]{0,14}$"
+                  },
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^\\d{4}$"
                   }
                 },
                 "required": [

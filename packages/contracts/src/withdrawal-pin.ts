@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 /*
  * The withdrawal PIN (owner, 24 Dec 2026; ADR-0017): 4 digits a person enters each time they withdraw
- * their own balance, behind the `withdrawal_pin` switch. A business's, an organisation's and a
- * developer app's withdrawals never ask for it.
+ * their own balance, a business's they own, or their app's earnings, behind the `withdrawal_pin`
+ * switch. An organisation's withdrawals never ask for it.
  */
 
 /** Wrong tries in a row before withdrawals lock, until a new PIN is set with an emailed code. */

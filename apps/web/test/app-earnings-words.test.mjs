@@ -130,5 +130,9 @@ test('F3: the amount, the ₦50 fee and what arrives; over Ready and under ₦2,
   assert.equal(appWithdrawRefusal('BALANCE_BELOW_ZERO'), 'below');
   assert.match(appWithdrawRefusal('PAYOUT_SETUP_NEEDED'), /who you are/);
   assert.match(appWithdrawRefusal('PAYOUT_DESTINATION_NEEDED'), /bank/);
+  assert.match(
+    appWithdrawRefusal('WITHDRAWAL_PIN_REQUIRED'),
+    /needs your withdrawal PIN.*Nothing was sent/,
+  );
   assert.match(appWithdrawRefusal('SOMETHING_ELSE'), /didn’t go/);
 });

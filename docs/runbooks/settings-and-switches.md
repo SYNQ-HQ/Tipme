@@ -214,13 +214,16 @@ nothing.
 #### Withdrawal PIN (24 Dec 2026)
 
 `withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of
-their own balance, and when they pay for Pro from it (ADR-0017). Business, Giving and developer app withdrawals never ask. Only the redesigned
-Withdraw can set or ask for a PIN, so the two switches go in one order:
+their own balance, a business's they own, or their app's earnings, and when they pay for Pro from their balance
+(ADR-0017). Giving withdrawals never ask. Only the redesigned Withdraw can set or ask for a PIN, so the two switches go
+in one order:
 
 - **On:** `dashboard_redesign` first, for everyone, then the PIN. Before that the admin answers `409 SWITCH_NEEDS_ANOTHER_ON`.
 - **Off:** the PIN first, then `dashboard_redesign`. Before that it answers `409 SWITCH_NEEDED_BY_ANOTHER`.
 
 - **Turn it on** only after every API copy runs a release with the PIN: an older copy would not ask for it.
+- **Business and App earnings screens don't ask yet.** With it on, those withdrawals are refused and the screen says the
+  PIN is needed. Turn it on only after their new screens ship, with a place to set a PIN for an owner who has no page.
 - **It is read from the database for each withdrawal**, not from the 15-second copy. If it can't be read, withdrawals
   answer 503 and nothing is paid.
 - **Off again**, withdrawals ask for nothing. PINs, locks and 24-hour waits are kept for the next time it is on.

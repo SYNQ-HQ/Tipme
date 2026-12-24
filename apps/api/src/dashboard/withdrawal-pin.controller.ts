@@ -42,7 +42,8 @@ import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
  * The signed-in person's withdrawal PIN (ADR-0017): whether one is needed and set, the emailed code,
  * and setting it. The PIN goes in and never comes back; it is not logged. While the `withdrawal_pin`
  * switch is off, asking for a code and setting a PIN answer 404. The PIN is checked by the withdrawal
- * itself (dashboard.controller.ts); no route here says whether a PIN is right.
+ * itself; no route here says whether a PIN is right. A person needs no page: a business's owner may
+ * have none.
  */
 @Controller('v1/me/withdrawal-pin')
 @UseGuards(SessionGuard, CsrfGuard)

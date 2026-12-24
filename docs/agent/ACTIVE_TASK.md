@@ -1,3 +1,8 @@
+# Current task: the withdrawal PIN on business and app withdrawals (24 December 2026)
+
+- Branch `feat/pin-business-and-apps`, on top of the redesigned Pro page; server only, not pushed or merged. The signed-in owner's own PIN on `POST /v1/me/businesses/{businessId}/withdrawals` and `POST /v1/me/developer/apps/{clientId}/earnings/withdrawals`, behind `withdrawal_pin` (still off). ADR-0017 amended. No migration.
+- Next: the screens that ask for it, and a place to set a PIN for a business owner with no page. Until then today's screens say the PIN is needed and nothing was sent.
+
 # Current task: the redesigned dashboard, batch 3 (24 December 2026)
 
 - The owner approved batch 3 on the review board: Settings, Design my page and the Pro page. One branch and draft PR per screen, stacked on Print (#592), behind `dashboard_redesign`. None merged or deployed without the owner.

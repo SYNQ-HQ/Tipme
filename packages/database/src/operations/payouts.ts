@@ -110,6 +110,7 @@ import {
 import {
   assertWithdrawalPin,
   checkWithdrawalPin,
+  type PinHolder,
   type WithdrawalPinEntry,
 } from './withdrawal-pin.js';
 
@@ -2534,8 +2535,9 @@ type RequestInput = {
   traceId?: string | null;
   onReadFailure?: ProviderReadFailureLog;
   /**
-   * A person's withdrawal PIN (ADR-0017): checked only for a person's own balance. Left out while the
-   * `withdrawal_pin` switch is on, the withdrawal is refused.
+   * The acting person's withdrawal PIN (ADR-0017): checked for their own balance and for a business
+   * they own, never for an organisation. Left out while the `withdrawal_pin` switch is on, the
+   * withdrawal is refused.
    */
   pin?: WithdrawalPinEntry;
   /** The moment "today" is counted at (the Lagos calendar day); tests only. */
@@ -2577,7 +2579,7 @@ export function requestWithdrawal(
  * exactly the person's path: the same states, idempotency, switch, holds, parts and start jobs, with
  * no new kind of partner call. The business row is the lock (as `reverseTip` takes it), so two at
  * once can never overdraw and a reversal is seen; below zero refuses `BALANCE_BELOW_ZERO` (Q8). Only
- * an owner of the business may ask, checked again under that lock.
+ * an owner of the business may ask, checked again under that lock, with their own withdrawal PIN.
  */
 export function requestBusinessWithdrawal(
   db: Database,
@@ -2770,16 +2772,18 @@ async function requestFor(
   // Before any provider read: while off nothing about this request needs one.
   if ((await withdrawalsSwitchState(db)).paused)
     throw new OperationError('WITHDRAWALS_SWITCHED_OFF');
-  // ADR-0017: the person's PIN, after the replay (a retry of an accepted request is never judged) and
-  // before anything is read or written for this one. A wrong try is committed before it throws.
-  const pinVersion =
+  // ADR-0017: the acting person's PIN, after the replay (a retry of an accepted request is never
+  // judged) and before anything is read or written for this one. A wrong try is committed before it
+  // throws. `ownerCheck` refused a business's request with nobody acting.
+  const pinHolder: PinHolder | null =
     kind === 'person'
-      ? await checkWithdrawalPin(db, {
-          profileId: ownerId(owner),
-          pin: input.pin,
-          now,
-        })
-      : null;
+      ? { profileId: ownerId(owner) }
+      : kind === 'business' && actingUserId
+        ? { userId: actingUserId }
+        : null;
+  const pinVersion = pinHolder
+    ? await checkWithdrawalPin(db, { ...pinHolder, pin: input.pin, now })
+    : null;
   const read = await readRequestParts(db, owner, input);
 
   return guarded(() =>
@@ -2828,9 +2832,9 @@ async function requestFor(
       if ((await withdrawalsSwitchState(tx)).paused)
         throw new OperationError('WITHDRAWALS_SWITCHED_OFF');
       // The PIN that was right is still the one set: not replaced, locked or newly asked for since.
-      if (kind === 'person')
+      if (pinHolder)
         await assertWithdrawalPin(tx, {
-          profileId: ownerId(owner),
+          ...pinHolder,
           version: pinVersion,
           now,
         });

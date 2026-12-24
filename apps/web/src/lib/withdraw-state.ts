@@ -646,6 +646,10 @@ export function withdrawLamp(
 export const isPinRefusal = (code: string | undefined): boolean =>
   code !== undefined && code.startsWith('WITHDRAWAL_PIN_');
 
+/** A screen with no PIN step, refused for the PIN. */
+export const PIN_NOT_ASKED_HERE =
+  'This withdrawal needs your withdrawal PIN, and this screen can’t ask for it yet. Nothing was sent. Your money is safe.';
+
 /** Refused before anything was recorded; the page's own state says why, so no message is added. */
 const SHOWN_BY_PAGE: ReadonlySet<string> = new Set([
   'WITHDRAWALS_PAUSED',
@@ -697,6 +701,8 @@ export function withdrawRefusal(code: string | undefined): {
         'This withdrawal may already be on its way. Check your dashboard before asking again.',
       reload: false,
     };
+  // The business screen can't ask for the PIN yet. Refused before anything was recorded.
+  if (isPinRefusal(code)) return { message: PIN_NOT_ASKED_HERE, reload: false };
   // Any other failure may have followed a request that arrived. The key stays, so the same amount
   // again can't withdraw twice, but it must not read as nothing happened.
   return {

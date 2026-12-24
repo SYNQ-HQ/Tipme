@@ -14,8 +14,9 @@ Anyone holding a signed-in session can withdraw the balance. The money goes only
 
 The owner's rules:
 
-- 4 digits, entered on every withdrawal of a person's own balance (`POST /v1/me/withdrawals`). Business, Giving and developer app withdrawals are unchanged.
+- 4 digits, entered on every withdrawal of a person's own balance (`POST /v1/me/withdrawals`). Giving withdrawals are unchanged.
 - Also entered when a person pays for Pro from their TipMe balance (`POST /v1/me/pro/purchases`, `method: balance`; owner, 24 December 2026, batch 3). The same PIN, tries, lock and 24-hour wait. Paying by card or bank transfer asks for none.
+- Also entered on a business's withdrawals (`POST /v1/me/businesses/{businessId}/withdrawals`) and an app's earnings (`POST /v1/me/developer/apps/{clientId}/earnings/withdrawals`; owner, 24 December 2026, batch 4). It is the signed-in person's own PIN, with the same tries, lock and wait; they must still be an owner of the business, or the app's owner. A business has no PIN of its own.
 - An emailed code comes before setting one. One digit four times, and runs up or down, are refused.
 - Five wrong tries lock withdrawals until a new PIN is set with an emailed code. The lock does not wear off.
 - Replacing a PIN, locked or not, makes withdrawals wait 24 hours. The first PIN works at once.
@@ -32,6 +33,7 @@ Engineering choices under them:
 7. **Account reset keeps the PIN**, its lock and its wait, so a reset is no way round them. **Closing the account deletes it.**
 
 8. **Paying for Pro from the balance** uses the same two checks as a withdrawal: before the payment partner is asked about the balance, and again in the transaction that opens the purchase and reserves the money. A retry by its key is found first and never judged. Wrong tries on either count together.
+9. **A business's owner may have no page.** The PIN belongs to the user, so it is found by the signed-in user there, not through a page, and `GET`, `PUT` and `POST …/code` under `/v1/me/withdrawal-pin` need none. Who may withdraw is asked first: someone who isn't an owner is refused before their PIN is looked at. Both withdrawals keep the order above: a retry by its key first, then the PIN before anything is written, then again under the business's or the app's lock.
 
 ## Options considered
 
@@ -47,7 +49,7 @@ No fee, ledger posting or payout amount changes. Someone with a stolen session c
 ## Rollout and rollback
 
 - Migration `0181_withdrawal_pin` only adds: a table and one allowed code purpose. The previous release runs on it unchanged.
-- Only the redesigned Withdraw asks for the PIN, so the switch goes on only while `dashboard_redesign` is on, and that one can't go off while this one is on (`needs` in the catalogue, checked under a lock). Turn it on only when every API copy runs a release that checks the PIN: an older copy would not ask.
+- Only the redesigned Withdraw asks for the PIN, so the switch goes on only while `dashboard_redesign` is on, and that one can't go off while this one is on (`needs` in the catalogue, checked under a lock). Today's Business and App earnings screens don't ask for it: with the switch on they say the PIN is needed and nothing was sent. An owner with no page also needs a screen to set one. Turn it on after those screens ship. Turn it on only when every API copy runs a release that checks the PIN: an older copy would not ask.
 - Turning it off is the rollback: withdrawals ask for nothing, and PINs, locks and waits are kept for when it is on again.
 - Changing `AUTH_CODE_SECRET` makes every PIN wrong. Turn the switch off first and clear the table as part of that change, or people will be locked out one by one.
 
@@ -57,7 +59,7 @@ Support needs an answer for "I'm locked out and my email just changed": they wai
 
 ## Validation evidence
 
-`packages/database/test/integration/withdrawal-pin.test.mjs`, `packages/database/test/integration/pro-balance.test.mjs`, `tests/integration/withdrawal-pin-api.test.mjs`, `tests/integration/pro-money-api.test.mjs`, `packages/contracts/test/withdrawal-pin.test.mjs`. Results are in the pull request.
+`packages/database/test/integration/withdrawal-pin.test.mjs`, `packages/database/test/integration/pro-balance.test.mjs`, `packages/database/test/integration/business-payouts.test.mjs`, `tests/integration/withdrawal-pin-api.test.mjs`, `tests/integration/pro-money-api.test.mjs`, `tests/integration/business-payouts-api.test.mjs`, `tests/integration/app-fee-transfers.test.mjs`, `tests/integration/oauth-app-api.test.mjs`, `packages/contracts/test/withdrawal-pin.test.mjs`. Results are in the pull request.
 
 ## Linked PRD requirements
 
