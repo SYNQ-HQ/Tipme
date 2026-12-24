@@ -32,7 +32,7 @@ import {
   type Part,
 } from '@/lib/redesign-studio';
 import { Bone, LoadFailedCard } from './parts';
-import { StudioBlocks } from './studio-blocks';
+import { StudioBlocks } from './studio-block-list';
 import { StudioCheck } from './studio-check';
 import { StudioCover, useCoverPick } from './studio-cover';
 import { StudioLook } from './studio-look';
