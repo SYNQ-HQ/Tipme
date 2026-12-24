@@ -1,0 +1,142 @@
+/*
+ * The redesigned Work (approved on the review board, 24 Dec 2026). Behind dashboard_redesign: every
+ * rule sits under .dr. The panels are the withdraw sheet's, the rows and switches the settings
+ * sheet's, the cards and choices the tips sheet's.
+ */
+
+.dr .dr-work > * + * {
+  margin-top: 10px;
+}
+.dr .dr-place + .dr-place {
+  margin-top: 34px;
+}
+.dr .dr-place > .dr-panel {
+  margin-bottom: 10px;
+}
+.dr .dr-place__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.dr .dr-place__top > :last-child {
+  min-width: 0;
+}
+.dr .dr-place__top :is(h1, h2) {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.dr .dr-place__top small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.dr .dr-place__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 20px;
+}
+.dr[data-look='dark'] .dr-place__mark {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr .dr-place__mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dr .dr-panel .dr-inlink {
+  display: inline-block;
+  padding: 12px 0;
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+.dr .dr-panel .dr-acts .dr-btn {
+  margin: 0;
+}
+.dr .dr-panel .dr-textbtn {
+  margin-top: 6px;
+  text-align: left;
+}
+.dr .dr-setlist .dr-switch + .dr-problem:not(:empty) {
+  padding-bottom: 10px;
+}
+.dr .dr-workbadge {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  margin: 6px 0 12px;
+  border-radius: 14px;
+}
+.dr .dr-worknotes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-worknotes > li {
+  padding: 14px 0;
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr .dr-worknotes > li:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+.dr .dr-worknotes small {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-size: 14px;
+}
+.dr .dr-worknotes blockquote {
+  margin: 3px 0 8px;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.dr .dr-worknotes .dr-btn {
+  margin-top: 10px;
+}
+.dr .dr-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-points {
+  margin: 14px 0 0;
+  padding-left: 20px;
+}
+.dr .dr-points li {
+  padding: 3px 0;
+}
+.dr .dr-setsheet .dr-lead + .dr-lead {
+  margin-top: 6px;
+}
+.dr .dr-choices legend:not(.sr-only) {
+  margin-bottom: 4px;
+  font-weight: 600;
+  font-size: 15px;
+}
