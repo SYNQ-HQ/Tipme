@@ -76,6 +76,7 @@ export function WorkInvitations({
                 <button
                   type="button"
                   className="dr-btn dr-btn--quiet dr-btn--small"
+                  aria-label={`Allow again: ${entry.name}`}
                   onClick={() =>
                     void from.allow(entry).then((ok) => {
                       if (!ok) say('We couldn’t do that. Please try again.');
@@ -83,7 +84,6 @@ export function WorkInvitations({
                   }
                 >
                   Allow again
-                  <span className="sr-only">: {entry.name}</span>
                 </button>
               </li>
             ))}
