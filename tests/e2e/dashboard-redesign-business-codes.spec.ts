@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { accountOf, seedBusiness, seedMember } from './business-fixtures';
-import { pagelessLogin } from './business-signup-fixtures';
+import { businessOnlyOwner } from './business-signup-fixtures';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { PAPER, printedPages, sideGaps } from './printed-pages';
@@ -15,10 +15,10 @@ test.slow();
 
 const main = (page: Page) => page.locator('main.dr');
 
-test('a business is sent to TipMe by a login with no page, after what is missing is marked @mobile', async ({
+test('a login with no page adds another business, after what is missing is marked @mobile', async ({
   page,
 }, testInfo) => {
-  const { userId, email } = await pagelessLogin(page, testInfo);
+  const { userId, email } = await businessOnlyOwner(page, testInfo);
   await redesignOn(page);
   await page.goto('/dashboard/business/apply');
   const at = main(page);
