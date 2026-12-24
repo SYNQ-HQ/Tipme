@@ -10,6 +10,7 @@
 
 - Branch `feat/withdrawal-pin-server` from `origin/dev`; one draft PR into `dev`, not merged or deployed. A 4-digit PIN on a person's own withdrawals (`POST /v1/me/withdrawals`), `GET`/`PUT /v1/me/withdrawal-pin` and `POST /v1/me/withdrawal-pin/code`, behind the money switch `withdrawal_pin` (off, marked `notBuilt`). ADR-0017; migration 0181. D-04 and D-06 stay OPEN.
 - The screens that set and ask for the PIN are step 4 above; it removed the `notBuilt` mark.
+- Step 5, branch `feat/dashboard-redesign-home` (on top of step 4), puts Home on the rebuilt list. Withdraw and adding a bank open over it as the Withdraw page's own steps; no API or money change.
 
 # Current task: measuring paid tips and sharing (22 December 2026)
 

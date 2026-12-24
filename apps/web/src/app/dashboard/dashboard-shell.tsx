@@ -489,6 +489,7 @@ export function DashboardShell({
       </section>
     );
   // The redesigned frame says the same things in its own white notice: same items, words and links.
+  // The redesigned Home draws them itself, one at a time (homeNotices).
   const redesignNotices = (
     <>
       {profile?.suspended && (
@@ -508,7 +509,7 @@ export function DashboardShell({
           </span>
         </div>
       )}
-      {shown && shown.length > 0 && (
+      {pathname !== '/dashboard' && shown && shown.length > 0 && (
         <section aria-label="Needs your attention">
           {shown.map((item) => (
             <div key={item.id} className="dr-notice">

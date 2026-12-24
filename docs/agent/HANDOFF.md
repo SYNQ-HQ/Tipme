@@ -1,3 +1,10 @@
+# Current handoff: the redesigned Home (24 December 2026)
+
+- Branch `feat/dashboard-redesign-home`, on top of the redesigned Withdraw; not merged. New in `components/dashboard-redesign/`: `home.tsx`, `home-top.tsx`, `home-lower.tsx`, `home-words.tsx`, `dashboard-redesign-home.css`; rules in `lib/redesign-home.ts`. `RedesignWithdraw` takes `sheet`: the same steps over Home, or one withdrawal ("See why"). `useStudioOn` and `useBusinessOffer` moved out of the poster's files, unchanged.
+- Home reads its balance, activity and quote again when that sheet closes; the live signal alone could leave the old balance up for ten seconds.
+- Passed: web unit tests, types, lint, `dashboard-redesign-home.spec.ts` and `dashboard-redesign-withdraw.spec.ts` on lane 6. Pictures at 320, 390, 768 and 1280 in the three looks were compared with the approved board. NOT run: the full e2e suite (CI), real phones, a screen reader.
+- Differences from the board: one notice at a time, the others are rows under "For your account"; an offline page is never asked to share its link; the setup list also shows payments, going live and reset steps when they apply.
+
 # Current handoff: the redesigned Withdraw and the withdrawal PIN screens (24 December 2026)
 
 - Branch `feat/dashboard-redesign-withdraw`, on top of the redesigned Tips (#582) with the PIN server (#583) merged in; not merged into `dev`. New in `components/dashboard-redesign/`: `withdraw.tsx`, `withdraw-amount.tsx`, `withdraw-confirm.tsx`, `withdraw-pin.tsx`, `withdraw-history.tsx`, `use-withdrawal-pin.ts`, `dashboard-redesign-withdraw.css`; rules in `lib/redesign-withdraw.ts`. The balance, limits, fee and the withdrawal request are today's own (`useWithdraw()`); only a screen that asks for the PIN sends one.

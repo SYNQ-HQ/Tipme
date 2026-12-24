@@ -192,22 +192,22 @@
 }
 
 /* The add-bank form (collect-bank-form.tsx) in this design's fields and buttons. */
-.dr .dr-panel .collect-bank__panel {
+.dr :is(.dr-panel, .dr-wdsheet) .collect-bank__panel {
   padding: 0;
   border: 0;
   background: none;
   box-shadow: none;
 }
-.dr .dr-panel .collect-bank .tm-hint {
+.dr :is(.dr-panel, .dr-wdsheet) .collect-bank .tm-hint {
   color: var(--dr-sheet-quiet);
   font-size: 15px;
 }
-.dr .dr-panel .tm-field label {
+.dr :is(.dr-panel, .dr-wdsheet) .tm-field label {
   color: inherit;
   font-weight: 600;
   font-size: 15px;
 }
-.dr .dr-panel .tm-input {
+.dr :is(.dr-panel, .dr-wdsheet) .tm-input {
   height: 54px;
   padding: 0 15px;
   border: 1.5px solid #8b8596;
@@ -218,11 +218,11 @@
   font-weight: 600;
   font-size: 17px;
 }
-.dr[data-look='dark'] .dr-panel .tm-input {
+.dr[data-look='dark'] :is(.dr-panel, .dr-wdsheet) .tm-input {
   background: #0b0b0b;
   color: #ffffff;
 }
-.dr .dr-panel .tm-button {
+.dr :is(.dr-panel, .dr-wdsheet) .tm-button {
   width: 100%;
   min-height: 56px;
   border: 0;
@@ -232,11 +232,11 @@
   box-shadow: none;
   font-weight: 700;
 }
-.dr .dr-panel .tm-button--continue {
+.dr :is(.dr-panel, .dr-wdsheet) .tm-button--continue {
   background: var(--dr-sheet-ink);
   color: var(--dr-sheet);
 }
-.dr .dr-panel .collect-bank__name {
+.dr :is(.dr-panel, .dr-wdsheet) .collect-bank__name {
   font-size: 23px;
   letter-spacing: -0.03em;
 }
@@ -319,4 +319,21 @@
   .dr .dr-notice > span {
     flex: 1 1 100%;
   }
+}
+
+/* ---------- the same steps in a sheet, over Home ---------- */
+.dr .dr-wdsheet .dr-fine:empty {
+  display: none;
+}
+.dr .dr-wdsheet .dps-sb h2 {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+/* The sheet's own title says it. */
+.dr .dr-wdsheet #dr-wd-title {
+  display: none;
 }

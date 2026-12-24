@@ -46,6 +46,8 @@ const PATHS = {
   // The reference's phone, down arrow and printer (My QR's actions).
   phone: 'M7 3h10v18H7zM11 18h2',
   down: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  // The redesigned Home's Edit page.
+  pen: 'M4 20L5 15L16 4L20 8L9 19Z',
   print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
 } as const;
 

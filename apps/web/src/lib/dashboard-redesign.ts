@@ -35,6 +35,8 @@ type PathTest = (pathname: string) => boolean;
  * once the owner has approved it on the review board. Every other screen keeps today's look.
  */
 const REBUILT: readonly PathTest[] = [
+  // Home (batch 1, approved 24 Dec 2026).
+  (pathname) => pathname === '/dashboard',
   // Tips, and one tip's own link (batch 1, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/tips(\/[^/]*)?$/.test(pathname),
   // Withdraw (batch 1, approved 24 Dec 2026).

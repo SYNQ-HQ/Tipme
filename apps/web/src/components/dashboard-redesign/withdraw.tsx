@@ -12,6 +12,7 @@ import {
   type WithdrawModel,
 } from '@/app/dashboard/withdraw/use-withdraw';
 import { usePanel } from '@/components/dashboard/use-panel';
+import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { useOnline } from '@/components/use-online';
 import { holderName } from '@/lib/bank-holder-name';
@@ -38,7 +39,17 @@ const HELP = '/dashboard/help';
  * money is, and every withdrawal so far. Every read, rule and request is useWithdraw()'s, the hook
  * today's Withdraw calls too, and the PIN's rules are the server's.
  */
-export function RedesignWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
+export function RedesignWithdraw({
+  pilotNotice,
+  sheet,
+}: {
+  pilotNotice?: ReactNode;
+  /**
+   * Home opens the same steps over itself: only the panel, in a sheet. `follow` is a withdrawal to
+   * show instead of the amount ("See why").
+   */
+  sheet?: { onClose: () => void; follow: string | null };
+}) {
   const model = useWithdraw();
   const pin = useWithdrawalPin();
   const online = useOnline();
@@ -68,6 +79,12 @@ export function RedesignWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
     await (balance.error === 'load' ? balance.reload() : model.reloadCollect());
   };
   const newest = model.history.rows?.[0] ?? null;
+  // Followed from Home until "Try again" goes on to the amount. A row the list has no longer (or
+  // knows by its first part) is its newest one.
+  const [following, setFollowing] = useState(sheet?.follow ?? null);
+  const followed =
+    following &&
+    (model.history.rows?.find((row) => row.payoutId === following) ?? newest);
   // Null once a bank can be changed again.
   const heldUntil = own.data?.bankChangesFrom ?? null;
   const questioned = BigInt(
@@ -77,6 +94,48 @@ export function RedesignWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
     collect ? collect.bank?.accountName : own.data?.destination?.accountName,
   );
 
+  const waiting = phase === 'loading' || (phase === 'amount' && !pin.known);
+  if (sheet && followed)
+    return (
+      <WithdrawalSheet
+        key={followed.payoutId}
+        model={model}
+        payoutId={followed.payoutId}
+        sent={null}
+        onClose={sheet.onClose}
+        onRetry={() => setFollowing(null)}
+      />
+    );
+  // The withdrawal to follow isn't known yet: never the amount for a moment first.
+  const finding = following !== null && model.history.rows === null;
+  if (sheet && (phase === 'failed' || waiting || finding))
+    return (
+      <PosterSheet open onClose={sheet.onClose} title="Withdraw">
+        {phase === 'failed' ? (
+          <div role="alert">
+            <p className="dr-soft">
+              That didn’t load. Your money is safe. Check your connection and
+              try again.
+            </p>
+            <button
+              type="button"
+              className="dr-btn dr-btn--black dr-btn--full"
+              onClick={() => void reload()}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="dr-bones" role="status">
+            <span className="sr-only">Loading what you can withdraw</span>
+            <Bone height={62} />
+            <Bone height={44} />
+            <Bone height={150} />
+            <Bone height={56} />
+          </div>
+        )}
+      </PosterSheet>
+    );
   if (phase === 'failed')
     return (
       <>
@@ -84,7 +143,7 @@ export function RedesignWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
         <LoadFailedCard onRetry={reload} />
       </>
     );
-  if (phase === 'loading' || (phase === 'amount' && !pin.known))
+  if (waiting)
     return (
       <>
         <Title />
@@ -112,6 +171,163 @@ export function RedesignWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
       : newAccountsBox(collect, {
           availableMinor: balance.data?.availableMinor ?? '0',
         });
+  const panel = (
+    <>
+      {model.unsure && (
+        <div className="dr-slip" role="status">
+          <b>{model.unsure.title}</b>
+          {model.unsure.body}
+        </div>
+      )}
+      {phase === 'collect-bank' && (
+        <AddBank model={model} hideTitle={sheet !== undefined} />
+      )}
+      {phase === 'collect-coming' && onItsWay && (
+        <>
+          <Parts money={model.money} />
+          {onItsWay.warning ? (
+            <>
+              <h2>{onItsWay.warning.title}</h2>
+              <p className="dr-soft">{onItsWay.warning.body}</p>
+            </>
+          ) : (
+            <NothingYet
+              words={onItsWay.lamp?.text ?? 'Your next tip will be ready here.'}
+            />
+          )}
+          {onItsWay.lines
+            // The questioned payment is already said above.
+            .filter(
+              (line) => questioned === BigInt(0) || !/questioned/.test(line),
+            )
+            .map((line) => (
+              <p key={line} className="dr-fine">
+                <Sentence text={line} />
+              </p>
+            ))}
+          <NewAccounts box={box} />
+          {onItsWay.bank && <p className="dr-fine">{onItsWay.bank}.</p>}
+        </>
+      )}
+      {phase === 'blocked' && <Blocked model={model} online={online} />}
+      {phase === 'amount' &&
+        (settingPin ? (
+          <PinPanel
+            pin={pin}
+            onSaved={(isOpen) => setSaid(isOpen ? 'PIN saved' : '')}
+          />
+        ) : (
+          <>
+            <h2 id="dr-wd-title">How much?</h2>
+            {(model.money?.parts.length ?? 0) > 1 ? (
+              <Parts money={model.money} />
+            ) : (
+              model.money?.readyLine && (
+                <p className="dr-soft">
+                  <Sentence text={model.money.readyLine} />
+                </p>
+              )
+            )}
+            <AmountForm
+              model={model}
+              online={online}
+              holder={holder}
+              sending={confirming}
+              onContinue={() => {
+                setSaid('');
+                setConfirming(true);
+              }}
+            />
+            <Link className="dr-panel__link" href={GET_PAID}>
+              Change bank account
+            </Link>
+            <Notices model={model} />
+            <NewAccounts box={box} />
+          </>
+        ))}
+    </>
+  );
+  // The last step, then the withdrawal itself, each a sheet over what is open.
+  const steps = (
+    <>
+      {confirming && phase === 'amount' && !settingPin && (
+        <ConfirmWithdrawal
+          model={model}
+          needsPin={pin.state?.required ?? false}
+          online={online}
+          onClose={() => setConfirming(false)}
+          onPinRefused={() => {
+            setConfirming(false);
+            void pin.reload();
+          }}
+          onForgot={() => {
+            setConfirming(false);
+            pin.setStep('forgot');
+          }}
+          onSent={(result) => {
+            setConfirming(false);
+            setSent({
+              takenMinor: result.amountMinor,
+              row: {
+                payoutId: result.payoutId,
+                requestedAt: new Date().toISOString(),
+                paidAt: null,
+                currency: 'NGN',
+                amountMinor: result.receiveMinor.toString(),
+                state: 'requested',
+                bank: derived?.ready?.destination ?? null,
+                parts: null,
+              },
+            });
+            setOpen(result.payoutId);
+          }}
+        />
+      )}
+      {open && (
+        <WithdrawalSheet
+          key={open}
+          model={model}
+          payoutId={open}
+          sent={sent}
+          onClose={() => {
+            setOpen(null);
+            // Sent from Home: done, so its sheet goes too.
+            sheet?.onClose();
+          }}
+          onRetry={() => {
+            setOpen(null);
+            // After the sheet has given focus back to what opened it.
+            window.setTimeout(
+              () => document.getElementById(`${model.id}-amount`)?.focus(),
+              0,
+            );
+          }}
+        />
+      )}
+    </>
+  );
+  const status = model.allSet ? COLLECT_COPY.verified : said;
+  if (sheet)
+    return (
+      <>
+        <PosterSheet
+          open
+          onClose={sheet.onClose}
+          title={phase === 'collect-bank' ? 'Add my bank' : 'Withdraw'}
+          className="dr-wdsheet"
+          testId="withdraw-sheet"
+        >
+          <p role="status" className="dr-fine">
+            {status}
+          </p>
+          {panel}
+          <Link className="dr-panel__link" href="/dashboard/withdraw">
+            See all withdrawals
+          </Link>
+        </PosterSheet>
+        {steps}
+      </>
+    );
   return (
     <>
       <Title />
@@ -155,83 +371,11 @@ export function RedesignWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
         </div>
       )}
       <p role="status" className="dr-said-so">
-        {model.allSet ? COLLECT_COPY.verified : said}
+        {status}
       </p>
       <div className="dr-two">
         <div className="dr-panel">
-          {model.unsure && (
-            <div className="dr-slip" role="status">
-              <b>{model.unsure.title}</b>
-              {model.unsure.body}
-            </div>
-          )}
-          {phase === 'collect-bank' && <AddBank model={model} />}
-          {phase === 'collect-coming' && onItsWay && (
-            <>
-              <Parts money={model.money} />
-              {onItsWay.warning ? (
-                <>
-                  <h2>{onItsWay.warning.title}</h2>
-                  <p className="dr-soft">{onItsWay.warning.body}</p>
-                </>
-              ) : (
-                <NothingYet
-                  words={
-                    onItsWay.lamp?.text ?? 'Your next tip will be ready here.'
-                  }
-                />
-              )}
-              {onItsWay.lines
-                // The questioned payment is already said above.
-                .filter(
-                  (line) =>
-                    questioned === BigInt(0) || !/questioned/.test(line),
-                )
-                .map((line) => (
-                  <p key={line} className="dr-fine">
-                    <Sentence text={line} />
-                  </p>
-                ))}
-              <NewAccounts box={box} />
-              {onItsWay.bank && <p className="dr-fine">{onItsWay.bank}.</p>}
-            </>
-          )}
-          {phase === 'blocked' && <Blocked model={model} online={online} />}
-          {phase === 'amount' &&
-            (settingPin ? (
-              <PinPanel
-                pin={pin}
-                onSaved={(isOpen) => setSaid(isOpen ? 'PIN saved' : '')}
-              />
-            ) : (
-              <>
-                <h2 id="dr-wd-title">How much?</h2>
-                {(model.money?.parts.length ?? 0) > 1 ? (
-                  <Parts money={model.money} />
-                ) : (
-                  model.money?.readyLine && (
-                    <p className="dr-soft">
-                      <Sentence text={model.money.readyLine} />
-                    </p>
-                  )
-                )}
-                <AmountForm
-                  model={model}
-                  online={online}
-                  holder={holder}
-                  sending={confirming}
-                  onContinue={() => {
-                    setSaid('');
-                    setConfirming(true);
-                  }}
-                />
-                <Link className="dr-panel__link" href={GET_PAID}>
-                  Change bank account
-                </Link>
-                <Notices model={model} />
-                <NewAccounts box={box} />
-              </>
-            ))}
+          {panel}
           {pilotNotice}
         </div>
         <div>
@@ -245,56 +389,7 @@ export function RedesignWithdraw({ pilotNotice }: { pilotNotice?: ReactNode }) {
           </details>
         </div>
       </div>
-      {confirming && phase === 'amount' && !settingPin && (
-        <ConfirmWithdrawal
-          model={model}
-          needsPin={pin.state?.required ?? false}
-          online={online}
-          onClose={() => setConfirming(false)}
-          onPinRefused={() => {
-            setConfirming(false);
-            void pin.reload();
-          }}
-          onForgot={() => {
-            setConfirming(false);
-            pin.setStep('forgot');
-          }}
-          onSent={(result) => {
-            setConfirming(false);
-            setSent({
-              takenMinor: result.amountMinor,
-              row: {
-                payoutId: result.payoutId,
-                requestedAt: new Date().toISOString(),
-                paidAt: null,
-                currency: 'NGN',
-                amountMinor: result.receiveMinor.toString(),
-                state: 'requested',
-                bank: derived?.ready?.destination ?? null,
-                parts: null,
-              },
-            });
-            setOpen(result.payoutId);
-          }}
-        />
-      )}
-      {open && (
-        <WithdrawalSheet
-          key={open}
-          model={model}
-          payoutId={open}
-          sent={sent}
-          onClose={() => setOpen(null)}
-          onRetry={() => {
-            setOpen(null);
-            // After the sheet has given focus back to what opened it.
-            window.setTimeout(
-              () => document.getElementById(`${model.id}-amount`)?.focus(),
-              0,
-            );
-          }}
-        />
-      )}
+      {steps}
     </>
   );
 }
@@ -390,18 +485,25 @@ function NothingYet({ words }: { words: string }) {
 }
 
 /** You collect: adding the bank here, and waiting while it is checked. */
-function AddBank({ model }: { model: WithdrawModel }) {
+function AddBank({
+  model,
+  hideTitle,
+}: {
+  model: WithdrawModel;
+  /** In a sheet, whose title says it. */
+  hideTitle: boolean;
+}) {
   const { collect } = model;
   if (!collect) return null;
   const bank = collect.readdBank ? null : collect.bank;
   return (
     <>
       <Parts money={model.money} />
-      <h2>
-        {bank && bank.state !== 'verified'
-          ? 'Checking your bank'
-          : 'Where should your money go?'}
-      </h2>
+      {bank && bank.state !== 'verified' ? (
+        <h2>Checking your bank</h2>
+      ) : (
+        !hideTitle && <h2>Where should your money go?</h2>
+      )}
       {collect.readdBank && (
         <p className="dr-soft">{COLLECT_NAME_RECHECK_NOTICE.formLine}</p>
       )}

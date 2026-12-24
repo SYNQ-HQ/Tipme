@@ -140,3 +140,56 @@ export function LoadFailedCard({ onRetry }: { onRetry: () => Promise<void> }) {
     </section>
   );
 }
+
+/** A link in a card's top right corner. */
+export function CardLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: string;
+}) {
+  return (
+    <Link className="dr-cardlink" href={href}>
+      {children}
+    </Link>
+  );
+}
+
+/** A row that leads somewhere, or only says something when it has nowhere to go. */
+export function GoRow({
+  title,
+  small,
+  href,
+  mark,
+  after,
+}: {
+  title: ReactNode;
+  small?: ReactNode;
+  href?: string;
+  /** Before the words: a setup step's tick. */
+  mark?: ReactNode;
+  /** Beside the title: the dot for something new. */
+  after?: ReactNode;
+}) {
+  const inside = (
+    <>
+      {mark}
+      <span className="dr-row__words">
+        <b>
+          {title}
+          {after}
+        </b>
+        {small && <small>{small}</small>}
+      </span>
+      {href && <NavIcon name="chev" />}
+    </>
+  );
+  return href ? (
+    <Link className="dr-row dr-row--go" href={href}>
+      {inside}
+    </Link>
+  ) : (
+    <div className="dr-row dr-row--go">{inside}</div>
+  );
+}

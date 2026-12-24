@@ -801,3 +801,10 @@ The owner approved Withdraw and the withdrawal PIN on the review board (24 Dec 2
 - The first PIN is set where the amount would be, with a code by email. A replaced PIN makes withdrawals wait 24 hours, and "Forgot PIN" says so before anything is sent.
 - The PIN is never shown as typed, and password managers are asked not to save it.
 - The hold circle, the coins and the landing toast are gone from this version. The older screens keep theirs.
+
+## 2026-12-24 — The redesigned Home
+
+Built from the approved board: the balance with one line under it, at most one notice, the jobs that matter, the newest
+note, earlier tips and the week. Withdraw and adding a bank happen over Home in a sheet, with the same steps as the
+Withdraw page, so there is one set of money rules and words. When several notices apply, the most serious is on top and
+the rest wait under "For your account". A page nobody can tip on is asked to go live, never to share its link.
