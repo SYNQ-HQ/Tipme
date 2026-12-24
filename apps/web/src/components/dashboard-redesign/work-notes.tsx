@@ -105,7 +105,8 @@ export function WorkNotes({
       )}
       {reporting && (
         <ReportNote
-          note={reporting}
+          reader={reporting.business}
+          send={(reason) => reportMyNote(reporting.tipId, reason)}
           onClose={() => setReporting(null)}
           onReported={() => {
             setReporting(null);
@@ -117,12 +118,15 @@ export function WorkNotes({
   );
 }
 
-function ReportNote({
-  note,
+/** Why a note should be looked at. `reader`: the business that stops seeing it. */
+export function ReportNote({
+  reader,
+  send,
   onClose,
   onReported,
 }: {
-  note: WorkNoteView;
+  reader: string;
+  send: (reason: NoteReport['reason']) => Promise<{ ok: boolean }>;
   onClose: () => void;
   onReported: () => void;
 }) {
@@ -137,7 +141,7 @@ function ReportNote({
           if (busy) return;
           setBusy(true);
           setFailed(false);
-          void reportMyNote(note.tipId, reason).then((result) => {
+          void send(reason).then((result) => {
             setBusy(false);
             if (result.ok) onReported();
             else setFailed(true);
@@ -159,8 +163,7 @@ function ReportNote({
           ))}
         </fieldset>
         <p className="dr-soft">
-          {note.business} stops seeing it at once, and TipMe looks at it
-          privately.
+          {reader} stops seeing it at once, and TipMe looks at it privately.
         </p>
         <Problem
           text={failed ? 'That didn’t go through. Please try again.' : ''}

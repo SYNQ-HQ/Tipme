@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- the API's own logo address, already sized */
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type {
   MyMembership,
   MySharedTips,
@@ -10,13 +10,6 @@ import type {
 import { useAccount } from '@/components/account/account-context';
 import { useOnline } from '@/components/use-online';
 import { API_ORIGIN, businessLogoSource } from '@/lib/avatar-source';
-import {
-  codeUrl,
-  drawStaffBadge,
-  printedLink,
-  SIGN_STYLES,
-} from '@/lib/business-sign';
-import { downloadCanvas, useWebOrigin } from '@/lib/business/codes-api';
 import { saveShareAmounts } from '@/lib/business/insights-api';
 import { shareDate } from '@/lib/business/shares-api';
 import {
@@ -31,6 +24,7 @@ import {
   takesTips,
 } from '@/lib/redesign-work';
 import { Problem, SetRow, Switch } from './settings-parts';
+import { StaffBadge } from './staff-badge';
 import { WorkNotes } from './work-notes';
 import { ShareProposal, ShareSheet } from './work-share';
 import { LeaveSheet, ReportBusinessSheet, ShownSheet } from './work-sheets';
@@ -260,69 +254,40 @@ function ShowTotal({
   );
 }
 
-const NIGHT = SIGN_STYLES[0]!;
-
-/** This person's badge there: exactly the picture that is saved, opening their tip page there. */
+/** This person's badge there, opening their tip page there. */
 function Badge({ membership }: { membership: MyMembership }) {
-  const origin = useWebOrigin();
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const { business, location, shownName: name, staffCodePath } = membership;
-  const ready = takesTips(membership);
-  const path = staffCodePath.includes('?')
-    ? staffCodePath
-    : `${staffCodePath}?src=qr`;
-  const url = origin ? codeUrl(origin, path) : '';
-  useEffect(() => {
-    if (ready && url && canvas.current)
-      drawStaffBadge(canvas.current, {
-        url,
-        name,
-        business: business.name,
-        style: NIGHT,
-        width: 680,
-      });
-  }, [ready, url, name, business.name]);
-  const download = () => {
-    const big = document.createElement('canvas');
-    drawStaffBadge(big, {
-      url,
-      name,
-      business: business.name,
-      style: NIGHT,
-      width: 1020,
-    });
-    void downloadCanvas(
-      big,
-      `tipme-${business.slug}-${location.slug}-badge.png`,
-    );
-  };
+  const { business, location, shownName, staffCodePath } = membership;
   return (
     <section className="dr-card" aria-label="Your code here">
       <div className="dr-card__top">
         <h2>Your code here</h2>
       </div>
-      {ready ? (
-        <>
-          <canvas
-            ref={canvas}
-            className="dr-workbadge"
-            role="img"
-            aria-label={`Your badge at ${business.name}: QR code for ${printedLink(url)}`}
-          />
-          <p className="dr-quiet">
-            Opens your tip page at {business.name}. If you leave, it opens your
-            own page.
-          </p>
-          <div className="dr-acts">
-            <button
-              type="button"
-              className="dr-btn dr-btn--white dr-btn--small"
-              onClick={download}
-            >
-              Download<span className="sr-only"> your badge</span>
-            </button>
-          </div>
-        </>
+      {takesTips(membership) ? (
+        <StaffBadge
+          path={staffCodePath}
+          name={shownName}
+          business={business.name}
+          label={`Your badge at ${business.name}`}
+          fileName={`tipme-${business.slug}-${location.slug}-badge.png`}
+        >
+          {(download) => (
+            <>
+              <p className="dr-quiet">
+                Opens your tip page at {business.name}. If you leave, it opens
+                your own page.
+              </p>
+              <div className="dr-acts">
+                <button
+                  type="button"
+                  className="dr-btn dr-btn--white dr-btn--small"
+                  onClick={download}
+                >
+                  Download<span className="sr-only"> your badge</span>
+                </button>
+              </div>
+            </>
+          )}
+        </StaffBadge>
       ) : (
         <p className="dr-quiet">{noCodeWords(membership)}</p>
       )}

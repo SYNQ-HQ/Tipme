@@ -639,7 +639,11 @@ export function DashboardShell({
         {live(
           <RedesignFrame
             pathname={pathname}
-            tabs={posterTabs(navLinks)}
+            tabs={
+              profile
+                ? posterTabs(navLinks)
+                : navLinks.filter((link) => link.phone)
+            }
             more={moreLinks(navLinks, { developers })}
             needsFix={needsFix}
             newUpdates={newUpdates}

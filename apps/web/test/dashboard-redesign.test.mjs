@@ -54,6 +54,16 @@ test('only a rebuilt screen is drawn new, and only with the switch on', () => {
   assert.equal(draws(true, '/dashboard/tips', false), false);
 });
 
+test('a login with no page gets the new Business and Work, and nothing else new', () => {
+  const draws = (pathname, on = true) =>
+    drawsRedesign({ on, pathname, hasPage: false });
+  assert.equal(draws('/dashboard/business'), true);
+  assert.equal(draws('/dashboard/work'), true);
+  assert.equal(draws('/dashboard/business', false), false);
+  for (const path of ['/dashboard', '/dashboard/settings', '/dashboard/tips'])
+    assert.equal(draws(path), false, path);
+});
+
 test('the Pro page is rebuilt (batch 3)', () => {
   assert.equal(isRebuilt('/dashboard/pro'), true);
   assert.equal(isRebuilt('/dashboard/pro/other'), false);
@@ -71,7 +81,7 @@ test('Design my page is rebuilt (batch 3)', () => {
 
 test('screens nobody has approved are never on the rebuilt list', () => {
   for (const path of [
-    '/dashboard/business',
+    '/dashboard/business/apply',
     '/dashboard/giving',
     '/dashboard/developers',
     '/dashboard/welcome',

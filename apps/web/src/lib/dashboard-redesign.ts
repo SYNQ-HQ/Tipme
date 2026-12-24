@@ -62,6 +62,13 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => /^\/dashboard\/(help|whats-new)$/.test(pathname),
   // Work (batch 4, approved 24 Dec 2026).
   (pathname) => pathname === '/dashboard/work',
+  // Business (batch 4, approved 24 Dec 2026).
+  (pathname) => pathname === '/dashboard/business',
+];
+
+/** The rebuilt screens a login with no page of its own (only a business, or a workplace) can use. */
+const PAGELESS: readonly PathTest[] = [
+  (pathname) => /^\/dashboard\/(business|work)$/.test(pathname),
 ];
 
 export const isRebuilt = (
@@ -75,16 +82,17 @@ export function drawsRedesign(
     /** The switch (or a test's preview), read on the server. */
     on: boolean;
     pathname: string;
-    /** False for a login with only a business: it has none of these screens. */
+    /** False for a login with only a business: it has just its own few of these screens. */
     hasPage: boolean;
     /** An address no screen has: the lost page (batch 4, approved 24 Dec 2026). */
     lost?: boolean;
   },
   rebuilt: readonly PathTest[] = REBUILT,
+  pageless: readonly PathTest[] = PAGELESS,
 ): boolean {
   return (
     input.on &&
-    input.hasPage &&
+    (input.hasPage || isRebuilt(input.pathname, pageless)) &&
     (input.lost === true || isRebuilt(input.pathname, rebuilt))
   );
 }

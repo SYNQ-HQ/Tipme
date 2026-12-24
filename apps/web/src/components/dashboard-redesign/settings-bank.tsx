@@ -7,7 +7,8 @@ import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { holderName } from '@/lib/bank-holder-name';
 import { Bone } from './parts';
 
-const savedRow: SavedBankRow = (bank, change) => {
+/** The saved bank as this design draws it, here and in a business's Money. */
+export const savedRow: SavedBankRow = (bank, change) => {
   const holder = holderName(bank.accountName);
   return (
     <>

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { AvatarImage } from '@/components/avatar';
 import { Wordmark } from '@/components/brand';
 import {
+  iconFor,
   NavIcon,
   type NavIconName,
 } from '@/components/dashboard-poster/nav-icons';
@@ -97,6 +98,10 @@ export function RedesignFrameView({
   const fixUnderMore = [...needsFix].some(
     (href) => !TABBAR_HREFS.includes(href),
   );
+  // A login with no page has no Home, Tips, QR or Withdraw: its own pages stand there instead.
+  const bottom = who
+    ? BOTTOM
+    : tabs.slice(0, 4).map((link) => ({ ...link, icon: iconFor(link.href) }));
   return (
     <>
       <div className="dr-in">
@@ -117,18 +122,16 @@ export function RedesignFrameView({
             ))}
           </nav>
           {bell}
-          {who && (
-            <button
-              type="button"
-              className="dr-me"
-              aria-label="Your account and more pages"
-              aria-haspopup="dialog"
-              aria-expanded={moreOpen}
-              onClick={onMore}
-            >
-              <Avatar who={who} size={44} />
-            </button>
-          )}
+          <button
+            type="button"
+            className={who ? 'dr-me' : 'dps-icon'}
+            aria-label="Your account and more pages"
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            onClick={onMore}
+          >
+            {who ? <Avatar who={who} size={44} /> : <NavIcon name="more" />}
+          </button>
         </header>
         <div className="dr-page">
           {!online && (
@@ -141,8 +144,12 @@ export function RedesignFrameView({
           {children}
         </div>
       </div>
-      <nav className="dr-bottom" aria-label="Main, bottom">
-        {BOTTOM.map((link) => (
+      <nav
+        className="dr-bottom"
+        aria-label="Main, bottom"
+        data-items={bottom.length + 1}
+      >
+        {bottom.map((link) => (
           <Link
             key={link.href}
             href={link.href}
