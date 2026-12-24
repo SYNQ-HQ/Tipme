@@ -718,3 +718,69 @@ test('no words call an open invitation staff', () => {
       /Your \d+ staff|You have \d+ staff/,
     );
 });
+
+// business_free_limits (owner, 24 Dec 2026): when Business Pro ends, only what Free covers can take tips.
+const LIMITED = {
+  applies: true,
+  startsAt: '2027-01-15T09:00:00Z',
+  overLimit: true,
+  staffLimit: 3,
+  locationLimit: 1,
+  chosen: false,
+  locationId: 'l1',
+  memberIds: ['a', 'b', 'c'],
+  emptySeats: 0,
+  pausedLocationIds: ['l2', 'l3', 'l4'],
+  pausedMemberIds: ['d', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'],
+  canChange: true,
+  canChangeFrom: null,
+};
+
+test('Free’s limits on: no plan words say everyone keeps taking tips', () => {
+  const v = view(ENDED, { free: LIMITED });
+  assert.equal(
+    say(v),
+    'Free covers 3 staff at one place, so 9 of your staff can’t take tips here now. Everyone is still on your team.',
+  );
+  assert.equal(
+    v.usage[0].note,
+    'Includes open invitations. You can’t add more on Free.',
+  );
+  assert.equal(v.usage[1].note, 'You can’t add more on Free.');
+  assert.equal(
+    view(GRACE, { free: { ...LIMITED, applies: false } }).slips[0].body,
+    'After that Example Café goes back to Free, and only 3 staff at one place can take tips here. Nobody leaves your team.',
+  );
+  // Told, but not started yet: the day it starts, never "now".
+  assert.equal(
+    say(
+      view(ENDED, {
+        free: { ...LIMITED, applies: false, startsAt: '2027-01-22T09:00:00Z' },
+      }),
+    ),
+    'From 22 January 2027, only 3 staff at one place can take tips here. Everyone is still on your team.',
+  );
+  const lapsed = lapseCopy({
+    lapsedAt: '2027-01-15T09:00:00Z',
+    usage: usage('free', 12, 4),
+    owner: true,
+    pro: ENDED,
+    free: LIMITED,
+  });
+  assert.equal(
+    lapsed.body,
+    'Free covers 3 staff at one place, so 9 of your staff can’t take tips here now. Everyone is still on your team.',
+  );
+  assert.equal(
+    limit({ kind: 'place', places: ['Lekki', 'Yaba'], free: LIMITED }).body,
+    'With Business Pro you can open up to 25, each with its own QR code and page.',
+  );
+  for (const said of [v, lapsed])
+    assert.doesNotMatch(JSON.stringify(said), /keep(s)? (working|taking)/);
+});
+
+test('Free’s limits on but within them: the words are today’s', () => {
+  const within = { ...LIMITED, overLimit: false, applies: false };
+  assert.deepEqual(view(ENDED, { free: within }), view(ENDED));
+  assert.deepEqual(view(GRACE, { free: within }), view(GRACE));
+});

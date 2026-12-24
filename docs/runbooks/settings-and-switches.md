@@ -234,9 +234,9 @@ in one order:
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 
-`business_free_limits` (money, off by default, no variable, needs `business_pro`) limits who can take tips at a
-business whose Business Pro has ended to what Business Free covers: 3 staff at 1 location. Nobody is removed. The server
-part is built; it is marked not built, so admin can't turn it on, until the screens where owners choose who are in.
+`business_free_limits` (money, off by default, no variable, needs `dashboard_redesign`) limits who can take tips at a
+business whose Business Pro has ended to what Business Free covers: 3 staff at 1 location. Nobody is removed. Owners
+choose who on the redesigned Business page, so `dashboard_redesign` must be on first. With `business_pro` off nobody is paused.
 
 - **Who is affected:** only a business whose Business Pro has ended and that has more than 3 staff or 1 open location. The
   minute job `pro.expire` works through them.
@@ -252,7 +252,7 @@ part is built; it is marked not built, so admin can't turn it on, until the scre
 
 ### Switches with nothing built behind them (16 Nov 2026)
 
-`withdrawal_pin` and `business_free_limits` wait for their screens (above). `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
+`team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
 route reads it) gate nothing yet. (`you_collect` was marked too, from its schema on 19 Nov 2026 until its last task
 built it on 22 Nov 2026, and `own_checkout` until its page was built on 22 Dec 2026.) They stay in `FEATURE_SWITCHES`, so stored rows and old variables stay valid, but
 the catalogue marks them `notBuilt`: `/ops/switches` lists them with a "Not built yet" tag and no "Turn on", and the

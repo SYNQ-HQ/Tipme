@@ -435,10 +435,9 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: true,
     default: false,
     env: null,
-    needs: 'business_pro',
-    // The server part only (24 Dec 2026). The screens that let an owner choose, and today's plan
-    // words that say everyone keeps taking tips, come next: that step removes this mark.
-    notBuilt: true,
+    // Only the redesigned Business lets an owner choose who. The server also asks for business_pro:
+    // with that off nobody is paused.
+    needs: 'dashboard_redesign',
   },
 };
 

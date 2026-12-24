@@ -50,6 +50,7 @@ export function LimitMoment({
     places: business.locations
       .filter((location) => !location.closed)
       .map((location) => location.name),
+    free: business.freeLimits,
   });
   // The form the person was in is gone: carry on reading from here.
   const box = useRef<HTMLDivElement>(null);

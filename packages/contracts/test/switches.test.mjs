@@ -395,14 +395,10 @@ test('tip_refunds is a money switch, off by default, seeded from TIP_REFUNDS (on
 
 // 16 Nov 2026: a switch with nothing built behind it stays registered (stored rows and old variables
 // stay valid) but is marked, so admin can't offer turning it on and the API refuses it.
-test('team_tips, business_owners and business_free_limits (until its screens) are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
+test('team_tips and business_owners are marked not built; every other switch is built (developer_app_fees since 21 Dec 2026)', async () => {
   const { featureSwitchBuilt } = await import('../dist/index.js');
   const notBuilt = FEATURE_SWITCHES.filter((key) => !featureSwitchBuilt(key));
-  assert.deepEqual(notBuilt.sort(), [
-    'business_free_limits',
-    'business_owners',
-    'team_tips',
-  ]);
+  assert.deepEqual(notBuilt.sort(), ['business_owners', 'team_tips']);
   for (const key of notBuilt) {
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].notBuilt, true, key);
     assert.equal(FEATURE_SWITCH_CATALOGUE[key].default, false, key);
@@ -573,22 +569,27 @@ test('withdrawal_pin is a money switch, off by default, and needs the redesigned
   assert.equal(entry.notBuilt, undefined);
   // On without a screen to set or enter a PIN, nobody could withdraw.
   assert.equal(featureSwitchNeeds('withdrawal_pin'), 'dashboard_redesign');
-  assert.deepEqual(featureSwitchNeededBy('dashboard_redesign'), [
+  assert.deepEqual(featureSwitchNeededBy('dashboard_redesign').sort(), [
+    'business_free_limits',
     'withdrawal_pin',
   ]);
   assert.equal(featureSwitchNeeds('dashboard_redesign'), null);
 });
 
 // Business Free's limits after Business Pro (owner, 24 Dec 2026).
-test('business_free_limits is a money switch, off by default, needs Business Pro and waits for its screens', async () => {
+test('business_free_limits is a money switch, off by default, and needs the redesigned dashboard, where owners choose who', async () => {
   const { featureSwitchNeeds } = await import('../dist/index.js');
   const entry = FEATURE_SWITCH_CATALOGUE.business_free_limits;
   assert.equal(entry.money, true);
   assert.equal(entry.default, false);
   assert.equal(entry.seed, undefined);
   assert.equal(entry.env, null);
-  assert.equal(featureSwitchNeeds('business_free_limits'), 'business_pro');
-  assert.equal(entry.notBuilt, true);
+  assert.equal(
+    featureSwitchNeeds('business_free_limits'),
+    'dashboard_redesign',
+  );
+  assert.equal(entry.notBuilt, undefined);
+  assert.match(entry.description, /Needs Business Pro on/);
   assert.match(entry.description, /Nobody is removed/);
   assert.match(entry.description, /already started still complete/);
 });
