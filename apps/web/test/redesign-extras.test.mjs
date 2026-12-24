@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { drawsRedesign, isRebuilt } from '../src/lib/dashboard-redesign.ts';
 import {
+  lengthWords,
+  newsDay,
   referredLines,
   referredName,
   squeezeWords,
 } from '../src/lib/redesign-extras.ts';
 
-// The redesigned Referrals and lost pages (batch 4, approved 24 Dec 2026).
+// The redesigned Referrals, lost pages, Help and What's new (batch 4, approved 24 Dec 2026).
 
 const person = (extra = {}) => ({
   name: 'ada_bakes',
@@ -75,4 +77,30 @@ test('the heart counts its squeezes', () => {
   assert.equal(squeezeWords(2), '2 squeezes');
   assert.equal(squeezeWords(10), '10 squeezes. You have a good heart.');
   assert.equal(squeezeWords(11), '11 squeezes');
+});
+
+test('Help and What’s new are rebuilt', () => {
+  assert.equal(isRebuilt('/dashboard/help'), true);
+  assert.equal(isRebuilt('/dashboard/whats-new'), true);
+  assert.equal(isRebuilt('/dashboard/help/other'), false);
+});
+
+test('a message’s length is said only near its limit', () => {
+  assert.deepEqual(lengthWords(1600, 2000), { words: '', over: false });
+  assert.deepEqual(lengthWords(1601, 2000), {
+    words: '1,601 of 2,000.',
+    over: false,
+  });
+  assert.deepEqual(lengthWords(2014, 2000), {
+    words: '2,014 of 2,000.',
+    over: true,
+  });
+});
+
+test('an update’s day is Today in Lagos, and names the year only when it isn’t this one', () => {
+  // 00:30 on the 24th in Lagos, still the 23rd in London.
+  const now = new Date('2026-12-23T23:30:00Z');
+  assert.equal(newsDay('2026-12-24', now), 'Today');
+  assert.equal(newsDay('2026-12-18', now), '18 December');
+  assert.equal(newsDay('2025-12-18', now), '18 December 2025');
 });

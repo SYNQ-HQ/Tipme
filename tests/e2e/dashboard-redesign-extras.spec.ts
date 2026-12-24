@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, signUpRecipient } from './helpers';
 import { redesignOn } from './redesign-preview';
 
-// The redesigned Referrals and lost pages (batch 4, approved 24 Dec 2026).
+// The redesigned Referrals, lost pages, Help and What's new (batch 4, approved 24 Dec 2026).
 
 test.slow();
 
@@ -199,4 +199,135 @@ test('with the redesign off both lost pages stay as they are', async ({
     page.getByRole('heading', { name: /We can’t find that page\./ }),
   ).toBeVisible();
   await expect(page.locator('main.dr, .site-lost')).toHaveCount(0);
+});
+
+test('Help sends a request, says so, lists it, and an empty one is refused @mobile', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  await page.goto('/dashboard/help');
+  const main = page.locator('main.dr');
+  await expect(main.getByText('None yet.')).toBeVisible();
+  await expect(main.getByText('How much do I keep?')).toBeVisible();
+  const words = main.getByLabel('Tell us what happened');
+  await main.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(main.getByRole('alert')).toHaveText('Tell us what happened.');
+  await expect(words).toBeFocused();
+  await main.getByRole('button', { name: 'My page' }).click();
+  await words.fill('My cover shows sideways.');
+  await expect(main).not.toContainText('of 2,000');
+  await expectAccessible(page);
+  await main.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(main.getByText('We’ll reply by email.')).toBeVisible();
+  await expect(words).toHaveValue('');
+  const requests = main.getByRole('region', { name: 'Your requests' });
+  await expect(requests.getByRole('listitem')).toHaveCount(1);
+  await expect(requests).toContainText('My page');
+  await expect(requests).toContainText('Waiting');
+});
+
+test('Help keeps what was written when it can’t be sent, and still sends with its list unread', async ({
+  page,
+  context,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  let refuse = true;
+  await page.route('**/v1/me/support', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL_ERROR', message: 'No' } },
+        })
+      : refuse
+        ? route.fulfill({
+            status: 409,
+            json: { error: { code: 'SUPPORT_TOO_MANY_OPEN', message: 'No' } },
+          })
+        : route.fallback(),
+  );
+  await page.goto('/dashboard/help');
+  const main = page.locator('main.dr');
+  await expect(
+    main.getByText('They didn’t load. You can still send a new one.'),
+  ).toBeVisible();
+  const words = main.getByLabel('Tell us what happened');
+  await words.fill('My withdrawal has not come.');
+  await main.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(main.getByText('You have 3 requests waiting.')).toBeVisible();
+  await expect(words).toHaveValue('My withdrawal has not come.');
+  await context.setOffline(true);
+  await expect(
+    main.getByRole('button', { name: 'Send when you’re back online' }),
+  ).toBeDisabled();
+  await context.setOffline(false);
+  refuse = false;
+  await main.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(main.getByText('We’ll reply by email.')).toBeVisible();
+});
+
+const entry = (number: number, liveOn: string, pro = false) => ({
+  number,
+  line: `Update number ${number}.`,
+  pro,
+  liveOn,
+  liveAt: `${liveOn}T09:00:00Z`,
+});
+
+test('What’s new lists updates by day, marks them seen, and says when there are none @mobile', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  let entries = [
+    entry(3, '2025-12-18', true),
+    entry(2, '2025-12-18'),
+    entry(1, '2025-12-04'),
+  ];
+  const seen: string[] = [];
+  await page.route('**/v1/me/whats-new', (route) =>
+    route.fulfill({ json: { data: { entries, unseen: entries.length } } }),
+  );
+  await page.route('**/v1/me/whats-new/seen', (route) => {
+    seen.push(route.request().postData() ?? '');
+    return route.fulfill({ json: { data: { unseen: 0 } } });
+  });
+  await page.goto('/dashboard/whats-new');
+  const main = page.locator('main.dr');
+  await expect(main.getByRole('article')).toHaveCount(2);
+  await expect(main.getByRole('article').first()).toContainText(
+    '18 December 2025',
+  );
+  await expect(
+    main.getByRole('listitem').filter({ hasText: 'number 3' }),
+  ).toContainText('Pro');
+  await expect.poll(() => seen.length).toBeGreaterThan(0);
+  await expectAccessible(page);
+  entries = [];
+  await page.reload();
+  await expect(main.getByText('Nothing new yet')).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('updates that didn’t load can be tried again', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  let broken = true;
+  await page.route('**/v1/me/whats-new', (route) =>
+    broken
+      ? route.fulfill({
+          status: 500,
+          json: { error: { code: 'INTERNAL_ERROR', message: 'No' } },
+        })
+      : route.fulfill({ json: { data: { entries: [], unseen: 0 } } }),
+  );
+  await page.goto('/dashboard/whats-new');
+  const main = page.locator('main.dr');
+  await expect(main.getByText('Updates didn’t load.')).toBeVisible();
+  broken = false;
+  await main.getByRole('button', { name: 'Try again' }).click();
+  await expect(main.getByText('Nothing new yet')).toBeVisible();
 });

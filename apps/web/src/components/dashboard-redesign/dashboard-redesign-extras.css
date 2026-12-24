@@ -1,6 +1,6 @@
 /*
- * The redesigned Referrals and the dashboard's lost page (approved on the review board, 24 Dec
- * 2026). Behind dashboard_redesign: every rule sits under .dr. The heart is components/heart's, the
+ * The redesigned Referrals, the dashboard's lost page, Help and What's new (approved on the review
+ * board, 24 Dec 2026). Behind dashboard_redesign: every rule sits under .dr. The heart is components/heart's, the
  * tiles the earnings sheet's, the rows and filters the tips sheet's, the panel the withdraw sheet's.
  */
 
@@ -115,4 +115,113 @@
 .dr .dr-lost .dr-acts {
   justify-content: center;
   margin-top: 20px;
+}
+
+/* ---------- Help ---------- */
+.dr .dr-sent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+  padding: 16px 20px;
+  border-radius: 28px;
+  background: #cdb4ff;
+  color: #0b0b0b;
+}
+.dr .dr-sent b {
+  display: block;
+  font-weight: 700;
+}
+.dr .dr-sent .dps-i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.6;
+}
+.dr .dr-input--words {
+  height: auto;
+  min-height: 132px;
+  padding: 12px 15px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.dr .dr-fine .dr-over {
+  color: #b3261e;
+  font-weight: 600;
+}
+.dr[data-look='dark'] .dr-fine .dr-over {
+  color: #ff9b93;
+}
+.dr .dr-helpside {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.dr .dr-why--in {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr .dr-card__top + .dr-why--in {
+  border-top: 0;
+}
+.dr .dr-why--in:last-child p {
+  padding-bottom: 4px;
+}
+.dr .dr-foot a.dr-foot__mail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -11px 0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---------- What's new ---------- */
+.dr .dr-news article {
+  padding: 16px 0;
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr .dr-news article:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+.dr .dr-news h2 {
+  margin: 0;
+  color: var(--dr-card-quiet);
+  font: inherit;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.dr .dr-news ul {
+  max-width: 44em;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-news li {
+  padding: 5px 0;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dr .dr-news__pro {
+  margin-left: 4px;
+  background: #3a2a63;
+  color: #dccbff;
+}
+.dr .dr-newsnone {
+  padding: 28px 20px 30px;
+  text-align: center;
+}
+.dr .dr-newsnone .dr-squeeze {
+  margin-bottom: 18px;
+}
+@media (min-width: 861px) {
+  .dr .dr-news article {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    align-items: baseline;
+  }
 }

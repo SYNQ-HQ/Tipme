@@ -58,6 +58,8 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/studio',
   // Referrals (batch 4, approved 24 Dec 2026).
   (pathname) => pathname === '/dashboard/referrals',
+  // Help and What's new (batch 4, approved 24 Dec 2026).
+  (pathname) => /^\/dashboard\/(help|whats-new)$/.test(pathname),
 ];
 
 export const isRebuilt = (

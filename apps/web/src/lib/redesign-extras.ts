@@ -1,7 +1,8 @@
 import type { MyReferrals } from '@tipme/contracts';
 import { stageDay } from './referral-dates.ts';
+import { dayLabel } from './whats-new.ts';
 
-// Words for the redesigned Referrals and lost pages (batch 4, approved 24 Dec 2026). Pure, so unit
+// Words for the redesigned Referrals, lost pages, Help and What's new (batch 4, approved 24 Dec 2026). Pure, so unit
 // tested. Relative imports only: node --test reads this file.
 
 export type ReferredPerson = NonNullable<MyReferrals['people']>[number];
@@ -44,4 +45,29 @@ export function squeezeWords(count: number): string {
   return count === 10
     ? '10 squeezes. You have a good heart.'
     : `${count} squeezes`;
+}
+
+/** How much of a limit a message uses, said only once it's past four fifths of it. */
+export function lengthWords(
+  length: number,
+  limit: number,
+): { words: string; over: boolean } {
+  const n = (value: number) => value.toLocaleString('en-NG');
+  return {
+    words: length > limit * 0.8 ? `${n(length)} of ${n(limit)}.` : '',
+    over: length > limit,
+  };
+}
+
+/** The Lagos calendar day (YYYY-MM-DD) of an instant. */
+const lagosDay = (at: Date): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(at);
+
+/** An update's day: Today, then "18 December", with the year only when it isn't this one. */
+export function newsDay(liveOn: string, now: Date): string {
+  const today = lagosDay(now);
+  if (liveOn === today) return 'Today';
+  const full = dayLabel(liveOn);
+  const year = ` ${today.slice(0, 4)}`;
+  return full.endsWith(year) ? full.slice(0, -year.length) : full;
 }

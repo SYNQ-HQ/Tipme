@@ -41,9 +41,9 @@ test('off, Tips is as it is today; on, only rebuilt screens change', async ({
     .click();
   await page
     .locator('dialog.dr-more')
-    .getByRole('link', { name: 'Help' })
+    .getByRole('link', { name: 'Register an organisation' })
     .click();
-  await expect(page).toHaveURL(/\/dashboard\/help/);
+  await expect(page).toHaveURL(/\/dashboard\/giving/);
   await expect(page.locator('main.dr')).toHaveCount(0);
 });
 

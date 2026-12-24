@@ -75,8 +75,6 @@ test('screens nobody has approved are never on the rebuilt list', () => {
     '/dashboard/giving',
     '/dashboard/developers',
     '/dashboard/welcome',
-    '/dashboard/whats-new',
-    '/dashboard/help',
   ])
     assert.equal(isRebuilt(path), false, path);
 });
