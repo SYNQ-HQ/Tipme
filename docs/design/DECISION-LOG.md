@@ -882,3 +882,13 @@ and Publish stay together, and Publish waits until something changed. A block op
 the page whole or not at all. The glad heart shows once the server says the design is live. TipMe's own covers wait
 for Publish like everything else (owner, 24 December); a draft cover may now be one of them. Today's editors still save one
 at once, and the last one chosen wins. A cover published after Pro ended is kept as any choice is through a lapse.
+
+## 2026-12-24 — The redesigned dashboard, batch 4
+
+Approved on the review board. The account menu, notifications, Referrals, the lost pages, Help, What's new, Work, Business,
+Create your business, Print your codes, the pages a customer sees at a business, and Developers. The owner's answers:
+long names in the account menu end in dots; a notification that opens something has a small arrow, not the words "Opens
+Settings"; sound and light or dark are set only in Settings; Business has eight parts. The heart may show that nothing is
+new, that a business was sent to TipMe, and that a place isn't taking tips, never on a failed payment or withdrawal. The
+same withdrawal PIN covers business and app withdrawals. When Business Pro ends everyone stays on the team, and the owner
+picks who Business Free lets take tips; a customer reads only that the person isn't taking tips there right now.

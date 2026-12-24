@@ -1,3 +1,15 @@
+# Current task: the redesigned dashboard, batch 4 (24 December 2026)
+
+- The owner approved batch 4 on the review board and said to build it. One branch and draft PR per screen, stacked on `feat/business-free-limits`, behind `dashboard_redesign` (off). None merged, deployed or switched on without the owner. Batch 5 (supporters and sign-up) isn't approved to build.
+- Step 16, `feat/dashboard-redesign-menu`: the account menu and notifications.
+- Step 17, `feat/dashboard-redesign-extras`: Referrals and the lost pages.
+- Step 18, `feat/dashboard-redesign-help`: Help and What's new.
+- Step 19, `feat/dashboard-redesign-work`: Work.
+- Step 20, `feat/dashboard-redesign-business`: Business in eight parts, with the choice of who takes tips on Business Free. It removes the "not built" mark from `business_free_limits`.
+- Step 21, `feat/dashboard-redesign-codes`: Create your business and Print your codes.
+- Step 22, `feat/dashboard-redesign-place`: the pages a customer sees at a business.
+- Step 23, `feat/dashboard-redesign-developers`: Developers, the last of batch 4.
+
 # Current task: Business Free's limits after Business Pro (24 December 2026)
 
 - Branch `feat/business-free-limits`, on top of `feat/pin-business-and-apps`; server only, not pushed or merged. The owner's rule of 24 Dec 2026 (`docs/00-DECISIONS.md`, "When Business Pro ends"), behind `business_free_limits`: off, and marked not built. Migration 0183.
