@@ -1,7 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import type {
   AppEarningsView,
   AppEarningsWithdrawal,
@@ -74,13 +81,11 @@ function Earned({ clientId }: { clientId: string }) {
       />
     );
   const some = (minor: string) => BigInt(minor) > BigInt(0);
-  const row = (title: string, small: string, minor: string) => (
+  const row = (title: string, small: ReactNode, minor: string) => (
     <div className="dr-row">
       <span className="dr-row__words">
         <b>{title}</b>
-        <small>
-          <Sentence text={small} />
-        </small>
+        <small>{small}</small>
       </span>
       <b>
         <Money minor={minor} />
@@ -152,9 +157,15 @@ function Earned({ clientId }: { clientId: string }) {
           {view.belowZero &&
             row(
               'Owed back',
-              view.belowZeroCause
-                ? `A bank took back a ${formatNaira(view.belowZeroCause.tipAmountMinor)} tip to @${view.belowZeroCause.handle}`
-                : 'A bank took back a tip',
+              view.belowZeroCause ? (
+                <>
+                  A bank took back a{' '}
+                  <Money minor={view.belowZeroCause.tipAmountMinor} /> tip to @
+                  {view.belowZeroCause.handle}
+                </>
+              ) : (
+                'A bank took back a tip'
+              ),
               view.balanceMinor.replace(/^-/, ''),
             )}
         </div>

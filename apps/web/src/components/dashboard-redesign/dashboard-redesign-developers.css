@@ -655,6 +655,7 @@
   }
   .dr .dr-log td:nth-child(5) code {
     font-size: 13px;
+    font-weight: var(--weight-quiet);
     letter-spacing: -0.03em;
   }
 }
