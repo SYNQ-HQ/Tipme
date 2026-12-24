@@ -23,7 +23,7 @@ export function Money({ minor }: { minor: string | number | bigint }) {
   );
 }
 
-const AMOUNT = /([−-]?₦\d[\d,]*(?:\.\d+)?)/;
+const AMOUNT = /([−-]?(?:₦|NGN\s?)\d[\d,]*(?:\.\d+)?)/;
 
 /** A sentence made elsewhere with amounts in it: each is hidden as <Money> hides one. */
 export function Sentence({ text }: { text: string }) {

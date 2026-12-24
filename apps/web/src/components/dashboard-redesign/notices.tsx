@@ -1,11 +1,10 @@
 'use client';
 import Link from 'next/link';
 import type { NotificationView } from '@tipme/contracts';
-import { AmountText } from '@/components/dashboard-poster/hidden-amount';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { tipWhen } from '@/lib/poster-tips';
 import { noticeHref, noticeIcon } from '@/lib/redesign-menu';
-import { Bone } from './parts';
+import { Bone, Sentence } from './parts';
 
 /**
  * What the bell's sheet holds in the redesign (batch 4, approved 24 Dec 2026). The bell itself
@@ -98,11 +97,11 @@ function Row({
       <span>
         {/* The server writes amounts into both, so both hide them. */}
         <b>
-          <AmountText text={n.title} />
+          <Sentence text={n.title} />
           {!n.read && <span className="sr-only">, new</span>}
         </b>
         <span className="dr-noticerow__body">
-          <AmountText text={n.body} />
+          <Sentence text={n.body} />
         </span>
         <small>{tipWhen(n.createdAt, now)}</small>
       </span>

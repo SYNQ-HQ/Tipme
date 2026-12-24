@@ -82,8 +82,9 @@ test('a tip’s notification is new, opens that tip, and is read the next time @
   await tipAsVisitor(browser, handle, { name: 'Bola T' });
   await redesignOn(page);
   await page.goto('/dashboard/withdraw');
+  // Two: the tip, and that it was their first.
   await expect(
-    page.getByRole('button', { name: 'Notifications, 1 unread' }),
+    page.getByRole('button', { name: 'Notifications, 2 unread' }),
   ).toBeVisible({ timeout: 20_000 });
   const bell = await openBell(page);
   const row = bell.getByRole('link', { name: /You got a tip/ });
@@ -136,8 +137,9 @@ test('a list that didn’t load says so, keeps what’s unread, and loads on Try
       marked.push(request.method());
   });
   await page.goto('/dashboard');
+  // Two: the tip, and that it was their first.
   await expect(
-    page.getByRole('button', { name: 'Notifications, 1 unread' }),
+    page.getByRole('button', { name: 'Notifications, 2 unread' }),
   ).toBeVisible({ timeout: 20_000 });
   const bell = await openBell(page);
   await expect(bell.getByRole('alert')).toContainText('They didn’t load.');
