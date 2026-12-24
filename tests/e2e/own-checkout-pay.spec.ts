@@ -169,18 +169,55 @@ test('a card: the tip form, our page, then the receipt; the email and the secret
   page,
 }) => {
   const check = watched(page);
+  // Nobody is signed in, so no account is asked for.
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/v1/me/')) asked.push(request.url());
+  });
   const tipId = await toPayment(page);
+  await expect(page.getByLabel('Email for this payment')).toHaveValue('');
   await page.getByLabel('Email for this payment').fill(EMAIL);
   await fillCard(page, '4242 4242 4242 4242');
   await pay(page).click();
   await page.waitForURL(`**/tip/${tipId}`);
   await receipt(page);
   await check();
+  expect(asked).toEqual([]);
   // Back never offers to pay again: the receipt took this page's place.
   await page.goto(`/pay/${tipId}`);
   await at(page, 'paid');
   await page.getByRole('link', { name: 'See your receipt' }).click();
   await receipt(page);
+});
+
+test('someone signed in to TipMe finds their email in the field; only the email goes along @alone', async ({
+  page,
+}, testInfo) => {
+  const { email } = await signUpRecipient(page, testInfo);
+  const tipId = await toPayment(page);
+  const field = page.getByLabel('Email for this payment');
+  await expect(field).toHaveValue(email);
+  await expect(page.getByText('From your TipMe account.')).toBeVisible();
+  // The partner's script runs here, so this page may not read the account itself.
+  const read = await page.evaluate(
+    (url) =>
+      fetch(url, { credentials: 'include' }).then(
+        () => 'read',
+        () => 'refused',
+      ),
+    `${API_ORIGIN}/v1/me/account`,
+  );
+  expect(read).toBe('refused');
+  await fillCard(page, '4242 4242 4242 4242');
+  await pay(page).click();
+  await page.waitForURL(`**/tip/${tipId}`);
+  await receipt(page);
+  expect(
+    await page.evaluate(
+      (id) => sessionStorage.getItem(`tipme.email.${id}`),
+      tipId,
+    ),
+  ).toBeNull();
 });
 
 test('declined, then paid with another card on the same tip @alone', async ({

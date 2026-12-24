@@ -64,10 +64,7 @@ test('collect copy is the spec’s, and never names the partner or says wallet, 
     'Reminder, day 28': [COLLECT_COPY.reminderLast('{date}')],
     'Paused (recipient)': [COLLECT_COPY.pausedRecipient],
     'Paused (supporter)': [COLLECT_COPY.pausedSupporter('{Name}')],
-    Receipt: [
-      COLLECT_COPY.receipt('{Name}'),
-      COLLECT_COPY.receiptPassOn('{Name}'),
-    ],
+    Receipt: [COLLECT_COPY.receipt('{Name}')],
     'First withdrawal cap': [COLLECT_COPY.firstWithdrawalCap('{amount}')],
     'Dispute hold': [COLLECT_COPY.disputeHold('{amount}')],
   };
@@ -111,10 +108,6 @@ test('the strings that take a value put it where the spec does', () => {
   assert.equal(
     COLLECT_COPY.firstWithdrawalCap('₦20,000'),
     'Your first withdrawal can be up to ₦20,000.',
-  );
-  assert.equal(
-    COLLECT_COPY.receiptPassOn('Ada'),
-    'TipMe passes your tip on to Ada.',
   );
   assert.equal(
     COLLECT_COPY.verified,

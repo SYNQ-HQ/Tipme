@@ -265,7 +265,7 @@ The bank form's lines (name hint, name missing, finding the account, account not
 | Reminder, day 28       | "Add your bank account by {date}, or your page will pause new tips."                    |
 | Paused (recipient)     | "Your page has paused tips. Add your bank account to start taking tips again."          |
 | Paused (supporter)     | "{Name} can’t take tips right now. Please try again later."                             |
-| Receipt                | "Paid to TipMe for {Name}" · "TipMe passes your tip on to {Name}."                      |
+| Receipt                | "Paid to TipMe for {Name}"                                                              |
 | First withdrawal cap   | "Your first withdrawal can be up to {amount}." (in the New accounts box)                |
 | Dispute hold           | "A payment to you is being questioned. We’ve held {amount} until it’s settled."         |
 

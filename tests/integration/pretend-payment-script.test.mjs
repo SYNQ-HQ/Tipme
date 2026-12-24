@@ -115,7 +115,7 @@ test('the script and its frames: only TipMe’s site may frame them, and nothing
   for (const query of [
     'part=%3Cscript%3E',
     'part=cardNumber&color=%22%3E%3Cscript%3Ealert(1)',
-    'part=cardNumber&canvas=red%7D%3C/style%3E',
+    'part=cardNumber&fill=red%7D%3C/style%3E',
   ]) {
     const odd = await fetch(
       `${stack.api}/v1/mock-provider/browser/frame?${query}`,

@@ -51,7 +51,7 @@ const colour = z.string().regex(/^#[0-9a-f]{6}$/i);
 const frameQuery = z.object({
   part: z.enum(MOCK_FRAME_PARTS),
   color: colour.default('#7a32f9'),
-  canvas: colour.optional(),
+  fill: colour.optional(),
   text: colour.default('#1d1a17'),
   edge: colour.default('#6f6a63'),
 });
@@ -106,7 +106,7 @@ export class MockPaymentScriptController implements OnApplicationShutdown {
     );
     return mockFrameHtml({
       ...parsed.data,
-      canvas: parsed.data.canvas,
+      fill: parsed.data.fill,
       webOrigin: this.webOrigin,
     });
   }

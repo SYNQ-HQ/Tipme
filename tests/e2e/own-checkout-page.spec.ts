@@ -108,6 +108,8 @@ interface World {
   look?: { style: string; css: string; preload: null } | null;
   token?: boolean;
   flag?: 'transfer' | 'accepted';
+  /** The email the page before left for someone signed in (lib/pay/own-email.ts). */
+  email?: string;
 }
 
 /** Answers everything the page asks, then opens it as the tip form does: with its token kept. */
@@ -144,11 +146,12 @@ async function visit(page: Page, world: World = {}) {
     route.fulfill({ status: 200, json: { data: world.look ?? null } }),
   );
   await page.addInitScript(
-    ([id, token, flag]) => {
+    ([id, token, flag, email]) => {
+      if (email) sessionStorage.setItem(`tipme.email.${id}`, email);
       if (token) sessionStorage.setItem(`tipme.token.${id}`, 'token-1');
       if (flag) sessionStorage.setItem(`tipme.pay.${id}`, flag);
     },
-    [ID, world.token !== false, world.flag ?? ''] as const,
+    [ID, world.token !== false, world.flag ?? '', world.email ?? ''] as const,
   );
   await page.goto(`/pay/${ID}`);
 }
@@ -381,6 +384,19 @@ test.describe('PY1: choose how to pay', () => {
     await drawn(page, 'py1-dark');
   });
 
+  test('someone signed in to TipMe finds their email there, and can change it', async ({
+    page,
+  }) => {
+    await visit(page, { email: 'ada@example.com' });
+    await at(page, 'form');
+    await expect(emailField(page)).toHaveValue('ada@example.com');
+    await expect(page.getByText('From your TipMe account.')).toBeVisible();
+    await emailField(page).fill(EMAIL);
+    await expect(page.getByText('TipMe doesn’t keep it.')).toBeVisible();
+    await emailField(page).fill('');
+    await expect(emailField(page)).toHaveValue('');
+  });
+
   test('in the creator’s style', async ({ page }) => {
     await visit(page, { look: { style: 'linen', css: LINEN, preload: null } });
     await at(page, 'form');
@@ -393,7 +409,7 @@ test.describe('PY1: choose how to pay', () => {
     // The partner's boxes take the style's colour.
     await expect(page.locator('iframe[title="Card number"]')).toHaveAttribute(
       'src',
-      /color=%23c4362b&canvas=%23fffdf8&text=%232b2520&edge=%236a5f55/i,
+      /color=%23c4362b&fill=%23fffdf8&text=%232b2520&edge=%236a5f55/i,
     );
     await drawn(page, 'py1-linen');
   });

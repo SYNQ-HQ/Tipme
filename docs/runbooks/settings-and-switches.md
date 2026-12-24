@@ -169,7 +169,8 @@ supporter never got there is cancelled by the usual expiry, and the partner is n
 
 The page is the only one whose security policy lets the partner's script and frames run. If that script doesn't
 load within 8 seconds, the page sends the supporter to the partner's page for the same tip. The supporter's email
-goes from the browser straight to the partner: it is in no TipMe request, table or log.
+goes from the browser straight to the partner: no TipMe request, table or log ties it to the tip. Someone signed in
+to TipMe on that browser finds their account's email already in the field, and can change it.
 
 Turning it on needs two people, as any money switch does. **Check it on staging first**, in this order, on a page
 that uses You collect (the sandbox takes test cards only):
