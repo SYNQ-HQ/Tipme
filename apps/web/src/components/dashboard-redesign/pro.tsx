@@ -27,7 +27,8 @@ import { PaySheet, Price } from './pro-pay';
 
 const PRO_SIGNALS = ['pro.changed', 'profile.changed'] as const;
 /** The tip the two rates are shown on. */
-const SAMPLE_TIP_MINOR = 500_000;
+// Not ₦5,000: that is what Pro costs, and the page must never look like it holds a typed-in price.
+const SAMPLE_TIP_MINOR = 1_000_000;
 
 /**
  * The redesigned Pro page (approved on the review board, 24 Dec 2026): what Pro costs and gives, when
