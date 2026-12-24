@@ -107,6 +107,7 @@ import '@/components/dashboard-redesign/dashboard-redesign-qr.css';
 import '@/components/dashboard-redesign/dashboard-redesign-campaign.css';
 import '@/components/dashboard-redesign/dashboard-redesign-print.css';
 import '@/components/dashboard-redesign/dashboard-redesign-pro.css';
+import '@/components/dashboard-redesign/dashboard-redesign-settings.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },

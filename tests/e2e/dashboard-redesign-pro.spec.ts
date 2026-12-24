@@ -106,8 +106,8 @@ test('Free: the price, what is kept on each plan, and paying by card @mobile', a
   await openPro(page, testInfo);
   const main = screen(page);
   await expect(main).toContainText('₦3,000 a month');
-  await expect(main).toContainText('On a ₦5,000 tip, Free₦4,750');
-  await expect(main).toContainText('On a ₦5,000 tip, Pro₦4,850');
+  await expect(main).toContainText('On a ₦10,000 tip, Free₦9,500');
+  await expect(main).toContainText('On a ₦10,000 tip, Pro₦9,700');
   await expect(main).toContainText('₦150,000 in tips a month');
 
   await main.getByRole('button', { name: 'Get Pro' }).click();

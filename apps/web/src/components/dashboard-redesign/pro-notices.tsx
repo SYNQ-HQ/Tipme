@@ -8,6 +8,19 @@ import { Price } from './pro-pay';
 
 export type Plan = ReturnType<typeof useProPlan>;
 
+/** Nothing can be paid now: it is already being paid, or being looked at. */
+export const inHand = (plan: Plan) =>
+  plan.following ||
+  plan.open !== null ||
+  plan.followed?.kind === 'review' ||
+  plan.followed?.kind === 'gave-up';
+
+/** Whether a month can be bought now. A card that renews by itself needs nothing, unless it was refused. */
+export const canPay = (plan: Plan) =>
+  plan.canBuy &&
+  !inHand(plan) &&
+  (!plan.renewOn || Boolean(plan.pro?.autoRenew.refused));
+
 /**
  * What is happening with a payment or the plan, above the plan itself: on the Pro page and in Settings.
  * Only the server's reading of a payment says it was paid. Plain words, no heart: some of these are
@@ -17,12 +30,15 @@ export function PlanNotices({
   plan,
   onPay,
   welcomed = false,
+  graceSaid = false,
 }: {
   plan: Plan;
   /** Opens the pay sheet; undefined when nothing can be paid now. */
   onPay?: () => void;
   /** The Pro page's own welcome already says the payment is in. */
   welcomed?: boolean;
+  /** Settings' plan card already says the month ended, with its own button. */
+  graceSaid?: boolean;
 }) {
   const { pro, open } = plan;
   const ids = planNotices({
@@ -30,7 +46,8 @@ export function PlanNotices({
     // The page says it itself, in the plan's place.
     loadFailed: false,
     followed: plan.followed,
-    graceEndsAt: plan.grace && pro?.current ? pro.current.graceEndsAt : null,
+    graceEndsAt:
+      !graceSaid && plan.grace && pro?.current ? pro.current.graceEndsAt : null,
     openPending: plan.openHref !== null,
     renewOff: plan.renewOff,
     renewOn: plan.renewOn,

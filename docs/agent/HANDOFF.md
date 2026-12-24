@@ -1,4 +1,13 @@
-# Current handoff: the redesigned Pro page (24 December 2026)
+# Current handoff: the redesigned Settings (24 December 2026)
+
+- Branch `feat/dashboard-redesign-settings`, on top of the redesigned Pro page; not merged. `components/dashboard-redesign/settings*.tsx` draw the eight parts, `dashboard-redesign-settings.css` styles them, `lib/redesign-settings.ts` holds the parts, the old links that open them and the words.
+- Today's Settings logic moved out of its cards into hooks both designs use: `settings/sections/use-{my-page,thanks,security,connected-apps}.ts`, `useCloseAccount` (`data.tsx`), `useSavedPrefs` (`notifications.tsx`) and `lib/save-links.ts`. The requests and rules are the same; change them there, once.
+- The bank part is today's own cards (`CollectBankCard`, `DirectGetPaidSteps`), only styled. No money logic changed.
+- A login with no page (only a business) keeps today's Settings.
+- Not carried over: "Show tips again" and the heart cursor, which do nothing in the redesigned frame. The cover row shows only while Design my page is off.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Earlier: the redesigned Pro page (24 December 2026)
 
 - Branch `feat/dashboard-redesign-pro`, on top of the redesigned Print; not merged. New in `components/dashboard-redesign/`: `pro.tsx`, `pro-pay.tsx` (the pay sheet and its PIN step), `pro-notices.tsx` (what is happening with a payment, for Settings too), `dashboard-redesign-pro.css`; words and sums in `lib/redesign-pro.ts`. Every read and payment is still `useProPlan()` (`settings/sections/plan.tsx`), so there is one way to pay.
 - `POST /v1/me/pro/purchases` takes `pin` with `method: 'balance'`. Today's Settings has no field for it: with `withdrawal_pin` on it says "Enter your withdrawal PIN" and card payment still works. The admin already refuses the PIN switch before `dashboard_redesign`.

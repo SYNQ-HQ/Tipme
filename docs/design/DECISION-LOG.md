@@ -865,3 +865,11 @@ Approved on the review board. The price, what is kept of the same tip on each pl
 pays for itself, all worked out from the live price and fees. Paying opens a sheet; from the balance it asks for the
 withdrawal PIN. The glad heart welcomes a person only once the server says the payment is in, and no heart is ever shown on
 a payment that failed. No line says where the payment happens: the owner found it obvious.
+
+## 2026-12-24 — The redesigned Settings
+
+Approved on the review board. Eight parts, and each setting in one place. A phone opens a list that says what is set now; a
+computer keeps the list beside the part. Small jobs (name, links, tip amounts, username, photo, emails) open in a sheet.
+Notification choices save as they are tapped; words are saved with a button. The thank-you is edited only here, and the
+cover only in Design my page while that is on. What a page looks like is Design my page's to show, so the preview here says
+what the page says, not its style. The example tip in the plan comparison is ₦10,000, because ₦5,000 is also a Pro price.

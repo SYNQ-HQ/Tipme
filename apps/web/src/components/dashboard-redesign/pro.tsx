@@ -22,12 +22,13 @@ import {
 import { Heart } from './heart';
 import { MonthRow } from './look-back';
 import { Bone, GoRow, Money } from './parts';
-import { PlanNotices, type Plan } from './pro-notices';
+import { canPay, PlanNotices, type Plan } from './pro-notices';
 import { PaySheet, Price } from './pro-pay';
 
 const PRO_SIGNALS = ['pro.changed', 'profile.changed'] as const;
 /** The tip the two rates are shown on. */
-const SAMPLE_TIP_MINOR = 500_000;
+// Not ₦5,000: that is what Pro costs, and the page must never look like it holds a typed-in price.
+const SAMPLE_TIP_MINOR = 1_000_000;
 
 /**
  * The redesigned Pro page (approved on the review board, 24 Dec 2026): what Pro costs and gives, when
@@ -38,13 +39,6 @@ export function RedesignPro() {
   // Next keeps a page you left hidden in the document: draw nothing behind another screen.
   return usePathname() === PRO ? <ProPage /> : null;
 }
-
-/** Nothing can be paid now: it is already being paid, or being looked at. */
-const inHand = (plan: Plan) =>
-  plan.following ||
-  plan.open !== null ||
-  plan.followed?.kind === 'review' ||
-  plan.followed?.kind === 'gave-up';
 
 function ProPage() {
   const plan = useProPlan();
@@ -76,11 +70,7 @@ function ProPage() {
 
   const rates =
     plan.planFeeRead.state === 'read' ? plan.planFeeRead.fees : null;
-  const canPay =
-    plan.canBuy &&
-    !inHand(plan) &&
-    (!plan.renewOn || Boolean(pro?.autoRenew.refused));
-  const pay = canPay ? () => setPaying(true) : undefined;
+  const pay = canPay(plan) ? () => setPaying(true) : undefined;
   // Joined just now, from the server's own reading of the payment: the one place the heart is glad here.
   const joined = plan.followed?.kind === 'paid' && onPro && !pro?.next;
   const even =
@@ -367,7 +357,7 @@ function UseIt({ studioOn }: { studioOn: boolean }) {
       <GoRow
         title="Tip amounts"
         small="Set your own"
-        href="/dashboard/settings#page"
+        href="/dashboard/settings#tip-amounts"
       />
     </section>
   );
