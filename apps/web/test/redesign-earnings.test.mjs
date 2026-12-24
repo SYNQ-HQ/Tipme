@@ -36,10 +36,9 @@ const view = (over = {}) => ({
   ...over,
 });
 
-test('Earnings is a rebuilt screen; the week and month under it are not yet', () => {
+test('Earnings is a rebuilt screen', () => {
   assert.equal(isRebuilt('/dashboard/earnings'), true);
   assert.equal(isRebuilt('/dashboard/earnings/x'), false);
-  assert.equal(isRebuilt('/dashboard/reports/2026-W51'), false);
 });
 
 test('the total says what it came from, and over which span', () => {

@@ -1,3 +1,11 @@
+# Current handoff: the redesigned week and month (24 December 2026)
+
+- Branch `feat/dashboard-redesign-lookback`, on top of the redesigned Earnings; not merged. New in `components/dashboard-redesign/`: `week.tsx`, `month.tsx`, `look-back-parts.tsx`, `thank-you-card.tsx` (the count and the notes), `thank-you-picture.ts` (the 1080 square), `heart.tsx` (the four faces, for other screens too), `dashboard-redesign-lookback.css`; words in `lib/redesign-lookback.ts`.
+- `lib/share-card-image.ts` now says what happened (`shared`, `closed`, `saved`, `failed`); today's screens ignore the answer.
+- The days come from the tips themselves and are shown only when they add up to the report's total.
+- Differences from the board: the week keeps its milestones; its change is a percentage only; the puzzled heart can't be tapped; up to 10 notes are read.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
 # Current handoff: the redesigned Earnings (24 December 2026)
 
 - Branch `feat/dashboard-redesign-earnings`, on top of the tip moment (#586); not merged. New in `components/dashboard-redesign/`: `earnings.tsx`, `earnings-period.tsx`, `chart.tsx`, `look-back.tsx` (the week and month rows, shared with Home), `dashboard-redesign-earnings.css`; words in `lib/redesign-earnings.ts`. Every read is today's `use-earnings.ts`.

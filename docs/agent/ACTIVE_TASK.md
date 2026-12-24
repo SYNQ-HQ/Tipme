@@ -3,6 +3,7 @@
 - The owner approved batch 2 on the review board: Earnings, Your week and month, Campaigns, One campaign, My QR and Print, including the parts marked "not built yet" there. One branch and draft PR per screen, stacked on batch 1 (step 6, #586). None merged or deployed without the owner.
 - Ruling: the heart's faces may be used where something is being made, is missing or failed, never on a failed payment or withdrawal.
 - Step 7, branch `feat/dashboard-redesign-earnings`: Earnings on the rebuilt list. No API or money change.
+- Step 8, branch `feat/dashboard-redesign-lookback`: Your week and Your month, the heart and its square picture. No API or money change.
 
 # Current task: the redesigned dashboard, batch 1 (24 December 2026)
 

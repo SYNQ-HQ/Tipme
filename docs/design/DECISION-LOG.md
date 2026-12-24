@@ -826,3 +826,10 @@ Free sees its all-time total, the same figures and sources, and an example chart
 
 The heart's faces (glad, puzzled, busy, sorry) may be used wherever something is being made, is missing or fails, but
 never on a failed payment or withdrawal, where a cute face could look careless.
+
+## 2026-12-24 — A week and a month, and the heart that counts
+
+Approved on the review board. The heart counts the thank-yous one by one up to five and climbs quickly past that, then
+waits to be tapped for another note. With no tips it looks puzzled, never glad. The picture a person shares is square and
+holds only the heart, the count and their link: a name, a note or an amount is never handed to the code that draws it, so
+the "Show my total" switch is gone.

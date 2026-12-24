@@ -1,0 +1,251 @@
+/*
+ * The redesigned week and month, and the heart that counts their thank-yous (approved on the review
+ * board, 24 Dec 2026), behind dashboard_redesign: every rule sits under .dr. The cards, bars and
+ * facts are dashboard-redesign-tips.css's and dashboard-redesign-earnings.css's; the two columns and
+ * the white panel are dashboard-redesign-withdraw.css's.
+ */
+
+/* ---------- the top ---------- */
+.dr .dr-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  margin: -12px 0 0 -4px;
+  color: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+}
+.dr .dr-back .dps-i {
+  width: 18px;
+  transform: scaleX(-1);
+}
+.dr .dr-title__when {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.dr .dr-lookback__facts {
+  margin-top: 10px;
+}
+.dr .dr-own {
+  display: flex;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #ffffff14;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.dr .dr-own p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-own b {
+  display: block;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+
+/* ---------- the heart and its count ---------- */
+.dr .dr-thanks {
+  text-align: center;
+}
+.dr .dr-thanks__heart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 1;
+  margin: auto;
+  padding: 16px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 28px;
+  background: #cdb4ff;
+  color: #0b0b0b;
+  font: inherit;
+  text-align: center;
+}
+.dr button.dr-thanks__heart {
+  cursor: pointer;
+}
+.dr .dr-thanks__heart b {
+  font-weight: 800;
+  font-size: clamp(21px, 5.6vw, 30px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.dr .dr-thanks__heart small {
+  margin-top: 4px;
+  font-weight: 600;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.dr .dr-thanks .dr-soft {
+  margin: 12px 0;
+}
+.dr .dr-thanks .dr-thanks__status {
+  margin: 8px 0 0;
+}
+.dr .dr-thanks .dr-thanks__status:empty {
+  margin: 0;
+}
+.dr .dr-acts--middle {
+  justify-content: center;
+}
+.dr .dr-thanks__note {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto 14px;
+  padding: 20px;
+  border-radius: 28px;
+  background: #e7dbff;
+  color: #0b0b0b;
+  text-align: left;
+  animation: dr-note-in 0.28s ease-out;
+}
+.dr .dr-thanks__note::after {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  border-radius: 4px;
+  background: inherit;
+  content: '';
+  transform: rotate(45deg);
+}
+.dr .dr-thanks__note blockquote {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: clamp(23px, 6vw, 27px);
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+}
+.dr .dr-thanks__note figcaption {
+  margin-top: 14px;
+  font-weight: 700;
+  font-size: 15.5px;
+  overflow-wrap: anywhere;
+}
+@keyframes dr-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+/* ---------- the heart's faces ---------- */
+.dr .dr-heart {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 62%;
+  aspect-ratio: 1;
+  transform-origin: 50% 88%;
+}
+.dr .dr-heart > img,
+.dr .dr-heart > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+.dr .dr-heart--count > img + img,
+.dr .dr-heart--count[data-shut] > img:first-child {
+  opacity: 0;
+}
+.dr .dr-heart--count[data-shut] > img + img {
+  opacity: 1;
+}
+.dr .dr-heart__eyes {
+  position: absolute;
+  inset: 0;
+  transform: translate(var(--x), var(--y));
+}
+.dr .dr-heart__eyes img {
+  position: absolute;
+  top: 37%;
+  width: 9.22%;
+  max-width: none;
+  height: 10.94%;
+}
+.dr .dr-heart path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dr .dr-heart__mouth {
+  stroke: #0d0713;
+  stroke-width: 15;
+}
+.dr .dr-heart__light {
+  opacity: 0.75;
+  stroke: #a26bff;
+  stroke-width: 13;
+}
+.dr .dr-heart__brow {
+  stroke: #1d1330;
+  stroke-width: 12;
+}
+.dr .dr-heart[data-mood='busy'] {
+  animation: dr-heart-rock 1.8s ease-in-out infinite;
+}
+.dr .dr-heart[data-mood='busy'] .dr-heart__eyes {
+  animation: dr-heart-read 1.8s steps(1) infinite;
+}
+.dr .dr-heart[data-mood='wonder'] .dr-heart__eyes {
+  animation: dr-heart-glance 5s steps(1) infinite;
+}
+@keyframes dr-heart-rock {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-2%);
+  }
+}
+@keyframes dr-heart-read {
+  0% {
+    transform: translate(-2.2%, 1.4%);
+  }
+  33% {
+    transform: translate(0, 1.6%);
+  }
+  66% {
+    transform: translate(2.2%, 1.4%);
+  }
+}
+@keyframes dr-heart-glance {
+  0% {
+    transform: translate(1.7%, -1.5%);
+  }
+  55% {
+    transform: translate(-1.7%, -1.3%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr .dr-thanks__note,
+  .dr .dr-heart,
+  .dr .dr-heart .dr-heart__eyes {
+    animation: none !important;
+  }
+}

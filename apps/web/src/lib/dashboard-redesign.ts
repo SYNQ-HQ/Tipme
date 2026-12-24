@@ -43,6 +43,9 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/withdraw',
   // Earnings (batch 2, approved 24 Dec 2026).
   (pathname) => pathname === '/dashboard/earnings',
+  // Your week and your month (batch 2, approved 24 Dec 2026).
+  (pathname) =>
+    /^\/dashboard\/reports\/(?!month\/?$)(month\/)?[^/]+$/.test(pathname),
 ];
 
 export const isRebuilt = (

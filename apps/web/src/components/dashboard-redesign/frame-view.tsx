@@ -80,7 +80,15 @@ export function RedesignFrameView({
   children: ReactNode;
 }) {
   const current = (href: string) =>
-    isCurrent(pathname, href) ? 'page' : undefined;
+    // A week or a month is a look back from Earnings.
+    isCurrent(
+      pathname.startsWith('/dashboard/reports/')
+        ? '/dashboard/earnings'
+        : pathname,
+      href,
+    )
+      ? 'page'
+      : undefined;
   const fix = (href: string) =>
     needsFix.has(href) && <Dot words="needs your attention" />;
   // On a phone a page that needs fixing may sit under More.

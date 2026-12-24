@@ -68,7 +68,6 @@ test('screens nobody has approved are never on the rebuilt list', () => {
     '/dashboard/giving',
     '/dashboard/developers',
     '/dashboard/welcome',
-    '/dashboard/reports/2026-12-21',
     '/dashboard/whats-new',
     '/dashboard/help',
   ])
