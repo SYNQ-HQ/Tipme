@@ -143,7 +143,14 @@ function usePopupPrefs(): PopupPrefs {
  * the button as the frame's round icon with a dot, and the panel as a sheet; every behaviour is
  * the same, and without it the markup is today's.
  */
-export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
+export function NotificationBell({
+  variant,
+  tipsTold = false,
+}: {
+  variant?: 'poster';
+  /** The redesigned dashboard tells a new tip itself (tip-arrivals.tsx): no toast for one here. */
+  tipsTold?: boolean;
+} = {}) {
   const pathname = usePathname();
   const [needsRecoveryEmail, setNeedsRecoveryEmail] = useState(false);
   // The recovery email changed on another tab or device: its reminder is read again.
@@ -209,7 +216,7 @@ export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
   }, []);
   const onFresh = useCallback(
     (fresh: NotificationView[]) => {
-      speak(fresh);
+      speak(tipsTold ? fresh.filter((n) => n.kind !== 'tip') : fresh);
       // Tip notifications are written only for paid tips (notifyTipSucceeded): once per arrival.
       if (fresh.some((n) => n.kind === 'tip'))
         sound.current?.play({
@@ -217,7 +224,7 @@ export function NotificationBell({ variant }: { variant?: 'poster' } = {}) {
           isPaidTip: true,
         });
     },
-    [speak],
+    [speak, tipsTold],
   );
   const { data: unread, setData: setUnread } = useNotifications(onFresh);
 

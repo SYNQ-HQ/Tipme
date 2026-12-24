@@ -76,6 +76,7 @@ import {
 import { Banner } from '@/components/dashboard-poster/banner';
 import { bannerIcon } from '@/lib/poster-banners';
 import { RedesignFrame } from '@/components/dashboard-redesign/frame';
+import { TipArrivals } from '@/components/dashboard-redesign/tip-arrivals';
 import { useLook } from '@/components/dashboard-redesign/use-look';
 import { drawsRedesign } from '@/lib/dashboard-redesign';
 import { DarkReadyContext } from './dark-ready';
@@ -531,6 +532,11 @@ export function DashboardShell({
       )}
     </>
   );
+  const redesignOn = drawsRedesign({
+    on: redesign === true,
+    pathname,
+    hasPage: !(accountOnly && !profile),
+  });
   // The page itself, in today's shell and the poster frame alike.
   const content = signedIn ? (
     <AccountContext.Provider
@@ -557,7 +563,7 @@ export function DashboardShell({
                 payments === undefined ? null : Boolean(payments?.enabled),
             }}
           >
-            {children}
+            {redesignOn ? <TipArrivals>{children}</TipArrivals> : children}
           </RecipientContext.Provider>
         ) : accountOnlyRoute(pathname, {
             manages: (roles?.manages.length ?? 1) > 0,
@@ -591,11 +597,6 @@ export function DashboardShell({
   // The poster frame: the switch is on, and this login has a page (a login with only a business
   // keeps today's shell).
   const posterOn = poster === true && !(accountOnly && !profile);
-  const redesignOn = drawsRedesign({
-    on: redesign === true,
-    pathname,
-    hasPage: !(accountOnly && !profile),
-  });
   const [look, chooseLook] = useLook();
   const [theme, toggleTheme] = usePosterTheme();
   // A page outside DARK_READY that is built for dark anyway (the 404): dark-ready.tsx.
@@ -648,7 +649,14 @@ export function DashboardShell({
             look={look}
             onLook={chooseLook}
             badge={badge}
-            bell={signedIn && <NotificationBell variant="poster" />}
+            bell={
+              signedIn && (
+                <NotificationBell
+                  variant="poster"
+                  tipsTold={Boolean(profile)}
+                />
+              )
+            }
             account={accountSlot('dr-signout')}
             banners={
               <>

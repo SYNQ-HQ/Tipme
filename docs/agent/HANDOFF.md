@@ -1,3 +1,12 @@
+# Current handoff: a tip arriving in the redesigned dashboard (24 December 2026)
+
+- Branch `feat/dashboard-redesign-moment`, on top of the redesigned Home; not merged. `lib/tip-arrival.ts` holds the rules, `components/dashboard-redesign/tip-arrivals.tsx` applies them on every rebuilt screen, `tip-moment.tsx` draws the moment and the line. The bell keeps its other news and the one tip sound (background tab only), and leaves tips to this (`tipsTold`).
+- What a browser has told the person is kept in `localStorage` (`tm-tips-seen`: the username, tip ids and a time; no names or amounts). A new browser announces nothing old. It is per browser: another phone tells the same tips again.
+- With "hide details" on, the amount is hidden too. The line goes inside an open sheet, since everything outside a modal is out of reach.
+- Passed: web unit tests, types, lint, `dashboard-redesign-moment.spec.ts` on lane 6, pictures at 320, 390, 768 and 1280. NOT run: the full e2e suite (CI), real phones, a screen reader.
+- On a screen not rebuilt yet, today's toast still says a tip came; the next redesigned Home may then tell it again as "while you were away". It ends when every screen is rebuilt.
+- Differences from the board: "3 people" is said only when three different names prove it, else "3 tips"; more tips than one read lists (20) show no total.
+
 # Current handoff: the redesigned Home (24 December 2026)
 
 - Branch `feat/dashboard-redesign-home`, on top of the redesigned Withdraw; not merged. New in `components/dashboard-redesign/`: `home.tsx`, `home-top.tsx`, `home-lower.tsx`, `home-words.tsx`, `dashboard-redesign-home.css`; rules in `lib/redesign-home.ts`. `RedesignWithdraw` takes `sheet`: the same steps over Home, or one withdrawal ("See why"). `useStudioOn` and `useBusinessOffer` moved out of the poster's files, unchanged.

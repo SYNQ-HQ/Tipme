@@ -808,3 +808,11 @@ Built from the approved board: the balance with one line under it, at most one n
 note, earlier tips and the week. Withdraw and adding a bank happen over Home in a sheet, with the same steps as the
 Withdraw page, so there is one set of money rules and words. When several notices apply, the most serious is on top and
 the rest wait under "For your account". A page nobody can tip on is asked to go live, never to share its link.
+
+## 2026-12-24 — A tip arriving, without interrupting
+
+The owner's note on the board: a tip must not take over while someone is using the app. The full moment plays by itself
+only on Home, with nothing open and nothing touched for five seconds. Anywhere else it is one line at the top (the bottom
+corner on a computer) for ten seconds, with "See it"; over an open sheet the line has no button until the sheet is
+closed. Tips that came while the person was away are told together. Hiding tip details in pop-ups now hides the amount
+as well as the name and note. There is one sound, for a new tip in a background tab.

@@ -47,7 +47,9 @@ import {
   WeekCard,
 } from './home-lower';
 import { HomeNoticeBox, HomeSub } from './home-words';
-import { Bone, LoadFailedCard, Money } from './parts';
+import { Bone, LoadFailedCard } from './parts';
+import { RisingMoney } from './rising-money';
+import { useMomentOnHome } from './tip-arrivals';
 import { TipSheet } from './tip-sheet';
 import { RedesignWithdraw } from './withdraw';
 
@@ -137,6 +139,13 @@ export function RedesignHome() {
       if (opener.current?.isConnected) opener.current.focus();
     });
   };
+
+  // The tip moment's next steps: the bank over Home, and the balance counting up by what came.
+  const [rose, setRose] = useState<{ minor: bigint; key: number } | null>(null);
+  useMomentOnHome({
+    addBank: () => setMoney({ follow: null }),
+    landed: (minor) => setRose((was) => ({ minor, key: (was?.key ?? 0) + 1 })),
+  });
 
   const hello = (
     <p className="dr-hello">
@@ -375,7 +384,11 @@ export function RedesignHome() {
       <div className="dr-balance">
         <p data-testid="balance">
           <span className="sr-only">Your balance </span>
-          <Money minor={balances.totalMinor} />
+          <RisingMoney
+            key={rose?.key ?? 0}
+            minor={balances.totalMinor}
+            by={rose?.minor ?? BigInt(0)}
+          />
         </p>
         <button
           type="button"
