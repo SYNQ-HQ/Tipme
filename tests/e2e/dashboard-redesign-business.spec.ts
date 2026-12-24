@@ -534,7 +534,7 @@ test('a business waiting for TipMe, one it paused, and none at all @mobile', asy
   await expect(at.getByText('TipMe checks your details')).toBeVisible();
   await expectAccessible(page);
   await sql(
-    "UPDATE businesses SET status = 'suspended', suspended_reason = 'The address couldn’t be confirmed.' WHERE id = $1",
+    "UPDATE businesses SET status = 'suspended', suspended_at = now(), suspended_reason = 'The address couldn’t be confirmed.' WHERE id = $1",
     [businessId],
   );
   await page.goto('/dashboard/business#team');
