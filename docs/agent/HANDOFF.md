@@ -1,3 +1,11 @@
+# Current handoff: the redesigned Pro page (24 December 2026)
+
+- Branch `feat/dashboard-redesign-pro`, on top of the redesigned Print; not merged. New in `components/dashboard-redesign/`: `pro.tsx`, `pro-pay.tsx` (the pay sheet and its PIN step), `pro-notices.tsx` (what is happening with a payment, for Settings too), `dashboard-redesign-pro.css`; words and sums in `lib/redesign-pro.ts`. Every read and payment is still `useProPlan()` (`settings/sections/plan.tsx`), so there is one way to pay.
+- `POST /v1/me/pro/purchases` takes `pin` with `method: 'balance'`. Today's Settings has no field for it: with `withdrawal_pin` on it says "Enter your withdrawal PIN" and card payment still works. The admin already refuses the PIN switch before `dashboard_redesign`.
+- After a checkout the person still returns to Settings, Plan, until the redesigned Settings is in.
+- "See Pro" on the rebuilt screens opens `/dashboard/pro`.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), a real payment, real phones, Safari, a screen reader.
+
 # Current handoff: the redesigned Print (24 December 2026)
 
 - Branch `feat/dashboard-redesign-print`, on top of the redesigned One campaign; not merged. It ends batch 2. New in `components/dashboard-redesign/`: `print.tsx`, `dashboard-redesign-print.css`. The words of a Pro design's shapes are still `qr/formats/formats.tsx`.

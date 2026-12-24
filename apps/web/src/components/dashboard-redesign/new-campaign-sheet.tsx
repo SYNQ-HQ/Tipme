@@ -12,7 +12,7 @@ import { CAMPAIGN_NAME_MAX, type CampaignRow } from '@tipme/contracts';
 import { useCreateCampaign } from '@/app/dashboard/campaigns/new/use-create-campaign';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { useOnline } from '@/components/use-online';
-import { PLAN_HREF } from '@/lib/pro-buy';
+import { PRO } from '@/lib/dashboard-nav';
 import type { campaignFull } from '@/lib/redesign-campaigns';
 
 const ENDING_MAX = 30;
@@ -41,10 +41,7 @@ export function NewCampaignSheet({
         <>
           <p className="dr-soft">{full.words}</p>
           {full.pro && (
-            <Link
-              className="dr-btn dr-btn--black dr-btn--full"
-              href={PLAN_HREF}
-            >
+            <Link className="dr-btn dr-btn--black dr-btn--full" href={PRO}>
               See Pro
             </Link>
           )}

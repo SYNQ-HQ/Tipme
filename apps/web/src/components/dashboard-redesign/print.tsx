@@ -11,7 +11,7 @@ import {
 import { useQr } from '@/app/dashboard/qr/use-qr';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { trackOwnPage } from '@/lib/analytics';
-import { PLAN_HREF } from '@/lib/pro-buy';
+import { PRO } from '@/lib/dashboard-nav';
 import { cutWords, FREE_SHAPES, paperSize } from '@/lib/redesign-qr';
 import { Pair } from './parts';
 import { CodePicture, SquareCard, useCodeWait } from './qr-card';
@@ -73,7 +73,7 @@ function Print({ start, size }: { start: string; size: string }) {
             >
               Pick a free style
             </Link>
-            <Link className="dr-btn dr-btn--small" href={PLAN_HREF}>
+            <Link className="dr-btn dr-btn--small" href={PRO}>
               See Pro
             </Link>
           </div>

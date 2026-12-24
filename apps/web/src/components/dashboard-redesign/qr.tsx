@@ -6,7 +6,7 @@ import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import { printHref } from '@/lib/poster-qr';
-import { PLAN_HREF } from '@/lib/pro-buy';
+import { PRO } from '@/lib/dashboard-nav';
 import { saidWords } from '@/lib/redesign-qr';
 import { CodePicture, SquareCard } from './qr-card';
 import { QrOptions } from './qr-options';
@@ -61,10 +61,7 @@ function MyQr({ start }: { start: string }) {
                   This is a preview. It doesn’t open your page, so don’t print
                   it.
                 </p>
-                <Link
-                  className="dr-btn dr-btn--purple dr-btn--full"
-                  href={PLAN_HREF}
-                >
+                <Link className="dr-btn dr-btn--purple dr-btn--full" href={PRO}>
                   Upgrade to use it
                 </Link>
                 <button

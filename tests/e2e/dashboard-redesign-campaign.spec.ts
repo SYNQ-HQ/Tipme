@@ -159,7 +159,7 @@ test('on Free its page is Pro’s, at the server’s price', async ({
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'See Pro' })).toHaveAttribute(
     'href',
-    '/dashboard/settings#plan',
+    '/dashboard/pro',
   );
   await expect(page.getByRole('form', { name: 'Its page' })).toHaveCount(0);
 });

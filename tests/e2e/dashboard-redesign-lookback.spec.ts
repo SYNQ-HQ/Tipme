@@ -182,6 +182,6 @@ test('a month: Pro sees it, Free sees the way to Pro, a missing one says when', 
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'See Pro' })).toHaveAttribute(
     'href',
-    '/dashboard/settings#plan',
+    '/dashboard/pro',
   );
 });

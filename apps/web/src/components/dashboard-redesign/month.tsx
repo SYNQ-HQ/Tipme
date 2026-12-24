@@ -7,7 +7,7 @@ import { useNotesIn } from '@/components/dashboard/week-notes';
 import { dayRange, monthNameOf } from '@/lib/month-share';
 import { weekdayBars } from '@/lib/poster-earnings';
 import { isMonthRecapPath, monthOnly, monthRange } from '@/lib/poster-reports';
-import { PLAN_HREF } from '@/lib/pro-buy';
+import { PRO } from '@/lib/dashboard-nav';
 import { tipCount } from '@/lib/redesign-earnings';
 import { monthBars } from '@/lib/redesign-lookback';
 import { Chart } from './chart';
@@ -55,7 +55,7 @@ function Month({ month }: { month: string }) {
         <LookBackGone
           title="The monthly recap comes with Pro"
           words="Your best week, your best day and every note of the month, made for you on the 1st."
-          href={PLAN_HREF}
+          href={PRO}
           action="See Pro"
         />
       </>

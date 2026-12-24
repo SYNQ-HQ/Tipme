@@ -124,7 +124,7 @@ test('Free: all time, where tips came from, and what Pro adds', async ({
   await expect(plan).toContainText(/On Pro you’d have kept ₦[\d,.]+ more/);
   await expect(plan.getByRole('link', { name: 'See Pro' })).toHaveAttribute(
     'href',
-    '/dashboard/settings#plan',
+    '/dashboard/pro',
   );
 });
 

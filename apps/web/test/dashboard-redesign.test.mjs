@@ -56,11 +56,15 @@ test('only a rebuilt screen is drawn new, and only with the switch on', () => {
   assert.equal(draws(true, '/dashboard/tips', false), false);
 });
 
+test('the Pro page is rebuilt (batch 3)', () => {
+  assert.equal(isRebuilt('/dashboard/pro'), true);
+  assert.equal(isRebuilt('/dashboard/pro/other'), false);
+});
+
 test('screens nobody has approved are never on the rebuilt list', () => {
   for (const path of [
     '/dashboard/settings',
     '/dashboard/studio',
-    '/dashboard/pro',
     '/dashboard/business',
     '/dashboard/giving',
     '/dashboard/developers',

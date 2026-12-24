@@ -858,3 +858,10 @@ saved there, so there is one place to change it. A place, or a week, with 1 or 2
 Approved on the review board. Choose a shape, see it, print it: three shapes for a free style, nine for a Pro design. Each
 prints alone on one page of its own size. Paper stays white in the dark look unless a card colour was picked. The style is
 changed in My QR only. A design that hasn't drawn, or one that lost Pro, can't be printed.
+
+## 2026-12-24 — The redesigned Pro page
+
+Approved on the review board. The price, what is kept of the same tip on each plan, and the tips a month from which Pro
+pays for itself, all worked out from the live price and fees. Paying opens a sheet; from the balance it asks for the
+withdrawal PIN. The glad heart welcomes a person only once the server says the payment is in, and no heart is ever shown on
+a payment that failed. No line says where the payment happens: the owner found it obvious.

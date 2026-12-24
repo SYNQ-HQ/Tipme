@@ -161,7 +161,7 @@ test('on Free a Pro design is a preview that can’t be saved, and the way back 
   await expect(page.getByText('It doesn’t open your page')).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'Upgrade to use it' }),
-  ).toHaveAttribute('href', '/dashboard/settings#plan');
+  ).toHaveAttribute('href', '/dashboard/pro');
   await expect(page.getByRole('button', { name: 'Save picture' })).toHaveCount(
     0,
   );

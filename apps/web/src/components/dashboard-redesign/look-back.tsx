@@ -33,7 +33,8 @@ export function LookBackRows({ pro }: { pro: boolean }) {
   );
 }
 
-function MonthRow() {
+/** The newest month, once there is one (Pro). */
+export function MonthRow() {
   const recaps = usePanel<MonthlyRecapListItem[]>('/v1/me/recaps');
   const latest = recaps.data?.[0];
   if (!latest) return null;

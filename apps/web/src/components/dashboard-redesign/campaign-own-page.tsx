@@ -19,7 +19,7 @@ import {
 import { useRecipient } from '@/components/account/recipient-context';
 import { ProfileCover } from '@/components/profile/cover';
 import { useOnline } from '@/components/use-online';
-import { PLAN_HREF } from '@/lib/pro-buy';
+import { PRO } from '@/lib/dashboard-nav';
 
 type Model = ReturnType<typeof useCampaignPage>;
 
@@ -48,7 +48,7 @@ export function CampaignOwnPage({
         title="Give each campaign its own page"
         words={`Its own headline, description and cover for people who open this link. Comes with Pro${price ? `, ${price}` : ''}.`}
       >
-        <Link className="dr-btn dr-btn--white dr-btn--small" href={PLAN_HREF}>
+        <Link className="dr-btn dr-btn--white dr-btn--small" href={PRO}>
           See Pro
         </Link>
       </Closed>

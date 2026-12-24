@@ -10,7 +10,7 @@ import { useOnline } from '@/components/use-online';
 import { trackOwnPage } from '@/lib/analytics';
 import { campaignLink } from '@/lib/campaign-link';
 import { madeOn } from '@/lib/poster-campaigns';
-import { PLAN_HREF } from '@/lib/pro-buy';
+import { PRO } from '@/lib/dashboard-nav';
 import { campaignFull, cells, placesUsed } from '@/lib/redesign-campaigns';
 import { LookBackStale } from './look-back-parts';
 import { NewCampaignSheet } from './new-campaign-sheet';
@@ -88,10 +88,7 @@ export function RedesignCampaigns() {
                 {full.words}
               </span>
               {full.pro && (
-                <Link
-                  className="dr-btn dr-btn--black dr-btn--small"
-                  href={PLAN_HREF}
-                >
+                <Link className="dr-btn dr-btn--black dr-btn--small" href={PRO}>
                   See Pro
                 </Link>
               )}

@@ -50,6 +50,8 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => /^\/dashboard\/campaigns(\/[^/]+)?$/.test(pathname),
   // My QR and Print (batch 2, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/qr(\/print)?$/.test(pathname),
+  // The Pro page (batch 3, approved 24 Dec 2026).
+  (pathname) => pathname === '/dashboard/pro',
 ];
 
 export const isRebuilt = (

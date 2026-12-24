@@ -21,7 +21,7 @@ import {
   trendTotal,
   type TrendUnit,
 } from '@/lib/poster-earnings';
-import { PLAN_HREF } from '@/lib/pro-buy';
+import { PRO } from '@/lib/dashboard-nav';
 import {
   bestTile,
   chartWords,
@@ -268,7 +268,7 @@ function Sources({
 }
 
 const SeePro = () => (
-  <Link className="dr-btn dr-btn--white dr-btn--small" href={PLAN_HREF}>
+  <Link className="dr-btn dr-btn--white dr-btn--small" href={PRO}>
     See Pro
   </Link>
 );

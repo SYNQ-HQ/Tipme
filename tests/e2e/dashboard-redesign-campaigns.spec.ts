@@ -76,7 +76,7 @@ test('a new campaign: named, refused in words, made, listed and copied @mobile',
   const full = page.getByRole('dialog', { name: 'Free pages have 1 campaign' });
   await expect(full.getByRole('link', { name: 'See Pro' })).toHaveAttribute(
     'href',
-    '/dashboard/settings#plan',
+    '/dashboard/pro',
   );
   await page.keyboard.press('Escape');
   await expect(full).toBeHidden();
