@@ -29,5 +29,5 @@ Our heart doesn’t have a name yet. **Reply to this email with one.** We’ll p
 Rest well if you’re resting. And if you’re working through Christmas, we hope someone tips you well.
 
 With love,
-**Saviour and everyone at TipMe**`,
+**The team at TipMe**`,
 };

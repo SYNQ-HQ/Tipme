@@ -51,7 +51,7 @@ test('the Christmas starter is the email the owner approved', () => {
     '[number] 10% → 5% | our fee on each tip, cut in half',
     '[picture] home-present',
     '**Reply to this email with one.**',
-    '**Saviour and everyone at TipMe**',
+    '**The team at TipMe**',
   ])
     assert.ok(draft.text.includes(words), words);
 });

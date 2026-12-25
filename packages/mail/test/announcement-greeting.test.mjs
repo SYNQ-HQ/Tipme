@@ -81,7 +81,7 @@ test('the text part says everything, the pictures in words too', () => {
     'What we did with your trust',
     '199 features and fixes built',
     'our fee on each tip, cut in half',
-    'With love,\nSaviour and everyone at TipMe',
+    'With love,\nThe team at TipMe',
     'Email settings: https://api.usetipme.xyz/',
   ])
     assert.ok(text.includes(words), words);

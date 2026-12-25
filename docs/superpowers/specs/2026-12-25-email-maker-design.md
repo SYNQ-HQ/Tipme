@@ -77,7 +77,7 @@ more is coming. Picture: `tipme-notes/email-maker/christmas-email-v2.png`.
 5. **A favour.** "Our heart doesn't have a name yet. Reply to this email with one. We'll pick a
    favourite and tell you who named it." Replies reach support@usetipme.xyz. This is a promise: someone
    must read them, and we ask before naming anyone.
-6. The sign-off, from Saviour and everyone at TipMe.
+6. The sign-off, from the team at TipMe (owner, 25 Dec 2026; it named Saviour before).
 
 So the Greeting template also needs: a black number card, two number stamps, a second picture and
 headings between sections, and `{number}` beside `{name}`. Pictures on offer: None, Heart in a present,
