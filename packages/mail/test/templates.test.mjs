@@ -605,11 +605,7 @@ test('the code for inviting an owner names the business and who is invited', () 
       },
       ctx,
     );
-  for (const invitee of [
-    '@kemi',
-    'k•••@example.com',
-    `k•••@${'a'.repeat(248)}.com`,
-  ])
+  for (const invitee of ['@kemi', 'k•••@example.com'])
     assert.ok(
       render(invitee).text.includes(
         `Enter this code to invite ${invitee} to be an owner of The Yellow Chilli. An owner can change its bank and withdraw its money.`,
@@ -1370,17 +1366,6 @@ test('the owner-change email tells every owner what happened, in plain words, fr
       { businessName: base.businessName, change: 'joined', you: 'other' },
       ctx,
     ),
-  );
-  // The longest address there can be, partly hidden.
-  const longest = `k•••@${'a'.repeat(248)}.com`;
-  assert.ok(
-    render({
-      ...base,
-      change: 'invited',
-      ownerName: longest,
-      actorName: 'Ada Okafor',
-      you: 'other',
-    }).text.includes(longest),
   );
   const joined = render({ ...base, change: 'joined', you: 'other' });
   assert.ok(

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { defineMailType } from '../define.js';
 import { letter } from '../layout.js';
-import { MASKED_EMAIL_MAX } from './masked-email.js';
 
 const code = z.string().regex(/^\d{6}$/);
 
@@ -94,7 +93,7 @@ export const businessOwnerInviteCode = codeMailAbout({
       code,
       businessName: z.string().trim().min(1).max(120),
       /** Their @username, or the address typed, partly hidden. None for a link. */
-      invitee: z.string().trim().min(1).max(MASKED_EMAIL_MAX).optional(),
+      invitee: z.string().trim().min(1).max(120).optional(),
     })
     .strict(),
   sample: {

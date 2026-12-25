@@ -595,9 +595,20 @@ test('the code for inviting an owner', async (t) => {
     assert.deepEqual(ownerInviteCodeRequestSchema.parse({ target }), {
       target,
     });
-    const { code } = await ask(businessId, target);
+    const { code, mail } = await ask(businessId, target);
+    // Its end, which says whose it is: the whole would make the email wider than a phone.
+    const shown = `k•••@…${`${'b'.repeat(61)}.com`.slice(-32)}`;
+    assert.equal(mail.data.invitee, shown);
     assert.ok((await invite(businessId, target, code)).id);
     assert.equal(await ownerNotices(), 1);
+    // Joining with no page, they are named by the same.
+    const kay = await seedPageless(email);
+    const [{ id }] = await made();
+    await acceptBusinessInvitation(db, sealing, kay, { invitationId: id });
+    const [joined] = (await queuedMail(db, sealing, { limit: 100 })).filter(
+      (m) => m.type === 'business_owner_change' && m.data.change === 'joined',
+    );
+    assert.equal(joined.data.ownerName, shown);
     // One no email can be sent to is refused before a code is.
     const codes = await database.count('email_codes');
     await refusedWith(

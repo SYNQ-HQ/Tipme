@@ -26,7 +26,11 @@ import {
 } from './business-owner-code.js';
 import { mailOwnerChange } from './business-owner-mail.js';
 import { assertCanAddStaff } from './business-limits.js';
-import { maskEmail, normaliseEmail } from './email-address.js';
+import {
+  maskEmail,
+  maskEmailInWords,
+  normaliseEmail,
+} from './email-address.js';
 import type { IssuedEmailCode } from './email-sign-in.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -166,7 +170,7 @@ const inviteeShown = (target: InvitationRequest['target']): string | null =>
   target.kind === 'user'
     ? `@${target.handle}`
     : target.kind === 'email'
-      ? maskEmail(target.email)
+      ? maskEmailInWords(target.email)
       : null;
 
 /** The same invitation (same person, place and role), still open. A link is always a new one. */
@@ -716,7 +720,7 @@ export function acceptBusinessInvitation(
             change: 'joined',
             ownerUserId: userId,
             ...(row.email_lower
-              ? { otherwise: maskEmail(row.email_lower) }
+              ? { otherwise: maskEmailInWords(row.email_lower) }
               : {}),
             eventId: managerId,
             now,

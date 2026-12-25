@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { defineMailType } from '../define.js';
 import { letter } from '../layout.js';
-import { MASKED_EMAIL_MAX } from './masked-email.js';
 
 const name = z.string().trim().min(1).max(120);
 
@@ -30,7 +29,7 @@ export const businessOwnerChange = defineMailType({
        * The owner the change is about; for an invitation, who it was sent to, and none for a link. It
        * may be an address, partly hidden.
        */
-      ownerName: z.string().trim().min(1).max(MASKED_EMAIL_MAX).optional(),
+      ownerName: name.optional(),
       /** Who asked, for a refused removal or an invitation only. */
       actorName: name.optional(),
       /** Which of them the reader is, so the words can say "you". */
