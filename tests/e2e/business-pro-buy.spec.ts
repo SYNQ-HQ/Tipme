@@ -796,7 +796,7 @@ test('on the business home: a full plan in place of the location form, and the n
   await most.getByRole('button', { name: 'Back to the form' }).click();
   await page.locator('#people').getByLabel('Owner', { exact: true }).check();
   await expect(
-    page.locator('#people').getByRole('button', { name: 'Send invitation' }),
+    page.locator('#people').getByRole('button', { name: 'Email me a code' }),
   ).toBeEnabled();
 
   await answerPlan(page, businessId, {

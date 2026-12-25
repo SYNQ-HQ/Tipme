@@ -38,6 +38,8 @@ test('open owner invitations are cancelled and marked; the release before keeps 
   const journal = JSON.parse(await readFile(journalPath, 'utf8'));
   const at = journal.entries.findIndex((e) => TAG.test(e.tag));
   assert.ok(at > 0);
+  // The migrator silently skips one dated before the one it follows.
+  assert.ok(journal.entries[at].when > journal.entries[at - 1].when);
   const migrateTo = async (count) => {
     await writeFile(
       journalPath,
