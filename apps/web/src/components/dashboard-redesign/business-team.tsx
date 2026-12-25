@@ -13,6 +13,7 @@ import {
   listManagers,
   removeManager,
 } from '@/lib/business/setup-api';
+import { OWNER_CANCELLED } from '@/lib/business/owner-code-words';
 import { useBusinessLive } from '@/lib/business/use-business-live';
 import { stageDay } from '@/lib/referral-dates';
 import { InviteSheet } from './business-invite';
@@ -36,7 +37,7 @@ function useManagers(businessId: string) {
 }
 
 type Open =
-  | { kind: 'invite' }
+  | { kind: 'invite'; again?: InvitationRow }
   | { kind: 'person'; person: MemberRow }
   | { kind: 'remove'; person: MemberRow }
   | { kind: 'cancel'; row: InvitationRow }
@@ -200,6 +201,30 @@ export function BusinessTeam({
           </ul>
         </section>
       )}
+      {invitations.cancelled.length > 0 && (
+        <section className="dr-panel" aria-label="Owners to invite again">
+          <h2>Owners to invite again</h2>
+          <p className="dr-soft">{OWNER_CANCELLED}</p>
+          <ul className="dr-setlinks">
+            {invitations.cancelled.map((entry) => (
+              <li key={entry.id}>
+                <span>
+                  <b>{invited(entry)}</b>
+                  <small>Owner. Cancelled</small>
+                </span>
+                <button
+                  type="button"
+                  className="dr-btn dr-btn--quiet dr-btn--small"
+                  onClick={() => setOpen({ kind: 'invite', again: entry })}
+                >
+                  Send again
+                  <span className="sr-only"> to {invited(entry)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="dr-panel" aria-label="Who runs it">
         <h2>Who runs it</h2>
         {managers.rows === undefined ? (
@@ -274,6 +299,7 @@ export function BusinessTeam({
       {open?.kind === 'invite' && (
         <InviteSheet
           business={business}
+          start={open.again}
           say={say}
           onClose={close}
           onInvited={() => {

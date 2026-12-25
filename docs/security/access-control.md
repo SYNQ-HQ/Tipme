@@ -258,6 +258,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/businesses/{id}/invitations` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/invitations` | yes | `handles` | – |
 | POST | `/v1/me/businesses/{id}/invitations/{invitationId}/revoke` | yes | – | – |
+| POST | `/v1/me/businesses/{id}/invitations/owner-code` | yes | `auth_code` | – |
 | GET | `/v1/me/businesses/{id}/invitees` | n/a (read) | `handles` | – |
 | POST | `/v1/me/businesses/{id}/locations` | yes | – | – |
 | PATCH | `/v1/me/businesses/{id}/locations/{locationId}` | yes | – | – |
@@ -785,6 +786,7 @@ Reviewed one by one; the test lists them and fails when one is added.
 
 10. **A business owner never ends another owner's seat** (interim lock, 14 Nov 2026). `POST /v1/me/businesses/{id}/managers/{managerId}/remove` on another owner answers `403 OWNER_REMOVAL_NEEDS_TIPME`, changes nothing and writes a `business.owner_removal_blocked` audit row. An owner may still step down (never the last one: `409 BUSINESS_LAST_OWNER`) and still removes location managers. Only TipMe staff remove an owner, through the serious action `business.owner_remove` (`businesses.manage`, a written reason, a fresh code and a second person; nobody who runs the business can ask or decide it). It never removes the last owner, the founding owner included. Every owner is emailed (security mail) about a refused attempt, an owner stepping down and a removal by TipMe, the person it concerns included. The full removal procedure, with notice to both owners and a chance to object, is plan #204 Phase E.
 11. **Every owner of a business hears of a new one** (25 Dec 2026). An email goes to all of them when an owner is invited and again when one joins, whoever did it: an owner can change the bank and withdraw. Inviting staff or a location manager sends none.
+12. **A session alone never makes an owner** (25 Dec 2026). `POST /v1/me/businesses/{id}/invitations` with `role: owner` needs `emailCode`, whoever is named and however (username, email or link); without it: `409 OWNER_INVITE_CODE_NEEDED`. `POST …/invitations/owner-code` emails the code to the inviting owner's own verified address. The code has its own purpose (`business_owner_invite`) and is bound to one business and one person (or to a link), so no other code invites an owner and it does nothing else. It is checked and spent in the transaction that makes the invitation, with the limits every emailed code has (10 minutes, three an hour, 15 minutes' lock after five wrong tries); none is sent or taken for 72 hours after that owner's sign-in email changed (`409 OWNER_INVITE_HELD`). The database refuses an open owner invitation with no code. The other way to be an owner is to create the business. Staff and location managers need no code.
 
 ## Where it is tested
 
@@ -801,6 +803,7 @@ Reviewed one by one; the test lists them and fails when one is added.
 | Searches and reveals are audited                              | `tests/integration/ops-search.test.mjs`, `tests/integration/ops-issues.test.mjs`                                                                                        |
 | Staff authentication and lockout                              | `tests/integration/ops-access.test.mjs`, `packages/database/test/integration/staff.test.mjs`                                                                            |
 | Every owner hears when an owner is invited or joins           | `packages/database/test/integration/business-invitations.test.mjs`                                                                                                      |
+| Inviting an owner needs the inviting owner's emailed code     | `packages/database/test/integration/business-owner-code.test.mjs`, `tests/integration/business-invitations-api.test.mjs`                                                |
 | An owner can't remove another business owner                  | `tests/integration/business-manage-api.test.mjs`, `tests/integration/ops-business-owner-remove.test.mjs`, `packages/database/test/integration/business-manage.test.mjs` |
 
 ## Not done yet (needs a provider or a decision)
