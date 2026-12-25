@@ -10,7 +10,9 @@ import {
   ISSUE_OUTCOMES,
   ANNOUNCEMENT_AUDIENCES,
   ANNOUNCEMENT_KINDS,
+  ANNOUNCEMENT_PICTURES,
   ANNOUNCEMENT_STATUSES,
+  ANNOUNCEMENT_TEMPLATES,
   OPS_PERMISSIONS,
   REFERRAL_BASES,
   REFERRAL_NOTIFICATION_KINDS,
@@ -498,6 +500,8 @@ export const mailPreferences = pgTable('mail_preferences', {
   marketing: boolean('marketing').notNull().default(false),
   // The daily referral summary (spec 2026-12-10): on by default, a referrer can switch it off.
   referralSummary: boolean('referral_summary').notNull().default(true),
+  // Greetings, tips and updates from TipMe (owner, 25 Dec 2026): everyone, until they turn it off.
+  updates: boolean('updates').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -3825,8 +3829,13 @@ export const announcements = pgTable(
     buttonLabel: text('button_label'),
     buttonUrl: text('button_url'),
     audience: text('audience').notNull(),
-    // News (marketing, opt-in) or a service notice (fees, terms: everyone), the owner's ruling.
+    // News (marketing, opt-in), a service notice (fees, terms: everyone) or an update (everyone until
+    // they turn updates off): the owner's rulings, 14 Nov and 25 Dec 2026.
     kind: text('kind').notNull().default('news'),
+    // How it looks. Only the designed templates have a heading of their own and a picture.
+    template: text('template').notNull().default('plain'),
+    picture: text('picture').notNull().default('none'),
+    heading: text('heading'),
     status: text('status').notNull().default('draft'),
     revision: integer('revision').notNull().default(1),
     // The count when the send was approved: the N in "x of N".
@@ -3853,6 +3862,13 @@ export const announcements = pgTable(
     check('announcements_audience', inList('audience', ANNOUNCEMENT_AUDIENCES)),
     check('announcements_status', inList('status', ANNOUNCEMENT_STATUSES)),
     check('announcements_kind', inList('kind', ANNOUNCEMENT_KINDS)),
+    check('announcements_template', inList('template', ANNOUNCEMENT_TEMPLATES)),
+    check('announcements_picture', inList('picture', ANNOUNCEMENT_PICTURES)),
+    // A plain letter's heading is its subject (contracts: templateHolds).
+    check(
+      'announcements_plain',
+      sql`(template = 'plain') = (heading IS NULL) AND (template <> 'plain' OR picture = 'none')`,
+    ),
     // A service notice concerns every account (contracts: serviceGoesToEveryone).
     check(
       'announcements_service_everyone',

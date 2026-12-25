@@ -306,3 +306,42 @@ test('a login with a page still saves both its page switches and the referral su
   assert.equal(after.referralSummaryEmails, false);
   assert.equal(after.weeklyReports, before.weeklyReports);
 });
+
+// The email maker, part 1 (owner, 25 Dec 2026).
+test('greetings, tips and updates: sent with no row, News off or guides off; skipped once turned off', async (t) => {
+  const { db, rows, pool } = await fresh(t);
+  const gate = () =>
+    mailGate(db, sealing, claimed('member_update', 'engagement'), new Date());
+  assert.equal(await gate(), 'send');
+  await pool.query(
+    'INSERT INTO mail_preferences (user_id, marketing, engagement) VALUES ($1, false, false)',
+    [TOBI_USER],
+  );
+  assert.equal(await gate(), 'send');
+  // The link in the email turns off these emails, and only these.
+  assert.equal(
+    await applyUnsubscribe(db, { userId: TOBI_USER, type: 'member_update' }),
+    'done',
+  );
+  assert.equal(await gate(), 'skipped_preference');
+  const [row] = await rows(
+    'SELECT updates, marketing, engagement, referral_summary FROM mail_preferences WHERE user_id = $1',
+    [TOBI_USER],
+  );
+  assert.deepEqual(row, {
+    updates: false,
+    marketing: false,
+    engagement: false,
+    referral_summary: true,
+  });
+  assert.equal((await getNotificationPrefs(db, TOBI_USER)).updateEmails, false);
+});
+
+test('unsubscribing from updates with no row yet leaves the guides on', async (t) => {
+  const { db } = await fresh(t);
+  await applyUnsubscribe(db, { userId: TOBI_USER, type: 'member_update' });
+  const prefs = await getNotificationPrefs(db, TOBI_USER);
+  assert.equal(prefs.updateEmails, false);
+  assert.equal(prefs.guideEmails, true);
+  assert.equal(prefs.newsEmails, false);
+});

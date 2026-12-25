@@ -1503,15 +1503,25 @@ export function setNotificationPrefs(
       prefs.referralSummaryEmails === undefined
         ? {}
         : { referralSummary: prefs.referralSummaryEmails };
+    // Greetings, tips and updates: also set only when sent.
+    const updates =
+      prefs.updateEmails === undefined ? {} : { updates: prefs.updateEmails };
     await db
       .insert(mailPreferences)
-      .values({ userId, engagement: prefs.guideEmails, ...news, ...summary })
+      .values({
+        userId,
+        engagement: prefs.guideEmails,
+        ...news,
+        ...summary,
+        ...updates,
+      })
       .onConflictDoUpdate({
         target: mailPreferences.userId,
         set: {
           engagement: prefs.guideEmails,
           ...news,
           ...summary,
+          ...updates,
           updatedAt: new Date(),
         },
       });
@@ -1520,8 +1530,8 @@ export function setNotificationPrefs(
 }
 
 /**
- * The guides switch (on unless turned off), the news switch (off unless turned on) and the daily
- * referral summary switch (on unless turned off).
+ * The guides switch (on unless turned off), the news switch (off unless turned on), and the daily
+ * referral summary and TipMe's updates switches (on unless turned off).
  */
 async function switchesOf(
   db: Database,
@@ -1530,12 +1540,14 @@ async function switchesOf(
   guideEmails: boolean;
   newsEmails: boolean;
   referralSummaryEmails: boolean;
+  updateEmails: boolean;
 }> {
   const [row] = await db
     .select({
       engagement: mailPreferences.engagement,
       marketing: mailPreferences.marketing,
       referralSummary: mailPreferences.referralSummary,
+      updates: mailPreferences.updates,
     })
     .from(mailPreferences)
     .where(eq(mailPreferences.userId, userId));
@@ -1543,6 +1555,7 @@ async function switchesOf(
     guideEmails: row?.engagement ?? true,
     newsEmails: row?.marketing ?? false,
     referralSummaryEmails: row?.referralSummary ?? true,
+    updateEmails: row?.updates ?? true,
   };
 }
 
@@ -1558,6 +1571,7 @@ const prefsOf = (
     guideEmails: boolean;
     newsEmails: boolean;
     referralSummaryEmails: boolean;
+    updateEmails: boolean;
   },
 ): NotificationPrefsView => ({
   tipEmails: profile.notifyTipEmails,
@@ -1566,6 +1580,7 @@ const prefsOf = (
   guideEmails: switches.guideEmails,
   newsEmails: switches.newsEmails,
   referralSummaryEmails: switches.referralSummaryEmails,
+  updateEmails: switches.updateEmails,
   hideTipDetailsInPopups: profile.popupHideTipDetails,
   tipSound: profile.tipSound,
 });
