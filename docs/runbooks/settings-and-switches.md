@@ -409,8 +409,8 @@ people in two groups while the switch stays off:
 
 - **New dashboard:** they see the redesigned dashboard from their next page load. "Use the new dashboard" is in its
   account menu and under the top bar of the old one, so they can go back and return as often as they like.
-- **Old dashboard:** they keep the dashboard they have and see no toggle. The list only records that they are in the
-  comparison.
+- **Old dashboard:** they keep the dashboard they have and see no toggle. The list records that they are in the
+  comparison, and they get the first question card below.
 - **Everyone else, every new sign-up included:** no change, and nothing says there is a trial.
 
 Supporters and signed-out visitors see no change whoever is listed: public pages have their own switch and never read
@@ -430,6 +430,29 @@ Every step below needs `switches.manage`, a reason and a fresh code, and is audi
 
 1. Under "Old dashboard", press **Move … to the new group…** beside a person, give a reason and press **Move**.
 2. Repeat for each person. Each sees the redesigned dashboard from their next page load.
+
+**Ask them how it went**
+
+Home asks people on the list, in both groups, and nobody else. The card never opens by itself.
+
+| Card                                                  | Who           | When                                                                |
+| ----------------------------------------------------- | ------------- | ------------------------------------------------------------------- |
+| "Is TipMe easy to use?" (3 questions)                 | Both groups   | From the day after they first open the dashboard once listed        |
+| "You’ve tried the new and old dashboard" (1 question) | The new group | 7 days after they joined it, whether they were moved or added there |
+
+- Days are Lagos days, and moving someone starts their first day again. Once the second card is due, it takes the first
+  one's place.
+- The card waits while Home has anything to say about money or a bank account: a payment or bank notice, a paused or
+  suspended account, a failed withdrawal that week, or no bank account added yet.
+- **Not now**, or sending an answer, puts that card away for good on every device. Each person answers each card once.
+
+**Read the answers.** Ops → Switches, under the list, "What people said" (`switches.manage`):
+
+- For each dashboard: how many said Easy, Okay and Hard, and how many picked each hard thing. An answer counts under
+  the dashboard that was on screen when it was sent, not under the person's group.
+- "Which one is easier to use?": the counts, how many haven't answered, and out of how many people. "Not now" counts as
+  not answered. Someone who answered and was then removed still counts, so the result stays after the trial ends.
+- The comments, newest first, each with a masked email. They are people's own words: don't copy them anywhere public.
 
 **End it**
 
