@@ -1,3 +1,9 @@
+# Current task: the email maker, part 1 (25 December 2026)
+
+- Branch `feat/email-maker` from `origin/dev`; one PR into `dev`, not merged or deployed. Plan `docs/superpowers/plans/2026-12-25-email-maker.md`; owner-approved design and Christmas email; rulings in DECISION-LOG 2026-12-25.
+- Migration 0181 (new columns with defaults, one widened check). The dashboard redesign PRs also start at 0181: whichever merges second renumbers its files and gives them a later journal time than the last one on `dev`.
+- Nothing is sent. Sending needs the release (pictures load from the website), Announcements set up in production, the live fee checked, a test to the owner and a second person's approval.
+
 # Current task: measuring paid tips and sharing (22 December 2026)
 
 - Branch `feat/measurement`, plan `docs/superpowers/plans/2026-12-22-measurement.md`; two PRs into `dev`, neither merged or deployed. First: server, privacy page, Ops words and records (migrations 0179 and 0180). Second (`feat/measurement-web`, built on the first): the web sends amount choice, channel and per-page link and QR shares, and resends a tip once without `measure` when an older API copy refuses it. Both are built. Ruling in ADR-0010 (amendment of 22 Dec); D-07 stays OPEN.
