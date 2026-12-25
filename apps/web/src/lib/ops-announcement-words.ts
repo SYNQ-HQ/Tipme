@@ -7,6 +7,8 @@ import {
   ANNOUNCEMENT_AUDIENCE_WORDS,
   ANNOUNCEMENT_KIND_WORDS,
   type AnnouncementKind,
+  type AnnouncementMarkProblem,
+  type AnnouncementTemplate,
   type OpsAnnouncement,
   type OpsAnnouncementDraft,
 } from '@tipme/contracts';
@@ -19,15 +21,23 @@ export const EMPTY_DRAFT: OpsAnnouncementDraft = {
   buttonUrl: null,
   audience: 'everyone',
   kind: 'news',
+  template: 'plain',
+  picture: 'none',
+  heading: null,
 };
 
-/** The two kinds, as staff choose them (the owner's ruling, 14 Nov 2026). */
+/** The kinds, as staff choose them (the owner's rulings, 14 Nov and 25 Dec 2026). */
 export const KINDS: { value: AnnouncementKind; label: string; hint: string }[] =
   [
     {
+      value: 'update',
+      label: 'For everyone',
+      hint: 'Every account with a confirmed email, unless they turned these emails off. For greetings, tips and what we are building. Send few of them, and never an offer.',
+    },
+    {
       value: 'news',
       label: 'News',
-      hint: 'Only people who turned on “News and announcements” in their email settings. Each email has an unsubscribe link.',
+      hint: 'For offers and promotions. Only people who turned on “News and announcements” in their email settings. Each email has an unsubscribe link.',
     },
     {
       value: 'service',
@@ -72,10 +82,146 @@ export const draftOf = (a: OpsAnnouncement): OpsAnnouncementDraft => ({
   buttonUrl: a.buttonUrl,
   audience: a.audience,
   kind: a.kind,
+  template: a.template,
+  picture: a.picture,
+  heading: a.heading,
 });
 
 export const sameDraft = (a: OpsAnnouncementDraft, b: OpsAnnouncementDraft) =>
-  JSON.stringify(a) === JSON.stringify(b);
+  (Object.keys(EMPTY_DRAFT) as (keyof OpsAnnouncementDraft)[]).every(
+    (key) => a[key] === b[key],
+  );
+
+/** The draft in another template, its words kept. Only the designed ones have a heading. */
+export const withTemplate = (
+  draft: OpsAnnouncementDraft,
+  template: AnnouncementTemplate,
+): OpsAnnouncementDraft =>
+  template === 'plain'
+    ? { ...draft, template, heading: null, picture: 'none' }
+    : { ...draft, template, heading: draft.heading ?? draft.subject };
+
+/** What a designed email's text takes, beside plain paragraphs. */
+export const MARKS: { example: string; means: string }[] = [
+  { example: '{name}', means: 'the name on their page' },
+  { example: '{number}', means: 'their place in the order of sign-ups' },
+  { example: '## A heading', means: 'a heading between sections' },
+  { example: '**bold words**', means: 'bold' },
+  { example: '1. A step', means: 'a numbered step' },
+  { example: '- A point', means: 'a bullet' },
+  {
+    example: '[card] You are TipMe member | No. {number} | Thank you.',
+    means: 'a black card: a label, large words, a line',
+  },
+  {
+    example: '[number] 199 | features and fixes built',
+    means: 'a number and its label; up to three lines sit side by side',
+  },
+  {
+    example: '[picture] home-present',
+    means: 'a picture between sections: home-present or heart-present',
+  },
+];
+
+export const markProblemWords: Record<AnnouncementMarkProblem, string> = {
+  mark_outside_text:
+    '{name} and {number} work only in the heading and the text. Take them out of the subject, preview line and button.',
+  unknown_mark:
+    'Something in { } isn’t {name} or {number}, so people would see it as typed.',
+  broken_piece:
+    'A line starting with [ ] isn’t complete. Check it against the examples under the text.',
+};
+
+/** Who a saved announcement reaches, before the count. */
+export const reachWords = (a: Pick<OpsAnnouncement, 'kind' | 'audience'>) =>
+  a.kind === 'update'
+    ? `${announcementTo(a)}, unless they turned these emails off`
+    : `${announcementKind(a.kind)}, ${announcementTo(a).toLowerCase()}`;
+
+/** Emails to start from. Christmas is the one the owner approved on 25 Dec 2026. */
+export const STARTERS: {
+  id: 'christmas-2026' | 'greeting' | 'tips';
+  label: string;
+  draft: OpsAnnouncementDraft;
+}[] = [
+  {
+    id: 'christmas-2026',
+    label: 'Christmas 2026',
+    draft: {
+      ...EMPTY_DRAFT,
+      kind: 'update',
+      template: 'greeting',
+      picture: 'heart-present',
+      subject: 'Merry Christmas. Someone wants to meet you.',
+      preheader: 'Plus your TipMe number, and a peek at what’s next.',
+      heading: 'Merry Christmas, {name}.\nSomeone wants to meet you.',
+      text: `This is TipMe’s new heart. You’re among the first to see it, because you were among the first to trust us.
+
+[card] You are TipMe member | No. {number} | However big this gets, that number is yours. Thank you for being this early.
+
+## What we did with your trust
+
+Since real tips opened on 2 November:
+
+[number] 199 | features and fixes built
+[number] 10% → 5% | our fee on each tip, cut in half
+
+[picture] home-present
+
+## And a peek at what’s next
+
+We’re rebuilding TipMe from the first screen to the last. Simpler to read, quicker to use, and with a lot more heart. You’ll see it in the new year.
+
+## One small favour
+
+Our heart doesn’t have a name yet. **Reply to this email with one.** We’ll pick a favourite and tell you who named it.
+
+Rest well if you’re resting. And if you’re working through Christmas, we hope someone tips you well.
+
+With love,
+**Saviour and everyone at TipMe**`,
+    },
+  },
+  {
+    id: 'greeting',
+    label: 'Greeting',
+    draft: {
+      ...EMPTY_DRAFT,
+      kind: 'update',
+      template: 'greeting',
+      subject: 'Happy new month from TipMe',
+      preheader: 'A short hello from all of us.',
+      heading: 'Happy new month, {name}.',
+      text: `Write one or two sentences here. They sit under the heading.
+
+## What’s new
+
+Say what changed, in plain words.
+
+With love,
+**Everyone at TipMe**`,
+    },
+  },
+  {
+    id: 'tips',
+    label: 'Tips and hacks',
+    draft: {
+      ...EMPTY_DRAFT,
+      kind: 'update',
+      template: 'tips',
+      subject: 'Three ways to get more tips',
+      preheader: 'Each takes about a minute.',
+      heading: 'Three ways to get more tips',
+      text: `Small things that help people find your page, {name}.
+
+1. Put your TipMe link in your bio.
+2. Print your QR code and leave it where people can see it.
+3. Say thank you, so people know you saw their tip.`,
+      buttonLabel: 'Open your dashboard',
+      buttonUrl: '/dashboard',
+    },
+  },
+];
 
 /** The email's own dark rules, applied whatever this screen's theme is. */
 export const darkened = (html: string) =>

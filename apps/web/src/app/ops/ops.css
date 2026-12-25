@@ -154,6 +154,38 @@
   font-size: var(--text-sm);
 }
 
+.ops-announcement-start {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ops-announcement-start > p:first-child {
+  font-weight: 600;
+}
+
+/* The marks a designed announcement takes: what to type, then what it becomes. */
+.ops-announcement-marks summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ops-announcement-marks dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.ops-announcement-marks dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.ops-announcement-marks code {
+  overflow-wrap: anywhere;
+}
+
 .ops-announcement-checklist {
   margin: 0;
   padding-left: 1.2em;

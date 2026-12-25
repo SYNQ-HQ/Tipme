@@ -227,7 +227,7 @@ export function NotificationsSection() {
 
 /**
  * Settings for a login with no page (a business owner or manager, who can still refer or be a
- * BRM): the Emails card with the daily referral summary switch, only while referrals are on. The
+ * BRM): the Emails card with TipMe's updates and, while referrals are on, the daily summary. The
  * page switches don't apply, so they aren't listed; the save sends them back as read.
  */
 export function AccountOnlyNotifications() {
