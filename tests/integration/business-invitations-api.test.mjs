@@ -414,6 +414,15 @@ test('a stolen session cannot make its own account an owner; the real owner can,
   const again = await asOwner(thief, code);
   assert.equal(again.status, 201);
   assert.equal(again.body.data.id, made.body.data.id);
+  // While it is open, asking again says so and sends no code.
+  const asked = (await codes()).length;
+  const open = await ask(thief);
+  assert.equal(open.status, 409);
+  assert.equal(open.body.error.code, 'OWNER_INVITE_OPEN');
+  assert.ok(
+    Date.parse(open.body.error.availableFrom) > Date.now() + 6 * 86_400_000,
+  );
+  assert.equal((await codes()).length, asked);
   const accepted = await call('POST', '/v1/me/work/invitations/accept', {
     cookie: ada.cookie,
     body: { invitationId: made.body.data.id },

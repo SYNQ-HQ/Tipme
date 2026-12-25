@@ -32,7 +32,14 @@ test('a refused code says why, and when to come back', () => {
     assert.match(ownerCodeProblem({ code }), /new one/);
   assert.match(
     ownerCodeProblem({ code: 'EMAIL_VERIFICATION_REQUIRED' }),
-    /Settings/,
+    /Settings.* 72 hours after/,
+  );
+  assert.match(
+    ownerCodeProblem({
+      code: 'OWNER_INVITE_OPEN',
+      availableFrom: '2026-12-28T09:00:00.000Z',
+    }),
+    /^They already have an open invitation to be an owner, until 28 Dec.*\. To send a new one, cancel that one first\.$/,
   );
   // Anything else is the invite form's own to word.
   assert.equal(ownerCodeProblem({ code: 'ALREADY_A_MEMBER' }), null);

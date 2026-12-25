@@ -1,6 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
 import type { Tx } from '../client.js';
-import { emailCodes } from '../schema.js';
 import { verifiedEmail, liveKeysHeldUntil } from './developer-key-codes.js';
 import {
   checkEmailCode,
@@ -46,7 +44,16 @@ async function approver(
 export async function sendOwnerInviteCode(
   tx: Tx,
   sealing: MailSealing,
-  input: { userId: string; approves: string; secret: string; now: Date },
+  input: {
+    userId: string;
+    approves: string;
+    /** Said in the email, so an owner who asked for nothing can tell what this is. */
+    businessName: string;
+    /** Who is invited, as the owners may see them; none for a link. */
+    invitee: string | null;
+    secret: string;
+    now: Date;
+  },
 ): Promise<{ email: string; issued: IssuedEmailCode }> {
   const { email } = await approver(tx, input.userId, input.now);
   return {
@@ -56,6 +63,10 @@ export async function sendOwnerInviteCode(
       purpose: PURPOSE,
       approves: input.approves,
       mailType: 'business_owner_invite_code',
+      mailData: {
+        businessName: input.businessName,
+        ...(input.invitee ? { invitee: input.invitee } : {}),
+      },
       secret: input.secret,
       userId: input.userId,
       now: input.now,
@@ -89,20 +100,13 @@ export async function spendOwnerInviteCodeIn(
     now: input.now,
     again: true,
   });
-  if (typeof checked !== 'string')
-    return {
-      refused: new OperationError('CODE_LOCKED', checked.retryAt.toISOString()),
-    };
   if (checked === 'expired')
     return { refused: new OperationError('CODE_EXPIRED') };
   if (checked === 'invalid')
     return { refused: new OperationError('CODE_INVALID') };
-  // The one just judged: the latest for this address and purpose, still locked above.
-  const [latest] = await tx
-    .select({ id: emailCodes.id })
-    .from(emailCodes)
-    .where(and(eq(emailCodes.email, email), eq(emailCodes.purpose, PURPOSE)))
-    .orderBy(desc(emailCodes.createdAt))
-    .limit(1);
-  return { codeId: latest!.id, again: checked === 'spent' };
+  if (checked.status === 'locked')
+    return {
+      refused: new OperationError('CODE_LOCKED', checked.retryAt.toISOString()),
+    };
+  return { codeId: checked.id, again: checked.spent };
 }

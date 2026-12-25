@@ -206,6 +206,23 @@ test('another owner needs the emailed code, and one cancelled by the release is 
   await expect(
     at.getByRole('region', { name: 'Waiting to join' }),
   ).toContainText('kemi@example.com');
+
+  // Inviting the same person again says their invitation is open, and sends nothing.
+  await at.getByRole('button', { name: 'Invite someone' }).click();
+  await sheet.getByRole('button', { name: 'Owner' }).click();
+  await sheet.getByLabel('Their email').fill('kemi@example.com');
+  await sheet.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(
+    sheet.getByText(
+      /^They already have an open invitation to be an owner, until .* cancel that one first\.$/,
+    ),
+  ).toBeVisible();
+  await expect(check).toHaveCount(0);
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  expect(
+    await codeEmails(page, email, 'Confirm a new owner for your business'),
+  ).toHaveLength(2);
 });
 
 test('a switch puts someone on and off today, and goes back when it can’t', async ({

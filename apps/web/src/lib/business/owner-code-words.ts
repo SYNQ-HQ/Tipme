@@ -33,8 +33,13 @@ export function ownerCodeProblem(result: {
       return result.availableFrom
         ? `You changed your sign-in email recently, so you can’t invite an owner until ${whenAt(result.availableFrom)}.`
         : 'You changed your sign-in email recently, so you can’t invite an owner yet.';
+    case 'OWNER_INVITE_OPEN':
+      return `They already have an open invitation to be an owner${
+        result.availableFrom ? `, until ${whenAt(result.availableFrom)}` : ''
+      }. To send a new one, cancel that one first.`;
+    // A first address counts as a change, so the 72 hours follow.
     case 'EMAIL_VERIFICATION_REQUIRED':
-      return 'Confirm your email in Settings first. We send the code there.';
+      return 'Confirm your email in Settings first. We send the code there. You can invite an owner 72 hours after you confirm it.';
     default:
       return null;
   }

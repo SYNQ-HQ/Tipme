@@ -26,7 +26,7 @@ import {
 } from './business-owner-code.js';
 import { mailOwnerChange } from './business-owner-mail.js';
 import { assertCanAddStaff } from './business-limits.js';
-import { maskEmail } from './email-address.js';
+import { maskEmail, normaliseEmail } from './email-address.js';
 import type { IssuedEmailCode } from './email-sign-in.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -136,6 +136,8 @@ async function invitable(tx: Tx, businessId: string, input: InvitationRequest) {
     if (already.rows.length > 0) throw new OperationError('ALREADY_A_MEMBER');
   } else if (target.kind === 'email') {
     emailLower = target.email;
+    // An address no email can be sent to: refused here, before a code is.
+    if (!normaliseEmail(emailLower)) throw new OperationError('INVALID_INPUT');
     const found = await tx.execute<{
       user_id: string;
       profile_id: string | null;
@@ -159,6 +161,46 @@ async function invitable(tx: Tx, businessId: string, input: InvitationRequest) {
   return { business, invitee, emailLower, silent };
 }
 
+/** Whom an owner's invitation is for, as the business's owners may see them; null for a link. */
+const inviteeShown = (target: InvitationRequest['target']): string | null =>
+  target.kind === 'user'
+    ? `@${target.handle}`
+    : target.kind === 'email'
+      ? maskEmail(target.email)
+      : null;
+
+/** The same invitation (same person, place and role), still open. A link is always a new one. */
+async function openInvitation(
+  tx: Tx,
+  businessId: string,
+  input: InvitationRequest,
+  invitee: Invitee | null,
+  now: Date,
+): Promise<{ id: string; expiresAt: Date } | null> {
+  const { target } = input;
+  if (target.kind === 'link') return null;
+  const found = await tx.execute<{ id: string; expires_at: Date | string }>(sql`
+    SELECT id, expires_at FROM business_invitations
+     WHERE business_id = ${businessId} AND kind = ${input.kind}
+       AND location_id IS NOT DISTINCT FROM ${('locationId' in input && input.locationId) || null}::uuid
+       AND manager_role IS NOT DISTINCT FROM ${input.kind === 'manager' ? input.role : null}::text
+       AND target = ${target.kind}
+       AND ${
+         target.kind === 'email'
+           ? sql`email_lower = ${target.email}::text`
+           : sql`invited_profile_id = ${invitee?.profileId ?? null}::uuid`
+       }
+       AND accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL
+       AND expires_at > ${now}
+     LIMIT 1`);
+  const row = found.rows[0];
+  return row ? { id: row.id, expiresAt: new Date(row.expires_at) } : null;
+}
+
+/** An owner is invited once: cancel the open invitation, or wait for its end, to send another. */
+const alreadyOpen = (open: { expiresAt: Date }) =>
+  new OperationError('OWNER_INVITE_OPEN', open.expiresAt.toISOString());
+
 /** What a code for this owner's invitation approves: the page itself, not a username that can move. */
 const approvalOf = (
   businessId: string,
@@ -174,7 +216,8 @@ const approvalOf = (
 
 /**
  * Emails the inviting owner the code that inviting another owner needs. It names the address, partly
- * hidden, so they know which inbox to look in.
+ * hidden, so they know which inbox to look in. Someone with an open invitation already is refused
+ * (OWNER_INVITE_OPEN, with when it ends) before a code is made, whether or not they blocked the business.
  */
 export function requestOwnerInviteCode(
   db: Database,
@@ -188,14 +231,19 @@ export function requestOwnerInviteCode(
     db.transaction(async (tx) => {
       await managerOf(tx, userId, businessId, { owner: true });
       const { target } = input;
-      const { invitee } = await invitable(tx, businessId, {
-        kind: 'manager',
-        role: 'owner',
+      const request = {
+        kind: 'manager' as const,
+        role: 'owner' as const,
         target,
-      });
+      };
+      const { business, invitee } = await invitable(tx, businessId, request);
+      const open = await openInvitation(tx, businessId, request, invitee, now);
+      if (open) throw alreadyOpen(open);
       const { email, issued } = await sendOwnerInviteCode(tx, sealing, {
         userId,
         approves: approvalOf(businessId, target, invitee),
+        businessName: business.name,
+        invitee: inviteeShown(target),
         secret: input.secret,
         now,
       });
@@ -215,7 +263,7 @@ export function requestOwnerInviteCode(
  *
  * Inviting an owner needs the code emailed to the owner who invites (`requestOwnerInviteCode`), spent
  * in this transaction. The same request with the same code again makes nothing new: its answer may have
- * been lost.
+ * been lost. Any other code while that person's invitation is open is refused, never answered as sent.
  */
 export function inviteToBusiness(
   db: Database,
@@ -243,24 +291,9 @@ export function inviteToBusiness(
       );
       const target = input.target;
 
-      // The same open invitation again (same person, place and role) is not sent twice.
-      if (target.kind !== 'link') {
-        const open = await tx.execute<{ id: string }>(sql`
-          SELECT id FROM business_invitations
-           WHERE business_id = ${businessId} AND kind = ${input.kind}
-             AND location_id IS NOT DISTINCT FROM ${locationId ?? null}::uuid
-             AND manager_role IS NOT DISTINCT FROM ${role}::text
-             AND target = ${target.kind}
-             AND ${
-               target.kind === 'email'
-                 ? sql`email_lower = ${emailLower}::text`
-                 : sql`invited_profile_id = ${invitee?.profileId ?? null}::uuid`
-             }
-             AND accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL
-             AND expires_at > ${now}
-           LIMIT 1`);
-        if (open.rows[0]) return { id: open.rows[0].id };
-      }
+      // The same open invitation again is not sent twice. An owner's is looked at after the code.
+      const open = await openInvitation(tx, businessId, input, invitee, now);
+      if (open && role !== 'owner') return { id: open.id };
 
       let ownerCodeId: string | null = null;
       if (input.kind === 'manager' && input.role === 'owner') {
@@ -276,6 +309,8 @@ export function inviteToBusiness(
         // Returned, so the wrong try is committed; thrown below.
         if ('refused' in spent) return spent;
         if (spent.again) return madeWithCode(tx, spent.codeId, now);
+        // Another owner invited them since. Thrown, so the code stays good if that one is cancelled.
+        if (open) throw alreadyOpen(open);
         ownerCodeId = spent.codeId;
       }
 
@@ -340,12 +375,7 @@ export function inviteToBusiness(
         await mailOwnerChange(tx, sealing, {
           businessId,
           change: 'invited',
-          invitee:
-            target.kind === 'user'
-              ? `@${target.handle}`
-              : target.kind === 'email'
-                ? maskEmail(target.email)
-                : 'whoever opens their link',
+          invitee: inviteeShown(target),
           actorUserId: userId,
           eventId: id,
           now,
@@ -360,22 +390,22 @@ export function inviteToBusiness(
 }
 
 /**
- * The link a spent code made, for a request sent again after its answer was lost. The link was never
- * kept, so it is replaced: the lost one stops working. Anything no longer open needs a new code. (An
- * email's or username's open invitation was found before the code was looked at.)
+ * The open invitation a spent code made, for a request sent again after its answer was lost. A link was
+ * never kept, so it is replaced: the lost one stops working. Anything no longer open needs a new code.
  */
 async function madeWithCode(
   tx: Tx,
   ownerCodeId: string,
   now: Date,
 ): Promise<InvitationCreated | { refused: OperationError }> {
-  const found = await tx.execute<{ id: string }>(sql`
-    SELECT id FROM business_invitations
-     WHERE owner_code_id = ${ownerCodeId} AND target = 'link' AND accepted_at IS NULL
+  const found = await tx.execute<{ id: string; target: string }>(sql`
+    SELECT id, target FROM business_invitations
+     WHERE owner_code_id = ${ownerCodeId} AND accepted_at IS NULL
        AND declined_at IS NULL AND revoked_at IS NULL AND expires_at > ${now}
        FOR UPDATE`);
   const row = found.rows[0];
   if (!row) return { refused: new OperationError('CODE_INVALID') };
+  if (row.target !== 'link') return { id: row.id };
   const code = newCode();
   await tx.execute(sql`
     UPDATE business_invitations SET code_sha256 = ${sha256(code)} WHERE id = ${row.id}`);
@@ -426,12 +456,18 @@ export function listBusinessInvitations(
     }>(sql`
       SELECT i.id, i.kind, i.manager_role, i.location_id, i.target, i.email_lower,
              p.handle, i.accepted_at, i.declined_at, i.revoked_at, i.expires_at,
-             i.revoked_for_code AND i.expires_at > ${now} AND NOT EXISTS (
-               SELECT 1 FROM business_invitations n
+             i.revoked_for_code AND i.expires_at > ${now} AND (
+               SELECT count(*) FROM business_invitations n
                 WHERE n.business_id = i.business_id AND n.manager_role = 'owner'
                   AND n.owner_code_id IS NOT NULL AND n.target = i.target
                   AND n.email_lower IS NOT DISTINCT FROM i.email_lower
                   AND n.invited_profile_id IS NOT DISTINCT FROM i.invited_profile_id
+             ) <= (
+               -- Links look alike, so each new one stands for one cancelled one, the longest to run
+               -- first. A person's cancelled invitation needs one new one.
+               SELECT count(*) FROM business_invitations c
+                WHERE i.target = 'link' AND c.business_id = i.business_id AND c.target = 'link'
+                  AND c.revoked_for_code AND (c.expires_at, c.id) > (i.expires_at, i.id)
              ) AS needs_code
         FROM business_invitations i
         LEFT JOIN profiles p ON p.id = i.invited_profile_id AND p.page_state <> 'deleted'
@@ -536,6 +572,7 @@ type Found = {
   kind: string;
   manager_role: string | null;
   target: string;
+  email_lower: string | null;
   invited_by: string;
   business_name: string;
   business_status: string;
@@ -564,7 +601,8 @@ async function answerable(
       : // By id only for invitations addressed to an account: a link's id is not its secret.
         sql`i.id = ${answer.invitationId} AND i.target IN ('email', 'user')`;
   const result = await tx.execute<Found>(sql`
-    SELECT i.id, i.business_id, i.location_id, i.kind, i.manager_role, i.target, i.invited_by,
+    SELECT i.id, i.business_id, i.location_id, i.kind, i.manager_role, i.target, i.email_lower,
+           i.invited_by,
            b.name AS business_name, b.status AS business_status, l.name AS location_name,
            CASE WHEN u.email_verified_at IS NOT NULL THEN lower(u.email) END AS user_email,
            p.id AS profile_id, p.display_name, p.page_state, p.status AS page_status
@@ -677,6 +715,9 @@ export function acceptBusinessInvitation(
             businessId: row.business_id,
             change: 'joined',
             ownerUserId: userId,
+            ...(row.email_lower
+              ? { otherwise: maskEmail(row.email_lower) }
+              : {}),
             eventId: managerId,
             now,
           });

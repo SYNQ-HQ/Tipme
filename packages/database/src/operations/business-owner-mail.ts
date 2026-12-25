@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { Tx } from '../client.js';
 import { businesses, businessManagers, profiles } from '../schema.js';
 import { mailOwner } from './account-mail.js';
@@ -12,13 +12,36 @@ import type { MailSealing } from './mail-queue.js';
 export type OwnerChange =
   'removal_blocked' | 'removed_by_tipme' | 'stepped_down' | 'joined';
 
-/** The name a manager's own page shows, as the Managers list shows it: never a phone or an email. */
-async function shownName(tx: Tx, userId: string): Promise<string> {
-  const [row] = await tx
+/**
+ * An owner's name in the order the Managers list uses (`listManagers`): their page's name or handle,
+ * else the name they gave this business when they signed it up with no page, also after their seat has
+ * ended. With none of those, `otherwise`, then plain words.
+ */
+async function shownName(
+  tx: Tx,
+  businessId: string,
+  userId: string,
+  otherwise?: string,
+): Promise<string> {
+  const [page] = await tx
     .select({ displayName: profiles.displayName, handle: profiles.handle })
     .from(profiles)
     .where(eq(profiles.userId, userId));
-  return row?.displayName || (row?.handle ? `@${row.handle}` : 'A TipMe user');
+  if (page?.displayName) return page.displayName;
+  if (page?.handle) return `@${page.handle}`;
+  const [seat] = await tx
+    .select({ shownName: businessManagers.shownName })
+    .from(businessManagers)
+    .where(
+      and(
+        eq(businessManagers.businessId, businessId),
+        eq(businessManagers.userId, userId),
+        isNotNull(businessManagers.shownName),
+      ),
+    )
+    .orderBy(desc(businessManagers.createdAt))
+    .limit(1);
+  return seat?.shownName || otherwise || 'A TipMe user';
 }
 
 export async function mailOwnerChange(
@@ -36,11 +59,13 @@ export async function mailOwnerChange(
         change: OwnerChange;
         /** The owner the change is about. */
         ownerUserId: string;
+        /** Their name when they have none: for someone joining, the invited address, partly hidden. */
+        otherwise?: string;
       }
     | {
         change: 'invited';
-        /** Who was invited, as the owners may see them; the invitation's own email tells them. */
-        invitee: string;
+        /** Who was invited, as the owners may see them, or null for a link; their own email tells them. */
+        invitee: string | null;
         actorUserId: string;
       }
   ),
@@ -68,11 +93,16 @@ export async function mailOwnerChange(
   const ownerName =
     input.change === 'invited'
       ? input.invitee
-      : await shownName(tx, input.ownerUserId);
+      : await shownName(
+          tx,
+          input.businessId,
+          input.ownerUserId,
+          input.otherwise,
+        );
   const actorName =
     (input.change === 'removal_blocked' || input.change === 'invited') &&
     input.actorUserId
-      ? await shownName(tx, input.actorUserId)
+      ? await shownName(tx, input.businessId, input.actorUserId)
       : undefined;
   for (const userId of [...recipients].sort())
     await mailOwner(tx, sealing, {
@@ -81,7 +111,7 @@ export async function mailOwnerChange(
       data: {
         change: input.change,
         businessName: business.name,
-        ownerName,
+        ...(ownerName ? { ownerName } : {}),
         ...(actorName ? { actorName } : {}),
         you:
           actorName && userId === input.actorUserId

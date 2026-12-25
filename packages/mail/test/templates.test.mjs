@@ -573,7 +573,11 @@ test('the sign-in code email reads as the board', () => {
   assert.equal(visible(code[1]), '482913', 'the code is in cells');
   assert.deepEqual(inside(out.html, 'tm-warn'), [CODE_WARNING]);
   for (const id of CODE_TYPES) {
-    const mail = renderMail(id, { code: '482913' }, ctx);
+    const mail = renderMail(
+      id,
+      { ...MAIL_TYPES[id].sample, code: '482913' },
+      ctx,
+    );
     assert.ok(!mail.subject.includes('482913'), `${id} subject`);
     assert.equal(
       preheaderOf(mail.html),
@@ -588,6 +592,44 @@ test('the sign-in code email reads as the board', () => {
       'Enter this code to move your TipMe account to a new sign-in email.',
     ),
   );
+});
+
+test('the code for inviting an owner names the business and who is invited', () => {
+  const render = (invitee) =>
+    renderMail(
+      'business_owner_invite_code',
+      {
+        code: '482913',
+        businessName: 'The Yellow Chilli',
+        ...(invitee ? { invitee } : {}),
+      },
+      ctx,
+    );
+  for (const invitee of [
+    '@kemi',
+    'k•••@example.com',
+    `k•••@${'a'.repeat(248)}.com`,
+  ])
+    assert.ok(
+      render(invitee).text.includes(
+        `Enter this code to invite ${invitee} to be an owner of The Yellow Chilli. An owner can change its bank and withdraw its money.`,
+      ),
+      render(invitee).text,
+    );
+  const link = render();
+  assert.ok(
+    link.text.includes(
+      'Enter this code to make a link that invites an owner to The Yellow Chilli. Anyone with the link can open it, and the first person to accept becomes an owner.',
+    ),
+    link.text,
+  );
+  // Never in the subject, which shows on lock screens.
+  for (const mail of [link, render('@kemi')]) {
+    assert.ok(!/kemi|Chilli|482913/.test(mail.subject), mail.subject);
+    assert.ok(
+      mail.text.includes('asked to invite an owner to The Yellow Chilli.'),
+    );
+  }
 });
 
 test('the welcome email lists the three steps in order, in html and text', () => {
@@ -1305,6 +1347,40 @@ test('the owner-change email tells every owner what happened, in plain words, fr
       'Ada Okafor invited @kemi to be an owner of The Yellow Chilli. An owner can change its bank and withdraw its money. Until they accept, you can cancel the invitation on your Business page.',
     ),
     invited.text,
+  );
+  // A link: nobody to name, and it reads right to the owner who made it too.
+  const link = (you) =>
+    render({
+      businessName: base.businessName,
+      change: 'invited',
+      actorName: 'Ada Okafor',
+      you,
+    });
+  const linkWords =
+    ' made a link that invites an owner to The Yellow Chilli. Anyone with the link can open it, and the first person to accept becomes an owner. An owner can change its bank and withdraw its money. Until someone accepts, you can cancel the invitation on your Business page.';
+  for (const [you, who] of [
+    ['actor', 'You'],
+    ['other', 'Ada Okafor'],
+  ])
+    assert.ok(link(you).text.includes(`${who}${linkWords}`), link(you).text);
+  // Any other change names the owner.
+  assert.throws(() =>
+    renderMail(
+      'business_owner_change',
+      { businessName: base.businessName, change: 'joined', you: 'other' },
+      ctx,
+    ),
+  );
+  // The longest address there can be, partly hidden.
+  const longest = `k•••@${'a'.repeat(248)}.com`;
+  assert.ok(
+    render({
+      ...base,
+      change: 'invited',
+      ownerName: longest,
+      actorName: 'Ada Okafor',
+      you: 'other',
+    }).text.includes(longest),
   );
   const joined = render({ ...base, change: 'joined', you: 'other' });
   assert.ok(

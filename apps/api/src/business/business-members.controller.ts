@@ -77,6 +77,7 @@ export class BusinessMembersController {
   /**
    * The code that inviting an owner needs, sent to the inviting owner's own verified address. It approves
    * one person at this business, and nothing else. None for 72 hours after that address changed.
+   * 409 OWNER_INVITE_OPEN, with `availableFrom`, when that person's invitation is still open: no code is sent.
    */
   @Post(':id/invitations/owner-code')
   @HttpCode(202)

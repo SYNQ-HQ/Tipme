@@ -114,6 +114,7 @@ export type OperationErrorCode =
   // owner's sign-in email changed (`detail`: until when).
   | 'OWNER_INVITE_CODE_NEEDED'
   | 'OWNER_INVITE_HELD'
+  | 'OWNER_INVITE_OPEN'
   | 'PHONE_TAKEN'
   | 'ENROLMENT_INVALID'
   | 'PAGE_SUSPENDED'

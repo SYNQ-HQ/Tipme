@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineMailType } from '../define.js';
 import { letter } from '../layout.js';
+import { MASKED_EMAIL_MAX } from './masked-email.js';
 
 const name = z.string().trim().min(1).max(120);
 
@@ -25,8 +26,11 @@ export const businessOwnerChange = defineMailType({
         'joined',
       ]),
       businessName: name,
-      /** The owner the change is about; for an invitation, who it was sent to. */
-      ownerName: name,
+      /**
+       * The owner the change is about; for an invitation, who it was sent to, and none for a link. It
+       * may be an address, partly hidden.
+       */
+      ownerName: z.string().trim().min(1).max(MASKED_EMAIL_MAX).optional(),
       /** Who asked, for a refused removal or an invitation only. */
       actorName: name.optional(),
       /** Which of them the reader is, so the words can say "you". */
@@ -40,7 +44,11 @@ export const businessOwnerChange = defineMailType({
         message: 'A refused removal or an invitation names who asked',
         path: ['actorName'],
       },
-    ),
+    )
+    .refine((data) => data.change === 'invited' || data.ownerName, {
+      message: 'Only an invitation link has nobody to name',
+      path: ['ownerName'],
+    }),
   sample: {
     change: 'removal_blocked',
     businessName: 'The Yellow Chilli',
@@ -71,7 +79,11 @@ export const businessOwnerChange = defineMailType({
                 subject: 'A new owner was invited to your business',
                 heading: 'An owner was invited',
                 preheader: 'They become an owner only if they accept.',
-                text: `${data.you === 'actor' ? 'You' : data.actorName} invited ${data.ownerName} to be an owner of ${data.businessName}. An owner can change its bank and withdraw its money. Until they accept, you can cancel the invitation on your Business page.`,
+                text: `${data.you === 'actor' ? 'You' : data.actorName} ${
+                  data.ownerName
+                    ? `invited ${data.ownerName} to be an owner of ${data.businessName}.`
+                    : `made a link that invites an owner to ${data.businessName}. Anyone with the link can open it, and the first person to accept becomes an owner.`
+                } An owner can change its bank and withdraw its money. Until ${data.ownerName ? 'they accept' : 'someone accepts'}, you can cancel the invitation on your Business page.`,
               }
             : data.change === 'joined'
               ? {

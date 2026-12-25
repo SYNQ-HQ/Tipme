@@ -36639,6 +36639,7 @@
                   "EMAIL_VERIFICATION_REQUIRED",
                   "OWNER_INVITE_CODE_NEEDED",
                   "OWNER_INVITE_HELD",
+                  "OWNER_INVITE_OPEN",
                   "PAYMENT_ACCOUNT_REQUIRED",
                   "PROVIDER_OUTCOME_UNKNOWN",
                   "COUNTRY_NOT_SUPPORTED",

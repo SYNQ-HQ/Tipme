@@ -129,6 +129,10 @@ export function useInvite(
     return () => clearTimeout(timer);
   }, [business.id, channel, searched]);
 
+  /** They have an open invitation, perhaps from another owner: the list shows it, to cancel. */
+  const showOpen = (result: Refusal) => {
+    if (result.code === 'OWNER_INVITE_OPEN') onInvited();
+  };
   const refuse = (
     target: InvitationRequest['target'],
     result: Refusal,
@@ -188,7 +192,10 @@ export function useInvite(
       setBusy(true);
       const asked = await requestOwnerCode(business.id, target);
       setBusy(false);
-      if (!asked.ok) return refuse(target, asked, codeRequestWords(asked));
+      if (!asked.ok) {
+        showOpen(asked);
+        return refuse(target, asked, codeRequestWords(asked));
+      }
       setCode('');
       setCodeProblem('');
       setCodeSaid('');
@@ -241,7 +248,10 @@ export function useInvite(
       emailCode: code,
     });
     setBusy(false);
-    if (!result.ok) return setCodeProblem(wordsFor(result));
+    if (!result.ok) {
+      showOpen(result);
+      return setCodeProblem(wordsFor(result));
+    }
     setApprove(null);
     done(approve.target, result.data.link);
   };
@@ -252,7 +262,10 @@ export function useInvite(
     setBusy(true);
     const asked = await requestOwnerCode(business.id, approve.target);
     setBusy(false);
-    if (!asked.ok) return setCodeProblem(codeRequestWords(asked));
+    if (!asked.ok) {
+      showOpen(asked);
+      return setCodeProblem(codeRequestWords(asked));
+    }
     setCode('');
     setCodeSaid('We’ve sent a new code. Use the newest email.');
   };

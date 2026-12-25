@@ -276,4 +276,25 @@ test('another owner needs the emailed code, and one cancelled by the release is 
   await expect(
     people.getByRole('heading', { name: 'Owners to invite again' }),
   ).toHaveCount(0);
+
+  // Inviting the same person again says their invitation is open, and sends nothing.
+  await people.getByLabel('Their email address').fill('kemi@example.com');
+  await people.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(
+    people.getByText(
+      /^They already have an open invitation to be an owner, until .* cancel that one first\.$/,
+    ),
+  ).toBeVisible();
+  await expect(code).toHaveCount(0);
+  await expect(
+    people.getByText('Invitation sent to kemi@example.com.'),
+  ).toHaveCount(0);
+  await expectAccessible(page);
+  expect(
+    await codeEmails(
+      page,
+      owner.email,
+      'Confirm a new owner for your business',
+    ),
+  ).toHaveLength(1);
 });

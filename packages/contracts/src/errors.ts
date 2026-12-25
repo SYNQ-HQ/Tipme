@@ -79,6 +79,7 @@ export const apiErrorCodes = [
   // sent or taken for 72 hours after that owner's sign-in email changed (`availableFrom`).
   'OWNER_INVITE_CODE_NEEDED',
   'OWNER_INVITE_HELD',
+  'OWNER_INVITE_OPEN',
   'PAYMENT_ACCOUNT_REQUIRED',
   'PROVIDER_OUTCOME_UNKNOWN',
   'COUNTRY_NOT_SUPPORTED',
@@ -386,7 +387,7 @@ export interface ApiErrorResponse {
     /**
      * When this can be done again (ISO 8601). LIVE_KEY_HELD: live keys can be made or rolled.
      * FREE_CHOICE_WAIT: who takes tips can be changed. WITHDRAWAL_PIN_WAIT: withdrawals open. WITHDRAWAL_PIN_HELD: the PIN can be replaced.
-     * OWNER_INVITE_HELD: an owner can be invited.
+     * OWNER_INVITE_HELD: an owner can be invited. OWNER_INVITE_OPEN: that person's open invitation ends.
      */
     availableFrom?: string;
     /** WITHDRAWAL_PIN_WRONG: tries left before withdrawals lock, 1 to 4. */

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { ownerInviteCodeRequestSchema } from '@tipme/contracts';
 import {
   DEMO_PROFILES,
   acceptBusinessInvitation,
@@ -8,8 +9,10 @@ import {
   listBusinessInvitations,
   mailSealing,
   previewBusinessInvitation,
+  removeManager,
   requestWithdrawalPinCode,
   revokeBusinessInvitation,
+  setInvitationBlock,
   spendPayoutDestinationCode,
 } from '../../dist/index.js';
 import { queuedMail } from '../../dist/test-support.js';
@@ -52,6 +55,15 @@ test('the code for inviting an owner', async (t) => {
         [userId, `${name}@example.com`],
       );
     return seedBusiness(database, { owner: TOBI.userId });
+  };
+  /** A login with a proven address and no page. */
+  const seedPageless = async (email) => {
+    const id = randomUUID();
+    await q(
+      `INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())`,
+      [id, email],
+    );
+    return id;
   };
   const ask = (businessId, target, now) =>
     ownerInviteCode(database, sealing, {
@@ -440,6 +452,225 @@ test('the code for inviting an owner', async (t) => {
         target,
       });
       assert.deepEqual(await waiting(), [['dayo@example.com', 'revoked']]);
+    },
+  );
+
+  await t.test(
+    'each new link clears one cancelled link, not all of them',
+    async () => {
+      const { businessId } = await setUp();
+      for (const days of [2, 3, 4])
+        await q(
+          `INSERT INTO business_invitations (id, business_id, kind, manager_role, target,
+             code_sha256, invited_by, expires_at, revoked_at, revoked_for_code)
+           VALUES ($1, $2, 'manager', 'owner', 'link', $3, $4, now() + $5 * interval '1 day', now(), true)`,
+          [randomUUID(), businessId, randomUUID(), TOBI.userId, days],
+        );
+      const waiting = async () =>
+        (await listBusinessInvitations(db, TOBI.userId, businessId)).filter(
+          (row) => row.needsCode,
+        ).length;
+      assert.equal(await waiting(), 3);
+      for (const left of [2, 1, 0]) {
+        await inviteOwner(database, sealing, {
+          userId: TOBI.userId,
+          businessId,
+          target: LINK,
+        });
+        assert.equal(await waiting(), left);
+      }
+    },
+  );
+
+  await t.test(
+    'someone with an open invitation: said before a code is sent, a blocked one the same',
+    async () => {
+      const { businessId } = await setUp();
+      await setInvitationBlock(db, ADA.userId, businessId, true);
+      const seen = [];
+      // Ada blocked the business; nobody has the other address.
+      const start = Date.now();
+      for (const [i, email] of [
+        'ada@example.com',
+        'new@example.com',
+      ].entries()) {
+        const now = new Date(start + i * 60_000);
+        const first = await ask(businessId, byEmail(email), now);
+        await invite(businessId, byEmail(email), first.code, now);
+        const codes = await database.count('email_codes');
+        const mails = await database.count('mail_messages');
+        const refusal = await ask(businessId, byEmail(email), now).then(
+          () => assert.fail('a code was sent'),
+          (error) => [error.code, Date.parse(error.detail) - now.getTime()],
+        );
+        // No code, so nothing counts towards the three an hour, and nobody is emailed.
+        assert.equal(await database.count('email_codes'), codes);
+        assert.equal(await database.count('mail_messages'), mails);
+        seen.push([first.answer, refusal]);
+      }
+      assert.deepEqual(seen[0][1], seen[1][1]);
+      assert.deepEqual(seen[0][1], ['OWNER_INVITE_OPEN', 7 * 24 * HOUR]);
+    },
+  );
+
+  await t.test(
+    'an open invitation is never answered as if a new one was sent',
+    async () => {
+      const { businessId } = await setUp();
+      const other = await seedPageless('other@example.com');
+      await seedManager(database, { businessId, userId: other });
+      const target = byEmail('kemi@example.com');
+      // Tobi has a code; the other owner invites the same person first.
+      const { code } = await ask(businessId, target);
+      const { id } = await inviteOwner(database, sealing, {
+        userId: other,
+        businessId,
+        target,
+      });
+      await refusedWith(invite(businessId, target), 'OWNER_INVITE_CODE_NEEDED');
+      await refusedWith(
+        invite(businessId, target, wrong(code)),
+        'CODE_INVALID',
+      );
+      await refusedWith(invite(businessId, target, code), 'OWNER_INVITE_OPEN');
+      assert.equal((await made()).length, 1);
+      // Cancelled as the words say, the same code still works: it was never spent.
+      await revokeBusinessInvitation(db, TOBI.userId, businessId, id);
+      assert.ok((await invite(businessId, target, code)).id);
+    },
+  );
+
+  await t.test(
+    'the invitation keeps the code that was checked, not a newer one for another business',
+    async () => {
+      const { businessId } = await setUp();
+      const other = await seedBusiness(database, { owner: TOBI.userId });
+      const target = byEmail('kemi@example.com');
+      const { code } = await ask(businessId, target);
+      const [checked] = await q(`SELECT id FROM email_codes`);
+      // A wrong try leaves a row the check deletes: holding it stops the check part-way.
+      await refusedWith(
+        invite(businessId, target, wrong(code)),
+        'CODE_INVALID',
+      );
+      const holder = await database.pool.connect();
+      let making;
+      try {
+        await holder.query('BEGIN');
+        await holder.query(
+          'SELECT 1 FROM email_code_purpose_lockouts FOR UPDATE',
+        );
+        making = invite(businessId, target, code);
+        making.catch(() => undefined);
+        for (let i = 0; ; i++) {
+          const [{ n }] = await q(
+            `SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+                AND query ILIKE 'delete from "email_code_purpose_lockouts"%'`,
+          );
+          if (n > 0) break;
+          assert.ok(i < 200, 'the check never waited');
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        await ask(other.businessId, target);
+      } finally {
+        await holder.query('COMMIT');
+        holder.release();
+      }
+      const { id } = await making;
+      const [row] = await q(
+        `SELECT owner_code_id FROM business_invitations WHERE id = $1`,
+        [id],
+      );
+      assert.equal(row.owner_code_id, checked.id);
+    },
+  );
+
+  await t.test('the longest address there can be is invited', async () => {
+    const { businessId } = await setUp();
+    const label = 'a'.repeat(61);
+    const email = `k@${label}.${label}.${label}.${'b'.repeat(61)}.com`;
+    assert.equal(email.length, 253);
+    const target = byEmail(email);
+    assert.deepEqual(ownerInviteCodeRequestSchema.parse({ target }), {
+      target,
+    });
+    const { code } = await ask(businessId, target);
+    assert.ok((await invite(businessId, target, code)).id);
+    assert.equal(await ownerNotices(), 1);
+    // One no email can be sent to is refused before a code is.
+    const codes = await database.count('email_codes');
+    await refusedWith(
+      ask(businessId, byEmail(`${'k'.repeat(65)}@example.com`)),
+      'INVALID_INPUT',
+    );
+    assert.equal(await database.count('email_codes'), codes);
+  });
+
+  await t.test(
+    'the code email names the business and who is invited',
+    async () => {
+      const { businessId } = await setUp();
+      await setInvitationBlock(db, ADA.userId, businessId, true);
+      const said = [];
+      for (const target of [
+        byEmail('new@example.com'),
+        // Blocked the business: nothing in the email says so.
+        byEmail('ada@example.com'),
+        LINK,
+      ]) {
+        const { mail, code } = await ask(businessId, target);
+        assert.equal(mail.data.code, code);
+        assert.equal(mail.data.businessName, 'The Yellow Chilli');
+        said.push(mail.data.invitee ?? null);
+      }
+      assert.deepEqual(said, ['n•••@example.com', 'a•••@example.com', null]);
+      const { businessId: second } = await setUp();
+      const { mail } = await ask(second, { kind: 'user', handle: 'ada' });
+      assert.equal(mail.data.invitee, '@ada');
+    },
+  );
+
+  await t.test(
+    'owners with no page are named as the Managers list names them',
+    async () => {
+      const { businessId } = await setUp();
+      const ngozi = await seedPageless('ngozi@example.com');
+      const seat = await seedManager(database, { businessId, userId: ngozi });
+      await q(
+        `UPDATE business_managers SET shown_name = 'Ngozi' WHERE id = $1`,
+        [seat.managerId],
+      );
+      // Their name at another business stays there.
+      const elsewhere = await seedBusiness(database, { owner: ngozi });
+      await q(
+        `UPDATE business_managers SET shown_name = 'Madam N' WHERE business_id = $1`,
+        [elsewhere.businessId],
+      );
+      const heard = async (change) =>
+        (await queuedMail(db, sealing, { limit: 100 })).filter(
+          (mail) =>
+            mail.type === 'business_owner_change' &&
+            mail.data.change === change &&
+            mail.userId === TOBI.userId,
+        );
+      await inviteOwner(database, sealing, {
+        userId: ngozi,
+        businessId,
+        target: byEmail('kemi@example.com'),
+      });
+      assert.equal((await heard('invited'))[0].data.actorName, 'Ngozi');
+      // Someone joining with no page: the address the business typed, partly hidden.
+      const kemi = await seedPageless('kemi@example.com');
+      const [{ id }] = await made();
+      await acceptBusinessInvitation(db, sealing, kemi, { invitationId: id });
+      assert.equal(
+        (await heard('joined'))[0].data.ownerName,
+        'k•••@example.com',
+      );
+      // Still named once their seat has ended.
+      await removeManager(db, sealing, ngozi, businessId, seat.managerId);
+      assert.equal((await heard('stepped_down'))[0].data.ownerName, 'Ngozi');
     },
   );
 });

@@ -127,6 +127,8 @@ export async function issueEmailCode(
     codesPerHour?: number;
     /** The one thing this code approves (see `hmacOf`). */
     approves?: string;
+    /** What the email says besides the code, for a type that says more. */
+    mailData?: Record<string, unknown>;
   },
 ): Promise<IssuedEmailCode> {
   const locked = await lockedUntil(tx, input.email, input.purpose, input.now);
@@ -185,7 +187,7 @@ export async function issueEmailCode(
     type: input.mailType,
     to: input.email,
     userId: input.userId ?? null,
-    data: { code },
+    data: { ...input.mailData, code },
     dedupeKey: `${input.mailType}.${id}`,
     // A code that can't arrive in time is never sent late.
     expiresAt,
@@ -199,14 +201,17 @@ export type EmailCodeLocked = { status: 'locked'; retryAt: Date };
 
 export type EmailCodeCheck = 'ok' | 'invalid' | 'expired' | EmailCodeLocked;
 
+/** The right code, for a request that may be sent twice: which one it was, and if already spent. */
+export type EmailCodeRight = { status: 'right'; id: string; spent: boolean };
+
 /**
  * Checks a code against the latest one for the address and purpose. Five wrong codes lock that
  * address and purpose for 15 minutes; a wrong code more than an hour after the last one starts the
  * count again. A right code clears its own purpose's count. Must run in the caller's transaction,
  * with whatever it unlocks.
  *
- * `again` is for a request that may be sent twice: the right code, already spent and not yet expired,
- * answers `spent` rather than `invalid`. A wrong guess at a spent code then counts like any other.
+ * `again` is for a request that may be sent twice: the right code answers `right`, with its id, even
+ * when already spent (and not yet expired). A wrong guess at a spent code then counts like any other.
  */
 export async function checkEmailCode<Again extends boolean = false>(
   tx: Tx,
@@ -222,7 +227,20 @@ export async function checkEmailCode<Again extends boolean = false>(
     approves?: string;
     again?: Again;
   },
-): Promise<EmailCodeCheck | (Again extends true ? 'spent' : never)> {
+): Promise<
+  Again extends true
+    ? Exclude<EmailCodeCheck, 'ok'> | EmailCodeRight
+    : EmailCodeCheck
+> {
+  return (await judgeEmailCode(tx, input)) as Awaited<
+    ReturnType<typeof checkEmailCode<Again>>
+  >;
+}
+
+async function judgeEmailCode(
+  tx: Tx,
+  input: Parameters<typeof checkEmailCode<boolean>>[1],
+): Promise<EmailCodeCheck | EmailCodeRight> {
   if (!/^\d{6}$/.test(input.code)) return 'invalid';
   // One check at a time per address and purpose, before the lock is read: checks that arrive
   // together are judged in turn, so none that read "not locked" can be judged after the fifth
@@ -300,8 +318,7 @@ export async function checkEmailCode<Again extends boolean = false>(
       .set({ consumedAt: input.now })
       .where(eq(emailCodes.id, latest.id));
   await tx.delete(emailCodeLockouts).where(thisLock);
-  return (spent ? 'spent' : 'ok') as
-    'ok' | (Again extends true ? 'spent' : never);
+  return input.again ? { status: 'right', id: latest.id, spent } : 'ok';
 }
 
 /**
