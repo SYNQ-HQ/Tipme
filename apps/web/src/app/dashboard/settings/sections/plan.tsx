@@ -369,21 +369,21 @@ export function useProPlan() {
   const buyFromBalance = async (
     pin?: string,
   ): Promise<BalanceResult | undefined> => {
-    if (!price) return;
+    if (!pro || !price) return;
     setBusy(true);
     setProblem('');
-    const result = await payFromBalance(price.amountMinor, pin);
+    const result = await payFromBalance(price.amountMinor, pro, pin);
     setBusy(false);
     setConfirmingBuy(false);
     if (!result.ok) {
       setProblem(result.message);
-      if (result.priceChanged) void load();
+      if (result.priceChanged || result.unsure) void load();
       return result;
     }
     const { status, purchaseId } = result.purchase;
     if (status === 'PAID') settle('paid');
     else if (status === 'FAILED') settle('failed');
-    else followBalance(purchaseId);
+    else if (purchaseId) followBalance(purchaseId);
     return result;
   };
 

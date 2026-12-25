@@ -229,15 +229,15 @@ nothing.
 
 `withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of
 their own balance, a business's they own, or their app's earnings, and when they pay for Pro from their balance
-(ADR-0017). Giving withdrawals never ask. Only the redesigned Withdraw can set or ask for a PIN, so the two switches go
+(ADR-0017). Giving withdrawals never ask. Only the redesigned screens can set or ask for a PIN, so the two switches go
 in one order:
 
 - **On:** `dashboard_redesign` first, for everyone, then the PIN. Before that the admin answers `409 SWITCH_NEEDS_ANOTHER_ON`.
 - **Off:** the PIN first, then `dashboard_redesign`. Before that it answers `409 SWITCH_NEEDED_BY_ANOTHER`.
 
 - **Turn it on** only after every API copy runs a release with the PIN: an older copy would not ask for it.
-- **Business and App earnings screens don't ask yet.** With it on, those withdrawals are refused and the screen says the
-  PIN is needed. Turn it on only after their new screens ship, with a place to set a PIN for an owner who has no page.
+- **The redesigned Business and App earnings screens ask too**, and an owner who has no page can set their PIN there. The
+  old screens can't ask: they say the PIN is needed and that nothing was sent.
 - **It is read from the database for each withdrawal**, not from the 15-second copy. If it can't be read, withdrawals
   answer 503 and nothing is paid.
 - **Off again**, withdrawals ask for nothing. PINs, locks and 24-hour waits are kept for the next time it is on.
@@ -256,7 +256,8 @@ choose who on the redesigned Business page, so `dashboard_redesign` must be on f
   minute job `pro.expire` works through them.
 - **When it starts:** when the grace days end, if the 7-day reminder (or the refused-card mail) gave that date to every
   owner. Otherwise, for one that had already ended when this was turned on or that ended with a refund, 7 days after its
-  owners are emailed. The date is `businesses.free_limit_starts_at`; a paid month clears it.
+  owners are emailed. The date is `businesses.free_limit_starts_at`; a paid month clears it, and so does ending
+  within the limits.
 - **Staff are warned** 3 days before (`business_tips_pausing`), with the date and never why; not owners, who have their own
   notice. If the owners then pick them, renew, or this is turned off, they hear their tips carry on
   (`business_tips_not_pausing`). Both wait until the owners' choice has stood for an hour. What each person was told is
@@ -265,6 +266,8 @@ choose who on the redesigned Business page, so `dashboard_redesign` must be on f
   webhooks, the ledger, shares and withdrawals never read it, and their own page takes tips.
 - **Off:** within 15 seconds nobody is paused. The next minute's job forgets the dates and emails the staff who had been
   told of a pause that they are back. On again, every business gets its 7 days' notice again.
+- **Before rolling back to a release without this**, turn it off and let one sweep (`pro.expire`, every minute) run: the
+  older release has no job to forget the dates or tell the staff they are back.
 - **If the switch can't be read** nobody is paused, and the minute job does nothing until it can.
 - Owners' choices are kept in `business_free_choices`, through renewals and while this is off.
 

@@ -23,6 +23,12 @@ import {
   feeLineNet,
   feeLineWhen,
 } from '@/lib/developers/app-earnings-words';
+import {
+  APP_WITHDRAW_UNSURE,
+  appWithdrawAmountChosen,
+  appWithdrawAnswered,
+  appWithdrawKey,
+} from '@/lib/developers/app-withdraw-try';
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { groupDigits, wrongPinWords } from '@/lib/redesign-withdraw';
@@ -297,12 +303,6 @@ function Every({ clientId }: { clientId: string }) {
   );
 }
 
-/**
- * The try under way for each app. It outlives the sheet: closed after no clear answer and opened
- * again, the same key goes, so nothing is sent twice.
- */
-const tries = new Map<string, string>();
-
 /** The same steps as every other withdrawal: the PIN set or unlocked first, then the amount. */
 function Withdraw({
   clientId,
@@ -359,6 +359,11 @@ function Withdraw({
     );
   const figures = appWithdrawFigures(typed, view);
   const needsPin = pin.state?.required ?? false;
+  const choose = (value: string) => {
+    setProblem('');
+    appWithdrawAmountChosen(clientId);
+    setTyped(value);
+  };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending.current || !online) return;
@@ -373,38 +378,28 @@ function Withdraw({
     setBusy(true);
     setProblem('');
     setPinProblem('');
-    const key = tries.get(clientId) ?? crypto.randomUUID();
-    tries.set(clientId, key);
     const result = await developerAppsApi.withdrawEarnings(
       clientId,
       figures.amountMinor,
-      key,
+      appWithdrawKey(clientId),
       needsPin ? typedPin : undefined,
     );
     sending.current = false;
     setBusy(false);
+    const answer = appWithdrawAnswered(clientId, result);
     if (result.ok) {
-      tries.delete(clientId);
       setSent(result.data);
       void reload();
       return;
     }
     setTypedPin('');
-    // Refused for the PIN: nothing was recorded, and the key stays for the next try.
     if (isPinRefusal(result.code)) {
       if (result.code !== 'WITHDRAWAL_PIN_WRONG') return void pin.reload();
       setPinProblem(wrongPinWords(result.triesLeft));
       return pinInput.current?.focus();
     }
-    // No clear answer: it may have gone, so the same key goes again and can't send twice.
-    if (result.status === 0 || result.status >= 500) {
-      void reload();
-      return setProblem(
-        'We couldn’t confirm your withdrawal. Check your balance before you try again.',
-      );
-    }
-    tries.delete(clientId);
     void reload();
+    if (answer === 'unsure') return setProblem(APP_WITHDRAW_UNSURE);
     const words = appWithdrawRefusal(result.code);
     setProblem(
       words === 'below'
@@ -431,9 +426,8 @@ function Withdraw({
             value={typed}
             onChange={(event) => {
               const { value, selectionEnd } = event.target;
-              setProblem('');
               // Commas go in only while typing at the end, so the caret never jumps.
-              setTyped(
+              choose(
                 selectionEnd === value.length ? groupDigits(value) : value,
               );
             }}
@@ -443,12 +437,11 @@ function Withdraw({
         <button
           type="button"
           className="dr-panel__link"
-          onClick={() => {
-            setProblem('');
-            setTyped(
+          onClick={() =>
+            choose(
               groupDigits((BigInt(view.readyMinor) / BigInt(100)).toString()),
-            );
-          }}
+            )
+          }
         >
           <span>
             All of it, <Money minor={view.readyMinor} />
