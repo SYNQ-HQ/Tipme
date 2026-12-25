@@ -140,13 +140,36 @@ test('with no name, the name and the comma before it go', () => {
     );
     assert.doesNotMatch(out.text, /\{/);
   }
-  const words = (text) =>
-    greetingBlocks(text, { name: null, number: 47 })[0]
-      .spans.map((s) => s.text)
-      .join('');
-  assert.equal(words('{name}, thank you.'), 'Thank you.');
-  assert.equal(words('Hi **{name}**, thank you.'), 'Hi, thank you.');
-  assert.equal(words('Thank you {name}!'), 'Thank you!');
+  const nobody = { name: null, number: 47 };
+  const said = (text) => {
+    const [block] = greetingBlocks(text, nobody);
+    return block.kind === 'rich'
+      ? block.spans.map((span) => span.text).join('')
+      : block.kind === 'bullets'
+        ? block.items[0].map((span) => span.text).join('')
+        : block.kind === 'steps'
+          ? block.items[0]
+          : (block.text ?? block.label);
+  };
+  for (const [text, want] of [
+    ['{name}, thank you.', 'Thank you.'],
+    ['Hi **{name}**, thank you.', 'Hi, thank you.'],
+    ['Thank you {name}!', 'Thank you!'],
+    ['Thanks. {name}, you made it.', 'Thanks. You made it.'],
+    ['**{name}, thanks** a lot.', 'Thanks a lot.'],
+    ['Hello.\n{name}, thanks.', 'Hello.\nThanks.'],
+    ['## {name}, thank you', 'Thank you'],
+    ['- {name}, thanks', 'Thanks'],
+    ['1. {name}, open it', 'Open it'],
+  ])
+    assert.equal(said(text), want, text);
+  // The line keeps its kind.
+  assert.deepEqual(
+    greetingBlocks('## {name}, hi\n- {name}, hi\n1. {name}, hi', nobody).map(
+      (b) => b.kind,
+    ),
+    ['heading', 'bullets', 'steps'],
+  );
 });
 
 test('a name is only ever words, whatever it holds', () => {
@@ -185,10 +208,6 @@ test('Tips and hacks: a line on the slab, numbered steps, one button', () => {
     text: 'Small things that work.\n\n1. Put your link in your bio.\n2. Print your **QR code**, {name}.\n\n- One\n- Two',
     button: { label: 'Open your dashboard', url: '/dashboard' },
   });
-  assert.deepEqual(
-    greetingBlocks('1. One\n2) Two\n\n1. Again', ada).map((b) => b.items),
-    [['One', 'Two'], ['Again']],
-  );
   assert.match(out.html, /border-radius:50%[^>]*>2<\/div>/);
   assert.ok(out.text.includes('2. Print your QR code, Ada.'));
   assert.match(out.html, /ml=announcement_button/);
@@ -225,4 +244,40 @@ test('a plain letter may greet by name too', () => {
     renderMail('member_update', { ...plain, name, number: 1 }, ctx).text;
   assert.ok(words('**Ada**').includes('Hi **Ada**, hello.'));
   assert.ok(words(undefined).includes('Hi, hello.'));
+});
+
+test('steps keep the numbers staff typed, with words between them or not', () => {
+  const text =
+    '1. Share\nPut it in your bio.\n\n2. Print\n\nAnywhere people look.\n\n3) Thank them\n\n25. December was good.';
+  const out = send({ text: `Hello.\n\n${text}` });
+  assert.deepEqual(
+    [...out.html.matchAll(/border-radius:50%[^>]*>(\d+)<\/div>/g)].map(
+      ([, n]) => n,
+    ),
+    ['1', '2', '3'],
+  );
+  for (const words of ['1. Share', '2. Print', '3. Thank them'])
+    assert.ok(out.text.includes(words), words);
+  assert.ok(out.text.includes('25. December was good.'));
+});
+
+test('stars never show in the pieces that are bold already', () => {
+  const out = send({
+    heading: 'Merry **Christmas**',
+    text: 'Hello.\n\n## **Bold**\n\n[card] **You** | **No. 5** | **Thanks**\n\n[number] **5** | **tips**',
+  });
+  assert.doesNotMatch(out.html, /\*\*/);
+  assert.doesNotMatch(out.text, /\*\*/);
+  assert.equal(h1(out.html), 'Merry Christmas');
+});
+
+test('long words wrap inside the white cards; a short number stays on one line', () => {
+  const { html } = send({ name: 'a'.repeat(60), text: 'Hi.\n\nDear {name}.' });
+  assert.match(
+    /<td class="tm-card"[^>]*>/.exec(html)[0],
+    /word-break:break-word/,
+  );
+  const value = (text) => greetingBlocks(text, ada)[0].items[0].value;
+  assert.equal(value('[number] 10% → 5% | fee'), '10%\u00a0→\u00a05%');
+  assert.equal(value('[number] 12 in 3 days | tips'), '12 in 3 days');
 });

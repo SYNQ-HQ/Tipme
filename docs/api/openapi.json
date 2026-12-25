@@ -18890,7 +18890,6 @@
                     ]
                   },
                   "template": {
-                    "default": "plain",
                     "type": "string",
                     "enum": [
                       "plain",
@@ -18899,7 +18898,6 @@
                     ]
                   },
                   "picture": {
-                    "default": "none",
                     "type": "string",
                     "enum": [
                       "none",
@@ -18908,7 +18906,6 @@
                     ]
                   },
                   "heading": {
-                    "default": null,
                     "anyOf": [
                       {
                         "type": "string",

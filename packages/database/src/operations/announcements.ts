@@ -71,7 +71,11 @@ export const announcementMailType = (kind: string) =>
       ? 'member_update'
       : 'announcement';
 
-/** What the email template takes: the stored words, and the button only when there is one. */
+/**
+ * What the email template takes: the stored words, and the button only when there is one. The design
+ * and the person go only with an email that uses them: while a deploy replaces the workers, the one
+ * from before the templates still delivers, and it refuses a field it doesn't know.
+ */
 export function announcementMailData(row: {
   subject: string;
   preheader: string;
@@ -83,6 +87,7 @@ export function announcementMailData(row: {
   heading: string | null;
   person?: AnnouncementPerson;
 }): AnnouncementData {
+  const words = `${row.heading ?? ''}\n${row.text}`;
   return announcementSchema.parse({
     subject: row.subject,
     preheader: row.preheader,
@@ -90,10 +95,19 @@ export function announcementMailData(row: {
     ...(row.buttonLabel && row.buttonUrl
       ? { button: { label: row.buttonLabel, url: row.buttonUrl } }
       : {}),
-    template: row.template,
-    picture: row.picture,
-    heading: row.heading,
-    ...(row.person ? { name: row.person.name, number: row.person.number } : {}),
+    ...(row.template === 'plain'
+      ? {}
+      : {
+          template: row.template,
+          picture: row.picture,
+          heading: row.heading,
+        }),
+    ...(row.person && words.includes('{name}')
+      ? { name: row.person.name }
+      : {}),
+    ...(row.person && words.includes('{number}')
+      ? { number: row.person.number }
+      : {}),
   });
 }
 
@@ -348,14 +362,20 @@ export function editAnnouncement(
   return guarded(async () => {
     const parsed = opsAnnouncementEditSchema.safeParse(input.edit);
     if (!parsed.success) throw new OperationError('INVALID_INPUT');
-    const { revision, ...rest } = parsed.data;
-    const draft = checkedDraft(rest);
+    const { revision, ...edit } = parsed.data;
     return db.transaction(async (tx) => {
       const row = await rowOrThrow(tx, input.id, true);
       if (row.status !== 'draft')
         throw new OperationError('ANNOUNCEMENT_NOT_DRAFT');
       if (row.revision !== revision)
         throw new OperationError('ANNOUNCEMENT_EDITED_ELSEWHERE');
+      // A page opened before the templates existed sends no design: the draft keeps its own.
+      const draft = checkedDraft({
+        template: row.template,
+        picture: row.picture,
+        heading: row.heading,
+        ...edit,
+      });
       const fields = (Object.keys(draft) as (keyof typeof draft)[]).filter(
         (key) => draft[key] !== row[key],
       );

@@ -186,7 +186,7 @@ export function posterHtml(
       })
       .join('');
     return rows
-      ? `<tr><td style="padding-top:12px;">${table(`<tr><td class="tm-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:24px;padding:28px;font-family:${SANS};color:${INK};">${table(rows)}</td></tr>`)}</td></tr>`
+      ? `<tr><td style="padding-top:12px;">${table(`<tr><td class="tm-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:24px;padding:28px;font-family:${SANS};color:${INK};${wrap}">${table(rows)}</td></tr>`)}</td></tr>`
       : '';
   };
   let card = '';

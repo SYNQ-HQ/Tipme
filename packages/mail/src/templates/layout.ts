@@ -49,8 +49,8 @@ export type Block =
       kind: 'facts';
       rows: { label: string; value: string; before?: boolean }[];
     }
-  /** Numbered purple dots. */
-  | { kind: 'steps'; items: string[] }
+  /** Numbered purple dots: 1, 2, 3, or the `numbers` staff typed. */
+  | { kind: 'steps'; items: string[]; numbers?: number[] }
   /** Wells side by side, a large value over a small label. */
   | { kind: 'stats'; items: { value: string; label: string }[] }
   /** A purple panel; its title is a link when `href` is set. */
@@ -264,7 +264,7 @@ function blockHtml(block: Block): [string, number] {
       const rows = block.items
         .map(
           (item, i) =>
-            `<tr><td width="40" style="width:40px;padding:0 0 10px;vertical-align:top;"><div style="width:28px;height:28px;line-height:28px;border-radius:50%;background:${BRAND};color:${WHITE};text-align:center;font-size:13px;font-weight:700;">${i + 1}</div></td><td class="tm-ink" style="padding:4px 0 10px;vertical-align:top;font-size:15px;line-height:1.45;color:${INK};">${e(item)}</td></tr>`,
+            `<tr><td width="40" style="width:40px;padding:0 0 10px;vertical-align:top;"><div style="width:28px;height:28px;line-height:28px;border-radius:50%;background:${BRAND};color:${WHITE};text-align:center;font-size:13px;font-weight:700;">${block.numbers?.[i] ?? i + 1}</div></td><td class="tm-ink" style="padding:4px 0 10px;vertical-align:top;font-size:15px;line-height:1.45;color:${INK};">${e(item)}</td></tr>`,
         )
         .join('');
       return [table(rows), 20];
@@ -345,7 +345,9 @@ function blockText(block: Block): string {
         )
         .join('\n');
     case 'steps':
-      return block.items.map((item, i) => `${i + 1}. ${item}`).join('\n');
+      return block.items
+        .map((item, i) => `${block.numbers?.[i] ?? i + 1}. ${item}`)
+        .join('\n');
     case 'stats':
       return block.items
         .map((item) => `${item.value} ${item.label}`)

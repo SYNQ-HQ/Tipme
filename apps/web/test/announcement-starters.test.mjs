@@ -64,6 +64,10 @@ test('changing the template keeps the words and never leaves a draft that can’
   const back = withTemplate({ ...plain, subject: 'Hello' }, 'greeting');
   assert.equal(back.heading, 'Hello');
   assert.equal(opsAnnouncementDraftSchema.safeParse(back).success, true);
+  // Trying Plain and coming back brings the heading and picture back.
+  const again = withTemplate(plain, 'greeting', starter('christmas-2026'));
+  assert.equal(again.heading, starter('christmas-2026').heading);
+  assert.equal(again.picture, 'heart-present');
   // Between the two designed ones, the heading and picture stay.
   const tips = withTemplate(starter('christmas-2026'), 'tips');
   assert.equal(tips.heading, starter('christmas-2026').heading);
@@ -77,7 +81,12 @@ test('each mark in the help is one the email takes', () => {
       [],
       example,
     );
-  for (const problem of ['mark_outside_text', 'unknown_mark', 'broken_piece'])
+  for (const problem of [
+    'mark_outside_text',
+    'unknown_mark',
+    'broken_piece',
+    'name_alone',
+  ])
     assert.ok(markProblemWords[problem].length > 20, problem);
 });
 

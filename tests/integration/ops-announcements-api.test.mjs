@@ -73,6 +73,8 @@ test('the preview is the real email, light and dark, with the settings link', as
   assert.match(data.html, /<strong[^>]*>Free: 7%<\/strong>/);
   assert.match(data.html, />Email settings</);
   assert.match(data.text, /See the fees: http/);
+  // No {name} in it: there is only one version.
+  assert.equal(data.htmlWithoutName, null);
 });
 
 test('with the dashboard_poster switch on, the preview is the poster letter with the same words', async () => {
@@ -132,7 +134,9 @@ test('a greeting’s preview is the designed letter with the staff member’s ow
     `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name) VALUES (gen_random_uuid(), $1, 'efestaff', 'efestaff', 'Efe')`,
     [id],
   );
-  const { html, text } = await preview();
+  const { html, text, htmlWithoutName } = await preview();
+  // What someone with no page gets, beside it.
+  assert.match(htmlWithoutName, /<h1[^>]*>Merry Christmas\.<\/h1>/);
   assert.match(html, /class="tm-slab" bgcolor="#7A32F9"/);
   assert.match(html, /<h1[^>]*>Merry Christmas, Efe\.<\/h1>/);
   assert.match(

@@ -92,18 +92,29 @@ export const sameDraft = (a: OpsAnnouncementDraft, b: OpsAnnouncementDraft) =>
     (key) => a[key] === b[key],
   );
 
-/** The draft in another template, its words kept. Only the designed ones have a heading. */
+/**
+ * The draft in another template, its words kept. Only the designed ones have a heading and picture;
+ * `before` is what they were before Plain took them away.
+ */
 export const withTemplate = (
   draft: OpsAnnouncementDraft,
   template: AnnouncementTemplate,
+  before?: Pick<OpsAnnouncementDraft, 'heading' | 'picture'> | null,
 ): OpsAnnouncementDraft =>
   template === 'plain'
     ? { ...draft, template, heading: null, picture: 'none' }
-    : { ...draft, template, heading: draft.heading ?? draft.subject };
+    : draft.template === 'plain'
+      ? {
+          ...draft,
+          template,
+          heading: before?.heading ?? draft.subject,
+          picture: before?.picture ?? 'none',
+        }
+      : { ...draft, template };
 
 /** What a designed email's text takes, beside plain paragraphs. */
 export const MARKS: { example: string; means: string }[] = [
-  { example: '{name}', means: 'the name on their page' },
+  { example: 'Thank you, {name}.', means: 'the name on their page' },
   { example: '{number}', means: 'their place in the order of sign-ups' },
   { example: '## A heading', means: 'a heading between sections' },
   { example: '**bold words**', means: 'bold' },
@@ -125,11 +136,13 @@ export const MARKS: { example: string; means: string }[] = [
 
 export const markProblemWords: Record<AnnouncementMarkProblem, string> = {
   mark_outside_text:
-    '{name} and {number} work only in the heading and the text. Take them out of the subject, preview line and button.',
+    '{name}, {number} and other { } work only in the heading and the text. Take them out of the subject, preview line and button.',
   unknown_mark:
     'Something in { } isn’t {name} or {number}, so people would see it as typed.',
   broken_piece:
-    'A line starting with [ ] isn’t complete. Check it against the examples under the text.',
+    'A line with [card], [number], [picture] or # isn’t typed quite right. Check it against the examples under the text: the mark starts the line, a heading is two # and a space, and a number has up to 10 characters.',
+  name_alone:
+    '{name} is on its own somewhere. Someone with no page has no name to show, so put other words beside it.',
 };
 
 /** Who a saved announcement reaches, before the count. */

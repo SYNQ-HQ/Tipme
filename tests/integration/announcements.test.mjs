@@ -1072,6 +1072,18 @@ test('a designed draft keeps its template, picture and heading through an edit',
   });
   assert.equal(edited.heading, 'Happy New Year, {name}.');
   assert.equal(edited.revision, made.revision + 1);
+  // A page opened before the templates existed says nothing about them: they stay.
+  const { template, picture, heading, ...older } = draft(greeting);
+  assert.ok(template && picture && heading);
+  const kept = await ops.editAnnouncement(database.db, {
+    staffUserId: asker,
+    id: made.id,
+    edit: { ...older, subject: 'A new subject', revision: edited.revision },
+  });
+  assert.equal(kept.subject, 'A new subject');
+  assert.equal(kept.template, 'greeting');
+  assert.equal(kept.picture, 'heart-present');
+  assert.equal(kept.heading, 'Happy New Year, {name}.');
   // Older drafts are plain letters.
   const old = await create(asker);
   assert.equal(old.template, 'plain');
@@ -1109,4 +1121,22 @@ test('a test to staff carries their own name and number', async () => {
   assert.equal(row.type, 'member_update');
   assert.equal(data.name, 'Efe');
   assert.equal(data.number, (await signUpOrder()).indexOf(asker) + 1);
+});
+
+test('a plain letter is queued as the worker before the templates reads it', async () => {
+  // During a deploy the old worker still delivers, and it refuses a field it doesn't know.
+  const reader = await user();
+  const { announcement } = await sending();
+  await batch(10);
+  const { data } = (await letters(announcement.id)).get(reader);
+  assert.deepEqual(Object.keys(data).sort(), ['preheader', 'subject', 'text']);
+  // One that greets by name has to carry it.
+  const named = ops.announcementMailData({
+    ...draft({ text: 'Hi {name}.' }),
+    template: 'plain',
+    picture: 'none',
+    heading: null,
+    person: { name: 'Ada', number: 3 },
+  });
+  assert.equal(named.name, 'Ada');
 });

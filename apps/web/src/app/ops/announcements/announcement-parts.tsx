@@ -94,17 +94,29 @@ function DailyLimitNotice({
 }
 
 export function Preview({ preview }: { preview: OpsAnnouncementPreview }) {
+  const shown = [
+    { label: 'Light', html: preview.html },
+    { label: 'Dark', html: darkened(preview.html) },
+    ...(preview.htmlWithoutName
+      ? [
+          {
+            label: 'To someone with no page, so no name',
+            html: preview.htmlWithoutName,
+          },
+        ]
+      : []),
+  ];
   return (
     <div className="ops-announcement-previews">
-      {(['Light', 'Dark'] as const).map((theme) => (
-        <figure key={theme}>
-          <figcaption>{theme}</figcaption>
+      {shown.map(({ label, html }) => (
+        <figure key={label}>
+          <figcaption>{label}</figcaption>
           {/* sandbox="": no scripts, no same-origin access, links can't navigate this page. */}
           <iframe
             className="ops-email-preview"
-            title={`Email preview, ${theme.toLowerCase()}: ${preview.subject}`}
+            title={`Email preview, ${label.toLowerCase()}: ${preview.subject}`}
             sandbox=""
-            srcDoc={theme === 'Dark' ? darkened(preview.html) : preview.html}
+            srcDoc={html}
           />
         </figure>
       ))}
@@ -125,6 +137,11 @@ export function useAnnouncements(
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<OpsAnnouncement | null>(null);
   const [draft, setDraft] = useState<OpsAnnouncementDraft>(EMPTY_DRAFT);
+  // The heading and picture as they were before Plain, so trying it loses nothing.
+  const [design, setDesign] = useState<Pick<
+    OpsAnnouncementDraft,
+    'heading' | 'picture'
+  > | null>(null);
   const [preview, setPreview] = useState<OpsAnnouncementPreview | null>(null);
   const [error, setError] = useState('');
   const [said, setSaid] = useState('');
@@ -170,6 +187,7 @@ export function useAnnouncements(
   const choose = (a: OpsAnnouncement | null) => {
     setOpen(a);
     setDraft(a ? draftOf(a) : EMPTY_DRAFT);
+    setDesign(null);
     setPreview(null);
     setError('');
     setSaid('');
@@ -207,9 +225,15 @@ export function useAnnouncements(
   /** Several fields at once: a starter, or another template. */
   const replace = (next: OpsAnnouncementDraft) => {
     setDraft(next);
+    setDesign(null);
     setPreview(null);
     setError('');
     setSaid('');
+  };
+  const wear = (template: AnnouncementTemplate) => {
+    replace(withTemplate(draft, template, design));
+    if (template === 'plain')
+      setDesign(draft.template === 'plain' ? design : draft);
   };
 
   const fail = (answer: { status: number; code: string; message?: string }) =>
@@ -341,6 +365,7 @@ export function useAnnouncements(
     untouched,
     set,
     replace,
+    wear,
     onSave,
     showPreview,
     sendTest,
@@ -359,6 +384,7 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
     open,
     set,
     replace,
+    wear,
     untouched,
     problems,
     markProblems,
@@ -465,11 +491,7 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
               id={`${id}-template`}
               className="tm-input"
               value={draft.template}
-              onChange={(e) =>
-                replace(
-                  withTemplate(draft, e.target.value as AnnouncementTemplate),
-                )
-              }
+              onChange={(e) => wear(e.target.value as AnnouncementTemplate)}
             >
               {ANNOUNCEMENT_TEMPLATES.map((template) => (
                 <option key={template} value={template}>

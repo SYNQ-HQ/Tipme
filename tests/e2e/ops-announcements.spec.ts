@@ -248,6 +248,14 @@ test('the Christmas starter: preview light and dark, save it, and send a test to
     ).toBeDisabled();
     await heading.fill('Merry Christmas, {name}.\nSomeone wants to meet you.');
     await expect(main.getByText('Something would show wrong')).toBeHidden();
+    // Trying Plain loses nothing.
+    await main.getByLabel('Template').selectOption('plain');
+    await expect(heading).toBeHidden();
+    await main.getByLabel('Template').selectOption('greeting');
+    await expect(heading).toHaveValue(/^Merry Christmas, \{name\}\./);
+    await expect(main.getByLabel('Picture at the top')).toHaveValue(
+      'heart-present',
+    );
     await expectAccessible(page);
 
     await main.getByRole('button', { name: 'Preview' }).click();
@@ -262,6 +270,12 @@ test('the Christmas starter: preview light and dark, save it, and send a test to
         frame.getByRole('img', { name: /popping out of a present/ }),
       ).toBeVisible();
     }
+
+    await expect(
+      page
+        .frameLocator('iframe[title^="Email preview, to someone with no page"]')
+        .getByRole('heading', { name: /^Merry Christmas\./ }),
+    ).toBeVisible();
 
     await main.getByRole('button', { name: 'Save draft' }).click();
     await expect(main.getByText('Draft saved.')).toBeVisible();

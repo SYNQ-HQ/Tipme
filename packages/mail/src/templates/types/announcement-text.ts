@@ -35,23 +35,34 @@ export type AnnouncementPictureKey = keyof typeof ANNOUNCEMENT_PICTURE_FILES;
 
 const BULLET = /^\s*[-•*]\s+/;
 const HEADING = /^##\s+(.+)$/;
-const STEP = /^(\d{1,2})[.)]\s+(.+)$/;
+/** 1 to 20: "25. December was good." is a sentence. */
+const STEP = /^([1-9]|1\d|20)[.)]\s+(.+)$/;
 const PIECE = /^\[(card|number|picture)\]\s*(.*)$/i;
 
-const NAME = String.raw`(?:\*\*\{name\}\*\*|\{name\})`;
-const NAME_FIRST = new RegExp(String.raw`^${NAME},?[ \t]*(\S?)`, 'gm');
-const NAME_AFTER = new RegExp(String.raw`,?[ \t]*${NAME}`, 'g');
+/** The name at the start of a sentence: it goes with its comma, and the next word takes a capital. */
+const NAME_FIRST =
+  /(^|\n|[.!?](?:\*\*)?[ \t]+)(\*\*)?\{name\}[,.!?:;]*[ \t]*((?:\*\*)?)(\S?)/gu;
+/** Anywhere else it goes with the comma before it: "Merry Christmas, {name}." */
+const NAME_AFTER = /,?[ \t]*(\*\*)?\{name\}/g;
 
 const nameOf = (person: AnnouncementPerson) =>
   person.name?.replace(/\s+/g, ' ').trim() || null;
 
-/** With no name to use, takes {name} out with the comma that goes with it: "Merry Christmas." */
-const withoutName = (text: string, person: AnnouncementPerson) =>
+/**
+ * One piece's words, with {name} taken out when there is no name to use. It runs on a piece's own
+ * words, after its line marks are read, so "## {name}, hello" is still a heading.
+ */
+const withoutName = (words: string, person: AnnouncementPerson) =>
   nameOf(person)
-    ? text
-    : text
-        .replace(NAME_FIRST, (_, next: string) => next.toUpperCase())
-        .replace(NAME_AFTER, '');
+    ? words
+    : words
+        .replace(/\*\*(\{name\}[,.!?:;]*)\*\*/g, '$1')
+        .replace(
+          NAME_FIRST,
+          (_, before: string, bold = '', next: string, letter: string) =>
+            `${before}${bold}${next}${letter.toUpperCase()}`,
+        )
+        .replace(NAME_AFTER, '$1');
 
 /** Puts the person in. One pass, so a name that looks like a mark stays as typed. */
 const filled = (text: string, person: AnnouncementPerson) =>
@@ -64,7 +75,13 @@ const filled = (text: string, person: AnnouncementPerson) =>
 
 /** A line of words outside the text box (the heading) with the person in it. */
 export const personWords = (text: string, person: AnnouncementPerson) =>
-  filled(withoutName(text, person), person);
+  filled(withoutName(unstarred(text), person), person);
+
+/** For words that are bold already, or can't be: the stars go, the words stay. */
+const unstarred = (text: string) =>
+  spansOf(text)
+    .map((span) => span.text)
+    .join('');
 
 /** `**bold**` pairs; an unclosed `**` stays as typed. */
 function spansOf(text: string): Span[] {
@@ -94,15 +111,21 @@ function spansOf(text: string): Span[] {
  * The body as blocks: a blank line ends a paragraph, lines starting "- " (or "•") are bullets, and
  * other lines in a paragraph join with a space.
  */
-export function announcementBlocks(body: string): Block[] {
+export function announcementBlocks(
+  body: string,
+  words: (piece: string) => string = (piece) => piece,
+): Block[] {
   const blocks: Block[] = [];
   let paragraph: string[] = [];
   let bullets: string[] = [];
   const flush = () => {
     if (paragraph.length > 0)
-      blocks.push({ kind: 'rich', spans: spansOf(paragraph.join(' ')) });
+      blocks.push({ kind: 'rich', spans: spansOf(words(paragraph.join(' '))) });
     if (bullets.length > 0)
-      blocks.push({ kind: 'bullets', items: bullets.map(spansOf) });
+      blocks.push({
+        kind: 'bullets',
+        items: bullets.map((bullet) => spansOf(words(bullet))),
+      });
     paragraph = [];
     bullets = [];
   };
@@ -126,7 +149,10 @@ export function announcementBlocks(body: string): Block[] {
 
 /** The plain letter's blocks, with the person's name and number put in. */
 export function plainBlocks(text: string, person: AnnouncementPerson): Block[] {
-  return fillBlocks(announcementBlocks(withoutName(text, person)), person);
+  return fillBlocks(
+    announcementBlocks(text, (piece) => withoutName(piece, person)),
+    person,
+  );
 }
 
 /** The designed templates' blocks. A single line break inside a paragraph is kept. */
@@ -134,11 +160,19 @@ export function greetingBlocks(
   text: string,
   person: AnnouncementPerson,
 ): Block[] {
+  const words = (piece: string) => withoutName(piece, person);
+  const parts = (rest: string) =>
+    unstarred(rest)
+      .split('|')
+      .map((part) => words(part.trim()));
   const blocks: Block[] = [];
   let paragraph: string[] = [];
   const endParagraph = () => {
     if (paragraph.length > 0)
-      blocks.push({ kind: 'rich', spans: spansOf(paragraph.join('\n')) });
+      blocks.push({
+        kind: 'rich',
+        spans: spansOf(words(paragraph.join('\n'))),
+      });
     paragraph = [];
   };
   /** The list this line carries on, or a new one; a blank line starts a new list. */
@@ -155,43 +189,39 @@ export function greetingBlocks(
     return fresh;
   };
 
-  for (const raw of withoutName(text, person)
-    .replace(/\r\n?/g, '\n')
-    .split('\n')) {
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim();
     const step = STEP.exec(line);
     const piece = PIECE.exec(line);
     const heading = HEADING.exec(line);
     if (!line) {
       endParagraph();
-      // Steps may have blank lines between them: only "1." starts another list.
+      // Steps may have blank lines between them. Words between them split the list, so each
+      // keeps the number staff typed.
       if (open.list?.kind !== 'steps') open.list = null;
     } else if (step) {
-      if (Number(step[1]) === 1) open.list = null;
-      inList('steps', { kind: 'steps', items: [] }).items.push(
-        // The numbered dots take plain words: bold marks go, their words stay.
-        spansOf(step[2]!)
-          .map((span) => span.text)
-          .join(''),
-      );
+      const list = inList('steps', { kind: 'steps', items: [], numbers: [] });
+      list.items.push(words(unstarred(step[2]!)));
+      list.numbers?.push(Number(step[1]));
     } else if (BULLET.test(raw)) {
       inList('bullets', { kind: 'bullets', items: [] }).items.push(
-        spansOf(line.replace(BULLET, '').trim()),
+        spansOf(words(line.replace(BULLET, '').trim())),
       );
     } else if (piece?.[1]?.toLowerCase() === 'number') {
-      const [value = '', label = ''] = partsOf(piece[2]!);
+      const [value = '', label = ''] = parts(piece[2]!);
       inList('stats', { kind: 'stats', items: [] }).items.push({
-        // "10% → 5%" stays on one line, however narrow the phone.
-        value: value.replace(/ /g, '\u00a0'),
+        // "10% → 5%" stays on one line, however narrow the phone; a longer one may wrap.
+        value: value.length <= 8 ? value.replace(/ /g, '\u00a0') : value,
         label,
       });
     } else if (piece || heading) {
       endParagraph();
       open.list = null;
-      if (heading) blocks.push({ kind: 'heading', text: heading[1]! });
+      if (heading)
+        blocks.push({ kind: 'heading', text: words(unstarred(heading[1]!)) });
       else if (piece![1]!.toLowerCase() === 'card') {
-        const [label = '', value = '', words] = partsOf(piece![2]!);
-        blocks.push({ kind: 'card', label, value, text: words ?? '' });
+        const [label = '', value = '', line = ''] = parts(piece![2]!);
+        blocks.push({ kind: 'card', label, value, text: line });
       } else {
         const file = pictureFile(piece![2]!.trim());
         if (file) blocks.push({ kind: 'picture', ...file });
@@ -204,8 +234,6 @@ export function greetingBlocks(
   endParagraph();
   return fillBlocks(blocks, person);
 }
-
-const partsOf = (rest: string) => rest.split('|').map((part) => part.trim());
 
 export const pictureFile = (key: string | undefined) =>
   key !== undefined && key in ANNOUNCEMENT_PICTURE_FILES

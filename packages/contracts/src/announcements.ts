@@ -100,23 +100,43 @@ export function announcementTextProblems(
 }
 
 export type AnnouncementMarkProblem =
-  'mark_outside_text' | 'unknown_mark' | 'broken_piece';
+  'mark_outside_text' | 'unknown_mark' | 'broken_piece' | 'name_alone';
 
-const BLANK = /\{\s*([a-z_]+)\s*\}/gi;
-const PIECE = /^\s*\[([a-z]+)\]\s*(.*)$/i;
-/** Number cards side by side; more would not fit a phone. */
+const PIECE = /^\[([a-z]+)\]\s*(.*)$/i;
+/** A piece typed almost right: `[ card ]`, `- [card]`, `**[card]`, `[card` with no end. */
+const NEARLY_PIECE =
+  /^(?:[-•*#>\s]|\d{1,2}[.)])*\[\s*(?:card|number|picture)\b/i;
+/** Only `## Words` is a heading; `#1` and `#hashtag` are words. */
+const NEARLY_HEADING = /^(?:#+(?:\s|$)|##)/;
+const HEADING = /^##\s+\S/;
+/** What a line may start with before its words. */
+const LINE_START = /^(?:##|[-•*]|\d{1,2}[.)])\s+/;
+/** Number cards side by side; more, or a longer value, would not fit a phone. */
 const NUMBERS_IN_A_ROW = 3;
+const NUMBER_LENGTH = 10;
 
-/** The parts of `[card] a | b | c`, trimmed. */
-const partsOf = (rest: string) => rest.split('|').map((part) => part.trim());
+/** The parts of `[card] a | b | c`, trimmed. Those pieces are bold already, so stars go. */
+const partsOf = (rest: string) =>
+  rest
+    .replaceAll('**', '')
+    .split('|')
+    .map((part) => part.trim());
 
 function pieceFits(tag: string, rest: string): boolean {
   const parts = partsOf(rest);
   switch (tag) {
     case 'card':
       return (parts.length === 2 || parts.length === 3) && parts.every(Boolean);
-    case 'number':
-      return parts.length === 2 && parts.every(Boolean);
+    case 'number': {
+      // A sign-up number is a few digits; a name has no limit that fits.
+      const value = parts[0]!.replaceAll('{number}', '12345');
+      return (
+        parts.length === 2 &&
+        parts.every(Boolean) &&
+        value.length <= NUMBER_LENGTH &&
+        !value.includes('{name}')
+      );
+    }
     case 'picture':
       return (
         rest.trim() !== 'none' &&
@@ -126,6 +146,11 @@ function pieceFits(tag: string, rest: string): boolean {
       return false;
   }
 }
+
+/** Words that are only the name: someone with no page would see nothing there. */
+const onlyName = (words: string) =>
+  words.includes('{name}') &&
+  !/[\p{L}\p{N}]/u.test(words.replaceAll('{name}', ''));
 
 /**
  * Mistakes in the marks staff type, caught before a slip can reach every user. `{name}` and
@@ -143,28 +168,34 @@ export function announcementMarkProblems(draft: {
 }): AnnouncementMarkProblem[] {
   const problems: AnnouncementMarkProblem[] = [];
   const outside = [draft.subject, draft.preheader, draft.buttonLabel ?? ''];
-  if (outside.some((words) => /\{(name|number)\}/.test(words)))
+  if (outside.some((words) => /[{}]/.test(words)))
     problems.push('mark_outside_text');
   const inside = `${draft.heading ?? ''}\n${draft.text}`;
-  if (
-    [...inside.matchAll(BLANK)].some(
-      ([whole]) => whole !== '{name}' && whole !== '{number}',
-    )
-  )
+  if (/[{}]/.test(inside.replace(/\{(?:name|number)\}/g, '')))
     problems.push('unknown_mark');
-  if ((draft.template ?? 'plain') !== 'plain') {
+  const lines = draft.text.split(/\r\n?|\n/).map((line) => line.trim());
+  const designed = (draft.template ?? 'plain') !== 'plain';
+  if (designed) {
     let numbers = 0;
-    const broken = draft.text.split(/\r\n?|\n/).some((line) => {
+    const broken = lines.some((line) => {
       const piece = PIECE.exec(line);
       const tag = piece?.[1]?.toLowerCase();
       numbers = tag === 'number' ? numbers + 1 : 0;
+      if (tag !== undefined)
+        return numbers > NUMBERS_IN_A_ROW || !pieceFits(tag, piece?.[2] ?? '');
       return (
-        numbers > NUMBERS_IN_A_ROW ||
-        (tag !== undefined && !pieceFits(tag, piece?.[2] ?? ''))
+        NEARLY_PIECE.test(line) ||
+        (NEARLY_HEADING.test(line) && !HEADING.test(line))
       );
     });
     if (broken) problems.push('broken_piece');
   }
+  const pieces = lines.flatMap((line) => {
+    const piece = designed ? PIECE.exec(line) : null;
+    return piece ? partsOf(piece[2]!) : [line.replace(LINE_START, '')];
+  });
+  if ([...(draft.heading ?? '').split('\n'), ...pieces].some(onlyName))
+    problems.push('name_alone');
   return problems;
 }
 
@@ -200,10 +231,12 @@ const draftShape = {
   buttonUrl: buttonUrl.nullable(),
   audience: z.enum(ANNOUNCEMENT_AUDIENCES),
   kind: z.enum(ANNOUNCEMENT_KINDS),
-  // Defaults: a page opened before the templates existed still saves its plain letter.
-  template: z.enum(ANNOUNCEMENT_TEMPLATES).default('plain'),
-  picture: z.enum(ANNOUNCEMENT_PICTURES).default('none'),
-  heading: userWords(ANNOUNCEMENT_LIMITS.heading, 1).nullable().default(null),
+};
+
+const designShape = {
+  template: z.enum(ANNOUNCEMENT_TEMPLATES),
+  picture: z.enum(ANNOUNCEMENT_PICTURES),
+  heading: userWords(ANNOUNCEMENT_LIMITS.heading, 1).nullable(),
 };
 
 /** A plain letter's heading is its subject and it has no picture; a designed one has a heading. */
@@ -232,7 +265,13 @@ const bothOrNeither = (value: {
 
 /** `POST /v1/ops/announcements` (a new draft) and `POST …/preview`. */
 export const opsAnnouncementDraftSchema = z
-  .object(draftShape)
+  .object({
+    ...draftShape,
+    // Defaults: a page opened before the templates existed still saves its plain letter.
+    template: designShape.template.default('plain'),
+    picture: designShape.picture.default('none'),
+    heading: designShape.heading.default(null),
+  })
   .strict()
   .refine(bothOrNeither, { message: 'a button needs a label and a link' })
   .refine(serviceGoesToEveryone, {
@@ -247,21 +286,61 @@ export const opsAnnouncementDraftSchema = z
   });
 export type OpsAnnouncementDraft = z.infer<typeof opsAnnouncementDraftSchema>;
 
-/** `PUT /v1/ops/announcements/:id`: the revision the editor read, so a moved draft is refused. */
+/** The design as sent with an edit, or null when the page sent none of it. */
+const designOf = (value: {
+  template?: AnnouncementTemplate | undefined;
+  picture?: AnnouncementPicture | undefined;
+  heading?: string | null | undefined;
+}) =>
+  value.template !== undefined &&
+  value.picture !== undefined &&
+  value.heading !== undefined
+    ? {
+        template: value.template,
+        picture: value.picture,
+        heading: value.heading,
+      }
+    : null;
+
+/**
+ * `PUT /v1/ops/announcements/:id`: the revision the editor read, so a moved draft is refused. The
+ * template, picture and heading come together or not at all: a page opened before they existed sends
+ * none, and the draft keeps its own (editAnnouncement checks the two together).
+ */
 export const opsAnnouncementEditSchema = z
-  .object({ ...draftShape, revision: z.number().int().min(1) })
+  .object({
+    ...draftShape,
+    template: designShape.template.optional(),
+    picture: designShape.picture.optional(),
+    heading: designShape.heading.optional(),
+    revision: z.number().int().min(1),
+  })
   .strict()
   .refine(bothOrNeither, { message: 'a button needs a label and a link' })
   .refine(serviceGoesToEveryone, {
     message: 'a service notice goes to everyone',
   })
-  .refine(templateHolds, {
-    message:
-      'a plain letter has no heading or picture; the others need a heading',
-  })
-  .refine(marksFit, {
-    message: 'a mark is misspelled, incomplete or outside the text',
-  });
+  .refine(
+    (value) => {
+      const design = designOf(value);
+      return design
+        ? templateHolds(design)
+        : value.template === undefined &&
+            value.picture === undefined &&
+            value.heading === undefined;
+    },
+    {
+      message:
+        'the template, picture and heading come together; a plain letter has no heading or picture, the others need a heading',
+    },
+  )
+  .refine(
+    (value) => {
+      const design = designOf(value);
+      return design === null || marksFit({ ...value, ...design });
+    },
+    { message: 'a mark is misspelled, incomplete or outside the text' },
+  );
 export type OpsAnnouncementEdit = z.infer<typeof opsAnnouncementEditSchema>;
 
 /** `POST …/:id/send`: asks a second person to send the revision the asker read. */
@@ -325,6 +404,8 @@ export interface OpsAnnouncementPreview {
   subject: string;
   html: string;
   text: string;
+  /** The same email to someone with no page, so no name. Null when it never says {name}. */
+  htmlWithoutName: string | null;
 }
 
 /** `POST …/:id/test`: where the test went, masked. */
