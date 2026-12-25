@@ -8,8 +8,9 @@ import { opsFetch } from '@/lib/ops-staff-api';
 import {
   EASE_CHOICES,
   HARD_CHOICES,
+  EASIER_CHOICES,
+  askedLine,
   countLine,
-  easierLine,
 } from '@/lib/trial-feedback';
 
 const ask = () =>
@@ -57,7 +58,8 @@ export function DashboardTrialFeedback({
         <>
           <p className="tm-hint">
             Each answer counts under the dashboard that was on screen when it
-            was sent. Only people in the trial are asked.
+            was sent. “Asked, no answer” includes “Not now”. The old group is
+            never asked which one is easier.
           </p>
           {read.dashboards.map((one) => (
             <div
@@ -67,11 +69,15 @@ export function DashboardTrialFeedback({
               <h4>{TRIAL_GROUP_NAME[one.dashboard]}</h4>
               <p>How easy: {countLine(EASE_CHOICES, one.ease)}</p>
               <p>What was hard: {countLine(HARD_CHOICES, one.hard)}</p>
+              <p>
+                In the {one.dashboard} group: {askedLine(one.group)}
+              </p>
             </div>
           ))}
           <div data-testid="trial-said-easier">
             <h4>Which one is easier to use?</h4>
-            <p>{easierLine(read.easier)}</p>
+            <p>{countLine(EASIER_CHOICES, read.easier)}</p>
+            <p>Both groups: {askedLine(read.easier)}</p>
           </div>
           <h4>Comments: {read.comments.length}</h4>
           {read.comments.length > 0 && (

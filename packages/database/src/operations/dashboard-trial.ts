@@ -4,7 +4,7 @@ import type {
 } from '@tipme/contracts';
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { dashboardTrialPeople, users } from '../schema.js';
+import { dashboardTrialPeople, profiles, users } from '../schema.js';
 import { recordAudit } from './audit.js';
 import { maskEmail, normaliseEmail } from './email-address.js';
 import { guarded, sqlStateOf } from './errors.js';
@@ -26,14 +26,36 @@ export async function listDashboardTrial(
   db: Database,
 ): Promise<OpsDashboardTrialPerson[]> {
   const rows = await db
-    .select()
+    .select({
+      id: dashboardTrialPeople.id,
+      email: dashboardTrialPeople.email,
+      groupName: dashboardTrialPeople.groupName,
+      useNew: dashboardTrialPeople.useNew,
+      addedBy: dashboardTrialPeople.addedBy,
+      addedAt: dashboardTrialPeople.addedAt,
+      reason: dashboardTrialPeople.reason,
+      accountId: users.id,
+      handle: profiles.handle,
+    })
     .from(dashboardTrialPeople)
+    // By the address as it is now, as dashboardTrialFor matches: what decides what they see.
+    .leftJoin(
+      users,
+      and(
+        eq(sql`lower(${users.email})`, dashboardTrialPeople.email),
+        isNotNull(users.emailVerifiedAt),
+      ),
+    )
+    .leftJoin(profiles, eq(profiles.userId, users.id))
     .where(isNull(dashboardTrialPeople.removedAt))
     .orderBy(desc(dashboardTrialPeople.addedAt));
   return rows.map((row) => ({
     id: row.id,
     email: maskEmail(row.email),
+    account: row.accountId !== null,
+    handle: row.handle,
     group: row.groupName,
+    useNew: row.groupName === 'new' && row.accountId ? row.useNew : null,
     addedBy: row.addedBy,
     addedAt: row.addedAt.toISOString(),
     reason: row.reason,
@@ -53,9 +75,19 @@ async function writeEntry(
   },
 ): Promise<string> {
   const id = newId();
+  const [account] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(sql`lower(${users.email})`, input.email),
+        isNotNull(users.emailVerifiedAt),
+      ),
+    );
   await tx.insert(dashboardTrialPeople).values({
     id,
     email: input.email,
+    userId: account?.id ?? null,
     groupName: input.to,
     reason: input.reason,
     addedBy: input.staffId,

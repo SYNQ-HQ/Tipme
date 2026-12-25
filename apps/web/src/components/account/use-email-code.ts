@@ -10,6 +10,7 @@ import type { FormEvent } from 'react';
 import type { SignInVerified } from '@tipme/contracts';
 import { NO_REFERRAL_FIELD } from '@/components/account/referral-field';
 import { useSignInCheck } from '@/components/account/sign-in-check';
+import { keepOwnDashboardTickets } from '@/lib/dashboard-tickets';
 import { apiFetch, deviceLabel } from '@/lib/session-client';
 import { onReconnect, sendWithOneRetry } from '@/lib/connection';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
@@ -192,6 +193,8 @@ export function useEmailCode({
       () =>
         apiFetch<SignInVerified>('/v1/auth/verify', { method: 'POST', body }),
     );
+    // Before any page is drawn for them: whoever used this browser last may have left theirs.
+    if (result.ok) await keepOwnDashboardTickets();
     setBusy(false);
     if (result.ok) {
       onSignedIn(result.data);

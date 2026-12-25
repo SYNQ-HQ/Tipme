@@ -20,6 +20,7 @@ const LIST = '/v1/ops/switches/dashboard-trial/people';
 const FEEDBACK = '/v1/ops/switches/dashboard-trial/feedback';
 const ANSWERS = '/v1/me/dashboard-trial/answers';
 const NOT_NOW = '/v1/me/dashboard-trial/not-now';
+const SHOWN = '/v1/me/dashboard-trial/shown';
 const SECRET_WORDS = 'my bank is 0123456789 quux';
 const THREE = {
   card: 'three',
@@ -111,9 +112,14 @@ test('nobody outside the trial is told of a card, or can send or put one away', 
     (await call(who.cookie, 'POST', NOT_NOW, { card: 'three' })).status,
     404,
   );
+  assert.equal(
+    (await call(who.cookie, 'POST', SHOWN, { card: 'three' })).status,
+    404,
+  );
   for (const [path, body] of [
     [ANSWERS, THREE],
     [NOT_NOW, { card: 'three' }],
+    [SHOWN, { card: 'three' }],
   ]) {
     const signedOut = await fetch(`${stack.api}${path}`, {
       method: 'POST',
@@ -149,6 +155,8 @@ test('both groups get the first card from their second day, poster on or off', a
 
 test('a week into the new group it is the last question; the old group never gets it', async () => {
   const who = await person('d', 'new', 7);
+  assert.equal((await told(who)).feedback, 'three', 'one card at a time');
+  await call(who.cookie, 'POST', NOT_NOW, { card: 'three' });
   assert.equal((await told(who)).feedback, 'easier');
   const old = await person('e', 'old', 30);
   assert.equal((await told(old)).feedback, 'three');
@@ -190,6 +198,22 @@ test('"Not now" and sending each put the card away; sending twice keeps one', as
   assert.deepEqual(rows, [{ dashboard: 'new', group_name: 'new' }]);
 });
 
+test('a card seen on Home counts as asked, and stays until it is put away', async () => {
+  const was = await feedback();
+  const who = await person('s', 'old', 1);
+  for (let i = 0; i < 2; i += 1)
+    assert.equal(
+      (await call(who.cookie, 'POST', SHOWN, { card: 'three' })).status,
+      200,
+    );
+  assert.equal((await told(who)).feedback, 'three');
+  const now = await feedback();
+  assert.equal(
+    now.dashboards[1].group.notAnswered,
+    was.dashboards[1].group.notAnswered + 1,
+  );
+});
+
 test('an answer that can’t be read is refused without repeating it', async () => {
   const who = await person('h', 'new', 1);
   for (const bad of [
@@ -217,7 +241,12 @@ test('staff with switches.manage read the counts and comments, masked; nobody el
     was.dashboards[0].hard.find_tip + 1,
   );
   assert.equal(data.easier.people, was.easier.people + 1);
-  assert.equal(data.easier.notAnswered, was.easier.notAnswered + 1);
+  assert.equal(data.easier.notAsked, was.easier.notAsked + 1);
+  assert.equal(data.easier.notAnswered, was.easier.notAnswered);
+  assert.equal(
+    data.dashboards[0].group.answered,
+    was.dashboards[0].group.answered + 1,
+  );
   assert.equal(data.comments[0].comment, SECRET_WORDS);
   assert.match(data.comments[0].email, /^j•••@/);
   assert.ok(!JSON.stringify(data).includes(who.email));

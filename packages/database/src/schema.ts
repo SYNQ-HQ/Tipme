@@ -716,7 +716,9 @@ export const dashboardTrialPeople = pgTable(
     groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
     useNew: boolean('use_new').notNull().default(true),
     choiceAt: timestamp('choice_at', { withTimezone: true }),
-    // Their first dashboard load under this entry: nobody is asked about it before the next day.
+    // The account it was first matched to (removed with it, even after its email changes); null till then.
+    userId: uuid('user_id').references(() => users.id),
+    // Their first load of this entry's dashboard: nobody is asked about it before the next day.
     firstUsedAt: timestamp('first_used_at', { withTimezone: true }),
     reason: text('reason').notNull(),
     addedBy: uuid('added_by')
@@ -751,8 +753,8 @@ export const dashboardTrialPeople = pgTable(
 );
 
 /**
- * What someone in the trial said on one of its two cards (owner, 25 Dec 2026), or that they put the card
- * away ("Not now": `answered` false and nothing else). One row per person per card. `comment` is their
+ * One of the trial's two cards for one person (owner, 25 Dec 2026): `asked` once it was on their Home,
+ * `put_away` for "Not now", `answered` with what they said. One row per person per card. `comment` is their
  * own words, may hold personal details, and is never logged; the row goes with the account
  * (eraseTrialPerson).
  */
@@ -769,7 +771,7 @@ export const dashboardTrialAnswers = pgTable(
       .references(() => dashboardTrialPeople.id),
     // As they were when they answered: the group can change after, and so can the choice.
     groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
-    answered: boolean('answered').notNull(),
+    state: text('state').$type<'asked' | 'put_away' | 'answered'>().notNull(),
     dashboard: text('dashboard').$type<TrialDashboard>(),
     ease: text('ease').$type<TrialEase>(),
     hard: text('hard')
@@ -795,10 +797,14 @@ export const dashboardTrialAnswers = pgTable(
       'dashboard_trial_answers_comment',
       sql`char_length(${table.comment}) <= 500`,
     ),
-    // An answer has its needed part and the dashboard it was about; "Not now" says nothing at all.
+    check(
+      'dashboard_trial_answers_state',
+      sql`${table.state} IN ('asked', 'put_away', 'answered')`,
+    ),
+    // An answer has its needed part and the dashboard it was about; the others say nothing at all.
     check(
       'dashboard_trial_answers_said',
-      sql`CASE WHEN ${table.answered}
+      sql`CASE WHEN ${table.state} = 'answered'
         THEN ${table.dashboard} IS NOT NULL AND ${table.dashboard} IN ('new', 'old') AND CASE ${table.card}
           WHEN 'three' THEN ${table.ease} IS NOT NULL AND ${table.ease} IN ('easy', 'okay', 'hard') AND ${table.easier} IS NULL
           ELSE ${table.easier} IS NOT NULL AND ${table.easier} IN ('new', 'old', 'same') AND ${table.ease} IS NULL AND ${table.hard} = '{}' END

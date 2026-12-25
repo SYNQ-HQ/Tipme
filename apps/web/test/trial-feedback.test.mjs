@@ -10,7 +10,7 @@ import {
   TRIAL_CARD_WORDS,
   answerToSend,
   countLine,
-  easierLine,
+  askedLine,
   pressHard,
   trialCard,
   trialCardWaits,
@@ -163,11 +163,11 @@ test('staff read counts in words, out of everyone listed', () => {
     'Easy 3 · Okay 1 · Hard 0',
   );
   assert.equal(
-    easierLine({ new: 6, old: 2, same: 1, notAnswered: 11, people: 20 }),
-    'The new dashboard 6 · The old dashboard 2 · They’re the same 1 · Not answered 11 · out of 20 people',
+    askedLine({ answered: 3, notAnswered: 2, notAsked: 15, people: 20 }),
+    'Answered 3 · Asked, no answer 2 · Not asked yet 15 · out of 20 people',
   );
   assert.match(
-    easierLine({ new: 1, old: 0, same: 0, notAnswered: 0, people: 1 }),
+    askedLine({ answered: 1, notAnswered: 0, notAsked: 0, people: 1 }),
     /out of 1 person$/,
   );
 });

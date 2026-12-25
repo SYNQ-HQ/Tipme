@@ -90,6 +90,15 @@ function Question({
     if (step === 'sent') done.current?.focus();
   }, [step]);
 
+  // On their Home now, so staff can tell "asked" from "never asked". Lost, the next visit says it.
+  useEffect(() => {
+    if (!waits)
+      void apiFetch<TrialSaved>('/v1/me/dashboard-trial/shown', {
+        method: 'POST',
+        body: { card },
+      });
+  }, [waits, card]);
+
   // The card is gone, and its buttons with it: focus goes to the page's heading.
   const finish = () => {
     setOpen(false);

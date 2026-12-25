@@ -74,8 +74,26 @@ export const trialNotNowSchema = z
   .strict();
 export type TrialNotNowRequest = z.infer<typeof trialNotNowSchema>;
 
+/**
+ * `POST /v1/me/dashboard-trial/shown`: the card is on their Home. A card that is due can still wait
+ * behind a money or bank notice, so only the page knows they were asked.
+ */
+export const trialShownSchema = trialNotNowSchema;
+export type TrialShownRequest = z.infer<typeof trialShownSchema>;
+
 export interface TrialSaved {
   saved: true;
+}
+
+/** How far one card has got, in people. The first three add up to `people`. */
+export interface OpsTrialAsked {
+  answered: number;
+  /** The card was on their Home, and there is no answer: "Not now", or not yet. */
+  notAnswered: number;
+  /** Never seen it: not due, waiting behind a notice, or they haven't opened Home. */
+  notAsked: number;
+  /** Everyone listed now, and anyone taken off since who was asked. */
+  people: number;
 }
 
 /** What people said while one of the dashboards was on their screen. */
@@ -83,6 +101,8 @@ export interface OpsTrialDashboardAnswers {
   dashboard: TrialDashboard;
   ease: Record<TrialEase, number>;
   hard: Record<TrialHard, number>;
+  /** The three questions for the group of the same name: each person in the group they were asked in. */
+  group: OpsTrialAsked;
 }
 
 export interface OpsTrialComment {
@@ -99,12 +119,7 @@ export interface OpsTrialComment {
 /** `GET /v1/ops/switches/dashboard-trial/feedback`. */
 export interface OpsTrialFeedback {
   dashboards: OpsTrialDashboardAnswers[];
-  easier: Record<TrialEasier, number> & {
-    /** Listed, and hasn't answered ("Not now" included). */
-    notAnswered: number;
-    /** Everyone listed now, and anyone taken off since who answered. */
-    people: number;
-  };
+  easier: Record<TrialEasier, number> & OpsTrialAsked;
   /** Newest first. */
   comments: OpsTrialComment[];
 }

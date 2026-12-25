@@ -25,16 +25,16 @@ export const trialCookieSettings = (host: string) => ({
 });
 
 /**
- * What the shell does with the cookie: keep (renew) a ticket whenever one is issued; clear one that
- * drew the redesign for somebody who shouldn't see it; otherwise nothing, so nobody else sends a
- * request they didn't before.
+ * What the shell does with the cookie: keep (renew) a ticket whenever one is issued; clear one held by
+ * somebody who shouldn't have it, whether or not it drew anything; otherwise nothing, so nobody else
+ * sends a request they didn't before.
  */
 export function trialCookieAction(
-  drawnBy: RedesignDrawnBy,
+  held: boolean,
   answer: MyDashboardPreview,
 ): 'set' | 'clear' | 'none' {
   if (answer.trial?.ticket) return 'set';
-  return drawnBy === 'trial' ? 'clear' : 'none';
+  return held ? 'clear' : 'none';
 }
 
 /** Whether the server drew the wrong dashboard for this person: never when it is on for everyone. */
@@ -75,6 +75,28 @@ export const trialSwitchWords = (useNew: boolean) => ({
 export const TRIAL_GROUP_NAME: Record<DashboardTrialGroup, string> = {
   new: 'New dashboard',
   old: 'Old dashboard',
+};
+
+/** Ops: one person, told apart from another whose masked address looks the same. */
+export const trialPersonName = (person: {
+  id: string;
+  email: string;
+  handle: string | null;
+}): string =>
+  person.handle
+    ? `${person.email} (@${person.handle})`
+    : `${person.email} (entry …${person.id.slice(-6)})`;
+
+/** Ops: what the list can say about them now; null when there is nothing to add. */
+export const trialPersonNow = (person: {
+  account: boolean;
+  useNew: boolean | null;
+}): string | null => {
+  if (!person.account) return 'No account with this email';
+  if (person.useNew === null) return null;
+  return person.useNew
+    ? 'Choosing the new dashboard now'
+    : 'Went back to the old dashboard';
 };
 
 /** Ops: each group with its people and how many there are. */

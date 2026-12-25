@@ -5,7 +5,11 @@ import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { ReleaseFlagsScope } from '@/components/release-flags-slot';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
-import { getDashboardRedesign } from '@/lib/dashboard-redesign-api';
+import { FrameDrawnAs } from '@/components/dashboard/drawn-as';
+import {
+  getDashboardRedesign,
+  holdsTrialTicket,
+} from '@/lib/dashboard-redesign-api';
 import { DashboardShell } from './dashboard-shell';
 import './dashboard.css';
 // The trial's question card on Home (25 Dec 2026), in each dashboard's own look.
@@ -151,12 +155,13 @@ export default function DashboardLayout({
 /**
  * The shell, with the dashboard_poster and dashboard_redesign switches (and whether this person is
  * trying either dashboard) read on the server for this
- * request (a failed read is off: today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
+ * request (a failed read keeps the last answer; with none, today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
  */
 async function DashboardFrame({ children }: { children: React.ReactNode }) {
-  const [poster, redesignBy] = await Promise.all([
+  const [poster, redesignBy, trialTicket] = await Promise.all([
     getDashboardPosterOn(),
     getDashboardRedesign(),
+    holdsTrialTicket(),
   ]);
   return (
     <PaymentModeScope>
@@ -166,8 +171,9 @@ async function DashboardFrame({ children }: { children: React.ReactNode }) {
           pilotNotice={<PilotNotice />}
           poster={poster}
           redesignBy={redesignBy}
+          trialTicket={trialTicket}
         >
-          {children}
+          <FrameDrawnAs redesign={redesignBy !== null}>{children}</FrameDrawnAs>
         </DashboardShell>
       </ReleaseFlagsScope>
     </PaymentModeScope>

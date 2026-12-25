@@ -1,7 +1,7 @@
 import {
   TRIAL_CARDS,
   type CollectStatusView,
-  type OpsTrialFeedback,
+  type OpsTrialAsked,
   type TrialAnswerRequest,
   type TrialCard,
   type TrialDashboard,
@@ -146,8 +146,6 @@ export const countLine = <T extends string>(
   counts: Record<T, number>,
 ): string => choices.map(([key, word]) => `${word} ${counts[key]}`).join(' · ');
 
-/** The last question's result, out of everyone listed. */
-export function easierLine(easier: OpsTrialFeedback['easier']): string {
-  const { people, notAnswered } = easier;
-  return `${countLine(EASIER_CHOICES, easier)} · Not answered ${notAnswered} · out of ${people} ${people === 1 ? 'person' : 'people'}`;
-}
+/** "Answered 3 · Asked, no answer 2 · Not asked yet 5 · out of 10 people" */
+export const askedLine = (asked: OpsTrialAsked): string =>
+  `Answered ${asked.answered} · Asked, no answer ${asked.notAnswered} · Not asked yet ${asked.notAsked} · out of ${asked.people} ${asked.people === 1 ? 'person' : 'people'}`;

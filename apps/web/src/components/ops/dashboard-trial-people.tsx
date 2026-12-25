@@ -13,6 +13,8 @@ import {
   TRIAL_GROUP_NAME,
   trialGroups,
   trialListHint,
+  trialPersonName,
+  trialPersonNow,
 } from '@/lib/dashboard-trial';
 import { when } from '@/lib/ops-client';
 import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
@@ -116,38 +118,48 @@ export function DashboardTrialPeople({
             <h4 id={`${id}-${group}`}>{title}</h4>
             {people.length > 0 && (
               <ul className="ops-list" aria-labelledby={`${id}-${group}`}>
-                {people.map((item) => (
-                  <li key={item.id} data-testid="dashboard-trial-person">
-                    <strong>{item.email}</strong> · {when(item.addedAt)} ·{' '}
-                    {staffWord(item.addedBy)}
-                    <br />
-                    <span className="tm-hint">{item.reason}</span>
-                    <ReasonAction
-                      open={`Move ${item.email} to the ${other} group…`}
-                      field={`Why move ${item.email} to the ${other} group?`}
-                      submit="Move"
-                      onSubmit={change(
-                        `${item.id}/move`,
-                        { group: other },
-                        `Moved ${item.email} to the ${other} group. They see ${
-                          other === 'new'
-                            ? 'the redesigned dashboard'
-                            : 'the old dashboard'
-                        } from their next page load.`,
+                {people.map((item) => {
+                  const name = trialPersonName(item);
+                  const now = trialPersonNow(item);
+                  return (
+                    <li key={item.id} data-testid="dashboard-trial-person">
+                      <strong>{name}</strong> · {when(item.addedAt)} ·{' '}
+                      {staffWord(item.addedBy)}
+                      <br />
+                      {now && (
+                        <>
+                          {now}
+                          <br />
+                        </>
                       )}
-                    />
-                    <ReasonAction
-                      open={`Remove ${item.email}…`}
-                      field={`Why remove ${item.email}?`}
-                      submit="Remove"
-                      onSubmit={change(
-                        `${item.id}/remove`,
-                        {},
-                        `Removed ${item.email}. They see today’s dashboard from their next page load.`,
-                      )}
-                    />
-                  </li>
-                ))}
+                      <span className="tm-hint">{item.reason}</span>
+                      <ReasonAction
+                        open={`Move ${name} to the ${other} group…`}
+                        field={`Why move ${name} to the ${other} group?`}
+                        submit="Move"
+                        onSubmit={change(
+                          `${item.id}/move`,
+                          { group: other },
+                          `Moved ${name} to the ${other} group. They see ${
+                            other === 'new'
+                              ? 'the redesigned dashboard'
+                              : 'the old dashboard'
+                          } from their next page load.`,
+                        )}
+                      />
+                      <ReasonAction
+                        open={`Remove ${name}…`}
+                        field={`Why remove ${name}?`}
+                        submit="Remove"
+                        onSubmit={change(
+                          `${item.id}/remove`,
+                          {},
+                          `Removed ${name}. They see today’s dashboard from their next page load.`,
+                        )}
+                      />
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

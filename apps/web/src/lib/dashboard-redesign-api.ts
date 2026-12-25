@@ -20,7 +20,8 @@ import { createSwitchReader } from './giving/give-poster';
  * Whether this request draws the redesigned dashboard, and why, read on the server at request time:
  * the dashboard_redesign switch, or this person's place in the trial (resolveDashboardRedesign). The
  * same /health/release answer as getDashboardPosterOn, so the two switches cost one read. A failed
- * read is off: today's screens. Only pages under /dashboard may ask.
+ * read keeps the last answer (last-answer.ts). Only pages under /dashboard may ask, each through
+ * drawnPage (drawn-page.tsx), so a page and its frame are never in two looks.
  */
 export const getDashboardRedesign = cache(
   async (): Promise<RedesignDrawnBy> => {
@@ -38,6 +39,10 @@ export const getDashboardRedesign = cache(
     }
   },
 );
+
+/** Whether this browser sent a trial ticket at all, so the shell can clear one that is no use now. */
+export const holdsTrialTicket = async (): Promise<boolean> =>
+  (await cookies()).has(DASHBOARD_TRIAL_COOKIE);
 
 export const getDashboardRedesignOn = async (): Promise<boolean> =>
   (await getDashboardRedesign()) !== null;

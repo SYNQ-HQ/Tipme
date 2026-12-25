@@ -10,6 +10,7 @@ import {
   resolveDashboardPoster,
 } from './dashboard-poster-switch';
 import { createSwitchReader } from './giving/give-poster';
+import { createTicketReader, keepLastAnswer } from './last-answer';
 import { API_ORIGIN } from './profiles-api';
 
 /**
@@ -35,17 +36,21 @@ async function readData(
 }
 
 /** /health/release, read once per request however many switches ask (dashboard-redesign-api.ts). */
-export const readDashboardRelease = cache(() => readData('/health/release'));
+export const readDashboardRelease = cache(
+  // A failed read keeps the last answer: nobody's dashboard changes because the API was slow.
+  keepLastAnswer(() => readData('/health/release')),
+);
 
 /** /health/release for a page anyone can open: 1.5 seconds at most, as /give waits. */
 export const readPublicRelease = () =>
   readData('/health/release', undefined, 1500);
 
 /** Whether a trial ticket still draws the redesigned dashboard (`GET /v1/dashboard-trial`). */
-export const readDashboardTrial = (ticket: string) =>
+export const readDashboardTrial = createTicketReader((ticket) =>
   readData('/v1/dashboard-trial', undefined, 3000, {
     [DASHBOARD_TRIAL_HEADER]: ticket,
-  });
+  }),
+);
 
 /**
  * Whether this request draws the poster-style dashboard, at request time (never at build, where

@@ -52,6 +52,8 @@ async function expectToday(page: Page) {
 }
 /** Opens the dashboard and waits until the API has said what this person may see. */
 async function openDashboard(page: Page) {
+  // Leaves the last page first, so that its own late answer isn't the one read.
+  await page.goto('about:blank');
   const asked = page.waitForResponse(
     (r) => r.url().endsWith('/v1/me/dashboard-preview') && r.ok(),
   );
@@ -205,6 +207,210 @@ test('signing out forgets the ticket, and somebody else’s is put right on thei
   await expectToday(page);
 });
 
+/** Counts the moments a page and its frame were in two looks: read on every change to the page. */
+async function watchForMixedLooks(page: Page) {
+  await page.evaluate(() => {
+    const seen = window as unknown as { mixed: number };
+    seen.mixed = 0;
+    const look = () => {
+      const frame = document.querySelector('main.dr') !== null;
+      // Tips: the redesigned page has the redesign's own cards; today's has today's heading style.
+      const today = document.querySelector('main .dashboard-heading') !== null;
+      if (frame && today) seen.mixed += 1;
+    };
+    new MutationObserver(look).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { mixed: number }).mixed);
+}
+
+test('moved while the dashboard is open: a link changes the page and its frame together, once', async ({
+  page,
+}, testInfo) => {
+  await quietLive(page);
+  const { email } = await signUpRecipient(page, testInfo);
+  const entry = await joinTrial(email, 'new');
+  await openDashboard(page);
+  await expectRedesign(page);
+  await leaveTrial(entry);
+  const mixed = await watchForMixedLooks(page);
+  // A full load would lose this.
+  await page.evaluate(() => {
+    (window as unknown as { stayed: boolean }).stayed = true;
+  });
+  const drawn: string[] = [];
+  page.on('response', (r) => {
+    if (
+      r.request().headers()['rsc'] &&
+      !r.request().headers()['next-router-prefetch']
+    )
+      drawn.push(new URL(r.url()).pathname);
+  });
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Tips' })
+    .click();
+  await page.waitForURL('**/dashboard/tips');
+  await expectToday(page);
+  await expect(page.locator('main.dps, main.dr')).toHaveCount(0);
+  expect(await mixed()).toBe(0);
+  // The page, and one more for both: never a loop.
+  await page.waitForTimeout(1500);
+  expect(
+    drawn.filter((path) => path === '/dashboard/tips').length,
+  ).toBeLessThanOrEqual(2);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { stayed?: boolean }).stayed,
+    ),
+  ).toBe(true);
+});
+
+test('the reverse: chosen again elsewhere, the redesigned page comes in its own frame', async ({
+  page,
+}, testInfo) => {
+  await quietLive(page);
+  const { email } = await signUpRecipient(page, testInfo);
+  const entry = await joinTrial(email, 'new');
+  const choose = (useNew: boolean) =>
+    sql(`UPDATE dashboard_trial_people SET use_new = $2 WHERE id = $1`, [
+      entry,
+      useNew,
+    ]);
+  await openDashboard(page);
+  await expectRedesign(page);
+  const ticket = await trialCookie(page);
+  if (!ticket) throw new Error('no ticket kept');
+  await choose(false);
+  await openDashboard(page);
+  await expectToday(page);
+  // A ticket no longer in use isn't left behind.
+  await expect.poll(() => trialCookie(page)).toBeUndefined();
+  await page.context().addCookies([ticket]);
+  await choose(true);
+  await page
+    .locator('.dashboard-bar')
+    .getByRole('link', { name: 'Tips' })
+    .click();
+  await page.waitForURL('**/dashboard/tips');
+  await expectRedesign(page);
+  await expect(page.locator('.dashboard-bar')).toHaveCount(0);
+});
+
+test('a page already open keeps its look and what is typed; the next page makes the change', async ({
+  page,
+}, testInfo) => {
+  await quietLive(page);
+  const { email } = await signUpRecipient(page, testInfo);
+  const entry = await joinTrial(email, 'new');
+  await openDashboard(page);
+  await expectRedesign(page);
+  const main = page.getByRole('navigation', { name: 'Main' });
+  await main.getByRole('link', { name: /^Settings/ }).click();
+  const parts = page.getByRole('navigation', { name: 'Settings' });
+  await parts.getByRole('link', { name: 'Your thank-you' }).click();
+  await page.getByLabel('Message').fill('Half a thank-you');
+  await leaveTrial(entry);
+  // Pressing the open page's own link asks the server for it again.
+  const again = page.waitForResponse(
+    (r) => r.url().includes('/dashboard/settings') && r.ok(),
+  );
+  await main.getByRole('link', { name: /^Settings/ }).click();
+  await again;
+  await page.waitForTimeout(1000);
+  await expectRedesign(page);
+  await parts.getByRole('link', { name: 'Your thank-you' }).click();
+  await expect(page.getByLabel('Message')).toHaveValue('Half a thank-you');
+  await main.getByRole('link', { name: 'Home' }).click();
+  await expectToday(page);
+});
+
+test('coming back to a page opened before a move opens it afresh, in the new look', async ({
+  page,
+}, testInfo) => {
+  await quietLive(page);
+  const { email } = await signUpRecipient(page, testInfo);
+  const entry = await joinTrial(email, 'new');
+  await openDashboard(page);
+  await expectRedesign(page);
+  const main = page.getByRole('navigation', { name: 'Main' });
+  await main.getByRole('link', { name: 'Tips' }).click();
+  await page.waitForURL('**/dashboard/tips');
+  await expectRedesign(page);
+  await leaveTrial(entry);
+  // Home was kept, hidden, as it was.
+  const mixed = await watchForMixedLooks(page);
+  await main.getByRole('link', { name: 'Home' }).click();
+  await expectToday(page);
+  await page.goBack();
+  await page.waitForURL('**/dashboard/tips');
+  await expectToday(page);
+  expect(await mixed()).toBe(0);
+});
+
+test('a first load being put right waits for someone already typing', async ({
+  page,
+}, testInfo) => {
+  await quietLive(page);
+  const { email } = await signUpRecipient(page, testInfo);
+  await joinTrial(email, 'new');
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/v1/me/dashboard-preview', async (route) => {
+    await held;
+    await route.continue();
+  });
+  // Sign-up ends on Settings: only the # would change, which isn't a load.
+  await page.goto('about:blank');
+  await page.goto('/dashboard/settings#yours');
+  const box = page.getByLabel(/thank/i).and(page.locator('textarea')).first();
+  await box.fill('Half a thank-you');
+  await box.focus();
+  const asked = page.waitForResponse('**/v1/me/dashboard-preview');
+  answer();
+  await asked;
+  await expect.poll(() => trialCookie(page)).toBeDefined();
+  await page.waitForTimeout(1000);
+  await expectToday(page);
+  await expect(box).toHaveValue('Half a thank-you');
+  await page
+    .locator('.dashboard-bar')
+    .getByRole('link', { name: 'Home' })
+    .click();
+  await expectRedesign(page);
+});
+
+test('a session that ran out in a shared browser: the last person’s tickets go at the next sign-in', async ({
+  page,
+}, testInfo) => {
+  await quietLive(page);
+  const { email } = await signUpRecipient(page, testInfo);
+  await joinTrial(email, 'new');
+  await openDashboard(page);
+  await expectRedesign(page);
+  await expect.poll(() => trialCookie(page)).toBeDefined();
+  const { value } = (await trialCookie(page)) ?? { value: '' };
+  await page.context().addCookies([
+    {
+      name: 'tipme_dashboard_preview',
+      value,
+      domain: '127.0.0.1',
+      path: '/',
+    },
+  ]);
+  await page.context().clearCookies({ name: 'tipme_session' });
+  await signUpRecipient(page, testInfo, { live: false });
+  const left = (await page.context().cookies()).filter((cookie) =>
+    [COOKIE, 'tipme_dashboard_preview'].includes(cookie.name),
+  );
+  expect(left).toEqual([]);
+  await openDashboard(page);
+  await expectToday(page);
+});
+
 test('with the poster dashboard on, the new group’s choice is between it and the redesign', async ({
   page,
 }, testInfo) => {
@@ -238,7 +444,7 @@ test('staff add someone, move them and take them out, with emails masked', async
   });
   const member = await context.newPage();
   await quietLive(member);
-  const { email } = await signUpRecipient(member, testInfo);
+  const { email, handle } = await signUpRecipient(member, testInfo);
   await enrolOwner(page, testInfo);
   await page.goto('/ops/switches');
   const trial = page.getByTestId('dashboard-trial-people');
@@ -258,6 +464,8 @@ test('staff add someone, move them and take them out, with emails masked', async
   await trial.getByRole('button', { name: 'Add to the trial' }).click();
   await expect(row('old')).toBeVisible();
   await expect(trial).not.toContainText(email);
+  // Two masked addresses can look the same: the page name tells them apart.
+  await expect(row('old')).toContainText(`(@${handle})`);
   await expect(
     page.getByTestId('dashboard-trial-old').getByRole('heading'),
   ).toHaveText(/^Old dashboard: \d+ (person|people)$/);
@@ -283,6 +491,7 @@ test('staff add someone, move them and take them out, with emails masked', async
   await row('old').getByRole('button', { name: 'Move', exact: true }).click();
   await expect(row('new')).toBeVisible();
   await expect(row('old')).toHaveCount(0);
+  await expect(row('new')).toContainText('Choosing the new dashboard now');
   await openDashboard(member);
   await expectRedesign(member);
 

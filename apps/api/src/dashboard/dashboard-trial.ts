@@ -7,6 +7,7 @@ import type {
 } from '@tipme/contracts';
 import {
   dashboardTrialFor,
+  markTrialCardShown,
   saveTrialAnswer,
   setDashboardTrialChoice,
   skipTrialCard,
@@ -75,6 +76,11 @@ export class DashboardTrial {
   /** Keeps what they said. False when the card isn't theirs. */
   answer(userId: string, answer: TrialAnswerRequest): Promise<boolean> {
     return saveTrialAnswer(this.database.db, { userId, answer });
+  }
+
+  /** The card is on their Home, so staff can tell "not asked" from "not answered". False when it isn't theirs. */
+  shown(userId: string, card: TrialCard): Promise<boolean> {
+    return markTrialCardShown(this.database.db, { userId, card });
   }
 
   /** Puts a card away for good, unanswered. False when it isn't theirs. */
