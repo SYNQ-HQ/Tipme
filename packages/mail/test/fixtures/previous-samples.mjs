@@ -171,6 +171,8 @@ export const PREVIOUS_SAMPLES = {
   business_free_limit_starting: MAIL_TYPES.business_free_limit_starting.sample,
   business_tips_paused: MAIL_TYPES.business_tips_paused.sample,
   business_tips_resumed: MAIL_TYPES.business_tips_resumed.sample,
+  business_tips_pausing: MAIL_TYPES.business_tips_pausing.sample,
+  business_tips_not_pausing: MAIL_TYPES.business_tips_not_pausing.sample,
   // The withdrawal PIN (ADR-0017): new types.
   withdrawal_pin_code: MAIL_TYPES.withdrawal_pin_code.sample,
   withdrawal_pin_changed: MAIL_TYPES.withdrawal_pin_changed.sample,

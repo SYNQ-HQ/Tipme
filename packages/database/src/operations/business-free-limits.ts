@@ -6,6 +6,7 @@ import {
 import {
   BUSINESS_LIMITS,
   FREE_LIMIT_NOTICE_DAYS,
+  FREE_LIMIT_STAFF_NOTICE_DAYS,
   type FreeLimitChoice,
   type FreeLimitMember,
   type FreeLimitPlace,
@@ -41,6 +42,8 @@ import type { MailSealing } from './mail-queue.js';
  */
 
 const DAY_MS = 86_400_000;
+/** Staff are warned once the owners' choice has stood this long, so trying picks out mails nobody. */
+const CHOICE_SETTLES_MS = 3_600_000;
 
 /** Whether the limits are switched on. Never throws: unreadable, they are off and nobody is paused. */
 export async function businessFreeLimitsOn(
@@ -65,6 +68,8 @@ export async function readBusinessFreeLimits(
 interface TeamMember extends FreeLimitMember {
   locationName: string;
   toldAt: Date | null;
+  /** The start they were warned of, until it comes or is called off. */
+  warnedFor: Date | null;
   onShift: boolean;
 }
 
@@ -79,7 +84,7 @@ interface Standing {
   startsAt: Date | null;
   places: FreeLimitPlace[];
   members: TeamMember[];
-  choice: (FreeLimitChoice & { changedAt: Date | null }) | null;
+  choice: (FreeLimitChoice & { changedAt: Date | null; savedAt: Date }) | null;
 }
 
 /** Businesses with their open places, open teams there and saved choice, as they stand. */
@@ -116,11 +121,13 @@ async function standings(
     location_name: string;
     joined_at: Date | string;
     told_at: Date | string | null;
+    warned_for: Date | string | null;
     owner: boolean;
     on_shift: boolean;
   }>(sql`
     SELECT bm.id AS member_id, l.business_id, bm.profile_id, bm.location_id,
            l.name AS location_name, bm.joined_at, bm.tips_paused_told_at AS told_at,
+           bm.tips_pause_warned_for AS warned_for,
            EXISTS (SELECT 1 FROM business_managers m
                      JOIN profiles p ON p.user_id = m.user_id
                     WHERE m.business_id = l.business_id AND p.id = bm.profile_id
@@ -156,6 +163,8 @@ async function standings(
           joinedAt: new Date(member.joined_at),
           owner: member.owner,
           toldAt: member.told_at === null ? null : new Date(member.told_at),
+          warnedFor:
+            member.warned_for === null ? null : new Date(member.warned_for),
           onShift: member.on_shift,
         })),
       choice: saved
@@ -163,6 +172,7 @@ async function standings(
             locationId: saved.locationId,
             memberIds: saved.memberIds,
             changedAt: saved.changedAt,
+            savedAt: saved.updatedAt,
           }
         : null,
     };
@@ -522,12 +532,54 @@ export async function startFreeLimit(
   return mailData(startsAt);
 }
 
+interface Warnings {
+  warn: TeamMember[];
+  callOff: TeamMember[];
+}
+
+/**
+ * Whom to warn that their tips will pause, from 3 days before the start, and whom to tell it is off
+ * after all: the owners picked them, renewed, or the limits were switched off. Owners on the team are
+ * not warned: they have their own notice, and they choose.
+ */
+function warningsFor(business: Standing, on: boolean, now: Date): Warnings {
+  const { startsAt, choice, members } = business;
+  const time = now.getTime();
+  const start = on && business.verified ? startsAt?.getTime() : undefined;
+  // The start has come but Business Pro has not been moved on yet: the next run knows.
+  if (start !== undefined && start <= time && !business.lapsed)
+    return { warn: [], callOff: [] };
+  const ahead =
+    start !== undefined &&
+    start > time &&
+    start - FREE_LIMIT_STAFF_NOTICE_DAYS * DAY_MS <= time;
+  if (ahead && choice && time - choice.savedAt.getTime() < CHOICE_SETTLES_MS)
+    return { warn: [], callOff: [] };
+  const pausing = new Set(
+    ahead || (start !== undefined && inForce(business, now))
+      ? freeLimitSeats(business).pausedMemberIds
+      : [],
+  );
+  return {
+    warn: ahead
+      ? members.filter(
+          (m) =>
+            pausing.has(m.memberId) &&
+            !m.owner &&
+            m.warnedFor?.getTime() !== start,
+        )
+      : [],
+    callOff: members.filter((m) => m.warnedFor && !pausing.has(m.memberId)),
+  };
+}
+
 type Work = 'forget' | 'tell-owners' | 'settle' | null;
 
 /** What the sweep has to do for a business, if anything. */
 function workFor(business: Standing, on: boolean, now: Date): Work {
   if (!on)
-    return business.startsAt || business.members.some((m) => m.toldAt)
+    return business.startsAt ||
+      business.members.some((m) => m.toldAt ?? m.warnedFor)
       ? 'forget'
       : null;
   if (!business.verified) return null;
@@ -535,6 +587,8 @@ function workFor(business: Standing, on: boolean, now: Date): Work {
   if (business.lapsed && !business.startsAt && seats.overLimit)
     return 'tell-owners';
   const paused = new Set(inForce(business, now) ? seats.pausedMemberIds : []);
+  const { warn, callOff } = warningsFor(business, on, now);
+  if (warn.length > 0 || callOff.length > 0) return 'settle';
   return business.members.some(
     (m) =>
       paused.has(m.memberId) !== (m.toldAt !== null) ||
@@ -544,15 +598,41 @@ function workFor(business: Standing, on: boolean, now: Date): Work {
     : null;
 }
 
-/** Tells each person whose pause here began or ended, once, and ends paused people's shifts. */
+/**
+ * Tells each person whose pause here is coming, is off after all, began or ended, once, and ends paused
+ * people's shifts.
+ */
 async function settle(
   tx: Tx,
   sealing: MailSealing,
   business: Standing,
   paused: ReadonlySet<string>,
+  warnings: Warnings,
   now: Date,
 ): Promise<void> {
   await endPausedShifts(tx, business, paused, now);
+  for (const [member, startsAt] of [
+    ...warnings.warn.map((m) => [m, business.startsAt] as const),
+    ...warnings.callOff.map((m) => [m, null] as const),
+  ]) {
+    const type = startsAt
+      ? 'business_tips_pausing'
+      : 'business_tips_not_pausing';
+    await mailOwner(tx, sealing, {
+      profileId: member.profileId,
+      type,
+      data: {
+        businessName: business.name,
+        locationName: member.locationName,
+        ...(startsAt ? { startsOn: lagosDateWords(startsAt) } : {}),
+      },
+      dedupeKey: `${type}.${member.memberId}.${now.getTime()}`,
+      now,
+    });
+    await tx.execute(sql`
+      UPDATE business_members SET tips_pause_warned_for = ${startsAt}
+       WHERE id = ${member.memberId}`);
+  }
   for (const member of business.members) {
     const isPaused = paused.has(member.memberId);
     if (isPaused === (member.toldAt !== null)) continue;
@@ -567,18 +647,20 @@ async function settle(
       now,
     });
     await tx.execute(sql`
-      UPDATE business_members SET tips_paused_told_at = ${isPaused ? now : null}
+      UPDATE business_members SET tips_paused_told_at = ${isPaused ? now : null},
+             tips_pause_warned_for = NULL
        WHERE id = ${member.memberId}`);
   }
 }
 
 /**
  * Every minute, after months have moved on: a business whose Business Pro ended without its owners
- * having been told a date is told now, and the limit starts 7 days later; staff hear once when their
- * tips there are paused and once when they are back; a paused person's shift ends. One business per
- * transaction, under its lock. `on` must come from readBusinessFreeLimits: switched off, the dates are
- * forgotten (switched on again, everyone gets notice again) and people told of a pause hear it ended.
- * One business's failure doesn't stop the others; it is thrown at the end.
+ * having been told a date is told now, and the limit starts 7 days later; staff are warned 3 days
+ * before their tips there pause, and hear once when they are paused and once when they are back; a
+ * paused person's shift ends. One business per transaction, under its lock. `on` must come from
+ * readBusinessFreeLimits: switched off, the dates are forgotten (switched on again, everyone gets
+ * notice again) and people told of a pause hear it ended or is off. One business's failure doesn't
+ * stop the others; it is thrown at the end.
  */
 export async function sweepBusinessFreeLimits(
   db: Database,
@@ -592,7 +674,9 @@ export async function sweepBusinessFreeLimits(
         OR EXISTS (SELECT 1 FROM business_members bm
                      JOIN business_locations l ON l.id = bm.location_id
                     WHERE l.business_id = b.id AND l.closed_at IS NULL
-                      AND bm.left_at IS NULL AND bm.tips_paused_told_at IS NOT NULL)
+                      AND bm.left_at IS NULL
+                      AND (bm.tips_paused_told_at IS NOT NULL
+                           OR bm.tips_pause_warned_for IS NOT NULL))
      ORDER BY b.id`);
   const waiting = (
     await standings(
@@ -613,7 +697,14 @@ export async function sweepBusinessFreeLimits(
           if (work === 'forget') {
             await tx.execute(sql`
               UPDATE businesses SET free_limit_starts_at = NULL WHERE id = ${businessId}`);
-            await settle(tx, sealing, business, new Set(), now);
+            await settle(
+              tx,
+              sealing,
+              business,
+              new Set(),
+              warningsFor(business, on, now),
+              now,
+            );
           } else if (work === 'tell-owners') {
             const limits = await startFreeLimit(tx, businessId, now);
             if (!limits?.startsOn) return null;
@@ -639,6 +730,7 @@ export async function sweepBusinessFreeLimits(
                   ? freeLimitSeats(business).pausedMemberIds
                   : [],
               ),
+              warningsFor(business, on, now),
               now,
             );
           return work === null
