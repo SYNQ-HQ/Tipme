@@ -134,5 +134,10 @@ test('F3: the amount, the ₦50 fee and what arrives; over Ready and under ₦2,
     appWithdrawRefusal('WITHDRAWAL_PIN_REQUIRED'),
     /needs your withdrawal PIN.*Nothing was sent/,
   );
+  // The key already carried another amount: that one was recorded, so never "nothing left".
+  assert.equal(
+    appWithdrawRefusal('IDEMPOTENCY_CONFLICT'),
+    'This withdrawal may already be on its way. Check your balance before asking again.',
+  );
   assert.match(appWithdrawRefusal('SOMETHING_ELSE'), /didn’t go/);
 });

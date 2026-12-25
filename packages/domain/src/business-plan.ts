@@ -154,8 +154,28 @@ export function freeLimitSeats(input: {
 }
 
 /**
- * What saving `next` does to who takes tips now: nothing, only fills seats people left (or a closed
- * place left), or moves someone, which is what the 30 days count.
+ * Whether a saved choice still holds anyone: its place is open and has staff, or was chosen for its
+ * owners alone and one is still there. When not, choosing again moves nobody the owner had picked.
+ */
+export function freeChoiceStands(input: {
+  places: readonly FreeLimitPlace[];
+  members: readonly FreeLimitMember[];
+  choice: FreeLimitChoice;
+}): boolean {
+  const { places, members, choice } = input;
+  return (
+    places.some((p) => p.id === choice.locationId) &&
+    members.some(
+      (m) =>
+        m.locationId === choice.locationId &&
+        (!m.owner || choice.memberIds.length === 0),
+    )
+  );
+}
+
+/**
+ * What saving `next` does to who takes tips now: nothing, only fills seats people left (or a choice
+ * that holds nobody any more), or moves someone, which is what the 30 days count.
  */
 export function freeChoiceChange(input: {
   places: readonly FreeLimitPlace[];
@@ -164,7 +184,7 @@ export function freeChoiceChange(input: {
   next: FreeLimitChoice;
 }): 'same' | 'fill' | 'change' {
   const { places, members, choice, next } = input;
-  if (choice && !places.some((p) => p.id === choice.locationId)) return 'fill';
+  if (choice && !freeChoiceStands({ places, members, choice })) return 'fill';
   let now: FreeLimitChoice;
   if (choice)
     now = {
