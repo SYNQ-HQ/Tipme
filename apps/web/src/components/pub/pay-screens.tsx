@@ -18,6 +18,7 @@ import {
 import { HeartButton } from '@/components/dashboard-redesign/heart-button';
 import { NavIcon } from '@/components/dashboard-poster/nav-icon';
 import { Money } from '@/components/money';
+import { useReceiptLook } from '@/components/tip-receipt-poster/use-receipt-look';
 import { formatNaira } from '@/lib/demo-amount';
 import type {
   PayFlow,
@@ -25,6 +26,7 @@ import type {
   PayState,
   TransferDetails,
 } from '@/lib/pay/pay-flow';
+import { pendingBusinessOf } from '@/lib/pending-tip';
 import { PubCarry, PubIcon } from './pub-carry';
 import { PubFace } from './pub-face';
 import { PubNote, pubButton } from './pub-parts';
@@ -39,7 +41,13 @@ type Props = { flow: PayFlow; state: PayState };
 export function PayScreens() {
   const { tipId, root, flow, state } = usePayPage();
   const { stage, view } = state;
-  if (!flow || stage === 'loading') return <PayScreensLoading />;
+  const handle = view?.recipient.handle ?? null;
+  // The creator's page style, but for a tip made at a business: those pages are lilac.
+  const asked = useReceiptLook(handle, !pendingBusinessOf(tipId), true);
+  const look = handle ? asked : null;
+  // The page waits for its look (a moment at most): the partner's boxes take their colours from it.
+  if (!flow || stage === 'loading' || look === 'pending')
+    return <PayScreensLoading />;
   let screen: ReactNode;
   switch (stage) {
     case 'form':
@@ -56,9 +64,17 @@ export function PayScreens() {
       screen = <Around {...{ flow, state, tipId }} />;
   }
   return (
-    <div className="pub-pay" ref={root} data-pay={stage}>
-      {screen}
-    </div>
+    <>
+      {look && <style>{look.css}</style>}
+      <div
+        className="pub-pay"
+        ref={root}
+        data-pay={stage}
+        data-look={look?.style ?? 'lilac'}
+      >
+        {screen}
+      </div>
+    </>
   );
 }
 

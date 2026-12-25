@@ -97,7 +97,7 @@ export interface World {
   confirm?: Answers;
   verify?: Answers;
   cancel?: Answers;
-  look?: { style: string; css: string; preload: null } | null;
+  look?: { style: string; css: string; preload: string | null } | null;
   token?: boolean;
   flag?: 'transfer' | 'accepted';
   /** The email the page before left for someone signed in (lib/pay/own-email.ts). */
