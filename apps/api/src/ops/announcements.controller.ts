@@ -33,6 +33,7 @@ import {
   featureOn,
   announcementMailData,
   announcementMailType,
+  announcementPerson,
   askToSendAnnouncement,
   cancelAnnouncement,
   createAnnouncement,
@@ -108,13 +109,15 @@ export class OpsAnnouncementsController {
 
   /**
    * The email exactly as the worker will render it: the same template, the same footer. The
-   * settings link points at a stand-in, since each person's own link is signed for them.
+   * settings link points at a stand-in, since each person's own link is signed for them. {name} and
+   * {number} show the staff member's own.
    */
   @Post('preview')
   @HttpCode(200)
   @RateLimit('ops_read')
   @OpsPermission('announcements.send')
   async preview(
+    @CurrentOps() ops: OpsContext,
     @Body(new ZodValidationPipe(opsAnnouncementDraftSchema))
     body: OpsAnnouncementDraft,
   ): Promise<ApiDataResponse<OpsAnnouncementPreview>> {
@@ -122,7 +125,10 @@ export class OpsAnnouncementsController {
     const poster = await featureOn(this.database.db, 'dashboard_poster');
     const { subject, html, text } = renderMail(
       announcementMailType(body.kind),
-      announcementMailData(body),
+      announcementMailData({
+        ...body,
+        person: await announcementPerson(this.database.db, ops.userId),
+      }),
       {
         webOrigin: this.config.WEB_ORIGIN,
         unsubscribeUrl: new URL(
