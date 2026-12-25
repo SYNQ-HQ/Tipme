@@ -298,10 +298,14 @@ function Every({ clientId }: { clientId: string }) {
 }
 
 /**
- * The try under way for each app. It outlives the sheet: closed after no clear answer and opened
- * again, the same key goes, so nothing is sent twice.
+ * The try under way for each app. It outlives the sheet: closed after no clear answer (`unsure`) and
+ * opened again, the same key goes, so nothing is sent twice. `recorded`: the server has it under
+ * another amount and the person was told, so only a new amount starts a new withdrawal.
  */
-const tries = new Map<string, string>();
+const tries = new Map<
+  string,
+  { key: string; unsure?: boolean; recorded?: boolean }
+>();
 
 /** The same steps as every other withdrawal: the PIN set or unlocked first, then the amount. */
 function Withdraw({
@@ -359,6 +363,11 @@ function Withdraw({
     );
   const figures = appWithdrawFigures(typed, view);
   const needsPin = pin.state?.required ?? false;
+  const choose = (value: string) => {
+    setProblem('');
+    if (tries.get(clientId)?.recorded) tries.delete(clientId);
+    setTyped(value);
+  };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending.current || !online) return;
@@ -373,12 +382,12 @@ function Withdraw({
     setBusy(true);
     setProblem('');
     setPinProblem('');
-    const key = tries.get(clientId) ?? crypto.randomUUID();
-    tries.set(clientId, key);
+    const attempt = tries.get(clientId) ?? { key: crypto.randomUUID() };
+    tries.set(clientId, attempt);
     const result = await developerAppsApi.withdrawEarnings(
       clientId,
       figures.amountMinor,
-      key,
+      attempt.key,
       needsPin ? typedPin : undefined,
     );
     sending.current = false;
@@ -397,13 +406,19 @@ function Withdraw({
       return pinInput.current?.focus();
     }
     // No clear answer: it may have gone, so the same key goes again and can't send twice.
-    if (result.status === 0 || result.status >= 500) {
+    // Signed out or too many tries: refused before the server looked, so an unsure try still is.
+    const unanswered = result.status === 0 || result.status >= 500;
+    const unjudged = result.status === 401 || result.status === 429;
+    if (unanswered || (unjudged && attempt.unsure)) {
+      tries.set(clientId, { ...attempt, unsure: true });
       void reload();
       return setProblem(
         'We couldn’t confirm your withdrawal. Check your balance before you try again.',
       );
     }
-    tries.delete(clientId);
+    if (result.code === 'IDEMPOTENCY_CONFLICT')
+      tries.set(clientId, { ...attempt, recorded: true });
+    else tries.delete(clientId);
     void reload();
     const words = appWithdrawRefusal(result.code);
     setProblem(
@@ -431,9 +446,8 @@ function Withdraw({
             value={typed}
             onChange={(event) => {
               const { value, selectionEnd } = event.target;
-              setProblem('');
               // Commas go in only while typing at the end, so the caret never jumps.
-              setTyped(
+              choose(
                 selectionEnd === value.length ? groupDigits(value) : value,
               );
             }}
@@ -443,12 +457,11 @@ function Withdraw({
         <button
           type="button"
           className="dr-panel__link"
-          onClick={() => {
-            setProblem('');
-            setTyped(
+          onClick={() =>
+            choose(
               groupDigits((BigInt(view.readyMinor) / BigInt(100)).toString()),
-            );
-          }}
+            )
+          }
         >
           <span>
             All of it, <Money minor={view.readyMinor} />

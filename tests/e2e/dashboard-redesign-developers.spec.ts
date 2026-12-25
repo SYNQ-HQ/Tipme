@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import type {
   AppEarningsView,
   OAuthAppView,
@@ -465,4 +465,89 @@ test('app earnings are withdrawn with the PIN, and a try with no clear answer go
   expect(tries.map((one) => one.pin)).toEqual(['1111', '4826', '4826']);
   expect(new Set(tries.map((one) => one.key)).size).toBe(1);
   expect(tries[0]!.key).toBeTruthy();
+});
+
+test('app earnings: another amount after a lost answer is never "nothing left", and only a new amount after that is a new withdrawal', async ({
+  page,
+}, info) => {
+  const tries: { amount: string; key?: string }[] = [];
+  const answers: ((route: Route) => Promise<void>)[] = [
+    (route) => route.abort(),
+    (route) => refuse(route, 429, { code: 'RATE_LIMITED', message: 'No' }),
+    (route) => refuse(route, 401, { code: 'UNAUTHENTICATED', message: 'No' }),
+    (route) =>
+      refuse(route, 409, { code: 'IDEMPOTENCY_CONFLICT', message: 'No' }),
+  ];
+  await page.route('**/v1/me/withdrawal-pin', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          required: false,
+          set: false,
+          locked: false,
+          withdrawalsFrom: null,
+          triesLeft: 5,
+          resetFrom: null,
+        },
+      },
+    }),
+  );
+  const api: Api = {
+    overview: overview({}, true, true),
+    on: {
+      [`GET /apps/${CLIENT}`]: (route) =>
+        ok(route, app({ reviewState: 'reviewed' })),
+      [`GET /apps/${CLIENT}/earnings`]: (route) => ok(route, earnings),
+      [`POST /apps/${CLIENT}/earnings/withdrawals`]: (route, body) => {
+        tries.push({
+          amount: (body as { amountMinor: string }).amountMinor,
+          key: route.request().headers()['idempotency-key'],
+        });
+        const answer = answers[tries.length - 1];
+        if (answer) return answer(route);
+        return ok(route, {
+          payoutId: '0193f000-0000-7000-8000-00000000a1b2',
+          reference: 'X2D9Q4AB',
+          amountMinor: '600000',
+          feeMinor: '5000',
+          arrivesMinor: '595000',
+          bank: { name: 'Example Bank', last4: '4821' },
+        });
+      },
+    },
+  };
+  await open(page, info, api, `/apps/${CLIENT}?tab=earnings`);
+  await main(page)
+    .getByRole('button', { name: 'Withdraw', exact: true })
+    .click();
+  const sheet = page.getByRole('dialog', { name: 'Withdraw', exact: true });
+  const amount = sheet.getByLabel('Amount to withdraw, in naira');
+  const go = sheet.getByRole('button', { name: 'Withdraw', exact: true });
+  await amount.fill('5000');
+  for (let n = 1; n <= 3; n++) {
+    await go.click();
+    await expect.poll(() => tries.length).toBe(n);
+    await expect(go).toHaveAttribute('aria-busy', 'false');
+    await expect(sheet).toContainText('We couldn’t confirm your withdrawal');
+  }
+  await amount.fill('6000');
+  await go.click();
+  await expect(sheet).toContainText(
+    'This withdrawal may already be on its way. Check your balance before asking again.',
+  );
+  await expect(sheet).not.toContainText('Nothing left');
+  expect(new Set(tries.map((one) => one.key)).size).toBe(1);
+  // Told, they choose an amount again: that is a new withdrawal.
+  await amount.fill('6,00');
+  await amount.fill('6000');
+  await go.click();
+  await expect(page.getByRole('dialog', { name: 'On its way' })).toBeVisible();
+  expect(tries.map((one) => one.amount)).toEqual([
+    '500000',
+    '500000',
+    '500000',
+    '600000',
+    '600000',
+  ]);
+  expect(tries[4]!.key).not.toBe(tries[0]!.key);
 });
