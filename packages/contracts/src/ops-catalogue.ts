@@ -484,6 +484,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Switch names, states, reasons and staff ids: nobody’s private details; changes nothing.',
   },
+  // The dashboard trial (25 Dec 2026): the answers panel under the trial's list.
+  'OpsSwitchesController.trialFeedback': {
+    verb: 'GET',
+    permission: 'switches.manage',
+    reason:
+      'What the trial’s people said: counts per dashboard, and their comments beside a masked address; changes nothing.',
+  },
   'OpsBusinessProPriceController.state': {
     verb: 'GET',
     permission: 'pro.price',
