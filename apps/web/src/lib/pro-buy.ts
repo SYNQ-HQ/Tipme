@@ -198,22 +198,45 @@ export function unfinishedCheckout(
 
 export type BalanceResult =
   | { ok: true; purchase: ProPurchase }
-  | { ok: false; message: string; priceChanged?: boolean };
+  | {
+      ok: false;
+      message: string;
+      priceChanged?: boolean;
+      /** The withdrawal PIN's own refusal (ADR-0017), for the step that asks for it. */
+      pin?: { code: string; triesLeft?: number };
+    };
 
 /**
  * Pays one month from the TipMe balance (PRO_PAY_FROM_BALANCE). No checkout: the answer is usually
  * PAID at once; UNKNOWN or COLLECTING means the partner hasn't answered, and Settings reads it back.
+ * `pin` is the withdrawal PIN, asked for while the `withdrawal_pin` switch is on.
  */
 export async function payFromBalance(
   expectedAmountMinor: string,
+  pin?: string,
 ): Promise<BalanceResult> {
   const result = await apiFetch<ProPurchase>('/v1/me/pro/purchases', {
     method: 'POST',
-    body: { expectedAmountMinor, method: 'balance' },
+    body: {
+      expectedAmountMinor,
+      method: 'balance',
+      ...(pin === undefined ? {} : { pin }),
+    },
     headers: { 'idempotency-key': newUuid() },
   });
   if (result.ok) return { ok: true, purchase: result.data };
   if (result.code === 'PRO_PRICE_CHANGED') return priceChanged(MY_PRO.name);
+  if (result.code.startsWith('WITHDRAWAL_PIN_'))
+    return {
+      ok: false,
+      message: result.message ?? 'Enter your withdrawal PIN.',
+      pin: {
+        code: result.code,
+        ...(result.triesLeft === undefined
+          ? {}
+          : { triesLeft: result.triesLeft }),
+      },
+    };
   const refusal = BALANCE_REFUSALS[result.code];
   return {
     ok: false,

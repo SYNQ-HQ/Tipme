@@ -45,6 +45,8 @@ export function shiftProblem(result: SessionResult<ShiftState>): string {
   if (result.ok) return '';
   if (result.code === 'BUSINESS_NOT_VERIFIED')
     return 'This business isn’t taking tips on TipMe right now.';
+  if (result.code === 'TIPS_PAUSED_HERE')
+    return 'Tips here are paused right now, so a shift can’t start.';
   if (result.status === 404) return 'This place isn’t open on TipMe any more.';
   return 'We couldn’t reach TipMe. Please try again.';
 }

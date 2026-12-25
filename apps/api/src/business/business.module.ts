@@ -10,6 +10,7 @@ import { ProModule } from '../pro/pro.module.js';
 import { BusinessEnabledGuard } from './business-enabled.guard.js';
 import { BusinessRolesController } from './business-roles.controller.js';
 import { BusinessManageController } from './business-manage.controller.js';
+import { BusinessFreeLimitsController } from './business-free-limits.controller.js';
 import { BusinessLogoController } from './business-logo.controller.js';
 import { BusinessMembersController } from './business-members.controller.js';
 import { WorkController } from './work.controller.js';
@@ -41,6 +42,7 @@ import {
   controllers: [
     BusinessRolesController,
     BusinessManageController,
+    BusinessFreeLimitsController,
     BusinessLogoController,
     BusinessMembersController,
     WorkController,

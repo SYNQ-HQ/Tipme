@@ -7,13 +7,15 @@ import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const BAND = '../src/components/dashboard-poster/lower/business-band.tsx';
+const OFFER = '../src/components/dashboard-poster/lower/use-business-offer.ts';
 const PLAN = '../src/components/dashboard-poster/settings/plan.tsx';
 const CSS = '../src/components/dashboard-poster/dashboard-poster-settings.css';
 
 test('the Home band no longer strikes a fixed landing constant; it reads the stored old price', () => {
   const src = read(BAND);
   assert.doesNotMatch(src, /WAS_MINOR|landing\/copy|PRICES/);
-  assert.match(src, /oldAmountMinor/);
+  assert.match(src, /useBusinessOffer/);
+  assert.match(read(OFFER), /oldAmountMinor/);
   assert.match(src, /struckOldPrice/);
 });
 

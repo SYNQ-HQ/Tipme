@@ -27,7 +27,12 @@ export function useWeekReport(week: string) {
   const { profile } = useRecipient();
   const copy = paymentModeCopy(usePaymentMode());
   // One loader: data, error and reload(). A failed refresh keeps the week on screen.
-  const { data: report, error } = usePanel<WeeklyReportData>(
+  const {
+    data: report,
+    error,
+    failedStatus,
+    reload,
+  } = usePanel<WeeklyReportData>(
     `/v1/me/reports/${encodeURIComponent(week)}`,
     // A week opened before its report was made shows it when the weekly job makes it.
     { live: ['reports.changed'] },
@@ -86,5 +91,15 @@ export function useWeekReport(week: string) {
     );
   };
 
-  return { profile, report, error, notes, drawCard, drawPoster, share };
+  return {
+    profile,
+    report,
+    error,
+    failedStatus,
+    reload,
+    notes,
+    drawCard,
+    drawPoster,
+    share,
+  };
 }

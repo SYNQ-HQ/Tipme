@@ -59,8 +59,8 @@ export function useEarningsTrend() {
 }
 
 /** One week, month or year, stepped earlier and later (Pro). */
-export function useEarningsPeriod() {
-  const [period, setPeriod] = useState<EarningsPeriod>('month');
+export function useEarningsPeriod(initial: EarningsPeriod = 'month') {
+  const [period, setPeriod] = useState<EarningsPeriod>(initial);
   const [at, setAt] = useState<string | null>(null);
   const panel = usePanel<EarningsPeriodView>(
     `/v1/me/earnings/period?period=${period}${at ? `&at=${at}` : ''}`,
@@ -75,7 +75,7 @@ export function useEarningsPeriod() {
     setPeriod(value);
     setAt(null);
   };
-  return { period, choose, panel, view, step };
+  return { period, at, choose, panel, view, step };
 }
 
 /** The figures under the chart for the chart's own span, or `all` (Free's; poster Earnings only). */

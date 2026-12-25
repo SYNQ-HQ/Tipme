@@ -32,6 +32,8 @@ function barrelValues(source) {
 /** Every client component the public tip page renders from the tip form down. */
 const PUBLIC_TIP_FORM = [
   'src/components/appreciation-form.tsx',
+  'src/components/use-appreciation-form.ts',
+  'src/components/pub/tip-form.tsx',
   // The skins' Tip words, with a template's wording passed in by the server (ruling P-18, T4-c).
   'src/components/tip-skin-label.ts',
 ];

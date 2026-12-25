@@ -862,7 +862,7 @@ export async function confirmProCheckout(
         // A business's month (Business Pro) takes the business lock, an organisation's (Giving
         // Pro) the organisation's, never a page's.
         const { businessId, organisationId } = row;
-        period = await tx.transaction((savepoint) =>
+        period = await tx.transaction((savepoint): Promise<typeof period> =>
           organisationId !== null
             ? startOrganisationPaidPeriod(savepoint, {
                 ...start,

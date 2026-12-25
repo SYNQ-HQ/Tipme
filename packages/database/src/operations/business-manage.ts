@@ -259,6 +259,7 @@ export function closeLocation(
   return guarded(async () => {
     await db.transaction(async (tx) => {
       await managerOf(tx, userId, businessId, { owner: true, locationId });
+      await lockBusiness(tx, businessId);
       const closed = await tx
         .update(businessLocations)
         .set({ closedAt: now })

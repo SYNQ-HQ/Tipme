@@ -2,6 +2,7 @@
 import type {
   BusinessApplication,
   BusinessDetail,
+  FreeLimitChoiceInput,
   BusinessUpdate,
   LocationInput,
   LocationUpdate,
@@ -41,6 +42,16 @@ export const closeLocation = (businessId: string, locationId: string) =>
     `${base(businessId)}/locations/${encodeURIComponent(locationId)}/close`,
     { method: 'POST', body: {} },
   );
+
+/** Who keeps taking tips once Business Pro has ended: one place, and people there (owners only). */
+export const saveFreeLimits = (
+  businessId: string,
+  body: FreeLimitChoiceInput,
+) =>
+  apiFetch<BusinessDetail>(`${base(businessId)}/free-limits`, {
+    method: 'PUT',
+    body,
+  });
 
 export const listManagers = (businessId: string) =>
   apiFetch<ManagerRow[]>(`${base(businessId)}/managers`);

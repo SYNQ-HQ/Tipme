@@ -16,15 +16,14 @@ import {
 } from '@tipme/contracts';
 import { Button, Card, InputField, Skeleton, Slip } from '@tipme/ui';
 import { BarChart } from '@/components/dashboard/bar-chart';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { trackOwnPage } from '@/lib/analytics';
 import { interfaceFont } from '@/lib/brand-font';
 import { campaignLink } from '@/lib/campaign-link';
 import { drawQrCard } from '@/lib/qr-card';
 import { styleById } from '@/lib/qr-render';
-import { apiFetch } from '@/lib/session-client';
 import { madeOn, useOrigin } from '../campaigns-view';
 import { CampaignPageEditor } from './page-editor';
+import { useCampaign } from './use-campaign';
 import { Money } from '@/components/money';
 
 /** The campaign's QR: the same card, looks and download as My QR, holding the campaign link. */
@@ -183,15 +182,17 @@ function CampaignTabs({ panels }: { panels: Record<TabKey, ReactNode> }) {
 export default function CampaignPage() {
   const id = useId();
   const { id: campaignId } = useParams<{ id: string }>();
-  const origin = useOrigin();
-  const panel = usePanel<CampaignDetail>(
-    `/v1/me/campaigns/${encodeURIComponent(campaignId)}`,
-    { live: ['tips.changed'] },
-  );
+  const {
+    panel,
+    detail,
+    link,
+    shared,
+    rename: saveName,
+    stop: stopIt,
+  } = useCampaign(campaignId);
   const [status, setStatus] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
-  const detail = panel.data;
   if (panel.error === 'load' && !detail)
     return (
       <Slip tone="error" title="We couldn’t find that campaign">
@@ -199,12 +200,6 @@ export default function CampaignPage() {
       </Slip>
     );
   if (!detail) return <Skeleton label="Loading the campaign" />;
-  const link = origin ? campaignLink(origin, detail.handle, detail.slug) : null;
-  const shared = () =>
-    trackOwnPage('recipient_shared_link', {
-      handle: detail.handle,
-      surface: 'dashboard',
-    });
   const writeLink = async () => {
     if (!link) return false;
     try {
@@ -227,28 +222,21 @@ export default function CampaignPage() {
     else await writeLink();
   };
   const rename = async () => {
-    const result = await apiFetch(`/v1/me/campaigns/${detail.id}`, {
-      method: 'PATCH',
-      body: { name: name.trim() },
-    });
-    setStatus(
-      result.ok ? 'Renamed' : 'We couldn’t rename it. Please try again.',
-    );
-    if (result.ok) {
+    const done = await saveName(name);
+    setStatus(done ? 'Renamed' : 'We couldn’t rename it. Please try again.');
+    if (done) {
       setRenaming(false);
       await panel.reload();
     }
   };
   const stop = async () => {
-    const result = await apiFetch(`/v1/me/campaigns/${detail.id}/stop`, {
-      method: 'POST',
-    });
+    const done = await stopIt();
     setStatus(
-      result.ok
+      done
         ? 'Stopped. Its results are kept, and its link opens your page like your usual link.'
         : 'We couldn’t stop it. Please try again.',
     );
-    if (result.ok) await panel.reload();
+    if (done) await panel.reload();
   };
   const results = (
     <section aria-labelledby={`${id}-results`} className="campaign-results">

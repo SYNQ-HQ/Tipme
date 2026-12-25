@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { resolveCover } from '@tipme/contracts';
 import { AppreciationForm } from '@/components/appreciation-form';
 import { BusinessHeader } from '@/components/business/business-header';
 import { BusinessUnavailable } from '@/components/business/business-unavailable';
@@ -9,12 +10,22 @@ import {
   PosterRetry,
   PosterUnavailable,
 } from '@/components/business/poster/business-poster-frame';
+import {
+  NotTakingTips,
+  PersonNotTakingTips,
+  PlaceDidNotLoad,
+} from '@/components/business/place/place-pages';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PageRetry } from '@/components/profile/page-retry';
-import { TipsNotReady } from '@/components/profile/tips-not-ready';
+import {
+  TipsNotReady,
+  TipsPausedHere,
+} from '@/components/profile/tips-not-ready';
+import { ProfileCover } from '@/components/profile/cover';
 import { TippingOpensSoon } from '@/components/tipping-opens-soon';
 import { loadStaffTipPage, withQrSource } from '@/lib/business/public-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { getDisplaySettings } from '@/lib/display-settings-api';
 import { getPaymentMode } from '@/lib/payment-mode-api';
 import { profileTippingClosed } from '@/lib/payment-mode';
@@ -61,17 +72,31 @@ export default async function BusinessStaffPage({
   // The poster page (the public pages board's B3, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise. Presentation
   // only: the tip panel below is built once and is the same element either way.
-  const [page, poster] = await Promise.all([
+  // The redesign (24 and 25 Dec 2026, behind public_redesign) comes before both.
+  const [page, poster, redesign] = await Promise.all([
     loadStaffTipPage(business, location, handle),
     getGivePosterOn(),
+    getPublicRedesignOn(),
   ]);
   if (page === 'unreachable') {
     const retry = withQrSource(`/b/${business}/${location}/${handle}`, query);
+    if (redesign) return <PlaceDidNotLoad href={retry} />;
     return poster ? <PosterRetry href={retry} /> : <PageRetry href={retry} />;
   }
+  if (!page && redesign) return <NotTakingTips business={business} />;
   if (!page) return poster ? <PosterUnavailable /> : <BusinessUnavailable />;
   // Temporary: they may work here again, and the printed code should follow.
   if ('redirectTo' in page) redirect(withQrSource(page.redirectTo, query));
+  if (redesign && page.notTakingTips)
+    return (
+      <PersonNotTakingTips
+        page={page}
+        someoneElse={withQrSource(
+          `/b/${page.business.slug}/${page.location.slug}`,
+          query,
+        )}
+      />
+    );
   const { profile, person } = page;
   const mode = await getPaymentMode();
   const copy = paymentModeCopy(mode);
@@ -86,7 +111,70 @@ export default async function BusinessStaffPage({
     `/b/${page.business.slug}/${page.location.slug}`,
     query,
   );
-  const panel = opensSoon ? (
+  // The tip's label, and the split told before paying: the same in every look.
+  const workplace = {
+    memberId: person.memberId,
+    name: page.business.name,
+    slug: page.business.slug,
+    ...(page.share
+      ? {
+          share: {
+            personKeepsPercent: page.share.personKeepsPercent,
+            businessPercent: page.share.businessPercent,
+          },
+        }
+      : {}),
+  };
+  if (redesign) {
+    const [{ StaffTipPage, TipsNotReadyYet }, { TipForm }, { TipsOpenSoon }] =
+      await Promise.all([
+        import('@/components/pub/tip-page'),
+        import('@/components/pub/tip-form'),
+        import('@/components/pub/tips-open-soon'),
+      ]);
+    return (
+      <StaffTipPage
+        page={page}
+        someoneElse={someoneElse}
+        // A business has no cover of its own: TipMe's automatic one, always the same for it.
+        cover={
+          <ProfileCover
+            cover={resolveCover({
+              handle: page.business.slug,
+              coverPath: null,
+              coverDesign: null,
+              coverColour: null,
+            })}
+            priority
+          />
+        }
+        panel={
+          opensSoon ? (
+            <TipsOpenSoon handle={profile.handle} name={firstName} />
+          ) : profile.acceptingTips === false ? (
+            <TipsNotReadyYet
+              name={firstName}
+              someoneElse={{ href: someoneElse, place: page.location.name }}
+            />
+          ) : (
+            <TipForm
+              paymentMode={mode}
+              {...(pilotShown ? { pilotNotice: <PilotNotice /> } : {})}
+              recipient={firstName}
+              handle={profile.handle}
+              {...(profile.tipAmounts
+                ? { tipAmounts: profile.tipAmounts }
+                : {})}
+              business={workplace}
+            />
+          )
+        }
+      />
+    );
+  }
+  const panel = page.notTakingTips ? (
+    <TipsPausedHere recipient={firstName} place={page.location.name} />
+  ) : opensSoon ? (
     <TippingOpensSoon handle={profile.handle} name={firstName} />
   ) : profile.acceptingTips === false ? (
     <TipsNotReady recipient={firstName} />
@@ -110,19 +198,7 @@ export default async function BusinessStaffPage({
       recipient={firstName}
       handle={profile.handle}
       {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
-      business={{
-        memberId: person.memberId,
-        name: page.business.name,
-        slug: page.business.slug,
-        ...(page.share
-          ? {
-              share: {
-                personKeepsPercent: page.share.personKeepsPercent,
-                businessPercent: page.share.businessPercent,
-              },
-            }
-          : {}),
-      }}
+      business={workplace}
     />
   );
   if (poster)

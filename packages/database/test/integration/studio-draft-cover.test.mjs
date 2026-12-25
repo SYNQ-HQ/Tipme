@@ -17,7 +17,9 @@ import {
   publishStudio,
   removeCover,
   setCover,
+  setCoverDesign,
   setStudioDraftCover as setStudioDraftCoverOfPage,
+  setStudioDraftCoverDesign,
   staffRemovePageImage,
   startAccountReset,
 } from '../../dist/index.js';
@@ -807,4 +809,124 @@ test('a cover write that waited on the page lock is dated after the lock was rel
     }),
   );
   assert.ok((await changedAt()) >= released, 'staff removal');
+});
+
+// One of TipMe's own covers waits for Publish too (owner, 24 Dec 2026).
+
+const pageCover = async (rows) =>
+  (
+    await rows(
+      `SELECT cover_path, cover_design AS design, cover_colour AS colour,
+              cover_animation AS animation, cover_motion AS motion
+         FROM profiles WHERE id = $1`,
+      [ADA],
+    )
+  )[0];
+const setPlan = (rows, plan) =>
+  rows('UPDATE profiles SET plan = $2 WHERE id = $1', [ADA, plan]);
+const LAGOON = { design: 'lagoon', colour: null };
+
+test('a chosen TipMe cover waits for Publish, which also takes the photo off', async (t) => {
+  const { db, rows, userId } = await fresh(t);
+  const store = memoryStore();
+  await setCover(db, userId, webp('live'), store, renditionsOf('live'));
+  const before = await pageCover(rows);
+  await setStudioDraftCover(db, userId, draft('waiting'), store);
+
+  const studio = await setStudioDraftCoverDesign(db, userId, LAGOON, store);
+  assert.equal(studio.draftCover.action, 'design');
+  assert.deepEqual(studio.draftCover.choice, {
+    design: 'lagoon',
+    colour: null,
+    animation: null,
+    motion: null,
+  });
+  assert.equal(studio.context.coverKind, 'design');
+  assert.equal(studio.coverFraming, null);
+  // Nothing on the page moved, and the photo that was waiting is gone with its files.
+  assert.deepEqual(await pageCover(rows), before);
+  assert.deepEqual(await publicCover(db, rows, store), webp('live'));
+  assert.equal((await draftRows(rows)).renditions.length, 0);
+  assert.equal(
+    [...store.objects.values()].some((b) => b.includes('waiting')),
+    false,
+  );
+
+  const result = await publishStudio(db, userId, { rev: studio.rev }, store);
+  assert.equal(result.published, true);
+  assert.equal(result.studio.draftCover, null);
+  const after = await pageCover(rows);
+  assert.equal(after.cover_path, null);
+  assert.equal(after.design, 'lagoon');
+  assert.equal(store.objects.size, 0);
+});
+
+test('Discard, Keep my live cover and the cover already shown leave nothing waiting', async (t) => {
+  const { db, rows, userId } = await fresh(t);
+  const before = await pageCover(rows);
+  await setStudioDraftCoverDesign(db, userId, LAGOON);
+  assert.equal((await discardStudioDraft(db, userId)).draftCover, null);
+  await setStudioDraftCoverDesign(db, userId, LAGOON);
+  assert.equal((await forgetStudioDraftCover(db, userId)).draftCover, null);
+  assert.deepEqual(await pageCover(rows), before);
+
+  // Going back to what people see is no change to publish.
+  await setCoverDesign(db, userId, LAGOON);
+  await setStudioDraftCoverDesign(db, userId, { design: 'danfo' });
+  const back = await setStudioDraftCoverDesign(db, userId, LAGOON);
+  assert.equal(back.draftCover, null);
+  assert.equal((await draftRows(rows)).covers.length, 0);
+});
+
+test('TipMe’s own pick can be the draft, and a cover set at once replaces it', async (t) => {
+  const { db, rows, userId } = await fresh(t);
+  await setCoverDesign(db, userId, LAGOON);
+  const studio = await setStudioDraftCoverDesign(db, userId, { design: null });
+  assert.equal(studio.draftCover.choice.design, null);
+  assert.equal(studio.context.coverKind, 'automatic');
+  // Today's editors and Settings save at once: the last one chosen wins.
+  await setCoverDesign(db, userId, { design: 'danfo' });
+  assert.equal((await getMyStudio(db, userId)).draftCover, null);
+  // A photo waiting for Publish is left alone, as before.
+  const store = memoryStore();
+  await setStudioDraftCover(db, userId, draft('photo'), store);
+  await setCoverDesign(db, userId, LAGOON);
+  assert.equal((await getMyStudio(db, userId)).draftCover.action, 'replace');
+  assert.equal((await pageCover(rows)).design, 'lagoon');
+});
+
+test('a Pro cover is refused on Free, keeps the draft before it, and survives a lapse', async (t) => {
+  const { db, rows, userId } = await fresh(t);
+  const loop = { design: null, animation: 'drift', motion: 'loop' };
+  await setPlan(rows, 'free');
+  await setStudioDraftCoverDesign(db, userId, LAGOON);
+  await assert.rejects(setStudioDraftCoverDesign(db, userId, loop), {
+    code: 'COVER_DESIGN_PRO_REQUIRED',
+  });
+  assert.equal(
+    (await getMyStudio(db, userId)).draftCover.choice.design,
+    'lagoon',
+  );
+
+  await setPlan(rows, 'pro');
+  const studio = await setStudioDraftCoverDesign(db, userId, loop);
+  await setPlan(rows, 'free');
+  // Published after Pro ended: kept on the page as any choice is through a lapse.
+  const result = await publishStudio(db, userId, { rev: studio.rev });
+  assert.equal(result.published, true);
+  const { cover_path, ...kept } = await pageCover(rows);
+  assert.equal(cover_path, null);
+  assert.deepEqual(kept, {
+    design: null,
+    colour: null,
+    animation: 'drift',
+    motion: 'loop',
+  });
+});
+
+test('erasing a page takes a waiting TipMe cover with it', async (t) => {
+  const { db, rows, userId } = await fresh(t);
+  await setStudioDraftCoverDesign(db, userId, LAGOON);
+  await db.transaction((tx) => deleteStudioData(tx, ADA));
+  assert.equal((await draftRows(rows)).covers.length, 0);
 });

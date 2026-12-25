@@ -15,3 +15,24 @@ export function TipsNotReady({ recipient }: { recipient: string }) {
     </Card>
   );
 }
+
+/**
+ * In place of the tip form on a business's staff page while tips to this person there are paused
+ * (the API's `notTakingTips`). Never says why.
+ */
+export function TipsPausedHere({
+  recipient,
+  place,
+}: {
+  recipient: string;
+  place: string;
+}) {
+  return (
+    <Card className="appreciation-card tips-not-ready">
+      <h2>{recipient} isn’t taking tips here right now.</h2>
+      <p className="composer-description">
+        Someone else at {place} may be. Nothing has been sent.
+      </p>
+    </Card>
+  );
+}

@@ -57,6 +57,7 @@ export function PlanSection({
       followed: model.followed,
       online,
       resumeHref,
+      free: business.freeLimits,
     });
   const buy = view?.acts.find((act) => act.kind === 'buy');
   const stop = view?.acts.find((act) => act.kind === 'stop-renewing');

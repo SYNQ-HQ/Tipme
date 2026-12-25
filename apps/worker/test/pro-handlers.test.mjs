@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { featureOn, resetFeatureSwitchMemory } from '@tipme/database';
 import {
   bothHalves,
+  handleBusinessFreeLimits,
   handleBusinessProReminders,
   handleBusinessProRenew,
   handleProExpire,
@@ -458,5 +459,49 @@ test('a personal Pro failure never stops the business half, and is still reporte
     new URL('../src/job-worker.ts', import.meta.url),
     'utf8',
   );
-  assert.equal(source.match(/await bothHalves\(/g)?.length, 2);
+  assert.equal(source.match(/await bothHalves\(/g)?.length, 3);
+});
+
+// ---- Business Free's limits after Business Pro (owner, 24 Dec 2026) ----
+
+test('the free limits sweep refreshes and signals what changed, and says whether the switch is on', async () => {
+  const pages = [];
+  const published = [];
+  const seen = [];
+  const run = (read, changed = []) =>
+    handleBusinessFreeLimits({
+      db: {},
+      sealing,
+      now: () => new Date('2026-12-24T09:00:00Z'),
+      revalidateBusiness: async (slug) => pages.push(slug),
+      publishLive: async (messages) => published.push(...messages),
+      audience: async (_db, { businessId }) => [`${businessId}-owner`],
+      read,
+      sweep: async (_db, input) => {
+        seen.push(input.on);
+        return { changed };
+      },
+    });
+  const b1 = [{ businessId: 'b1', slug: 'mama-put' }];
+  assert.equal(
+    await run(async () => ({ business: true, on: true }), b1),
+    'swept',
+  );
+  assert.deepEqual(pages, ['mama-put']);
+  assert.deepEqual(published, [
+    { to: { user: 'b1-owner' }, type: 'business.changed' },
+  ]);
+  assert.equal(await run(async () => ({ business: true, on: false })), 'swept');
+  assert.equal(
+    await run(async () => ({ business: false, on: true })),
+    'skipped',
+  );
+  // Unreadable is not off: nothing is swept, and the job reports it.
+  await assert.rejects(
+    run(async () => {
+      throw new Error('unreachable');
+    }),
+    /unreachable/,
+  );
+  assert.deepEqual(seen, [true, false]);
 });

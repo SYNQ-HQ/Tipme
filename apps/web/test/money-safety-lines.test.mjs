@@ -33,6 +33,8 @@ test('“You haven’t paid anything” appears only on the tip form and in the 
   const allowed = new Set([
     'components/appreciation-form.tsx',
     'lib/connection-copy.ts',
+    // The redesigned tip page's words for the same answers (test/pub-tip-pages.test.mjs).
+    'components/pub/tip-trouble.ts',
     'app/design-system/states-specimen.tsx',
   ]);
   const files = filesSaying(NOT_PAID);
@@ -53,5 +55,9 @@ test('on the tip form the safe line is tied to a tip that never reached TipMe', 
     form,
     /safe=\{\s*reachedUs \|\| notice === CONNECTION_COPY\.tipDropped\s*\? undefined\s*: 'You haven’t paid anything\.'\s*\}/,
   );
-  assert.match(form, /setReachedUs\(result\.code !== 'NETWORK'\)/);
+  const logic = readFileSync(
+    join(src, 'components/use-appreciation-form.ts'),
+    'utf8',
+  );
+  assert.match(logic, /setReachedUs\(result\.code !== 'NETWORK'\)/);
 });

@@ -94,7 +94,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `referrals.view` | GET `/v1/ops/referrals/brms`<br>GET `/v1/ops/referrals/brms/{userId}/export.csv`<br>GET `/v1/ops/referrals/flags`<br>GET `/v1/ops/referrals/referrers/{userId}`<br>GET `/v1/ops/referrals/settings` |
 | `search.view` | GET `/v1/ops/businesses`<br>GET `/v1/ops/businesses/{id}`<br>GET `/v1/ops/businesses/{id}/logo`<br>GET `/v1/ops/giving/gifts`<br>GET `/v1/ops/giving/organisations`<br>GET `/v1/ops/giving/organisations/{id}`<br>GET `/v1/ops/giving/overview`<br>GET `/v1/ops/giving/verifications`<br>GET `/v1/ops/search`<br>GET `/v1/ops/users` |
 | `staff.manage` | GET `/v1/ops/staff`<br>POST `/v1/ops/staff`<br>GET `/v1/ops/staff/{userId}/access`<br>PUT `/v1/ops/staff/{userId}/access`<br>POST `/v1/ops/staff/{userId}/remove`<br>POST `/v1/ops/staff/{userId}/resend-invitation`<br>POST `/v1/ops/staff/{userId}/reset-authenticator`<br>PUT `/v1/ops/staff/{userId}/role`<br>GET `/v1/ops/staff/roles`<br>POST `/v1/ops/staff/roles`<br>PATCH `/v1/ops/staff/roles/{roleId}`<br>POST `/v1/ops/staff/roles/{roleId}/delete`<br>POST `/v1/ops/staff/roles/{roleId}/impact` |
-| `switches.manage` | GET `/v1/ops/switches`<br>POST `/v1/ops/switches/{key}`<br>POST `/v1/ops/switches/dashboard-preview/emails`<br>POST `/v1/ops/switches/dashboard-preview/emails/{id}/remove`<br>POST `/v1/ops/switches/display/{key}` |
+| `switches.manage` | GET `/v1/ops/switches`<br>POST `/v1/ops/switches/{key}`<br>POST `/v1/ops/switches/dashboard-preview/emails`<br>POST `/v1/ops/switches/dashboard-preview/emails/{id}/remove`<br>GET `/v1/ops/switches/dashboard-trial/feedback`<br>POST `/v1/ops/switches/dashboard-trial/people`<br>POST `/v1/ops/switches/dashboard-trial/people/{id}/move`<br>POST `/v1/ops/switches/dashboard-trial/people/{id}/remove`<br>POST `/v1/ops/switches/display/{key}` |
 | `usernames.manage` | GET `/v1/ops/usernames`<br>POST `/v1/ops/usernames`<br>POST `/v1/ops/usernames/{name}/assign`<br>POST `/v1/ops/usernames/{name}/handover-link`<br>POST `/v1/ops/usernames/{name}/handover-link/cancel`<br>POST `/v1/ops/usernames/{name}/release`<br>POST `/v1/ops/usernames/{name}/take-back`<br>GET `/v1/ops/usernames/check/{name}`<br>POST `/v1/ops/usernames/handover-accounts`<br>POST `/v1/ops/usernames/take-backs/{id}/cancel` |
 
 <!-- /generated:permissions -->
@@ -134,6 +134,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/changelog/developers` | n/a (read) | `changelog_feed` | – |
 | GET | `/v1/covers/{profileId}/{file}` | n/a (read) | – | – |
 | GET | `/v1/dashboard-preview` | n/a (read) | `dashboard_preview` | – |
+| GET | `/v1/dashboard-trial` | n/a (read) | `dashboard_trial` | – |
 | GET | `/v1/dev/inbox` | n/a (read) | – | yes |
 | POST | `/v1/dev/jobs/weekly-report` | – | – | yes |
 | POST | `/v1/diagnostics/trace-probe` | – | – | yes |
@@ -252,6 +253,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/businesses/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/businesses/{id}` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/codes` | n/a (read) | – | – |
+| PUT | `/v1/me/businesses/{id}/free-limits` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/insights` | n/a (read) | – | – |
 | GET | `/v1/me/businesses/{id}/invitations` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/invitations` | yes | `handles` | – |
@@ -301,6 +303,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/dashboard` | n/a (read) | – | – |
 | GET | `/v1/me/dashboard-preview` | n/a (read) | – | – |
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
+| PUT | `/v1/me/dashboard-trial` | yes | – | – |
+| POST | `/v1/me/dashboard-trial/answers` | yes | – | – |
+| POST | `/v1/me/dashboard-trial/not-now` | yes | – | – |
+| POST | `/v1/me/dashboard-trial/shown` | yes | – | – |
 | GET | `/v1/me/developer/apps` | n/a (read) | – | – |
 | POST | `/v1/me/developer/apps` | yes | `developer_apps` | – |
 | DELETE | `/v1/me/developer/apps/{clientId}` | yes | `developer_apps` | – |
@@ -436,6 +442,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/studio-images/{imageId}/{version}/{file}` | n/a (read) | – | – |
 | DELETE | `/v1/me/studio/cover` | yes | `studio_drafts` | – |
 | PUT | `/v1/me/studio/cover` | yes | `avatars` | – |
+| PUT | `/v1/me/studio/cover-design` | yes | `cover_designs` | – |
 | POST | `/v1/me/studio/cover/remove` | yes | `studio_drafts` | – |
 | DELETE | `/v1/me/studio/draft` | yes | `studio_drafts` | – |
 | PUT | `/v1/me/studio/draft` | yes | `studio_drafts` | – |
@@ -456,6 +463,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/whats-new` | n/a (read) | – | – |
 | POST | `/v1/me/whats-new/seen` | yes | – | – |
 | GET | `/v1/me/whats-new/status` | n/a (read) | – | – |
+| GET | `/v1/me/withdrawal-pin` | n/a (read) | – | – |
+| PUT | `/v1/me/withdrawal-pin` | yes | `auth_verify` | – |
+| POST | `/v1/me/withdrawal-pin/code` | yes | `auth_code` | – |
 | GET | `/v1/me/withdrawal-quote` | n/a (read) | – | – |
 | GET | `/v1/me/withdrawals` | n/a (read) | – | – |
 | POST | `/v1/me/withdrawals` | yes | – | – |
@@ -703,6 +713,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/switches/{key}` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/dashboard-preview/emails` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/dashboard-preview/emails/{id}/remove` | `switches.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/switches/dashboard-trial/feedback` | `switches.manage` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/switches/dashboard-trial/people` | `switches.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/switches/dashboard-trial/people/{id}/move` | `switches.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/switches/dashboard-trial/people/{id}/remove` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/display/{key}` | `switches.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/tips/{tipId}/refund` | `payments.repair` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/tips/{tipId}/refund` | `payments.repair` | yes | `ops_request` | – |
@@ -767,6 +781,7 @@ Reviewed one by one; the test lists them and fails when one is added.
 | `GET /v1/oauth/authorize/check`                                                        | The consent page (Connect with TipMe) asks which screen to show; a signed-in person is read from the session cookie when there is one                                        | Changes nothing and issues no code; answers 404 while `oauth_apps` is off; rate-limited per address                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `POST /v1/events`, `POST /v1/vitals`                                                   | Anonymous analytics and page speed                                                                                                                                           | A fixed list of names; honours Global Privacy Control and Do Not Track; rate-limited; off in production until D-07                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `GET /v1/dashboard-preview`                                                            | The web server asks, on each dashboard page load, whether a person on the new dashboard's preview list chose it (owner, 13 Dec 2026); it can't read the API's session cookie | Answers only `on` true or false. Needs a sealed ticket (AES-256-GCM, key derived from `AUTH_CODE_SECRET`) naming one person, the list entry it was issued for and when; false, before any database read, for a missing, altered or expired (30 days) one, and false once that entry is removed. On staging the web server also sends the preview key. Rate-limited per address (`dashboard_preview`). Staff with `switches.manage` can confirm a guessed full address is listed (adding it twice is refused): accepted, they already manage the list |
+| `GET /v1/dashboard-trial`                                                              | The web server asks, on each dashboard page load, whether a person in the redesigned dashboard's trial sees it (25 Dec 2026)                                                 | As `GET /v1/dashboard-preview`, with its own key: only `on` true or false, a sealed ticket naming one person and one list entry, false once that entry is removed or moved, or the person went back to the old dashboard. Rate-limited per address (`dashboard_trial`)                                                                                                                                                                                                                                                                               |
 | `POST /v1/auth/code`, `/v1/auth/verify`, `/v1/auth/recover*`, `/v1/auth/email/confirm` | Signing in and recovering an account happen before there is a session                                                                                                        | Per-address and per-number limits; lockouts; codes expire                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 10. **A business owner never ends another owner's seat** (interim lock, 14 Nov 2026). `POST /v1/me/businesses/{id}/managers/{managerId}/remove` on another owner answers `403 OWNER_REMOVAL_NEEDS_TIPME`, changes nothing and writes a `business.owner_removal_blocked` audit row. An owner may still step down (never the last one: `409 BUSINESS_LAST_OWNER`) and still removes location managers. Only TipMe staff remove an owner, through the serious action `business.owner_remove` (`businesses.manage`, a written reason, a fresh code and a second person; nobody who runs the business can ask or decide it). It never removes the last owner, the founding owner included. Every owner is emailed (security mail) about a refused attempt, an owner stepping down and a removal by TipMe, the person it concerns included. The full removal procedure, with notice to both owners and a chance to object, is plan #204 Phase E.

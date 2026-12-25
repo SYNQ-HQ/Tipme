@@ -98,7 +98,8 @@ export async function ownMembership(
 /**
  * The membership a tip may be labelled with: active, at an open location of a verified business,
  * and of the page being tipped. Anything else is null, and the tip goes ahead unlabelled: a
- * label never refuses, blocks or redirects a tip (plan, money safety).
+ * label never refuses, blocks or redirects a tip (plan, money safety). Someone paused by Business
+ * Free's limits is still a member here: their new tips are refused by assertTakesTipsHere.
  */
 export async function tippableMember(
   tx: Database | Tx,

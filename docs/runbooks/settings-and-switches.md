@@ -195,6 +195,79 @@ Off, new tips open the partner's page as before. A payment already opened on our
 tip that had not opened its payment yet gets the partner's page. The live payments hold still closes new
 payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
 
+#### Redesigned dashboard (24 Dec 2026)
+
+`dashboard_redesign` (not money, off by default, no variable) draws the redesigned version of each dashboard screen
+that has been rebuilt, in a new frame. It is apart from `dashboard_poster`. With both on, the redesign wins, but only
+on rebuilt screens; every other screen keeps the look it has. Off, every screen is as it is today, except for people in
+the trial's new group (below). The website reads it from `/health/release` (`dashboardRedesign`) on each page opened. If
+a read fails, the website keeps the last answer it had; a web server that has had none yet treats it as off. It covers the signed-in dashboard only, the welcome included.
+
+`public_redesign` (not money, off by default, no variable) draws the redesigned pages anyone can open without signing
+in: tip pages, payment and receipt pages, people and business pages, sign in and sign up, account recovery and the
+page-not-found screen. Turning it on takes a second person, since it changes what every supporter sees; turning it off
+takes one. The website reads it from `/health/release` (`publicRedesign`) and keeps the answer for 15 seconds.
+
+- **A failed read keeps the last answer.** Once it is on, public pages stay redesigned while the API can't answer within
+  1.5 seconds, and turning it off shows only after the next good read. A web server that has had no answer yet (just
+  started) shows today's pages.
+- **Where `dashboard_redesign` is already on:** before 25 Dec 2026 that one switch covered public pages too. After the
+  release that splits them, public pages go back to today's look until `public_redesign` is turned on.
+
+The two switches don't need each other and can go on or off in any order. `withdrawal_pin` and `business_free_limits`
+need `dashboard_redesign`, as before.
+
+The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
+pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
+batch is approved** (owner, 24 Dec 2026).
+
+Tests draw it in one browser without the switch: `DASHBOARD_REDESIGN_PREVIEW=1` on the web server (set only by
+`playwright.config.ts`, never in a deploy file) and the cookie `tm-redesign=1`. Without the setting the cookie does
+nothing.
+
+#### Withdrawal PIN (24 Dec 2026)
+
+`withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of
+their own balance, a business's they own, or their app's earnings, and when they pay for Pro from their balance
+(ADR-0017). Giving withdrawals never ask. Only the redesigned Withdraw can set or ask for a PIN, so the two switches go
+in one order:
+
+- **On:** `dashboard_redesign` first, for everyone, then the PIN. Before that the admin answers `409 SWITCH_NEEDS_ANOTHER_ON`.
+- **Off:** the PIN first, then `dashboard_redesign`. Before that it answers `409 SWITCH_NEEDED_BY_ANOTHER`.
+
+- **Turn it on** only after every API copy runs a release with the PIN: an older copy would not ask for it.
+- **Business and App earnings screens don't ask yet.** With it on, those withdrawals are refused and the screen says the
+  PIN is needed. Turn it on only after their new screens ship, with a place to set a PIN for an owner who has no page.
+- **It is read from the database for each withdrawal**, not from the 15-second copy. If it can't be read, withdrawals
+  answer 503 and nothing is paid.
+- **Off again**, withdrawals ask for nothing. PINs, locks and 24-hour waits are kept for the next time it is on.
+- **Someone locked out** sets a new PIN with the code we email them, then waits 24 hours. For 72 hours after their
+  sign-in email changed they can't replace a PIN. Staff can't see, set or clear one.
+- **Before changing `AUTH_CODE_SECRET`**, turn this off: every stored PIN stops matching, so people would be locked out
+  one by one. Clear `withdrawal_pins` as part of that change, before turning it on again.
+
+#### Business Free's limits after Business Pro (24 Dec 2026)
+
+`business_free_limits` (money, off by default, no variable, needs `dashboard_redesign`) limits who can take tips at a
+business whose Business Pro has ended to what Business Free covers: 3 staff at 1 location. Nobody is removed. Owners
+choose who on the redesigned Business page, so `dashboard_redesign` must be on first. With `business_pro` off nobody is paused.
+
+- **Who is affected:** only a business whose Business Pro has ended and that has more than 3 staff or 1 open location. The
+  minute job `pro.expire` works through them.
+- **When it starts:** when the grace days end, if the 7-day reminder (or the refused-card mail) gave that date to every
+  owner. Otherwise, for one that had already ended when this was turned on or that ended with a refund, 7 days after its
+  owners are emailed. The date is `businesses.free_limit_starts_at`; a paid month clears it.
+- **Staff are warned** 3 days before (`business_tips_pausing`), with the date and never why; not owners, who have their own
+  notice. If the owners then pick them, renew, or this is turned off, they hear their tips carry on
+  (`business_tips_not_pausing`). Both wait until the owners' choice has stood for an hour. What each person was told is
+  `business_members.tips_pause_warned_for`.
+- **What stops:** a new tip or shift at the business for a paused person (`409 TIPS_PAUSED_HERE`). Tips already started,
+  webhooks, the ledger, shares and withdrawals never read it, and their own page takes tips.
+- **Off:** within 15 seconds nobody is paused. The next minute's job forgets the dates and emails the staff who had been
+  told of a pause that they are back. On again, every business gets its 7 days' notice again.
+- **If the switch can't be read** nobody is paused, and the minute job does nothing until it can.
+- Owners' choices are kept in `business_free_choices`, through renewals and while this is off.
+
 ### Switches with nothing built behind them (16 Nov 2026)
 
 `team_tips` (its controller has no routes) and `business_owners` (only reported on `/health/release`; no screen or
@@ -333,6 +406,85 @@ Emails show masked, as everywhere in Ops.
   again. On staging the website sends its preview key with it.
 - Write the reason without the email: the reason is shown in full and kept in the audit log. Adding an address that is
   already listed is refused, so a guess at a masked address can be confirmed by staff who manage the list (accepted).
+
+### Redesigned dashboard: the side-by-side trial
+
+The `dashboard_redesign` switch has a "Side-by-side trial" under it on Ops → Switches (25 Dec 2026). Staff put about 20
+people in two groups while the switch stays off:
+
+- **New dashboard:** they see the redesigned dashboard from their next page load. "Use the new dashboard" is in its
+  account menu and under the top bar of the old one, so they can go back and return as often as they like.
+- **Old dashboard:** they keep the dashboard they have and see no toggle. The list records that they are in the
+  comparison, and they get the first question card below.
+- **Everyone else, every new sign-up included:** no change, and nothing says there is a trial.
+
+Supporters and signed-out visitors see no change whoever is listed: public pages have their own switch and never read
+the trial. The withdrawal PIN and Business Free's limits stay off during it, since both need the switch itself.
+
+Every step below needs `switches.manage`, a reason and a fresh code, and is audited (`dashboard_trial.added`,
+`.moved`, `.removed`). Emails show masked, so don't write the email in the reason: the reason is shown in full.
+
+**Start it**
+
+1. Keep `dashboard_redesign` off.
+2. On Ops → Switches, under "Redesigned dashboard", type the email the person signs in with, choose the group, give a
+   reason and press **Add to the trial**. Do this for each person, half in each group.
+3. Check the two headings: each shows how many people are in its group.
+4. Read each line. Masked emails can look the same, so the page name follows (or the entry's last six characters, for
+   someone with no page). **No account with this email** means nobody signs in with it: check the spelling. In the new
+   group the line also says which dashboard they are choosing now.
+
+**Move the old group over after a week**
+
+1. Under "Old dashboard", press **Move … to the new group…** beside a person, give a reason and press **Move**.
+2. Repeat for each person. Each sees the redesigned dashboard from their next page load.
+
+**Ask them how it went**
+
+Home asks people on the list, in both groups, and nobody else. The card never opens by itself.
+
+| Card                                                  | Who           | When                                                                                                                   |
+| ----------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| "Is TipMe easy to use?" (3 questions)                 | Both groups   | From the day after they first open the dashboard once listed, until they answer it or press "Not now"                  |
+| "You’ve tried the new and old dashboard" (1 question) | The new group | Only after the first card is answered or put away, and 7 days after they first used the new dashboard in the new group |
+
+- There is never more than one card. Days are Lagos days, and moving someone starts their first day again. The 7 days run
+  from when the person first opens the new dashboard, not from when staff added or moved them.
+- The card waits while Home has anything to say about money or a bank account: a payment or bank notice, a paused or
+  suspended account, a failed withdrawal that week, or no bank account added yet.
+- **Not now**, or sending an answer, puts that card away for good on every device. Each person answers each card once.
+
+**Read the answers.** Ops → Switches, under the list, "What people said" (`switches.manage`):
+
+- For each dashboard: how many said Easy, Okay and Hard, and how many picked each hard thing. An answer counts under
+  the dashboard that was on screen when it was sent, not under the person's group.
+- "Which one is easier to use?": how many chose the new one, the old one, or the same.
+- For each group on the first card, and for both groups together on the last one, three separate numbers out of how many
+  people: **Answered**; **Asked, no answer** (the card was on their Home; "Not now" is here); and **Not asked yet** (not
+  due, waiting behind a money or bank notice, or they haven't opened Home). The old group is never asked which one is
+  easier, so until they are moved they are all "Not asked yet" there: compare the people who answered, not the total.
+- Each person counts once, in the group they were asked in. Someone who was asked and then removed still counts, so the
+  result stays after the trial ends.
+- The comments, newest first, each with a masked email. They are people's own words: don't copy them anywhere public.
+
+**End it**
+
+- **To give everyone the redesign:** turn `dashboard_redesign` on. The toggle disappears for everyone. Then remove the
+  people from the list, so nobody is in a trial again if the switch is ever turned off.
+- **To stop without it:** press **Remove …** beside each person. They see today's dashboard from their next page load.
+
+If someone in the new group says they still see the old dashboard, check that the listed address is the one they sign
+in with, that it is verified, and that they haven't turned the toggle off.
+
+For engineers: the website keeps a sealed ticket in its own HttpOnly cookie (`tipme_dashboard_trial`), sent to
+`/dashboard` addresses only, and asks `GET /v1/dashboard-trial` with it on each load. A ticket lasts 30 days, is renewed
+on each visit, is cleared on sign-out, is replaced by the person's own (or none) at sign-in, and stops working once its person is moved or removed. If
+the API can't answer (or answers 429), the last answer for that ticket stands, so nobody's look changes mid-visit; a
+ticket this web server has never checked draws the redesign, as it was given for that.
+
+A move, a removal or the toggle on another device reaches an open dashboard at the next page the person opens: that page
+and the frame around it change together. The page they are on stays as it is, with whatever they typed. All these checks
+come from the web server's one address, so their limit is high: 3,000 a minute (`RATE_LIMIT_DASHBOARD_TRIAL_PER_MIN`).
 
 ### Giving: turning it on and off
 

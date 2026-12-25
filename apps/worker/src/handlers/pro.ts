@@ -6,7 +6,10 @@ import {
   renewBusinessesAutomatically,
   renewProAutomatically,
   sendBusinessProReminders,
+  readBusinessFreeLimits,
+  readFeatureSwitch,
   sendProReminders,
+  sweepBusinessFreeLimits,
   type Database,
   type MailSealing,
   type ProAutoRenewProvider,
@@ -42,11 +45,14 @@ export async function handleProExpire(deps: {
   audience?: typeof businessLiveAudience;
   /** The `giving` switch: Giving organisations' months are swept only while it is on (Task 13). */
   givingOn?: boolean;
+  /** The business_free_limits switch: "Business Pro ended" says who can still take tips. */
+  freeLimitsOn?: boolean;
 }): Promise<'swept'> {
   const result = await (deps.expire ?? expireDuePeriods)(deps.db, {
     now: deps.now(),
     sealing: deps.sealing,
     givingOn: deps.givingOn ?? false,
+    freeLimitsOn: deps.freeLimitsOn ?? false,
   });
   deps.log?.({
     event: 'pro.expire_swept',
@@ -91,6 +97,54 @@ export async function handleProExpire(deps: {
       )
     : Promise.resolve([]);
   await within(Promise.all([pagesDone, othersDone]), deps);
+  return 'swept';
+}
+
+/**
+ * Business Free's limits after Business Pro (24 Dec 2026), after each `pro.expire` run: owners not
+ * told a date yet are told; staff are warned 3 days before their tips at a place pause, and hear once
+ * when they are paused and once when they are back; paused people's shifts end. The switches are read
+ * uncached: one that can't be read fails the job (tried again in a minute) rather than being taken as
+ * off. With TipMe for businesses off nothing is sent.
+ */
+export async function handleBusinessFreeLimits(deps: {
+  db: Database;
+  sealing: MailSealing;
+  now: () => Date;
+  revalidateBusiness?: ((slug: string) => Promise<void>) | null;
+  publishLive: (messages: LiveMessage[]) => Promise<void>;
+  revalidateWithinMs?: number;
+  log?: (entry: Record<string, unknown>) => void;
+  /** For tests: the sweep itself has its own integration tests. */
+  sweep?: typeof sweepBusinessFreeLimits;
+  read?: () => Promise<{ business: boolean; on: boolean }>;
+  audience?: typeof businessLiveAudience;
+}): Promise<'skipped' | 'swept'> {
+  const { business, on } = await (
+    deps.read ??
+    (async () => ({
+      business: await readFeatureSwitch(deps.db, 'business'),
+      on: await readBusinessFreeLimits(deps.db),
+    }))
+  )();
+  if (!business) return 'skipped';
+  const { changed } = await (deps.sweep ?? sweepBusinessFreeLimits)(deps.db, {
+    on,
+    now: deps.now(),
+    sealing: deps.sealing,
+  });
+  if (changed.length === 0) return 'swept';
+  deps.log?.({ event: 'business_free_limits.swept', changed: changed.length });
+  const { revalidateBusiness } = deps;
+  await within(
+    Promise.allSettled([
+      ...changed.map((change) => signalBusinessChanged(deps, change)),
+      ...(revalidateBusiness
+        ? changed.map((change) => revalidateBusiness(change.slug))
+        : []),
+    ]),
+    deps,
+  );
   return 'swept';
 }
 
@@ -320,6 +374,8 @@ export async function handleBusinessProReminders(deps: {
     now: deps.now(),
     sealing: deps.sealing,
     autoRenewOn: await deps.switchOn('pro_auto_renew'),
+    // Business Pro itself is on: businessBillingOn read it.
+    freeLimitsOn: await deps.switchOn('business_free_limits'),
   });
   deps.log?.({ event: 'business_pro.reminders_sent', queued });
   return 'reminded';

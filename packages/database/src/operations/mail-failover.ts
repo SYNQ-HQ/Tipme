@@ -26,6 +26,7 @@ export const ONE_TIME_CODE_MAIL_TYPES: ReadonlySet<string> = new Set([
   'payout_destination_code',
   'giving_withdrawal_code',
   'developer_live_key_code',
+  'withdrawal_pin_code',
 ]);
 
 const CODE_TYPES = [...ONE_TIME_CODE_MAIL_TYPES];

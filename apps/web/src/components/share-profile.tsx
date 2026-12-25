@@ -6,18 +6,8 @@ const COPIED = 'Link copied.';
 const UNAVAILABLE =
   'Copy is unavailable. You can copy the page address from your browser.';
 
-/**
- * Copies a page's link: an icon button by the name, or a labelled button in a panel. The label or
- * note changes for two seconds and nothing moves. The status element stays rendered, so a screen
- * reader hears the change.
- */
-export function ShareProfile({
-  handle,
-  variant = 'icon',
-}: {
-  handle: string;
-  variant?: 'icon' | 'text';
-}) {
+/** Copies a page's link and says so for two seconds, or says how else to copy it. */
+export function useCopyPageLink(handle: string) {
   const [status, setStatus] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -35,6 +25,22 @@ export function ShareProfile({
       timer.current = setTimeout(() => setStatus(''), 6000);
     }
   };
+  return { status, copied: status === COPIED, copy };
+}
+
+/**
+ * Copies a page's link: an icon button by the name, or a labelled button in a panel. The label or
+ * note changes for two seconds and nothing moves. The status element stays rendered, so a screen
+ * reader hears the change.
+ */
+export function ShareProfile({
+  handle,
+  variant = 'icon',
+}: {
+  handle: string;
+  variant?: 'icon' | 'text';
+}) {
+  const { status, copied, copy } = useCopyPageLink(handle);
   return (
     <div className={`share-profile share-profile--${variant}`}>
       {variant === 'icon' ? (
@@ -62,13 +68,13 @@ export function ShareProfile({
         </Button>
       ) : (
         <Button variant="secondary" onClick={() => void copy()}>
-          {status === COPIED ? COPIED : 'Copy page link'}
+          {copied ? COPIED : 'Copy page link'}
         </Button>
       )}
       <p
         role="status"
         className="tm-hint share-profile__status"
-        {...(status === COPIED ? { 'data-copied': '' } : {})}
+        {...(copied ? { 'data-copied': '' } : {})}
       >
         {status}
       </p>

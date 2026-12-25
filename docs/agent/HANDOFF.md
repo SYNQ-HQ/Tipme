@@ -1,3 +1,133 @@
+# Current handoff: the redesigned dashboard, batch 4 (24 December 2026)
+
+- Branches and order: `ACTIVE_TASK.md`. Not merged. Everything new is in `apps/web/src/components/dashboard-redesign/`, one stylesheet per screen (each rule under `.dr`, linked once in `app/dashboard/layout.tsx`), with the words and rules in `lib/redesign-*.ts`. Which screens are rebuilt is `REBUILT` in `lib/dashboard-redesign.ts`; with the switch off or unreadable, today's screens open unchanged.
+- Today's logic is shared, not copied: `useBusinessMoney()`, the invite and details hooks, `useProPlan()`, and `developer-api.ts` serve both designs. Change a rule there, once.
+- The PIN is asked for on business and app withdrawals only while `withdrawal_pin` is on.
+- What the server has no data for is left out and listed in each pull request, not made up.
+- Which checks ran is in each pull request. NOT run: a real payment or withdrawal, real phones, Safari, a screen reader.
+
+# Earlier: Business Free's limits after Business Pro (24 December 2026)
+
+- Branch `feat/business-free-limits`; not pushed or merged. Rules: `freeLimitSeats` and `freeChoiceChange` (`packages/domain/src/business-plan.ts`). Reads, the choice and the sweep: `packages/database/src/operations/business-free-limits.ts`. Who is paused is worked out each time, never stored; only the start date, the choice and who was told are.
+- Callers pass `freeLimitsOn`; left out, nothing changes. Leaving, removing and closing a location now take the business's lock first, whatever the switch.
+- NOT run: the full suites (CI), e2e, a browser, a real payment.
+
+# Earlier: the withdrawal PIN on business and app withdrawals (24 December 2026)
+
+- Branch `feat/pin-business-and-apps`; not pushed or merged. `checkWithdrawalPin` and `assertWithdrawalPin` take a page or a user (`PinHolder`), so an owner with no page is covered. Giving is unchanged.
+- Passed: the PIN, business payouts, Pro balance, Giving withdrawals, app fee, apps API and PIN API integration files, contracts and web unit tests, types, lint. NOT run: the full suites (CI), e2e, a real withdrawal.
+
+# Earlier: Design my page, redesigned (24 December 2026)
+
+- Branch `feat/dashboard-redesign-studio`, on top of the redesigned Settings; not merged. `components/dashboard-redesign/studio*.tsx` draw it, `dashboard-redesign-studio.css` styles it, `lib/redesign-studio.ts` holds the words and groups.
+- The draft, saving, the check, Publish, Discard and undo are still `useStudioEditor()`, and the preview, block forms and cover picker are today's own. `publish()` and `discard()` now answer whether they worked, and `onShowCover` lets a check's fix open the Cover part. Saving a block's photo moved to `app/dashboard/studio/save-photo.ts`.
+- TipMe's own covers wait for Publish (`feat/studio-cover-draft`): `PUT /v1/me/studio/cover-design` keeps one in `studio_draft_covers` as `action = 'design'` (migration 0182), and publishing puts it on the profile and removes the photo. `PUT /v1/me/cover-design` still saves at once for today's editors, Settings and older pages, and forgets a waiting one. The API must be out before or with the web.
+- Differences from the board: positioning a photo opens in place, not in a sheet; a saved photo can't be moved, only replaced; blocks move with buttons, not by dragging.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Earlier: the redesigned Settings (24 December 2026)
+
+- Branch `feat/dashboard-redesign-settings`, on top of the redesigned Pro page; not merged. `components/dashboard-redesign/settings*.tsx` draw the eight parts, `dashboard-redesign-settings.css` styles them, `lib/redesign-settings.ts` holds the parts, the old links that open them and the words.
+- Today's Settings logic moved out of its cards into hooks both designs use: `settings/sections/use-{my-page,thanks,security,connected-apps}.ts`, `useCloseAccount` (`data.tsx`), `useSavedPrefs` (`notifications.tsx`) and `lib/save-links.ts`. The requests and rules are the same; change them there, once.
+- The bank part is today's own cards (`CollectBankCard`, `DirectGetPaidSteps`), only styled. No money logic changed.
+- A login with no page (only a business) keeps today's Settings.
+- Not carried over: "Show tips again" and the heart cursor, which do nothing in the redesigned frame. The cover row shows only while Design my page is off.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Earlier: the redesigned Pro page (24 December 2026)
+
+- Branch `feat/dashboard-redesign-pro`, on top of the redesigned Print; not merged. New in `components/dashboard-redesign/`: `pro.tsx`, `pro-pay.tsx` (the pay sheet and its PIN step), `pro-notices.tsx` (what is happening with a payment, for Settings too), `dashboard-redesign-pro.css`; words and sums in `lib/redesign-pro.ts`. Every read and payment is still `useProPlan()` (`settings/sections/plan.tsx`), so there is one way to pay.
+- `POST /v1/me/pro/purchases` takes `pin` with `method: 'balance'`. Today's Settings has no field for it: with `withdrawal_pin` on it says "Enter your withdrawal PIN" and card payment still works. The admin already refuses the PIN switch before `dashboard_redesign`.
+- After a checkout the person still returns to Settings, Plan, until the redesigned Settings is in.
+- "See Pro" on the rebuilt screens opens `/dashboard/pro`.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), a real payment, real phones, Safari, a screen reader.
+
+# Current handoff: the redesigned Print (24 December 2026)
+
+- Branch `feat/dashboard-redesign-print`, on top of the redesigned One campaign; not merged. It ends batch 2. New in `components/dashboard-redesign/`: `print.tsx`, `dashboard-redesign-print.css`. The words of a Pro design's shapes are still `qr/formats/formats.tsx`.
+- A sheet is measured in its own width, so the preview and the paper are one drawing at two sizes. On paper only `.dr-paper` is shown.
+- Batch 3 (Settings, Design my page, Pro page) is drawn on the board and waits for the owner. Nothing of it is built.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), a real printer, real phones, Safari, a screen reader.
+
+# Current handoff: One campaign, redesigned (24 December 2026)
+
+- Branch `feat/dashboard-redesign-campaign`, on top of the redesigned My QR; not merged. New in `components/dashboard-redesign/`: `campaign.tsx`, `campaign-own-page.tsx`, `campaign-code.tsx`, `dashboard-redesign-campaign.css`.
+- Today's reads and saves moved as they were into `campaigns/[id]/use-campaign.ts` and `use-campaign-page.ts`; both looks call them.
+- Differences from the board: Change opens today's covers and "How it plays" in place (their own design is in batch 3, not approved); a week with 1 or 2 tips is left flat and says why. Renaming goes away once a campaign is stopped, as drawn; today it stays.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Current handoff: the redesigned My QR (24 December 2026)
+
+- Branch `feat/dashboard-redesign-qr`, on top of the redesigned Campaigns; not merged. New in `components/dashboard-redesign/`: `qr.tsx`, `qr-options.tsx`, `qr-card.tsx` (the square card, and the heart while a design draws), `qr-show.tsx` (saving, sharing, copying and full screen, for One campaign too), `qr-picture.ts` (the 1600 square picture), `dashboard-redesign-qr.css`; words in `lib/redesign-qr.ts`.
+- `useQr()` gained options today's screens don't pass: `start` (a campaign's ending, from `?c=`), `only`, and trying the list or a design again. While a campaign is being found no code is shown, so the page's own is never saved by mistake.
+- Differences from the board: the saved picture of a Pro design is the square card; the website button shows only while Developers is open; a picked code colour stays when another design is chosen.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Current handoff: the redesigned Campaigns (24 December 2026)
+
+- Branch `feat/dashboard-redesign-campaigns`, on top of the week and month; not merged. New in `components/dashboard-redesign/`: `campaigns.tsx`, `new-campaign-sheet.tsx`, `toast.tsx` (the short line at the bottom, for other screens too), `dashboard-redesign-campaigns.css`; words in `lib/redesign-campaigns.ts`. The reads are `useCampaigns()` and `useCreateCampaign()`, unchanged.
+- QR on a row opens the campaign's own page, as today, until My QR is rebuilt and can open on a campaign.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Current handoff: the redesigned week and month (24 December 2026)
+
+- Branch `feat/dashboard-redesign-lookback`, on top of the redesigned Earnings; not merged. New in `components/dashboard-redesign/`: `week.tsx`, `month.tsx`, `look-back-parts.tsx`, `thank-you-card.tsx` (the count and the notes), `thank-you-picture.ts` (the 1080 square), `heart.tsx` (the four faces, for other screens too), `dashboard-redesign-lookback.css`; words in `lib/redesign-lookback.ts`.
+- `lib/share-card-image.ts` now says what happened (`shared`, `closed`, `saved`, `failed`); today's screens ignore the answer.
+- The days come from the tips themselves and are shown only when they add up to the report's total.
+- Differences from the board: the week keeps its milestones; its change is a percentage only; the puzzled heart can't be tapped; up to 10 notes are read.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, Safari, a screen reader.
+
+# Current handoff: the redesigned Earnings (24 December 2026)
+
+- Branch `feat/dashboard-redesign-earnings`, on top of the tip moment (#586); not merged. New in `components/dashboard-redesign/`: `earnings.tsx`, `earnings-period.tsx`, `chart.tsx`, `look-back.tsx` (the week and month rows, shared with Home), `dashboard-redesign-earnings.css`; words in `lib/redesign-earnings.ts`. Every read is today's `use-earnings.ts`.
+- An answer for another range or period never shows under the one chosen: while it is read there are placeholders, and a failure says so with Try again.
+- Differences from the board: Free keeps "Where tips came from", which it has today, so the Pro card no longer lists it as a Pro extra; the average for one week, month or year is after TipMe's fee, and says so; money kept without a bank, or held for a refund, has its own notice; best day is not repeated among the facts.
+- Which checks ran is in the pull request. NOT run: the full e2e suite (CI), real phones, a screen reader.
+
+# Current handoff: a tip arriving in the redesigned dashboard (24 December 2026)
+
+- Branch `feat/dashboard-redesign-moment`, on top of the redesigned Home; not merged. `lib/tip-arrival.ts` holds the rules, `components/dashboard-redesign/tip-arrivals.tsx` applies them on every rebuilt screen, `tip-moment.tsx` draws the moment and the line. The bell keeps its other news and the one tip sound (background tab only), and leaves tips to this (`tipsTold`).
+- What a browser has told the person is kept in `localStorage` (`tm-tips-seen`: the username, tip ids and a time; no names or amounts). A new browser announces nothing old. It is per browser: another phone tells the same tips again.
+- With "hide details" on, the amount is hidden too. The line goes inside an open sheet, since everything outside a modal is out of reach.
+- Passed: web unit tests, types, lint, `dashboard-redesign-moment.spec.ts` on lane 6, pictures at 320, 390, 768 and 1280. NOT run: the full e2e suite (CI), real phones, a screen reader.
+- On a screen not rebuilt yet, today's toast still says a tip came; the next redesigned Home may then tell it again as "while you were away". It ends when every screen is rebuilt.
+- Differences from the board: "3 people" is said only when three different names prove it, else "3 tips"; more tips than one read lists (20) show no total.
+
+# Current handoff: the redesigned Home (24 December 2026)
+
+- Branch `feat/dashboard-redesign-home`, on top of the redesigned Withdraw; not merged. New in `components/dashboard-redesign/`: `home.tsx`, `home-top.tsx`, `home-lower.tsx`, `home-words.tsx`, `dashboard-redesign-home.css`; rules in `lib/redesign-home.ts`. `RedesignWithdraw` takes `sheet`: the same steps over Home, or one withdrawal ("See why"). `useStudioOn` and `useBusinessOffer` moved out of the poster's files, unchanged.
+- Home reads its balance, activity and quote again when that sheet closes; the live signal alone could leave the old balance up for ten seconds.
+- Passed: web unit tests, types, lint, `dashboard-redesign-home.spec.ts` and `dashboard-redesign-withdraw.spec.ts` on lane 6. Pictures at 320, 390, 768 and 1280 in the three looks were compared with the approved board. NOT run: the full e2e suite (CI), real phones, a screen reader.
+- Differences from the board: one notice at a time, the others are rows under "For your account"; an offline page is never asked to share its link; the setup list also shows payments, going live and reset steps when they apply.
+
+# Current handoff: the redesigned Withdraw and the withdrawal PIN screens (24 December 2026)
+
+- Branch `feat/dashboard-redesign-withdraw`, on top of the redesigned Tips (#582) with the PIN server (#583) merged in; not merged into `dev`. New in `components/dashboard-redesign/`: `withdraw.tsx`, `withdraw-amount.tsx`, `withdraw-confirm.tsx`, `withdraw-pin.tsx`, `withdraw-history.tsx`, `use-withdrawal-pin.ts`, `dashboard-redesign-withdraw.css`; rules in `lib/redesign-withdraw.ts`. The balance, limits, fee and the withdrawal request are today's own (`useWithdraw()`); only a screen that asks for the PIN sends one.
+- Switch order (owner, 24 Dec 2026): `withdrawal_pin` goes on only while `dashboard_redesign` is on, which can't go off while the PIN is on. `needs` in the catalogue, `assertFeatureSwitchOrder`; 409 `SWITCH_NEEDS_ANOTHER_ON` / `SWITCH_NEEDED_BY_ANOTHER`, before an approval is asked and again under a lock.
+- A PIN save with no answer, or a used code, is looked up before it is called failed: saving twice would start the 24-hour wait.
+- Differences from the board: with the PIN off the last step is "Check and confirm"; the fee note stays; history shows the amount sent, and what left the balance only for the one just made; "Forgot PIN" explains the wait first; an account paid straight to its bank adds the bank in Settings.
+- Which checks ran is in the pull request. NOT run: a real payout, a real phone, a screen reader.
+
+# Current handoff: the redesigned Tips and One tip (24 December 2026)
+
+- Branch `feat/dashboard-redesign-tips`, on top of `feat/dashboard-redesign-frame` (#581); not merged. New in `components/dashboard-redesign/`: `tips.tsx`, `tip-row.tsx`, `tip-sheet.tsx`, `use-open-tip.ts`, `parts.tsx`, `dashboard-redesign-tips.css`; pure helpers in `lib/redesign-tips.ts`. `/dashboard/tips` and `/dashboard/tips/<id>` are on the rebuilt list.
+- A tip opens as a sheet at its own address, so Back closes it. With the switch off both pages are exactly as before.
+- Passed: web unit tests for the new helpers and styles, types, lint, and `dashboard-redesign-tips.spec.ts` on lane 7. Pictures at 320, 390, 768 and 1280 in the three looks were compared with the approved board. NOT run: the full e2e suite (CI), real phones, a screen reader.
+- Differences from the board: the new-tips button names no number; a refunded tip is said only inside the tip; test mode's small print and the "fee covered by TipMe" line are kept.
+- Next: Withdraw with the PIN, then Home.
+
+# Current handoff: the redesigned dashboard's switch and frame (24 December 2026)
+
+- Branch `feat/dashboard-redesign-frame`. New: the `dashboard_redesign` switch (contracts, `/health/release`, runbook), `apps/web/src/lib/dashboard-redesign.ts` (which screens are rebuilt; empty so far), `dashboard-redesign-api.ts`, `components/dashboard-redesign/` (frame, More sheet, looks, stylesheet). `dashboard-shell.tsx` picks the new frame only on a rebuilt screen; today's shell and the poster frame are untouched.
+- The bell and the sheets are the shared components, dressed by `.dr` rules. No migration.
+- Next: Tips and One tip on this branch, then Withdraw. The admin must also refuse the PIN and redesign switches in the wrong order once both exist.
+
+# Current handoff: the withdrawal PIN, server only (24 December 2026)
+
+- Branch `feat/withdrawal-pin-server`; not merged, not deployed. New: `packages/database/src/operations/withdrawal-pin.ts`, `apps/api/src/dashboard/withdrawal-pin.controller.ts`, `packages/contracts/src/withdrawal-pin.ts`, three emails, table `withdrawal_pins`, seven `WITHDRAWAL_PIN_*` error codes. Test results are in the PR.
+- For the web: read `GET /v1/me/withdrawal-pin`; send `pin` with the withdrawal while `required`. If saving a PIN gets no answer or `CODE_INVALID`, read the state again before asking for another code: a second save counts as a replacement and starts the 24 hours.
+- NOT run: the full integration and e2e suites (CI). No screen exists, so nothing was looked at in a browser.
+
 # Current handoff: measuring paid tips and sharing (22 December 2026)
 
 - Server part, branch `feat/measurement`; not merged, not deployed. `payment_attempts.method`, `tip_measures` (90 days, then `paid_tips_by_*` totals), staff pages out of totals (`?staff=include`), privacy sections "When you tip" and "When you share your page", Ops Visibility line.

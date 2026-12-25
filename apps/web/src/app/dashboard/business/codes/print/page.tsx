@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { RedesignBusinessCodes } from '@/components/dashboard-redesign/business-codes';
+import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import BusinessCodesPrintView from './print-view';
 
 export const metadata: Metadata = { title: 'Print your codes' };
@@ -8,10 +12,20 @@ export const metadata: Metadata = { title: 'Print your codes' };
 // so this segment has nothing to prerender for instant navigation.
 export const instant = false;
 
-export default function BusinessCodesPrintPage() {
+/** The redesigned Print your codes while the dashboard_redesign switch is on, else today's. */
+async function BusinessCodesPrintPage() {
+  const redesign = await getDashboardRedesignOn();
   return (
     <Suspense>
-      <BusinessCodesPrintView />
+      {redesign ? (
+        <RedesignOr today={<BusinessCodesPrintView />}>
+          <RedesignBusinessCodes />
+        </RedesignOr>
+      ) : (
+        <BusinessCodesPrintView />
+      )}
     </Suspense>
   );
 }
+
+export default drawnPage(BusinessCodesPrintPage);

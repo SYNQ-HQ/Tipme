@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   allowClipboard,
   readClipboard,
@@ -12,6 +12,7 @@ import {
 } from './helpers';
 import { tipFromProfile } from '../shared/tip-flow';
 import { posterOn } from './poster-preview';
+import { answer, answerPost, receipt, view } from './receipt-fixtures';
 
 // The poster tip receipt behind the dashboard_poster switch (the public board's R1, owner 16 Dec
 // 2026): the creator's Page Studio style (Classic when there is none), the TipMe logo only in the
@@ -30,58 +31,6 @@ const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
 type Theme = 'light' | 'dark';
 
-const TOKEN = 'e2e-receipt-poster-token';
-const receipt = (tipId: string) => `/tip/${tipId}#t=${TOKEN}`;
-
-type View = Record<string, unknown> & { state: string };
-
-/** A receipt as the API sends it: Ada's ₦5,000 tip, in a state, with extras. */
-function view(state: string, extra: Record<string, unknown> = {}): View {
-  const paid = state === 'paid';
-  return {
-    state,
-    recipient: { handle: 'ada', displayName: 'Ada Okafor' },
-    amountMinor: '500000',
-    currency: 'NGN',
-    completedAt: paid ? '2026-12-16T13:05:00.000Z' : null,
-    reference: paid ? '7K2Q4P' : null,
-    ...extra,
-  };
-}
-
-const cors = (route: Route) => ({
-  'access-control-allow-origin': route.request().headers()['origin'] ?? '*',
-  'access-control-allow-headers': 'authorization, content-type',
-  'access-control-allow-methods': 'GET, POST',
-});
-
-/**
- * Answers the receipt's status read: each call takes the next answer (the last one repeats), a
- * view, a status code, or 'never' (the loading skeleton). The look of Ada's page is Classic unless
- * a test says otherwise.
- */
-async function answer(page: Page, ...answers: (View | number | 'never')[]) {
-  let call = 0;
-  await page.route('**/v1/tips/*/status', (route) => {
-    if (route.request().method() === 'OPTIONS')
-      return route.fulfill({ status: 204, headers: cors(route) });
-    const next = answers[Math.min(call, answers.length - 1)]!;
-    call += 1;
-    if (next === 'never') return;
-    if (typeof next === 'number')
-      return route.fulfill({
-        status: next,
-        headers: cors(route),
-        json: { error: { code: next === 404 ? 'NOT_FOUND' : 'INTERNAL' } },
-      });
-    return route.fulfill({
-      status: 200,
-      headers: cors(route),
-      json: { data: next },
-    });
-  });
-}
-
 /** The look of the creator's page (the receipt's own route): Classic, or the given look. */
 async function lookOf(
   page: Page,
@@ -90,20 +39,6 @@ async function lookOf(
   await page.route('**/api/receipt-look/**', (route) =>
     route.fulfill({ status: 200, json: { data: look } }),
   );
-}
-
-/** A POST the receipt sends (the note, the stop), answered with a status: 204 is done. */
-async function answerPost(page: Page, path: string, status: number) {
-  await page.route(`**/v1/tips/*/${path}`, (route) => {
-    if (route.request().method() === 'OPTIONS')
-      return route.fulfill({ status: 204, headers: cors(route) });
-    if (status === 204) return route.fulfill({ status, headers: cors(route) });
-    return route.fulfill({
-      status,
-      headers: cors(route),
-      json: { error: { code: 'INTERNAL', message: 'x' } },
-    });
-  });
 }
 
 test.afterEach(async ({ page }) => {
