@@ -511,6 +511,111 @@ test('when it starts: open shifts of paused people end, and each hears once; ren
   assert.equal((await s.business()).free_limit_starts_at, null);
 });
 
+test('staff who will be paused hear 3 days before, once, with the date; when it starts they hear it has', async (t) => {
+  const s = await setup(t);
+  await s.lapse(4);
+  await s.sweep();
+  assert.deepEqual(await s.mails('business_tips_pausing'), []);
+  const warned = plus(s.NOW, DAY);
+  await s.sweep(warned);
+  await s.sweep(plus(warned, HOUR));
+  const paused = sorted(['d', 'e', 'z'].map((name) => s.team[name].userId));
+  assert.deepEqual(sorted(await s.mails('business_tips_pausing')), paused);
+  // Still taking tips until then.
+  await s.tip('e', plus(warned, HOUR));
+  assert.deepEqual(await s.mails('business_tips_paused'), []);
+  const started = plus(s.NOW, 4 * DAY);
+  await s.sweep(started);
+  await s.sweep(plus(started, HOUR));
+  assert.deepEqual(sorted(await s.mails('business_tips_paused')), paused);
+  assert.equal((await s.mails('business_tips_pausing')).length, 3);
+  assert.deepEqual(await s.mails('business_tips_not_pausing'), []);
+});
+
+test('the owner picks others after the warning: an hour later both sides hear, once', async (t) => {
+  const s = await setup(t);
+  await s.lapse(3);
+  await s.sweep();
+  const at = plus(s.NOW, HOUR);
+  await s.choose(s.vi, ['a', 'b', 'd'], at);
+  await s.sweep(plus(at, HOUR / 2));
+  assert.deepEqual(await s.mails('business_tips_not_pausing'), []);
+  assert.equal((await s.mails('business_tips_pausing')).length, 3);
+  await s.sweep(plus(at, HOUR));
+  await s.sweep(plus(at, 2 * HOUR));
+  assert.deepEqual(await s.mails('business_tips_not_pausing'), [
+    s.team.d.userId,
+  ]);
+  const pausing = await s.mails('business_tips_pausing');
+  assert.equal(pausing.length, 4);
+  assert.equal(pausing.filter((id) => id === s.team.c.userId).length, 1);
+});
+
+test('a choice made in the last hour still ends with everyone told the truth', async (t) => {
+  const s = await setup(t);
+  await s.lapse(3);
+  await s.sweep();
+  const started = plus(s.NOW, 3 * DAY);
+  await s.choose(s.vi, ['a', 'b', 'd'], plus(started, -HOUR / 2));
+  await s.sweep(plus(started, -HOUR / 4));
+  await s.sweep(started);
+  assert.deepEqual(
+    sorted(await s.mails('business_tips_paused')),
+    sorted(['c', 'e', 'z'].map((name) => s.team[name].userId)),
+  );
+  assert.deepEqual(await s.mails('business_tips_not_pausing'), [
+    s.team.d.userId,
+  ]);
+});
+
+test('an owner on the team gets the owners’ notice, not the staff warning', async (t) => {
+  const s = await setup(t);
+  await s.join('owner', s.lekki, 40, {
+    userId: ADA_USER,
+    profileId: DEMO_PROFILES[0].id,
+    handle: DEMO_PROFILES[0].handle,
+  });
+  await s.lapse(2);
+  await s.sweep();
+  const told = await s.mails('business_tips_pausing');
+  assert.equal(told.length, 3);
+  assert.equal(told.includes(ADA_USER), false);
+});
+
+test('not renewed: staff are warned as the days to pay begin, and renewing in them says tips carry on', async (t) => {
+  const s = await setup(t);
+  const period = await s.month();
+  await sendBusinessProReminders(s.db.db, {
+    now: plus(period.ends_at, -6 * DAY),
+    sealing,
+    autoRenewOn: true,
+    ...ON,
+  });
+  await s.sweep(plus(period.ends_at, -HOUR));
+  assert.deepEqual(await s.mails('business_tips_pausing'), []);
+  const grace = plus(period.ends_at, HOUR);
+  await s.sweep(grace);
+  assert.equal((await s.mails('business_tips_pausing')).length, 3);
+  // The days to pay are over but Pro has not been moved on yet: nobody is told it is off.
+  await s.sweep(plus(period.grace_ends_at, 1000));
+  assert.deepEqual(await s.mails('business_tips_not_pausing'), []);
+  await s.month(plus(grace, HOUR));
+  await s.sweep(plus(grace, 2 * HOUR));
+  await s.sweep(plus(grace, 3 * HOUR));
+  assert.equal((await s.mails('business_tips_not_pausing')).length, 3);
+  assert.deepEqual(await s.mails('business_tips_paused'), []);
+});
+
+test('switched off after the warning: staff hear their tips carry on, once', async (t) => {
+  const s = await setup(t);
+  await s.lapse(2);
+  await s.sweep();
+  await s.sweep(plus(s.NOW, HOUR), false);
+  await s.sweep(plus(s.NOW, 2 * HOUR), false);
+  assert.equal((await s.mails('business_tips_not_pausing')).length, 3);
+  assert.deepEqual(await s.mails('business_tips_resumed'), []);
+});
+
 test('moving people ends the shift of whoever is paused by it', async (t) => {
   const s = await setup(t);
   await s.lapse(-1);

@@ -1,0 +1,1 @@
+ALTER TABLE "business_members" ADD COLUMN "tips_pause_warned_for" timestamp with time zone;

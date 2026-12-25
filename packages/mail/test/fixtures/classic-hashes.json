@@ -464,5 +464,13 @@
   "business_tips_paused#previous@settings": "e925d9930c517c8b8fec316e42c8d89bf386421ef3ea06c2dbd45e37a0727185",
   "business_tips_paused#previous@plain": "7c1379a13d686426fb14374aefc64edbcabe29014a39db007895146c5370d742",
   "business_tips_resumed#previous@settings": "7078e5682eb94179f451b067eb97ac5eda57ab5c7b2a3152ad120af9350f1589",
-  "business_tips_resumed#previous@plain": "36b23440cf3213bdbfd0a2a85411e56dd7500b458d72f43e00eb1e21918f1112"
+  "business_tips_resumed#previous@plain": "36b23440cf3213bdbfd0a2a85411e56dd7500b458d72f43e00eb1e21918f1112",
+  "business_tips_not_pausing#sample@settings": "8f38610a14142b0a83ae915023719b43b61d8149b279d44f190ea50e7914aa3e",
+  "business_tips_not_pausing#sample@plain": "6f2a99d6d861cba5440d08d658b956a206d6389aabe6773e572ccab4c03f6e5a",
+  "business_tips_pausing#sample@settings": "8c0cf971395aa6d87f08d1a0978e5b450c46b4f4dce6a66a5ffabab66b8caeaf",
+  "business_tips_pausing#sample@plain": "671b7182724dc6faea79ed08037345947805acd4f0c33e892de645e79e079598",
+  "business_tips_not_pausing#previous@settings": "8f38610a14142b0a83ae915023719b43b61d8149b279d44f190ea50e7914aa3e",
+  "business_tips_not_pausing#previous@plain": "6f2a99d6d861cba5440d08d658b956a206d6389aabe6773e572ccab4c03f6e5a",
+  "business_tips_pausing#previous@settings": "8c0cf971395aa6d87f08d1a0978e5b450c46b4f4dce6a66a5ffabab66b8caeaf",
+  "business_tips_pausing#previous@plain": "671b7182724dc6faea79ed08037345947805acd4f0c33e892de645e79e079598"
 }

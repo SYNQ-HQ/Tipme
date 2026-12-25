@@ -1289,6 +1289,13 @@
       "when": 1798119249643,
       "tag": "0183_business_free_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1798157036319,
+      "tag": "0184_staff_pause_warning",
+      "breakpoints": true
     }
   ]
 }
