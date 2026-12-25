@@ -7,6 +7,8 @@ import { SessionGuard } from '../auth/session.guard.js';
 import { mailSealingProvider } from '../mail/mail-providers.provider.js';
 import { DashboardController } from './dashboard.controller.js';
 import { DashboardPreviewController } from './dashboard-preview.controller.js';
+import { DashboardTrialController } from './dashboard-trial.controller.js';
+import { DashboardTrial } from './dashboard-trial.js';
 import { WithdrawalPinController } from './withdrawal-pin.controller.js';
 import { WhatsNewController } from './whats-new.controller.js';
 
@@ -16,6 +18,7 @@ import { WhatsNewController } from './whats-new.controller.js';
     DashboardController,
     WhatsNewController,
     DashboardPreviewController,
+    DashboardTrialController,
     WithdrawalPinController,
   ],
   providers: [
@@ -23,6 +26,7 @@ import { WhatsNewController } from './whats-new.controller.js';
     CsrfGuard,
     ServerEvents,
     RateLimitGuard,
+    DashboardTrial,
     mailSealingProvider,
   ],
 })

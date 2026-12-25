@@ -32,7 +32,7 @@ import {
   TIP_STATUSES,
 } from '@tipme/domain';
 import { MAIL_CATEGORIES } from '@tipme/mail';
-import type { SocialLink } from '@tipme/contracts';
+import type { DashboardTrialGroup, SocialLink } from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -691,6 +691,54 @@ export const dashboardPreviewChoices = pgTable('dashboard_preview_choices', {
   useNew: boolean('use_new').notNull(),
   changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
 });
+
+/**
+ * The side-by-side trial of the redesigned dashboard (25 Dec 2026): staff put a verified account email
+ * in the `new` or the `old` group on the dashboard_redesign switch. Stored in lower case, one live
+ * entry per address. A move closes the entry and writes another, so who was in which group, and when,
+ * stays readable; a removed one keeps its row. `use_new` is a `new` person's own choice (they may go
+ * back to the old dashboard and return) and decides nothing for `old`. Never the poster's preview list.
+ */
+export const dashboardTrialPeople = pgTable(
+  'dashboard_trial_people',
+  {
+    id: uuid('id').primaryKey(),
+    email: text('email').notNull(),
+    // Not `group`: a reserved word in SQL.
+    groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
+    useNew: boolean('use_new').notNull().default(true),
+    choiceAt: timestamp('choice_at', { withTimezone: true }),
+    reason: text('reason').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removeReason: text('remove_reason'),
+  },
+  (table) => [
+    uniqueIndex('dashboard_trial_people_listed')
+      .on(table.email)
+      .where(sql`removed_at IS NULL`),
+    check(
+      'dashboard_trial_people_group',
+      sql`${table.groupName} IN ('new', 'old')`,
+    ),
+    check(
+      'dashboard_trial_people_lower',
+      sql`${table.email} = lower(${table.email})`,
+    ),
+    check(
+      'dashboard_trial_people_reason',
+      sql`char_length(${table.reason}) > 0`,
+    ),
+    check(
+      'dashboard_trial_people_removed',
+      sql`${table.removedAt} IS NULL OR (${table.removedBy} IS NOT NULL AND ${table.removeReason} IS NOT NULL)`,
+    ),
+  ],
+);
 
 /** A staff test of a provider. Only a hash of the confirmation token is kept. */
 export const providerTests = pgTable(

@@ -1296,6 +1296,13 @@
       "when": 1798157036319,
       "tag": "0184_staff_pause_warning",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1798182537050,
+      "tag": "0185_dashboard_trial",
+      "breakpoints": true
     }
   ]
 }

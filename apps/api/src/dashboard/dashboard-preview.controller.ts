@@ -32,6 +32,7 @@ import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { FeatureSwitches } from '../switches/feature-switches.service.js';
+import { DashboardTrial } from './dashboard-trial.js';
 import {
   dashboardPreviewKey,
   readDashboardPreviewTicket,
@@ -52,14 +53,16 @@ export class DashboardPreviewController {
     @Inject(API_CONFIG) config: ApiConfig,
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(FeatureSwitches) private readonly switches: FeatureSwitches,
+    @Inject(DashboardTrial) private readonly trial: DashboardTrial,
   ) {
     this.key = dashboardPreviewKey(config.AUTH_CODE_SECRET);
   }
 
   private async view(userId: string): Promise<MyDashboardPreview> {
-    const [global, mine] = await Promise.all([
+    const [global, mine, trial] = await Promise.all([
       this.switches.on('dashboard_poster'),
       dashboardPreviewFor(this.database.db, userId),
+      this.trial.mine(userId),
     ]);
     const canChoose = mine.listed && !global;
     return {
@@ -75,6 +78,8 @@ export class DashboardPreviewController {
               issuedAt: Date.now(),
             })
           : null,
+      // Absent, not false, for everyone else: nothing says there is a trial.
+      ...(trial ? { trial } : {}),
     };
   }
 

@@ -212,6 +212,8 @@ test('health, release info and signed webhooks need no cookie', async () => {
     dashboardPoster: false,
     // The dashboard_redesign switch (off here): no rebuilt screen shows.
     dashboardRedesign: false,
+    // The public_redesign switch (off here): every public page stays as it is.
+    publicRedesign: false,
     // The developer_api switch (off here): the web's /embed/<handle> 404s while it is off.
     developerApi: false,
     // The sign_in_bot_check switch (off here): no page loads Cloudflare's script.
