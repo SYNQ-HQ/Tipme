@@ -5,18 +5,20 @@ import '@tipme/ui/tokens.css';
 import '@tipme/ui/components.css';
 import './globals.css';
 import { Wordmark } from '@/components/brand';
-import { usePosterSwitchOn } from '@/components/public-poster/use-poster-switch-on';
+import { usePublicSwitches } from '@/components/public-poster/use-poster-switch-on';
 
-// Loaded only once the switch is known to be on (its sheet with it).
+// Each is loaded only once its switch is known to be on (its sheet with it).
 const BrokePoster = lazy(
   () => import('@/components/public-poster/broke-poster'),
 );
+const Broke = lazy(() => import('@/components/pub/broke'));
 
 /**
  * When the site's own frame fails, this replaces it entirely: the brand, one sentence, a retry.
  * There is no server data here at all, so the poster screen (the public pages board's E2.4) shows
- * only once the web server says the dashboard_poster switch is on (usePosterSwitchOn); today's
- * card until then, and whenever it is off or unreadable.
+ * only once the web server says the dashboard_poster switch is on (usePublicSwitches), and
+ * the redesigned one before it once dashboard_redesign is; today's card until then, and whenever
+ * both are off or unreadable.
  */
 export default function GlobalError({
   error,
@@ -28,7 +30,8 @@ export default function GlobalError({
   useEffect(() => {
     captureDeferredException(error);
   }, [error]);
-  const poster = usePosterSwitchOn();
+  const { poster, redesign } = usePublicSwitches();
+  const Screen = redesign ? Broke : BrokePoster;
   const today = (
     <main id="main" className="quiet-page">
       <div className="quiet-card tm-surface tm-surface--raised">
@@ -55,9 +58,9 @@ export default function GlobalError({
   return (
     <html lang="en">
       <body>
-        {poster ? (
+        {poster || redesign ? (
           <Suspense fallback={today}>
-            <BrokePoster kind="global" reset={reset} />
+            <Screen kind="global" reset={reset} />
           </Suspense>
         ) : (
           today

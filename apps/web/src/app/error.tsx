@@ -3,12 +3,13 @@ import Link from 'next/link';
 import { lazy, Suspense } from 'react';
 import { Button } from '@tipme/ui';
 import { QuietScreen } from '@/components/quiet-screen';
-import { usePosterSwitchOn } from '@/components/public-poster/use-poster-switch-on';
+import { usePublicSwitches } from '@/components/public-poster/use-poster-switch-on';
 
-// Loaded only once the switch is known to be on (its sheet with it).
+// Each is loaded only once its switch is known to be on (its sheet with it).
 const BrokePoster = lazy(
   () => import('@/components/public-poster/broke-poster'),
 );
+const Broke = lazy(() => import('@/components/pub/broke'));
 
 /**
  * Any page that fails unexpectedly: header and footer stay, and the person gets a way back. The
@@ -18,7 +19,8 @@ const BrokePoster = lazy(
  *
  * The poster screen (the public pages board's E2.1–E2.2) once the web server says the
  * dashboard_poster switch is on (an error boundary has no server read of its own:
- * usePosterSwitchOn); today's screen until then, and whenever it is off or unreadable.
+ * usePublicSwitches), and the redesigned one (25 Dec 2026) before it once dashboard_redesign is;
+ * today's screen until then, and whenever both are off or unreadable.
  */
 export default function AppError({
   error,
@@ -27,7 +29,8 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const poster = usePosterSwitchOn();
+  const { poster, redesign } = usePublicSwitches();
+  const Screen = redesign ? Broke : BrokePoster;
   const today = (
     <QuietScreen
       title="This page didn’t load."
@@ -51,10 +54,10 @@ export default function AppError({
       </p>
     </QuietScreen>
   );
-  if (!poster) return today;
+  if (!poster && !redesign) return today;
   return (
     <Suspense fallback={today}>
-      <BrokePoster kind="page" digest={error.digest} reset={reset} />
+      <Screen kind="page" digest={error.digest} reset={reset} />
     </Suspense>
   );
 }

@@ -3,17 +3,19 @@ import Link from 'next/link';
 import { lazy, Suspense } from 'react';
 import { Button } from '@tipme/ui';
 import { QuietScreen } from '@/components/quiet-screen';
-import { usePosterSwitchOn } from '@/components/public-poster/use-poster-switch-on';
+import { usePublicSwitches } from '@/components/public-poster/use-poster-switch-on';
 
-// Loaded only once the switch is known to be on (its sheet with it).
+// Each is loaded only once its switch is known to be on (its sheet with it).
 const BrokePoster = lazy(
   () => import('@/components/public-poster/broke-poster'),
 );
+const Broke = lazy(() => import('@/components/pub/broke'));
 
 /**
  * A person's page that failed. The poster screen (the public pages board's E2.3) once the web
- * server says the dashboard_poster switch is on (usePosterSwitchOn); today's screen until then,
- * and whenever it is off or unreadable.
+ * server says the dashboard_poster switch is on (usePublicSwitches), and the redesigned
+ * one before it once dashboard_redesign is; today's screen until then, and whenever both are off or
+ * unreadable.
  */
 export default function ProfileError({
   reset,
@@ -21,7 +23,8 @@ export default function ProfileError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const poster = usePosterSwitchOn();
+  const { poster, redesign } = usePublicSwitches();
+  const Screen = redesign ? Broke : BrokePoster;
   const today = (
     <QuietScreen
       title="Let’s try that again"
@@ -42,10 +45,10 @@ export default function ProfileError({
       </p>
     </QuietScreen>
   );
-  if (!poster) return today;
+  if (!poster && !redesign) return today;
   return (
     <Suspense fallback={today}>
-      <BrokePoster kind="person" reset={reset} />
+      <Screen kind="person" reset={reset} />
     </Suspense>
   );
 }
