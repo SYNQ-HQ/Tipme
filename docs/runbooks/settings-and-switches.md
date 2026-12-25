@@ -199,15 +199,20 @@ payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026
 
 `dashboard_redesign` (not money, off by default, no variable) draws the redesigned version of each dashboard screen
 that has been rebuilt, in a new frame. It is apart from `dashboard_poster`. With both on, the redesign wins, but only
-on rebuilt screens; every other screen keeps the look it has. Off, or when the switch can't be read, every screen is as
-it is today, except for people in the trial's new group (below). The website reads it from `/health/release`
-(`dashboardRedesign`), once per page load. It covers the signed-in dashboard only, the welcome included.
+on rebuilt screens; every other screen keeps the look it has. Off, every screen is as it is today, except for people in
+the trial's new group (below). The website reads it from `/health/release` (`dashboardRedesign`) on each page opened. If
+a read fails, the website keeps the last answer it had; a web server that has had none yet treats it as off. It covers the signed-in dashboard only, the welcome included.
 
 `public_redesign` (not money, off by default, no variable) draws the redesigned pages anyone can open without signing
 in: tip pages, payment and receipt pages, people and business pages, sign in and sign up, account recovery and the
 page-not-found screen. Turning it on takes a second person, since it changes what every supporter sees; turning it off
-takes one. Off, or when the website can't read it within 1.5 seconds, public pages are as they are today. The website
-reads it from `/health/release` (`publicRedesign`).
+takes one. The website reads it from `/health/release` (`publicRedesign`) and keeps the answer for 15 seconds.
+
+- **A failed read keeps the last answer.** Once it is on, public pages stay redesigned while the API can't answer within
+  1.5 seconds, and turning it off shows only after the next good read. A web server that has had no answer yet (just
+  started) shows today's pages.
+- **Where `dashboard_redesign` is already on:** before 25 Dec 2026 that one switch covered public pages too. After the
+  release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
 The two switches don't need each other and can go on or off in any order. `withdrawal_pin` and `business_free_limits`
 need `dashboard_redesign`, as before.
@@ -425,6 +430,9 @@ Every step below needs `switches.manage`, a reason and a fresh code, and is audi
 2. On Ops → Switches, under "Redesigned dashboard", type the email the person signs in with, choose the group, give a
    reason and press **Add to the trial**. Do this for each person, half in each group.
 3. Check the two headings: each shows how many people are in its group.
+4. Read each line. Masked emails can look the same, so the page name follows (or the entry's last six characters, for
+   someone with no page). **No account with this email** means nobody signs in with it: check the spelling. In the new
+   group the line also says which dashboard they are choosing now.
 
 **Move the old group over after a week**
 
@@ -435,13 +443,13 @@ Every step below needs `switches.manage`, a reason and a fresh code, and is audi
 
 Home asks people on the list, in both groups, and nobody else. The card never opens by itself.
 
-| Card                                                  | Who           | When                                                                |
-| ----------------------------------------------------- | ------------- | ------------------------------------------------------------------- |
-| "Is TipMe easy to use?" (3 questions)                 | Both groups   | From the day after they first open the dashboard once listed        |
-| "You’ve tried the new and old dashboard" (1 question) | The new group | 7 days after they joined it, whether they were moved or added there |
+| Card                                                  | Who           | When                                                                                                                   |
+| ----------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| "Is TipMe easy to use?" (3 questions)                 | Both groups   | From the day after they first open the dashboard once listed, until they answer it or press "Not now"                  |
+| "You’ve tried the new and old dashboard" (1 question) | The new group | Only after the first card is answered or put away, and 7 days after they first used the new dashboard in the new group |
 
-- Days are Lagos days, and moving someone starts their first day again. Once the second card is due, it takes the first
-  one's place.
+- There is never more than one card. Days are Lagos days, and moving someone starts their first day again. The 7 days run
+  from when the person first opens the new dashboard, not from when staff added or moved them.
 - The card waits while Home has anything to say about money or a bank account: a payment or bank notice, a paused or
   suspended account, a failed withdrawal that week, or no bank account added yet.
 - **Not now**, or sending an answer, puts that card away for good on every device. Each person answers each card once.
@@ -450,8 +458,13 @@ Home asks people on the list, in both groups, and nobody else. The card never op
 
 - For each dashboard: how many said Easy, Okay and Hard, and how many picked each hard thing. An answer counts under
   the dashboard that was on screen when it was sent, not under the person's group.
-- "Which one is easier to use?": the counts, how many haven't answered, and out of how many people. "Not now" counts as
-  not answered. Someone who answered and was then removed still counts, so the result stays after the trial ends.
+- "Which one is easier to use?": how many chose the new one, the old one, or the same.
+- For each group on the first card, and for both groups together on the last one, three separate numbers out of how many
+  people: **Answered**; **Asked, no answer** (the card was on their Home; "Not now" is here); and **Not asked yet** (not
+  due, waiting behind a money or bank notice, or they haven't opened Home). The old group is never asked which one is
+  easier, so until they are moved they are all "Not asked yet" there: compare the people who answered, not the total.
+- Each person counts once, in the group they were asked in. Someone who was asked and then removed still counts, so the
+  result stays after the trial ends.
 - The comments, newest first, each with a masked email. They are people's own words: don't copy them anywhere public.
 
 **End it**
@@ -465,8 +478,13 @@ in with, that it is verified, and that they haven't turned the toggle off.
 
 For engineers: the website keeps a sealed ticket in its own HttpOnly cookie (`tipme_dashboard_trial`), sent to
 `/dashboard` addresses only, and asks `GET /v1/dashboard-trial` with it on each load. A ticket lasts 30 days, is renewed
-on each visit, is cleared on sign-out, and stops working once its person is moved or removed. If the API can't answer,
-the person sees today's dashboard.
+on each visit, is cleared on sign-out, is replaced by the person's own (or none) at sign-in, and stops working once its person is moved or removed. If
+the API can't answer (or answers 429), the last answer for that ticket stands, so nobody's look changes mid-visit; a
+ticket this web server has never checked draws the redesign, as it was given for that.
+
+A move, a removal or the toggle on another device reaches an open dashboard at the next page the person opens: that page
+and the frame around it change together. The page they are on stays as it is, with whatever they typed. All these checks
+come from the web server's one address, so their limit is high: 3,000 a minute (`RATE_LIMIT_DASHBOARD_TRIAL_PER_MIN`).
 
 ### Giving: turning it on and off
 
