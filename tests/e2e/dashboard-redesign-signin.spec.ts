@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import {
-  codeEmails,
-  expectAccessible,
-  fitsViewport,
-  signUpRecipient,
-} from './helpers';
+import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import { askForCode, newestCode } from './redesign-join';
 import { redesignOn } from './redesign-preview';
 
 // Sign in, redesigned (batch 5, approved 25 Dec 2026): today's steps in the new card, with the heart
@@ -15,30 +11,6 @@ test.slow();
 
 const card = (page: Page) => page.locator('.pub[data-pub="sign-in"]');
 const heart = (page: Page) => card(page).locator('.pub-peek .dr-heart');
-
-async function askForCode(page: Page, email: string) {
-  await expect(page.getByRole('button', { name: 'Send my code' })).toBeEnabled({
-    timeout: 15_000,
-  });
-  await expect(async () => {
-    if (await page.getByLabel('6-digit code').isVisible()) return;
-    await page.getByLabel('Email', { exact: true }).fill(email);
-    await page.getByRole('button', { name: 'Send my code' }).click();
-    await expect(page.getByLabel('6-digit code')).toBeVisible({
-      timeout: 6000,
-    });
-  }).toPass({ timeout: 30_000 });
-}
-
-async function newestCode(page: Page, email: string) {
-  let code = '';
-  await expect(async () => {
-    code =
-      /\b(\d{6})\b/.exec((await codeEmails(page, email))[0] ?? '')?.[1] ?? '';
-    expect(code).not.toBe('');
-  }).toPass({ timeout: 25_000 });
-  return code;
-}
 
 test('someone signs in, and the heart follows how it goes @mobile', async ({
   page,

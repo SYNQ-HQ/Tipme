@@ -475,6 +475,184 @@ html:has(
   }
 }
 
+/* ---------- signing up ---------- */
+.pub-flow {
+  display: flex;
+  flex: 1;
+  width: 100%;
+}
+.pub-hint,
+.pub-good,
+.pub-bad {
+  font-size: 14px;
+  font-weight: 600;
+}
+.pub-hint {
+  color: var(--pub-quiet);
+}
+.pub-hint--middle {
+  margin-top: 8px !important;
+  text-align: center;
+}
+.pub-good,
+.pub-bad {
+  font-size: 15px;
+  font-weight: 700;
+}
+.pub-good {
+  color: var(--pub-ok);
+}
+.pub-bad {
+  color: var(--pub-bad);
+}
+.pub-form > .pub-bad {
+  margin-top: 8px;
+}
+.pub-form > .pub-acts > .pub-b {
+  margin-top: 0;
+}
+.pub-steps + .pub-note {
+  margin: 0 0 18px;
+}
+/* The line under a link's field keeps its height, so the button never moves as a name is checked. */
+.pub-says {
+  min-height: 23px;
+}
+.pub-pre {
+  display: flex;
+  align-items: center;
+  padding-left: 15px;
+  border: 1.5px solid var(--pub-edge);
+  border-radius: 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.pub-pre > span {
+  flex: none;
+  max-width: 58%;
+  overflow: hidden;
+  color: var(--pub-quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pub .pub-pre > .tm-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 51px;
+  padding-left: 1px;
+  border: 0;
+  background: none;
+}
+.pub .pub-pre > .tm-input[aria-invalid='true'] {
+  border: 0;
+  box-shadow: none;
+}
+.pub .pub-pre > .tm-input:focus-visible {
+  outline: 0;
+}
+.pub-pre:focus-within {
+  outline: 3px solid var(--pub-focus);
+}
+.pub-pre[data-bad] {
+  border-color: var(--pub-bad);
+}
+.pub-invite {
+  margin-top: 8px;
+}
+.pub-invite > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-height: 44px;
+}
+.pub-invite:has(.tm-field:not([hidden] *)) {
+  margin-top: 16px;
+}
+.pub-invite:not(:has(.tm-field:not([hidden] *))) + .pub-b {
+  margin-top: 8px;
+}
+.pub-picks {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.pub-pick {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 13px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--pub-soft);
+  cursor: pointer;
+}
+.pub-pick:has(:checked) {
+  box-shadow: inset 0 0 0 2.5px var(--pub-go);
+}
+.pub-pick:has(:focus-visible) {
+  outline: 3px solid var(--pub-focus);
+  outline-offset: 3px;
+}
+.pub-pick input {
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  accent-color: var(--pub-go);
+}
+.pub-pick input:focus-visible {
+  outline: 0;
+}
+.pub-pick :is(b, small) {
+  display: block;
+}
+.pub-pick b {
+  font-size: 17px;
+}
+.pub-pick small {
+  color: var(--pub-quiet);
+  font-size: 15px;
+}
+.pub-set {
+  min-width: 0;
+  margin-top: 28px;
+}
+.pub-set legend {
+  padding: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.pub-set .tm-field {
+  margin-top: 12px;
+}
+/* The real file input lies over the button it is drawn as. */
+.pub-file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  min-height: 52px;
+  padding: 8px 22px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--pub-soft);
+  font-weight: 700;
+}
+.pub-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.pub-file input::file-selector-button {
+  cursor: pointer;
+}
+.pub-file:has(:focus-visible) {
+  outline: 3px solid var(--pub-focus);
+  outline-offset: 3px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pub *,
   .pub *::before {

@@ -40,8 +40,11 @@ export function ReferralField({
   id,
   state,
   onState,
+  label,
 }: {
   id: string;
+  /** The redesigned sign up's own name for it; today's when left out. */
+  label?: string;
   state: ReferralFieldState;
   /** Takes the next state, or a step from the state as it is when the step runs. */
   onState: (
@@ -74,6 +77,7 @@ export function ReferralField({
   return (
     <ReferralFieldView
       id={id}
+      label={label}
       loading={!state.loaded}
       locked={state.locked}
       value={state.code}

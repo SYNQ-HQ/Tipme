@@ -7,7 +7,7 @@ import {
   signInVerifyWords,
   tooManyCodesWords,
 } from '../src/lib/email-code-words.ts';
-import { codeFace, isStop } from '../src/lib/join-face.ts';
+import { codeFace, isStop, usernameFace } from '../src/lib/join-face.ts';
 
 // The redesigned pages a signed-out person meets (25 Dec 2026), behind dashboard_redesign.
 
@@ -43,6 +43,21 @@ test('the heart’s face follows the step', () => {
     'oops',
   );
   assert.equal(at({ error: signInCodeWords({ code: 'NETWORK' }) }), 'oops');
+});
+
+test('the heart looks while a name is checked, and wonders at one they can’t have', () => {
+  const face = (over) =>
+    usernameFace({
+      looking: false,
+      busy: false,
+      refused: false,
+      failed: false,
+      ...over,
+    });
+  assert.equal(face({}), 'glad');
+  assert.equal(face({ looking: true }), 'busy');
+  assert.equal(face({ refused: true }), 'wonder');
+  assert.equal(face({ failed: true }), 'oops');
 });
 
 const SRC = new URL('../src/', import.meta.url);

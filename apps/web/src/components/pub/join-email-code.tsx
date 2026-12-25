@@ -3,10 +3,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { SignInVerified } from '@tipme/contracts';
 import { InputField } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
-import { ReferralField } from '@/components/account/referral-field';
 import { useEmailCode } from '@/components/account/use-email-code';
 import { CODE_EXPIRED_WORDS } from '@/lib/email-code-words';
 import { codeFace } from '@/lib/join-face';
+import { InviteCode } from './invite-code';
 import { JoinCard } from './join-card';
 import { PubButton } from './pub-parts';
 
@@ -82,7 +82,7 @@ export function JoinEmailCode({
             hint="We’ll email you a 6-digit code."
           />
           {referralField && (
-            <ReferralField
+            <InviteCode
               id={`${id}-referral`}
               state={referral}
               onState={setReferral}
