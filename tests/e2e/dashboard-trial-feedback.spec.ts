@@ -25,7 +25,7 @@ async function joinTrial(email: string, group: 'new' | 'old', days: number) {
 }
 const saved = (email: string) =>
   sql(
-    `SELECT a.card, a.answered, a.dashboard, a.group_name, a.ease, a.hard, a.easier, a.comment
+    `SELECT a.card, a.state, a.dashboard, a.group_name, a.ease, a.hard, a.easier, a.comment
        FROM dashboard_trial_answers a JOIN users u ON u.id = a.user_id
       WHERE lower(u.email) = lower($1)`,
     [email],
@@ -160,7 +160,7 @@ test('the new group answers three questions from their second day, and is not as
   expect(await saved(email)).toEqual([
     {
       card: 'three',
-      answered: true,
+      state: 'answered',
       dashboard: 'new',
       group_name: 'new',
       ease: 'okay',
@@ -219,6 +219,16 @@ test('a week in, the new group says which one is easier, from whichever dashboar
   await quietLive(page);
   const { email } = await signUpRecipient(page, testInfo);
   await joinTrial(email, 'new', 7);
+  // The three questions come first, and one card at a time.
+  await openHome(page);
+  await expect(card(page)).toContainText('Is TipMe easy to use?');
+  await expect(card(page)).toHaveCount(1);
+  await expect
+    .poll(() => saved(email))
+    .toMatchObject([{ card: 'three', state: 'asked' }]);
+  const put = page.waitForResponse((r) => r.url().endsWith('/not-now'));
+  await card(page).getByRole('button', { name: 'Not now' }).click();
+  await put;
   await openHome(page);
   await expect(card(page)).toContainText(
     'You’ve tried the new and old dashboard',
@@ -247,7 +257,9 @@ test('a week in, the new group says which one is easier, from whichever dashboar
   // Closed any way at all, it is answered and gone.
   await page.keyboard.press('Escape');
   await expect(card(page)).toHaveCount(0);
-  expect(await saved(email)).toMatchObject([
+  expect(
+    (await saved(email)).filter((row) => row.card === 'easier'),
+  ).toMatchObject([
     { card: 'easier', dashboard: 'old', group_name: 'new', easier: 'old' },
   ]);
 });
@@ -388,8 +400,8 @@ test('staff read the counts and the comments, with emails masked', async ({
   const words = `<b>Bigger words</b> ${randomUUID().slice(0, 8)}`;
   await sql(
     `INSERT INTO dashboard_trial_answers
-       (id, user_id, card, entry_id, group_name, answered, dashboard, ease, hard, comment, created_at)
-     SELECT gen_random_uuid(), u.id, 'three', p.id, 'old', true, 'old', 'hard', '{find_tip}', $2, now()
+       (id, user_id, card, entry_id, group_name, state, dashboard, ease, hard, comment, created_at)
+     SELECT gen_random_uuid(), u.id, 'three', p.id, 'old', 'answered', 'old', 'hard', '{find_tip}', $2, now()
        FROM users u JOIN dashboard_trial_people p ON p.email = lower(u.email)
       WHERE lower(u.email) = lower($1)`,
     [email, words],
@@ -405,7 +417,7 @@ test('staff read the counts and the comments, with emails masked', async ({
     /Finding a tip [1-9]/,
   );
   await expect(said.getByTestId('trial-said-easier')).toContainText(
-    /Not answered \d+ · out of \d+ (person|people)/,
+    /Answered \d+ · Asked, no answer \d+ · Not asked yet \d+ · out of \d+ (person|people)/,
   );
   // Shown as typed, never as a page.
   const row = said.getByRole('listitem').filter({ hasText: words });

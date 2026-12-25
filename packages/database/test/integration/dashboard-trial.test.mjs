@@ -255,3 +255,39 @@ test('the table refuses a third group, capitals, and one address in two live ent
   await assert.rejects(insert('b@example.com', 'both'), { code: '23514' });
   await assert.rejects(insert('B@example.com', 'new'), { code: '23514' });
 });
+
+test('the list tells masked addresses apart: the page name, no account, and what each is choosing', async (t) => {
+  const { db, rows, add } = await fresh(t);
+  const list = async () =>
+    Object.fromEntries(
+      (await listDashboardTrial(db)).map((one) => [
+        one.id,
+        [one.email, one.account, one.handle, one.useNew],
+      ]),
+    );
+  const [{ handle }] = await rows(
+    `SELECT handle FROM profiles WHERE user_id = $1`,
+    [PERSON],
+  );
+  const mine = await add('new');
+  const nobody = await add('new', 'typo.person@example.com');
+  const masked = 't•••@example.com';
+  assert.deepEqual(await list(), {
+    [mine.id]: [masked, true, handle, true],
+    [nobody.id]: [masked, false, null, null],
+  });
+  await setDashboardTrialChoice(db, { userId: PERSON, useNew: false });
+  assert.deepEqual((await list())[mine.id], [masked, true, handle, false]);
+  // An address nobody has verified is no account: they would see nothing new.
+  await rows(`UPDATE users SET email_verified_at = NULL WHERE id = $1`, [
+    PERSON,
+  ]);
+  assert.deepEqual((await list())[mine.id], [masked, false, null, null]);
+  assert.ok(!JSON.stringify(await listDashboardTrial(db)).includes('person@'));
+});
+
+test('the old group has no choice to show', async (t) => {
+  const { db, add } = await fresh(t);
+  await add('old');
+  assert.equal((await listDashboardTrial(db))[0].useNew, null);
+});

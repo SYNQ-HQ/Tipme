@@ -48,7 +48,13 @@ export interface OpsDashboardTrialPerson {
   id: string;
   /** `t•••@example.com`: enough to recognise, never the whole address. */
   email: string;
+  /** Whether a verified account signs in with it. */
+  account: boolean;
+  /** That account's page name, to tell two masked addresses apart; null without a page. */
+  handle: string | null;
   group: DashboardTrialGroup;
+  /** New group only: the dashboard they are choosing now. Null for the old group, or with no account. */
+  useNew: boolean | null;
   /** Who put them in this group, and when (a move is a new entry). */
   addedBy: string;
   addedAt: string;

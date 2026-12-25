@@ -15,6 +15,7 @@ import {
   myDashboardTrialSetSchema,
   trialAnswerSchema,
   trialNotNowSchema,
+  trialShownSchema,
   type ApiDataResponse,
   type DashboardTrialCheck,
   type MyDashboardTrial,
@@ -22,6 +23,7 @@ import {
   type TrialAnswerRequest,
   type TrialNotNowRequest,
   type TrialSaved,
+  type TrialShownRequest,
 } from '@tipme/contracts';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -69,6 +71,20 @@ export class DashboardTrialController {
     @Body(new ZodValidationPipe(trialAnswerSchema)) body: TrialAnswerRequest,
   ): Promise<ApiDataResponse<TrialSaved>> {
     if (!(await this.trial.answer(auth.userId, body)))
+      throw new CodedHttpException(404, 'NOT_FOUND');
+    return { data: { saved: true } };
+  }
+
+  /** The card is on their Home: they have been asked. Sent again, it is still one. */
+  @Post('v1/me/dashboard-trial/shown')
+  @HttpCode(200)
+  @UseGuards(SessionGuard, CsrfGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async shown(
+    @CurrentUser() auth: AuthContext,
+    @Body(new ZodValidationPipe(trialShownSchema)) body: TrialShownRequest,
+  ): Promise<ApiDataResponse<TrialSaved>> {
+    if (!(await this.trial.shown(auth.userId, body.card)))
       throw new CodedHttpException(404, 'NOT_FOUND');
     return { data: { saved: true } };
   }

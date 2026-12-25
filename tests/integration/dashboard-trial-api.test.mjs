@@ -383,7 +383,7 @@ test('the web server’s check is rate-limited, and behind the preview gate need
       DEPLOYMENT_MODE: 'preview',
       PREVIEW_PASSWORD: PASSWORD,
       PREVIEW_COOKIE_DOMAIN: 'staging.example.test',
-      RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN: '3',
+      RATE_LIMIT_DASHBOARD_TRIAL_PER_MIN: '3',
     },
   });
   try {
