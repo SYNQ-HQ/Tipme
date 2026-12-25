@@ -37,6 +37,8 @@ export const BUSINESS_PRO_REMINDER_DAYS = 7;
 
 /** Owners hear this long before the limit starts, unless the reminder already told them the date. */
 export const FREE_LIMIT_NOTICE_DAYS = 7;
+/** Staff whose tips will pause hear this long before (owner, 25 Dec 2026). */
+export const FREE_LIMIT_STAFF_NOTICE_DAYS = 3;
 /** Once the limit has started, who takes tips can be changed once in this many days. */
 export const FREE_CHOICE_CHANGE_DAYS = 30;
 const DAY_MS = 86_400_000;

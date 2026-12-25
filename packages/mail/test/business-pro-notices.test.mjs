@@ -181,3 +181,27 @@ test('staff hear that their tips there are paused or back, and nothing about the
       /Business Pro|Business Free|\bplan\b|renew|limit|bachs/i,
     );
 });
+
+test('staff are warned of the date before their tips pause, or told they carry on, and nothing about the plan', () => {
+  const place = { businessName: NAME, locationName: 'Lekki' };
+  const soon = renderMail(
+    'business_tips_pausing',
+    { ...place, startsOn: '25 January 2027' },
+    ctx,
+  );
+  const off = renderMail('business_tips_not_pausing', place, ctx);
+  assert.match(
+    soon.text,
+    /From 25 January 2027, tips to you at The Yellow Chilli, Lekki will be paused/,
+  );
+  assert.match(soon.text, /still on the team/);
+  assert.match(soon.text, /own TipMe page takes tips as always/);
+  assert.match(off.text, /won’t be paused/);
+  for (const out of [soon, off]) {
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /Business Pro|Business Free|\bplan\b|renew|limit|bachs/i,
+    );
+    assert.doesNotMatch(`${out.subject}${preheaderOf(out.html)}`, /Yellow|\d/);
+  }
+});
