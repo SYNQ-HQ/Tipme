@@ -32,7 +32,15 @@ import {
   TIP_STATUSES,
 } from '@tipme/domain';
 import { MAIL_CATEGORIES } from '@tipme/mail';
-import type { DashboardTrialGroup, SocialLink } from '@tipme/contracts';
+import type {
+  DashboardTrialGroup,
+  SocialLink,
+  TrialCard,
+  TrialDashboard,
+  TrialEase,
+  TrialEasier,
+  TrialHard,
+} from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -708,6 +716,8 @@ export const dashboardTrialPeople = pgTable(
     groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
     useNew: boolean('use_new').notNull().default(true),
     choiceAt: timestamp('choice_at', { withTimezone: true }),
+    // Their first dashboard load under this entry: nobody is asked about it before the next day.
+    firstUsedAt: timestamp('first_used_at', { withTimezone: true }),
     reason: text('reason').notNull(),
     addedBy: uuid('added_by')
       .notNull()
@@ -736,6 +746,63 @@ export const dashboardTrialPeople = pgTable(
     check(
       'dashboard_trial_people_removed',
       sql`${table.removedAt} IS NULL OR (${table.removedBy} IS NOT NULL AND ${table.removeReason} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * What someone in the trial said on one of its two cards (owner, 25 Dec 2026), or that they put the card
+ * away ("Not now": `answered` false and nothing else). One row per person per card. `comment` is their
+ * own words, may hold personal details, and is never logged; the row goes with the account
+ * (eraseTrialPerson).
+ */
+export const dashboardTrialAnswers = pgTable(
+  'dashboard_trial_answers',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    card: text('card').$type<TrialCard>().notNull(),
+    entryId: uuid('entry_id')
+      .notNull()
+      .references(() => dashboardTrialPeople.id),
+    // As they were when they answered: the group can change after, and so can the choice.
+    groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
+    answered: boolean('answered').notNull(),
+    dashboard: text('dashboard').$type<TrialDashboard>(),
+    ease: text('ease').$type<TrialEase>(),
+    hard: text('hard')
+      .array()
+      .$type<TrialHard[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    easier: text('easier').$type<TrialEasier>(),
+    comment: text('comment'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('dashboard_trial_answers_once').on(table.userId, table.card),
+    check(
+      'dashboard_trial_answers_card',
+      sql`${table.card} IN ('three', 'easier')`,
+    ),
+    check(
+      'dashboard_trial_answers_group',
+      sql`${table.groupName} IN ('new', 'old')`,
+    ),
+    check(
+      'dashboard_trial_answers_comment',
+      sql`char_length(${table.comment}) <= 500`,
+    ),
+    // An answer has its needed part and the dashboard it was about; "Not now" says nothing at all.
+    check(
+      'dashboard_trial_answers_said',
+      sql`CASE WHEN ${table.answered}
+        THEN ${table.dashboard} IS NOT NULL AND ${table.dashboard} IN ('new', 'old') AND CASE ${table.card}
+          WHEN 'three' THEN ${table.ease} IS NOT NULL AND ${table.ease} IN ('easy', 'okay', 'hard') AND ${table.easier} IS NULL
+          ELSE ${table.easier} IS NOT NULL AND ${table.easier} IN ('new', 'old', 'same') AND ${table.ease} IS NULL AND ${table.hard} = '{}' END
+        ELSE ${table.dashboard} IS NULL AND ${table.ease} IS NULL AND ${table.easier} IS NULL AND ${table.comment} IS NULL AND ${table.hard} = '{}' END`,
     ),
   ],
 );

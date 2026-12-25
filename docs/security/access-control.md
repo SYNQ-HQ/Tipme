@@ -94,7 +94,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `referrals.view` | GET `/v1/ops/referrals/brms`<br>GET `/v1/ops/referrals/brms/{userId}/export.csv`<br>GET `/v1/ops/referrals/flags`<br>GET `/v1/ops/referrals/referrers/{userId}`<br>GET `/v1/ops/referrals/settings` |
 | `search.view` | GET `/v1/ops/businesses`<br>GET `/v1/ops/businesses/{id}`<br>GET `/v1/ops/businesses/{id}/logo`<br>GET `/v1/ops/giving/gifts`<br>GET `/v1/ops/giving/organisations`<br>GET `/v1/ops/giving/organisations/{id}`<br>GET `/v1/ops/giving/overview`<br>GET `/v1/ops/giving/verifications`<br>GET `/v1/ops/search`<br>GET `/v1/ops/users` |
 | `staff.manage` | GET `/v1/ops/staff`<br>POST `/v1/ops/staff`<br>GET `/v1/ops/staff/{userId}/access`<br>PUT `/v1/ops/staff/{userId}/access`<br>POST `/v1/ops/staff/{userId}/remove`<br>POST `/v1/ops/staff/{userId}/resend-invitation`<br>POST `/v1/ops/staff/{userId}/reset-authenticator`<br>PUT `/v1/ops/staff/{userId}/role`<br>GET `/v1/ops/staff/roles`<br>POST `/v1/ops/staff/roles`<br>PATCH `/v1/ops/staff/roles/{roleId}`<br>POST `/v1/ops/staff/roles/{roleId}/delete`<br>POST `/v1/ops/staff/roles/{roleId}/impact` |
-| `switches.manage` | GET `/v1/ops/switches`<br>POST `/v1/ops/switches/{key}`<br>POST `/v1/ops/switches/dashboard-preview/emails`<br>POST `/v1/ops/switches/dashboard-preview/emails/{id}/remove`<br>POST `/v1/ops/switches/dashboard-trial/people`<br>POST `/v1/ops/switches/dashboard-trial/people/{id}/move`<br>POST `/v1/ops/switches/dashboard-trial/people/{id}/remove`<br>POST `/v1/ops/switches/display/{key}` |
+| `switches.manage` | GET `/v1/ops/switches`<br>POST `/v1/ops/switches/{key}`<br>POST `/v1/ops/switches/dashboard-preview/emails`<br>POST `/v1/ops/switches/dashboard-preview/emails/{id}/remove`<br>GET `/v1/ops/switches/dashboard-trial/feedback`<br>POST `/v1/ops/switches/dashboard-trial/people`<br>POST `/v1/ops/switches/dashboard-trial/people/{id}/move`<br>POST `/v1/ops/switches/dashboard-trial/people/{id}/remove`<br>POST `/v1/ops/switches/display/{key}` |
 | `usernames.manage` | GET `/v1/ops/usernames`<br>POST `/v1/ops/usernames`<br>POST `/v1/ops/usernames/{name}/assign`<br>POST `/v1/ops/usernames/{name}/handover-link`<br>POST `/v1/ops/usernames/{name}/handover-link/cancel`<br>POST `/v1/ops/usernames/{name}/release`<br>POST `/v1/ops/usernames/{name}/take-back`<br>GET `/v1/ops/usernames/check/{name}`<br>POST `/v1/ops/usernames/handover-accounts`<br>POST `/v1/ops/usernames/take-backs/{id}/cancel` |
 
 <!-- /generated:permissions -->
@@ -304,6 +304,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/dashboard-preview` | n/a (read) | – | – |
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
 | PUT | `/v1/me/dashboard-trial` | yes | – | – |
+| POST | `/v1/me/dashboard-trial/answers` | yes | – | – |
+| POST | `/v1/me/dashboard-trial/not-now` | yes | – | – |
 | GET | `/v1/me/developer/apps` | n/a (read) | – | – |
 | POST | `/v1/me/developer/apps` | yes | `developer_apps` | – |
 | DELETE | `/v1/me/developer/apps/{clientId}` | yes | `developer_apps` | – |
@@ -710,6 +712,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/switches/{key}` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/dashboard-preview/emails` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/dashboard-preview/emails/{id}/remove` | `switches.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/switches/dashboard-trial/feedback` | `switches.manage` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/switches/dashboard-trial/people` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/dashboard-trial/people/{id}/move` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/dashboard-trial/people/{id}/remove` | `switches.manage` | yes | `ops_request` | – |
