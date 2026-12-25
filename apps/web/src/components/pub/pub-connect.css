@@ -1,0 +1,176 @@
+/*
+ * Letting another app into a TipMe account, redesigned (approved on the review board, 25 Dec 2026).
+ * Calm on purpose: what it can see, what it never can, and two buttons of one size.
+ */
+.pub-joined {
+  --face: 64px;
+  display: flex;
+  align-items: center;
+}
+.pub-joined > i {
+  width: 44px;
+  height: 5px;
+  margin: 0 8px;
+  background: radial-gradient(circle, var(--pub-ink) 2.4px, transparent 2.8px) 0
+    0 / 11px 5px;
+  opacity: 0.5;
+}
+.pub-app {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-size: 27px;
+  font-weight: 800;
+}
+.pub-app img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  object-fit: contain;
+}
+.pub-app--alone {
+  margin-bottom: 16px;
+}
+/* On the dark page a black tile would vanish. */
+@media (prefers-color-scheme: dark) {
+  .pub-app {
+    background: #ffffff;
+    color: #0b0b0b;
+  }
+}
+.pub-asks h1 {
+  margin-top: 14px;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.055em;
+  line-height: 1.03;
+  text-wrap: balance;
+}
+.pub-asks > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 12px;
+  color: var(--pub-dim);
+  font-size: 17px;
+}
+.pub-asks > p + p {
+  margin-top: 2px;
+}
+.pub-asks__seen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pub-ink);
+  font-weight: 700;
+}
+.pub-allow > .pub-note:first-child {
+  margin-top: 0;
+}
+.pub-allow > * + h2 {
+  margin-top: 20px;
+}
+.pub-fee {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--pub-soft);
+}
+.pub-note + .pub-fee {
+  margin-top: 12px;
+}
+.pub-fee p {
+  margin-top: 4px;
+  color: var(--pub-quiet);
+  font-size: 15px;
+}
+.pub-can {
+  margin-top: 8px !important;
+}
+.pub-can li,
+.pub-never {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pub-line);
+}
+.pub-can li:first-child {
+  border: 0;
+}
+.pub-can .dps-i,
+.pub-never .dps-i {
+  margin-top: 2px;
+}
+.pub-can small {
+  display: block;
+  color: var(--pub-quiet);
+  font-size: 15px;
+}
+.pub .pub-never {
+  padding-bottom: 0;
+  font-weight: 600;
+}
+.pub-tag {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 99px;
+  background: var(--pub-soft);
+  color: var(--pub-quiet);
+  font-size: 13px;
+  font-weight: 700;
+}
+.pub-tag[data-kind='new'] {
+  background: var(--pub-go);
+  color: var(--pub-go-ink);
+}
+.pub-tag[data-kind='private'] {
+  background: var(--pub-card-ink);
+  color: var(--pub-card);
+}
+.pub-code {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pub-code .pub-link {
+  justify-self: start;
+}
+.pub-choose {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 18px;
+}
+.pub-allow > .pub-hint--middle {
+  margin-top: 14px !important;
+}
+.pub-allow > .pub-hint--middle + p {
+  text-align: center;
+}
+.pub-makers {
+  margin-top: 6px;
+}
+.pub-makers summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+@media (max-width: 420px) {
+  .pub-choose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
