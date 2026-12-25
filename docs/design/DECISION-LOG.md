@@ -782,7 +782,7 @@ email and the part 1 design (`docs/superpowers/specs/2026-12-25-email-maker-desi
 2. **It can still be turned off:** "Greetings, tips and updates from TipMe" in Settings, on until the person turns it off,
    and one click in the email. Claude's proposal, in the approved design.
 3. **Designed templates** (Greeting, Tips and hacks) beside the plain letter, always in the poster look. The heart from the
-   redesign appears to users here first. The picture of the new Home says "Example screen" and "Coming in 2027".
+   redesign appears to users here first. The picture of the new Home says "Coming in 2027" and shows no amounts.
 4. **Everyone's sign-up number** counts every account ever made, deleted ones too, because the email says the number is
    theirs to keep.
 5. **Promises the email makes:** the redesign comes in 2027, and someone reads the replies and picks the heart's name.

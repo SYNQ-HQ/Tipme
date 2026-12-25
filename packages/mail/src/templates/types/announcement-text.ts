@@ -30,7 +30,7 @@ export const ANNOUNCEMENT_PICTURE_FILES = {
     path: '/email/home-present.png',
     width: 1200,
     height: 760,
-    alt: 'An example of the new TipMe Home screen, half out of its box: coming in 2027',
+    alt: 'The new TipMe Home screen, amounts hidden, half out of its box: coming in 2027',
   },
 } as const;
 export type AnnouncementPictureKey = keyof typeof ANNOUNCEMENT_PICTURE_FILES;

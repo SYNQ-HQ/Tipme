@@ -73,7 +73,9 @@ more is coming. Picture: `tipme-notes/email-maker/christmas-email-v2.png`.
    tip, 10% to 5%. Sources on 25 Dec: merged pull requests titled feat, fix or perf, some behind
    switches that are off; the fee in the code released on 2 Nov and now. Recheck the live fee in Ops
    before sending.
-4. **The peek.** The redesigned Home, half out of its box, "Coming in 2027", marked as an example.
+4. **The peek.** The redesigned Home, half out of its box, "Coming in 2027". A real
+   screenshot with the amounts hidden, so no made-up money shows and it needs no "example" label (owner,
+   25 Dec 2026).
 5. **A favour.** "Our heart doesn't have a name yet. Reply to this email with one. We'll pick a
    favourite and tell you who named it." Replies reach support@usetipme.xyz. This is a promise: someone
    must read them, and we ask before naming anyone.
