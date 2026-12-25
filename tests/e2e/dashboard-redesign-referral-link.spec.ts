@@ -48,9 +48,10 @@ test('a welcome, then on to where the link points; the same for any code @mobile
 test('with the switch off, the line is today’s', async ({ page }) => {
   const release = await hold(page);
   await page.goto('/r/NOSUCHCODE?next=/pro');
-  await expect(page.locator('main.referral-visit')).toContainText(
-    'Taking you to TipMe…',
-  );
+  // While the page streams in, its hidden copy sits beside the one on the screen for a moment.
+  await expect(
+    page.locator('main.referral-visit').filter({ visible: true }),
+  ).toContainText('Taking you to TipMe…');
   await expect(page.locator('.pub')).toHaveCount(0);
   release();
   await page.waitForURL(`${WEB_ORIGIN}/pro`);
