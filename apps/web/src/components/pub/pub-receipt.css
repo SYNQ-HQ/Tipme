@@ -1,0 +1,169 @@
+/*
+ * The redesigned receipt (approved on the review board, 25 Dec 2026). Linked only by that page
+ * (pub-receipt-styles.tsx).
+ */
+.pub-big {
+  margin-top: 14px !important;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(36px, 5.6vw, 56px);
+  font-weight: 700;
+  letter-spacing: -0.055em;
+  line-height: 1.03;
+  text-wrap: balance;
+}
+.pub-big__more {
+  max-width: 34em;
+  margin-top: 12px !important;
+  color: var(--pub-dim);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.pub-big__back {
+  margin-top: 12px !important;
+}
+.pub-after {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pub-land {
+  --face: 104px;
+  display: flex;
+  align-items: flex-end;
+}
+.pub-land__heart {
+  width: 68px;
+  height: 68px;
+  margin: 0 0 -6px -26px;
+  padding: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: pub-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.pub :is(.pub-land__heart, .pub-sent) .dr-heart {
+  width: 100%;
+}
+.pub .pub-sent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pub .pub-sent .dr-heart {
+  flex: none;
+  width: 56px;
+}
+.pub-thanks {
+  margin: 18px 0 0;
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: #fffaf0;
+  color: #0b0b0b;
+}
+.pub-thanks blockquote {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+}
+.pub-thanks figcaption {
+  margin-top: 4px;
+  color: #5d5966;
+  font-size: 14px;
+  font-weight: 600;
+}
+/* The look its creator chose for it (Pro). */
+.pub-thanks:is([data-style='violet'], [data-style='night']) {
+  background: #7a32f9;
+  color: #ffffff;
+}
+.pub-thanks[data-style='night'] {
+  background: #0b0b0b;
+}
+@media (prefers-color-scheme: dark) {
+  .pub-thanks[data-style='night'] {
+    background: #2b2932;
+  }
+}
+.pub-thanks:is([data-style='violet'], [data-style='night']) figcaption {
+  color: inherit;
+}
+.pub .pub-card > .tm-hint {
+  color: var(--pub-quiet);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pub .pub-card .tm-field-error {
+  margin-top: 6px;
+  color: var(--pub-bad) !important;
+  font-size: 15px;
+  font-weight: 700;
+}
+.pub-card > .pilot-notice {
+  display: block;
+  margin-top: 9px;
+  color: var(--pub-quiet);
+  font-size: 14px;
+}
+.pub-choices {
+  margin-top: 16px !important;
+  color: var(--pub-quiet);
+}
+.pub-choices .pub-link {
+  display: flex;
+  color: var(--pub-card-ink);
+  text-align: left;
+}
+
+/* ---------- the note, after a tip made at a business ---------- */
+.pub-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.pub-tags button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--pub-soft);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pub-tags [aria-pressed='true'] {
+  background: var(--pub-card-ink);
+  color: var(--pub-card);
+}
+.pub .pub-card > .tm-field {
+  margin-top: 16px;
+}
+.pub textarea.tm-input {
+  min-height: 92px;
+  resize: vertical;
+}
+.pub-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 18px;
+}
+@media (max-width: 420px) {
+  .pub-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* "Get your own page" is offered only to someone whose tip arrived. */
+.pub:not(:has([data-receipt='paid'])) .pub-foot__own {
+  display: none;
+}
+@media (forced-colors: active) {
+  .pub-tags [aria-pressed='true'] {
+    outline: 3px solid Highlight;
+  }
+}

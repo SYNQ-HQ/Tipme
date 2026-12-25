@@ -1,11 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState, type CSSProperties } from 'react';
-import { loadBusinessRoles } from '@/lib/business/roles-api';
-import { businessProPrice } from '@/lib/api-client';
+import type { CSSProperties } from 'react';
 import { formatNaira } from '@/lib/demo-amount';
 import { struckOldPrice } from '@/lib/poster-settings';
 import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
+import { useBusinessOffer } from './use-business-offer';
 
 /**
  * The business band (reference `.biz`): for people who could add a business. Only while TipMe for
@@ -15,24 +14,7 @@ import { PosterSticker } from '@/components/dashboard-poster/poster-sticker';
  * 2026); without a price the line is left out.
  */
 export function BusinessBand() {
-  const [show, setShow] = useState(false);
-  const [priceMinor, setPriceMinor] = useState<string | null>(null);
-  const [oldMinor, setOldMinor] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    void loadBusinessRoles().then((roles) => {
-      if (current) setShow(Boolean(roles && roles.manages.length === 0));
-    });
-    void businessProPrice().then((result) => {
-      if (current && result.ok) {
-        setPriceMinor(result.data.amountMinor);
-        setOldMinor(result.data.oldAmountMinor ?? null);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
+  const { show, priceMinor, oldMinor } = useBusinessOffer();
   if (!show) return null;
   // The stored old price, struck only while it is above today's.
   const was = struckOldPrice(priceMinor, oldMinor);

@@ -10,6 +10,7 @@ import type {
 } from '@tipme/contracts';
 import { checkoutMethodsFor } from '@tipme/domain';
 import {
+  businessFreeLimitsOn,
   apiCheckoutReturnOf,
   cardCostAt,
   claimAttemptStart,
@@ -294,15 +295,18 @@ export class CheckoutService {
     // The hold: only a replay by this key answers.
     const closed = !(await featureOn(this.database.db, 'live_payments'));
     const { db } = this.database;
-    const [recognitionOn, businessOn, sharesOn, measureOn] = await Promise.all([
-      featureOn(db, 'supporter_recognition'),
-      featureOn(db, 'business'),
-      featureOn(db, 'business_shares'),
-      // A measurement never fails a tip: a switch that can't be read records nothing.
-      request.measure && visitor
-        ? featureOn(db, 'analytics').catch(() => false)
-        : false,
-    ]);
+    const [recognitionOn, businessOn, sharesOn, freeLimitsOn, measureOn] =
+      await Promise.all([
+        featureOn(db, 'supporter_recognition'),
+        featureOn(db, 'business'),
+        featureOn(db, 'business_shares'),
+        // Business Free's limits: unreadable, they are off and the tip goes ahead.
+        businessFreeLimitsOn(db),
+        // A measurement never fails a tip: a switch that can't be read records nothing.
+        request.measure && visitor
+          ? featureOn(db, 'analytics').catch(() => false)
+          : false,
+      ]);
     // Keyed with the receipt-token secret under its own label (see intentAddressKey).
     const addressKey = intentAddressKey(this.config.STATUS_TOKEN_SECRET, ip);
     const intent = await createPaymentIntent(db, {
@@ -327,6 +331,7 @@ export class CheckoutService {
         ? { businessMemberId: request.businessMemberId }
         : {}),
       ...(businessOn && sharesOn ? { sharesOn: true } : {}),
+      ...(businessOn && freeLimitsOn ? { freeLimitsOn: true } : {}),
       ...(measureOn && visitor
         ? { measure: { ...request.measure, device: visitor.device } }
         : {}),

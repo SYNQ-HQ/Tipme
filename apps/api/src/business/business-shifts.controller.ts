@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { ApiDataResponse, ShiftState } from '@tipme/contracts';
 import {
+  businessFreeLimitsOn,
   endShift,
   startShift,
   type ShiftActor,
@@ -98,7 +99,13 @@ export class BusinessShiftsController {
     actor: ShiftActor,
     memberId: string,
   ): Promise<ApiDataResponse<ShiftState>> {
-    const shift = await startShift(this.database.db, actor, memberId);
+    const shift = await startShift(
+      this.database.db,
+      actor,
+      memberId,
+      new Date(),
+      { freeLimitsOn: await businessFreeLimitsOn(this.database.db) },
+    );
     this.refresh(shift, memberId);
     return { data: { onShift: true, startedAt: shift.startedAt } };
   }

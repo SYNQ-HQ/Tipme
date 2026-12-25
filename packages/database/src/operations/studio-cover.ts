@@ -1,6 +1,8 @@
 import {
+  coverChoiceNeedsPro,
   defaultStudioDocument,
   studioCoverFileName,
+  type CoverDesignChoice,
   type MyStudio,
 } from '@tipme/contracts';
 import { and, eq, sql } from 'drizzle-orm';
@@ -9,11 +11,16 @@ import type { PhotoStore } from '../photo-store.js';
 import {
   pageStudios,
   profileCovers,
+  profiles,
   studioDraftCoverRenditions,
   studioDraftCovers,
 } from '../schema.js';
-import { storeCoverFiles, type CoverRenditionBytes } from './covers.js';
-import { guarded } from './errors.js';
+import {
+  coverChoiceOf,
+  storeCoverFiles,
+  type CoverRenditionBytes,
+} from './covers.js';
+import { guarded, OperationError } from './errors.js';
 import {
   dropDraftCover,
   lockLivePage,
@@ -130,6 +137,61 @@ export function markStudioCoverRemoval(
         await tx.insert(studioDraftCovers).values({
           profileId,
           action: 'remove',
+          createdAt: sql`clock_timestamp()`,
+        });
+      }
+      return dropped;
+    });
+    await removeObjects(store, keys);
+    return getMyStudio(db, userId);
+  });
+}
+
+/**
+ * One of TipMe's own covers becomes the draft (owner, 24 Dec 2026), dropping any draft photo:
+ * Publish puts it on the page and removes the live photo. Already checked against the catalogue by
+ * `coverDesignChoiceSchema`. A Pro-only choice is refused for a page that is not Pro; the plan is
+ * read under the page's lock, which a plan change takes too. Choosing what the page already shows
+ * leaves nothing to publish, so the draft cover is simply forgotten.
+ */
+export function setStudioDraftCoverDesign(
+  db: Database,
+  userId: string,
+  choice: CoverDesignChoice,
+  store?: PhotoStore,
+): Promise<MyStudio> {
+  return guarded(async () => {
+    const profileId = await myPageId(db, userId);
+    const next = coverChoiceOf(choice);
+    const keys = await db.transaction(async (tx) => {
+      await lockLivePage(tx, profileId);
+      const [live] = await tx
+        .select({
+          plan: profiles.plan,
+          coverPath: profiles.coverPath,
+          design: profiles.coverDesign,
+          colour: profiles.coverColour,
+          animation: profiles.coverAnimation,
+          motion: profiles.coverMotion,
+        })
+        .from(profiles)
+        .where(eq(profiles.id, profileId));
+      if (coverChoiceNeedsPro(choice) && live?.plan !== 'pro')
+        throw new OperationError('COVER_DESIGN_PRO_REQUIRED');
+      const dropped = await dropDraftCover(tx, profileId);
+      const shown =
+        live !== undefined &&
+        live.coverPath === null &&
+        live.design === next.design &&
+        live.colour === next.colour &&
+        live.animation === next.animation &&
+        live.motion === next.motion;
+      if (!shown) {
+        await ensureStudioRow(tx, profileId);
+        await tx.insert(studioDraftCovers).values({
+          profileId,
+          action: 'design',
+          ...next,
           createdAt: sql`clock_timestamp()`,
         });
       }

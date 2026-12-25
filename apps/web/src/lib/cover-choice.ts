@@ -37,7 +37,7 @@ export const takesColours = (design: string | null): boolean =>
 
 /** The draft a saved choice opens as. Unknown designs and colours fall back quietly. */
 export function draftFromChoice(
-  choice: MyProfile['coverChoice'],
+  choice: Omit<NonNullable<MyProfile['coverChoice']>, 'hasPhoto'> | undefined,
   pro = true,
 ): CoverDraft {
   if (COVER_ANIMATIONS.some((a) => a.id === choice?.animation)) {

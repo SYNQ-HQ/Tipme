@@ -7,7 +7,7 @@ import { amountOptions } from '@/lib/tip-amounts';
 import { shownLinks } from '@/lib/link-editor';
 import { LinkBadge } from '@/components/profile/link-badge';
 import { SOCIAL_PLATFORMS, linkHandle } from '@tipme/contracts';
-import type { AboutForm } from './my-page';
+import type { AboutForm } from './use-my-page';
 import type { LinksDraft } from './your-links';
 import { Money } from '@/components/money';
 

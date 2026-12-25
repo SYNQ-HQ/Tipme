@@ -8,6 +8,7 @@ import {
   COVER_TALL_WIDTHS,
   type CoverRenditionWidth,
   type CoverTallWidth,
+  type CoverMotion,
 } from './covers.js';
 import type { StudioCheckContext, StudioCheckResult } from './studio-check.js';
 import {
@@ -72,7 +73,8 @@ export interface MyStudio {
   /**
    * The cover chosen in Studio and not yet published (spec 2026-12-07-studio-cover-upload §4.1):
    * a new photo, whose files are at `/v1/me/studio-cover/<version>/<file>` (`STUDIO_COVER_FILES`),
-   * or the live photo's removal. Null when Publish leaves the live cover as it is. Owner-only,
+   * the live photo's removal, or one of TipMe's own covers (owner, 24 Dec 2026: these wait for
+   * Publish too, and a live photo goes with it). Null when Publish leaves the live cover as it is. Owner-only,
    * and a change to publish on its own.
    */
   draftCover: StudioDraftCover;
@@ -100,7 +102,16 @@ export type StudioDraftCover =
       tallWidths: CoverTallWidth[];
     }
   | { action: 'remove'; createdAt: string }
+  | { action: 'design'; choice: DraftCoverChoice; createdAt: string }
   | null;
+
+/** One of TipMe's own covers, or TipMe's pick (both null), as `MyProfile.coverChoice` names it. */
+export interface DraftCoverChoice {
+  design: string | null;
+  colour: string | null;
+  animation: string | null;
+  motion: CoverMotion | null;
+}
 
 /**
  * The files of a draft cover the owner's preview may ask for: the band, and the renditions at

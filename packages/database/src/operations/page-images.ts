@@ -1,6 +1,7 @@
 import {
   COVER_RENDITION_WIDTHS,
   COVER_TALL_WIDTHS,
+  type CoverMotion,
   type StudioDraftCover,
 } from '@tipme/contracts';
 import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
@@ -374,6 +375,10 @@ export async function draftCoverOf(
       action: studioDraftCovers.action,
       version: studioDraftCovers.version,
       phoneFramed: studioDraftCovers.phoneFramed,
+      design: studioDraftCovers.design,
+      colour: studioDraftCovers.colour,
+      animation: studioDraftCovers.animation,
+      motion: studioDraftCovers.motion,
       createdAt: studioDraftCovers.createdAt,
     })
     .from(studioDraftCovers)
@@ -381,6 +386,17 @@ export async function draftCoverOf(
   if (!row) return null;
   const createdAt = row.createdAt.toISOString();
   if (row.action === 'remove') return { action: 'remove', createdAt };
+  if (row.action === 'design')
+    return {
+      action: 'design',
+      choice: {
+        design: row.design,
+        colour: row.colour,
+        animation: row.animation,
+        motion: row.motion as CoverMotion | null,
+      },
+      createdAt,
+    };
   const stored = await db
     .select({
       shape: studioDraftCoverRenditions.shape,
@@ -429,8 +445,8 @@ export async function dropDraftCover(
 /**
  * Publish's cover swap, in publish's transaction under the page's lock: a `replace` draft's files
  * become the live cover as they are (no copy and no re-encode: the rows take over the draft's bytes
- * or object keys, so no store call can fail half-way), a `remove` draft removes the live cover, and
- * the draft rows go. Returns the replaced live cover's object keys, to remove only after the commit:
+ * or object keys, so no store call can fail half-way), a `remove` draft removes the live cover, a
+ * `design` draft removes it and puts TipMe's own cover on the page, and the draft rows go. Returns the replaced live cover's object keys, to remove only after the commit:
  * if anything here throws, publish rolls back with the live cover and the draft as they were.
  */
 export async function publishDraftCover(
@@ -464,7 +480,21 @@ export async function publishDraftCover(
       })),
       phoneFramed: draft.phoneFramed,
     });
-  } else replaced = (await clearLiveCover(tx, profileId)).keys;
+  } else {
+    replaced = (await clearLiveCover(tx, profileId)).keys;
+    // Chosen while the plan allowed it. If Pro has ended since, the page shows what it shows for
+    // any choice kept through a lapse (`resolveCover` reads the plan), and gets it back with Pro.
+    if (draft.action === 'design')
+      await tx
+        .update(profiles)
+        .set({
+          coverDesign: draft.design,
+          coverColour: draft.colour,
+          coverAnimation: draft.animation,
+          coverMotion: draft.motion,
+        })
+        .where(eq(profiles.id, profileId));
+  }
   // The live cover holds the draft's objects now: the rows go, the objects stay.
   await tx
     .delete(studioDraftCovers)

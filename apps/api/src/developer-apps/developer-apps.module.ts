@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CheckoutModule } from '../checkout/checkout.module.js';
+import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { DeveloperOpenGuard } from '../developer-webhooks/developer-open.guard.js';
 import { mailSealingProvider } from '../mail/mail-providers.provider.js';
 import {
@@ -24,6 +25,11 @@ import { OAuthAppsOpenGuard } from './oauth-apps-open.guard.js';
     AppLogosController,
     AppEarningsController,
   ],
-  providers: [DeveloperOpenGuard, OAuthAppsOpenGuard, mailSealingProvider],
+  providers: [
+    DeveloperOpenGuard,
+    OAuthAppsOpenGuard,
+    RateLimitGuard,
+    mailSealingProvider,
+  ],
 })
 export class DeveloperAppsModule {}

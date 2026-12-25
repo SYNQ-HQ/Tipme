@@ -172,6 +172,7 @@ export function useStaff(
 ): {
   members: MemberRow[] | null | undefined;
   shares: BusinessShareRow[] | null | undefined;
+  reload: () => void;
 } {
   const [loaded, setLoaded] = useState<{
     id: string;
@@ -207,5 +208,5 @@ export function useStaff(
     return () => window.removeEventListener(SHARES_CHANGED, changed);
   }, [reload, onProposed]);
   const mine = loaded?.id === business.id ? loaded : null;
-  return { members: mine?.members, shares: mine?.shares };
+  return { members: mine?.members, shares: mine?.shares, reload };
 }

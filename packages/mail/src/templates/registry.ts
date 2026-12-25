@@ -77,11 +77,16 @@ import {
   proRenewalReminder,
 } from './types/pro-notices.js';
 import {
+  businessFreeLimitStarting,
   businessProEnded,
   businessProPriceNotice,
   businessProReceipt,
   businessProReminder,
   businessProRenewalFailed,
+  businessTipsNotPausing,
+  businessTipsPaused,
+  businessTipsPausing,
+  businessTipsResumed,
 } from './types/business-pro-notices.js';
 import { tipReceived } from './types/tip-received.js';
 import { collectReminder } from './types/collect-reminder.js';
@@ -110,6 +115,11 @@ import { announcement, serviceNotice } from './types/announcement.js';
 import { webhookEndpointDisabled } from './types/webhook-endpoint-disabled.js';
 import { developerLiveKeyCode } from './types/developer-live-key-code.js';
 import { apiKeyUsedInBrowser } from './types/api-key-used-in-browser.js';
+import {
+  withdrawalPinChanged,
+  withdrawalPinCode,
+  withdrawalPinLocked,
+} from './types/withdrawal-pin.js';
 import { developerLiveKeyMade } from './types/developer-live-key-made.js';
 import { developerAppReview } from './types/developer-app-review.js';
 import { apiKeyLeaked } from './types/api-key-leaked.js';
@@ -138,6 +148,11 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     businessProRenewalFailed,
     businessProEnded,
     businessProPriceNotice,
+    businessFreeLimitStarting,
+    businessTipsNotPausing,
+    businessTipsPaused,
+    businessTipsPausing,
+    businessTipsResumed,
     weeklyReport,
     monthlyRecap,
     emailVerificationLink,
@@ -209,6 +224,9 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     developerLiveKeyCode,
     apiKeyUsedInBrowser,
     developerLiveKeyMade,
+    withdrawalPinCode,
+    withdrawalPinChanged,
+    withdrawalPinLocked,
     developerAppReview,
     apiKeyLeaked,
     apiKeyRevokedByStaff,

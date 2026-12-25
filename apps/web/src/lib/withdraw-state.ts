@@ -597,10 +597,14 @@ export function withdrawSummary(
 export function withdrawRequestBody(
   amountMinor: bigint | number,
   shown: { feePaidBy: 'user' | 'tipme' } | null,
-): { amountMinor: string; feePaidBy?: 'user' | 'tipme' } {
-  return shown
-    ? { amountMinor: String(amountMinor), feePaidBy: shown.feePaidBy }
-    : { amountMinor: String(amountMinor) };
+  /** The person's withdrawal PIN, only from a screen that asks for it (ADR-0017). */
+  pin?: string,
+): { amountMinor: string; feePaidBy?: 'user' | 'tipme'; pin?: string } {
+  return {
+    amountMinor: String(amountMinor),
+    ...(shown ? { feePaidBy: shown.feePaidBy } : {}),
+    ...(pin === undefined ? {} : { pin }),
+  };
 }
 
 /**
@@ -634,6 +638,17 @@ export function withdrawLamp(
       return { tone: 'off', text: state.notice.title };
   }
 }
+
+/**
+ * A withdrawal PIN refusal (ADR-0017): nothing was recorded, the figures are unchanged, and the PIN
+ * step says why. Only a screen that asks for the PIN sends one.
+ */
+export const isPinRefusal = (code: string | undefined): boolean =>
+  code !== undefined && code.startsWith('WITHDRAWAL_PIN_');
+
+/** A screen with no PIN step, refused for the PIN. */
+export const PIN_NOT_ASKED_HERE =
+  'This withdrawal needs your withdrawal PIN, and this screen can’t ask for it yet. Nothing was sent. Your money is safe.';
 
 /** Refused before anything was recorded; the page's own state says why, so no message is added. */
 const SHOWN_BY_PAGE: ReadonlySet<string> = new Set([
@@ -686,6 +701,8 @@ export function withdrawRefusal(code: string | undefined): {
         'This withdrawal may already be on its way. Check your dashboard before asking again.',
       reload: false,
     };
+  // The business screen can't ask for the PIN yet. Refused before anything was recorded.
+  if (isPinRefusal(code)) return { message: PIN_NOT_ASKED_HERE, reload: false };
   // Any other failure may have followed a request that arrived. The key stays, so the same amount
   // again can't withdraw twice, but it must not read as nothing happened.
   return {

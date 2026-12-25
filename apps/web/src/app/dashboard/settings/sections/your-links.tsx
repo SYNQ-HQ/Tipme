@@ -15,12 +15,11 @@ import {
 import { Button, Card, InputField, Slip } from '@tipme/ui';
 import { useRecipient } from '@/components/account/recipient-context';
 import { LinkBadge } from '@/components/profile/link-badge';
-import { apiFetch } from '@/lib/session-client';
+import { saveLinks } from '@/lib/save-links';
 import {
   addRow,
   editorFrom,
   hiddenStatus,
-  legacyPatch,
   moveRow,
   notShown,
   rowProblems,
@@ -252,19 +251,13 @@ export function YourLinks({
     setBusy(true);
     // An API from before social links has no links route: the old profile route takes the three
     // fixed links and the show switch.
-    const result = legacy
-      ? await apiFetch<MyProfile>('/v1/me/profile', {
-          method: 'PATCH',
-          body: legacyPatch(rows, draft.show),
-        })
-      : await apiFetch<MyProfile>('/v1/me/links', {
-          method: 'PUT',
-          body: {
-            links: toRequest(rows, plan),
-            show: draft.show,
-            ...(pro ? {} : { hidden: kept.map((link) => link.url) }),
-          },
-        });
+    const result = await saveLinks({
+      legacy,
+      plan,
+      rows,
+      show: draft.show,
+      kept,
+    });
     setBusy(false);
     if (result.ok) {
       setProfile(result.data);

@@ -25,6 +25,7 @@ import {
   returningPurchase,
   startPurchase,
   turnOffAutoRenew,
+  type BalanceResult,
 } from '@/lib/pro-buy';
 import { proPayOptions } from '@/lib/pro-pay-options';
 import { apiFetch } from '@/lib/session-client';
@@ -285,6 +286,15 @@ export function useProPlan() {
   const [renew, setRenew] = useState(false);
   const [renewOff, setRenewOff] = useState<'done' | 'failed' | null>(null);
 
+  // Back from the checkout can show this page again from the browser's own copy: free the buttons.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
   const load = useCallback(async () => {
     const result = await readMyPro();
     if (result.ok) {
@@ -355,22 +365,26 @@ export function useProPlan() {
     if (result.priceChanged) void load();
   };
 
-  const buyFromBalance = async () => {
-    if (!price) return;
+  /** The answer is for a caller with its own steps (the redesign's PIN); others read `problem`. */
+  const buyFromBalance = async (
+    pin?: string,
+  ): Promise<BalanceResult | undefined> => {
+    if (!pro || !price) return;
     setBusy(true);
     setProblem('');
-    const result = await payFromBalance(price.amountMinor);
+    const result = await payFromBalance(price.amountMinor, pro, pin);
     setBusy(false);
     setConfirmingBuy(false);
     if (!result.ok) {
       setProblem(result.message);
-      if (result.priceChanged) void load();
-      return;
+      if (result.priceChanged || result.unsure) void load();
+      return result;
     }
     const { status, purchaseId } = result.purchase;
     if (status === 'PAID') settle('paid');
     else if (status === 'FAILED') settle('failed');
-    else followBalance(purchaseId);
+    else if (purchaseId) followBalance(purchaseId);
+    return result;
   };
 
   const stopRenewing = async () => {
@@ -403,6 +417,8 @@ export function useProPlan() {
     paidMonth,
     fromDate,
     balanceOn,
+    /** What the balance holds, when the server has said; null when it hasn't. */
+    balanceMinor: balanceFacts.availableMinor,
     renewOn,
     renewOffered,
     renew,
@@ -412,6 +428,7 @@ export function useProPlan() {
     confirmingBuy,
     setConfirmingBuy,
     problem,
+    clearProblem: () => setProblem(''),
     resumeHref,
     openHref,
     buy,

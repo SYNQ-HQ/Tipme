@@ -1,0 +1,358 @@
+/*
+ * The redesigned My QR and its square card (approved on the review board, 24 Dec 2026), behind
+ * dashboard_redesign: every rule sits under .dr. The white panel and its fields are
+ * dashboard-redesign-withdraw.css's, the heart dashboard-redesign-lookback.css's. The code's own
+ * squares are never recoloured here: they stay dark on white in every look.
+ */
+
+/* ---------- the two sides ---------- */
+.dr .dr-qr {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.dr .dr-qr .dr-panel {
+  --dr-card-line: var(--dr-sheet-line);
+  --dr-card-quiet: var(--dr-sheet-quiet);
+}
+.dr .dr-qr .dr-panel h3 {
+  margin-top: 22px;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.dr .dr-field--first {
+  margin-top: 0;
+}
+.dr .dr-qr__card {
+  text-align: center;
+}
+.dr .dr-qr__card h2 {
+  margin: 14px 0 6px;
+  font-size: 19px;
+}
+.dr .dr-qr__card .dr-acts {
+  margin-top: 10px;
+}
+.dr .dr-qr__card .dr-acts .dr-btn {
+  margin-top: 0;
+}
+.dr .dr-qr__link {
+  margin: 12px 0 2px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dr .dr-qr .dr-qr__more {
+  margin-top: 10px;
+  padding-block: 6px;
+}
+.dr .dr-qr__more .dps-i {
+  width: 18px;
+  opacity: 0.5;
+}
+.dr .dr-plain {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.dr .dr-qrletters {
+  margin-top: 16px;
+}
+.dr:not([data-look='dark']) .dr-qrletters[aria-checked='false'] i {
+  background: #8b8596;
+}
+
+/* ---------- the square card ---------- */
+.dr .dr-square {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 18px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #88888822;
+}
+.dr .dr-qrcard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 5%;
+  box-shadow: inset 0 0 0 1px #0000001a;
+  container-type: inline-size;
+}
+.dr .dr-qrcard p {
+  max-width: 94%;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.dr .dr-qrcard__scan {
+  margin-bottom: 4cqw;
+  font-size: 7cqw;
+}
+/* --len: how many letters the username has, so a long one is smaller and never cut. */
+.dr .dr-qrcard__name {
+  margin-top: 4cqw;
+  font-size: min(6cqw, calc(92cqw / (var(--len, 1) * 0.6)));
+}
+.dr .dr-qrcode {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 66%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 7%;
+  background: #ffffff;
+}
+.dr .dr-qrcard[data-bare] .dr-qrcode {
+  width: 84%;
+}
+.dr .dr-qrcode :is(img, svg) {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+/* ---------- while a design is drawn, or can't be ---------- */
+.dr .dr-qrwait {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 8px;
+  text-align: center;
+}
+.dr .dr-qrwait .dr-heart {
+  width: min(56%, 200px);
+}
+.dr .dr-qrwait .dr-soft,
+.dr .dr-qrwait .dr-btn {
+  margin: 0;
+}
+/* A design that is here at once never flashes the heart. */
+.dr .dr-qrwait[role='status'] {
+  animation: dr-qr-wait 0.2s 0.2s both;
+}
+@keyframes dr-qr-wait {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- the designs ---------- */
+.dr .dr-qrtiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.dr .dr-qrtiles button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 0 4px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.dr .dr-qrtiles i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  margin-bottom: 5px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #0000001f;
+}
+.dr .dr-qrtiles [aria-pressed='true'] i {
+  box-shadow:
+    0 0 0 3px var(--dr-sheet),
+    0 0 0 6px #7a32f9;
+}
+.dr[data-look='dark'] .dr-qrtiles [aria-pressed='true'] i {
+  box-shadow:
+    0 0 0 3px var(--dr-sheet),
+    0 0 0 6px #b58cff;
+}
+.dr .dr-qrtiles img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dr .dr-qrtile__free svg {
+  width: 70%;
+  height: 70%;
+  border-radius: 8px;
+}
+.dr .dr-qrtile__none {
+  display: grid;
+  place-items: center;
+  opacity: 0.3;
+}
+.dr .dr-qrtiles em {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.dr .dr-qrtiles em .dps-i {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.5;
+}
+.dr .dr-panel .dr-tag--pro {
+  margin-left: 6px;
+  background: #eee9f7;
+  color: #3d3650;
+  letter-spacing: 0;
+}
+.dr[data-look='dark'] .dr-panel .dr-tag--pro {
+  background: #ffffff24;
+  color: #ffffff;
+}
+
+/* ---------- one of a few, on a white panel ---------- */
+.dr .dr-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.dr .dr-seg button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--dr-sheet-tile);
+  color: var(--dr-sheet-ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.dr .dr-seg [aria-pressed='true'] {
+  background: var(--dr-sheet-ink);
+  color: var(--dr-sheet);
+}
+.dr .dr-seg i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px #00000033,
+    0 0 0 1px #ffffff66;
+}
+
+/* ---------- the whole screen, to scan ---------- */
+.dr .dr-qrfull {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  text-align: center;
+  cursor: pointer;
+}
+.dr .dr-qrfull[hidden] {
+  display: none;
+}
+.dr .dr-qrfull .dr-qrcode {
+  width: min(82vw, 62vh);
+}
+.dr .dr-qrfull p {
+  max-width: 100%;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.dr .dr-qrfull__scan {
+  font-size: clamp(28px, 7vw, 44px);
+}
+.dr .dr-qrfull__name {
+  font-size: clamp(20px, 5vw, 30px);
+}
+.dr .dr-qrfull .dr-btn {
+  min-width: 110px;
+  min-height: 44px;
+  background: #88888844;
+}
+
+@media (max-width: 860px) {
+  .dr .dr-qr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The code first: it is what people come for. */
+  .dr .dr-qr__side {
+    order: -1;
+  }
+}
+@media (max-width: 640px) {
+  .dr .dr-square {
+    padding: 14px;
+  }
+  /* The heart's words and button need more room than a phone's square. */
+  .dr .dr-square:has(.dr-qrwait) {
+    aspect-ratio: auto;
+    min-height: 260px;
+  }
+  /* One row to swipe, to the panel's edges. */
+  .dr .dr-qrtiles {
+    display: flex;
+    gap: 10px;
+    margin-inline: -20px;
+    padding: 6px 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .dr .dr-qrtiles button {
+    flex: 0 0 88px;
+  }
+}
+@media (max-width: 374px) {
+  .dr .dr-qr__card .dr-acts .dr-btn {
+    flex: 1 1 40%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dr .dr-qrwait[role='status'] {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .dr .dr-qrtiles [aria-pressed='true'] i,
+  .dr .dr-seg [aria-pressed='true'] {
+    outline: 3px solid Highlight;
+  }
+}

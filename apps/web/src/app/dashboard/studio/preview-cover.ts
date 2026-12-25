@@ -12,6 +12,7 @@ import { draftCoverBand, liveCoverBand } from '../../../lib/own-cover.ts';
  * The cover the preview draws: the cover Publish would show.
  * - A draft photo: its own files, and only the renditions it lists (a cut that failed under load
  *   is never asked for).
+ * - One of TipMe's own covers, waiting for Publish: that cover, as the page's plan shows it.
  * - A draft removal: no photo; the cover the page would have without one (the chosen design or
  *   animation, else the automatic one), so each style draws its no-photo look.
  * - Otherwise the live cover. A photo comes from the owner's own route at its version, with its
@@ -29,8 +30,9 @@ export function previewCover(
       ...(draftCover.widths.length ? { widths: draftCover.widths } : {}),
       ...(draftCover.tallWidths.length ? { tall: draftCover.tallWidths } : {}),
     };
-  if (draftCover?.action === 'remove') {
-    const choice = profile.coverChoice;
+  if (draftCover) {
+    const choice =
+      draftCover.action === 'design' ? draftCover.choice : profile.coverChoice;
     return resolveCover({
       handle: profile.handle,
       coverPath: null,

@@ -5,8 +5,15 @@ import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { ReleaseFlagsScope } from '@/components/release-flags-slot';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { FrameDrawnAs } from '@/components/dashboard/drawn-as';
+import {
+  getDashboardRedesign,
+  holdsTrialTicket,
+} from '@/lib/dashboard-redesign-api';
 import { DashboardShell } from './dashboard-shell';
 import './dashboard.css';
+// The trial's question card on Home (25 Dec 2026), in each dashboard's own look.
+import '@/components/dashboard/trial-question.css';
 // The poster Home's rules (all under .dp), linked here rather than by PosterHome: imported by the
 // page, /dashboard linked it with its route and the nav's Home link prefetch preloaded it, unused,
 // on every other dashboard page (preload-warnings e2e, route-css.test.mjs).
@@ -92,6 +99,30 @@ import '@/components/dashboard-poster/developers/developers.css';
 // The poster welcome (the account entry board A6–A7), the same way: all under .acx. The signed-out
 // poster pages load the same sheet through next/dynamic (components/account-poster/account-poster-styles.tsx).
 import '@/components/account-poster/account-poster.css';
+// The redesigned dashboard (owner, 24 Dec 2026), behind dashboard_redesign: all under .dr, the new
+// frame's own <main>, linked here only (dashboard-redesign-css.test.mjs).
+import '@/components/dashboard-redesign/dashboard-redesign.css';
+// The heart's faces: their own sheet, which the website's lost page links too.
+import '@/components/heart/heart.css';
+import '@/components/dashboard-redesign/dashboard-redesign-tips.css';
+import '@/components/dashboard-redesign/dashboard-redesign-withdraw.css';
+import '@/components/dashboard-redesign/dashboard-redesign-home.css';
+import '@/components/dashboard-redesign/dashboard-redesign-moment.css';
+import '@/components/dashboard-redesign/dashboard-redesign-earnings.css';
+import '@/components/dashboard-redesign/dashboard-redesign-lookback.css';
+import '@/components/dashboard-redesign/dashboard-redesign-campaigns.css';
+import '@/components/dashboard-redesign/dashboard-redesign-qr.css';
+import '@/components/dashboard-redesign/dashboard-redesign-campaign.css';
+import '@/components/dashboard-redesign/dashboard-redesign-print.css';
+import '@/components/dashboard-redesign/dashboard-redesign-pro.css';
+import '@/components/dashboard-redesign/dashboard-redesign-settings.css';
+import '@/components/dashboard-redesign/dashboard-redesign-studio.css';
+import '@/components/dashboard-redesign/dashboard-redesign-menu.css';
+import '@/components/dashboard-redesign/dashboard-redesign-extras.css';
+import '@/components/dashboard-redesign/dashboard-redesign-work.css';
+import '@/components/dashboard-redesign/dashboard-redesign-business.css';
+import '@/components/dashboard-redesign/dashboard-redesign-codes.css';
+import '@/components/dashboard-redesign/dashboard-redesign-developers.css';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Dashboard | TipMe' },
@@ -122,17 +153,27 @@ export default function DashboardLayout({
 }
 
 /**
- * The shell, with the dashboard_poster switch read on the server for this request (a failed read
- * is off: today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
+ * The shell, with the dashboard_poster and dashboard_redesign switches (and whether this person is
+ * trying either dashboard) read on the server for this
+ * request (a failed read keeps the last answer; with none, today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
  */
 async function DashboardFrame({ children }: { children: React.ReactNode }) {
-  const poster = await getDashboardPosterOn();
+  const [poster, redesignBy, trialTicket] = await Promise.all([
+    getDashboardPosterOn(),
+    getDashboardRedesign(),
+    holdsTrialTicket(),
+  ]);
   return (
     <PaymentModeScope>
       {/* Business sign-up: the flags for the shell (account-only mode, the switcher). */}
       <ReleaseFlagsScope>
-        <DashboardShell pilotNotice={<PilotNotice />} poster={poster}>
-          {children}
+        <DashboardShell
+          pilotNotice={<PilotNotice />}
+          poster={poster}
+          redesignBy={redesignBy}
+          trialTicket={trialTicket}
+        >
+          <FrameDrawnAs redesign={redesignBy !== null}>{children}</FrameDrawnAs>
         </DashboardShell>
       </ReleaseFlagsScope>
     </PaymentModeScope>

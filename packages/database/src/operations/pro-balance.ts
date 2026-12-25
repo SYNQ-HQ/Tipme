@@ -15,6 +15,11 @@ import { committedAtProvider, holdsOf } from './payouts.js';
 import type { ProviderRole } from './payout-providers.js';
 import { startPaidPeriod } from './pro-periods.js';
 import {
+  assertWithdrawalPin,
+  checkWithdrawalPin,
+  type WithdrawalPinEntry,
+} from './withdrawal-pin.js';
+import {
   lockPurchase,
   move,
   proIdempotencyKey,
@@ -379,6 +384,11 @@ export async function buyProFromBalance(
     sealing: MailSealing;
     /** The live payments hold (spec 2026-12-14): a retry gets its purchase; nothing new moves. */
     held?: boolean;
+    /**
+     * The withdrawal PIN (ADR-0017): money leaving the balance for Pro asks for it as a withdrawal
+     * does. Left out while the `withdrawal_pin` switch is on, the payment is refused.
+     */
+    pin?: WithdrawalPinEntry;
     now: Date;
   },
 ): Promise<ProPurchaseView & { replayed: boolean }> {
@@ -407,8 +417,23 @@ export async function buyProFromBalance(
   }
   // Held: refused before the partner is read or any money is reserved.
   if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
-  /** Under the purchase's lock: a paused account, or a ledger below zero, spends nothing. */
+  // As a withdrawal: after the replay (a retry is never judged), before the partner is read or anything
+  // is written. A wrong try is committed before it throws.
+  const pinVersion = await checkWithdrawalPin(db, {
+    profileId: input.profileId,
+    pin: input.pin,
+    now,
+  });
+  /**
+   * Under the purchase's lock: a PIN replaced, locked or newly asked for since, a paused account, or a
+   * ledger below zero, spends nothing.
+   */
   const accountGuard = async (tx: Tx): Promise<bigint> => {
+    await assertWithdrawalPin(tx, {
+      profileId: input.profileId,
+      version: pinVersion,
+      now,
+    });
     const [hold] = await tx
       .select({ id: withdrawalHolds.id })
       .from(withdrawalHolds)

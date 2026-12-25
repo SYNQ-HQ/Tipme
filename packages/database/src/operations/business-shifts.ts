@@ -3,6 +3,10 @@ import { SHIFT_MAX_HOURS } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { managerOf, ownMembership } from './business-access.js';
+import {
+  assertTakesTipsHere,
+  lockBusinessOfMember,
+} from './business-free-limits.js';
 import { OperationError } from './errors.js';
 
 // TipMe for businesses, PR B6: on shift at a location. A shift is a row in business_shifts; at
@@ -98,19 +102,26 @@ export function expireShifts(
 /**
  * Puts a member on shift. Idempotent: an open, still-valid shift is returned as it is. An open
  * shift that ran out is closed 'expired' first. Refused at a closed location (not found) and at a
- * business that is not verified (BUSINESS_NOT_VERIFIED): nobody can be tipped there.
+ * business that is not verified (BUSINESS_NOT_VERIFIED): nobody can be tipped there. With
+ * `freeLimitsOn` (the business_free_limits switch), also where their tips are paused
+ * (TIPS_PAUSED_HERE), read under the business's lock.
  */
 export async function startShift(
   db: Database,
   actor: ShiftActor,
   memberId: string,
   now: Date = new Date(),
+  opts: { freeLimitsOn?: boolean } = {},
 ): Promise<{ startedAt: string } & ShiftChange> {
   return db.transaction(async (tx) => {
+    // The business before the member, as everywhere: a choice or a lapse lands before or after.
+    if (opts.freeLimitsOn && UUID.test(memberId))
+      await lockBusinessOfMember(tx, memberId);
     const member = await memberFor(tx, actor, memberId);
     if (member.closed_at !== null) throw new OperationError('NO_MEMBERSHIP');
     if (member.business_status !== 'verified')
       throw new OperationError('BUSINESS_NOT_VERIFIED');
+    if (opts.freeLimitsOn) await assertTakesTipsHere(tx, member.member_id, now);
     await expireOpen(tx, member.member_id, now);
     const open = await tx.execute<{ started_at: Date | string }>(sql`
       SELECT started_at FROM business_shifts

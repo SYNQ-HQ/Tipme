@@ -11,15 +11,17 @@ import { lastAtBusiness } from '@/lib/recognition';
 
 // The memory changes only when this browser pays a tip, never while this page is open.
 const noSubscription = () => () => {};
-function rememberedHandle(business: string): string | null {
+function rememberedTip(business: string) {
   let storage: Storage | undefined;
   try {
     storage = localStorage;
   } catch {
     storage = undefined;
   }
-  return lastAtBusiness(storage, business)?.handle.toLowerCase() ?? null;
+  return lastAtBusiness(storage, business);
 }
+const rememberedHandle = (business: string): string | null =>
+  rememberedTip(business)?.handle.toLowerCase() ?? null;
 
 const starts = (name: string, query: string) =>
   name.toLocaleLowerCase('en').startsWith(query.toLocaleLowerCase('en'));
@@ -52,6 +54,11 @@ export function useStaffPicker({
   const againHandle = useSyncExternalStore(
     noSubscription,
     () => rememberedHandle(business),
+    () => null,
+  );
+  const againAt = useSyncExternalStore(
+    noSubscription,
+    () => rememberedTip(business)?.at ?? null,
     () => null,
   );
   const again = againHandle
@@ -116,6 +123,8 @@ export function useStaffPicker({
     search,
     pathOf,
     again,
+    /** When that tip was paid. */
+    againAt,
     wanted,
     shown,
     onToday,

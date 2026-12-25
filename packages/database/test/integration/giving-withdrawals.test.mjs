@@ -224,6 +224,20 @@ test('the owner withdraws to the checked bank', async (t) => {
   assert.equal(balance.availableMinor, OWED - 100_000n * NAIRA);
 });
 
+test('the withdrawal PIN switch asks nothing of an organisation (ADR-0017)', async (t) => {
+  const { db, q, org, organisationId } = await setUp(t);
+  await q(
+    `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+     VALUES ('withdrawal_pin', true, 'staff', now(), 'Test')`,
+  );
+  const made = await withdraw(db, {
+    organisationId,
+    userId: org.ownerId,
+    amountMinor: 100_000n * NAIRA,
+  });
+  assert.equal(made.replayed, false);
+});
+
 test('an HQ admin withdraws only when the owner allowed it', async (t) => {
   const { db, database, organisationId } = await setUp(t, {
     organisation: {

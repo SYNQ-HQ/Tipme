@@ -55,7 +55,12 @@ test('the price is never in the page’s code: it comes from the server', async 
   // offer chunks hold neither form of the price, so a match here is a hard-coded price). The
   // minifier writes number literals short: BigInt(500_000) ships as BigInt(5e5), and 250_000 as 25e4.
   for (const file of offer) {
-    const text = readFileSync(file, 'utf8');
+    // The standard tip choices (lib/tip-amounts.ts) can be packed into the same file. They are tips, not
+    // the price, so that exact list is left out; anything else still fails.
+    const text = readFileSync(file, 'utf8').replaceAll(
+      'presetsMinor:["200000","500000","1000000"]',
+      '',
+    );
     for (const price of ['5,000', '500000', '5e5', '2,500', '250000', '25e4'])
       expect(text, `${file}: ${price}`).not.toContain(price);
   }

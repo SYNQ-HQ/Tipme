@@ -33,6 +33,8 @@ export function useHandleClaim({
     status: HandleStatus;
     handle: string | null;
   } | null>(null);
+  // The name whose check never answered: the redesigned sign up says so rather than look for ever.
+  const [missed, setMissed] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,6 +46,7 @@ export function useHandleClaim({
         `/v1/handles/${encodeURIComponent(value)}/availability`,
       ).then((result) => {
         if (result.ok) setCheck({ for: value, ...result.data });
+        setMissed(result.ok ? '' : value);
       });
     }, 300);
     return () => clearTimeout(timer);
@@ -86,5 +89,17 @@ export function useHandleClaim({
     );
   };
 
-  return { id, host, raw, type, available, message, error, busy, claim };
+  const unchecked = !current && missed !== '' && missed === raw.trim();
+  return {
+    id,
+    host,
+    raw,
+    type,
+    available,
+    message,
+    error,
+    unchecked,
+    busy,
+    claim,
+  };
 }

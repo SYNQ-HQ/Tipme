@@ -1,0 +1,171 @@
+/*
+ * The heart and its faces (approved on the review board, 24 Dec 2026), and the heart people can
+ * squeeze. Drawn by components/dashboard-redesign/heart.tsx and heart-button.tsx. Its own sheet
+ * because the website's lost page uses it too: that page and the dashboard's layout both link it.
+ */
+.dr-heart {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 62%;
+  aspect-ratio: 1;
+  transform-origin: 50% 88%;
+}
+.dr-heart > img,
+.dr-heart > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+.dr-heart--count > img + img,
+.dr-heart--count[data-shut] > img:first-child {
+  opacity: 0;
+}
+.dr-heart--count[data-shut] > img + img {
+  opacity: 1;
+}
+.dr-heart__eyes {
+  position: absolute;
+  inset: 0;
+  transform: translate(var(--x), var(--y));
+}
+.dr-heart__eyes img {
+  position: absolute;
+  top: 37%;
+  width: 9.22%;
+  max-width: none;
+  height: 10.94%;
+}
+.dr-heart path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dr-heart__mouth {
+  stroke: #0d0713;
+  stroke-width: 15;
+}
+.dr-heart__light {
+  opacity: 0.75;
+  stroke: #a26bff;
+  stroke-width: 13;
+}
+.dr-heart__brow {
+  stroke: #1d1330;
+  stroke-width: 12;
+}
+.dr-heart[data-mood='busy'] {
+  animation: dr-heart-rock 1.8s ease-in-out infinite;
+}
+.dr-heart[data-mood='busy'] .dr-heart__eyes {
+  animation: dr-heart-read 1.8s steps(1) infinite;
+}
+.dr-heart[data-mood='wonder'] .dr-heart__eyes {
+  animation: dr-heart-glance 5s steps(1) infinite;
+}
+@keyframes dr-heart-rock {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-2%);
+  }
+}
+@keyframes dr-heart-read {
+  0% {
+    transform: translate(-2.2%, 1.4%);
+  }
+  33% {
+    transform: translate(0, 1.6%);
+  }
+  66% {
+    transform: translate(2.2%, 1.4%);
+  }
+}
+@keyframes dr-heart-glance {
+  0% {
+    transform: translate(1.7%, -1.5%);
+  }
+  55% {
+    transform: translate(-1.7%, -1.3%);
+  }
+}
+
+/* ---------- one to squeeze ---------- */
+.dr-squeeze {
+  position: relative;
+  display: block;
+  width: min(220px, 56vw);
+  margin: 0 auto;
+  padding: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #cdb4ff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dr-squeeze--small {
+  width: 148px;
+  padding: 14px;
+}
+.dr-squeeze .dr-heart {
+  width: 100%;
+}
+.dr-squeeze .dr-heart .dr-heart__eyes {
+  animation: none;
+  transition: transform 0.18s ease-out;
+}
+.dr-squeeze__shut {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  opacity: 0;
+}
+.dr-squeeze__box {
+  position: relative;
+  display: block;
+  transform-origin: 50% 88%;
+}
+.dr-squeeze[data-shut] .dr-heart {
+  opacity: 0;
+}
+.dr-squeeze[data-shut] .dr-squeeze__shut {
+  opacity: 1;
+}
+.dr-squeeze__up {
+  position: absolute;
+  top: 8%;
+  left: var(--left);
+  width: 26px;
+  height: 26px;
+  background: #ffffff;
+  clip-path: path(
+    'M13 23C5 17 1 12 1 7.500a6 6 0 0 1 12-1.500 6 6 0 0 1 12 1.500C25 12 21 17 13 23z'
+  );
+  animation: dr-squeeze-up 0.9s ease-out both;
+  pointer-events: none;
+}
+@keyframes dr-squeeze-up {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-70px) scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dr-heart,
+  .dr-heart .dr-heart__eyes {
+    animation: none !important;
+    transition: none !important;
+  }
+  .dr-squeeze__up {
+    display: none;
+  }
+}

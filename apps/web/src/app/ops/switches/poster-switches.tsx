@@ -14,6 +14,7 @@ import { Banner } from '@/components/dashboard-poster';
 import { useCountUp } from '@/components/dashboard-poster/lower/use-count-up';
 import { ActionOutcome } from '@/components/ops/action-outcome';
 import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-emails';
+import { DashboardTrialPeople } from '@/components/ops/dashboard-trial-people';
 import {
   OpsCard,
   PosterHead,
@@ -188,6 +189,16 @@ export function PosterSwitches() {
           <div className="ops-dps-page ops-today">
             <DashboardPreviewEmails
               items={state.dashboardPreview ?? []}
+              switchOn={openedItem.on}
+              onChanged={read}
+            />
+          </div>
+        )}
+        {/* dashboard_redesign's side-by-side trial (25 Dec 2026), as on today's card. */}
+        {openedItem?.key === 'dashboard_redesign' && state && (
+          <div className="ops-dps-page ops-today">
+            <DashboardTrialPeople
+              items={state.dashboardTrial ?? []}
               switchOn={openedItem.on}
               onChanged={read}
             />

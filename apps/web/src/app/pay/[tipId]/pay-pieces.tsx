@@ -17,6 +17,7 @@ import {
 import { hasAvatar } from '@/lib/avatar-source';
 import { formatNaira } from '@/lib/demo-amount';
 import type { TransferDetails } from '@/lib/pay/pay-flow';
+import { currentToken, withToken } from '@/lib/receipt-token';
 import { safeReturnHref } from '@/lib/return-back';
 
 // The drawn pieces of TipMe's own payment page (boards PY1–PY4). Words and layout are the board's.
@@ -55,6 +56,38 @@ export function BackLink({ view }: { view: TipPaymentView }) {
   return (
     <a className="tpr-glink" href={back.href} rel="noreferrer">
       {back.label}
+    </a>
+  );
+}
+
+/** The tip's receipt with its token, to open on another phone. */
+export function receiptLinkOf(tipId: string): string {
+  const link = `${location.origin}/tip/${tipId}`;
+  const token = currentToken(tipId);
+  return token ? `${link}#t=${token}` : link;
+}
+
+export function ReceiptLink({
+  tipId,
+  className,
+  children,
+}: {
+  tipId: string;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <a
+      className={className}
+      href={`/tip/${tipId}`}
+      onClick={(event) => {
+        // Where this browser keeps nothing, the link carries the receipt's token in its fragment.
+        const token = currentToken(tipId);
+        if (token)
+          event.currentTarget.href = withToken(`/tip/${tipId}`, tipId, token);
+      }}
+    >
+      {children}
     </a>
   );
 }
@@ -365,7 +398,7 @@ export function GhostButton({
 }
 
 /** Copies, and says so for a few seconds. */
-function useCopied(): [boolean, (text: string) => void] {
+export function useCopied(): [boolean, (text: string) => void] {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -397,7 +430,7 @@ export function CopyLinkButton({ link }: { link: () => string }) {
 }
 
 /** 0000 000 000, as bank apps group it. */
-const grouped = (account: string) =>
+export const grouped = (account: string) =>
   /^\d{10}$/.test(account)
     ? `${account.slice(0, 4)} ${account.slice(4, 7)} ${account.slice(7)}`
     : account;
@@ -453,23 +486,28 @@ export function useTimeLeft(until: number | null): number {
 
 export const isLow = (left: number) => left < LOW_MS;
 
-/** The clock. Screen readers hear it at 5 minutes and at 1 minute, never every second. */
-export function TimeLeft({ left }: { left: number }) {
+/** The clock's figures. Screen readers hear it at 5 minutes and at 1 minute, never every second. */
+export function clockOf(left: number): { time: string; said: string } {
   const seconds = Math.ceil(left / 1000);
+  return {
+    time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+    said:
+      seconds <= 60
+        ? 'Less than 1 minute left to send it.'
+        : seconds <= 300
+          ? 'Less than 5 minutes left to send it.'
+          : '',
+  };
+}
+
+export function TimeLeft({ left }: { left: number }) {
+  const { time, said } = clockOf(left);
   const low = isLow(left);
-  const said =
-    seconds <= 60
-      ? 'Less than 1 minute left to send it.'
-      : seconds <= 300
-        ? 'Less than 5 minutes left to send it.'
-        : '';
   return (
     <>
       <p className={`pay-left${low ? ' pay-left--low' : ''}`}>
         <span>{low ? 'Almost out of time' : 'Time left to send it'}</span>
-        <b role="timer">
-          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-        </b>
+        <b role="timer">{time}</b>
       </p>
       <span className="tpr-sr" aria-live="polite">
         {said}

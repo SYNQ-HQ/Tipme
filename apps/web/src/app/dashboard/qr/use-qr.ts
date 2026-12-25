@@ -46,7 +46,20 @@ export const isFree = (id: string) =>
  * lettering switch, and the vector file. Without it the hook is exactly today's, so today's page
  * ignores a look saved from the poster.
  */
-export function useQr({ extras = false }: { extras?: boolean } = {}) {
+export function useQr({
+  extras = false,
+  start = PAGE_LINK,
+  only,
+  artSize = 1024,
+}: {
+  extras?: boolean;
+  /** The link chosen first: a campaign's ending, when a campaign opened the screen (the redesign). */
+  start?: string;
+  /** The one campaign this code is for, already loaded by the caller: no list, no choice. */
+  only?: string;
+  /** How sharp a Pro design is drawn, in pixels across. */
+  artSize?: number;
+} = {}) {
   const id = useId();
   const { profile, setProfile } = useRecipient();
   const origin = useSyncExternalStore(
@@ -55,29 +68,40 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     () => '',
   );
   // Which link the code leads to: the page, or one of its campaigns (poster only).
-  const [which, setWhich] = useState<string>(PAGE_LINK);
+  const [which, setWhich] = useState<string>(start);
   const [campaigns, setCampaigns] = useState<CampaignList['campaigns'] | null>(
     null,
   );
+  const [campaignsFailed, setCampaignsFailed] = useState(false);
   useEffect(() => {
-    if (!extras) return;
+    if (!extras || only) return;
     let live = true;
     void apiFetch<CampaignList>('/v1/me/campaigns').then((result) => {
-      if (live && result.ok) setCampaigns(result.data.campaigns);
+      if (!live) return;
+      if (result.ok) setCampaigns(result.data.campaigns);
+      else setCampaignsFailed(true);
     });
     return () => {
       live = false;
     };
-  }, [extras]);
+  }, [extras, only]);
   const targets = qrTargets(campaigns);
   // A campaign that never loaded (or is gone) is the page link: never a dead link on a card. A
   // stopped one stays a choice: its link still opens the page.
-  const target = targets.some((t) => t.id === which) ? which : PAGE_LINK;
+  const target =
+    only ?? (targets.some((t) => t.id === which) ? which : PAGE_LINK);
+  // A campaign asked for by address: until the list answers, the code shown would be the page's.
+  const asked = start !== PAGE_LINK && which === start && target === PAGE_LINK;
+  const finding = asked && campaigns === null && !campaignsFailed;
+  const notFound = asked && !finding;
   // The code carries a QR tag so scans can be counted (PR-009); the printed text stays plain.
   const { link, url, label } = qrTarget(origin, profile.handle, target);
   // The choice shows at once; the saved profile catches up (and wins back if saving fails).
   const [chosen, setChosen] = useState<string | null>(null);
   const pro = profile.plan === 'pro';
+  // Asked again: the list of designs, and a design that didn't draw (the redesign's Try again).
+  const [listTries, setListTries] = useState(0);
+  const [artTries, setArtTries] = useState(0);
   const [designs, setDesigns] = useState<QrArtItem[] | null>(null);
   const [designsFailed, setDesignsFailed] = useState(false);
   // A thumbnail whose picture didn't load is left out, never shown as a broken image (UI audit).
@@ -149,8 +173,8 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
       : undefined;
   const art = useArtImage(
     design ? design.id : null,
-    1024,
-    profile.plan,
+    artSize,
+    `${profile.plan}${artTries || ''}`,
     target === PAGE_LINK ? undefined : target,
     artColour,
   );
@@ -210,14 +234,14 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     let live = true;
     void apiFetch<QrArtCatalogue>('/v1/me/qr-art').then((result) => {
       if (!live) return;
+      setDesignsFailed(!result.ok);
       if (result.ok) setDesigns(result.data.items);
-      else setDesignsFailed(true);
     });
     return () => {
       live = false;
     };
     // Again when the plan changes: which designs are locked comes from this list.
-  }, [pro]);
+  }, [pro, listTries]);
 
   const pick = (styleId: string) => {
     if (isFree(styleId) || pro) {
@@ -416,7 +440,8 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
       if (latest) setSaved('We couldn’t save that. Please try again.');
     }
   };
-  const chooseCodeColour = (value: CodeColour) =>
+  /** null: back to the design's own colours. */
+  const chooseCodeColour = (value: CodeColour | null) =>
     saveLook({ codeColour: value }, { qrCodeColour: value }, 'Colour saved');
   const chooseCardColour = (value: CardColour) =>
     saveLook(
@@ -495,6 +520,8 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     profile,
     targets,
     target,
+    finding,
+    notFound,
     setTarget: setWhich,
     codeColour,
     cardColour,
@@ -505,6 +532,9 @@ export function useQr({ extras = false }: { extras?: boolean } = {}) {
     downloadSvg,
     paper,
     paperPicture,
+    font: font?.family,
+    reloadDesigns: () => setListTries((n) => n + 1),
+    redraw: () => setArtTries((n) => n + 1),
     link,
     label,
     pro,
