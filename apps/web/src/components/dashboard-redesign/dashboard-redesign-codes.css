@@ -1,0 +1,148 @@
+/*
+ * The redesigned Create your business and Print your codes (approved on the review board, 24 Dec
+ * 2026). Behind dashboard_redesign: every rule sits under .dr. The fields are Settings', the choices
+ * the tips sheet's.
+ */
+
+/* ---------- Create your business ---------- */
+.dr .dr-apply fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.dr .dr-apply fieldset + fieldset {
+  margin-top: 10px;
+}
+.dr .dr-apply .dr-problem:empty {
+  min-height: 0;
+  margin: 0;
+}
+.dr .dr-apply legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+.dr .dr-apply legend + * {
+  clear: both;
+}
+.dr .dr-apply .dr-btn--purple {
+  margin-top: 18px;
+}
+.dr .dr-apply__said {
+  margin-bottom: 10px;
+}
+.dr .dr-applied {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 28px 20px 30px;
+  text-align: center;
+}
+.dr .dr-applied .dr-squeeze {
+  margin-bottom: 18px;
+}
+.dr .dr-applied h1 {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.dr .dr-applied .dr-acts {
+  justify-content: center;
+}
+
+/* ---------- Print your codes ---------- */
+.dr .dr-codes {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.dr .dr-codes .dr-choices small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dr-codes .dr-codes__go {
+  margin-top: 20px;
+}
+.dr .dr-codes .dr-btn .dps-i {
+  width: 20px;
+  height: 20px;
+}
+.dr .dr-codes__sheets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-codes__sheets[data-shape='badge'] {
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+}
+.dr .dr-codes__sheets canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 148 / 210;
+  border-radius: 10px;
+  background: #ffffff;
+}
+.dr .dr-codes__sheets [data-shape='badge'] canvas {
+  aspect-ratio: 85 / 55;
+}
+@media (max-width: 860px) {
+  .dr .dr-codes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- on paper: each sheet alone on its page, edge to edge ---------- */
+@media print {
+  .dr:has(.dr-codes__sheets)
+    :not(:has(.dr-codes__sheets), .dr-codes__sheets, .dr-codes__sheets *) {
+    display: none !important;
+  }
+  .dr:has(.dr-codes__sheets),
+  .dr :is(.dr-in, .dr-page, .dr-codes):has(.dr-codes__sheets),
+  .dr .dr-codes__sheets,
+  .dr .dr-codes__sheets[data-shape] {
+    display: block;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  .dr .dr-codes__sheets li {
+    page: business-sign;
+    break-after: page;
+    break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .dr .dr-codes__sheets li[data-shape='tent'] {
+    page: business-tent;
+  }
+  .dr .dr-codes__sheets li[data-shape='badge'] {
+    page: business-badge;
+  }
+  .dr .dr-codes__sheets li:last-child {
+    break-after: auto;
+  }
+  .dr .dr-codes__sheets li canvas {
+    max-height: 100vh;
+    border-radius: 0;
+    object-fit: contain;
+  }
+}
+
+/* On a dark panel an empty circle or box is dark too, so the chosen one stands out. */
+.dr[data-look='dark'] .dr-choices input {
+  color-scheme: dark;
+  accent-color: #b58cff;
+}

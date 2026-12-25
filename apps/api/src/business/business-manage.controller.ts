@@ -36,7 +36,6 @@ import {
   updateLocation,
   featureOn,
   type MailSealing,
-  withBusinessPlan,
 } from '@tipme/database';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -50,6 +49,7 @@ import { DatabaseProvider } from '../infra/database.js';
 import { BusinessEnabledGuard } from './business-enabled.guard.js';
 import { BusinessSignupEnabledGuard } from './business-signup.guard.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
+import { detailWithPlan } from './business-detail.js';
 import { signalBusiness } from './business-live.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 
@@ -71,11 +71,8 @@ export class BusinessManageController {
     private readonly publishLive: PublishLive = async () => undefined,
   ) {}
 
-  /** Business Pro: the plan, usage and lapse join the detail only with the business_pro switch on. */
-  private async withPlan(detail: BusinessDetail): Promise<BusinessDetail> {
-    return (await this.businessPro())
-      ? withBusinessPlan(this.database.db, detail)
-      : detail;
+  private withPlan(detail: BusinessDetail): Promise<BusinessDetail> {
+    return detailWithPlan(this.database.db, detail);
   }
 
   private businessPro(): Promise<boolean> {

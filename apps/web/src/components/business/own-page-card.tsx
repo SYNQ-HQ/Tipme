@@ -18,6 +18,24 @@ function hiddenNow(): boolean {
   }
 }
 
+/** Whether to offer a login with no page its own one, and "Not now" (hidden here for 90 days). */
+export function useOwnPageOffer(always = false) {
+  // The dashboard draws in the browser only (after the login is read), so this device's choice is
+  // read as the card first draws.
+  const [hidden, setHidden] = useState(
+    () => !always && typeof window !== 'undefined' && hiddenNow(),
+  );
+  const notNow = () => {
+    try {
+      localStorage.setItem(HIDDEN_UNTIL, String(Date.now() + NINETY_DAYS_MS));
+    } catch {
+      // Storage blocked: hidden for this visit only.
+    }
+    setHidden(true);
+  };
+  return { hidden, notNow };
+}
+
 export function OwnPageCard({
   place = 'business',
   businessName,
@@ -28,22 +46,10 @@ export function OwnPageCard({
 }) {
   const id = useId();
   const router = useRouter();
-  // The dashboard draws in the browser only (after the login is read), so this device's choice is
-  // read as the card first draws.
-  const [hidden, setHidden] = useState(
-    () => place === 'business' && typeof window !== 'undefined' && hiddenNow(),
-  );
+  const { hidden, notNow } = useOwnPageOffer(place === 'settings');
   const [claiming, setClaiming] = useState(false);
   if (hidden) return null;
 
-  const notNow = () => {
-    try {
-      localStorage.setItem(HIDDEN_UNTIL, String(Date.now() + NINETY_DAYS_MS));
-    } catch {
-      // Storage blocked: hidden for this visit only.
-    }
-    setHidden(true);
-  };
   const title = place === 'settings' ? 'Your own page' : 'Want tips yourself?';
   return (
     <section

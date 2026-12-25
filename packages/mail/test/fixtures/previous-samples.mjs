@@ -169,4 +169,14 @@ export const PREVIOUS_SAMPLES = {
   business_pro_renewal_failed: MAIL_TYPES.business_pro_renewal_failed.sample,
   business_pro_ended: MAIL_TYPES.business_pro_ended.sample,
   business_pro_price_notice: MAIL_TYPES.business_pro_price_notice.sample,
+  // Business Free's limits after Business Pro (24 Dec 2026): new types.
+  business_free_limit_starting: MAIL_TYPES.business_free_limit_starting.sample,
+  business_tips_paused: MAIL_TYPES.business_tips_paused.sample,
+  business_tips_resumed: MAIL_TYPES.business_tips_resumed.sample,
+  business_tips_pausing: MAIL_TYPES.business_tips_pausing.sample,
+  business_tips_not_pausing: MAIL_TYPES.business_tips_not_pausing.sample,
+  // The withdrawal PIN (ADR-0017): new types.
+  withdrawal_pin_code: MAIL_TYPES.withdrawal_pin_code.sample,
+  withdrawal_pin_changed: MAIL_TYPES.withdrawal_pin_changed.sample,
+  withdrawal_pin_locked: MAIL_TYPES.withdrawal_pin_locked.sample,
 };

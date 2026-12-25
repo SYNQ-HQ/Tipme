@@ -364,13 +364,15 @@ export function lapseBanner(
 }
 
 /**
- * What a Studio answer holds for the cover, waiting for Publish: a draft 'replace' is a new photo,
+ * What a Studio answer holds for the cover, waiting for Publish: a draft 'replace' is a new photo
+ * and a draft 'design' one of TipMe's own covers, both new;
  * a draft 'remove' a removal. `draftCover` absent from an older API: nothing.
  */
 export const studioCoverNote = (studio: {
   draftCover?: { action?: string } | null;
 }): StudioCoverNote =>
-  studio.draftCover?.action === 'replace'
+  studio.draftCover?.action === 'replace' ||
+  studio.draftCover?.action === 'design'
     ? 'new'
     : studio.draftCover?.action === 'remove'
       ? 'removal'

@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import * as ops from '../../packages/database/dist/index.js';
-import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import {
+  openTestDatabase,
+  queuedMail,
+} from '../../packages/database/dist/test-support.js';
 import { UncertainProviderOutcomeError } from '../../packages/payments/dist/index.js';
 import { setSwitch } from './helpers.mjs';
 import { eq } from '../../packages/database/node_modules/drizzle-orm/index.js';
@@ -665,6 +668,81 @@ test('withdraw needs the owner’s verification and bank-name check', async () =
   assert.equal(
     await refusal(withdraw(app, APP_NET, { ownerUserId: await userOf(ADA) })),
     'OAUTH_APP_NOT_FOUND',
+  );
+});
+
+test('with the withdrawal PIN on, App earnings take the owner’s PIN; a retry is never judged; a PIN replaced meanwhile stops it', async (t) => {
+  t.after(() => setSwitch(database.pool, 'withdrawal_pin', false));
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  const sealing = ops.mailSealing(Buffer.alloc(32, 7));
+  const secret = 'test-auth-code-secret-at-least-32-chars!';
+  const userId = await userOf(TOBI);
+  await q(
+    `UPDATE users SET email = 'tobi-app@example.test', email_verified_at = now() WHERE id = $1`,
+    [userId],
+  );
+  const setPin = async (pin) => {
+    await ops.requestWithdrawalPinCode(database.db, sealing, {
+      userId,
+      secret,
+    });
+    const [mail] = (
+      await queuedMail(database.db, sealing, { limit: 100 })
+    ).filter((sent) => sent.type === 'withdrawal_pin_code');
+    return ops.setWithdrawalPin(database.db, sealing, {
+      userId,
+      code: mail.data.code,
+      pin,
+      secret,
+    });
+  };
+  const withPin = (entered, more = {}) =>
+    withdraw(app, APP_NET, { pin: { entered, secret, sealing }, ...more });
+  await setSwitch(database.pool, 'withdrawal_pin', true);
+  assert.equal(await refusal(withPin('4826')), 'WITHDRAWAL_PIN_NOT_SET');
+  assert.equal((await setPin('4826')).status, 'set');
+  assert.equal(
+    await refusal(withdraw(app, APP_NET)),
+    'WITHDRAWAL_PIN_REQUIRED',
+  );
+  assert.equal(await refusal(withPin('9043')), 'WITHDRAWAL_PIN_WRONG');
+  assert.equal((await q('SELECT 1 FROM payouts')).length, 0);
+
+  // Checked right, then the app is held by another transaction while the PIN is replaced.
+  const other = await database.pool.connect();
+  try {
+    await other.query('BEGIN');
+    await other.query('SELECT 1 FROM oauth_apps WHERE id = $1 FOR UPDATE', [
+      app.appId,
+    ]);
+    const waiting = refusal(withPin('4826'));
+    for (;;) {
+      const [{ n }] = await q(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      if (n > 0) break;
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    assert.equal((await setPin('7391')).status, 'reset');
+    await other.query('COMMIT');
+    assert.equal(await waiting, 'WITHDRAWAL_PIN_WAIT');
+  } finally {
+    other.release();
+  }
+  assert.equal((await q('SELECT 1 FROM payouts')).length, 0);
+
+  await q('UPDATE withdrawal_pins SET wait_until = NULL');
+  const key = randomUUID();
+  const made = await withPin('7391', { idempotencyKey: key });
+  const again = await withPin('9043', { idempotencyKey: key });
+  assert.equal(again.payoutId, made.payoutId);
+  assert.equal(
+    (await q('SELECT failures FROM withdrawal_pins'))[0].failures,
+    0,
   );
 });
 

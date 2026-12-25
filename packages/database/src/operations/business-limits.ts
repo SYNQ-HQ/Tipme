@@ -8,8 +8,8 @@ import { OperationError } from './errors.js';
  * Business Pro limits (owner, 14 Nov 2026; plan Task A4, ruling R4). Business Free: 3 staff and 1
  * location; Business Pro: 25 of each. Staff are distinct people (pages) with an open membership at
  * any of the business's locations, open or closed, never one of its open owners; inviting also
- * counts open staff invitations. A limit only stops adding: nobody already there is removed or
- * blocked, and no tip is ever refused because of one. Checked under the business row's lock, so two
+ * counts open staff invitations. These limits only stop adding: nobody already there is removed. Who
+ * can take tips once Business Pro has ended is business-free-limits.ts, behind its own switch. Checked under the business row's lock, so two
  * owners adding at once land one after the other.
  */
 

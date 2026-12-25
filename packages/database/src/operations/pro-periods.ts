@@ -264,7 +264,8 @@ export async function lockBusiness(tx: Tx, businessId: string) {
 
 /**
  * Rewrites `businesses.plan` from the business's paid months, under the business lock: pro while a
- * paid month covers now (grace included). Pro to free stamps `pro_lapsed_at`; free to pro clears it.
+ * paid month covers now (grace included). Pro to free stamps `pro_lapsed_at`; free to pro clears it,
+ * and with it the start of Business Free's limits, so everyone paused by them takes tips again at once.
  * A business's Pro never touches its owners' own pages.
  */
 export async function recomputeBusinessPlan(
@@ -289,7 +290,12 @@ export async function recomputeBusinessPlan(
     return { plan, changed: false, slug: business.slug };
   await tx
     .update(businesses)
-    .set({ plan, proLapsedAt: plan === 'free' ? now : null })
+    .set({
+      plan,
+      ...(plan === 'free'
+        ? { proLapsedAt: now }
+        : { proLapsedAt: null, freeLimitStartsAt: null }),
+    })
     .where(eq(businesses.id, businessId));
   return { plan, changed: true, slug: business.slug };
 }
@@ -320,6 +326,12 @@ export async function startBusinessPaidPeriod(
     input,
   );
   if (already) return { ...started, planChanged: false, slug: business.slug };
+  // A paid month: the start of Business Free's limits its owners were told of no longer holds, and
+  // the next end gives its own notice.
+  await tx
+    .update(businesses)
+    .set({ freeLimitStartsAt: null })
+    .where(eq(businesses.id, input.businessId));
   const { changed } = await recomputeBusinessPlan(
     tx,
     input.businessId,
@@ -543,6 +555,8 @@ export async function expireDuePeriods(
      * its plan recomputed, on the first run after it comes back on.
      */
     givingOn?: boolean;
+    /** The business_free_limits switch: "Business Pro ended" then says who can still take tips. */
+    freeLimitsOn?: boolean;
   },
 ): Promise<{
   changed: ProPlanChange[];
@@ -617,6 +631,7 @@ export async function expireDuePeriods(
                 businessId,
                 periodId: row.id,
                 now,
+                freeLimitsOn: input.freeLimitsOn ?? false,
               });
           },
         });

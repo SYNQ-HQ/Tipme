@@ -278,13 +278,18 @@ test('each call with a known key is logged by route pattern, and the key’s las
   assert.equal(rows[0].status, 200);
   assert.equal(rows[0].request_id, requestId);
   assert.ok(!JSON.stringify(rows).includes('secret-value'));
-  const [{ last_used_at }] = (
-    await database.pool.query(
-      'SELECT last_used_at FROM api_keys WHERE public_id = $1',
-      [id],
-    )
-  ).rows;
-  assert.ok(last_used_at);
+  // Saved beside the log row, not before it.
+  let lastUsedAt = null;
+  for (let i = 0; i < 50 && !lastUsedAt; i++) {
+    lastUsedAt = (
+      await database.pool.query(
+        'SELECT last_used_at FROM api_keys WHERE public_id = $1',
+        [id],
+      )
+    ).rows[0].last_used_at;
+    if (!lastUsedAt) await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.ok(lastUsedAt);
 });
 
 test('unknown routes and methods answer the public error shape', async () => {

@@ -1000,3 +1000,47 @@ test('"Change your cover photo" is hidden read-only, and off while a cover write
     new RegExp(TOP),
   );
 });
+
+// ---------------------------------------------------------------------------------------------
+// One of TipMe's own covers waits for Publish too (owner, 24 Dec 2026)
+
+const DESIGN = {
+  action: 'design',
+  choice: { design: 'lagoon', colour: null, animation: null, motion: null },
+  createdAt: '2026-12-24T10:00:00.000Z',
+};
+
+test('a TipMe cover waiting for Publish is a new cover, not a photo', () => {
+  assert.equal(studioCoverNote({ draftCover: DESIGN }), 'new');
+  assert.equal(coverPublishItem(DESIGN), 'New cover');
+  assert.equal(coverStatusLine(DESIGN, true, false), COVER_WORDS.draftPhoto);
+  // The live photo goes when it is published, so none is in play; it can still be kept.
+  assert.equal(coverHasPhoto(DESIGN, true), false);
+  assert.equal(keepLiveShown(DESIGN, true), true);
+  assert.equal(hasChangesToDiscard({}, 'same', DESIGN), true);
+});
+
+test('choosing a TipMe cover takes its turn with the other cover writes', async () => {
+  const adopted = [];
+  let answer;
+  const writes = coverWrites({
+    adopt: (facts) => adopted.push(facts.draftCover),
+    setBusy: () => {},
+    send: {
+      choose: () => new Promise((resolve) => (answer = resolve)),
+    },
+  });
+  const first = writes.choose({ design: 'lagoon' });
+  // Not sent, and said so: the caller asks again.
+  assert.equal(await writes.choose({ design: 'danfo' }), null);
+  answer({ ok: true, studio: { draft: {}, check: {}, draftCover: DESIGN } });
+  assert.deepEqual(await first, { ok: true });
+  assert.deepEqual(adopted, [DESIGN]);
+  const refused = writes.choose({ design: null, animation: 'pulse' });
+  answer({ ok: false, code: 'COVER_DESIGN_PRO_REQUIRED' });
+  assert.deepEqual(await refused, {
+    ok: false,
+    code: 'COVER_DESIGN_PRO_REQUIRED',
+  });
+  assert.equal(adopted.length, 1);
+});

@@ -22,6 +22,12 @@ const poster = readFileSync(join(src, POSTER), 'utf8');
 const LOWER = 'components/dashboard-poster/withdraw/lower.tsx';
 const lower = readFileSync(join(src, LOWER), 'utf8');
 
+// The redesigned Withdraw (24 Dec 2026): the sentence is one constant, said in outWords's failed case
+// and beside a newest withdrawal that failed; the list's line shows only what backMinor() returns.
+const REDESIGN = 'lib/redesign-withdraw.ts';
+const REDESIGN_PAGE = 'components/dashboard-redesign/withdraw.tsx';
+const REDESIGN_LIST = 'components/dashboard-redesign/withdraw-history.tsx';
+
 function sourceFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -51,6 +57,8 @@ test('“back in your balance” appears only on Withdraw and in the design-syst
         STATE,
         POSTER,
         LOWER,
+        REDESIGN,
+        REDESIGN_LIST,
         'app/design-system/states-specimen.tsx',
       ].includes(path),
       `${path} says “back in your balance”`,
@@ -196,4 +204,25 @@ test('the poster Withdraw screens never promise an email themselves', () => {
       /\bemail(ed)? you\b/i,
       `${relative(src, path)} promises an email`,
     );
+});
+
+test('the redesigned Withdraw says money is back only where a payout failed', () => {
+  const read = (path) => readFileSync(join(src, path), 'utf8');
+  const words = read(REDESIGN);
+  const uses = (text) => [...text.matchAll(/\bBACK\b/g)].length;
+  assert.equal(uses(words), 2, 'its definition and one use');
+  const failed = words.slice(words.indexOf('export function outWords('));
+  assert.match(between(failed, "case 'failed':", 'case '), /\$\{BACK\}/);
+  const page = read(REDESIGN_PAGE);
+  assert.equal(uses(page), 2, 'its import and one use');
+  assert.match(
+    between(page, "outKind(newest) === 'failed' && (", '</span>'),
+    /\{BACK\}/,
+  );
+  const list = read(REDESIGN_LIST);
+  assert.equal([...list.matchAll(/back in your balance/gi)].length, 1);
+  assert.match(
+    between(list, '{back !== null && (', '</small>'),
+    /Back in your balance/,
+  );
 });

@@ -18,6 +18,7 @@ import { Moments } from '@/components/dashboard/moments';
 import { PageCard } from '@/components/dashboard/page-card';
 import { RecapTeaser } from '@/components/dashboard/recap-teaser';
 import { TrendChart } from '@/components/dashboard/trend-chart';
+import { TrialQuestion } from '@/components/dashboard/trial-question';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import { withAmount } from '@/components/dashboard/collect-status';
@@ -45,6 +46,7 @@ import { homeSetup, resetSetupSteps } from '@/lib/reset-setup';
 import { naira } from '@/lib/money';
 import { weekTeaserLabel } from '@/lib/iso-week';
 import { useReferralConfig } from '@/lib/referral-client';
+import { trialCardWaits } from '@/lib/trial-feedback';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 function Tile({
@@ -348,6 +350,21 @@ export default function DashboardHome() {
       ))}
     </section>
   );
+  // The dashboard trial's question card: nothing for anyone outside it.
+  const question = (
+    <TrialQuestion
+      look="today"
+      waits={trialCardWaits({
+        attention,
+        collect,
+        collectKnown,
+        suspended: profile.suspended,
+        withdrawals: activity.filter((row) => row.kind === 'withdrawal'),
+        needsCheck: quote.needsCheck,
+        now: new Date(openedAt),
+      })}
+    />
+  );
   const BalanceHeading = setup === 'reset' ? 'h2' : 'h1';
 
   const shareStatus = (
@@ -368,6 +385,7 @@ export default function DashboardHome() {
         {disputeNotice}
         {feeWaiverNotice}
         {bankTopSlip}
+        {question}
         {setup === 'reset' && (
           <section
             className="first-day recipient-setup"

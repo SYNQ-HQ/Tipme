@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { BusinessStatus, ManagerRole } from '@tipme/contracts';
+import type {
+  BusinessFreeLimits,
+  BusinessStatus,
+  ManagerRole,
+} from '@tipme/contracts';
 import { usePageScene } from '@/app/dashboard/page-scene';
 import { useOnline } from '@/components/use-online';
 import { ASK_FOR_BUSINESS_PRO, businessHref } from '@/lib/business/pro-api';
@@ -145,6 +149,7 @@ export function BusinessPlanScreen({
     name: string;
     role: ManagerRole;
     status: BusinessStatus;
+    freeLimits?: BusinessFreeLimits;
   };
   /** Shown instead while Business Pro is switched off: the business home. */
   off: ReactNode;
@@ -211,6 +216,7 @@ export function BusinessPlanScreen({
     followed: model.followed,
     online,
     resumeHref,
+    free: business.freeLimits,
   });
   const buyAct = view.acts.find((act) => act.kind === 'buy');
   const stopRenewing = async () =>

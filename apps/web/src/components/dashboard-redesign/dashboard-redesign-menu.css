@@ -1,0 +1,211 @@
+/*
+ * The redesigned account menu (account-menu.tsx) and the bell's list (notices.tsx), batch 4 of the
+ * approved board (design-review/screens/other.css). Both sit in the shared sheet
+ * (dashboard-redesign.css); every rule is under .dr.
+ */
+
+/* ---------- places: the page, businesses, organisations, workplaces ---------- */
+.dr .dr-hats {
+  margin: 4px -10px 0;
+  list-style: none;
+}
+.dr .dr-hat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 10px;
+  border-radius: 18px;
+  color: inherit;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.dr .dr-hat[aria-current] {
+  background: var(--dr-sheet-tile);
+}
+/* The words, never the photo's or tile's own span. */
+.dr .dr-hat > span:not(.dr-avatar, .hat-menu__initial, .sr-only) {
+  flex: 1;
+  min-width: 0;
+}
+.dr .dr-hat b,
+.dr .dr-hat small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dr .dr-hat b {
+  font-weight: 700;
+}
+.dr .dr-hat small {
+  color: var(--dr-sheet-quiet);
+  font-size: 14px;
+}
+.dr .dr-hat > .dps-i {
+  color: var(--dr-sheet-link);
+}
+.dr .dr-hat .hat-menu__initial {
+  width: 44px;
+  height: 44px;
+  border-radius: 30%;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 18.5px;
+}
+.dr[data-look='dark'] .dr-hat .hat-menu__initial {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr .dr-hat--add b,
+.dr .dr-hat--add small {
+  white-space: normal;
+}
+.dr .dr-hat--add > .dps-i {
+  width: 44px;
+  padding: 0 12px;
+}
+
+/* ---------- the other pages ---------- */
+.dr .dr-menulinks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dr-sheet-line);
+  list-style: none;
+}
+.dr .dr-menulinks a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+.dr .dr-menulinks .dr-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: 8px;
+  background: var(--dr-sheet-link);
+}
+.dr .dr-menuend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.dr .dr-menuend .dr-btn {
+  flex: 1 1 160px;
+  padding: 0 10px;
+}
+.dr .dr-menupreview {
+  margin-top: 8px;
+}
+
+/* ---------- a notice in the sheet, and its plain words ---------- */
+.dr .dr-menu-slip {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--dr-sheet-tile);
+  font-weight: 600;
+  font-size: 15px;
+}
+.dr .dr-menu-slip--act {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+.dr .dr-menu-slip--act span {
+  font-weight: 500;
+}
+.dr .dr-menu-slip--act .dr-btn {
+  margin-top: 8px;
+}
+.dr .dr-menu-ask {
+  margin: 6px 0 16px;
+  color: var(--dr-sheet-quiet);
+}
+.dr .dr-menu-ask:focus {
+  outline: 0;
+}
+.dr .dr-more .dr-btn--full + .dr-btn--full {
+  margin-top: 10px;
+}
+
+/* ---------- notifications ---------- */
+.dr .dr-notices {
+  list-style: none;
+}
+.dr .dr-notices__wait {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+.dr .dr-notices li + li {
+  border-top: 1px solid var(--dr-sheet-line);
+}
+.dr .dr-noticerow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 0;
+  color: inherit;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.dr .dr-noticerow > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--dr-sheet-tile);
+}
+.dr .dr-noticerow[data-unread] > i {
+  background: #7a32f9;
+  color: #ffffff;
+}
+.dr .dr-noticerow > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-noticerow b {
+  display: block;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dr .dr-noticerow__body {
+  display: block;
+  font-size: 14px;
+}
+.dr .dr-noticerow small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-size: 14px;
+}
+.dr .dr-noticerow > .dps-i {
+  width: 17px;
+  opacity: 0.5;
+}
+
+/* On a computer these are in the menu along the top. */
+@media (min-width: 861px) {
+  .dr .dr-menulinks [data-phone] {
+    display: none;
+  }
+}
+
+/* The system's own colours: the place you're in keeps an edge. */
+@media (forced-colors: active) {
+  .dr .dr-hat[aria-current] {
+    outline: 2px solid Highlight;
+  }
+}

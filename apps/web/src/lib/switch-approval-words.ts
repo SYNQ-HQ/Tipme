@@ -3,10 +3,13 @@ import type { OpsFeatureSwitch } from '@tipme/contracts';
 /**
  * Admin Switches page: the change button's words and the hint beside it. A money switch waits for a
  * second person; one that only closes (live payments, spec 2026-12-14) turns off at once and asks a
- * second person, when one is available, only to turn back on.
+ * second person, when one is available, only to turn back on. So does one that everybody sees at once
+ * (the redesigned public pages), in its own words: no money moves.
  */
 export function switchApprovalWords(
-  item: Pick<OpsFeatureSwitch, 'money' | 'closesAlone'>,
+  // `secondPerson` is absent from an API older than the field.
+  item: Pick<OpsFeatureSwitch, 'money' | 'closesAlone'> &
+    Partial<Pick<OpsFeatureSwitch, 'secondPerson'>>,
   to: boolean,
 ): { submit: string; hint: string | null } {
   if (item.money && item.closesAlone)
@@ -20,5 +23,15 @@ export function switchApprovalWords(
       submit: 'Ask for approval',
       hint: 'This moves money, so another qualified person approves. A lone admin changes it alone, with an alert.',
     };
+  if (item.secondPerson)
+    return to
+      ? {
+          submit: 'Ask for approval',
+          hint: 'Everyone sees this at once, so another qualified person approves. A lone admin turns it on alone, with an alert.',
+        }
+      : {
+          submit: 'Turn off now',
+          hint: 'Turning this off works at once. Turning it back on asks a second person when one is available.',
+        };
   return { submit: `Turn ${to ? 'on' : 'off'}`, hint: null };
 }

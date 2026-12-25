@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
@@ -22,9 +22,11 @@ import { createMockProvider } from '../../packages/payments/dist/index.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../../apps/api/dist/checkout/payment-provider.provider.js';
 import {
   REDIS_URL,
+  AUTH_CODE_SECRET,
   Redis,
   WEB,
   browserHeaders,
+  setSwitch,
   signIn,
   startStack,
   uniquePrefix,
@@ -558,4 +560,58 @@ test("changing bank registers it at every connected provider in the owner's set 
   assert.equal(fixed.withdrawableMinor, fixed.ledgerMinor);
   await active.markPayoutBalance(shared.businessId, null);
   await redis.quit();
+});
+
+test('with the withdrawal PIN on, an owner with no page sets one and withdraws with it', async (t) => {
+  t.after(() => setSwitch(database.pool, 'withdrawal_pin', false));
+  const bisi = await signIn(stack.api, '+2348030007788');
+  const [{ id: userId }] = await q(
+    `UPDATE users SET email = 'bisi-pin@example.com', email_verified_at = now()
+      WHERE phone_e164 = '+2348030007788' RETURNING id`,
+  );
+  assert.deepEqual(
+    await q('SELECT id FROM profiles WHERE user_id = $1', [userId]),
+    [],
+  );
+  await seedManager(database, { businessId: shared.businessId, userId });
+  await setSwitch(database.pool, 'withdrawal_pin', true);
+  const withdraw = (pin) =>
+    call('POST', `${base()}/withdrawals`, {
+      headers: {
+        ...browserHeaders(bisi.cookie),
+        'idempotency-key': randomUUID(),
+      },
+      body: { amountMinor: '200000', ...(pin ? { pin } : {}) },
+    });
+  const pin = '/v1/me/withdrawal-pin';
+  const state = await call('GET', pin, { cookie: bisi.cookie });
+  assert.equal(state.status, 200);
+  assert.equal(state.body.data.required, true);
+  assert.equal(state.body.data.set, false);
+  const unset = await withdraw('4826');
+  assert.equal(unset.status, 409);
+  assert.equal(unset.body.error.code, 'WITHDRAWAL_PIN_NOT_SET');
+  assert.equal(
+    (await call('POST', `${pin}/code`, { cookie: bisi.cookie })).status,
+    202,
+  );
+  await q(
+    `UPDATE email_codes SET code_hmac = $1 WHERE purpose = 'withdrawal_pin'`,
+    [
+      createHmac('sha256', AUTH_CODE_SECRET)
+        .update('email:bisi-pin@example.com:withdrawal_pin:123456')
+        .digest('hex'),
+    ],
+  );
+  const set = await call('PUT', pin, {
+    cookie: bisi.cookie,
+    body: { emailCode: '123456', pin: '4826' },
+  });
+  assert.equal(set.status, 200);
+  assert.equal(set.body.data.set, true);
+  assert.equal((await withdraw()).body.error.code, 'WITHDRAWAL_PIN_REQUIRED');
+  const wrong = await withdraw('9043');
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.body.error.triesLeft, 4);
+  assert.equal((await withdraw('4826')).status, 201);
 });

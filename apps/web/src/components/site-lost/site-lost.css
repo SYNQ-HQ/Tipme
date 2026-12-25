@@ -1,0 +1,175 @@
+/* The website's lost page (approved on the review board, 24 Dec 2026). Every rule sits under
+   .site-lost, its <main>. */
+.site-lost {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 78vh;
+  min-height: 78dvh;
+  padding: 24px 16px 40px;
+  background: #e7dbff;
+  color: #0b0b0b;
+  font-family: var(--font-manrope), var(--font-inter), system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+}
+.site-lost:focus {
+  outline: 0;
+}
+/* The ground is lilac already. */
+.site-lost .dr-squeeze {
+  margin-bottom: -18px;
+  padding: 0;
+  background: none;
+}
+.site-lost .dr-squeeze__up {
+  background: #cdb4ff;
+}
+.site-lost h1 {
+  max-width: 560px;
+  margin: 6px 0 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: clamp(32px, 7vw, 46px);
+  letter-spacing: -0.05em;
+  line-height: 1.06;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.site-lost > p {
+  max-width: 40ch;
+  margin-top: 10px;
+  text-wrap: pretty;
+}
+.site-lost .site-lost__count {
+  min-height: 24px;
+  margin-top: 4px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.site-lost__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+.site-lost__acts a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 99px;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.site-lost__acts .site-lost__home {
+  background: #0b0b0b;
+}
+.site-lost :focus-visible {
+  outline: 3px solid #0b0b0b;
+  outline-offset: 3px;
+}
+
+/* ---------- the page around it: the site's header stays, its footer steps aside, as today ---------- */
+html:has(
+  main.site-lost:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+) {
+  background: #e7dbff;
+}
+body:has(
+    main.site-lost:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  > .site-footer {
+  display: none;
+}
+body:has(
+    main.site-lost:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header {
+  background: #e7dbff;
+}
+
+/* ---------- a phone or computer set to dark ---------- */
+@media (prefers-color-scheme: dark) {
+  html:has(
+    main.site-lost:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  ) {
+    background: #0b0b0b;
+    color-scheme: dark;
+  }
+  body:has(
+      main.site-lost:not(
+          [style*='display: none'],
+          [style*='display:none'],
+          [style*='display: none'] *,
+          [style*='display:none'] *
+        )
+    )
+    .site-header {
+    --canvas: #0b0b0b;
+    --surface-raised: #171717;
+    --surface-recessed: #121212;
+    --surface-subtle: #121212;
+    --text-primary: #ffffff;
+    --text-secondary: #c9c6c0;
+    --text-tertiary: #9a968f;
+    --border-field: #77736c;
+    --border-field-hover: #9a968f;
+    --border-material: rgb(255 255 255 / 14%);
+    --border-subtle: rgb(255 255 255 / 14%);
+    --edge-hairline: rgb(255 255 255 / 12%);
+    --edge-light: transparent;
+    --logo-ink: #ffffff;
+    --logo-accent: #b58cff;
+    --stamp-ink: #ffffff;
+    background: #0b0b0b;
+    color: #ffffff;
+  }
+  .site-lost {
+    background: #0b0b0b;
+    color: #ffffff;
+  }
+  /* On black the heart sits on lilac, so it never sinks into it. */
+  .site-lost .dr-squeeze {
+    padding: 18px;
+    background: #cdb4ff;
+    margin-bottom: 0;
+  }
+  .site-lost .dr-squeeze__up {
+    background: #ffffff;
+  }
+  .site-lost__acts .site-lost__home {
+    background: #ffffff;
+    color: #0b0b0b;
+  }
+  .site-lost :focus-visible {
+    outline-color: #ffffff;
+  }
+}

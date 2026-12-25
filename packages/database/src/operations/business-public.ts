@@ -18,6 +18,7 @@ import {
   handleAliases,
   profiles,
 } from '../schema.js';
+import { freePauseBySlug, type FreePause } from './business-free-limits.js';
 import { shareInForce } from './share-at-tip.js';
 import { guarded } from './errors.js';
 import { readyForNewTips, type TipReadiness } from './payment-accounts.js';
@@ -35,6 +36,11 @@ import { tipAmountsOf } from './profiles.js';
 export interface PublicReadOptions extends TipReadiness {
   /** The `business_shares` switch: the staff page then tells the agreed split before any amount. */
   sharesOn?: boolean;
+  /**
+   * The business_free_limits switch: people and places whose tips are paused are left out of the
+   * lists, and their own code says only that they aren't taking tips here right now.
+   */
+  freeLimitsOn?: boolean;
 }
 
 /** At most this many people answer one search ("I don't see them"). */
@@ -119,6 +125,14 @@ async function tippable(
   return rows.filter((_, index) => ready[index]);
 }
 
+const pauseAt = (
+  db: Database,
+  slug: string,
+  options: PublicReadOptions,
+  now: Date,
+): Promise<FreePause | null> =>
+  options.freeLimitsOn ? freePauseBySlug(db, slug, now) : Promise.resolve(null);
+
 const card = (row: RosterRow, now: Date): StaffCard => ({
   memberId: row.memberId,
   handle: row.handle,
@@ -196,9 +210,19 @@ export function publicLocation(
   return guarded(async () => {
     const place = await openLocation(db, businessSlug, locationSlug);
     if (!place) return null;
+    const pause = await pauseAt(db, place.business.slug, options, now);
+    if (pause?.pausedLocationIds.has(place.location.id))
+      return {
+        business: place.business,
+        location: { slug: place.location.slug, name: place.location.name },
+        people: [],
+        notTakingTips: 'paused_here',
+      };
     const rows = await tippable(
       db,
-      await roster(db, eq(businessLocations.id, place.location.id)),
+      (await roster(db, eq(businessLocations.id, place.location.id))).filter(
+        (row) => !pause?.pausedMemberIds.has(row.memberId),
+      ),
       options,
     );
     const cards = rows.map((row) => ({ row, card: card(row, now) }));
@@ -228,15 +252,19 @@ export function publicLocation(
 export function publicBusiness(
   db: Database,
   businessSlug: string,
+  options: Pick<PublicReadOptions, 'freeLimitsOn'> = {},
+  now: Date = new Date(),
 ): Promise<PublicBusiness | null> {
   const business = slugOf(businessSlug, 40);
   if (!business) return Promise.resolve(null);
   return guarded(async () => {
-    const rows = await db
+    const pause = await pauseAt(db, business, options, now);
+    const open = await db
       .select({
         businessSlug: businesses.slug,
         businessName: businesses.name,
         logoPath: businesses.logoPath,
+        id: businessLocations.id,
         slug: businessLocations.slug,
         name: businessLocations.name,
         address: businessLocations.address,
@@ -251,6 +279,7 @@ export function publicBusiness(
         ),
       )
       .orderBy(asc(businessLocations.createdAt), asc(businessLocations.slug));
+    const rows = open.filter((row) => !pause?.pausedLocationIds.has(row.id));
     const [first] = rows;
     if (!first) return null;
     return {
@@ -300,10 +329,12 @@ export function searchBusinessPeople(
         a.locationName.localeCompare(b.locationName, 'en') ||
         a.memberId.localeCompare(b.memberId),
     );
+    const pause = await pauseAt(db, business, options, now);
     // Checked in order and stopped at the limit: a long list never costs a lookup per person.
     const found: BusinessPersonMatch[] = [];
     for (const row of rows) {
       if (found.length >= BUSINESS_SEARCH_LIMIT) break;
+      if (pause?.pausedMemberIds.has(row.memberId)) continue;
       if (!(await acceptingTips(db, row.profileId, options))) continue;
       found.push({
         ...card(row, now),
@@ -339,7 +370,8 @@ async function livePage(db: Database, rawHandle: string) {
 /**
  * A staff code's page (M2): the person's tip form at this location. A code for someone who is not
  * a member here now (they left, the business is paused, the location closed) sends them to their
- * own page, and the tip is not labelled. Null for an unknown or never-verified business, an unknown
+ * own page, and the tip is not labelled. A code for a member whose tips here are paused answers the
+ * page with `notTakingTips`, never a redirect. Null for an unknown or never-verified business, an unknown
  * location, or a page that is not live.
  */
 export function publicStaffTipPage(
@@ -380,11 +412,16 @@ export function publicStaffTipPage(
         )
       : [];
     if (!open || !row) return { redirectTo: `/@${profile.handle}` };
+    const paused =
+      (
+        await pauseAt(db, open.business.slug, options, now)
+      )?.pausedMemberIds.has(row.memberId) ?? false;
     // R2-C2: the split in force, in percentages only, so the supporter knows before paying. The
     // quote says it again and the intent fixes it only if it is still this one.
-    const share = options.sharesOn
-      ? await shareInForce(db, profile.id, row.memberId)
-      : null;
+    const share =
+      options.sharesOn && !paused
+        ? await shareInForce(db, profile.id, row.memberId)
+        : null;
     return {
       ...(share
         ? {
@@ -397,12 +434,14 @@ export function publicStaffTipPage(
         : {}),
       business: open.business,
       location: { slug: open.location.slug, name: open.location.name },
-      person: card(row, now),
+      person: paused ? { ...card(row, now), onShift: false } : card(row, now),
+      ...(paused ? { notTakingTips: 'paused_here' as const } : {}),
       profile: {
         handle: profile.handle,
         displayName: profile.displayName,
         tipAmounts: tipAmountsOf(profile),
-        acceptingTips: await acceptingTips(db, profile.id, options),
+        acceptingTips:
+          !paused && (await acceptingTips(db, profile.id, options)),
         plan: profile.plan as PagePlan,
       },
     };

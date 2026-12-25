@@ -550,6 +550,7 @@ const CODE_TYPES = [
   'payout_destination_code',
   'giving_withdrawal_code',
   'developer_live_key_code',
+  'withdrawal_pin_code',
   'recovery_email_code',
   'recovery_change_code',
   'recovery_code',
@@ -1633,6 +1634,37 @@ test('the tip email’s preview line matches its body: kept, not in a balance, f
     /Kept for you until you add your bank account\./,
   );
   assert.doesNotMatch(preheaderOf(noBank.html), /balance/);
+});
+
+test('the withdrawal PIN emails say what happened and what to do, and never hold a PIN', () => {
+  const set = renderMail('withdrawal_pin_changed', { how: 'set' }, ctx);
+  assert.equal(set.subject, 'Your TipMe withdrawal PIN is set');
+  assert.doesNotMatch(set.text, /24 hours/);
+  const reset = renderMail(
+    'withdrawal_pin_changed',
+    { how: 'reset', withdrawalsFrom: '2026-12-25T14:10:00.000Z' },
+    ctx,
+  );
+  assert.equal(reset.subject, 'Your TipMe withdrawal PIN was changed');
+  assert.match(reset.text, /withdrawals wait 24 hours/);
+  assert.match(reset.text, /25 Dec 2026, 15:10/, 'Lagos time');
+  const locked = renderMail('withdrawal_pin_locked', {}, ctx);
+  assert.match(
+    locked.text,
+    /The wrong PIN was entered 5 times\. Your balance is safe\./,
+  );
+  for (const out of [set, reset, locked]) {
+    assert.match(out.text, /Wasn’t you\?/);
+    assert.doesNotMatch(
+      `${out.subject} ${out.text} ${out.html}`,
+      /bachs|licen[cs]ed|regulated|approved|insured/i,
+    );
+    assert.equal(out.snapshot, null, 'a security mail keeps no snapshot');
+  }
+  for (const extra of [{ pin: '4826' }, { withdrawalsFrom: 'soon' }])
+    assert.throws(() =>
+      renderMail('withdrawal_pin_changed', { how: 'set', ...extra }, ctx),
+    );
 });
 
 test('the live API key code and the browser-use mail name no partner, imply no approval, hold no key', () => {

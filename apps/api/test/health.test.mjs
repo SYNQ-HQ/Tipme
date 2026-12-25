@@ -42,6 +42,10 @@ test('/health/release reports bachs-live and paymentsLive false', async () => {
   assert.equal(data.pageStudio, false);
   // The new dashboard Home's switch (off by default).
   assert.equal(data.dashboardPoster, false);
+  // The redesigned dashboard's own switch (off by default).
+  assert.equal(data.dashboardRedesign, false);
+  // The redesigned public pages' (off by default, and when the switch can't be read, as here).
+  assert.equal(data.publicRedesign, false);
   // The live developer API's switch: the web's /embed frame 404s while it is off (step 7).
   assert.equal(data.developerApi, false);
   // The bot check on sign-in codes: no site key while it is off.

@@ -1,0 +1,173 @@
+/*
+ * The redesigned Pro page and paying for Pro (approved on the review board, 24 Dec 2026). Behind
+ * dashboard_redesign: every rule sits under .dr (the frame, cards, panels and rows are the shared
+ * sheets').
+ */
+
+.dr .dr-pro__price {
+  margin: 8px 0;
+  font-weight: 700;
+  font-size: 42px;
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+}
+.dr .dr-pro__price small {
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.dr .dr-pro__price del {
+  margin-left: 8px;
+  color: var(--dr-sheet-quiet);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.dr .dr-keep {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0;
+}
+.dr .dr-keep--one {
+  grid-template-columns: 1fr;
+}
+.dr .dr-keep > div {
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--dr-sheet-tile);
+}
+.dr .dr-keep > div[data-on] {
+  background: #e7dbff;
+  color: #0b0b0b;
+}
+.dr .dr-keep dt {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.dr .dr-keep dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: clamp(22px, 6.4vw, 28px);
+  letter-spacing: -0.04em;
+}
+
+.dr .dr-pro__h {
+  margin: 24px 4px 10px;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+.dr .dr-pro__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.dr .dr-pro__list ul {
+  list-style: none;
+}
+.dr .dr-pro__list h3 {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.dr .dr-pro__list .dr-row {
+  align-items: flex-start;
+}
+.dr .dr-pro__list small {
+  white-space: normal;
+}
+.dr .dr-pro__list li + li {
+  border-top: 1px solid var(--dr-card-line);
+}
+
+/* Joined just now. */
+.dr .dr-won {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 10px;
+  padding: 18px 22px;
+  border-radius: 28px;
+  background: #cdb4ff;
+  color: #0b0b0b;
+}
+.dr .dr-won .dr-heart {
+  flex: none;
+  width: clamp(92px, 24vw, 140px);
+}
+.dr .dr-won > span:last-child {
+  min-width: 0;
+}
+.dr .dr-won h2 {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: clamp(24px, 6vw, 32px);
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+.dr .dr-won .dr-btn {
+  margin-top: 12px;
+}
+
+/* ---------- the pay sheet ---------- */
+.dr .dr-pay {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.dr .dr-pay legend {
+  padding: 0;
+  font-weight: 700;
+  font-size: 15px;
+}
+.dr .dr-pay label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 0;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.dr .dr-pay label[data-off] {
+  color: var(--dr-sheet-quiet);
+  cursor: not-allowed;
+}
+.dr .dr-pay input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: #7a32f9;
+}
+.dr[data-look='dark'] .dr-pay input {
+  accent-color: #b58cff;
+}
+.dr .dr-pay small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dps-sheet .dr-switch {
+  border-color: var(--dr-sheet-line);
+}
+.dr .dps-sheet .dr-switch small {
+  color: var(--dr-sheet-quiet);
+}
+
+@media (max-width: 860px) {
+  .dr .dr-pro__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

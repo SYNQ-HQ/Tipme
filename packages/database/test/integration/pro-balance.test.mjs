@@ -11,8 +11,11 @@ import {
   openIssueFromEvent,
   reconcileProCollections,
   requestWithdrawal,
+  requestWithdrawalPinCode,
+  setWithdrawalPin,
   withdrawalQuote,
 } from '../../dist/index.js';
+import { queuedMail } from '../../dist/test-support.js';
 import {
   PayoutRejectedError,
   UncertainProviderOutcomeError,
@@ -635,5 +638,142 @@ test('a paused account with no provider covering it still refuses WITHDRAWALS_PA
   );
   const fake = partner({ available: 100000n });
   assert.equal(await codeOf(buy(db, fake)), 'WITHDRAWALS_PAUSED');
+  assert.equal(fake.collects.length, 0);
+});
+
+// The withdrawal PIN covers paying for Pro from the balance too (owner, 24 Dec 2026; ADR-0017).
+const SECRET = 'test-auth-code-secret-at-least-32-chars!';
+const entry = (entered) => ({ entered, secret: SECRET, sealing });
+async function withPin(t) {
+  const db = await setup(t);
+  await q(
+    db,
+    `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+     VALUES ('withdrawal_pin', true, 'default', now(), 'Test')
+     ON CONFLICT (key) DO UPDATE SET enabled = true`,
+  );
+  const [{ user_id: userId }] = await q(
+    db,
+    `SELECT user_id FROM profiles WHERE id = $1`,
+    [ADA],
+  );
+  return {
+    db,
+    set: async (pin, now = NOW) => {
+      await q(db, 'DELETE FROM email_codes');
+      assert.deepEqual(
+        await requestWithdrawalPinCode(db.db, sealing, {
+          userId,
+          secret: SECRET,
+          now,
+        }),
+        { status: 'sent' },
+      );
+      const [mail] = (await queuedMail(db.db, sealing, { limit: 100 })).filter(
+        ({ type }) => type === 'withdrawal_pin_code',
+      );
+      return setWithdrawalPin(db.db, sealing, {
+        userId,
+        pin,
+        code: mail.data.code,
+        secret: SECRET,
+        now,
+      });
+    },
+  };
+}
+const purchases = async (db) =>
+  (await q(db, 'SELECT count(*)::int AS n FROM pro_purchases'))[0].n;
+
+test('with the withdrawal PIN on: none set, none sent and a wrong one open nothing and never ask the partner', async (t) => {
+  const { db, set } = await withPin(t);
+  const fake = partner();
+  assert.equal(
+    await codeOf(buy(db, fake, { pin: entry('4826') })),
+    'WITHDRAWAL_PIN_NOT_SET',
+  );
+  assert.equal((await set('4826')).status, 'set');
+  assert.equal(await codeOf(buy(db, fake)), 'WITHDRAWAL_PIN_REQUIRED');
+  assert.equal(
+    await codeOf(buy(db, fake, { pin: entry(undefined) })),
+    'WITHDRAWAL_PIN_REQUIRED',
+  );
+  assert.equal(
+    await codeOf(buy(db, fake, { pin: entry('9999') })),
+    'WITHDRAWAL_PIN_WRONG',
+  );
+  assert.equal(await purchases(db), 0);
+  assert.equal(fake.collects.length, 0);
+  assert.equal(await available(db), 900000n);
+});
+
+test('the right PIN pays once; a retry by its key is never judged', async (t) => {
+  const { db, set } = await withPin(t);
+  await set('4826');
+  const fake = partner();
+  const idempotencyKey = randomUUID();
+  const paid = await buy(db, fake, { idempotencyKey, pin: entry('4826') });
+  assert.equal(paid.status, 'PAID');
+  const again = await buy(db, fake, { idempotencyKey, pin: entry('9999') });
+  assert.equal(again.purchaseId, paid.purchaseId);
+  assert.equal(again.replayed, true);
+  assert.equal(fake.collects.length, 1);
+  const [{ failures }] = await q(db, 'SELECT failures FROM withdrawal_pins');
+  assert.equal(failures, 0);
+});
+
+test('a key refused for the PIN or an old price records nothing, so the same one still pays', async (t) => {
+  const { db, set } = await withPin(t);
+  await set('4826');
+  const fake = partner();
+  const idempotencyKey = randomUUID();
+  const by = (pin, over = {}) =>
+    buy(db, fake, { idempotencyKey, pin: entry(pin), ...over });
+  assert.equal(await codeOf(by('9999')), 'WITHDRAWAL_PIN_WRONG');
+  assert.equal(
+    await codeOf(by('4826', { expectedAmountMinor: 200000n })),
+    'PRO_PRICE_CHANGED',
+  );
+  assert.equal(fake.collects.length, 0);
+  assert.equal((await by('4826')).status, 'PAID');
+  assert.equal(fake.collects.length, 1);
+});
+
+test('wrong tries here and on withdrawals count together: the fifth locks both', async (t) => {
+  const { db, set } = await withPin(t);
+  await set('4826');
+  const fake = partner();
+  await q(db, 'UPDATE withdrawal_pins SET failures = 4');
+  assert.equal(
+    await codeOf(buy(db, fake, { pin: entry('9999') })),
+    'WITHDRAWAL_PIN_LOCKED',
+  );
+  assert.equal(
+    await codeOf(buy(db, fake, { pin: entry('4826') })),
+    'WITHDRAWAL_PIN_LOCKED',
+  );
+  // A replaced PIN makes the balance wait 24 hours, for Pro as for a withdrawal.
+  assert.equal((await set('5937')).status, 'reset');
+  assert.equal(
+    await codeOf(buy(db, fake, { pin: entry('5937') })),
+    'WITHDRAWAL_PIN_WAIT',
+  );
+  assert.equal(fake.collects.length, 0);
+});
+
+test('a PIN replaced while the partner is read opens nothing', async (t) => {
+  const { db, set } = await withPin(t);
+  await set('4826');
+  const fake = partner();
+  const read = fake.payoutBalance;
+  fake.payoutBalance = async function () {
+    await set('5937');
+    return read.call(this);
+  };
+  assert.equal(
+    await codeOf(buy(db, fake, { pin: entry('4826') })),
+    'WITHDRAWAL_PIN_WAIT',
+  );
+  assert.equal(await purchases(db), 0);
   assert.equal(fake.collects.length, 0);
 });

@@ -1,0 +1,503 @@
+/*
+ * The redesigned Home (approved on the review board, 24 Dec 2026), behind dashboard_redesign: every
+ * rule sits under .dr. The list rows and cards are dashboard-redesign-tips.css's.
+ */
+
+/* ---------- the balance ---------- */
+.dr .dr-hello {
+  font-weight: 600;
+}
+.dr .dr-balance {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+.dr .dr-balance p {
+  min-width: 0;
+  color: inherit;
+  font-weight: 700;
+  font-size: clamp(46px, 14vw, 62px);
+  letter-spacing: -0.055em;
+  line-height: 1.1;
+}
+.dr .dr-bigline {
+  margin: 4px 0 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: clamp(34px, 9vw, 42px);
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.dr .dr-sub {
+  min-height: 24px;
+  color: inherit;
+  font-weight: 600;
+  font-size: 15.5px;
+}
+.dr .dr-sub .dr-textbtn {
+  font-size: inherit;
+}
+.dr .dr-textlink {
+  display: inline-block;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 700;
+  line-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.dr .dr-notice--home {
+  margin: 14px 0 0;
+}
+.dr .take-back-banner {
+  max-width: 640px;
+  margin-bottom: 16px;
+}
+
+/* ---------- the jobs ---------- */
+.dr .dr-jobs {
+  display: flex;
+  gap: 8px;
+  margin: 22px 0 10px;
+}
+.dr .dr-jobs-wait {
+  margin: 22px 0 10px;
+}
+.dr .dr-job {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  height: 60px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--dr-tile);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.15;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    background-color 0.15s;
+}
+.dr .dr-job:hover {
+  background: var(--dr-tile-on);
+}
+.dr .dr-job:active {
+  transform: scale(0.97);
+}
+.dr .dr-job--main,
+.dr .dr-job--main:hover {
+  flex-grow: 1.35;
+  background: var(--dr-main);
+  color: var(--dr-main-ink);
+}
+.dr .dr-job:disabled {
+  cursor: not-allowed;
+}
+.dr .dr-job--main:disabled {
+  background: #d9c6ff;
+  color: #3b1a7d;
+}
+.dr .dr-job:active:disabled {
+  transform: none;
+}
+
+/* ---------- two columns ---------- */
+.dr .dr-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+.dr .dr-grid + .dr-grid,
+.dr .dr-setup + .dr-grid {
+  margin-top: 10px;
+}
+.dr .dr-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+}
+.dr .dr-col--left {
+  grid-template-rows: auto 1fr;
+}
+/* No note yet: the tips fill the column alone. */
+.dr .dr-col--left > :only-child {
+  grid-row: 1 / -1;
+}
+.dr .dr-col--right {
+  grid-template-rows: 1fr auto;
+}
+.dr .dr-home__wait {
+  display: grid;
+  gap: 14px;
+}
+.dr .dr-home__wait > .dr-bone {
+  background: var(--dr-tile);
+}
+
+/* ---------- cards ---------- */
+.dr .dr-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.dr .dr-card__top h2 {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.dr .dr-cardlink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px 0;
+  color: var(--dr-link);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-decoration: none;
+}
+.dr .dr-card__top + .dr-row {
+  border-top: 0;
+}
+.dr .dr-row--go {
+  text-decoration: none;
+}
+.dr div.dr-row--go {
+  cursor: default;
+}
+.dr .dr-row--go > .dps-i {
+  width: 17px;
+  opacity: 0.6;
+}
+.dr .dr-row--go small {
+  -webkit-line-clamp: 4;
+}
+.dr .dr-small {
+  color: var(--dr-card-quiet);
+  font-size: 14.5px;
+}
+.dr .dr-figure {
+  font-weight: 700;
+  font-size: 27px;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+.dr .dr-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #ffffff8c;
+  border-radius: 50%;
+}
+.dr .dr-tick[data-done] {
+  border-color: #7a32f9;
+  background: #7a32f9;
+  color: #ffffff;
+}
+.dr .dr-tick .dps-i {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+
+/* What someone wrote: on lilac. */
+.dr .dr-note {
+  display: block;
+  width: 100%;
+  padding: 20px;
+  border: 0;
+  border-radius: 28px;
+  background: #e7dbff;
+  color: #0b0b0b;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.dr[data-look='light'] .dr-note {
+  background: #ffffff;
+}
+.dr .dr-note:active {
+  transform: scale(0.99);
+}
+.dr .dr-note:focus-visible {
+  outline-color: #0b0b0b;
+  outline-offset: -6px;
+}
+/* A long note stops at five lines; Read opens all of it. */
+.dr .dr-note__words {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: clamp(23px, 6vw, 27px);
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.dr .dr-note__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dr .dr-note__foot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-note small {
+  display: block;
+  color: #514a5f;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-note em {
+  flex: none;
+  padding: 0 18px;
+  border-radius: 99px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-style: normal;
+  font-size: 14.5px;
+  line-height: 44px;
+}
+
+/* ---------- the week ---------- */
+.dr .dr-week {
+  display: flex;
+  flex-direction: column;
+}
+.dr .dr-week__cap {
+  margin-top: 14px;
+}
+.dr .dr-bars {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  min-height: 118px;
+  margin-top: 12px;
+}
+.dr .dr-bars > div {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 7px;
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+.dr .dr-bars i {
+  align-self: end;
+  height: var(--p);
+  min-height: 3px;
+  border-radius: 7px;
+  background: #7a32f9;
+}
+.dr .dr-bars [data-today] {
+  color: var(--dr-card-ink);
+}
+.dr .dr-bars [data-today] i {
+  background: #b58cff;
+}
+.dr .dr-week__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: 14px;
+}
+.dr .dr-week__facts b {
+  color: var(--dr-card-ink);
+  font-weight: 700;
+}
+
+/* ---------- whose page this is ---------- */
+.dr .dr-livecard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.dr .dr-livecard__words {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.dr .dr-livecard b {
+  display: block;
+  font-weight: 700;
+}
+.dr .dr-livecard small {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- a switch in a card ---------- */
+.dr .dr-switch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  margin-top: 12px;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--dr-card-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.dr .dr-switch > span {
+  flex: 1;
+  min-width: 0;
+}
+.dr .dr-switch small {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dr-switch i {
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: #6d6878;
+  transition: background-color 0.2s;
+}
+.dr .dr-switch i::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  content: '';
+  transition: transform 0.2s;
+}
+.dr .dr-switch[aria-checked='true'] i {
+  background: #7a32f9;
+}
+.dr .dr-switch[aria-checked='true'] i::after {
+  transform: translateX(20px);
+}
+
+/* ---------- the last line ---------- */
+.dr .dr-page > .dr-foot {
+  margin-top: auto;
+}
+.dr .dr-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  padding: 20px 4px 10px;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.dr .dr-foot p {
+  margin-right: auto;
+  padding: 11px 0;
+  line-height: 1.45;
+}
+.dr .dr-foot p span {
+  display: block;
+}
+.dr .dr-foot a {
+  min-width: 44px;
+  color: inherit;
+  line-height: 44px;
+  text-align: center;
+  text-decoration: none;
+}
+
+@media (max-width: 860px) {
+  .dr .dr-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .dr .dr-jobs {
+    flex-wrap: wrap;
+  }
+  .dr .dr-job {
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    height: 84px;
+    padding: 14px;
+    border-radius: 24px;
+    font-size: 14.5px;
+    text-align: left;
+  }
+  .dr .dr-job--main {
+    flex: 1 0 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    height: 60px;
+    border-radius: 99px;
+    font-size: 17px;
+  }
+}
+@media (max-width: 374px) {
+  .dr .dr-job:not(.dr-job--main) {
+    padding: 12px 10px;
+    font-size: 14px;
+  }
+  .dr .dr-notice--home {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dr .dr-job,
+  .dr .dr-note,
+  .dr .dr-switch i,
+  .dr .dr-switch i::after {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .dr .dr-bars i,
+  .dr .dr-switch[aria-checked='true'] i {
+    background: Highlight;
+  }
+  .dr .dr-switch i {
+    border: 1px solid ButtonText;
+  }
+}

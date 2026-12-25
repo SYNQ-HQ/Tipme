@@ -298,6 +298,15 @@ test('a refusal the page itself explains reloads with no message', () => {
     assert.deepEqual(withdrawRefusal(code), { message: null, reload: true });
 });
 
+test('a screen with no PIN step says so, and that nothing was sent', () => {
+  for (const code of ['WITHDRAWAL_PIN_REQUIRED', 'WITHDRAWAL_PIN_NOT_SET'])
+    assert.deepEqual(withdrawRefusal(code), {
+      message:
+        'This withdrawal needs your withdrawal PIN, and this screen can’t ask for it yet. Nothing was sent. Your money is safe.',
+      reload: false,
+    });
+});
+
 test('an answer that may follow a recorded request only says so', () => {
   assert.deepEqual(withdrawRefusal('IDEMPOTENCY_CONFLICT'), {
     message:
@@ -1036,10 +1045,14 @@ test('both withdraw screens send the quoted payer with the amount', async () => 
   for (const path of [
     // Both of the person's Withdraw views send through useWithdraw().
     '../src/app/dashboard/withdraw/use-withdraw.ts',
-    '../src/app/dashboard/business/sections/money.tsx',
+    // Both of the business's (today's card and the redesigned one) send through useBusinessMoney().
+    '../src/app/dashboard/business/sections/use-business-money.ts',
   ]) {
     const src = await readFile(new URL(path, import.meta.url), 'utf8');
-    assert.match(src, /body: withdrawRequestBody\(amount, (figures|summary)\)/);
+    assert.match(
+      src,
+      /body: withdrawRequestBody\(amount, (figures|summary)(, pin)?\)/,
+    );
     assert.doesNotMatch(src, /body: \{ amountMinor: String\(amount\) \}/);
   }
 });
@@ -1052,6 +1065,7 @@ test('only use-withdraw.ts posts a withdrawal', async () => {
   for (const dir of [
     'app/dashboard/withdraw/',
     'components/dashboard-poster/withdraw/',
+    'components/dashboard-redesign/',
   ]) {
     const base = new URL(`../src/${dir}`, import.meta.url);
     for (const entry of await readdir(base, { recursive: true })) {

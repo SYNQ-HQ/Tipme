@@ -11,12 +11,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  proPurchaseRequestSchema,
+  myProPurchaseRequestSchema,
   type ApiDataResponse,
   type MyPro,
   type ProAutoRenew,
   type ProPurchase,
-  type ProPurchaseRequest,
+  type MyProPurchaseRequest,
   type FeatureSwitch,
 } from '@tipme/contracts';
 import {
@@ -51,6 +51,7 @@ import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { heldAsBillingOff } from './held.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
+import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
@@ -89,6 +90,7 @@ export class ProController {
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
     @Inject(PAYOUT_PROVIDERS_TOKEN)
     private readonly payoutProviders: PayoutProviderSet,
+    @Inject(RateLimitGuard) private readonly limits: RateLimitGuard,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
@@ -214,8 +216,8 @@ export class ProController {
   async buy(
     @CurrentUser() auth: AuthContext,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
-    @Body(new ZodValidationPipe(proPurchaseRequestSchema))
-    body: ProPurchaseRequest,
+    @Body(new ZodValidationPipe(myProPurchaseRequestSchema))
+    body: MyProPurchaseRequest,
   ): Promise<ApiDataResponse<ProPurchase>> {
     const key = idempotencyKeyPipe.transform(idempotencyKey, {
       type: 'custom',
@@ -232,6 +234,8 @@ export class ProController {
       // Off: as if the way to pay didn't exist (ruling 8).
       if (!(await this.switchOn('pro_pay_from_balance')) || body.autoRenew)
         throw new CodedHttpException(400, 'VALIDATION_FAILED');
+      if (body.pin !== undefined)
+        await this.limits.consumeForPerson('withdrawal_pin', auth.userId);
       // Every provider that may hold this person's money, in drain order; exactly one pays (§8).
       const reach = await guarded(() =>
         ownerProviderSet(this.database.db, { profileId }, this.payoutProviders),
@@ -246,6 +250,11 @@ export class ProController {
           role: providerRoleIn(reach, reader, this.payoutProviders.active),
         })),
         sealing: this.sealing,
+        pin: {
+          entered: body.pin,
+          secret: this.config.AUTH_CODE_SECRET,
+          sealing: this.sealing,
+        },
         ...(held ? { held: true } : {}),
         now: new Date(),
       }).catch(heldAsBillingOff);

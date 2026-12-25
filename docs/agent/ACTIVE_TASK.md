@@ -1,8 +1,65 @@
 # Current task: the email maker, part 1 (25 December 2026)
 
 - Branch `feat/email-maker` from `origin/dev`; one PR into `dev`, not merged or deployed. Plan `docs/superpowers/plans/2026-12-25-email-maker.md`; owner-approved design and Christmas email; rulings in DECISION-LOG 2026-12-25.
-- Migration 0181 (new columns with defaults, one widened check). The dashboard redesign PRs also start at 0181: whichever merges second renumbers its files and gives them a later journal time than the last one on `dev`.
+- Migration 0187 (new columns, one widened check), renumbered from 0181 when the dashboard redesign (#619) landed on `dev` first. `feat/owner-invite-code` (#618) may bring its own next number: whichever merges second renumbers and gets a later journal time.
 - Nothing is sent. Sending needs the release (pictures load from the website), Announcements set up in production, the live fee checked, a test to the owner and a second person's approval.
+
+# Current task: the redesigned dashboard, batch 4 (24 December 2026)
+
+- The owner approved batch 4 on the review board and said to build it. One branch and draft PR per screen, stacked on `feat/business-free-limits`, behind `dashboard_redesign` (off). None merged, deployed or switched on without the owner. Batch 5 (supporters and sign-up) isn't approved to build.
+- Step 16, `feat/dashboard-redesign-menu`: the account menu and notifications.
+- Step 17, `feat/dashboard-redesign-extras`: Referrals and the lost pages.
+- Step 18, `feat/dashboard-redesign-help`: Help and What's new.
+- Step 19, `feat/dashboard-redesign-work`: Work.
+- Step 20, `feat/dashboard-redesign-business`: Business in eight parts, with the choice of who takes tips on Business Free. It removes the "not built" mark from `business_free_limits`.
+- Step 21, `feat/dashboard-redesign-codes`: Create your business and Print your codes.
+- Step 22, `feat/dashboard-redesign-place`: the pages a customer sees at a business.
+- Step 23, `feat/dashboard-redesign-developers`: Developers, the last of batch 4.
+
+# Current task: Business Free's limits after Business Pro (24 December 2026)
+
+- Branch `feat/business-free-limits`, on top of `feat/pin-business-and-apps`; server only, not pushed or merged. The owner's rule of 24 Dec 2026 (`docs/00-DECISIONS.md`, "When Business Pro ends"), behind `business_free_limits`: off, and marked not built. Migration 0183.
+- Next: the screens that show `freeLimits` and save the choice (`PUT /v1/me/businesses/{id}/free-limits`), and `apps/web/src/lib/business/pro-plan.ts`, whose words still say everyone keeps taking tips. That step removes the mark.
+
+# Current task: the withdrawal PIN on business and app withdrawals (24 December 2026)
+
+- Branch `feat/pin-business-and-apps`, on top of the redesigned Pro page; server only, not pushed or merged. The signed-in owner's own PIN on `POST /v1/me/businesses/{businessId}/withdrawals` and `POST /v1/me/developer/apps/{clientId}/earnings/withdrawals`, behind `withdrawal_pin` (still off). ADR-0017 amended. No migration.
+- Next: the screens that ask for it, and a place to set a PIN for a business owner with no page. Until then today's screens say the PIN is needed and nothing was sent.
+
+# Current task: the redesigned dashboard, batch 3 (24 December 2026)
+
+- The owner approved batch 3 on the review board: Settings, Design my page and the Pro page. One branch and draft PR per screen, stacked on Print (#592), behind `dashboard_redesign`. None merged or deployed without the owner.
+- Ruling: paying for Pro from the TipMe balance asks for the withdrawal PIN while `withdrawal_pin` is on (ADR-0017 amended). Stopping Pro runs to the end of the paid month plus the days to pay. The card checkout stays the payment partner's page until TipMe's own payment page can take it.
+- Step 13, branch `feat/dashboard-redesign-pro`: the PIN on the server and the Pro page.
+- Step 14, branch `feat/dashboard-redesign-settings`: Settings, in eight parts. No server change.
+- Step 15, branch `feat/dashboard-redesign-studio`: Design my page, over today's own editor. No server change. The last screen of batch 3; batch 4 is approved and follows.
+- On top of it, branch `feat/studio-cover-draft`: TipMe's own covers wait for Publish on that screen (owner, 24 December). `PUT /v1/me/studio/cover-design`, migration 0182 (columns only).
+
+# Current task: the redesigned dashboard, batch 2 (24 December 2026)
+
+- The owner approved batch 2 on the review board: Earnings, Your week and month, Campaigns, One campaign, My QR and Print, including the parts marked "not built yet" there. One branch and draft PR per screen, stacked on batch 1 (step 6, #586). None merged or deployed without the owner.
+- Ruling: the heart's faces may be used where something is being made, is missing or failed, never on a failed payment or withdrawal.
+- Step 7, branch `feat/dashboard-redesign-earnings`: Earnings on the rebuilt list. No API or money change.
+- Step 8, branch `feat/dashboard-redesign-lookback`: Your week and Your month, the heart and its square picture. No API or money change.
+- Step 9, branch `feat/dashboard-redesign-campaigns`: the Campaigns list and its New campaign sheet. One campaign follows My QR, whose square card it uses.
+- Step 10, branch `feat/dashboard-redesign-qr`: My QR and its square card. No API change.
+- Step 11, branch `feat/dashboard-redesign-campaign`: One campaign, with its results, its own page and its QR code. No API change.
+- Step 12, branch `feat/dashboard-redesign-print`: Print. The last screen of batch 2. No API change.
+
+# Current task: the redesigned dashboard, batch 1 (24 December 2026)
+
+- Six pull requests into `dev`, none merged or deployed without the owner: (1) the `dashboard_redesign` switch and the new frame, branch `feat/dashboard-redesign-frame`; (2) the withdrawal PIN on the server, `feat/withdrawal-pin-server`; (3) Tips and One tip; (4) Withdraw with the PIN; (5) Home; (6) a tip arriving.
+- The approved review board (`design-review/`, not committed) is the source for markup, words and values. Only batch 1 is approved to build. The landing page, money logic, fees and payouts are off limits, except the approved PIN.
+- Step 1 changes nothing anyone sees: no screen is on the rebuilt list yet. Its pull request is #581.
+- Step 3, branch `feat/dashboard-redesign-tips` (on top of step 1), puts Tips and One tip on the rebuilt list. Reads, rules and requests are today's own (`useTips()`); no API or money change.
+- Step 4, branch `feat/dashboard-redesign-withdraw` (on top of steps 2 and 3), puts Withdraw on the rebuilt list with the PIN screens, and makes the admin refuse the two switches in the wrong order.
+
+# Current task: the withdrawal PIN, server only (24 December 2026)
+
+- Branch `feat/withdrawal-pin-server` from `origin/dev`; one draft PR into `dev`, not merged or deployed. A 4-digit PIN on a person's own withdrawals (`POST /v1/me/withdrawals`), `GET`/`PUT /v1/me/withdrawal-pin` and `POST /v1/me/withdrawal-pin/code`, behind the money switch `withdrawal_pin` (off, marked `notBuilt`). ADR-0017; migration 0181. D-04 and D-06 stay OPEN.
+- The screens that set and ask for the PIN are step 4 above; it removed the `notBuilt` mark.
+- Step 5, branch `feat/dashboard-redesign-home` (on top of step 4), puts Home on the rebuilt list. Withdraw and adding a bank open over it as the Withdraw page's own steps; no API or money change.
+- Step 6, branch `feat/dashboard-redesign-moment` (on top of step 5): a tip arriving, and the one line that says so when the person is busy. Then the admin's rule on the order of the two switches.
 
 # Current task: measuring paid tips and sharing (22 December 2026)
 

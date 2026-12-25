@@ -68,6 +68,7 @@ import {
   signInLockouts,
   supportRequests,
   users,
+  withdrawalPins,
 } from '../schema.js';
 import {
   cancelResetsOnDeletion,
@@ -80,6 +81,7 @@ import {
 import { recordAudit } from './audit.js';
 import { isOpenReleaseRun } from './release-runs.js';
 import { endBusinessRolesForDeletion } from './business-members.js';
+import { eraseTrialPerson } from './dashboard-trial-feedback.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import {
   isUnenrolledInvitee,
@@ -1348,6 +1350,15 @@ export function deleteAccount(
       await tx
         .delete(changelogReads)
         .where(eq(changelogReads.userId, input.userId));
+      // What they said in the dashboard trial, and their address on its list.
+      await eraseTrialPerson(tx, {
+        userId: input.userId,
+        email: person?.email ?? null,
+      });
+      // The withdrawal PIN's hash and lock too (ADR-0017). An account reset keeps them.
+      await tx
+        .delete(withdrawalPins)
+        .where(eq(withdrawalPins.userId, input.userId));
       return { handle: row?.handleLower ?? '' };
     });
     // After the commit: an account's photos must not outlive it in the bucket.

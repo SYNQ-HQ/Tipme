@@ -35,17 +35,18 @@ export interface DashboardPreviewTicket {
 }
 
 /** Derived from AUTH_CODE_SECRET (as the referral keys are), so no new secret exists. */
-export function dashboardPreviewKey(authCodeSecret: string): Buffer {
-  return Buffer.from(
-    hkdfSync(
-      'sha256',
-      authCodeSecret,
-      Buffer.alloc(0),
-      'tipme-dashboard-preview-v2',
-      32,
-    ),
-  );
-}
+const derivedKey = (authCodeSecret: string, purpose: string): Buffer =>
+  Buffer.from(hkdfSync('sha256', authCodeSecret, Buffer.alloc(0), purpose, 32));
+
+export const dashboardPreviewKey = (authCodeSecret: string): Buffer =>
+  derivedKey(authCodeSecret, 'tipme-dashboard-preview-v2');
+
+/**
+ * The redesigned dashboard's trial (25 Dec 2026) seals the same facts with its own key, so neither
+ * kind of ticket opens the other's dashboard: the poster's also decides public pages.
+ */
+export const dashboardTrialKey = (authCodeSecret: string): Buffer =>
+  derivedKey(authCodeSecret, 'tipme-dashboard-trial-v1');
 
 export function signDashboardPreviewTicket(
   key: Buffer,

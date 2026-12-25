@@ -1,22 +1,16 @@
 'use client';
 import Link from 'next/link';
-import { useId, useRef, useState } from 'react';
-import type { FormEvent, JSX } from 'react';
+import { useId } from 'react';
+import type { JSX } from 'react';
 import {
   THANKS_LINE_LIMIT,
   THANKS_STYLES,
-  cleanThanksLine,
-  firstNameOf,
-  hasLink,
-  shownThanks,
-  type MyProfile,
   type ThanksStyle,
 } from '@tipme/contracts';
 import { Button, Card, Slip, TextareaField } from '@tipme/ui';
-import { useRecipient } from '@/components/account/recipient-context';
 import { ThanksSlip } from '@/components/thanks-slip';
-import { apiFetch } from '@/lib/session-client';
 import { SettingsChapter } from './section';
+import { lengthOf, PRO_ERROR, useThanks } from './use-thanks';
 
 // Make it yours (ProCustomise board): what a page can shape about what supporters meet.
 
@@ -25,12 +19,6 @@ const STYLE_NAMES: Record<ThanksStyle, string> = {
   violet: 'Violet',
   night: 'Night',
 };
-const LINE_ERROR = 'Keep it to 140 characters, with no links.';
-const PRO_ERROR = 'Card styles and your signature are part of TipMe Pro.';
-
-/** Code points, as the API and Postgres count them, so an emoji counts once. */
-const lengthOf = (text: string) => Array.from(text).length;
-
 /**
  * The thank-you line a supporter reads on their receipt right after paying. Free: the line. Pro:
  * also the card style and a signature. What the API resolved decides the plan; the web only
@@ -38,77 +26,29 @@ const lengthOf = (text: string) => Array.from(text).length;
  */
 export function ThanksSettings({ title }: { title: string }) {
   const id = useId();
-  const { profile, setProfile } = useRecipient();
-  const stored = profile.thanks;
-  const [line, setLine] = useState(stored?.line ?? '');
-  const [style, setStyle] = useState<ThanksStyle>(stored?.style ?? 'paper');
-  const [signed, setSigned] = useState(stored?.signed ?? false);
-  const [error, setError] = useState('');
-  // A refusal about the card as a whole (the page left Pro), not about the line.
-  const [cardError, setCardError] = useState('');
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  if (!stored) return null;
-  const pro = profile.plan === 'pro';
-  // A page that left Pro keeps its style and signature; they show again on Pro.
-  const keptPro = !pro && (stored.style !== 'paper' || stored.signed);
-  const firstName = firstNameOf(profile.displayName);
-  const cleaned = cleanThanksLine(line);
-  const slip = shownThanks({
-    line: cleaned || null,
+  const {
+    profile,
+    stored,
+    pro,
+    keptPro,
+    firstName,
+    line,
+    setLine,
     style,
+    setStyle,
     signed,
-    plan: profile.plan,
-    displayName: profile.displayName,
-  });
-  const edited = () => {
-    setSaved(false);
-    setError('');
-    setCardError('');
-  };
-
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    setSaved(false);
-    // The API checks the same rule; checking here keeps the answer next to the field at once.
-    if (lengthOf(cleaned) > THANKS_LINE_LIMIT || hasLink(cleaned)) {
-      setError(LINE_ERROR);
-      field.current?.focus();
-      return;
-    }
-    setError('');
-    setCardError('');
-    setBusy(true);
-    const result = await apiFetch<MyProfile>('/v1/me/thanks', {
-      method: 'PUT',
-      body: pro
-        ? { line: cleaned || null, style, signed }
-        : { line: cleaned || null },
-    });
-    setBusy(false);
-    if (result.ok) {
-      setProfile(result.data);
-      setLine(result.data.thanks?.line ?? '');
-      setSaved(true);
-      return;
-    }
-    if (result.code === 'THANKS_PRO_REQUIRED') {
-      // The page left Pro while Settings was open: show it as it is now, so the next save sends
-      // the line alone and works. What was chosen stays stored for when the page is Pro again.
-      const fresh = await apiFetch<MyProfile>('/v1/me/profile');
-      if (fresh.ok) setProfile(fresh.data);
-      setCardError(PRO_ERROR);
-      return;
-    }
-    setError(
-      result.fields?.includes('line')
-        ? LINE_ERROR
-        : 'We couldn’t save. Please try again.',
-    );
-    field.current?.focus();
-  };
-
+    setSigned,
+    cleaned,
+    slip,
+    error,
+    cardError,
+    saved,
+    busy,
+    field,
+    edited,
+    save,
+  } = useThanks();
+  if (!stored) return null;
   return (
     <Card id="thanks" className="settings-section miy-thanks">
       <h3>{title}</h3>

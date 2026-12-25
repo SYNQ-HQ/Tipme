@@ -4,12 +4,18 @@ import {
   COVER_TALL_WIDTHS,
   coverChoiceNeedsPro,
   type CoverDesignChoice,
+  type DraftCoverChoice,
   type MyProfile,
 } from '@tipme/contracts';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import type { PhotoStore } from '../photo-store.js';
-import { profileCoverRenditions, profileCovers, profiles } from '../schema.js';
+import {
+  profileCoverRenditions,
+  profileCovers,
+  profiles,
+  studioDraftCovers,
+} from '../schema.js';
 import { guarded, OperationError } from './errors.js';
 import {
   clearLiveCover,
@@ -175,6 +181,17 @@ export function removeCover(
   });
 }
 
+/** A choice as the page's columns hold it: an animation has no still design, and only it moves. */
+export const coverChoiceOf = (choice: CoverDesignChoice): DraftCoverChoice => {
+  const animation = choice.animation ?? null;
+  return {
+    design: animation ? null : choice.design,
+    colour: choice.colour ?? null,
+    animation,
+    motion: animation ? (choice.motion ?? null) : null,
+  };
+};
+
 /**
  * Records the chosen design or animation, with its colour and motion, already checked against
  * the catalogue by `coverDesignChoiceSchema`. An uploaded cover is left alone: it keeps winning
@@ -186,6 +203,9 @@ export function removeCover(
  * A Pro-only choice (`coverChoiceNeedsPro`) is refused for a page that is not Pro, checked
  * before the write and again in the UPDATE's WHERE, because staff may move the page to Free
  * between the two.
+ *
+ * It shows at once, so one of TipMe's covers still waiting in Page Studio for Publish is forgotten:
+ * the last one chosen wins. A photo waiting there is left alone, as before.
  */
 export function setCoverDesign(
   db: Database,
@@ -194,10 +214,7 @@ export function setCoverDesign(
 ): Promise<{ profile: MyProfile; changed: boolean }> {
   return guarded(async () => {
     const profileId = await myPageId(db, userId);
-    const animation = choice.animation ?? null;
-    const design = animation ? null : choice.design;
-    const colour = choice.colour ?? null;
-    const motion = animation ? (choice.motion ?? null) : null;
+    const { design, colour, animation, motion } = coverChoiceOf(choice);
     const needsPro = coverChoiceNeedsPro(choice);
     const isPro = async () => {
       const [row] = await db
@@ -227,6 +244,14 @@ export function setCoverDesign(
     // Zero rows means unchanged, or the page lost Pro after the check: only the plan tells.
     if (updated.length === 0 && needsPro && !(await isPro()))
       throw new OperationError('COVER_DESIGN_PRO_REQUIRED');
+    await db
+      .delete(studioDraftCovers)
+      .where(
+        and(
+          eq(studioDraftCovers.profileId, profileId),
+          eq(studioDraftCovers.action, 'design'),
+        ),
+      );
     return {
       profile: await getMyProfile(db, userId),
       changed: updated.length > 0,

@@ -58,7 +58,7 @@
 
 ### Task 3: Database
 
-**Files:** `packages/database/src/schema.ts`, `drizzle/0181_email_maker.sql` (generated), `operations/{announcements,mail-delivery,mail-preferences,profiles}.ts`; tests `tests/integration/announcements.test.mjs`, `packages/database/test/integration/mail-preferences.test.mjs`.
+**Files:** `packages/database/src/schema.ts`, `drizzle/0187_email_maker.sql` (generated), `operations/{announcements,mail-delivery,mail-preferences,profiles}.ts`; tests `tests/integration/announcements.test.mjs`, `packages/database/test/integration/mail-preferences.test.mjs`.
 
 **Produces:** `announcementMailType('update') = 'member_update'`; `announcementMailData(row, person?: { name: string | null; number: number })`; `announcementPerson(db, userId): Promise<{ name: string | null; number: number }>`.
 

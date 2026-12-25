@@ -882,6 +882,24 @@ test('M-9: an App earnings withdrawal clears the owner’s partner-quote cache, 
   assert.ok((await version()) > before);
 });
 
+test('with the withdrawal PIN on, an App earnings withdrawal asks for it', async (t) => {
+  t.after(() => setSwitch(database.pool, 'withdrawal_pin', false));
+  const { app } = await tobiApp();
+  await setSwitch(database.pool, 'withdrawal_pin', true);
+  const withdraw = (body) =>
+    call('POST', `/v1/me/developer/apps/${app.clientId}/earnings/withdrawals`, {
+      cookie: tobi.cookie,
+      headers: {
+        ...browserHeaders(tobi.cookie),
+        'idempotency-key': randomUUID(),
+      },
+      body: { amountMinor: '200000', ...body },
+    });
+  await refused(await withdraw({}), 409, 'WITHDRAWAL_PIN_NOT_SET');
+  await refused(await withdraw({ pin: '4826' }), 409, 'WITHDRAWAL_PIN_NOT_SET');
+  await refused(await withdraw({ pin: '48261' }), 400, 'VALIDATION_FAILED');
+});
+
 test('a decision for an app suspended after the check is the stopped page', async () => {
   const { app } = await tobiApp();
   const query = authorizeQuery(app.clientId);

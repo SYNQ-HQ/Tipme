@@ -786,3 +786,124 @@ email and the part 1 design (`docs/superpowers/specs/2026-12-25-email-maker-desi
 4. **Everyone's sign-up number** counts every account ever made, deleted ones too, because the email says the number is
    theirs to keep.
 5. **Promises the email makes:** the redesign comes in 2027, and someone reads the replies and picks the heart's name.
+
+## 2026-12-24 — The redesigned dashboard: its own switch and frame
+
+The owner approved the first batch of the redesigned dashboard on a review board (Home, a tip arriving, Tips, One tip
+and Withdraw) and asked for the new screens to sit behind a new switch. A visual decision, not a regulatory approval.
+`dashboard_redesign` is separate from `dashboard_poster`; off, nothing changes. The frame is one black, white and purple
+system with three looks (purple by default, light, dark): black surfaces are for reading, white ones for changing
+something, lilac for what people wrote. The menu is on top on a computer and at the bottom on a phone, with every other
+page under the account button (More on a phone). Text is never smaller than 13px, every control is at least 44px, and a
+control on the purple ground gets darker when pressed, never lighter, so its white words keep 4.5 to 1. The bell and the
+sheets are today's own components in the new colours. The landing page is not part of this. The dashboard colour choice
+sits in the More sheet until Settings is rebuilt, which is a later batch.
+
+## 2026-12-24 — The redesigned Tips and One tip
+
+Built from the approved board. Tips are grouped by date, each group with what was kept; a row shows what the person keeps,
+and only a tip that is not simply paid carries a tag, in words. One tip is a sheet: who and how much, the note on lilac,
+the figures, how far the money got, then what can be done with the note. Hiding a note asks first, because it can't be
+undone yet. The board's "confirmed by our payment partner" became a "Checked" step, so no partner is mentioned. Where the
+real data can't back the drawing, the screen says less: the button for new tips names no number, and a group that may go
+on past what is loaded shows no total.
+
+## 2026-12-24 — The redesigned Withdraw and its PIN
+
+The owner approved Withdraw and the withdrawal PIN on the review board (24 Dec 2026).
+
+- One screen: the amount, opening on everything, then one sheet to check. With the PIN on, that sheet asks for it.
+- The first PIN is set where the amount would be, with a code by email. A replaced PIN makes withdrawals wait 24 hours, and "Forgot PIN" says so before anything is sent.
+- The PIN is never shown as typed, and password managers are asked not to save it.
+- The hold circle, the coins and the landing toast are gone from this version. The older screens keep theirs.
+
+## 2026-12-24 — The redesigned Home
+
+Built from the approved board: the balance with one line under it, at most one notice, the jobs that matter, the newest
+note, earlier tips and the week. Withdraw and adding a bank happen over Home in a sheet, with the same steps as the
+Withdraw page, so there is one set of money rules and words. When several notices apply, the most serious is on top and
+the rest wait under "For your account". A page nobody can tip on is asked to go live, never to share its link.
+
+## 2026-12-24 — A tip arriving, without interrupting
+
+The owner's note on the board: a tip must not take over while someone is using the app. The full moment plays by itself
+only on Home, with nothing open and nothing touched for five seconds. Anywhere else it is one line at the top (the bottom
+corner on a computer) for ten seconds, with "See it"; over an open sheet the line has no button until the sheet is
+closed. Tips that came while the person was away are told together. Hiding tip details in pop-ups now hides the amount
+as well as the name and note. There is one sound, for a new tip in a background tab.
+
+## 2026-12-24 — The redesigned Earnings, and where the heart may appear
+
+The owner approved the second batch of the board. Earnings reads top to bottom: what was kept over a range and its
+chart, four figures, then one week, month or year beside where tips came from. The fee is shown as the share really
+taken, not a fixed rate. While amounts are hidden the bars lie flat, since their heights would give the amounts away.
+Free sees its all-time total, the same figures and sources, and an example chart marked as one.
+
+The heart's faces (glad, puzzled, busy, sorry) may be used wherever something is being made, is missing or fails, but
+never on a failed payment or withdrawal, where a cute face could look careless.
+
+## 2026-12-24 — A week and a month, and the heart that counts
+
+Approved on the review board. The heart counts the thank-yous one by one up to five and climbs quickly past that, then
+waits to be tapped for another note. With no tips it looks puzzled, never glad. The picture a person shares is square and
+holds only the heart, the count and their link: a name, a note or an amount is never handed to the code that draws it, so
+the "Show my total" switch is gone.
+
+## 2026-12-24 — The redesigned Campaigns
+
+Approved on the review board. One table of places, the page's own link first. A place with 1 or 2 tips says "Fewer than
+3" and "Not shown" and never tells more. With no room left, New campaign still opens and says why, so the button is never
+a dead end; only a Free page is pointed to Pro.
+
+## 2026-12-24 — My QR: one square card everywhere
+
+Approved on the review board. The card, its frame, every design's tile and the saved picture are square. In the dark look
+the card turns black until a person picks a colour; the code itself stays dark on white in every look, because some phones
+can't read one with its colours swapped. While a design draws the heart is busy with it, and when it fails the heart looks
+sorry and offers another try. A Free page sees a Pro design as a preview with no way to save or print it.
+
+## 2026-12-24 — One campaign, redesigned
+
+Approved on the review board. Results open first; its page and its QR code are a tap away, and words typed on its page are
+kept while another part shows. Stopping asks first, because it can't be undone. The QR code is My QR's card in the look
+saved there, so there is one place to change it. A place, or a week, with 1 or 2 tips never tells its count.
+
+## 2026-12-24 — The redesigned Print
+
+Approved on the review board. Choose a shape, see it, print it: three shapes for a free style, nine for a Pro design. Each
+prints alone on one page of its own size. Paper stays white in the dark look unless a card colour was picked. The style is
+changed in My QR only. A design that hasn't drawn, or one that lost Pro, can't be printed.
+
+## 2026-12-24 — The redesigned Pro page
+
+Approved on the review board. The price, what is kept of the same tip on each plan, and the tips a month from which Pro
+pays for itself, all worked out from the live price and fees. Paying opens a sheet; from the balance it asks for the
+withdrawal PIN. The glad heart welcomes a person only once the server says the payment is in, and no heart is ever shown on
+a payment that failed. No line says where the payment happens: the owner found it obvious.
+
+## 2026-12-24 — The redesigned Settings
+
+Approved on the review board. Eight parts, and each setting in one place. A phone opens a list that says what is set now; a
+computer keeps the list beside the part. Small jobs (name, links, tip amounts, username, photo, emails) open in a sheet.
+Notification choices save as they are tapped; words are saved with a button. The thank-you is edited only here, and the
+cover only in Design my page while that is on. What a page looks like is Design my page's to show, so the preview here says
+what the page says, not its style. The example tip in the plan comparison is ₦10,000, because ₦5,000 is also a Pro price.
+
+## 2026-12-24 — Design my page, redesigned
+
+Approved on the review board. Look, Cover, Blocks and Check beside a live preview; on a phone the preview comes first. The
+preview is only a picture: words are typed in one place, Settings, and nothing is typed on the page itself. Undo, Discard
+and Publish stay together, and Publish waits until something changed. A block opens in a sheet over a copy, so it reaches
+the page whole or not at all. The glad heart shows once the server says the design is live. TipMe's own covers wait
+for Publish like everything else (owner, 24 December); a draft cover may now be one of them. Today's editors still save one
+at once, and the last one chosen wins. A cover published after Pro ended is kept as any choice is through a lapse.
+
+## 2026-12-24 — The redesigned dashboard, batch 4
+
+Approved on the review board. The account menu, notifications, Referrals, the lost pages, Help, What's new, Work, Business,
+Create your business, Print your codes, the pages a customer sees at a business, and Developers. The owner's answers:
+long names in the account menu end in dots; a notification that opens something has a small arrow, not the words "Opens
+Settings"; sound and light or dark are set only in Settings; Business has eight parts. The heart may show that nothing is
+new, that a business was sent to TipMe, and that a place isn't taking tips, never on a failed payment or withdrawal. The
+same withdrawal PIN covers business and app withdrawals. When Business Pro ends everyone stays on the team, and the owner
+picks who Business Free lets take tips; a customer reads only that the person isn't taking tips there right now.

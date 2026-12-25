@@ -1,0 +1,238 @@
+/*
+ * One campaign, redesigned (approved on the review board, 24 Dec 2026), behind dashboard_redesign:
+ * every rule sits under .dr. Cards, panels, sheets, bars and the QR card are the other sheets'.
+ */
+
+.dr .dr-camp__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-camp__link {
+  margin-top: -2px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dr .dr-notice + .dr-camp__link {
+  margin-top: 0;
+}
+.dr .dr-camp__part {
+  margin-top: 12px;
+}
+.dr .dr-camp__wait {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+/* ---------- the parts, on the ground ---------- */
+.dr .dr-seg--ground {
+  margin-top: 14px;
+}
+.dr .dr-seg--ground button {
+  background: var(--dr-tile);
+  color: inherit;
+}
+.dr .dr-seg--ground [aria-pressed='true'] {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.dr[data-look='dark'] .dr-seg--ground [aria-pressed='true'] {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+
+/* ---------- results ---------- */
+.dr .dr-camp__h {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.dr .dr-camp__h:focus {
+  outline: 0;
+}
+.dr .dr-camp__three {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 10px 0;
+}
+/* As wide as its figure, so a long one never breaks in the middle. */
+.dr .dr-camp__three > div {
+  flex: 1 0 auto;
+  min-width: 26%;
+}
+.dr .dr-camp__three dt {
+  color: var(--dr-card-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dr-camp__three dd {
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+}
+.dr .dr-camp__fine {
+  margin-top: 12px;
+  font-size: 14.5px;
+}
+
+/* ---------- its page ---------- */
+.dr .dr-camp__form,
+.dr .dr-camp__look {
+  --dr-card-line: var(--dr-sheet-line);
+  --dr-card-quiet: var(--dr-sheet-quiet);
+}
+.dr .dr-camp__switch {
+  margin-top: -8px;
+  border-top: 0;
+}
+.dr .dr-input--long {
+  height: auto;
+  min-height: 96px;
+  padding-block: 12px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.dr .dr-camp__cover {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  margin-top: 14px;
+  border-top: 1px solid var(--dr-sheet-line);
+  font-weight: 600;
+}
+.dr .dr-camp__cover > span {
+  flex: 1;
+  min-width: 0;
+}
+.dr .dr-camp__cover small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dr-camp__cover .dr-btn {
+  margin-top: 0;
+}
+/* The cover chooser is today's (page-editor.tsx), in this panel's colours. */
+.dr .dr-camp__covers {
+  padding-bottom: 8px;
+}
+.dr .dr-camp__covers .cover-choices legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.dr .dr-camp__covers .cover-colours {
+  margin-top: 16px;
+}
+.dr .dr-camp__covers .cover-choice {
+  align-content: start;
+  min-height: 44px;
+}
+.dr .dr-camp__covers .cover-choice:has(input:checked) .cover-choice__thumb {
+  box-shadow:
+    0 0 0 3px var(--dr-sheet),
+    0 0 0 6px #7a32f9;
+  overflow: visible;
+}
+.dr[data-look='dark']
+  .dr-camp__covers
+  .cover-choice:has(input:checked)
+  .cover-choice__thumb {
+  box-shadow:
+    0 0 0 3px var(--dr-sheet),
+    0 0 0 6px #b58cff;
+}
+.dr .dr-camp__covers .cover-choice__thumb .profile-cover {
+  border-radius: inherit;
+}
+/* "Same as page" has no picture: a tile of its own. */
+.dr .dr-camp__covers .cover-choice > input + .cover-choice__name {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 14px;
+  background: var(--dr-sheet-tile);
+}
+.dr
+  .dr-camp__covers
+  .cover-choice:has(input:checked)
+  > input
+  + .cover-choice__name {
+  background: var(--dr-sheet-ink);
+  color: var(--dr-sheet);
+}
+.dr .dr-camp__covers .cover-choice__name {
+  font-weight: 500;
+  font-size: 13px;
+}
+.dr .dr-camp__covers .cover-choice:has(input:checked) .cover-choice__name {
+  font-weight: 700;
+}
+.dr .dr-camp__covers .cover-colour {
+  border-color: transparent;
+  background: var(--dr-sheet-tile);
+  color: inherit;
+}
+.dr .dr-camp__covers .cover-colour:has(input:checked) {
+  box-shadow: 0 0 0 2px var(--dr-sheet-ink);
+}
+.dr .dr-camp__covers .tm-hint {
+  margin-top: 12px;
+  color: var(--dr-sheet-quiet);
+  font-size: 14.5px;
+}
+.dr .dr-camp__preview {
+  margin-top: 12px;
+  padding: 18px;
+  border-radius: 24px;
+  background: #e7dbff;
+  color: #0b0b0b;
+}
+.dr .dr-camp__pcover {
+  height: 96px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #7a32f9, #cdb4ff);
+}
+.dr .dr-camp__pcover .profile-cover {
+  height: 100%;
+}
+.dr .dr-camp__preview b {
+  display: block;
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.dr .dr-camp__preview p {
+  margin: 6px 0 4px;
+  overflow-wrap: anywhere;
+}
+.dr .dr-camp__open {
+  margin: 8px auto 0;
+}
+
+/* ---------- its code ---------- */
+.dr .dr-camp__acts {
+  margin-top: 14px;
+}
+.dr .dr-camp__acts .dr-btn {
+  margin-top: 0;
+}
+.dr .dr-camp__look {
+  margin-top: 14px;
+}
+.dr .dr-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
