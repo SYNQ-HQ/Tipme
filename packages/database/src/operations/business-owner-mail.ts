@@ -5,11 +5,12 @@ import { mailOwner } from './account-mail.js';
 import type { MailSealing } from './mail-queue.js';
 
 // Owner-change emails (owner, 14 Nov 2026): every owner of a business hears when its owners change,
-// or when an owner asks to remove another and is refused, the person the change is about and the
-// person who asked included. Queued in the caller's transaction, so they exist only if it commits.
+// when an owner is invited (25 Dec 2026), or when one asks to remove another and is refused, the
+// person the change is about and the person who asked included. Queued in the caller's transaction,
+// so they exist only if it commits.
 
 export type OwnerChange =
-  'removal_blocked' | 'removed_by_tipme' | 'stepped_down';
+  'removal_blocked' | 'removed_by_tipme' | 'stepped_down' | 'joined';
 
 /** The name a manager's own page shows, as the Managers list shows it: never a phone or an email. */
 async function shownName(tx: Tx, userId: string): Promise<string> {
@@ -25,15 +26,24 @@ export async function mailOwnerChange(
   sealing: MailSealing,
   input: {
     businessId: string;
-    change: OwnerChange;
-    /** The owner the change is about. */
-    ownerUserId: string;
-    /** Who asked, for a refused removal. */
+    /** Who asked, for a refused removal or an invitation. */
     actorUserId?: string;
     /** Makes each email's dedupe key: one per event and person. */
     eventId: string;
     now: Date;
-  },
+  } & (
+    | {
+        change: OwnerChange;
+        /** The owner the change is about. */
+        ownerUserId: string;
+      }
+    | {
+        change: 'invited';
+        /** Who was invited, as the owners may see them; the invitation's own email tells them. */
+        invitee: string;
+        actorUserId: string;
+      }
+  ),
 ): Promise<void> {
   const [business] = await tx
     .select({ name: businesses.name })
@@ -52,12 +62,16 @@ export async function mailOwnerChange(
     );
   const recipients = new Set([
     ...owners.map((owner) => owner.userId),
-    input.ownerUserId,
+    ...(input.change === 'invited' ? [] : [input.ownerUserId]),
     ...(input.actorUserId ? [input.actorUserId] : []),
   ]);
-  const ownerName = await shownName(tx, input.ownerUserId);
+  const ownerName =
+    input.change === 'invited'
+      ? input.invitee
+      : await shownName(tx, input.ownerUserId);
   const actorName =
-    input.change === 'removal_blocked' && input.actorUserId
+    (input.change === 'removal_blocked' || input.change === 'invited') &&
+    input.actorUserId
       ? await shownName(tx, input.actorUserId)
       : undefined;
   for (const userId of [...recipients].sort())
@@ -70,9 +84,9 @@ export async function mailOwnerChange(
         ownerName,
         ...(actorName ? { actorName } : {}),
         you:
-          input.change === 'removal_blocked' && userId === input.actorUserId
+          actorName && userId === input.actorUserId
             ? 'actor'
-            : userId === input.ownerUserId
+            : input.change !== 'invited' && userId === input.ownerUserId
               ? 'owner'
               : 'other',
       },

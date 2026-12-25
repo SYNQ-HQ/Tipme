@@ -18,7 +18,9 @@ import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { managerOf } from './business-access.js';
 import { myMembership } from './business-members.js';
+import { mailOwnerChange } from './business-owner-mail.js';
 import { assertCanAddStaff } from './business-limits.js';
+import { maskEmail } from './email-address.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
@@ -241,6 +243,22 @@ export function inviteToBusiness(
                   },
                   ${now})
           ON CONFLICT DO NOTHING`);
+      // An owner can change the bank and withdraw, so every owner hears of the invitation. A blocked
+      // one reads the same: it never tells the business whose address it is.
+      if (role === 'owner')
+        await mailOwnerChange(tx, sealing, {
+          businessId,
+          change: 'invited',
+          invitee:
+            target.kind === 'user'
+              ? `@${target.handle}`
+              : target.kind === 'email'
+                ? maskEmail(target.email)
+                : 'whoever opens their link',
+          actorUserId: userId,
+          eventId: id,
+          now,
+        });
       // The link is shown once: only its hash is kept. An email or username invitation's code
       // reaches only the person invited.
       return target.kind === 'link' ? { id, link: joinLink(code) } : { id };
@@ -474,6 +492,7 @@ export function previewBusinessInvitation(
  */
 export function acceptBusinessInvitation(
   db: Database,
+  sealing: MailSealing,
   userId: string,
   answer: InvitationAnswer,
   now: Date = new Date(),
@@ -522,12 +541,21 @@ export function acceptBusinessInvitation(
           throw new OperationError('ALREADY_A_MEMBER');
         // Referrals (owner, 18 Dec 2026): a new owner's stages (page live from a verified
         // business, first tip) move straight away. Queued; a location manager moves none.
-        if (row.manager_role === 'owner')
+        if (row.manager_role === 'owner') {
+          const managerId = (inserted.rows[0] as { id: string }).id;
           await queueReferralCheck(
             tx,
             { businessId: row.business_id },
-            `owner.${(inserted.rows[0] as { id: string }).id}`,
+            `owner.${managerId}`,
           );
+          await mailOwnerChange(tx, sealing, {
+            businessId: row.business_id,
+            change: 'joined',
+            ownerUserId: userId,
+            eventId: managerId,
+            now,
+          });
+        }
         accepted = { kind: 'manager', businessId: row.business_id };
       }
       await tx.execute(sql`

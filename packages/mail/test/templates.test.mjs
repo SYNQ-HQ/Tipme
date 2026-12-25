@@ -1292,7 +1292,34 @@ test('the owner-change email tells every owner what happened, in plain words, fr
     ),
   );
 
-  for (const out of [blocked, removed, removedYou, stepped]) {
+  const invited = render({
+    ...base,
+    change: 'invited',
+    ownerName: '@kemi',
+    actorName: 'Ada Okafor',
+    you: 'other',
+  });
+  assert.ok(
+    invited.text.includes(
+      'Ada Okafor invited @kemi to be an owner of The Yellow Chilli. An owner can change its bank and withdraw its money. Until they accept, you can cancel the invitation on your Business page.',
+    ),
+    invited.text,
+  );
+  const joined = render({ ...base, change: 'joined', you: 'other' });
+  assert.ok(
+    joined.text.includes('Tobi Adeyemi is now an owner of The Yellow Chilli.'),
+    joined.text,
+  );
+  assert.ok(
+    render({ ...base, change: 'joined', you: 'owner' }).text.includes(
+      'You are now an owner of The Yellow Chilli.',
+    ),
+  );
+  // An invitation needs no word from support, so neither says to ask them to change owners.
+  for (const out of [invited, joined])
+    assert.ok(!out.text.includes('To change who owns a business'), out.text);
+
+  for (const out of [blocked, removed, removedYou, stepped, invited, joined]) {
     // A support contact, the safety line, and never a name or the business in the subject.
     assert.match(out.text, /support@usetipme\.xyz/);
     assert.ok(out.text.startsWith('Your account’s safety\n\n'), out.text);
@@ -1309,6 +1336,13 @@ test('the owner-change email tells every owner what happened, in plain words, fr
     renderMail(
       'business_owner_change',
       { ...base, change: 'removal_blocked', you: 'other' },
+      ctx,
+    ),
+  );
+  assert.throws(() =>
+    renderMail(
+      'business_owner_change',
+      { ...base, change: 'invited', you: 'other' },
       ctx,
     ),
   );

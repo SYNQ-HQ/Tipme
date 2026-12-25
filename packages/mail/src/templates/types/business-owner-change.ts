@@ -6,8 +6,9 @@ const name = z.string().trim().min(1).max(120);
 
 /**
  * Owner-change lock (owner, 14 Nov 2026): every owner of a business hears when its owners change,
- * or when an owner asks to remove another and is refused. Plain, neutral words: an owner removal
- * is checked with both owners first, and nothing here implies a dispute. Names stay in the body.
+ * or when an owner invites one (25 Dec 2026) or asks to remove another and is refused. Plain, neutral
+ * words: an owner removal is checked with both owners first, and nothing here implies a dispute.
+ * Names stay in the body.
  */
 export const businessOwnerChange = defineMailType({
   id: 'business_owner_change',
@@ -16,20 +17,30 @@ export const businessOwnerChange = defineMailType({
   preference: null,
   schema: z
     .object({
-      change: z.enum(['removal_blocked', 'removed_by_tipme', 'stepped_down']),
+      change: z.enum([
+        'removal_blocked',
+        'removed_by_tipme',
+        'stepped_down',
+        'invited',
+        'joined',
+      ]),
       businessName: name,
-      /** The owner the change is about. */
+      /** The owner the change is about; for an invitation, who it was sent to. */
       ownerName: name,
-      /** Who asked, for a refused removal only. */
+      /** Who asked, for a refused removal or an invitation only. */
       actorName: name.optional(),
       /** Which of them the reader is, so the words can say "you". */
       you: z.enum(['actor', 'owner', 'other']),
     })
     .strict()
-    .refine((data) => data.change !== 'removal_blocked' || data.actorName, {
-      message: 'A refused removal names who asked',
-      path: ['actorName'],
-    }),
+    .refine(
+      (data) =>
+        !['removal_blocked', 'invited'].includes(data.change) || data.actorName,
+      {
+        message: 'A refused removal or an invitation names who asked',
+        path: ['actorName'],
+      },
+    ),
   sample: {
     change: 'removal_blocked',
     businessName: 'The Yellow Chilli',
@@ -55,12 +66,26 @@ export const businessOwnerChange = defineMailType({
               preheader: 'TipMe support made a change to who owns a business.',
               text: `TipMe removed ${owner} as an owner of ${data.businessName}.${data.you === 'owner' ? ' You no longer manage it on TipMe.' : ''}`,
             }
-          : {
-              subject: 'The owners of your business changed',
-              heading: 'An owner stepped down',
-              preheader: 'An owner of a business on TipMe stepped down.',
-              text: `${data.you === 'owner' ? 'You' : data.ownerName} stepped down as an owner of ${data.businessName}.${data.you === 'owner' ? ' You no longer manage it on TipMe.' : ''}`,
-            };
+          : data.change === 'invited'
+            ? {
+                subject: 'A new owner was invited to your business',
+                heading: 'An owner was invited',
+                preheader: 'They become an owner only if they accept.',
+                text: `${data.you === 'actor' ? 'You' : data.actorName} invited ${data.ownerName} to be an owner of ${data.businessName}. An owner can change its bank and withdraw its money. Until they accept, you can cancel the invitation on your Business page.`,
+              }
+            : data.change === 'joined'
+              ? {
+                  subject: 'The owners of your business changed',
+                  heading: 'An owner joined',
+                  preheader: 'Someone accepted an invitation to be an owner.',
+                  text: `${data.you === 'owner' ? 'You are' : `${data.ownerName} is`} now an owner of ${data.businessName}. An owner can change its bank and withdraw its money.`,
+                }
+              : {
+                  subject: 'The owners of your business changed',
+                  heading: 'An owner stepped down',
+                  preheader: 'An owner of a business on TipMe stepped down.',
+                  text: `${data.you === 'owner' ? 'You' : data.ownerName} stepped down as an owner of ${data.businessName}.${data.you === 'owner' ? ' You no longer manage it on TipMe.' : ''}`,
+                };
     return letter(
       {
         tone: 'ink',
@@ -70,10 +95,14 @@ export const businessOwnerChange = defineMailType({
         tag: 'safety',
         blocks: [
           { kind: 'text', text: lines.text },
-          {
-            kind: 'quiet',
-            text: 'To change who owns a business, contact support@usetipme.xyz. We check it with both owners first.',
-          },
+          ...(data.change === 'invited' || data.change === 'joined'
+            ? []
+            : [
+                {
+                  kind: 'quiet' as const,
+                  text: 'To change who owns a business, contact support@usetipme.xyz. We check it with both owners first.',
+                },
+              ]),
           {
             kind: 'alarm',
             title: 'Didn’t expect this?',
@@ -81,7 +110,9 @@ export const businessOwnerChange = defineMailType({
           },
         ],
         reason:
-          'You get this email when the owners of a business you own, or owned, on TipMe change.',
+          data.change === 'invited'
+            ? 'You get this email when someone is invited to own a business you own on TipMe.'
+            : 'You get this email when the owners of a business you own, or owned, on TipMe change.',
       },
       ctx,
     );
