@@ -1,0 +1,272 @@
+/*
+ * The redesigned payment page (approved on the review board, 25 Dec 2026). Linked only by that page
+ * (pub-pay-styles.tsx).
+ */
+
+/*
+ * The partner draws its boxes in its own frames and is told the page's colours and font from here
+ * (lib/pay/box-look.ts reads these names and this font), so the boxes and the email read as one form.
+ */
+.pub-pay {
+  --card: var(--pub-card);
+  --fg: var(--pub-card-ink);
+  --sub: var(--pub-quiet);
+  --acc: var(--pub-focus);
+  --bad: var(--pub-bad);
+  --ok: var(--pub-ok);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-family: var(--font-manrope), system-ui, sans-serif;
+}
+.pub-pay .tm-field {
+  margin-top: 16px;
+}
+.pub-pay .tm-field > label {
+  font-size: 14.5px;
+}
+.pub-pay .tm-input {
+  min-height: 48px;
+  padding: 12px 14px;
+  border-color: var(--sub);
+  border-radius: 14px;
+  font-size: 16px;
+}
+.pub-pay [data-pay-heading]:focus {
+  outline: none;
+}
+.pub-pay__bones {
+  display: grid;
+  gap: 12px;
+}
+.pub-pay__site {
+  margin-bottom: 12px !important;
+  color: var(--pub-dim);
+  font-weight: 600;
+}
+.pub-pay__back {
+  margin-top: 8px !important;
+}
+.pub-amount {
+  font-size: clamp(44px, 8vw, 60px);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+}
+.pub-amount[data-long] {
+  font-size: clamp(34px, 6vw, 46px);
+}
+.pub-amount .money {
+  letter-spacing: inherit;
+}
+.pub-pay__wrong {
+  margin-top: 6px !important;
+  color: var(--pub-bad);
+  font-size: 15px;
+  font-weight: 700;
+}
+.pub-pay__only {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 18px !important;
+  font-weight: 700;
+}
+.pub-b[aria-disabled='true'] {
+  cursor: default;
+  transform: none;
+}
+
+/* ---------- how to pay ---------- */
+.pub-ways {
+  min-width: 0;
+  margin-top: 18px !important;
+}
+.pub-ways legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.pub-ways > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pub-ways label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 4px 8px;
+  border-radius: 18px;
+  background: var(--pub-soft);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+.pub-ways input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pub-ways input:disabled {
+  cursor: default;
+}
+.pub-ways label:has(:checked) {
+  background: var(--pub-card-ink);
+  color: var(--pub-card);
+}
+.pub-ways label:has(:focus-visible) {
+  outline: 3px solid var(--pub-focus);
+  outline-offset: 3px;
+}
+
+/* ---------- the partner's boxes: they draw their own labels ---------- */
+/* Its frames are light pages. On a page marked dark a browser paints white behind a light frame;
+   marked light themselves, they stay clear until their own colour is in. */
+.pub-pay iframe {
+  color-scheme: light;
+}
+.pub-pay__boxes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 10px;
+  margin-top: 16px;
+}
+.pub-pay__boxes[hidden] {
+  display: none;
+}
+/* The partner insets its fields 4px inside each frame: out by as much, they line up with the email. */
+.pub-pay__boxes > div {
+  position: relative;
+  min-width: 0;
+  min-height: 73px;
+  margin-inline: -4px;
+}
+.pub-pay__boxes > div:first-of-type {
+  grid-column: 1 / -1;
+}
+.pub-pay__boxes[data-loading] > div::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0 4px;
+  border-radius: 14px;
+  background: color-mix(in srgb, #7a32f9 13%, var(--pub-card));
+  content: '';
+  animation: pub-glow 1.6s ease-in-out infinite;
+}
+.pub-pay__bank {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--pub-soft);
+}
+/* Not asked for yet: there for the partner, with no size and out of reach. */
+.pub-pay__bank[data-off] {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.pub-pay__safe {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 14px !important;
+  color: var(--pub-quiet);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pub-pay__safe .dps-i {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+}
+
+/* ---------- the bank's step, and a transfer ---------- */
+.pub-pay__step,
+.pub-pay__say {
+  margin-top: 16px !important;
+}
+.pub-pay__carry {
+  margin-top: 14px;
+}
+.pub-acc {
+  margin-top: 16px !important;
+  padding: 4px 16px !important;
+  border-radius: 20px;
+  background: var(--pub-soft);
+}
+.pub-acc > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pub-line);
+}
+.pub-acc > div:first-child {
+  border: 0;
+}
+.pub-acc > div > div {
+  min-width: 0;
+}
+.pub-acc dt {
+  color: var(--pub-quiet);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pub-acc dd {
+  font-weight: 700;
+}
+.pub-acc .pub-acc__number {
+  font-size: 25px;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.pub-b.pub-acc__copy {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 4px 16px;
+  background: var(--pub-card);
+  font-size: 15px;
+}
+.pub-pay__left {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px !important;
+  font-weight: 600;
+}
+.pub-pay__left[data-low] {
+  color: var(--pub-bad);
+}
+@media (max-width: 440px) {
+  .pub-acc .pub-acc__number {
+    font-size: 22px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 370px) {
+  .pub-acc > div {
+    flex-wrap: wrap;
+  }
+}
+@media (forced-colors: active) {
+  .pub-ways label {
+    border: 1px solid CanvasText;
+  }
+  .pub-ways label:has(:checked) {
+    border: 4px solid Highlight;
+  }
+}

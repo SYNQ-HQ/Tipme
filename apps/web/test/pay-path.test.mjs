@@ -16,7 +16,7 @@ const hosted = readFileSync(hostedPath, 'utf8');
 // Own checkout (step 2): TipMe's payment page goes to the partner's own page only when our API says so.
 const payFlowPath = join(src, 'lib/pay/pay-flow.ts');
 const payFlow = readFileSync(payFlowPath, 'utf8');
-const payView = readFileSync(join(src, 'app/pay/[tipId]/pay-view.tsx'), 'utf8');
+const payView = readFileSync(join(src, 'app/pay/[tipId]/use-pay.ts'), 'utf8');
 
 function sources(dir) {
   return readdirSync(dir).flatMap((name) => {

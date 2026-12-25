@@ -87,3 +87,188 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- who a tip is for, in one line ---------- */
+.pub-mini {
+  --face: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.pub-mini p {
+  min-width: 0;
+}
+.pub-mini small,
+.pub-mini b {
+  display: block;
+}
+.pub-mini small {
+  color: var(--pub-dim);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pub-mini b {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.pub-mini--in {
+  --face: 40px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--pub-soft);
+}
+.pub-mini--in b {
+  font-size: 16px;
+}
+
+/* ---------- what and how much ---------- */
+.pub-rows {
+  margin-top: 8px !important;
+}
+.pub-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pub-line);
+}
+.pub-rows > div:first-child {
+  border: 0;
+}
+.pub-rows dt {
+  flex: none;
+  max-width: 60%;
+  color: var(--pub-quiet);
+  font-weight: 600;
+}
+.pub-rows small {
+  display: block;
+  font-size: 14px;
+}
+.pub-rows dd {
+  min-width: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* ---------- a page with one thing to say ---------- */
+.pub-one {
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+}
+.pub-one .pub-card {
+  padding: 28px 24px;
+}
+.pub-one h1 {
+  font-size: 32px;
+}
+.pub-one__heart {
+  width: 128px;
+  margin-bottom: 10px;
+}
+
+/* ---------- the heart carrying a tip ---------- */
+.pub-carry {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  padding: 34px 18px 18px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #cdb4ff;
+  color: #0b0b0b;
+}
+.pub-carry::before {
+  position: absolute;
+  top: calc(50% + 8px);
+  right: 62px;
+  left: 62px;
+  height: 5px;
+  background: radial-gradient(circle, #0b0b0b 2.4px, transparent 2.8px) 0 0 /
+    16px 5px;
+  opacity: 0.45;
+  content: '';
+  animation: pub-road 0.7s linear infinite;
+}
+.pub-carry[data-still]::before {
+  animation: none;
+}
+@keyframes pub-road {
+  to {
+    background-position: 16px 0;
+  }
+}
+.pub-carry__from {
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: #ffffff;
+}
+.pub-carry > .pub-face {
+  --face: 52px;
+  z-index: 1;
+  border: 3px solid #ffffff;
+}
+.pub-carry__heart {
+  position: relative;
+  z-index: 1;
+  width: 112px;
+}
+.pub-carry__heart > b {
+  position: absolute;
+  z-index: 2;
+  top: -20px;
+  left: 50%;
+  padding: 2px 11px;
+  border-radius: 99px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-size: 14.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%) rotate(-3deg);
+}
+.pub-carry :focus-visible {
+  outline-color: #0b0b0b;
+}
+.pub :is(.pub-carry, .pub-one__heart) .dr-squeeze {
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+.pub :is(.pub-carry, .pub-one__heart) .dr-heart {
+  width: 100%;
+}
+@media (max-width: 350px) {
+  .pub-carry {
+    padding-inline: 12px;
+  }
+  .pub-carry__heart {
+    width: 96px;
+  }
+}
+
+/* ---------- a page still being read ---------- */
+.pub-bone {
+  display: block;
+  border-radius: 14px;
+  background: color-mix(in srgb, #7a32f9 13%, var(--pub-ground));
+  animation: pub-glow 1.6s ease-in-out infinite;
+}
+.pub-card .pub-bone {
+  background: color-mix(in srgb, #7a32f9 13%, var(--pub-card));
+}
