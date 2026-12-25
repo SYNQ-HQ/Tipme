@@ -26,6 +26,7 @@ import {
   DashboardPreviewToggle,
   useDashboardPreview,
 } from '@/components/dashboard/dashboard-preview-toggle';
+import { TrialCardContext } from '@/components/dashboard/trial-card-context';
 import { forgetAllPendingInvites } from '@/lib/business/pending-invite';
 import { accountOnlyRoute } from '@/lib/account-only';
 import { loadAccountOnly } from '@/lib/account-only-api';
@@ -82,6 +83,7 @@ import { TipArrivals } from '@/components/dashboard-redesign/tip-arrivals';
 import { useLook } from '@/components/dashboard-redesign/use-look';
 import { drawsRedesign, type RedesignDrawnBy } from '@/lib/dashboard-redesign';
 import { clearDashboardTickets } from '@/lib/dashboard-tickets';
+import { trialCardNow } from '@/lib/dashboard-trial';
 import { DarkReadyContext } from './dark-ready';
 import { PageSceneContext, type PageScene } from './page-scene';
 import { PosterFrame, usePosterTheme } from './poster-frame';
@@ -235,6 +237,10 @@ export function DashboardShell({
   // Preview emails (owner, 13 Dec 2026): a listed person flips between the two dashboards while the
   // switch is off. Only with a page (a login with only a business keeps today's shell either way).
   const preview = useDashboardPreview(signedIn, poster === true, redesignBy);
+  const trialCard = trialCardNow(preview.preview, {
+    poster: poster === true,
+    redesignBy,
+  });
   const previewToggle = (className?: string) => (
     <DashboardPreviewToggle
       preview={preview.preview}
@@ -571,7 +577,19 @@ export function DashboardShell({
                 payments === undefined ? null : Boolean(payments?.enabled),
             }}
           >
-            {redesignOn ? <TipArrivals>{children}</TipArrivals> : children}
+            <TrialCardContext.Provider
+              value={
+                trialCard
+                  ? {
+                      card: trialCard,
+                      dashboard: redesignOn ? 'new' : 'old',
+                      putAway: preview.putCardAway,
+                    }
+                  : null
+              }
+            >
+              {redesignOn ? <TipArrivals>{children}</TipArrivals> : children}
+            </TrialCardContext.Provider>
           </RecipientContext.Provider>
         ) : accountOnlyRoute(pathname, {
             manages: (roles?.manages.length ?? 1) > 0,

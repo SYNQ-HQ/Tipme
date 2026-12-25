@@ -151,6 +151,7 @@ export * from './operations/disputes.js';
 export * from './operations/feature-switches.js';
 export * from './operations/dashboard-preview.js';
 export * from './operations/dashboard-trial.js';
+export * from './operations/dashboard-trial-feedback.js';
 export * from './operations/pro-periods.js';
 export * from './operations/plan-history.js';
 export * from './operations/pro-purchases.js';

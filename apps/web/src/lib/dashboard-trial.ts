@@ -2,8 +2,12 @@ import {
   DASHBOARD_TRIAL_COOKIE,
   type DashboardTrialGroup,
   type MyDashboardPreview,
+  type TrialCard,
 } from '@tipme/contracts';
-import { previewCookieSettings } from './dashboard-preview.ts';
+import {
+  previewCookieSettings,
+  previewRefreshNeeded,
+} from './dashboard-preview.ts';
 import type { RedesignDrawnBy } from './dashboard-redesign.ts';
 
 // The side-by-side trial of the redesigned dashboard (25 Dec 2026), as pure functions. Relative
@@ -41,6 +45,23 @@ export function trialRefreshNeeded(
   return answer.trial
     ? answer.trial.useNew !== (drawnBy !== null)
     : drawnBy === 'trial';
+}
+
+/**
+ * The question card to show, once the page is drawn as this person's own dashboard. A browser's first
+ * load can draw the other one and draw again: a card there would go, with what they had answered.
+ */
+export function trialCardNow(
+  answer: MyDashboardPreview | null,
+  drawn: { poster: boolean; redesignBy: RedesignDrawnBy },
+): TrialCard | null {
+  if (
+    !answer?.feedback ||
+    trialRefreshNeeded(drawn.redesignBy, answer) ||
+    previewRefreshNeeded(drawn.poster, answer)
+  )
+    return null;
+  return answer.feedback;
 }
 
 /** The toggle's words: one switch, named the same on both dashboards. */

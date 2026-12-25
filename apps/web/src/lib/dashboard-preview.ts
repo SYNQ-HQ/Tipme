@@ -4,6 +4,8 @@ import {
   type MyDashboardTrial,
 } from '@tipme/contracts';
 
+import { trialCard } from './trial-feedback.ts';
+
 /*
  * Preview emails for the new dashboard (owner, 13 Dec 2026; security review M1 to M3). The
  * website's server can't read the API's session cookie, so the API issues a listed person a sealed
@@ -104,12 +106,14 @@ export function previewAnswer(value: unknown): MyDashboardPreview | null {
     return null;
   // The redesigned dashboard's trial, for someone in it (dashboard-trial.ts): unreadable is none.
   const trial = trialAnswer(v.trial);
+  const feedback = trialCard(v.feedback);
   return {
     canChoose: v.canChoose,
     useNew: v.useNew,
     on: v.on,
     ticket: v.ticket,
     ...(trial ? { trial } : {}),
+    ...(feedback ? { feedback } : {}),
   };
 }
 

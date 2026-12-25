@@ -32,6 +32,7 @@ import {
   type FeatureSwitch,
   type OpsActedAlone,
   type OpsFeatureSwitches,
+  type OpsTrialFeedback,
   type OpsFeatureSwitchSetRequest,
   type OpsSeriousPending,
 } from '@tipme/contracts';
@@ -49,6 +50,7 @@ import {
   requestSeriousAction,
   setDisplaySetting,
   setFeatureSwitch,
+  trialFeedback,
   type SeriousActionServices,
 } from '@tipme/database';
 import { SignInCheckStatus } from '../auth/sign-in-check-status.js';
@@ -201,6 +203,17 @@ export class OpsSwitchesController {
     });
     if (!added.ok) throw new ValidationFailedException(['email']);
     return { data: await this.read() };
+  }
+
+  /**
+   * What the trial's people said (owner, 25 Dec 2026): counts for each dashboard, and their comments
+   * with masked emails. The permission of whoever runs the trial, as its list; no fresh code to read.
+   */
+  @Get('dashboard-trial/feedback')
+  @RateLimit('ops_read')
+  @OpsPermission('switches.manage')
+  async trialFeedback(): Promise<ApiDataResponse<OpsTrialFeedback>> {
+    return { data: await trialFeedback(this.database.db) };
   }
 
   /** Moves one to the group named; the one they are in is VALIDATION_FAILED on `group`. */

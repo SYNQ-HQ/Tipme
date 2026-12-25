@@ -1,0 +1,184 @@
+/*
+ * The dashboard trial's card and its questions (trial-question.tsx; approved 25 Dec 2026). The redesign
+ * is the drawing's own values. Today's and the poster dashboard use the cards, chips, fields and buttons
+ * they have; only the spacing is set here.
+ */
+.trialq form {
+  display: block;
+}
+.trialq__q {
+  min-width: 0;
+  margin-top: 16px;
+}
+.trialq__label {
+  display: block;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+.trialq__opt {
+  margin-left: 4px;
+  font-weight: 500;
+  font-size: 15px;
+}
+.trialq__row,
+.trialq__many {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.trialq__row > button {
+  flex: 1;
+  justify-content: center;
+}
+.trialq__one {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.trialq__one > button {
+  justify-content: center;
+  min-height: 52px;
+}
+.trialq__q textarea {
+  margin-top: 8px;
+}
+.trialq .trialq__fine {
+  margin: 12px 0;
+}
+.trialq .trialq__thanks {
+  margin: 6px 0 18px;
+}
+.trialq__failed {
+  margin: 0 0 12px;
+  color: #b3261e;
+  font-weight: 700;
+}
+
+/* ---------- the redesign ---------- */
+.dr .trialq-card {
+  flex-wrap: wrap;
+  max-width: none;
+  margin: 14px 0 -8px;
+}
+.dr .trialq-card > span:first-child {
+  flex: 1 1 230px;
+}
+.dr .trialq-card > .trialq-card__go {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.dr .trialq-card__quiet {
+  background: #f1eff5;
+  color: #0b0b0b;
+}
+.dr .trialq__opt,
+.dr .trialq__soft {
+  color: var(--dr-sheet-quiet);
+  font-size: 15px;
+}
+.dr .trialq__thanks {
+  font-size: 16px;
+}
+.dr .trialq__chip {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--dr-sheet-tile);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+}
+.dr .trialq__row > .trialq__chip {
+  min-height: 48px;
+  font-size: 16px;
+}
+.dr .trialq__one > .trialq__chip {
+  min-height: 52px;
+}
+.dr .trialq__chip[aria-pressed='true'] {
+  background: var(--dr-sheet-ink);
+  color: var(--dr-sheet);
+}
+.dr textarea.trialq__text {
+  height: auto;
+  min-height: 76px;
+  padding: 13px 15px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.dr[data-look='dark'] .trialq__failed {
+  color: #ff9b93;
+}
+
+/* ---------- the poster dashboard ---------- */
+.dp .trialq-banner .trialq-banner__quiet {
+  background: var(--pl);
+  color: var(--fg);
+}
+@media (max-width: 600px) {
+  .dp .trialq-banner .dp-banner-pill {
+    flex: 1;
+  }
+}
+.dps .trialq .trialq__fine {
+  margin: 12px 0 16px;
+}
+/* The sheet is purple in light, where Help's purple button can't be seen: the pressed chip's colours. */
+.dps .trialq .dph-send,
+.dps .trialq .dph-send:hover:not(:disabled) {
+  width: 100%;
+  background: var(--fg);
+  color: var(--bg);
+}
+.dps[data-theme='dark'] .trialq__failed {
+  color: #ff9b93;
+}
+
+/* ---------- today's dashboard: the confirm dialog's paper, with a way to close it ---------- */
+.trialq.confirm-dialog .dps-sh {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.trialq.confirm-dialog h2 {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+.trialq.confirm-dialog .dps-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border-material);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: inherit;
+  cursor: pointer;
+}
+.trialq.confirm-dialog .dps-i {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trialq.confirm-dialog .tm-button {
+  width: 100%;
+}
+
+@media (forced-colors: active) {
+  .trialq button[aria-pressed='true'] {
+    outline: 3px solid Highlight;
+  }
+}

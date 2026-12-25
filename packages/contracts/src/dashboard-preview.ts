@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { MyDashboardTrial } from './dashboard-trial.js';
+import type { TrialCard } from './dashboard-trial-feedback.js';
 import { opsReasonSchema } from './ops.js';
 
 /*
@@ -35,6 +36,11 @@ export interface MyDashboardPreview {
    * the `old` group included, gets no such field, so nothing tells them a trial exists.
    */
   trial?: MyDashboardTrial;
+  /**
+   * The trial's question card due on Home (dashboard-trial-feedback.ts), for either group while
+   * dashboard_redesign is off. Absent when none is due, and for everyone outside the trial.
+   */
+  feedback?: TrialCard;
 }
 
 /** `PUT /v1/me/dashboard-preview`: a listed person's choice. */

@@ -4,17 +4,24 @@ import {
   Get,
   Header,
   Headers,
+  HttpCode,
   Inject,
+  Post,
   Put,
   UseGuards,
 } from '@nestjs/common';
 import {
   DASHBOARD_TRIAL_HEADER,
   myDashboardTrialSetSchema,
+  trialAnswerSchema,
+  trialNotNowSchema,
   type ApiDataResponse,
   type DashboardTrialCheck,
   type MyDashboardTrial,
   type MyDashboardTrialSetRequest,
+  type TrialAnswerRequest,
+  type TrialNotNowRequest,
+  type TrialSaved,
 } from '@tipme/contracts';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -47,6 +54,37 @@ export class DashboardTrialController {
     const mine = await this.trial.choose(auth.userId, body.useNew);
     if (!mine) throw new CodedHttpException(404, 'NOT_FOUND');
     return { data: mine };
+  }
+
+  /**
+   * An answer on one of the trial's question cards (owner, 25 Dec 2026). Sent again, it is still one
+   * answer. 404 for anyone the card isn't for. `comment` is their own words: never logged.
+   */
+  @Post('v1/me/dashboard-trial/answers')
+  @HttpCode(200)
+  @UseGuards(SessionGuard, CsrfGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async answer(
+    @CurrentUser() auth: AuthContext,
+    @Body(new ZodValidationPipe(trialAnswerSchema)) body: TrialAnswerRequest,
+  ): Promise<ApiDataResponse<TrialSaved>> {
+    if (!(await this.trial.answer(auth.userId, body)))
+      throw new CodedHttpException(404, 'NOT_FOUND');
+    return { data: { saved: true } };
+  }
+
+  /** "Not now": the card is put away for good, on every device. */
+  @Post('v1/me/dashboard-trial/not-now')
+  @HttpCode(200)
+  @UseGuards(SessionGuard, CsrfGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async notNow(
+    @CurrentUser() auth: AuthContext,
+    @Body(new ZodValidationPipe(trialNotNowSchema)) body: TrialNotNowRequest,
+  ): Promise<ApiDataResponse<TrialSaved>> {
+    if (!(await this.trial.notNow(auth.userId, body.card)))
+      throw new CodedHttpException(404, 'NOT_FOUND');
+    return { data: { saved: true } };
   }
 
   /**

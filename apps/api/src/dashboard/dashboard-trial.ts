@@ -1,6 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { MyDashboardTrial } from '@tipme/contracts';
-import { dashboardTrialFor, setDashboardTrialChoice } from '@tipme/database';
+import type {
+  MyDashboardPreview,
+  MyDashboardTrial,
+  TrialAnswerRequest,
+  TrialCard,
+} from '@tipme/contracts';
+import {
+  dashboardTrialFor,
+  saveTrialAnswer,
+  setDashboardTrialChoice,
+  skipTrialCard,
+  trialCardFor,
+} from '@tipme/database';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { FeatureSwitches } from '../switches/feature-switches.service.js';
@@ -44,6 +55,31 @@ export class DashboardTrial {
           })
         : null,
     };
+  }
+
+  /**
+   * What the trial adds to a dashboard load's answer: the choice, and the question card due. Nothing at
+   * all (absent, not false) for anyone outside it, or once the switch is on for everyone.
+   */
+  async view(
+    userId: string,
+  ): Promise<Pick<MyDashboardPreview, 'trial' | 'feedback'>> {
+    if (await this.switches.on('dashboard_redesign')) return {};
+    const [trial, feedback] = await Promise.all([
+      this.mine(userId),
+      trialCardFor(this.database.db, { userId }),
+    ]);
+    return { ...(trial ? { trial } : {}), ...(feedback ? { feedback } : {}) };
+  }
+
+  /** Keeps what they said. False when the card isn't theirs. */
+  answer(userId: string, answer: TrialAnswerRequest): Promise<boolean> {
+    return saveTrialAnswer(this.database.db, { userId, answer });
+  }
+
+  /** Puts a card away for good, unanswered. False when it isn't theirs. */
+  notNow(userId: string, card: TrialCard): Promise<boolean> {
+    return skipTrialCard(this.database.db, { userId, card });
   }
 
   /** Saves the choice and answers it as it is now; null when it isn't theirs to make. */

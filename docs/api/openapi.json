@@ -7043,6 +7043,215 @@
         ]
       }
     },
+    "/v1/me/dashboard-trial/answers": {
+      "post": {
+        "operationId": "DashboardTrial.answer",
+        "tags": [
+          "DashboardTrial"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "card": {
+                        "type": "string",
+                        "const": "three"
+                      },
+                      "dashboard": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "old"
+                        ]
+                      },
+                      "ease": {
+                        "type": "string",
+                        "enum": [
+                          "easy",
+                          "okay",
+                          "hard"
+                        ]
+                      },
+                      "hard": {
+                        "maxItems": 7,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "add_bank",
+                            "withdraw",
+                            "share_link",
+                            "find_tip",
+                            "change_page",
+                            "other",
+                            "nothing"
+                          ]
+                        }
+                      },
+                      "comment": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "card",
+                      "dashboard",
+                      "ease",
+                      "hard",
+                      "comment"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "card": {
+                        "type": "string",
+                        "const": "easier"
+                      },
+                      "dashboard": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "old"
+                        ]
+                      },
+                      "easier": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "old",
+                          "same"
+                        ]
+                      },
+                      "comment": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "card",
+                      "dashboard",
+                      "easier",
+                      "comment"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/dashboard-trial/not-now": {
+      "post": {
+        "operationId": "DashboardTrial.notNow",
+        "tags": [
+          "DashboardTrial"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "card": {
+                    "type": "string",
+                    "enum": [
+                      "three",
+                      "easier"
+                    ]
+                  }
+                },
+                "required": [
+                  "card"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/developer/apps": {
       "get": {
         "operationId": "DeveloperApps.list",
@@ -32714,6 +32923,44 @@
         "x-tipme-access": "staff-grant",
         "x-tipme-csrf": true,
         "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "switches.manage"
+      }
+    },
+    "/v1/ops/switches/dashboard-trial/feedback": {
+      "get": {
+        "operationId": "OpsSwitches.trialFeedback",
+        "tags": [
+          "OpsSwitches"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
         "security": [
           {
             "session": []

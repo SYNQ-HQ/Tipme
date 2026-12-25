@@ -62,7 +62,7 @@ export class DashboardPreviewController {
     const [global, mine, trial] = await Promise.all([
       this.switches.on('dashboard_poster'),
       dashboardPreviewFor(this.database.db, userId),
-      this.trial.mine(userId),
+      this.trial.view(userId),
     ]);
     const canChoose = mine.listed && !global;
     return {
@@ -78,8 +78,8 @@ export class DashboardPreviewController {
               issuedAt: Date.now(),
             })
           : null,
-      // Absent, not false, for everyone else: nothing says there is a trial.
-      ...(trial ? { trial } : {}),
+      // Absent, not false, for everyone outside it: nothing says there is a trial.
+      ...trial,
     };
   }
 
