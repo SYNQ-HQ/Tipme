@@ -373,7 +373,7 @@ test('a tip button: the page it opens pays on our page too @alone', async ({
     );
 });
 
-test('redesigned (dashboard_redesign): the form, a decline, the same tip paid, and the site that opened it is told @alone', async ({
+test('redesigned (public_redesign): the form, a decline, the same tip paid, and the site that opened it is told @alone', async ({
   page,
 }) => {
   await redesignOn(page.context());
