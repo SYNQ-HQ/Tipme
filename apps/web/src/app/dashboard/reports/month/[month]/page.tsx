@@ -2,6 +2,7 @@ import { PosterMonth } from '@/components/dashboard-poster/reports/poster-month'
 import { RedesignMonth } from '@/components/dashboard-redesign/month';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import MonthlyRecapPage from './recap-view';
 
 export const instant = false;
@@ -11,7 +12,7 @@ export const instant = false;
  * #/month), today's recap otherwise. Both call useMonthRecap(), so the read and the card are the
  * same. The switch is read on the server for each request; a failed read is off.
  */
-export default async function Page() {
+async function Page() {
   if (await getDashboardRedesignOn()) return <RedesignMonth />;
   return (await getDashboardPosterOn()) ? (
     <PosterMonth />
@@ -19,3 +20,5 @@ export default async function Page() {
     <MonthlyRecapPage />
   );
 }
+
+export default drawnPage(Page);

@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { RedesignBusinessCodes } from '@/components/dashboard-redesign/business-codes';
 import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import BusinessCodesPrintView from './print-view';
 
 export const metadata: Metadata = { title: 'Print your codes' };
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: 'Print your codes' };
 export const instant = false;
 
 /** The redesigned Print your codes while the dashboard_redesign switch is on, else today's. */
-export default async function BusinessCodesPrintPage() {
+async function BusinessCodesPrintPage() {
   const redesign = await getDashboardRedesignOn();
   return (
     <Suspense>
@@ -26,3 +27,5 @@ export default async function BusinessCodesPrintPage() {
     </Suspense>
   );
 }
+
+export default drawnPage(BusinessCodesPrintPage);

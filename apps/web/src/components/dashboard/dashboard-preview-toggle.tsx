@@ -16,6 +16,7 @@ import {
   trialRefreshNeeded,
   trialSwitchWords,
 } from '@/lib/dashboard-trial';
+import { midTask } from '@/lib/mid-task';
 import { apiFetch } from '@/lib/session-client';
 import { DashboardPreviewSwitch } from './dashboard-preview-switch';
 
@@ -37,6 +38,8 @@ export function useDashboardPreview(
   serverOn: boolean,
   /** Why the server drew the redesigned dashboard, if it did. */
   redesignBy: RedesignDrawnBy,
+  /** This browser holds a trial ticket, in use or not. */
+  trialTicket: boolean,
 ): {
   preview: MyDashboardPreview | null;
   choose: (useNew: boolean) => Promise<boolean>;
@@ -48,10 +51,10 @@ export function useDashboardPreview(
   const [preview, setPreview] = useState<MyDashboardPreview | null>(null);
   const refreshed = useRef(false);
   // The server's latest drawing, read when an answer arrives (not a reason to ask again).
-  const drawn = useRef({ poster: serverOn, redesignBy });
+  const drawn = useRef({ poster: serverOn, redesignBy, trialTicket });
   useEffect(() => {
-    drawn.current = { poster: serverOn, redesignBy };
-  }, [serverOn, redesignBy]);
+    drawn.current = { poster: serverOn, redesignBy, trialTicket };
+  }, [serverOn, redesignBy, trialTicket]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -61,16 +64,18 @@ export function useDashboardPreview(
       if (!live || !answer) return;
       setPreview(answer);
       const action = previewCookieAction(drawn.current.poster, answer);
-      const trial = trialCookieAction(drawn.current.redesignBy, answer);
+      const trial = trialCookieAction(drawn.current.trialTicket, answer);
       await Promise.all([
         action !== 'none' &&
           keepPreviewTicket(action === 'set' ? answer.ticket : null),
         trial !== 'none' && keepTrialTicket(answer.trial?.ticket ?? null),
       ]);
-      // Once per load: a server that still can't agree (the API down) never loops.
+      // Once per load: a server that still can't agree (the API down) never loops. Not over somebody
+      // already typing or in a sheet (a withdrawal): the next page they open is drawn right.
       if (
         live &&
         !refreshed.current &&
+        !midTask(document) &&
         (previewRefreshNeeded(drawn.current.poster, answer) ||
           trialRefreshNeeded(drawn.current.redesignBy, answer))
       ) {

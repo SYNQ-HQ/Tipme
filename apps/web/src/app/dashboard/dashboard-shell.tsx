@@ -104,6 +104,7 @@ export function DashboardShell({
   pilotNotice,
   poster,
   redesignBy = null,
+  trialTicket = false,
 }: {
   children: React.ReactNode;
   /** The pilot notice, rendered on the server (null outside live mode). */
@@ -119,6 +120,8 @@ export function DashboardShell({
    * rebuilt so far (lib/dashboard-redesign.ts); the rest are as they are. Null: not drawn.
    */
   redesignBy?: RedesignDrawnBy;
+  /** This browser holds a trial ticket, in use or not. */
+  trialTicket?: boolean;
 }) {
   const redesign = redesignBy !== null;
   const router = useRouter();
@@ -236,7 +239,12 @@ export function DashboardShell({
   const signedIn = Boolean(profile || accountOnly);
   // Preview emails (owner, 13 Dec 2026): a listed person flips between the two dashboards while the
   // switch is off. Only with a page (a login with only a business keeps today's shell either way).
-  const preview = useDashboardPreview(signedIn, poster === true, redesignBy);
+  const preview = useDashboardPreview(
+    signedIn,
+    poster === true,
+    redesignBy,
+    trialTicket,
+  );
   const trialCard = trialCardNow(preview.preview, {
     poster: poster === true,
     redesignBy,

@@ -4,6 +4,7 @@ import { RedesignBusiness } from '@/components/dashboard-redesign/business';
 import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import { BusinessView } from './business-view';
 
 export const metadata: Metadata = { title: 'Business' };
@@ -17,7 +18,7 @@ export const instant = false;
  * home while dashboard_poster is on, else the first page. All call useBusinessPage(), so the reads
  * are the same. The switches are read on the server for each request; a failed read is off.
  */
-export default async function BusinessPage() {
+async function BusinessPage() {
   const [redesign, poster] = await Promise.all([
     getDashboardRedesignOn(),
     getDashboardPosterOn(),
@@ -30,3 +31,5 @@ export default async function BusinessPage() {
     </RedesignOr>
   );
 }
+
+export default drawnPage(BusinessPage);

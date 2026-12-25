@@ -11,6 +11,8 @@ import {
   trialCookieSettings,
   trialGroups,
   trialListHint,
+  trialPersonName,
+  trialPersonNow,
   trialRefreshNeeded,
   trialSwitchWords,
 } from '../src/lib/dashboard-trial.ts';
@@ -163,14 +165,14 @@ test('the API’s answer carries a trial only when it is readable; without one i
 });
 
 test('the browser keeps the ticket while they use the new dashboard, and clears one that isn’t theirs', () => {
-  assert.equal(trialCookieAction(null, withTrial(true)), 'set');
-  assert.equal(trialCookieAction('trial', withTrial(true)), 'set');
-  // Someone else's ticket in a shared browser, or a choice made on another device.
-  assert.equal(trialCookieAction('trial', today), 'clear');
-  assert.equal(trialCookieAction('trial', withTrial(false)), 'clear');
+  assert.equal(trialCookieAction(false, withTrial(true)), 'set');
+  assert.equal(trialCookieAction(true, withTrial(true)), 'set');
+  // Someone else's ticket in a shared browser, or a choice made on another device: drawn or not.
+  assert.equal(trialCookieAction(true, today), 'clear');
+  assert.equal(trialCookieAction(true, withTrial(false)), 'clear');
   // Everyone else sends nothing more than they did before.
-  assert.equal(trialCookieAction(null, today), 'none');
-  assert.equal(trialCookieAction('switch', today), 'none');
+  assert.equal(trialCookieAction(false, today), 'none');
+  assert.equal(trialCookieAction(false, withTrial(false)), 'none');
 });
 
 test('the page is drawn again only when it was drawn wrong for this person', () => {
@@ -239,6 +241,36 @@ test('Ops: people by group, with how many are in each', () => {
     ],
   );
   assert.equal(trialGroups([])[0].title, 'New dashboard: 0 people');
+});
+
+test('Ops: two masked addresses that look the same are told apart, never by the address', () => {
+  const email = 'a•••@gmail.com';
+  const names = [
+    { id: '11111111-0000-7000-8000-000000aaaaaa', email, handle: 'ada' },
+    { id: '11111111-0000-7000-8000-000000bbbbbb', email, handle: null },
+    { id: '11111111-0000-7000-8000-000000cccccc', email, handle: null },
+  ].map(trialPersonName);
+  assert.deepEqual(names, [
+    'a•••@gmail.com (@ada)',
+    'a•••@gmail.com (entry …bbbbbb)',
+    'a•••@gmail.com (entry …cccccc)',
+  ]);
+});
+
+test('Ops: what each person is choosing now, or that nobody has that email', () => {
+  assert.equal(
+    trialPersonNow({ account: false, useNew: null }),
+    'No account with this email',
+  );
+  assert.equal(
+    trialPersonNow({ account: true, useNew: true }),
+    'Choosing the new dashboard now',
+  );
+  assert.equal(
+    trialPersonNow({ account: true, useNew: false }),
+    'Went back to the old dashboard',
+  );
+  assert.equal(trialPersonNow({ account: true, useNew: null }), null);
 });
 
 test('Ops: the list says who sees what, with the switch off and on', () => {
