@@ -1,7 +1,10 @@
 import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import { cache } from 'react';
-import { DASHBOARD_PREVIEW_COOKIE } from '@tipme/contracts';
+import {
+  DASHBOARD_PREVIEW_COOKIE,
+  DASHBOARD_TRIAL_HEADER,
+} from '@tipme/contracts';
 import {
   dashboardPreviewHeaders,
   resolveDashboardPoster,
@@ -17,11 +20,15 @@ async function readData(
   path: string,
   ticket?: string,
   timeoutMs = 3000,
+  headers: Record<string, string> = {},
 ): Promise<unknown> {
   const response = await fetch(`${API_ORIGIN}${path}`, {
     cache: 'no-store',
     signal: AbortSignal.timeout(timeoutMs),
-    headers: dashboardPreviewHeaders(process.env.PREVIEW_PASSWORD, ticket),
+    headers: {
+      ...dashboardPreviewHeaders(process.env.PREVIEW_PASSWORD, ticket),
+      ...headers,
+    },
   });
   if (!response.ok) throw new Error(String(response.status));
   return ((await response.json()) as { data?: unknown }).data;
@@ -29,6 +36,16 @@ async function readData(
 
 /** /health/release, read once per request however many switches ask (dashboard-redesign-api.ts). */
 export const readDashboardRelease = cache(() => readData('/health/release'));
+
+/** /health/release for a page anyone can open: 1.5 seconds at most, as /give waits. */
+export const readPublicRelease = () =>
+  readData('/health/release', undefined, 1500);
+
+/** Whether a trial ticket still draws the redesigned dashboard (`GET /v1/dashboard-trial`). */
+export const readDashboardTrial = (ticket: string) =>
+  readData('/v1/dashboard-trial', undefined, 3000, {
+    [DASHBOARD_TRIAL_HEADER]: ticket,
+  });
 
 /**
  * Whether this request draws the poster-style dashboard, at request time (never at build, where
@@ -57,7 +74,7 @@ export const getDashboardPosterOn = cache(async (): Promise<boolean> => {
 
 /** The switch for /give, one reader per web instance (give-poster.ts createSwitchReader). */
 const readGiveSwitch = createSwitchReader({
-  read: () => readData('/health/release', undefined, 1500),
+  read: readPublicRelease,
   now: Date.now,
 });
 

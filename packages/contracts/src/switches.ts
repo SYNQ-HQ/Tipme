@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { parseProductionLaunchAt } from './launch.js';
 import type { OpsDashboardPreviewEmail } from './dashboard-preview.js';
+import type { OpsDashboardTrialPerson } from './dashboard-trial.js';
 import { opsReasonSchema } from './ops.js';
 
 /**
@@ -79,6 +80,9 @@ export const FEATURE_SWITCHES = [
   // The redesigned dashboard (owner, 24 Dec 2026): its own switch, apart from dashboard_poster. Only
   // screens that are rebuilt and approved change; every other one keeps the look it has today.
   'dashboard_redesign',
+  // The same redesign on the pages anyone can open (25 Dec 2026), split from dashboard_redesign so
+  // the dashboard can change, or be tried by a few people, with nothing new for supporters.
+  'public_redesign',
   'withdrawal_pin',
   // Business Free's limits once Business Pro has ended (owner, 24 Dec 2026): who can take tips there.
   'business_free_limits',
@@ -91,6 +95,11 @@ export interface FeatureSwitchEntry {
   description: string;
   /** Moves or can move money: a change is the serious action `feature_switch.set`. */
   money: boolean;
+  /**
+   * Moves no money, but a change is that same serious action, because everyone sees it at once
+   * (public_redesign). Never set with `money`, which already asks. Turning off: see `closesAlone`.
+   */
+  secondPerson?: true;
   /**
    * When nothing can be read (a failed read with no value kept). Never on for a money switch. Also the
    * first-start value and a missing row's, unless `seed` says otherwise.
@@ -107,7 +116,7 @@ export interface FeatureSwitchEntry {
    */
   env: { name: string; on: 'true' | 'on'; off: 'false' | 'off' } | null;
   /**
-   * A money switch that only closes something (live_payments): turning it off runs at once for the
+   * Turning it off is the safe direction (live_payments, public_redesign), so it runs at once for the
    * one staff member asking (still a reason and a fresh code, audited); turning it on keeps the second
    * person. Every other money switch needs a second person both ways.
    */
@@ -411,10 +420,23 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   dashboard_redesign: {
     label: 'Redesigned dashboard',
     description:
-      'Signed-in people see the redesigned version of each dashboard screen that has been rebuilt. Screens not rebuilt yet keep the look they have now. Off, nothing changes for anyone.',
+      'Signed-in people see the redesigned version of each dashboard screen that has been rebuilt. Screens not rebuilt yet keep the look they have now. Public pages have their own switch. Off, only people in the trial’s new group see it.',
     money: false,
     default: false,
     env: null,
+  },
+  public_redesign: {
+    label: 'Redesigned public pages',
+    description:
+      'Everyone, signed in or not, sees the redesigned tip, campaign, business, payment and tip receipt pages, sign in, sign up, account recovery, and the page for an address that isn’t open. Off, they all stay as they are today.',
+    // No money moves and no payment rule changes: it is how the pages look. But supporters see it at
+    // once, on the pages they pay on, so turning it on takes a second person; off is one person's.
+    money: false,
+    secondPerson: true,
+    closesAlone: true,
+    default: false,
+    env: null,
+    // It needs no other switch, nor any it: each page only draws what it already reads.
   },
   withdrawal_pin: {
     label: 'Withdrawal PIN',
@@ -448,6 +470,21 @@ export const featureSwitchNeededBy = (key: FeatureSwitch): FeatureSwitch[] =>
   FEATURE_SWITCHES.filter(
     (other) => FEATURE_SWITCH_CATALOGUE[other].needs === key,
   );
+
+/**
+ * Whether this change is the serious action `feature_switch.set`, which waits for a second person
+ * when one is available. Otherwise the one asking makes it, with a reason and a fresh code.
+ */
+export const featureSwitchNeedsSecondPerson = (
+  key: FeatureSwitch,
+  on: boolean,
+): boolean => {
+  const entry = FEATURE_SWITCH_CATALOGUE[key];
+  return (
+    (entry.money || entry.secondPerson === true) &&
+    (on || entry.closesAlone !== true)
+  );
+};
 
 /** What the first start writes, and what a switch with no row reads (with no variable set). */
 export const featureSwitchSeed = (key: FeatureSwitch): boolean =>
@@ -505,7 +542,9 @@ export interface OpsFeatureSwitch {
   default: boolean;
   /** The variable it replaced, so staff can match it to the old settings; null when none. */
   envName: string | null;
-  /** Off at once by one person; on needs a second (live_payments only). */
+  /** Needs a second person though it moves no money (public_redesign). */
+  secondPerson: boolean;
+  /** Off at once by one person; on needs a second (live_payments, public_redesign). */
   closesAlone: boolean;
   /** Nothing is built behind it yet: it can't be turned on (only off, if it is on). */
   notBuilt: boolean;
@@ -541,6 +580,8 @@ export interface OpsFeatureSwitches {
    * may try the new dashboard while the switch is off. Masked, as every contact in Ops.
    */
   dashboardPreview: OpsDashboardPreviewEmail[];
+  /** The redesigned dashboard's trial, newest first, each person in one group. Masked, as above. */
+  dashboardTrial: OpsDashboardTrialPerson[];
   /** The bot check on sign-in codes, last seen; null while its switch is off, or before a first look. */
   signInCheck: { state: SignInCheckState; seenAt: string } | null;
 }

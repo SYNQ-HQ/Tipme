@@ -18,7 +18,7 @@ const {
 const { failureMessage } =
   await import('../src/components/use-appreciation-form.ts');
 
-// The redesigned pages about a tip (25 Dec 2026), behind dashboard_redesign.
+// The redesigned pages about a tip (25 Dec 2026), behind public_redesign.
 
 const rangeText = '₦2,000 or more';
 const trouble = (answer, waited) =>

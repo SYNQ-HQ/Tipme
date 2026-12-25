@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MyDashboardTrial } from './dashboard-trial.js';
 import { opsReasonSchema } from './ops.js';
 
 /*
@@ -28,6 +29,12 @@ export interface MyDashboardPreview {
   on: boolean;
   /** For the web's cookie while canChoose and useNew; null otherwise (the cookie is then cleared). */
   ticket: string | null;
+  /**
+   * The redesigned dashboard's trial (dashboard-trial.ts), on the one read every dashboard load
+   * already makes. Only for someone in its `new` group while dashboard_redesign is off. Everyone else,
+   * the `old` group included, gets no such field, so nothing tells them a trial exists.
+   */
+  trial?: MyDashboardTrial;
 }
 
 /** `PUT /v1/me/dashboard-preview`: a listed person's choice. */

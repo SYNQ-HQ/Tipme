@@ -549,7 +549,7 @@ export async function startStack(
   mode: Mode,
   options: {
     pilotNotice?: boolean;
-    /** The dashboard_redesign switch, as the API's release answer says it. */
+    /** The public_redesign switch, as the API's release answer says it. */
     redesign?: boolean;
   } = {},
 ): Promise<Stack> {
@@ -569,7 +569,7 @@ export async function startStack(
       url.pathname === '/health/release'
         ? {
             ...(RELEASE[mode] as object),
-            ...(options.redesign ? { dashboardRedesign: true } : {}),
+            ...(options.redesign ? { publicRedesign: true } : {}),
           }
         : found;
     if (handle === 'oldname') {

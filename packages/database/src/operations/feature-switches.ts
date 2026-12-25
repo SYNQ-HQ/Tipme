@@ -459,6 +459,7 @@ export async function featureSwitchOverview(
       on: row?.enabled ?? fallbackFor(key),
       default: featureSwitchSeed(key),
       envName: entry.env?.name ?? null,
+      secondPerson: entry.secondPerson === true,
       closesAlone: entry.closesAlone === true,
       notBuilt: !featureSwitchBuilt(key),
       source: (row?.source as FeatureSwitchSource | undefined) ?? null,

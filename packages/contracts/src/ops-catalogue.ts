@@ -624,7 +624,8 @@ export const SERIOUS_ACTIONS = [
   'pro_price.change',
   // Paid Pro, plan Task 9 (ruling 6): refund a card-paid Pro month.
   'pro.refund',
-  // Feature switches (owner, 14 Nov 2026): a money switch on or off.
+  // Feature switches (owner, 14 Nov 2026): a money switch on or off, or one that
+  // everybody sees at once (public_redesign, 25 Dec 2026).
   'feature_switch.set',
   // Business Pro (plan Task A5): its own monthly price, changed like the personal one.
   'business_pro_price.change',
@@ -693,7 +694,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'changelog.publish': 'Show users a What’s new entry',
   'pro_price.change': 'Change the Pro price',
   'pro.refund': 'Refund a Pro card payment',
-  'feature_switch.set': 'Turn a money switch on or off',
+  'feature_switch.set': 'Turn a switch that needs two people on or off',
   'business_pro_price.change': 'Change the Business Pro price',
   'announcement.send': 'Send an announcement by email',
   'tip.refund': 'Refund a tip (TipMe keeps its fee)',

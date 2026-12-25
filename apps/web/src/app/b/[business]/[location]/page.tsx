@@ -56,7 +56,7 @@ export default async function BusinessLocationPage({
   const query = await searchParams;
   // The poster page (the public pages board's B2, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise.
-  // The redesigned page (approved 24 Dec 2026) comes before both while dashboard_redesign is on.
+  // The redesigned page (approved 24 Dec 2026) comes before both while public_redesign is on.
   const [page, poster, redesign] = await Promise.all([
     loadPublicLocation(business, location),
     getGivePosterOn(),

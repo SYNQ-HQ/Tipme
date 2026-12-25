@@ -129,7 +129,7 @@ export default defineConfig({
         // is on (tests/e2e/pilot-notice.spec.ts), so every e2e run sets it.
         PILOT_NOTICE: 'on',
         // Lets a test draw the redesigned dashboard in its own browser with the tm-redesign cookie
-        // (lib/dashboard-redesign.ts); the dashboard_redesign switch is shared by the whole lane.
+        // (lib/dashboard-redesign.ts); the redesign switches are shared by the whole lane.
         DASHBOARD_REDESIGN_PREVIEW: '1',
       },
       reuseExistingServer: false,

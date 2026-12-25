@@ -21,7 +21,7 @@ import { PubButton, PubNote, pubButton } from './pub-parts';
 import { PubQuiet } from './pub-quiet';
 import { ReceiptNoteForm, ReceiptStop } from './receipt-note';
 
-// The redesigned receipt (approved on the review board, 25 Dec 2026), behind the dashboard_redesign
+// The redesigned receipt (approved on the review board, 25 Dec 2026), behind the public_redesign
 // switch. Only the drawing is new: the token, the checks, what makes a tip paid, telling the site
 // that opened it, the note and the choices are today's (useTipReceipt and the hooks beside it).
 

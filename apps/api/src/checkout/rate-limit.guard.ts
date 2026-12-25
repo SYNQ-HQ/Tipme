@@ -59,6 +59,7 @@ type RateLimitedRoute =
   | 'referral_me'
   | 'referral_marks'
   | 'dashboard_preview'
+  | 'dashboard_trial'
   | 'test_checkouts'
   | 'hosted_checkouts'
   | 'developer_keys'
@@ -373,6 +374,11 @@ export class RateLimitGuard implements CanActivate {
       // request carrying a preview cookie, so it is sized for that one address; still a cap on a
       // replayed ticket.
       dashboard_preview: {
+        limit: this.config.RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN,
+        windowMs: 60_000,
+      },
+      // The redesigned dashboard's trial check (25 Dec 2026): asked the same way, counted apart.
+      dashboard_trial: {
         limit: this.config.RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN,
         windowMs: 60_000,
       },

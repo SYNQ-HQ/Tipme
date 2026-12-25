@@ -1,6 +1,11 @@
 'use client';
 import { useId, useState } from 'react';
 
+const PREVIEW_WORDS = {
+  label: 'Try the new dashboard (preview)',
+  hint: 'You’re one of a few people trying it while it’s being built. Turn it off to go back to today’s dashboard.',
+};
+
 /**
  * "Try the new dashboard (preview)" (owner, 13 Dec 2026), presentation only: no app imports, so its
  * test renders it as it is. The shell decides whether it shows (lib/dashboard-preview
@@ -10,10 +15,13 @@ export function DashboardPreviewSwitch({
   useNew,
   choose,
   className,
+  words = PREVIEW_WORDS,
 }: {
   useNew: boolean;
   choose: (useNew: boolean) => Promise<boolean>;
   className?: string;
+  /** Another choice's own words (the redesigned dashboard's trial, lib/dashboard-trial.ts). */
+  words?: { label: string; hint: string };
 }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -45,11 +53,8 @@ export function DashboardPreviewSwitch({
           }}
         />
         <span>
-          Try the new dashboard (preview)
-          <small>
-            You’re one of a few people trying it while it’s being built. Turn it
-            off to go back to today’s dashboard.
-          </small>
+          {words.label}
+          <small>{words.hint}</small>
         </span>
       </label>
       {failed && (

@@ -69,7 +69,7 @@ export default async function BusinessPage({ params, searchParams }: Props) {
   // The poster page (the public pages board's B1, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise, and on a
   // failed read. The redesigned one (approved 24 Dec 2026) comes before both while the
-  // dashboard_redesign switch is on. Read beside the page, never after it. Presentation only: the same reads, links
+  // public_redesign switch is on. Read beside the page, never after it. Presentation only: the same reads, links
   // and redirect.
   const [page, poster, redesign] = await Promise.all([
     loadPublicBusiness(business),

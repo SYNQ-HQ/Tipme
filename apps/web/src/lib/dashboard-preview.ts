@@ -1,6 +1,7 @@
 import {
   DASHBOARD_PREVIEW_COOKIE,
   type MyDashboardPreview,
+  type MyDashboardTrial,
 } from '@tipme/contracts';
 
 /*
@@ -78,6 +79,18 @@ export function previewCookieAction(
   return 'none';
 }
 
+/** A trial's choice in an API answer (dashboard-trial.ts), when every field has its type; null otherwise. */
+export function trialAnswer(value: unknown): MyDashboardTrial | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { useNew, ticket } = value as Record<string, unknown>;
+  if (
+    typeof useNew !== 'boolean' ||
+    !(ticket === null || typeof ticket === 'string')
+  )
+    return null;
+  return { useNew, ticket };
+}
+
 /** The API's answer, when every field has its type; null otherwise (then nothing changes). */
 export function previewAnswer(value: unknown): MyDashboardPreview | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -89,11 +102,14 @@ export function previewAnswer(value: unknown): MyDashboardPreview | null {
     !(v.ticket === null || typeof v.ticket === 'string')
   )
     return null;
+  // The redesigned dashboard's trial, for someone in it (dashboard-trial.ts): unreadable is none.
+  const trial = trialAnswer(v.trial);
   return {
     canChoose: v.canChoose,
     useNew: v.useNew,
     on: v.on,
     ticket: v.ticket,
+    ...(trial ? { trial } : {}),
   };
 }
 

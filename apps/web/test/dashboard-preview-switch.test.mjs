@@ -59,6 +59,14 @@ test('a switch, named in plain words, on while they use the new dashboard', () =
   assert.match(page, /data-testid="dashboard-preview-toggle"/);
 });
 
+test('another choice brings its own words (the redesigned dashboard’s trial)', () => {
+  const page = html({
+    words: { label: 'Use the new dashboard', hint: 'Turn this off.' },
+  });
+  assert.match(page, /Use the new dashboard<small>Turn this off\.<\/small>/);
+  assert.doesNotMatch(page, /preview\)/);
+});
+
 test('off while they use today’s', () => {
   assert.doesNotMatch(html({ useNew: false }), /checked=""/);
 });

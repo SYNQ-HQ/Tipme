@@ -12,14 +12,21 @@ import type { Response } from 'express';
 import {
   FEATURE_SWITCH_CATALOGUE,
   featureSwitchBuilt,
+  featureSwitchNeedsSecondPerson,
   isDisplaySetting,
   isFeatureSwitch,
   opsDashboardPreviewAddSchema,
   opsDashboardPreviewRemoveSchema,
+  opsDashboardTrialAddSchema,
+  opsDashboardTrialMoveSchema,
+  opsDashboardTrialRemoveSchema,
   opsDisplaySettingSetSchema,
   opsFeatureSwitchSetSchema,
   type OpsDashboardPreviewAddRequest,
   type OpsDashboardPreviewRemoveRequest,
+  type OpsDashboardTrialAddRequest,
+  type OpsDashboardTrialMoveRequest,
+  type OpsDashboardTrialRemoveRequest,
   type OpsDisplaySettingSetRequest,
   type ApiDataResponse,
   type FeatureSwitch,
@@ -30,10 +37,14 @@ import {
 } from '@tipme/contracts';
 import {
   addDashboardPreviewEmail,
+  addDashboardTrialPerson,
   assertFeatureSwitchOrder,
   displaySettingOverview,
   listDashboardPreviewEmails,
+  listDashboardTrial,
+  moveDashboardTrialPerson,
   removeDashboardPreviewEmail,
+  removeDashboardTrialPerson,
   featureSwitchOverview,
   requestSeriousAction,
   setDisplaySetting,
@@ -59,10 +70,11 @@ import { pendingOr, SERIOUS_SERVICES } from './serious-services.js';
 /**
  * Feature switches in admin (owner, 14 Nov 2026; docs/runbooks/settings-and-switches.md). Reading is
  * `switches.manage` without a fresh code: names, states, reasons and staff ids, nobody's private
- * details. A money switch is the serious action `feature_switch.set` (a second person when there is
- * one); any other changes here with a reason and a fresh code, audited. One exception (spec
- * 2026-12-14, owner's answers): a switch that only closes (`closesAlone`, live_payments) is turned
- * off here at once by the one asking, with the same reason and fresh code; on needs a second person.
+ * details. A money switch, or one everybody sees at once (`secondPerson`, public_redesign), is the
+ * serious action `feature_switch.set` (a second person when there is one); any other changes here with
+ * a reason and a fresh code, audited. One exception (spec 2026-12-14, owner's answers): a switch whose
+ * off is the safe direction (`closesAlone`) is turned off here at once by the one asking, with the
+ * same reason and fresh code; on needs a second person.
  */
 @Controller('v1/ops/switches')
 export class OpsSwitchesController {
@@ -75,14 +87,15 @@ export class OpsSwitchesController {
   ) {}
 
   private async read(): Promise<OpsFeatureSwitches> {
-    const [switches, display, dashboardPreview, signInCheck] =
+    const [switches, display, dashboardPreview, dashboardTrial, signInCheck] =
       await Promise.all([
         featureSwitchOverview(this.database.db),
         displaySettingOverview(this.database.db),
         listDashboardPreviewEmails(this.database.db),
+        listDashboardTrial(this.database.db),
         this.signInCheck.seen(),
       ]);
-    return { switches, display, dashboardPreview, signInCheck };
+    return { switches, display, dashboardPreview, dashboardTrial, signInCheck };
   }
 
   @Get()
@@ -167,6 +180,73 @@ export class OpsSwitchesController {
     return { data: await this.read() };
   }
 
+  /**
+   * The redesigned dashboard's side-by-side trial (25 Dec 2026): who is in the `new` and `old` groups.
+   * The same permission as setting dashboard_redesign, a reason and a fresh code, audited. Not money.
+   * A malformed address, or one in either group already, is VALIDATION_FAILED on `email`.
+   */
+  @Post('dashboard-trial/people')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('switches.manage')
+  async addTrialPerson(
+    @CurrentOps() ops: OpsContext,
+    @Body(new ZodValidationPipe(opsDashboardTrialAddSchema))
+    body: OpsDashboardTrialAddRequest,
+  ): Promise<ApiDataResponse<OpsFeatureSwitches>> {
+    const added = await addDashboardTrialPerson(this.database.db, {
+      staffId: ops.userId,
+      ...body,
+    });
+    if (!added.ok) throw new ValidationFailedException(['email']);
+    return { data: await this.read() };
+  }
+
+  /** Moves one to the group named; the one they are in is VALIDATION_FAILED on `group`. */
+  @Post('dashboard-trial/people/:id/move')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('switches.manage')
+  async moveTrialPerson(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsDashboardTrialMoveSchema))
+    body: OpsDashboardTrialMoveRequest,
+  ): Promise<ApiDataResponse<OpsFeatureSwitches>> {
+    const moved = await moveDashboardTrialPerson(this.database.db, {
+      staffId: ops.userId,
+      id,
+      ...body,
+    });
+    if (!moved.ok && moved.reason === 'same_group')
+      throw new ValidationFailedException(['group']);
+    if (!moved.ok) throw new CodedHttpException(404, 'NOT_FOUND');
+    return { data: await this.read() };
+  }
+
+  /** Takes one out of the trial: today's dashboard, and no choice, from their next page load. */
+  @Post('dashboard-trial/people/:id/remove')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('switches.manage')
+  async removeTrialPerson(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsDashboardTrialRemoveSchema))
+    body: OpsDashboardTrialRemoveRequest,
+  ): Promise<ApiDataResponse<OpsFeatureSwitches>> {
+    const removed = await removeDashboardTrialPerson(this.database.db, {
+      staffId: ops.userId,
+      id,
+      reason: body.reason,
+    });
+    if (!removed) throw new CodedHttpException(404, 'NOT_FOUND');
+    return { data: await this.read() };
+  }
+
   @Post(':key')
   @HttpCode(200)
   @RateLimit('ops_request')
@@ -195,7 +275,7 @@ export class OpsSwitchesController {
     if (body.on && name === 'sign_in_bot_check')
       await this.assertBotCheckReady();
     const entry = FEATURE_SWITCH_CATALOGUE[name];
-    if (entry.money && !(entry.closesAlone && !body.on)) {
+    if (featureSwitchNeedsSecondPerson(name, body.on)) {
       const answer = pendingOr(
         await requestSeriousAction(this.database.db, {
           name: 'feature_switch.set',
@@ -224,12 +304,12 @@ export class OpsSwitchesController {
         approvedBy: null,
         reason: body.reason,
         production: this.services.production ?? true,
-        // An emergency stop: closing needs no second person (owner, 14 Dec 2026).
-        // Every owner hears who, when and why, as when a lone admin acts (review item 4).
+        // An emergency stop, or a page put back as it was: no second person (owner, 14 Dec 2026).
+        // For money, every owner hears who, when and why, as when a lone admin acts (review item 4).
         ...(entry.closesAlone
           ? {
               auditNote: `${entry.label} closed by one person at once: closing needs no second person; turning it on does`,
-              alertOwners: true,
+              alertOwners: entry.money,
             }
           : {}),
         now: new Date(),

@@ -200,8 +200,17 @@ payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026
 `dashboard_redesign` (not money, off by default, no variable) draws the redesigned version of each dashboard screen
 that has been rebuilt, in a new frame. It is apart from `dashboard_poster`. With both on, the redesign wins, but only
 on rebuilt screens; every other screen keeps the look it has. Off, or when the switch can't be read, every screen is as
-it is today. The website reads it from `/health/release` (`dashboardRedesign`), once per page load. A login with only a
-business has none of these screens and never sees the new frame.
+it is today, except for people in the trial's new group (below). The website reads it from `/health/release`
+(`dashboardRedesign`), once per page load. It covers the signed-in dashboard only, the welcome included.
+
+`public_redesign` (not money, off by default, no variable) draws the redesigned pages anyone can open without signing
+in: tip pages, payment and receipt pages, people and business pages, sign in and sign up, account recovery and the
+page-not-found screen. Turning it on takes a second person, since it changes what every supporter sees; turning it off
+takes one. Off, or when the website can't read it within 1.5 seconds, public pages are as they are today. The website
+reads it from `/health/release` (`publicRedesign`).
+
+The two switches don't need each other and can go on or off in any order. `withdrawal_pin` and `business_free_limits`
+need `dashboard_redesign`, as before.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -395,6 +404,49 @@ Emails show masked, as everywhere in Ops.
   again. On staging the website sends its preview key with it.
 - Write the reason without the email: the reason is shown in full and kept in the audit log. Adding an address that is
   already listed is refused, so a guess at a masked address can be confirmed by staff who manage the list (accepted).
+
+### Redesigned dashboard: the side-by-side trial
+
+The `dashboard_redesign` switch has a "Side-by-side trial" under it on Ops → Switches (25 Dec 2026). Staff put about 20
+people in two groups while the switch stays off:
+
+- **New dashboard:** they see the redesigned dashboard from their next page load. "Use the new dashboard" is in its
+  account menu and under the top bar of the old one, so they can go back and return as often as they like.
+- **Old dashboard:** they keep the dashboard they have and see no toggle. The list only records that they are in the
+  comparison.
+- **Everyone else, every new sign-up included:** no change, and nothing says there is a trial.
+
+Supporters and signed-out visitors see no change whoever is listed: public pages have their own switch and never read
+the trial. The withdrawal PIN and Business Free's limits stay off during it, since both need the switch itself.
+
+Every step below needs `switches.manage`, a reason and a fresh code, and is audited (`dashboard_trial.added`,
+`.moved`, `.removed`). Emails show masked, so don't write the email in the reason: the reason is shown in full.
+
+**Start it**
+
+1. Keep `dashboard_redesign` off.
+2. On Ops → Switches, under "Redesigned dashboard", type the email the person signs in with, choose the group, give a
+   reason and press **Add to the trial**. Do this for each person, half in each group.
+3. Check the two headings: each shows how many people are in its group.
+
+**Move the old group over after a week**
+
+1. Under "Old dashboard", press **Move … to the new group…** beside a person, give a reason and press **Move**.
+2. Repeat for each person. Each sees the redesigned dashboard from their next page load.
+
+**End it**
+
+- **To give everyone the redesign:** turn `dashboard_redesign` on. The toggle disappears for everyone. Then remove the
+  people from the list, so nobody is in a trial again if the switch is ever turned off.
+- **To stop without it:** press **Remove …** beside each person. They see today's dashboard from their next page load.
+
+If someone in the new group says they still see the old dashboard, check that the listed address is the one they sign
+in with, that it is verified, and that they haven't turned the toggle off.
+
+For engineers: the website keeps a sealed ticket in its own HttpOnly cookie (`tipme_dashboard_trial`), sent to
+`/dashboard` addresses only, and asks `GET /v1/dashboard-trial` with it on each load. A ticket lasts 30 days, is renewed
+on each visit, is cleared on sign-out, and stops working once its person is moved or removed. If the API can't answer,
+the person sees today's dashboard.
 
 ### Giving: turning it on and off
 

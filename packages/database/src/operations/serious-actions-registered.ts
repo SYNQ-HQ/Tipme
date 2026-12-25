@@ -2168,7 +2168,8 @@ const mailProviderSwitch = acting<{ provider: MailProviderName }>({
 /* Feature switches (owner, 14 Nov 2026) */
 
 /**
- * A money switch on or off (docs/runbooks/settings-and-switches.md). Other switches go through the
+ * A money switch on or off, or turning on one everybody sees at once (public_redesign):
+ * featureSwitchNeedsSecondPerson, docs/runbooks/settings-and-switches.md. Other changes go through the
  * route alone, with a reason and a fresh code. Pinned on the switch's value when asked, so a request
  * the switch has since moved past goes stale.
  */

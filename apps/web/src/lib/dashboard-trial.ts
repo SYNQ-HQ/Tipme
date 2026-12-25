@@ -1,0 +1,76 @@
+import {
+  DASHBOARD_TRIAL_COOKIE,
+  type DashboardTrialGroup,
+  type MyDashboardPreview,
+} from '@tipme/contracts';
+import { previewCookieSettings } from './dashboard-preview.ts';
+import type { RedesignDrawnBy } from './dashboard-redesign.ts';
+
+// The side-by-side trial of the redesigned dashboard (25 Dec 2026), as pure functions. Relative
+// imports only: node --test reads this file. The ticket works as the poster preview's does
+// (dashboard-preview.ts), in a cookie of its own.
+
+/**
+ * The preview cookie's settings, but sent only on /dashboard addresses: the server never even
+ * receives it on a public page, so a trial can't change one.
+ */
+export const trialCookieSettings = (host: string) => ({
+  ...previewCookieSettings(host),
+  name: DASHBOARD_TRIAL_COOKIE,
+  path: '/dashboard',
+});
+
+/**
+ * What the shell does with the cookie: keep (renew) a ticket whenever one is issued; clear one that
+ * drew the redesign for somebody who shouldn't see it; otherwise nothing, so nobody else sends a
+ * request they didn't before.
+ */
+export function trialCookieAction(
+  drawnBy: RedesignDrawnBy,
+  answer: MyDashboardPreview,
+): 'set' | 'clear' | 'none' {
+  if (answer.trial?.ticket) return 'set';
+  return drawnBy === 'trial' ? 'clear' : 'none';
+}
+
+/** Whether the server drew the wrong dashboard for this person: never when it is on for everyone. */
+export function trialRefreshNeeded(
+  drawnBy: RedesignDrawnBy,
+  answer: MyDashboardPreview,
+): boolean {
+  return answer.trial
+    ? answer.trial.useNew !== (drawnBy !== null)
+    : drawnBy === 'trial';
+}
+
+/** The toggle's words: one switch, named the same on both dashboards. */
+export const trialSwitchWords = (useNew: boolean) => ({
+  label: 'Use the new dashboard',
+  hint: useNew
+    ? 'Turn this off to use the old dashboard. You can turn it on again any time.'
+    : 'You’re on the old dashboard. Turn this on to use the new one again.',
+});
+
+export const TRIAL_GROUP_NAME: Record<DashboardTrialGroup, string> = {
+  new: 'New dashboard',
+  old: 'Old dashboard',
+};
+
+/** Ops: each group with its people and how many there are. */
+export const trialGroups = <T extends { group: DashboardTrialGroup }>(
+  people: readonly T[],
+) =>
+  (['new', 'old'] as const).map((group) => {
+    const mine = people.filter((person) => person.group === group);
+    return {
+      group,
+      title: `${TRIAL_GROUP_NAME[group]}: ${mine.length} ${mine.length === 1 ? 'person' : 'people'}`,
+      people: mine,
+    };
+  });
+
+/** Ops: the words under "Side-by-side trial", with the switch off or on. */
+export const trialListHint = (switchOn: boolean): string =>
+  switchOn
+    ? 'The switch is on, so everyone sees the redesigned dashboard and nobody has a choice. These groups count again once it is off.'
+    : 'While the switch is off, people signed in with a verified email in the new group see the redesigned dashboard, and can go back to the old one and return. The old group keeps the dashboard it has now and isn’t told. Public pages don’t change for anyone.';
