@@ -16,6 +16,8 @@ export function useReceiptLook(
   handle: string | null,
   /** False for a tip made at a business: it wears the business look, so nothing is asked. */
   wanted = true,
+  /** The redesigned payment page and receipt (lib/pub-look.ts), where null is lilac. */
+  redesigned = false,
 ): ReceiptLook | null | 'pending' {
   const [look, setLook] = useState<{
     handle: string;
@@ -36,7 +38,8 @@ export function useReceiptLook(
         });
       setLook({ handle, look: value });
     };
-    fetch(`/api/receipt-look/${encodeURIComponent(handle)}`, {
+    const path = `/api/receipt-look/${encodeURIComponent(handle)}`;
+    fetch(redesigned ? `${path}?for=redesign` : path, {
       signal: controller.signal,
     })
       .then((response) => (response.ok ? response.json() : { data: null }))
@@ -48,7 +51,7 @@ export function useReceiptLook(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [handle, wanted, look]);
+  }, [handle, wanted, redesigned, look]);
   if (!handle) return 'pending';
   if (!wanted) return null;
   return look ? look.look : 'pending';

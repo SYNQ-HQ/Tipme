@@ -32,3 +32,12 @@ export function readPendingTip(
     return none;
   }
 }
+
+/** The business the tip form noted in this tab for this tip, if any (presentation only). */
+export function pendingBusinessOf(tipId: string): string | null {
+  try {
+    return readPendingTip(sessionStorage, tipId).business;
+  } catch {
+    return null;
+  }
+}

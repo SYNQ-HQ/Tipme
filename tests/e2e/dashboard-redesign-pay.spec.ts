@@ -19,6 +19,7 @@ import {
   visit,
   type World,
 } from './pay-page-fixtures';
+import { lookIn } from './pub-looks';
 import { redesignOn } from './redesign-preview';
 import { WEB_ORIGIN } from './stack';
 
@@ -352,6 +353,82 @@ test('a long name, a big amount and an app’s fee fit, dark too', async ({
   await sound(page, 'long, confirming');
 });
 
+// Owner, 25 Dec 2026: the creator's page style, and lilac for a creator on Classic.
+test('in the creator’s style: the page, the boxes, the heart’s road, light and dark @mobile', async ({
+  page,
+}) => {
+  await visit(page, {
+    look: lookIn('linen'),
+    confirm: { result: 'succeeded' },
+  });
+  await at(page, 'form');
+  await expect(page.locator('[data-pay]')).toHaveAttribute(
+    'data-look',
+    'linen',
+  );
+  const ground = page.locator('html');
+  await expect(ground).toHaveCSS('background-color', 'rgb(246, 241, 232)');
+  await expect(page.locator('.pub')).toHaveCSS('font-family', /Studio Inter/);
+  // The partner's boxes take the style's card.
+  expect(
+    await cornerOf(page, page.locator('iframe[title="Card number"]')),
+  ).toBe('#fffdf8');
+  await sound(page, 'linen');
+  await emailField(page).fill(EMAIL);
+  await fillCard(page);
+  await pay(page).click();
+  await expect(h1(page, 'Confirming your tip')).toBeVisible();
+  await expect(h1(page, 'Confirming your tip')).toHaveCSS(
+    'font-family',
+    /Studio (?!Inter)/,
+  );
+  await sound(page, 'linen, confirming');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(ground).not.toHaveCSS('background-color', 'rgb(246, 241, 232)');
+  await sound(page, 'linen, confirming, dark');
+});
+
+test('a style the creator fixed to dark holds on a light phone; a transfer in it reads', async ({
+  page,
+}) => {
+  await visit(page, {
+    look: lookIn('stage', 'dark'),
+    confirm: { result: 'transfer', instructions: account(29.6) },
+  });
+  await at(page, 'form');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await sound(page, 'stage');
+  await showAccount(page);
+  await at(page, 'transfer');
+  await sound(page, 'stage, transfer');
+});
+
+test('a tip made at a business stays lilac, and its page’s style isn’t asked for', async ({
+  page,
+}) => {
+  await page.addInitScript((id) => {
+    sessionStorage.setItem(
+      `tipme.pending.${id}`,
+      JSON.stringify({ optIn: false, handle: 'ada', business: 'mama-put' }),
+    );
+  }, ID);
+  let asked = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/api/receipt-look/')) asked += 1;
+  });
+  await visit(page, { look: lookIn('linen') });
+  await at(page, 'form');
+  await expect(page.locator('[data-pay]')).toHaveAttribute(
+    'data-look',
+    'lilac',
+  );
+  await expect(page.locator('html')).toHaveCSS(
+    'background-color',
+    'rgb(231, 219, 255)',
+  );
+  expect(asked).toBe(0);
+});
+
 test('nothing the page does is refused by its own policy, and it is left with a full load', async ({
   page,
 }) => {
@@ -360,7 +437,7 @@ test('nothing the page does is refused by its own policy, and it is left with a 
     if (/content security policy|refused to/i.test(message.text()))
       refusals.push(message.text());
   });
-  await visit(page, { open: opened });
+  await visit(page, { open: opened, look: lookIn('journal') });
   await at(page, 'form');
   await expect(pay(page)).toBeEnabled();
   await link(page, 'Privacy').hover();

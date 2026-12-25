@@ -58,6 +58,7 @@ html:has(
   --pub-line: #d4d0de;
   --pub-edge: #807a8c;
   --pub-go: #7a32f9;
+  --pub-go-ink: #ffffff;
   --pub-focus: #6a22ea;
   --pub-bad: #b3261e;
   --pub-bad-ground: #fdeceb;
@@ -219,7 +220,7 @@ html:has(
 }
 .pub-b--go {
   background: var(--pub-go);
-  color: #ffffff;
+  color: var(--pub-go-ink);
 }
 .pub-b--danger {
   background: #b3261e;

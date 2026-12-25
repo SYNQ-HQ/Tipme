@@ -18,7 +18,7 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-family: var(--pub-font, var(--font-manrope), system-ui, sans-serif);
 }
 .pub-pay .tm-field {
   margin-top: 16px;
@@ -159,7 +159,7 @@
   z-index: 1;
   inset: 0 4px;
   border-radius: 14px;
-  background: color-mix(in srgb, #7a32f9 13%, var(--pub-card));
+  background: color-mix(in srgb, var(--pub-go) 13%, var(--pub-card));
   content: '';
   animation: pub-glow 1.6s ease-in-out infinite;
 }
