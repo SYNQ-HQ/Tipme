@@ -49,3 +49,29 @@ export function usernameFace({
   if (refused) return 'wonder';
   return failed ? 'oops' : 'glad';
 }
+
+/** The heart over moving an account to a new email. */
+export function recoverFace({
+  step,
+  busy,
+  error,
+}: {
+  step: string;
+  busy: boolean;
+  error: string;
+}): HeartMood | null {
+  if (error) return isStop(error) ? null : 'oops';
+  if (busy) return 'busy';
+  return step === 'email' ? 'wonder' : 'busy';
+}
+
+/**
+ * The heart on a reset link's last word. None where the reset was refused: that can be about money
+ * still moving, a hold or a paused page.
+ */
+export function resetFace(
+  kind: 'refused' | 'expired' | 'cancelled' | 'declined' | 'invalid',
+): HeartMood | undefined {
+  if (kind === 'refused') return undefined;
+  return kind === 'declined' || kind === 'cancelled' ? 'glad' : 'wonder';
+}
