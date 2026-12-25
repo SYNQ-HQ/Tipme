@@ -323,6 +323,33 @@ test.describe('with the switch on', () => {
     );
   });
 
+  test('confirm: refused for the PIN is said in the sheet', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await withOneTip(page, browser, testInfo);
+    await page.route('**/v1/me/withdrawals', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 409,
+            json: { error: { code: 'WITHDRAWAL_PIN_REQUIRED', message: 'x' } },
+          })
+        : route.continue(),
+    );
+    const poster = page.locator('.dpw');
+    await poster.getByRole('button', { name: 'All of it' }).click();
+    await poster.getByRole('button', { name: 'Continue' }).click();
+    await page
+      .getByRole('button', { name: 'Press and hold to withdraw ₦1,900' })
+      .focus();
+    await page.keyboard.down(' ');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up(' ');
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
+      'This withdrawal needs your withdrawal PIN, and this screen can’t ask for it yet. Nothing was sent. Your money is safe.',
+    );
+  });
+
   test('confirm: a changed fee is said in the sheet', async ({
     page,
     browser,
