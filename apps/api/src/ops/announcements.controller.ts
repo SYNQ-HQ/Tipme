@@ -33,6 +33,7 @@ import {
   featureOn,
   announcementMailData,
   announcementMailType,
+  announcementPerson,
   askToSendAnnouncement,
   cancelAnnouncement,
   createAnnouncement,
@@ -108,31 +109,45 @@ export class OpsAnnouncementsController {
 
   /**
    * The email exactly as the worker will render it: the same template, the same footer. The
-   * settings link points at a stand-in, since each person's own link is signed for them.
+   * settings link points at a stand-in, since each person's own link is signed for them. {name} and
+   * {number} show the staff member's own; where {name} is used, a second one is for someone with no
+   * page, as they would get it.
    */
   @Post('preview')
   @HttpCode(200)
   @RateLimit('ops_read')
   @OpsPermission('announcements.send')
   async preview(
+    @CurrentOps() ops: OpsContext,
     @Body(new ZodValidationPipe(opsAnnouncementDraftSchema))
     body: OpsAnnouncementDraft,
   ): Promise<ApiDataResponse<OpsAnnouncementPreview>> {
     // The letter the worker sends: the poster one while the dashboard_poster switch is on.
     const poster = await featureOn(this.database.db, 'dashboard_poster');
-    const { subject, html, text } = renderMail(
-      announcementMailType(body.kind),
-      announcementMailData(body),
-      {
-        webOrigin: this.config.WEB_ORIGIN,
-        unsubscribeUrl: new URL(
-          '/email/unsubscribed?t=preview',
-          this.config.WEB_ORIGIN,
-        ).toString(),
-        poster,
+    const person = await announcementPerson(this.database.db, ops.userId);
+    const letterTo = (name: string | null) =>
+      renderMail(
+        announcementMailType(body.kind),
+        announcementMailData({ ...body, person: { ...person, name } }),
+        {
+          webOrigin: this.config.WEB_ORIGIN,
+          unsubscribeUrl: new URL(
+            '/email/unsubscribed?t=preview',
+            this.config.WEB_ORIGIN,
+          ).toString(),
+          poster,
+        },
+      );
+    const { subject, html, text } = letterTo(person.name);
+    const greets = `${body.heading ?? ''}${body.text}`.includes('{name}');
+    return {
+      data: {
+        subject,
+        html,
+        text,
+        htmlWithoutName: greets ? letterTo(null).html : null,
       },
-    );
-    return { data: { subject, html, text } };
+    };
   }
 
   @Post()

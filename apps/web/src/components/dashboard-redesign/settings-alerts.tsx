@@ -19,6 +19,7 @@ const EMAILS: Record<EmailPrefKey, string> = {
   milestones: 'Milestones and rewards',
   referralSummaryEmails: 'Daily referral summary',
   guideEmails: 'Guides for getting started',
+  updateEmails: 'Greetings, tips and updates',
   newsEmails: 'News from TipMe',
 };
 
