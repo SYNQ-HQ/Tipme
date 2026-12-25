@@ -653,6 +653,124 @@ html:has(
   outline-offset: 3px;
 }
 
+/* ---------- the welcome ---------- */
+.pub .tm-textarea {
+  width: 100%;
+  min-height: 92px;
+  padding: 12px 15px;
+  border: 1.5px solid var(--pub-edge);
+  border-radius: 16px;
+  background: var(--pub-card);
+  box-shadow: none;
+  color: var(--pub-card-ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+}
+.pub-link--start {
+  justify-self: start;
+  margin-top: 8px;
+}
+.pub-photo {
+  margin-top: 18px;
+}
+/* Today's photo picker, laid out as a row: the face, then what to press. */
+.pub-photo .image-picker,
+.pub-photo .image-picker[data-fine] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+}
+.pub-photo .image-picker-crop__title {
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+}
+.pub-photo .image-picker[data-dropping] {
+  border-radius: 20px;
+  outline: 2px dashed var(--pub-go);
+  outline-offset: 6px;
+  background: none;
+}
+.pub-photo .image-picker__tile {
+  width: 76px;
+  height: 76px;
+  border: 0;
+  box-shadow: none;
+}
+.pub-photo .image-picker__tile .image-picker__initials {
+  background: var(--pub-go);
+  color: #ffffff;
+  font: inherit;
+  font-size: 30px;
+  font-weight: 800;
+}
+.pub-photo .image-picker__controls {
+  justify-items: start;
+}
+.pub-photo :is(.image-picker__button, .image-picker-crop__actions button) {
+  width: auto;
+  min-height: 48px;
+  padding: 4px 18px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--pub-soft);
+  box-shadow: none;
+  color: var(--pub-card-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+.pub-photo .image-picker-crop__actions .tm-button--primary {
+  background: var(--pub-go);
+  color: #ffffff;
+}
+.pub-photo :is(.image-picker__limits, .image-picker__or, .tm-hint) {
+  color: var(--pub-quiet);
+  font-size: 14px;
+}
+.pub-live {
+  text-align: center;
+}
+.pub-live h1:focus {
+  outline: 0;
+}
+.pub-adr {
+  margin-top: 6px !important;
+  font-weight: 700;
+}
+.pub-qr {
+  display: block;
+  width: min(220px, 70%);
+  margin: 18px auto 4px;
+}
+.pub-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pub-hold {
+  min-height: 56px;
+}
+.pub-looks h2 {
+  margin-top: 20px;
+  font-size: 17px;
+}
+.pub-looks .pst-tcards {
+  display: flex;
+  margin: 8px -24px 0;
+  padding: 6px 24px;
+  overflow-x: auto;
+  scroll-padding-inline: 24px;
+}
+.pub-looks .pst-tcard {
+  width: 104px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pub *,
   .pub *::before {

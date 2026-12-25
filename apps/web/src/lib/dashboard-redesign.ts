@@ -66,6 +66,8 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/business',
   // Create your business, and Print your codes (batch 4, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/business\/(apply|codes\/print)$/.test(pathname),
+  // The welcome, in sign up's own frame (batch 5, approved 25 Dec 2026).
+  (pathname) => pathname === '/dashboard/welcome',
   // Developers (batch 4, approved 24 Dec 2026).
   (pathname) =>
     /^\/dashboard\/developers(\/(keys|webhooks|log|usage|button|apps(\/[^/]+)?))?$/.test(

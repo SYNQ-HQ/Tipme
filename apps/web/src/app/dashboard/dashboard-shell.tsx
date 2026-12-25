@@ -76,6 +76,7 @@ import {
 } from '@/lib/dashboard-nav';
 import { Banner } from '@/components/dashboard-poster/banner';
 import { bannerIcon } from '@/lib/poster-banners';
+import { PubFrame } from '@/components/pub/pub-frame';
 import { RedesignFrame } from '@/components/dashboard-redesign/frame';
 import { InRedesign } from '@/components/dashboard-redesign/redesign-or';
 import { TipArrivals } from '@/components/dashboard-redesign/tip-arrivals';
@@ -625,6 +626,14 @@ export function DashboardShell({
       {frame}
     </LiveProvider>
   );
+
+  // The welcome is sign up's last step: that page's frame, with no dashboard around it.
+  if (redesignOn && pathname === '/dashboard/welcome')
+    return (
+      <PubFrame tone="join" label="welcome">
+        {live(content)}
+      </PubFrame>
+    );
 
   if (redesignOn)
     return (

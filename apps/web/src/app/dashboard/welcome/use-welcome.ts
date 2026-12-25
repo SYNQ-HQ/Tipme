@@ -20,6 +20,10 @@ import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { useSiteHost } from '@/lib/site-host';
 import { studioEntry } from '../studio/studio-editor-model';
 
+export const NAME_MISSING = 'Add the name people know you by.';
+export const LIVE_FAILED =
+  'We couldn’t put your page online. You can try again, or do it later in Settings.';
+
 export type WelcomeStep = 'hello' | 'about' | 'bio' | 'live' | 'done';
 const setupSteps = ['about', 'bio', 'live'] as const;
 
@@ -163,7 +167,7 @@ export function useWelcome() {
     if (!result.ok) {
       setError(
         result.fields?.includes('displayName')
-          ? 'Add the name people know you by.'
+          ? NAME_MISSING
           : result.code === 'NETWORK'
             ? CONNECTION_COPY.welcomeDropped
             : CONNECTION_COPY.ourSide,
@@ -190,9 +194,7 @@ export function useWelcome() {
   const goLive = async () => {
     disarm();
     if (!navigator.onLine) {
-      setError(
-        'We couldn’t put your page online. You can try again, or do it later in Settings.',
-      );
+      setError(LIVE_FAILED);
       whenOnline(() => void goLive());
       return;
     }
@@ -206,13 +208,58 @@ export function useWelcome() {
     );
     setBusy(false);
     if (!result.ok) {
-      setError(
-        'We couldn’t put your page online. You can try again, or do it later in Settings.',
-      );
+      setError(LIVE_FAILED);
       return;
     }
     setProfile(result.data);
     go('done');
+  };
+
+  /**
+   * The redesigned welcome's one form (25 Dec 2026): everything on it saved together, then the page
+   * put online if asked. The same requests, retry and wait for the connection as the steps above.
+   */
+  const finish = async (putLive: boolean) => {
+    disarm();
+    if (putLive && !name.trim()) {
+      setError(NAME_MISSING);
+      document.getElementById(`${id}-name`)?.focus();
+      return;
+    }
+    if (!navigator.onLine) {
+      setError('We couldn’t save that. Check your connection and try again.');
+      whenOnline(() => void finish(putLive));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    const { result } = await sendWithOneRetry('welcome-profile', () =>
+      apiFetch<MyProfile>('/v1/me/profile', {
+        method: 'PATCH',
+        body: {
+          displayName: name.trim() || profile.handle,
+          role: role.trim() || null,
+          bio: bio.trim() || null,
+        },
+      }),
+    );
+    if (!result.ok) {
+      setBusy(false);
+      setError(
+        result.fields?.includes('displayName')
+          ? NAME_MISSING
+          : result.code === 'NETWORK'
+            ? 'That didn’t save. The connection dropped. Try again.'
+            : CONNECTION_COPY.ourSide,
+      );
+      return;
+    }
+    setProfile(result.data);
+    if (putLive) await goLive();
+    else {
+      setBusy(false);
+      go('done');
+    }
   };
 
   const link = host ? `${host}/@${profile.handle}` : `/@${profile.handle}`;
@@ -264,6 +311,7 @@ export function useWelcome() {
     saveAbout,
     saveBio,
     goLive,
+    finish,
     link,
     copyLink,
     firstName,
