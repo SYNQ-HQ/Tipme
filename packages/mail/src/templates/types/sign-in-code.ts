@@ -12,15 +12,34 @@ export function codeMail(input: {
   intro: string;
   reason: string;
 }) {
-  return defineMailType({
+  return codeMailAbout({
+    ...input,
+    schema: z.object({ code }).strict(),
+    sample: { code: '482915' },
+    intro: () => input.intro,
+    reason: () => input.reason,
+  });
+}
+
+/** A code email whose words also name what the code is for. */
+function codeMailAbout<T extends { code: string }>(input: {
+  id: string;
+  subject: string;
+  heading: string;
+  schema: z.ZodType<T>;
+  sample: T;
+  intro: (data: T) => string;
+  reason: (data: T) => string;
+}) {
+  return defineMailType<T>({
     id: input.id,
     category: 'security',
     // Every code here is one the person just asked for and is about to type.
     waiting: true,
     sender: 'security',
     preference: null,
-    schema: z.object({ code }).strict(),
-    sample: { code: '482915' },
+    schema: input.schema,
+    sample: input.sample,
     render: (data, ctx) =>
       letter(
         {
@@ -31,14 +50,14 @@ export function codeMail(input: {
           // The preview line says a code is here, never the code.
           preheader: 'Your code is inside. It works for 10 minutes.',
           blocks: [
-            { kind: 'text', text: input.intro },
+            { kind: 'text', text: input.intro(data) },
             { kind: 'code', code: data.code },
             {
               kind: 'warn',
               text: 'It works for 10 minutes. Never share it. TipMe staff will never ask for it.',
             },
           ],
-          reason: input.reason,
+          reason: input.reason(data),
         },
         ctx,
       ),
@@ -62,6 +81,34 @@ export const payoutDestinationCode = codeMail({
     'Enter this code to save the bank account your TipMe withdrawals are paid to.',
   reason:
     'You get this email because someone asked to change the bank account on your TipMe account. If it wasn’t you, don’t share this code, and contact support@usetipme.xyz straight away.',
+});
+
+/** Names the business and who is invited, so an owner who asked for nothing can tell what it would do. */
+export const businessOwnerInviteCode = codeMailAbout({
+  id: 'business_owner_invite_code',
+  subject: 'Confirm a new owner for your business',
+  heading: 'Confirm a new owner',
+  schema: z
+    .object({
+      code,
+      businessName: z.string().trim().min(1).max(120),
+      /** Their @username, or the address typed, partly hidden. None for a link. */
+      invitee: z.string().trim().min(1).max(120).optional(),
+    })
+    .strict(),
+  sample: {
+    code: '482915',
+    businessName: 'The Yellow Chilli',
+    invitee: 't•••@example.com',
+  },
+  intro: ({ businessName, invitee }) =>
+    `${
+      invitee
+        ? `Enter this code to invite ${invitee} to be an owner of ${businessName}.`
+        : `Enter this code to make a link that invites an owner to ${businessName}. Anyone with the link can open it, and the first person to accept becomes an owner.`
+    } An owner can change its bank and withdraw its money.`,
+  reason: ({ businessName }) =>
+    `You get this email because someone signed in to your TipMe account asked to invite an owner to ${businessName}. If it wasn’t you, don’t share this code. End your other sessions in Settings, and contact support@usetipme.xyz straight away.`,
 });
 
 export const emailChangeCode = codeMail({

@@ -1,11 +1,12 @@
 'use client';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type {
   BusinessDetail,
   InvitationRow,
   MemberRow,
 } from '@tipme/contracts';
 import { Button, InputField, StateLine } from '@tipme/ui';
+import { CodeField } from '@/components/account/code-field';
 import { AvatarImage } from '@/components/avatar';
 import { LimitMoment } from '@/components/business/limit-moment';
 import { hasAvatar } from '@/lib/avatar-source';
@@ -15,6 +16,12 @@ import {
   removeMember,
   revokeInvitation,
 } from '@/lib/business/members-api';
+import {
+  OWNER_CAN,
+  OWNER_CANCELLED,
+  OWNER_CODE_FIRST,
+  ownerCodeSentWords,
+} from '@/lib/business/owner-code-words';
 import { useBusinessLive } from '@/lib/business/use-business-live';
 import { useInvite, type InviteAs } from './use-invite';
 
@@ -96,18 +103,79 @@ function OneTimeLink({
   );
 }
 
+/** The code emailed to the owner who invites, before another owner's invitation goes. */
+function OwnerCode({
+  form,
+  to,
+  who,
+}: {
+  form: ReturnType<typeof useInvite>;
+  to: string;
+  who: string | null;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  return (
+    <form
+      className="business-people__invite"
+      onSubmit={(event) => void form.confirm(event)}
+      noValidate
+    >
+      <p>
+        {ownerCodeSentWords(to, who)} {OWNER_CAN}
+      </p>
+      <CodeField
+        ref={input}
+        id={`${id}-code`}
+        label="6-digit code"
+        value={form.code}
+        onChange={form.setCode}
+        error={form.codeProblem || undefined}
+      />
+      <div className="business-people__actions">
+        <Button type="submit" disabled={form.busy}>
+          {who === null ? 'Make the link' : 'Invite as an owner'}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={form.busy}
+          onClick={() => void form.newCode()}
+        >
+          New code
+        </Button>
+        <Button
+          type="button"
+          variant="quiet"
+          disabled={form.busy}
+          onClick={form.back}
+        >
+          Back
+        </Button>
+      </div>
+      <p className="tm-hint" role="status">
+        {form.codeSaid}
+      </p>
+    </form>
+  );
+}
+
 function InviteForm({
   business,
   changes,
+  start,
   onInvited,
 }: {
   business: BusinessDetail;
   /** Goes up when someone was removed, or an invitation withdrawn, on this page. */
   changes: number;
+  /** A cancelled owner's invitation to send again. */
+  start?: InvitationRow;
   onInvited: () => void;
 }) {
   const id = useId();
-  const form = useInvite(business, onInvited);
+  const form = useInvite(business, onInvited, start);
   const { owner, open, as, kept, locationId, channel, email, limit } = form;
   const { query, found, chosen, busy, error, sent, link, submit } = form;
 
@@ -118,6 +186,10 @@ function InviteForm({
         businessName={business.name}
         onDone={form.clearLink}
       />
+    );
+  if (form.approve)
+    return (
+      <OwnerCode form={form} to={form.approve.to} who={form.approve.who} />
     );
   if (limit && business.usage?.plan === limit.plan && business.usage)
     return (
@@ -149,6 +221,11 @@ function InviteForm({
             </label>
           ))}
         </fieldset>
+      )}
+      {as === 'owner' && (
+        <p className="tm-hint">
+          {OWNER_CAN} {OWNER_CODE_FIRST}
+        </p>
       )}
       {as !== 'owner' && (
         <div className="tm-field">
@@ -267,7 +344,11 @@ function InviteForm({
       )}
       <div className="business-people__actions">
         <Button id={`${id}-send`} type="submit" disabled={busy}>
-          {channel === 'link' ? 'Make a link' : 'Send invitation'}
+          {as === 'owner'
+            ? 'Email me a code'
+            : channel === 'link'
+              ? 'Make a link'
+              : 'Send invitation'}
         </Button>
       </div>
       {error && !error.field && (
@@ -299,6 +380,8 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
   const [changes, setChanges] = useState(0);
   const [invitations, setInvitations] = useState<InvitationRow[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [again, setAgain] = useState<InvitationRow>();
+  const inviteHeading = useRef<HTMLHeadingElement>(null);
   const [said, setSaid] = useState<{
     tone: 'status' | 'error';
     words: string;
@@ -319,6 +402,7 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
     business.locations.find((location) => location.id === locationId)?.name ??
     '';
   const open = (invitations ?? []).filter((row) => row.state === 'open');
+  const cancelled = (invitations ?? []).filter((row) => row.needsCode);
 
   const remove = async (member: MemberRow) => {
     const result = await removeMember(business.id, member.memberId);
@@ -423,12 +507,45 @@ export function PeopleCard({ business }: { business: BusinessDetail }) {
           </ul>
         </>
       )}
-      <h3>Invite someone</h3>
+      {cancelled.length > 0 && (
+        <>
+          <h3>Owners to invite again</h3>
+          <p className="tm-hint">{OWNER_CANCELLED}</p>
+          <ul className="business-people__list">
+            {cancelled.map((row) => (
+              <li key={row.id}>
+                <span className="business-people__who">
+                  <strong>{invitationWho(row)}</strong>
+                  <span className="tm-hint">Owner · cancelled</span>
+                </span>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setAgain(row);
+                    inviteHeading.current?.focus();
+                  }}
+                >
+                  Send again to {invitationWho(row)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h3 ref={inviteHeading} tabIndex={-1}>
+        Invite someone
+      </h3>
       <p className="tm-hint">
         They join with their own TipMe account, and their tips go to their own
         balance.
       </p>
-      <InviteForm business={business} changes={changes} onInvited={reload} />
+      <InviteForm
+        key={again?.id}
+        business={business}
+        changes={changes}
+        start={again}
+        onInvited={reload}
+      />
     </div>
   );
 }

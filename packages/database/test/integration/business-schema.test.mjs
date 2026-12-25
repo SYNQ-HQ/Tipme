@@ -160,8 +160,8 @@ test('business schema', async (t) => {
       const { businessId, locations } = await seedBusiness(database);
       const invite = (values) =>
         q(
-          `INSERT INTO business_invitations (id, business_id, location_id, kind, manager_role, target, email_lower, invited_profile_id, code_sha256, invited_by, expires_at, accepted_at, accepted_by, declined_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '7 days', $11, $12, $13)`,
+          `INSERT INTO business_invitations (id, business_id, location_id, kind, manager_role, target, email_lower, invited_profile_id, code_sha256, invited_by, expires_at, accepted_at, accepted_by, declined_at, owner_code_id, revoked_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '7 days', $11, $12, $13, $14, $15)`,
           [
             randomUUID(),
             businessId,
@@ -178,6 +178,8 @@ test('business schema', async (t) => {
             values.acceptedAt ?? null,
             values.acceptedBy ?? null,
             values.declinedAt ?? null,
+            values.ownerCode ?? null,
+            values.revokedAt ?? null,
           ],
         );
       await invite({ target: 'link' });
@@ -195,15 +197,29 @@ test('business schema', async (t) => {
         /business_invitations_role/,
       );
       await refused(
-        invite({ target: 'link', kind: 'manager', role: 'owner' }),
+        invite({
+          target: 'link',
+          kind: 'manager',
+          role: 'owner',
+          ownerCode: randomUUID(),
+        }),
         /business_invitations_role/,
       );
-      await invite({
+      // Nobody can be waiting to become an owner without the emailed code; one code makes one.
+      const owner = {
         target: 'link',
         kind: 'manager',
         role: 'owner',
         locationId: null,
-      });
+      };
+      const ownerCode = randomUUID();
+      await refused(invite(owner), /business_invitations_owner_code/);
+      await invite({ ...owner, revokedAt: new Date() });
+      await invite({ ...owner, ownerCode });
+      await refused(
+        invite({ ...owner, ownerCode }),
+        /business_invitations_owner_code_id_unique/,
+      );
       await invite({
         target: 'link',
         kind: 'manager',

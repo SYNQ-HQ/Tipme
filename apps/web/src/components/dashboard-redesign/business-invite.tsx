@@ -1,14 +1,20 @@
 'use client';
-import { useId } from 'react';
-import type { BusinessDetail } from '@tipme/contracts';
+import { useEffect, useId, useRef } from 'react';
+import type { BusinessDetail, InvitationRow } from '@tipme/contracts';
 import {
   useInvite,
   type InviteAs,
   type InviteChannel,
 } from '@/app/dashboard/business/sections/use-invite';
+import {
+  OWNER_CAN,
+  OWNER_CODE_FIRST,
+  ownerCodeSentWords,
+} from '@/lib/business/owner-code-words';
 import { PlanFull } from './business-parts';
 import { Field, Main, Problem, Quiet, SetSheet } from './settings-parts';
 import { copyLink } from './toast';
+import { DigitsField } from './withdraw-pin';
 
 const AS: [InviteAs, string][] = [
   ['staff', 'Team member'],
@@ -54,20 +60,62 @@ function Pick<T extends string>({
   );
 }
 
+/** The code emailed to the owner who invites, before another owner's invitation goes. */
+function OwnerCode({
+  form,
+  to,
+  who,
+}: {
+  form: ReturnType<typeof useInvite>;
+  to: string;
+  who: string | null;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  return (
+    <>
+      <p className="dr-soft">
+        {ownerCodeSentWords(to, who)} {OWNER_CAN}
+      </p>
+      <form noValidate onSubmit={(event) => void form.confirm(event)}>
+        <DigitsField
+          label="6-digit code"
+          length={6}
+          value={form.code}
+          onChange={form.setCode}
+          problem={form.codeProblem}
+          inputRef={input}
+        />
+        <Main busy={form.busy}>
+          {who === null ? 'Make the link' : 'Invite as an owner'}
+        </Main>
+      </form>
+      <Quiet onClick={() => void form.newCode()}>New code</Quiet>
+      <Quiet onClick={form.back}>Back</Quiet>
+      <p className="dr-fine" role="status">
+        {form.codeSaid}
+      </p>
+    </>
+  );
+}
+
 /** Asking someone to join. They use their own TipMe account: a business never makes one. */
 export function InviteSheet({
   business,
+  start,
   say,
   onClose,
   onInvited,
 }: {
   business: BusinessDetail;
+  /** A cancelled owner's invitation to send again. */
+  start?: InvitationRow;
   say: (words: string) => void;
   onClose: () => void;
   onInvited: () => void;
 }) {
   const id = useId();
-  const form = useInvite(business, onInvited);
+  const form = useInvite(business, onInvited, start);
   const { as, channel, error, found, link, sent, limit } = form;
   const { usage } = business;
   if (link) {
@@ -108,6 +156,12 @@ export function InviteSheet({
         <Quiet onClick={onClose}>Done</Quiet>
       </SetSheet>
     );
+  if (form.approve)
+    return (
+      <SetSheet title="Check your email" busy={form.busy} onClose={onClose}>
+        <OwnerCode form={form} to={form.approve.to} who={form.approve.who} />
+      </SetSheet>
+    );
   if (
     as === 'staff' &&
     usage &&
@@ -135,7 +189,7 @@ export function InviteSheet({
         )}
         {as === 'owner' && (
           <p className="dr-hint">
-            Owners see money and can invite other owners.
+            {OWNER_CAN} {OWNER_CODE_FIRST}
           </p>
         )}
         {as !== 'owner' && form.owner && form.open.length > 1 && (
@@ -216,7 +270,11 @@ export function InviteSheet({
         )}
         <Problem text={error && !error.field ? error.words : ''} />
         <Main busy={form.busy}>
-          {channel === 'link' ? 'Make a link' : 'Send invitation'}
+          {as === 'owner'
+            ? 'Email me a code'
+            : channel === 'link'
+              ? 'Make a link'
+              : 'Send invitation'}
         </Main>
       </form>
     </SetSheet>

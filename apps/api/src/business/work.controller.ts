@@ -36,6 +36,7 @@ import {
   setInvitationBlock,
   updateMyMembership,
   featureOn,
+  type MailSealing,
 } from '@tipme/database';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -45,6 +46,7 @@ import {
 } from '../auth/session.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { BusinessEnabledGuard } from './business-enabled.guard.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { signalBusiness } from './business-live.js';
@@ -58,6 +60,7 @@ import { signalBusiness } from './business-live.js';
 export class WorkController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
     // Optional: integration tests may build this controller without the live module.
     @Optional()
     @Inject(LIVE_PUBLISHER)
@@ -108,6 +111,7 @@ export class WorkController {
   ): Promise<ApiDataResponse<InvitationAccepted>> {
     const data = await acceptBusinessInvitation(
       this.database.db,
+      this.sealing,
       auth.userId,
       body,
       new Date(),

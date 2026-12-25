@@ -231,3 +231,18 @@ export async function seedBusinessLogo(
   ]);
   return path;
 }
+
+/** An owner's invitation as migration 0187 leaves one that was open: cancelled, and marked. */
+export async function seedCancelledOwnerInvite(
+  businessId: string,
+  email: string,
+) {
+  await sql(
+    `INSERT INTO business_invitations (id, business_id, kind, manager_role, target, email_lower,
+       code_sha256, invited_by, expires_at, revoked_at, revoked_for_code)
+     SELECT gen_random_uuid(), id, 'manager', 'owner', 'email', $2, gen_random_uuid()::text,
+            created_by, now() + interval '5 days', now(), true
+       FROM businesses WHERE id = $1`,
+    [businessId, email],
+  );
+}

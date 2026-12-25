@@ -39,6 +39,21 @@ The website ships and deploys with the API, on the same version (since 26 Nov 20
 3. **Prove it:** run the release check (`--expect-version <old sha>`, then `--full`).
 4. **Rolling back past PR-011** (to a version without point-in-time recovery) restarts Postgres with WAL archiving off; `rollback.sh` warns, and the staging watcher reports it within 15 minutes. Daily logical backups continue. Deploy a newer version again to turn it back on.
 5. **Rolling back past the Pro old price** (migration 0159): first cancel any waiting `pro_price.change` and `business_pro_price.change` requests in Approvals. Older code ignores the old price, so an approved request would set the price without the struck price its summary promised, and a request for the old price alone would fail. The column stays; older code writes it as empty.
+6. **Rolling back past the owner's invite code** (migration 0187): the older version can't invite an owner (the page says it couldn't send; the database refuses an owner invitation with no code), and its worker drops any `business_owner_invite_code` email still waiting. Everything else about a business works, and owner invitations already made with a code can still be accepted.
+
+## Releasing the owner's invite code (migration 0187)
+
+- **The new worker before the new API.** An older worker can't write the code's email and drops it for good. `deploy.sh` and `deploy-production.sh` already see to it: the old workers are stopped before the migration and only new ones start after it, so an email asked for in between waits for them. If you ever switch by hand, do the worker first.
+- **If the first new worker doesn't start, act at once.** In production the new API is already serving by then, and as the deploy stops it starts the paused old worker (`worker-b`) again: the log says `Workers resumed (the deploy stopped after migrating, before the new workers started)`. That worker can't write the owner's code email, or the notice that an owner was invited or joined, so any it picks up fails for good (`render_failed`) and is never sent again. Until every worker is new, an owner who asks for a code gets none. Fix the worker and release again, or [roll back](#roll-back). Afterwards the owner asks for a new code (three an hour); a lost notice isn't sent again, but Business shows who was invited and who joined. On staging the deploy puts the whole previous version back instead, so only emails queued in those minutes are lost.
+- **Owner invitations still open are cancelled** by one marked statement in the migration, because nobody confirmed them with a code. Whoever runs the business sees them under "Owners to invite again" (Business, then Team or People) and sends each again with a code. Someone who opens the old one reads "That invitation isn't valid any more. Ask whoever invited you for a new one." Staff and location managers' invitations stay open. To see how many before the release:
+
+  ```sql
+  SELECT count(*) FROM business_invitations
+   WHERE manager_role = 'owner' AND accepted_at IS NULL AND declined_at IS NULL
+     AND revoked_at IS NULL AND expires_at > now();
+  ```
+
+- **Until the switch**, the older version can't invite an owner; staff and location managers are invited as usual. A page left open from before gets `409 OWNER_INVITE_CODE_NEEDED` and says it couldn't send; refreshing it brings the code step.
 
 ## The rule that makes rollback safe
 
