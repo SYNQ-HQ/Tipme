@@ -76,6 +76,11 @@ export function pubTokens(
     'pub-focus': t.accText ?? t.acc,
     // The heart's road is light in both modes: the heart would sink into a dark one.
     'pub-road': palette.light.el2,
+    // The thank-you card: the style's panel, or the look its creator chose for it.
+    'pub-paper': t.el2,
+    'pub-paper-ink': t.fg,
+    'pub-paper-dim': quietOn(t.el2, t.fg2, t.fg),
+    'pub-night': mode === 'dark' ? t.el2 : '#0b0b0b',
     'logo-ink': t.fg,
     'logo-accent': accent,
     ...Object.fromEntries(

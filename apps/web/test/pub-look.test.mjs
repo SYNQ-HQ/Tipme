@@ -59,6 +59,8 @@ test('every word and edge is readable, in every style, accent and mode', () => {
     ['quiet', 'card'],
     ['card-ink', 'soft'],
     ['quiet', 'soft'],
+    ['paper-ink', 'paper'],
+    ['paper-dim', 'paper'],
     ['go-ink', 'go'],
     ['bad', 'card'],
     ['card-ink', 'bad-ground'],
@@ -84,6 +86,8 @@ test('every word and edge is readable, in every style, accent and mode', () => {
         // The road is light in both modes: its dots are black, and the heart never sinks into it.
         assert.ok(contrast('#0b0b0b', t['--pub-road']) >= 7, style);
         assert.ok(contrast('#7a32f9', t['--pub-road']) >= 3, style);
+        // The Night thank-you card is written in white.
+        assert.ok(contrast('#ffffff', t['--pub-night']) >= 4.5, style);
         assert.ok(contrast(t['--logo-ink'], t['--pub-ground']) >= 4.5, style);
       }
   assert.deepEqual(wrong, []);

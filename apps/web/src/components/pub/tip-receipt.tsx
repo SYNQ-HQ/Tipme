@@ -12,8 +12,12 @@ import { NavIcon } from '@/components/dashboard-poster/nav-icon';
 import { Money } from '@/components/money';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { BACK } from '@/components/tip-receipt-poster/tip-receipt-parts';
+import { useReceiptLook } from '@/components/tip-receipt-poster/use-receipt-look';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { dateTimeOf } from '@/lib/lagos-time';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
+import { pendingBusinessOf } from '@/lib/pending-tip';
+import { receiptScene } from '@/lib/receipt-scene';
 import { awaitsReturnLink, safeReturnHref } from '@/lib/return-back';
 import { PubCarry, PubIcon } from './pub-carry';
 import { PubFace } from './pub-face';
@@ -137,6 +141,13 @@ export function TipReceipt({ pilotNotice }: { pilotNotice?: ReactNode }) {
     forget,
     checkAgain,
   } = useTipReceipt();
+  // The creator's page style, but for a tip made at a business: those pages are lilac.
+  const read = screen.kind === 'tip' ? screen.view : null;
+  const look = useReceiptLook(
+    read?.recipient.handle ?? null,
+    !read || receiptScene(read, pendingBusinessOf(tipId)) === 'studio',
+    true,
+  );
 
   if (screen.kind === 'loading' && (noAnswer || stopped))
     return (
@@ -151,7 +162,6 @@ export function TipReceipt({ pilotNotice }: { pilotNotice?: ReactNode }) {
         {SAFE_LATER} Check your connection, then try again.
       </PubQuiet>
     );
-  if (screen.kind === 'loading') return <TipReceiptLoading />;
   if (screen.kind === 'incomplete')
     return (
       <PubQuiet
@@ -173,6 +183,10 @@ export function TipReceipt({ pilotNotice }: { pilotNotice?: ReactNode }) {
         The receipt link may be incomplete or mistyped.
       </PubQuiet>
     );
+
+  // The tip waits for its page's look (a moment at most), so it never changes style while open.
+  if (screen.kind === 'loading' || look === 'pending')
+    return <TipReceiptLoading />;
 
   const { view: tip } = screen;
   const { displayName: name, handle, avatarPath } = tip.recipient;
@@ -237,6 +251,16 @@ export function TipReceipt({ pilotNotice }: { pilotNotice?: ReactNode }) {
             </dt>
             <dd>
               <Money minor={Number(tip.refund.refundedMinor)} />
+            </dd>
+          </div>
+        )}
+        {paid && tip.completedAt && (
+          <div>
+            <dt>Date</dt>
+            <dd>
+              <time dateTime={tip.completedAt}>
+                {dateTimeOf(tip.completedAt)}
+              </time>
             </dd>
           </div>
         )}
@@ -315,69 +339,73 @@ export function TipReceipt({ pilotNotice }: { pilotNotice?: ReactNode }) {
   // One tree for every state, so the live region stays mounted from waiting to paid, declined or
   // expired and only its words change: a region that arrives with its words is often not read out.
   return (
-    <div
-      className="pub-two pub-two--mid"
-      data-receipt={tip.state}
-      data-live={live}
-    >
-      <div>
-        {paid && (
-          <div className="pub-land" aria-hidden="true">
-            <PubFace src={avatarPath} name={name} size={104} eager />
-            {/* The heart lands beside them only once the API says paid, and never on a refund. */}
-            {!tip.refund && (
-              <span className="pub-land__heart">
-                <Heart mood="glad" />
-              </span>
-            )}
+    <>
+      {look && <style>{look.css}</style>}
+      <div
+        className="pub-two pub-two--mid"
+        data-receipt={tip.state}
+        data-look={look?.style ?? 'lilac'}
+        data-live={live}
+      >
+        <div>
+          {paid && (
+            <div className="pub-land" aria-hidden="true">
+              <PubFace src={avatarPath} name={name} size={104} eager />
+              {/* The heart lands beside them only once the API says paid, and never on a refund. */}
+              {!tip.refund && (
+                <span className="pub-land__heart">
+                  <Heart mood="glad" />
+                </span>
+              )}
+            </div>
+          )}
+          {waiting && (
+            <PubCarry
+              still={tip.state === 'checking' || stopped || !online || noAnswer}
+              from={CARD}
+              amountMinor={tip.amountMinor}
+              name={name}
+              src={avatarPath}
+            />
+          )}
+          <div role="status" aria-live="polite" data-status-live>
+            <h1 className="pub-big">
+              {said
+                ? said.title
+                : tip.refund
+                  ? 'This tip was refunded'
+                  : `${first} has your tip`}
+            </h1>
+            {said && <p className="pub-big__more">{said.words}</p>}
           </div>
-        )}
-        {waiting && (
-          <PubCarry
-            still={tip.state === 'checking' || stopped || !online || noAnswer}
-            from={CARD}
-            amountMinor={tip.amountMinor}
-            name={name}
-            src={avatarPath}
-          />
-        )}
-        <div role="status" aria-live="polite" data-status-live>
-          <h1 className="pub-big">
-            {said
-              ? said.title
-              : tip.refund
-                ? 'This tip was refunded'
-                : `${first} has your tip`}
-          </h1>
-          {said && <p className="pub-big__more">{said.words}</p>}
+          {paid && tip.thanks && !tip.refund && (
+            <figure className="pub-thanks" data-style={tip.thanks.style}>
+              <blockquote>{tip.thanks.line}</blockquote>
+              {tip.thanks.signature && (
+                <figcaption>{tip.thanks.signature}</figcaption>
+              )}
+            </figure>
+          )}
+          {paid && !site && (
+            <p className="pub-big__back">
+              <Link className="pub-link" href={profile}>
+                Back to {first}’s page
+              </Link>
+            </p>
+          )}
         </div>
-        {paid && tip.thanks && !tip.refund && (
-          <figure className="pub-thanks" data-style={tip.thanks.style}>
-            <blockquote>{tip.thanks.line}</blockquote>
-            {tip.thanks.signature && (
-              <figcaption>{tip.thanks.signature}</figcaption>
-            )}
-          </figure>
-        )}
-        {paid && !site && (
-          <p className="pub-big__back">
-            <Link className="pub-link" href={profile}>
-              Back to {first}’s page
-            </Link>
-          </p>
-        )}
+        <div className="pub-after">
+          {note && note.open && !note.written && (
+            <ReceiptNoteForm
+              tipId={tipId}
+              token={token}
+              person={note.person}
+              business={note.business}
+            />
+          )}
+          {slip}
+        </div>
       </div>
-      <div className="pub-after">
-        {note && note.open && !note.written && (
-          <ReceiptNoteForm
-            tipId={tipId}
-            token={token}
-            person={note.person}
-            business={note.business}
-          />
-        )}
-        {slip}
-      </div>
-    </div>
+    </>
   );
 }
