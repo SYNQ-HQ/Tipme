@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { NavIcon } from '@/components/dashboard-poster/nav-icon';
 
 type Kind = 'go' | 'plain' | 'danger';
 /** The class of a big round button, for a link that looks like one. */
