@@ -820,6 +820,122 @@ html:has(
   }
 }
 
+/* ---------- a page that isn't open ---------- */
+.pub-closed {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+  text-align: center;
+}
+.pub-closed > h1 {
+  margin-top: 6px;
+  font: inherit;
+  font-size: clamp(32px, 7vw, 46px);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.pub-closed > p {
+  max-width: 40ch;
+  margin-top: 10px;
+  text-wrap: pretty;
+}
+.pub-closed > .pub-closed__count {
+  min-height: 24px;
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+/* The ground is lilac already. */
+.pub-closed .dr-squeeze {
+  margin-bottom: -18px;
+  padding: 0;
+  background: none;
+}
+.pub-closed .dr-squeeze__up {
+  background: #cdb4ff;
+}
+.pub-closed .pub-card {
+  width: 100%;
+  margin-top: 22px;
+  text-align: left;
+}
+.pub-closed__name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+}
+.pub-closed__name .pub-b {
+  align-self: start;
+  width: auto;
+  min-height: 54px;
+  margin-top: 29px;
+}
+.pub-closed__tell {
+  display: grid;
+  gap: 10px;
+}
+.pub-closed__name + .pub-closed__tell {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pub-line);
+}
+.pub-closed__tell :is(b, small) {
+  display: block;
+}
+.pub-closed__tell small {
+  color: var(--pub-quiet);
+  font-size: 15px;
+}
+.pub-closed .pub-hint:not(:empty) {
+  margin-top: 8px;
+}
+
+/* ---------- a phone or computer set to dark ---------- */
+@media (prefers-color-scheme: dark) {
+  html:has(
+    .pub[data-tone='lilac']:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  ) {
+    background: #0b0b0b;
+    color-scheme: dark;
+  }
+  .pub[data-tone='lilac'] {
+    --pub-ground: #0b0b0b;
+    --pub-ink: #ffffff;
+    --pub-dim: #bcb8c6;
+    --pub-card: #1b1a20;
+    --pub-card-ink: #ffffff;
+    --pub-quiet: #bcb8c6;
+    --pub-soft: #2b2932;
+    --pub-line: #3d3a46;
+    --pub-edge: #8f8a9c;
+    --pub-focus: #c4a3ff;
+    --pub-bad: #ff9b93;
+    --pub-bad-ground: #3a1c1c;
+    --pub-warn-ground: #3a2f16;
+    --pub-ok: #7be0a5;
+    --logo-ink: #ffffff;
+    --logo-accent: #a374ff;
+  }
+  /* On black the heart sits on lilac, so it never sinks into it. */
+  .pub-closed .dr-squeeze {
+    margin-bottom: 0;
+    padding: 18px;
+    background: #cdb4ff;
+  }
+  .pub-closed .dr-squeeze__up {
+    background: #ffffff;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pub *,
   .pub *::before {

@@ -2,6 +2,8 @@ import type { MyReferrals } from '@tipme/contracts';
 import { stageDay } from './referral-dates.ts';
 import { dayLabel } from './whats-new.ts';
 
+export { squeezeWords } from './squeeze-words.ts';
+
 // Words for the redesigned Referrals, lost pages, Help and What's new (batch 4, approved 24 Dec 2026). Pure, so unit
 // tested. Relative imports only: node --test reads this file.
 
@@ -36,15 +38,6 @@ export function referredLines(person: ReferredPerson): {
     now: [kind, ...reached.slice(0, 1)].join('. '),
     before: reached.slice(1).join('. '),
   };
-}
-
-/** What the lost page says as its heart is squeezed. */
-export function squeezeWords(count: number): string {
-  if (count < 1) return '';
-  if (count === 1) return 'That tickles.';
-  return count === 10
-    ? '10 squeezes. You have a good heart.'
-    : `${count} squeezes`;
 }
 
 /** How much of a limit a message uses, said only once it's past four fifths of it. */
