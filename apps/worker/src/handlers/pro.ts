@@ -102,10 +102,10 @@ export async function handleProExpire(deps: {
 
 /**
  * Business Free's limits after Business Pro (24 Dec 2026), after each `pro.expire` run: owners not
- * told a date yet are told, staff hear once when their tips at a place are paused and once when they
- * are back, and paused people's shifts end. The switches are read uncached: one that can't be read
- * fails the job (tried again in a minute) rather than being taken as off. With TipMe for businesses
- * off nothing is sent.
+ * told a date yet are told; staff are warned 3 days before their tips at a place pause, and hear once
+ * when they are paused and once when they are back; paused people's shifts end. The switches are read
+ * uncached: one that can't be read fails the job (tried again in a minute) rather than being taken as
+ * off. With TipMe for businesses off nothing is sent.
  */
 export async function handleBusinessFreeLimits(deps: {
   db: Database;
