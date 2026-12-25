@@ -7,14 +7,22 @@ import { pageGuardProblems } from './shown-page.mjs';
 register('./tsx-alias-loader.mjs', import.meta.url);
 const { tipTrouble } = await import('../src/components/pub/tip-trouble.ts');
 const { CONNECTION_COPY } = await import('../src/lib/connection-copy.ts');
-const { AMOUNT_MISMATCH, QUOTE_STALE, START_UNKNOWN, amountsChanged } =
-  await import('../src/lib/tip-form-words.ts');
+const {
+  AMOUNT_MISMATCH,
+  CHECK_UNREACHED,
+  QUOTE_STALE,
+  START_ENDED,
+  START_UNKNOWN,
+  amountsChanged,
+} = await import('../src/lib/tip-form-words.ts');
+const { failureMessage } =
+  await import('../src/components/use-appreciation-form.ts');
 
 // The redesigned pages about a tip (25 Dec 2026), behind dashboard_redesign.
 
 const rangeText = '₦2,000 or more';
-const trouble = (answer) =>
-  tipTrouble({ answer, recipient: 'Adaeze', rangeText });
+const trouble = (answer, waited) =>
+  tipTrouble({ answer, recipient: 'Adaeze', rangeText, waited });
 
 test('nothing wrong says nothing', () => assert.equal(trouble(''), null));
 
@@ -24,6 +32,28 @@ test('a payment that may have started is never offered again', () => {
   assert.equal(said.tone, 'warn');
   assert.equal(said.title, 'Don’t tip again yet');
   assert.doesNotMatch(said.words, /haven’t paid|wasn’t charged|nothing was/i);
+});
+
+test('a few minutes on it can be asked about, still never as a new tip', () => {
+  for (const said of [trouble(START_UNKNOWN, true), trouble(CHECK_UNREACHED)]) {
+    assert.equal(said.next, 'check');
+    assert.equal(said.title, 'Don’t tip again yet');
+    assert.doesNotMatch(said.words, /haven’t paid|wasn’t charged|nothing was/i);
+  }
+  assert.equal(trouble(START_ENDED).next, 'tip');
+});
+
+test('someone paused at a business: nothing charged, and no reason given', () => {
+  const said = failureMessage(
+    { ok: false, status: 409, code: 'TIPS_PAUSED_HERE' },
+    rangeText,
+    'Adaeze',
+  );
+  assert.equal(
+    said,
+    'This person isn’t taking tips here right now. Nothing was charged.',
+  );
+  assert.doesNotMatch(said, /limit|Pro|free|business/i);
 });
 
 test('“You haven’t paid anything” only for a tip that never reached TipMe', () => {
