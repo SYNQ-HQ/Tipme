@@ -39,6 +39,7 @@ const PATHS = {
   soundOff: 'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6',
   // Not in the reference's map: drawn in its style for the banners (Task 4).
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.5v.1',
+  warn: 'M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   plus: 'M12 5v14M5 12h14',
   // The Developers board's own (artifact #/developers, P.code).
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16',
