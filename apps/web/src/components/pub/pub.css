@@ -362,8 +362,10 @@ html:has(
   color: var(--pub-quiet);
   opacity: 1;
 }
-.pub .tm-input[aria-invalid='true'] {
-  border-color: var(--pub-bad);
+/* A field in the wrong is outlined, as on the board: without the site's thicker left edge. */
+.pub .tm-input.tm-input[aria-invalid='true'] {
+  border: 1.5px solid var(--pub-bad);
+  box-shadow: none;
 }
 .pub .tm-input:focus-visible {
   outline-offset: 0;
@@ -543,7 +545,7 @@ html:has(
   border: 0;
   background: none;
 }
-.pub .pub-pre > .tm-input[aria-invalid='true'] {
+.pub .pub-pre > .tm-input.tm-input[aria-invalid='true'] {
   border: 0;
   box-shadow: none;
 }
