@@ -13,6 +13,7 @@ import {
   type FreePause,
   lockBusinessOfMember,
 } from './business-free-limits.js';
+import { cancelOwnerInvitationsBy } from './business-owner-seat.js';
 import { guarded, OperationError } from './errors.js';
 import { endShareAgreements } from './share-agreements.js';
 
@@ -283,7 +284,8 @@ export function updateMyMembership(
 /**
  * Account deletion's part (M13), inside `deleteAccount`'s transaction and before anything is
  * erased: refuses while the person is the only owner of a verified (or since suspended) business,
- * then ends their memberships and shifts, their manager seats, and their invitation blocks.
+ * then ends their memberships and shifts, their manager seats (an owner's with the owner invitations
+ * they sent), and their invitation blocks.
  */
 export async function endBusinessRolesForDeletion(
   tx: Tx,
@@ -291,15 +293,16 @@ export async function endBusinessRolesForDeletion(
   now: Date,
 ): Promise<void> {
   // Each owned business's row is locked first, so two owners deleting at once can't both pass.
-  const owned = await tx.execute<{ id: string }>(sql`
-    SELECT b.id FROM businesses b
-     WHERE b.status <> 'pending'
-       AND EXISTS (SELECT 1 FROM business_managers m
+  const owned = await tx.execute<{ id: string; status: string }>(sql`
+    SELECT b.id, b.status FROM businesses b
+     WHERE EXISTS (SELECT 1 FROM business_managers m
                     WHERE m.business_id = b.id AND m.user_id = ${userId}
                       AND m.role = 'owner' AND m.removed_at IS NULL)
      ORDER BY b.id
        FOR UPDATE OF b`);
-  for (const { id } of owned.rows) {
+  for (const { id, status } of owned.rows) {
+    // One still being checked may be left with no owner.
+    if (status === 'pending') continue;
     const others = await tx.execute<{ n: number }>(sql`
       SELECT count(*)::int AS n FROM business_managers m
         JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
@@ -318,6 +321,8 @@ export async function endBusinessRolesForDeletion(
   await tx.execute(sql`
     UPDATE business_managers SET removed_at = ${now}
      WHERE user_id = ${userId} AND removed_at IS NULL`);
+  for (const { id } of owned.rows)
+    await cancelOwnerInvitationsBy(tx, { businessId: id, userId, now });
   await tx.execute(sql`
     DELETE FROM business_invitation_blocks WHERE user_id = ${userId}`);
 }

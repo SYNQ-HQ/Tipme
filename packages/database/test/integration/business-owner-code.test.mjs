@@ -5,10 +5,13 @@ import { ownerInviteCodeRequestSchema } from '@tipme/contracts';
 import {
   DEMO_PROFILES,
   acceptBusinessInvitation,
+  deleteAccount,
   inviteToBusiness,
   listBusinessInvitations,
   mailSealing,
+  listManagers,
   previewBusinessInvitation,
+  removeBusinessOwner,
   removeManager,
   requestWithdrawalPinCode,
   revokeBusinessInvitation,
@@ -682,6 +685,270 @@ test('the code for inviting an owner', async (t) => {
       // Still named once their seat has ended.
       await removeManager(db, sealing, ngozi, businessId, seat.managerId);
       assert.equal((await heard('stepped_down'))[0].data.ownerName, 'Ngozi');
+    },
+  );
+});
+
+// An owner's invitations end with their seat (25 Dec 2026): otherwise someone who stepped down, or
+// whom TipMe removed, could open their own link and be an owner again.
+test('the owner invitations of someone who stops being an owner', async (t) => {
+  const database = await useDatabase(t);
+  const { db } = database;
+  const q = (text, values) =>
+    database.pool.query(text, values).then((result) => result.rows);
+  const person = async (email) => {
+    const id = randomUUID();
+    await q(
+      `INSERT INTO users (id, email, email_verified_at) VALUES ($1, $2, now())`,
+      [id, email],
+    );
+    return id;
+  };
+  const joinCode = ({ link }) => ({ code: link.split('#join=')[1] });
+  const accept = (userId, answer) =>
+    acceptBusinessInvitation(db, sealing, userId, answer);
+  const remove = (tx, { businessId, seat }) =>
+    removeBusinessOwner(tx, {
+      businessId,
+      managerId: seat,
+      staffUserId: ADA.userId,
+      reason: 'Both owners confirmed by email',
+      now: new Date(),
+      sealing,
+    });
+
+  /** Funmi, with no page, and Tobi own a business; Tobi's seat is the one that ends. */
+  let funmi;
+  const setUp = async (status) => {
+    await database.fresh();
+    for (const [name, { userId }] of Object.entries({ tobi: TOBI, ada: ADA }))
+      await q(
+        `UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1`,
+        [userId, `${name}@example.com`],
+      );
+    funmi = await person('funmi@example.com');
+    const { businessId, locations } = await seedBusiness(database, {
+      owner: funmi,
+      ...(status ? { status } : {}),
+    });
+    const { managerId } = await seedManager(database, {
+      businessId,
+      userId: TOBI.userId,
+    });
+    return { businessId, locations, seat: managerId };
+  };
+  const inviteAs = (userId, businessId, target) =>
+    inviteOwner(database, sealing, { userId, businessId, target });
+  const owners = async (businessId) =>
+    (await listManagers(db, funmi, businessId)).filter(
+      (row) => row.role === 'owner',
+    ).length;
+  const open = async () =>
+    (
+      await q(
+        `SELECT id FROM business_invitations
+          WHERE accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL ORDER BY id`,
+      )
+    ).map((row) => row.id);
+  /** Waits until `n` statements are held up by someone else's lock. */
+  const waiting = async (n) => {
+    for (let i = 0; ; i++) {
+      const [row] = await q(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      if (row.n >= n) return;
+      assert.ok(i < 200, 'nothing waited');
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  };
+
+  await t.test(
+    'someone who steps down can’t come back by their own link',
+    async () => {
+      const { businessId, seat } = await setUp();
+      const link = await inviteAs(TOBI.userId, businessId, LINK);
+      await removeManager(db, sealing, TOBI.userId, businessId, seat);
+      await refusedWith(
+        previewBusinessInvitation(db, TOBI.userId, joinCode(link)),
+        'INVITATION_INVALID',
+      );
+      await refusedWith(
+        accept(TOBI.userId, joinCode(link)),
+        'INVITATION_INVALID',
+      );
+      assert.equal(await owners(businessId), 1);
+      // The other owner sees it as any cancelled one.
+      const [row] = await listBusinessInvitations(db, funmi, businessId);
+      assert.deepEqual(
+        [row.id, row.state, row.needsCode],
+        [link.id, 'revoked', undefined],
+      );
+    },
+  );
+
+  for (const [how, end] of [
+    [
+      'stepping down',
+      ({ businessId, seat }) =>
+        removeManager(db, sealing, TOBI.userId, businessId, seat),
+    ],
+    ['TipMe removing them', (at) => db.transaction((tx) => remove(tx, at))],
+    [
+      'deleting their account',
+      () => deleteAccount(db, { userId: TOBI.userId, sealing }),
+    ],
+  ])
+    await t.test(
+      `${how} cancels their owner invitations there, and nothing else`,
+      async () => {
+        const at = await setUp();
+        const { businessId, locations } = at;
+        const elsewhere = await seedBusiness(database, { owner: funmi });
+        await seedManager(database, {
+          businessId: elsewhere.businessId,
+          userId: TOBI.userId,
+        });
+        for (const target of [
+          LINK,
+          byEmail('kemi@example.com'),
+          { kind: 'user', handle: 'ada' },
+        ])
+          // Two hours ago, so the three codes an hour leave room for one more.
+          await inviteOwner(database, sealing, {
+            userId: TOBI.userId,
+            businessId,
+            target,
+            now: new Date(Date.now() - 2 * HOUR),
+          });
+        const keep = [];
+        const invite = async (userId, input) =>
+          keep.push(
+            (await inviteToBusiness(db, sealing, userId, businessId, input)).id,
+          );
+        await invite(TOBI.userId, {
+          kind: 'staff',
+          locationId: locations[0].id,
+          target: LINK,
+        });
+        await invite(TOBI.userId, {
+          kind: 'manager',
+          role: 'location_manager',
+          locationId: locations[0].id,
+          target: byEmail('manager@example.com'),
+        });
+        keep.push(
+          (await inviteAs(funmi, businessId, byEmail('dayo@example.com'))).id,
+        );
+        const other = await inviteAs(TOBI.userId, elsewhere.businessId, LINK);
+        await end(at);
+        // Deleting the account ends their seat at the other business too.
+        if (how !== 'deleting their account') keep.push(other.id);
+        assert.deepEqual(await open(), keep.sort());
+      },
+    );
+
+  await t.test(
+    'deleting the account of a business still being checked cancels them too',
+    async () => {
+      const { businessId, seat } = await setUp('pending');
+      await q(
+        `UPDATE business_managers SET removed_at = now() WHERE id <> $1`,
+        [seat],
+      );
+      const link = await inviteAs(TOBI.userId, businessId, LINK);
+      await deleteAccount(db, { userId: TOBI.userId, sealing });
+      await refusedWith(
+        accept(ADA.userId, joinCode(link)),
+        'INVITATION_INVALID',
+      );
+    },
+  );
+
+  await t.test(
+    'accepted or made while the seat is ending: neither makes an owner',
+    async () => {
+      const at = await setUp();
+      const { businessId } = at;
+      const kemi = await person('kemi@example.com');
+      const link = await inviteAs(TOBI.userId, businessId, LINK);
+      const target = byEmail('dayo@example.com');
+      const { code } = await ownerInviteCode(database, sealing, {
+        userId: TOBI.userId,
+        businessId,
+        target,
+      });
+      // The seat has ended, but not yet committed, until `commit`.
+      let commit;
+      let ended;
+      const committed = new Promise((resolve) => (commit = resolve));
+      const done = new Promise((resolve) => (ended = resolve));
+      const removing = db.transaction(async (tx) => {
+        await remove(tx, at);
+        ended();
+        await committed;
+      });
+      await Promise.race([done, removing]);
+      const late = Promise.allSettled([
+        accept(kemi, joinCode(link)),
+        inviteToBusiness(
+          db,
+          sealing,
+          TOBI.userId,
+          businessId,
+          { kind: 'manager', role: 'owner', target, emailCode: code },
+          new Date(),
+          { secret: SECRET },
+        ),
+      ]);
+      try {
+        // Both have begun, and wait for the removal to commit.
+        await waiting(2);
+      } finally {
+        commit();
+      }
+      await removing;
+      assert.deepEqual(
+        (await late).map((result) => result.reason?.code),
+        ['INVITATION_INVALID', 'NOT_A_MANAGER'],
+      );
+      assert.equal(await owners(businessId), 1);
+      assert.deepEqual(await open(), []);
+    },
+  );
+
+  await t.test(
+    'accepted just before the seat ends: both finish, and the new owner stays',
+    async () => {
+      const { businessId, seat } = await setUp();
+      const kemi = await person('kemi@example.com');
+      const link = await inviteAs(TOBI.userId, businessId, LINK);
+      const holder = await database.pool.connect();
+      let both;
+      try {
+        // The accept is first in line for the invitation, the step-down behind it.
+        await holder.query('BEGIN');
+        await holder.query(
+          'SELECT 1 FROM business_invitations WHERE id = $1 FOR UPDATE',
+          [link.id],
+        );
+        const accepting = accept(kemi, joinCode(link));
+        accepting.catch(() => undefined);
+        await waiting(1);
+        both = Promise.all([
+          accepting,
+          removeManager(db, sealing, TOBI.userId, businessId, seat),
+        ]);
+        both.catch(() => undefined);
+        await waiting(2);
+      } finally {
+        await holder.query('COMMIT');
+        holder.release();
+      }
+      await both;
+      assert.equal(await owners(businessId), 2);
+      const [row] = await listBusinessInvitations(db, funmi, businessId);
+      assert.equal(row.state, 'accepted');
     },
   );
 });

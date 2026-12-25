@@ -282,10 +282,12 @@ export function inviteToBusiness(
   return guarded(async () => {
     const made = await db.transaction(async (tx) => {
       const locationId = 'locationId' in input ? input.locationId : undefined;
-      await managerOf(tx, userId, businessId, {
-        ...(input.kind === 'manager' ? { owner: true as const } : {}),
-        ...(locationId ? { locationId } : {}),
-      });
+      const mayInvite = () =>
+        managerOf(tx, userId, businessId, {
+          ...(input.kind === 'manager' ? { owner: true as const } : {}),
+          ...(locationId ? { locationId } : {}),
+        });
+      await mayInvite();
       const role: ManagerRole | null =
         input.kind === 'manager' ? input.role : null;
       const { business, invitee, emailLower, silent } = await invitable(
@@ -293,6 +295,8 @@ export function inviteToBusiness(
         businessId,
         input,
       );
+      // Read again under the business's lock: their seat may have ended while this waited for it.
+      await mayInvite();
       const target = input.target;
 
       // The same open invitation again is not sent twice. An owner's is looked at after the code.
@@ -588,6 +592,12 @@ type Found = {
   page_status: string | null;
 };
 
+const whichOne = (answer: InvitationAnswer) =>
+  'code' in answer
+    ? sql`i.code_sha256 = ${sha256(answer.code)}`
+    : // By id only for invitations addressed to an account: a link's id is not its secret.
+      sql`i.id = ${answer.invitationId} AND i.target IN ('email', 'user')`;
+
 /**
  * The invitation this person may answer, locked: open, unexpired, of a business TipMe has not
  * paused, at an open location, and addressed to them (any account for a link; the proven matching
@@ -599,11 +609,6 @@ async function answerable(
   answer: InvitationAnswer,
   now: Date,
 ): Promise<Found> {
-  const which =
-    'code' in answer
-      ? sql`i.code_sha256 = ${sha256(answer.code)}`
-      : // By id only for invitations addressed to an account: a link's id is not its secret.
-        sql`i.id = ${answer.invitationId} AND i.target IN ('email', 'user')`;
   const result = await tx.execute<Found>(sql`
     SELECT i.id, i.business_id, i.location_id, i.kind, i.manager_role, i.target, i.email_lower,
            i.invited_by,
@@ -615,7 +620,7 @@ async function answerable(
       LEFT JOIN business_locations l ON l.id = i.location_id
       JOIN users u ON u.id = ${userId} AND u.deleted_at IS NULL
       LEFT JOIN profiles p ON p.user_id = u.id
-     WHERE ${which}
+     WHERE ${whichOne(answer)}
        AND i.accepted_at IS NULL AND i.declined_at IS NULL AND i.revoked_at IS NULL
        AND i.expires_at > ${now}
        AND b.status <> 'suspended'
@@ -668,6 +673,13 @@ export function acceptBusinessInvitation(
 ): Promise<InvitationAccepted> {
   return guarded(() =>
     db.transaction(async (tx) => {
+      // To be an owner: the business before the invitation, as whatever ends an owner's seat takes
+      // them (`cancelOwnerInvitationsBy`). The other way round, the two could each wait for the other.
+      await tx.execute(sql`
+        SELECT 1 FROM businesses
+         WHERE id = (SELECT i.business_id FROM business_invitations i
+                      WHERE ${whichOne(answer)} AND i.manager_role = 'owner')
+           FOR UPDATE`);
       const row = await answerable(tx, userId, answer, now);
       let accepted: InvitationAccepted;
       if (row.kind === 'staff') {
