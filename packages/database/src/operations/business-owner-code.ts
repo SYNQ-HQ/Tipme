@@ -1,5 +1,5 @@
 import { and, desc, eq } from 'drizzle-orm';
-import type { Database, Tx } from '../client.js';
+import type { Tx } from '../client.js';
 import { emailCodes } from '../schema.js';
 import { verifiedEmail, liveKeysHeldUntil } from './developer-key-codes.js';
 import {
