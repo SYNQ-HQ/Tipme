@@ -243,6 +243,10 @@ part is built; it is marked not built, so admin can't turn it on, until the scre
 - **When it starts:** when the grace days end, if the 7-day reminder (or the refused-card mail) gave that date to every
   owner. Otherwise, for one that had already ended when this was turned on or that ended with a refund, 7 days after its
   owners are emailed. The date is `businesses.free_limit_starts_at`; a paid month clears it.
+- **Staff are warned** 3 days before (`business_tips_pausing`), with the date and never why; not owners, who have their own
+  notice. If the owners then pick them, renew, or this is turned off, they hear their tips carry on
+  (`business_tips_not_pausing`). Both wait until the owners' choice has stood for an hour. What each person was told is
+  `business_members.tips_pause_warned_for`.
 - **What stops:** a new tip or shift at the business for a paused person (`409 TIPS_PAUSED_HERE`). Tips already started,
   webhooks, the ledger, shares and withdrawals never read it, and their own page takes tips.
 - **Off:** within 15 seconds nobody is paused. The next minute's job forgets the dates and emails the staff who had been

@@ -3451,6 +3451,11 @@ export const businessMembers = pgTable(
     // When this person was told their tips here are paused (Business Free's limits); cleared when they
     // are told they are back. Only what was said: who is paused is worked out from the business's rows.
     tipsPausedToldAt: timestamp('tips_paused_told_at', { withTimezone: true }),
+    // The start this person was warned their tips here will pause from; cleared when the pause begins
+    // or they are told it is off. Only what was said, as above.
+    tipsPauseWarnedFor: timestamp('tips_pause_warned_for', {
+      withTimezone: true,
+    }),
   },
   (table) => [
     check(

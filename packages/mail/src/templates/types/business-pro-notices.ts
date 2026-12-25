@@ -413,7 +413,8 @@ export const businessFreeLimitStarting = defineMailType({
     ),
 });
 
-// To the person, when their tips at one place are paused and when they are back. Never why: the
+// To the person: before their tips at one place pause (or that they won't after all), when they are
+// paused and when they are back. Never why: the
 // business's plan is the business's own.
 const place = {
   businessName: z.string().min(1).max(80),
@@ -425,6 +426,76 @@ const PLACE_SAMPLE = {
 };
 const WORK_REASON =
   'You get this email because you are on this business’s team on TipMe.';
+
+export const businessTipsPausing = defineMailType({
+  id: 'business_tips_pausing',
+  category: 'account',
+  sender: 'notifications',
+  preference: null,
+  schema: z.object({ ...place, startsOn: date }).strict(),
+  sample: { ...PLACE_SAMPLE, startsOn: '5 January 2027' },
+  render: (data, ctx) =>
+    letter(
+      {
+        tone: 'ink',
+        subject: 'Your tips at a business will pause soon',
+        heading: 'Your tips there will pause soon',
+        preheader: 'Your own TipMe page will still take tips.',
+        blocks: [
+          {
+            kind: 'text',
+            text: `From ${data.startsOn}, tips to you at ${data.businessName}, ${data.locationName} will be paused. Your code there works until then, and you’re still on the team.`,
+          },
+          {
+            kind: 'text',
+            text: 'Your own TipMe page takes tips as always, and money you have received is still yours.',
+          },
+          {
+            kind: 'quiet',
+            text: 'We’ll email you if this changes. Questions? Ask the business.',
+          },
+          {
+            kind: 'button',
+            label: 'Open your work page',
+            href: mailLink(ctx, '/dashboard/work', 'tips_pausing'),
+          },
+        ],
+        reason: WORK_REASON,
+      },
+      ctx,
+    ),
+});
+
+export const businessTipsNotPausing = defineMailType({
+  id: 'business_tips_not_pausing',
+  category: 'account',
+  sender: 'notifications',
+  preference: null,
+  schema: z.object(place).strict(),
+  sample: PLACE_SAMPLE,
+  render: (data, ctx) =>
+    letter(
+      {
+        tone: 'purple',
+        subject: 'Your tips at a business carry on',
+        heading: 'Your tips there carry on',
+        preheader: 'The pause we told you about is off.',
+        blocks: [
+          {
+            kind: 'text',
+            text: `Tips to you at ${data.businessName}, ${data.locationName} won’t be paused after all. Your code there keeps working.`,
+          },
+          {
+            kind: 'button',
+            label: 'Open your work page',
+            href: mailLink(ctx, '/dashboard/work', 'tips_not_pausing'),
+          },
+        ],
+        reason: WORK_REASON,
+      },
+      ctx,
+    ),
+});
 
 export const businessTipsPaused = defineMailType({
   id: 'business_tips_paused',
