@@ -19,7 +19,9 @@ export interface AnnouncementPerson {
 /** The pictures, served from apps/web/public. Sent emails keep asking for them: never delete one. */
 export const ANNOUNCEMENT_PICTURE_FILES = {
   'heart-present': {
-    path: '/email/heart-present.jpg',
+    // Falling snow (owner, 25 Dec 2026). Apps that can't play it show its first frame.
+    path: '/email/heart-present-snow.gif',
+    still: '/email/heart-present.jpg',
     width: 1200,
     height: 800,
     alt: 'TipMe’s furry purple heart, in a Christmas hat, popping out of a present',

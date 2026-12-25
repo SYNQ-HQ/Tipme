@@ -79,6 +79,8 @@ more is coming. Picture: `tipme-notes/email-maker/christmas-email-v2.png`.
    must read them, and we ask before naming anyone.
 6. The sign-off, from the team at TipMe (owner, 25 Dec 2026; it named Saviour before).
 
+The snow in the top picture falls (owner, 25 Dec 2026): a looping GIF of about 450 KB. People who asked their device for less motion get the still picture where their mail app allows it; old desktop Outlook shows the first frame.
+
 So the Greeting template also needs: a black number card, two number stamps, a second picture and
 headings between sections, and `{number}` beside `{name}`. Pictures on offer: None, Heart in a present,
 New Home in a present. All are fixed files with alt text.

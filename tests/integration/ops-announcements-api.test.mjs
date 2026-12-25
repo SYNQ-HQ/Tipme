@@ -141,7 +141,7 @@ test('a greeting’s preview is the designed letter with the staff member’s ow
   assert.match(html, /<h1[^>]*>Merry Christmas, Efe\.<\/h1>/);
   assert.match(
     html,
-    new RegExp(`${new URL(WEB).origin}/email/heart-present\\.jpg`),
+    new RegExp(`${new URL(WEB).origin}/email/heart-present-snow\\.gif`),
   );
   assert.ok(text.includes(`No. ${number}`));
 });

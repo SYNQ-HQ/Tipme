@@ -71,6 +71,8 @@ export type Block =
 /** A picture the website serves (`path`, from its root), at twice the size it is shown. */
 export interface Picture {
   path: string;
+  /** For a moving picture: the still one, for people who asked for less motion. */
+  still?: string;
   width: number;
   height: number;
   /** Says what the picture says: mail apps often block pictures. */

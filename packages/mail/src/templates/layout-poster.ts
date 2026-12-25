@@ -69,8 +69,19 @@ const DESIGNED_STYLE = `<style>
 </style>`;
 
 /** A picture across the letter. Its words show, readable, where a mail app blocks pictures. */
-const picture = (it: Picture, ctx: MailContext, ink: string, radius: string) =>
-  `<img class="tm-pic" src="${e(new URL(it.path, ctx.webOrigin).toString())}" width="600" height="${Math.round((600 * it.height) / it.width)}" alt="${e(it.alt)}" border="0" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;border-radius:${radius};font-family:${SANS};font-size:15px;line-height:1.5;color:${ink};">`;
+const picture = (
+  it: Picture,
+  ctx: MailContext,
+  ink: string,
+  radius: string,
+) => {
+  const at = (path: string) => e(new URL(path, ctx.webOrigin).toString());
+  const img = `<img class="tm-pic" src="${at(it.path)}" width="600" height="${Math.round((600 * it.height) / it.width)}" alt="${e(it.alt)}" border="0" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;border-radius:${radius};font-family:${SANS};font-size:15px;line-height:1.5;color:${ink};">`;
+  // Gmail drops the <picture> and keeps the <img>.
+  return it.still
+    ? `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${at(it.still)}">${img}</picture>`
+    : img;
+};
 
 /** The black card and the picture: rows of their own, between the white cards. Null for the rest. */
 function band(block: Block, ctx: MailContext): string | null {

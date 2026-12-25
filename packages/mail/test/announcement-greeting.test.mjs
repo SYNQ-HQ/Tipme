@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { greetingBlocks, MAIL_TYPES, renderMail } from '../dist/index.js';
 import { CHRISTMAS } from './fixtures/christmas.mjs';
@@ -51,7 +51,7 @@ test('the Christmas email has the approved pieces in the approved order', () => 
     'Merry Christmas, Ada.<br>Someone wants to meet you.',
   );
   const order = [
-    '/email/heart-present.jpg',
+    '/email/heart-present-snow.gif',
     'Merry Christmas, Ada.',
     'This is TipMe’s new heart.',
     'You are TipMe member',
@@ -280,4 +280,23 @@ test('long words wrap inside the white cards; a short number stays on one line',
   const value = (text) => greetingBlocks(text, ada)[0].items[0].value;
   assert.equal(value('[number] 10% → 5% | fee'), '10%\u00a0→\u00a05%');
   assert.equal(value('[number] 12 in 3 days | tips'), '12 in 3 days');
+});
+
+test('the snow falls, unless the person asked for less motion', () => {
+  const { html } = send();
+  assert.match(
+    html,
+    /<picture><source media="\(prefers-reduced-motion: reduce\)" srcset="[^"]*\/email\/heart-present\.jpg"><img class="tm-pic" src="[^"]*\/email\/heart-present-snow\.gif"/,
+  );
+  // The other picture is still already.
+  assert.equal(html.match(/<picture>/g).length, 1);
+  for (const file of ['heart-present-snow.gif', 'heart-present.jpg']) {
+    const at = new URL(
+      `../../../apps/web/public/email/${file}`,
+      import.meta.url,
+    );
+    assert.ok(existsSync(at), file);
+    // Light enough for a phone on mobile data.
+    assert.ok(statSync(at).size < 600_000, file);
+  }
 });
