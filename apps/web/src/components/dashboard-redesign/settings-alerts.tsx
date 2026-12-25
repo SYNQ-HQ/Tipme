@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   NOTIFICATION_PREFS_CHANGED,
   type NotificationPrefsView,
@@ -26,9 +26,13 @@ const EMAILS: Record<EmailPrefKey, string> = {
  * The notification choices, saved as each switch is tapped. The API takes the whole set, so taps are
  * sent one after another, each over what was last saved: two quick taps never undo each other.
  */
-export function useAlerts(say: (words: string) => void) {
+export function useAlerts(
+  say: (words: string) => void,
+  /** Which emails are listed: a login with no page has fewer. */
+  keysFor: typeof emailPrefKeys = emailPrefKeys,
+) {
   const [saved, setSaved, failed, reload] = useSavedPrefs();
-  const keys = emailPrefKeys(useReferralConfig() !== null);
+  const keys = keysFor(useReferralConfig() !== null);
   const [edits, setEdits] = useState<Partial<NotificationPrefsView>>({});
   const [problem, setProblem] = useState('');
   const latest = useRef(saved);
@@ -84,12 +88,53 @@ export function useAlerts(say: (words: string) => void) {
   };
 }
 
-export function SettingsAlerts({
-  alerts,
+type Alerts = ReturnType<typeof useAlerts>;
+
+/** The emails that can be switched off, under a line on those that can't. */
+export function EmailsPanel({
+  alerts: { prefs, keys, problem, failed, reload, change },
+  children,
 }: {
-  alerts: ReturnType<typeof useAlerts>;
+  alerts: Alerts;
+  children: ReactNode;
 }) {
-  const { prefs, keys, problem, change } = alerts;
+  return (
+    <div className="dr-panel">
+      <h2>Emails</h2>
+      <p className="dr-soft">{children}</p>
+      {prefs ? (
+        keys.map((key) => (
+          <Switch
+            key={key}
+            title={EMAILS[key]}
+            on={prefs[key]}
+            onChange={(on) => void change(key, on)}
+          />
+        ))
+      ) : failed ? (
+        <div role="alert">
+          <p className="dr-soft">We couldn’t load your choices.</p>
+          <button
+            type="button"
+            className="dr-btn dr-btn--black"
+            onClick={() => void reload()}
+          >
+            Try again
+          </button>
+        </div>
+      ) : (
+        <div className="dr-bones" role="status">
+          <span className="sr-only">Loading your choices</span>
+          <Bone height={52} />
+        </div>
+      )}
+      <Problem text={problem} />
+    </div>
+  );
+}
+
+export function SettingsAlerts({ alerts }: { alerts: Alerts }) {
+  const { prefs, change } = alerts;
   const [moments, setMoments] = useMomentsOn();
   if (!prefs && !alerts.failed)
     return (
@@ -103,35 +148,10 @@ export function SettingsAlerts({
     );
   return (
     <div className="dr-two">
-      <div className="dr-panel">
-        <h2>Emails</h2>
-        <p className="dr-soft">
-          Sign-in codes, security, bank changes and withdrawals are always
-          emailed.
-        </p>
-        {prefs ? (
-          keys.map((key) => (
-            <Switch
-              key={key}
-              title={EMAILS[key]}
-              on={prefs[key]}
-              onChange={(on) => void change(key, on)}
-            />
-          ))
-        ) : (
-          <div role="alert">
-            <p className="dr-soft">We couldn’t load your choices.</p>
-            <button
-              type="button"
-              className="dr-btn dr-btn--black"
-              onClick={() => void alerts.reload()}
-            >
-              Try again
-            </button>
-          </div>
-        )}
-        <Problem text={problem} />
-      </div>
+      <EmailsPanel alerts={alerts}>
+        Sign-in codes, security, bank changes and withdrawals are always
+        emailed.
+      </EmailsPanel>
       <div className="dr-panel">
         <h2>When a tip arrives</h2>
         {prefs && (

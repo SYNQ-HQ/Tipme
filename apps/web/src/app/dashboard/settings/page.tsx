@@ -13,9 +13,8 @@ export const metadata: Metadata = { title: 'Settings' };
 export const instant = false;
 
 /**
- * Settings: the redesigned one while the dashboard_redesign switch is on (a login with no page keeps
- * the one below), the poster Settings while the dashboard_poster switch is on (SCREENS.md §8), today's
- * Settings otherwise. Both draw the same section components, so the reads and rules are the same.
+ * Settings: the redesigned one while the dashboard_redesign switch is on, the poster Settings while
+ * the dashboard_poster switch is on (SCREENS.md §8), today's Settings otherwise. The last two draw the same section components, so the reads and rules are the same.
  * The switch is read on the server for each request; a failed read is off.
  */
 async function SettingsPage() {
@@ -23,8 +22,8 @@ async function SettingsPage() {
     getDashboardRedesignOn(),
     getDashboardPosterOn(),
   ]);
-  const today = poster ? <PosterSettings /> : <SettingsView />;
-  return redesign ? <SettingsRedesign today={today} /> : today;
+  if (redesign) return <SettingsRedesign />;
+  return poster ? <PosterSettings /> : <SettingsView />;
 }
 
 export default drawnPage(SettingsPage);
