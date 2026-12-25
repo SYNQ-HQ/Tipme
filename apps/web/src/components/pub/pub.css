@@ -1,7 +1,7 @@
 /*
  * The redesigned pages a signed-out person meets (approved on the review board, 25 Dec 2026): signing
  * up and in, getting back in, tipping, paying and the receipt. Linked only by those pages
- * (pub-styles.tsx), behind the dashboard_redesign switch. Every rule sits under .pub, or reads it
+ * (pub-styles.tsx), behind the public_redesign switch. Every rule sits under .pub, or reads it
  * from the document with the shown-page guard.
  */
 

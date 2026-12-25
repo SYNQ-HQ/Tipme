@@ -12,7 +12,7 @@ import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
  * dashboard_poster switch is on, or for a person on the preview list who chose it; today's screen
  * otherwise, and on a failed read (getGivePosterOn, as /give). The profile page renders it for each
  * visit (instant = false), so the read is made at request time. The redesign (25 Dec 2026) comes first
- * while its own dashboard_redesign switch is on.
+ * while its own public_redesign switch is on.
  */
 export default async function ProfileUnavailable() {
   if (await getPublicRedesignOn())

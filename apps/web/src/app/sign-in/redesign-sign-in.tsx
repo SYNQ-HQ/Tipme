@@ -16,7 +16,7 @@ export function WelcomeBack() {
 }
 
 /**
- * Sign in, redesigned (approved on the review board, 25 Dec 2026), behind the dashboard_redesign
+ * Sign in, redesigned (approved on the review board, 25 Dec 2026), behind the public_redesign
  * switch. Today's session check and landing (useSignIn): the same safeNext and signed-in redirect.
  */
 export function RedesignSignIn({

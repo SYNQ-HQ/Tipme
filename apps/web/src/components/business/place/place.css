@@ -1,7 +1,7 @@
 /*
  * What a customer sees at a business (approved on the review board, 24 Dec 2026): where are you, who
  * served you, and the quiet screens. Linked only by those pages (place-styles.tsx), behind the
- * dashboard_redesign switch. Every rule sits under .plc, or reads it from the document with the
+ * public_redesign switch. Every rule sits under .plc, or reads it from the document with the
  * shown-page guard. Light or dark follows the phone.
  */
 

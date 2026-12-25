@@ -15,7 +15,7 @@ import { PlaceStyles } from './place-styles';
 import { WhoServedYou } from './who-served-you';
 
 // What a customer sees at a business (approved on the review board, 24 Dec 2026), behind the
-// dashboard_redesign switch: /b/<business> asks where they are, /b/<business>/<place> who served
+// public_redesign switch: /b/<business> asks where they are, /b/<business>/<place> who served
 // them. Each takes exactly what today's page read and links to exactly where it links.
 
 /** Every one of these pages: the logo alone at the top, the page, the legal links at the foot. */

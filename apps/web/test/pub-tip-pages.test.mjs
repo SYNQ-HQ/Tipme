@@ -10,7 +10,7 @@ const { CONNECTION_COPY } = await import('../src/lib/connection-copy.ts');
 const { AMOUNT_MISMATCH, QUOTE_STALE, START_UNKNOWN, amountsChanged } =
   await import('../src/lib/tip-form-words.ts');
 
-// The redesigned pages about a tip (25 Dec 2026), behind dashboard_redesign.
+// The redesigned pages about a tip (25 Dec 2026), behind public_redesign.
 
 const rangeText = '₦2,000 or more';
 const trouble = (answer) =>

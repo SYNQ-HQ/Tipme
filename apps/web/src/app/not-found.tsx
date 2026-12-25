@@ -12,7 +12,7 @@ const SiteLost = lazy(() => import('@/components/site-lost/site-lost'));
 /**
  * The site's not-found page. Next prerenders it and other client views draw it too, so it has no
  * server read of its own: the redesigned lost page shows once the web server says the
- * dashboard_redesign switch is on, else the poster 404 (the public pages board's E1.1–E1.2) while
+ * public_redesign switch is on, else the poster 404 (the public pages board's E1.1–E1.2) while
  * the dashboard_poster switch is on; today's screen until then, and whenever both are off or
  * unreadable.
  */

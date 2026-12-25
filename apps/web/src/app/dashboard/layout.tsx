@@ -5,7 +5,7 @@ import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { ReleaseFlagsScope } from '@/components/release-flags-slot';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
-import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { getDashboardRedesign } from '@/lib/dashboard-redesign-api';
 import { DashboardShell } from './dashboard-shell';
 import './dashboard.css';
 // The poster Home's rules (all under .dp), linked here rather than by PosterHome: imported by the
@@ -147,13 +147,14 @@ export default function DashboardLayout({
 }
 
 /**
- * The shell, with the dashboard_poster and dashboard_redesign switches read on the server for this
+ * The shell, with the dashboard_poster and dashboard_redesign switches (and whether this person is
+ * trying either dashboard) read on the server for this
  * request (a failed read is off: today's shell). Inside the Suspense boundary, so the read never holds the fallback back.
  */
 async function DashboardFrame({ children }: { children: React.ReactNode }) {
-  const [poster, redesign] = await Promise.all([
+  const [poster, redesignBy] = await Promise.all([
     getDashboardPosterOn(),
-    getDashboardRedesignOn(),
+    getDashboardRedesign(),
   ]);
   return (
     <PaymentModeScope>
@@ -162,7 +163,7 @@ async function DashboardFrame({ children }: { children: React.ReactNode }) {
         <DashboardShell
           pilotNotice={<PilotNotice />}
           poster={poster}
-          redesign={redesign}
+          redesignBy={redesignBy}
         >
           {children}
         </DashboardShell>

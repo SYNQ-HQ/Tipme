@@ -1,50 +1,75 @@
 import { cookies } from 'next/headers';
 import { connection } from 'next/server';
 import { cache } from 'react';
+import { DASHBOARD_TRIAL_COOKIE } from '@tipme/contracts';
 import {
-  dashboardRedesignOn,
+  publicRedesignOn,
   REDESIGN_PREVIEW_COOKIE,
   redesignPreview,
+  resolveDashboardRedesign,
+  type RedesignDrawnBy,
 } from './dashboard-redesign';
-import { readDashboardRelease } from './dashboard-poster-switch-api';
+import {
+  readDashboardRelease,
+  readDashboardTrial,
+  readPublicRelease,
+} from './dashboard-poster-switch-api';
 import { createSwitchReader } from './giving/give-poster';
 
 /**
- * Whether the redesigned dashboard is on for this request (the dashboard_redesign switch), read on
- * the server at request time. The same /health/release answer as getDashboardPosterOn, so the two
- * switches cost one read. A failed read is off: today's screens.
+ * Whether this request draws the redesigned dashboard, and why, read on the server at request time:
+ * the dashboard_redesign switch, or this person's place in the trial (resolveDashboardRedesign). The
+ * same /health/release answer as getDashboardPosterOn, so the two switches cost one read. A failed
+ * read is off: today's screens. Only pages under /dashboard may ask.
  */
-export const getDashboardRedesignOn = cache(() =>
-  redesignFor(async () => dashboardRedesignOn(await readDashboardRelease())),
+export const getDashboardRedesign = cache(
+  async (): Promise<RedesignDrawnBy> => {
+    await connection();
+    try {
+      const jar = await cookies();
+      if (testPreview(jar)) return 'switch';
+      return await resolveDashboardRedesign({
+        release: readDashboardRelease,
+        ticket: jar.get(DASHBOARD_TRIAL_COOKIE)?.value,
+        trial: readDashboardTrial,
+      });
+    } catch {
+      return null;
+    }
+  },
 );
 
+export const getDashboardRedesignOn = async (): Promise<boolean> =>
+  (await getDashboardRedesign()) !== null;
+
+/** One browser's test cookie, honoured only with the web server's own test setting. */
+const testPreview = (jar: Awaited<ReturnType<typeof cookies>>): boolean =>
+  redesignPreview(
+    process.env.DASHBOARD_REDESIGN_PREVIEW,
+    jar.get(REDESIGN_PREVIEW_COOKIE)?.value,
+  );
+
 /** One reader per web instance: the answer is kept for 15 seconds. */
-const readKeptSwitch = createSwitchReader({
+const readPublicSwitch = createSwitchReader({
   read: async () => ({
-    dashboardPoster: dashboardRedesignOn(await readDashboardRelease()),
+    // The reader's own field name; the switch is public_redesign. Waits 1.5 seconds (as /give).
+    dashboardPoster: publicRedesignOn(await readPublicRelease()),
   }),
   now: Date.now,
 });
 
 /**
- * The same choice for the website's lost page, which anyone can open any number of times: the switch
- * is kept per web instance rather than asked of the API on every view (as getGivePosterOn does).
+ * Whether the pages anyone can open are the redesigned ones: the public_redesign switch alone, the
+ * same for everybody, signed in or not. It is kept per web instance rather than asked of the API on
+ * every view (as getGivePosterOn does). Anything unreadable is off.
  */
-export const getPublicRedesignOn = () => redesignFor(readKeptSwitch);
-
-async function redesignFor(read: () => Promise<boolean>): Promise<boolean> {
+export async function getPublicRedesignOn(): Promise<boolean> {
   await connection();
   try {
-    const setting = process.env.DASHBOARD_REDESIGN_PREVIEW;
-    if (
-      setting &&
-      redesignPreview(
-        setting,
-        (await cookies()).get(REDESIGN_PREVIEW_COOKIE)?.value,
-      )
-    )
+    // Without the test setting no cookie is even read here.
+    if (process.env.DASHBOARD_REDESIGN_PREVIEW && testPreview(await cookies()))
       return true;
-    return await read();
+    return await readPublicSwitch();
   } catch {
     return false;
   }
