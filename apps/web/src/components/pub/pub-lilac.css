@@ -1,0 +1,89 @@
+/*
+ * What the redesigned pages about a tip share (approved on the review board, 25 Dec 2026): the tip
+ * page, paying and the receipt. Lilac follows the phone's light or dark. Linked only by those pages'
+ * own sheets; every rule sits under .pub, or reads it from the document with the shown-page guard.
+ */
+.pub[data-tone='lilac'] {
+  max-width: 1060px;
+  overflow-wrap: anywhere;
+}
+@media (prefers-color-scheme: dark) {
+  html:has(
+    .pub[data-tone='lilac']:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  ) {
+    background: #0b0b0b;
+  }
+  .pub[data-tone='lilac'] {
+    --pub-ground: #0b0b0b;
+    --pub-ink: #ffffff;
+    --pub-dim: #bcb8c6;
+    --pub-card: #1b1a20;
+    --pub-card-ink: #ffffff;
+    --pub-quiet: #bcb8c6;
+    --pub-soft: #2b2932;
+    --pub-line: #3d3a46;
+    --pub-edge: #8f8a9c;
+    --pub-focus: #c4a3ff;
+    --pub-bad: #ff9b93;
+    --pub-bad-ground: #3a1c1c;
+    --pub-warn-ground: #3a2f16;
+    --pub-ok: #7be0a5;
+    --logo-ink: #ffffff;
+    --logo-accent: #a374ff;
+    color-scheme: dark;
+  }
+}
+.pub .pub-foot > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* A field in the wrong is outlined, as on the board: without the site's thicker left edge. */
+.pub[data-tone='lilac'] .tm-input[aria-invalid='true'] {
+  border: 1.5px solid var(--pub-bad);
+  box-shadow: none;
+}
+
+/* ---------- someone's picture ---------- */
+.pub-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--face, 104px);
+  height: var(--face, 104px);
+  overflow: hidden;
+  border-radius: 50%;
+  background: #7a32f9;
+  color: #ffffff;
+  font-size: calc(var(--face, 104px) * 0.4);
+  font-weight: 800;
+  line-height: 1;
+}
+.pub-face__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- the two halves of a page ---------- */
+.pub-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 470px);
+  gap: 18px 48px;
+  align-items: start;
+}
+.pub-two--mid {
+  margin: auto 0;
+  padding: 8px 0;
+}
+@media (max-width: 860px) {
+  .pub-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,385 @@
+/*
+ * The redesigned tip page: a person's, a campaign's and a staff member's (approved on the review
+ * board, 25 Dec 2026). Linked only by those pages (pub-tip-styles.tsx).
+ */
+
+/* ---------- the person ---------- */
+/* The cover runs to both edges of a phone, past this column's own. */
+.pub-main:has(> .profile-cover) {
+  overflow: visible;
+}
+.pub .profile-cover {
+  height: clamp(130px, 22vw, 220px);
+  border-radius: 28px;
+}
+.pub-who {
+  --face: 104px;
+  position: relative;
+  min-width: 0;
+}
+.pub-who > .pub-face {
+  margin-top: -56px;
+  border: 5px solid var(--pub-ground);
+}
+.pub-who h1 {
+  margin-top: 10px;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(34px, 5vw, 46px);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.pub-who h1[data-long] {
+  font-size: clamp(28px, 4vw, 38px);
+}
+.pub-who__does,
+.pub-who__at {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px !important;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.pub-who__at {
+  color: var(--pub-dim);
+  font-weight: 600;
+}
+.pub-who__bio {
+  max-width: 38em;
+  margin-top: 6px !important;
+  color: var(--pub-dim);
+  line-height: 1.5;
+}
+.pub-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px !important;
+}
+.pub-pills li {
+  min-width: 0;
+  max-width: 100%;
+}
+.pub-pills a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 17px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--pub-ink) 9%, transparent);
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.pub-pills li[data-featured] {
+  flex: 1 0 100%;
+}
+.pub-pills li[data-featured] a {
+  display: flex;
+  justify-content: center;
+  min-height: 52px;
+  background: var(--pub-go);
+  color: #ffffff;
+  text-align: center;
+}
+.pub-said {
+  margin-top: 12px !important;
+  padding: 15px 18px !important;
+  border-radius: 20px;
+  background: var(--pub-card);
+  color: var(--pub-card-ink);
+  font-weight: 700;
+  line-height: 1.5;
+}
+.pub-camp {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: var(--pub-ink);
+  color: var(--pub-ground);
+}
+.pub-camp h2 {
+  color: inherit;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.pub-camp p {
+  margin-top: 6px;
+  line-height: 1.5;
+}
+
+/* ---------- the form ---------- */
+.pub-two--tip > aside {
+  min-width: 0;
+  padding-top: 4px;
+}
+.pub-tip {
+  padding: 20px;
+}
+.pub-say {
+  display: block;
+  width: 100%;
+  min-height: 92px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  resize: none;
+  field-sizing: content;
+}
+.pub-say::placeholder,
+.pub-line input::placeholder {
+  color: var(--pub-quiet);
+  opacity: 1;
+}
+.pub-say:focus-visible {
+  outline-offset: 6px;
+}
+.pub-count {
+  padding-bottom: 8px !important;
+  color: var(--pub-quiet);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+}
+.pub-opt {
+  padding: 4px 0;
+  border-top: 1px solid var(--pub-line);
+}
+.pub-tick {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 44px;
+  padding: 11px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pub-tip > .pub-tick:last-of-type {
+  margin-top: 8px;
+}
+.pub-tick input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--pub-go);
+}
+.pub-tick small {
+  display: block;
+  color: var(--pub-quiet);
+  font-size: 14px;
+  font-weight: 500;
+}
+.pub-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  border-top: 1px solid var(--pub-line);
+}
+.pub-line > label {
+  color: var(--pub-quiet);
+  font-weight: 600;
+}
+.pub-line :is(select, input) {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--pub-card);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+.pub-line input::placeholder {
+  font-weight: 600;
+}
+.pub-tip > .tm-field-error {
+  margin-top: 6px;
+  color: var(--pub-bad);
+  font-size: 15px;
+  font-weight: 700;
+}
+.pub-amounts {
+  margin: 14px 0 0 !important;
+}
+/* As many to a row as hold the longest amount whole. */
+.pub-amounts__row {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(max(var(--least, 62px), calc(var(--longest) * 8.8px + 8px)), 1fr)
+  );
+  gap: 8px;
+}
+.pub-amounts__row label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  padding: 2px;
+  border-radius: 18px;
+  background: var(--pub-soft);
+  font-weight: 700;
+  cursor: pointer;
+}
+.pub-amounts__row label[data-suggested] {
+  box-shadow: inset 0 0 0 2.5px var(--pub-go);
+}
+.pub-amounts__row input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pub-amounts__row label:has(:checked) {
+  background: var(--pub-card-ink);
+  color: var(--pub-card);
+}
+.pub-amounts__row label:has(:focus-visible) {
+  outline: 3px solid var(--pub-focus);
+  outline-offset: 3px;
+}
+.pub-own {
+  margin-top: 16px;
+}
+.pub-own[hidden] {
+  display: none;
+}
+
+/* ---------- Tip, and what must be seen beside it ---------- */
+.pub-bar {
+  margin-top: 16px;
+}
+.pub-bar > p,
+.pub-bar .pilot-notice {
+  margin-top: 9px;
+  color: var(--pub-quiet);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+.pub-bar .pilot-notice a {
+  color: inherit;
+}
+.pub-bar > .pub-bar__share {
+  margin: 0 0 8px;
+  color: var(--pub-card-ink);
+}
+.pub-bar > .pub-note {
+  margin: 0 0 10px;
+}
+.pub-report {
+  margin-top: 16px;
+}
+.pub-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+@media (max-width: 860px) {
+  .pub-main > .profile-cover {
+    width: auto;
+    margin-inline: calc(-1 * clamp(16px, 4vw, 32px));
+    border-radius: 0 0 28px 28px;
+  }
+}
+@media (max-width: 420px) {
+  .pub-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 350px) {
+  .pub-amounts__row {
+    --least: 90px;
+  }
+}
+/*
+ * On a phone, Tip stays at the foot of the screen, and steps aside while someone types (the keyboard
+ * needs the room). The form measures it (`--tip-bar`), so the page's last lines still clear it. Not
+ * on a very short screen, where it would hide too much.
+ */
+@media (max-width: 860px) and (min-height: 30rem) {
+  .pub-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--z-nav);
+    margin: 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: var(--pub-card);
+    box-shadow: 0 -1px 0 var(--pub-line);
+  }
+  .pub-bar > p,
+  .pub-bar .pilot-notice {
+    margin-top: 6px;
+  }
+  .pub:has(.pub-bar) {
+    padding-bottom: calc(var(--tip-bar, 7rem) + 1rem);
+  }
+  .pub:has(:is(input:not([type='radio'], [type='checkbox']), textarea):focus)
+    .pub-bar {
+    visibility: hidden;
+  }
+  html:has(
+    .pub:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+      .pub-bar
+  ) {
+    scroll-padding-bottom: calc(var(--tip-bar, 7rem) + 0.5rem);
+  }
+  html:has(
+      .pub:not(
+          [style*='display: none'],
+          [style*='display:none'],
+          [style*='display: none'] *,
+          [style*='display:none'] *
+        )
+        .pub-bar
+    )
+    .update-notice {
+    bottom: calc(var(--tip-bar, 7rem) + 12px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pub:has([data-tip-panel]:focus-within) .cover-fx {
+    animation-play-state: paused;
+  }
+}
+@media (forced-colors: active) {
+  .pub-amounts__row label {
+    border: 1px solid CanvasText;
+  }
+  .pub-amounts__row label:has(:checked) {
+    border: 4px solid Highlight;
+  }
+}

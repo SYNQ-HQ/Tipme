@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // Fences for the public tip form (public-boards plan, PR 8): restyles must never move the pay path.
 const src = new URL('../src/', import.meta.url).pathname;
-const formPath = join(src, 'components/appreciation-form.tsx');
+const formPath = join(src, 'components/use-appreciation-form.ts');
 const form = readFileSync(formPath, 'utf8');
 // TipMe Giving (Task 18): a gift's checkout opens only from the give form.
 const giveFormPath = join(src, 'components/giving/give-form.tsx');

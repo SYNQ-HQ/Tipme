@@ -547,7 +547,11 @@ async function freePort() {
 
 export async function startStack(
   mode: Mode,
-  options: { pilotNotice?: boolean } = {},
+  options: {
+    pilotNotice?: boolean;
+    /** The dashboard_redesign switch, as the API's release answer says it. */
+    redesign?: boolean;
+  } = {},
 ): Promise<Stack> {
   let state: ApiState = 'up';
   const pages = [...PAGES, ...(await studioFixtures()).pages];
@@ -561,7 +565,13 @@ export async function startStack(
       return;
     }
     const found = pages.find((p) => p.handle === handle);
-    const answer = url.pathname === '/health/release' ? RELEASE[mode] : found;
+    const answer =
+      url.pathname === '/health/release'
+        ? {
+            ...(RELEASE[mode] as object),
+            ...(options.redesign ? { dashboardRedesign: true } : {}),
+          }
+        : found;
     if (handle === 'oldname') {
       response.statusCode = 308;
       response.setHeader('content-type', 'application/json');

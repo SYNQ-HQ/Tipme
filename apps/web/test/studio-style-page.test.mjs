@@ -1646,7 +1646,7 @@ test("Sprint's plain cover puts the Tip in the right half of a desktop hero", ()
 
 test("the sticky bar's observer also waits on the page's own name (ruling AA)", () => {
   const form = readFileSync(
-    new URL('../src/components/appreciation-form.tsx', import.meta.url),
+    new URL('../src/components/use-appreciation-form.ts', import.meta.url),
     'utf8',
   );
   assert.match(form, /host\.closest\('\.studio'\)/);

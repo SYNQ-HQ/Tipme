@@ -27,6 +27,7 @@ import { profileTippingClosed, type PaymentMode } from '@/lib/payment-mode';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { CampaignTop } from '@/components/profile/campaign-top';
 import { getPublicCampaignPage, loadPublicProfile } from '@/lib/profiles-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { API_ORIGIN as BROWSER_API_ORIGIN } from '@/lib/avatar-source';
 import { studioFor, templateViewFor, tipWordsFor } from '@/lib/public-studio';
 import { studioLabOpen } from '@/app/dev/studio-lab/lab-gate';
@@ -191,6 +192,48 @@ export default async function ProfilePage({ params, searchParams }: Props) {
         {tracker}
         {styled}
       </main>
+    );
+  }
+  // The redesign (approved 25 Dec 2026, behind dashboard_redesign) draws the standard page only: a
+  // page with a Page Studio design has returned above, in its own look. Off or unreadable: today's.
+  if (await getPublicRedesignOn()) {
+    const [{ PersonTipPage, TipsNotReadyYet }, { TipForm }, { TipsOpenSoon }] =
+      await Promise.all([
+        import('@/components/pub/tip-page'),
+        import('@/components/pub/tip-form'),
+        import('@/components/pub/tips-open-soon'),
+      ]);
+    return (
+      <PersonTipPage
+        profile={profile}
+        firstName={firstName}
+        lead={<ProfileViewTracker handle={profile.handle} />}
+        cover={coverView}
+        campaign={campaignPage}
+        celebrating={takesTips ? (profile.celebration?.label ?? null) : null}
+        previewPages={copy.previewPages}
+        panel={
+          opensSoon ? (
+            <TipsOpenSoon handle={profile.handle} name={firstName} />
+          ) : profile.acceptingTips === false ? (
+            <TipsNotReadyYet name={firstName} />
+          ) : (
+            <TipForm
+              paymentMode={mode}
+              {...(pilotShown ? { pilotNotice: <PilotNotice /> } : {})}
+              recipient={firstName}
+              handle={profile.handle}
+              recognition={profile.recognition === true}
+              {...(profile.tipAmounts
+                ? { tipAmounts: profile.tipAmounts }
+                : {})}
+              {...(profile.celebration
+                ? { celebration: profile.celebration }
+                : {})}
+            />
+          )
+        }
+      />
     );
   }
   return (

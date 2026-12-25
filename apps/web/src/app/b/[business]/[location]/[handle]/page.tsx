@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { resolveCover } from '@tipme/contracts';
 import { AppreciationForm } from '@/components/appreciation-form';
 import { BusinessHeader } from '@/components/business/business-header';
 import { BusinessUnavailable } from '@/components/business/business-unavailable';
@@ -20,6 +21,7 @@ import {
   TipsNotReady,
   TipsPausedHere,
 } from '@/components/profile/tips-not-ready';
+import { ProfileCover } from '@/components/profile/cover';
 import { TippingOpensSoon } from '@/components/tipping-opens-soon';
 import { loadStaffTipPage, withQrSource } from '@/lib/business/public-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
@@ -70,7 +72,7 @@ export default async function BusinessStaffPage({
   // The poster page (the public pages board's B3, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise. Presentation
   // only: the tip panel below is built once and is the same element either way.
-  // The redesign (24 Dec 2026) has this page's quiet screens; the tip page itself comes later.
+  // The redesign (24 and 25 Dec 2026, behind dashboard_redesign) comes before both.
   const [page, poster, redesign] = await Promise.all([
     loadStaffTipPage(business, location, handle),
     getGivePosterOn(),
@@ -109,6 +111,67 @@ export default async function BusinessStaffPage({
     `/b/${page.business.slug}/${page.location.slug}`,
     query,
   );
+  // The tip's label, and the split told before paying: the same in every look.
+  const workplace = {
+    memberId: person.memberId,
+    name: page.business.name,
+    slug: page.business.slug,
+    ...(page.share
+      ? {
+          share: {
+            personKeepsPercent: page.share.personKeepsPercent,
+            businessPercent: page.share.businessPercent,
+          },
+        }
+      : {}),
+  };
+  if (redesign) {
+    const [{ StaffTipPage, TipsNotReadyYet }, { TipForm }, { TipsOpenSoon }] =
+      await Promise.all([
+        import('@/components/pub/tip-page'),
+        import('@/components/pub/tip-form'),
+        import('@/components/pub/tips-open-soon'),
+      ]);
+    return (
+      <StaffTipPage
+        page={page}
+        someoneElse={someoneElse}
+        // A business has no cover of its own: TipMe's automatic one, always the same for it.
+        cover={
+          <ProfileCover
+            cover={resolveCover({
+              handle: page.business.slug,
+              coverPath: null,
+              coverDesign: null,
+              coverColour: null,
+            })}
+            priority
+          />
+        }
+        panel={
+          opensSoon ? (
+            <TipsOpenSoon handle={profile.handle} name={firstName} />
+          ) : profile.acceptingTips === false ? (
+            <TipsNotReadyYet
+              name={firstName}
+              someoneElse={{ href: someoneElse, place: page.location.name }}
+            />
+          ) : (
+            <TipForm
+              paymentMode={mode}
+              {...(pilotShown ? { pilotNotice: <PilotNotice /> } : {})}
+              recipient={firstName}
+              handle={profile.handle}
+              {...(profile.tipAmounts
+                ? { tipAmounts: profile.tipAmounts }
+                : {})}
+              business={workplace}
+            />
+          )
+        }
+      />
+    );
+  }
   const panel = page.notTakingTips ? (
     <TipsPausedHere recipient={firstName} place={page.location.name} />
   ) : opensSoon ? (
@@ -135,19 +198,7 @@ export default async function BusinessStaffPage({
       recipient={firstName}
       handle={profile.handle}
       {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
-      business={{
-        memberId: person.memberId,
-        name: page.business.name,
-        slug: page.business.slug,
-        ...(page.share
-          ? {
-              share: {
-                personKeepsPercent: page.share.personKeepsPercent,
-                businessPercent: page.share.businessPercent,
-              },
-            }
-          : {}),
-      }}
+      business={workplace}
     />
   );
   if (poster)
