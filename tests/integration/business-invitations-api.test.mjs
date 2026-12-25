@@ -2,16 +2,26 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
-import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import {
+  openTestDatabase,
+  queuedMail,
+} from '../../packages/database/dist/test-support.js';
 import {
   DEMO_PROFILES,
+  mailSealing,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
 import {
   seedBusiness,
   seedManager,
 } from '../../packages/database/test/integration/business-fixtures.mjs';
-import { WEB, browserHeaders, signIn, startStack } from './helpers.mjs';
+import {
+  MAIL_SEAL_KEY,
+  WEB,
+  browserHeaders,
+  signIn,
+  startStack,
+} from './helpers.mjs';
 
 // TipMe for businesses, PR B3: invitations over HTTP. Codes travel in bodies, never URLs; every
 // write needs CSRF; a business's invitations are its own managers' only.
@@ -303,4 +313,146 @@ test('only owners invite managers; a location manager invites staff to their loc
     list.body.data.map((row) => [row.target, row.email]),
     [['email', 'someone@example.com']],
   );
+});
+
+test('a stolen session cannot make its own account an owner; the real owner can, with the emailed code', async () => {
+  const sealing = mailSealing(Buffer.from(MAIL_SEAL_KEY, 'base64'));
+  const setEmail = (userId, email, changedAt = null) =>
+    database.pool.query(
+      `UPDATE users SET email = $2, email_verified_at = now(), email_changed_at = $3 WHERE id = $1`,
+      [userId, email, changedAt],
+    );
+  const codes = async () =>
+    (await queuedMail(database.db, sealing, { limit: 100 })).filter(
+      (mail) => mail.type === 'business_owner_invite_code',
+    );
+  await setEmail(TOBI.userId, 'tobi@example.com');
+  await setEmail(ADA.userId, 'thief@example.com');
+  const business = await seedBusiness(database, { owner: TOBI.userId });
+  const home = `/v1/me/businesses/${business.businessId}`;
+  const path = `${home}/invitations`;
+  // Tobi's cookie, in the thief's hands. Ada is the thief's own account.
+  const asOwner = (target, emailCode) =>
+    call('POST', path, {
+      cookie: tobi.cookie,
+      body: {
+        kind: 'manager',
+        role: 'owner',
+        target,
+        ...(emailCode ? { emailCode } : {}),
+      },
+    });
+  const ask = (target) =>
+    call('POST', `${path}/owner-code`, {
+      cookie: tobi.cookie,
+      body: { target },
+    });
+  const thief = { kind: 'user', handle: 'ada' };
+
+  // What today's page sends, with no code: refused in words, whoever it names and however.
+  for (const target of [
+    thief,
+    { kind: 'email', email: 'thief@example.com' },
+    { kind: 'link' },
+  ]) {
+    const refused = await asOwner(target);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error.code, 'OWNER_INVITE_CODE_NEEDED');
+    assert.match(refused.body.error.message, /code we email you.*Refresh/);
+  }
+
+  // Asking for a code sends it to Tobi's inbox, not to the browser that asked.
+  const sent = await ask(thief);
+  assert.equal(sent.status, 202);
+  assert.equal(sent.cache, 'private, no-store');
+  assert.deepEqual(Object.keys(sent.body.data).sort(), ['sent', 'to']);
+  const [mail] = await codes();
+  assert.equal(mail.to, 'tobi@example.com');
+  assert.doesNotMatch(JSON.stringify(sent.body), new RegExp(mail.data.code));
+  assert.doesNotMatch(sent.body.data.to, /tobi@/);
+
+  // Guessing is locked, with when to come back.
+  const wrong = mail.data.code === '111111' ? '222222' : '111111';
+  for (let i = 0; i < 4; i++) {
+    const guess = await asOwner(thief, wrong);
+    assert.equal(guess.status, 400);
+    assert.equal(guess.body.error.code, 'CODE_INVALID');
+  }
+  const locked = await asOwner(thief, wrong);
+  assert.equal(locked.status, 429);
+  assert.equal(locked.body.error.code, 'SIGN_IN_LOCKED');
+  assert.ok(locked.body.error.retryAfterSeconds > 0);
+  assert.equal((await ask(thief)).status, 429);
+  await database.pool.query(`DELETE FROM email_code_purpose_lockouts`);
+
+  // Moving the sign-in email to the thief's inbox first: nothing for 72 hours.
+  await setEmail(TOBI.userId, 'inbox-of-the-thief@example.com', new Date());
+  const before = (await codes()).length;
+  for (const held of [await ask(thief), await asOwner(thief, '123456')]) {
+    assert.equal(held.status, 409);
+    assert.equal(held.body.error.code, 'OWNER_INVITE_HELD');
+    assert.ok(
+      Date.parse(held.body.error.availableFrom) > Date.now() + 71 * 3_600_000,
+    );
+  }
+  assert.equal((await codes()).length, before);
+
+  // So the thief has no invitation, and no way into the business.
+  const none = await database.pool.query(
+    `SELECT 1 FROM business_invitations WHERE business_id = $1`,
+    [business.businessId],
+  );
+  assert.equal(none.rowCount, 0);
+  assert.equal((await call('GET', home, { cookie: ada.cookie })).status, 404);
+
+  // The owner, with their own inbox, invites Ada; sent twice, it is one invitation.
+  await setEmail(TOBI.userId, 'tobi@example.com');
+  assert.equal((await ask(thief)).status, 202);
+  const code = (await codes())[0].data.code;
+  const made = await asOwner(thief, code);
+  assert.equal(made.status, 201);
+  const again = await asOwner(thief, code);
+  assert.equal(again.status, 201);
+  assert.equal(again.body.data.id, made.body.data.id);
+  const accepted = await call('POST', '/v1/me/work/invitations/accept', {
+    cookie: ada.cookie,
+    body: { invitationId: made.body.data.id },
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal((await call('GET', home, { cookie: ada.cookie })).status, 200);
+});
+
+test('the code route: CSRF, a session and an owner; a code only belongs to an owner invitation', async () => {
+  const business = await seedBusiness(database, { owner: TOBI.userId });
+  const path = `/v1/me/businesses/${business.businessId}/invitations`;
+  const body = { target: { kind: 'link' } };
+  assert.equal(
+    (
+      await call('POST', `${path}/owner-code`, {
+        cookie: tobi.cookie,
+        body,
+        csrf: false,
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await call('POST', `${path}/owner-code`, { body })).status,
+    401,
+  );
+  assert.equal(
+    (await call('POST', `${path}/owner-code`, { cookie: ada.cookie, body }))
+      .status,
+    404,
+  );
+  const staff = await call('POST', path, {
+    cookie: tobi.cookie,
+    body: {
+      kind: 'staff',
+      locationId: business.locations[0].id,
+      target: { kind: 'link' },
+      emailCode: '123456',
+    },
+  });
+  assert.equal(staff.status, 400);
 });

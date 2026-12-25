@@ -16,7 +16,12 @@ import {
   searchInvitees,
   setInvitationBlock,
 } from '../../dist/index.js';
-import { seedBusiness, seedManager, seedMember } from './business-fixtures.mjs';
+import {
+  inviteOwner,
+  seedBusiness,
+  seedManager,
+  seedMember,
+} from './business-fixtures.mjs';
 import { queuedMail } from '../../dist/test-support.js';
 import { useDatabase } from './helpers.mjs';
 
@@ -626,13 +631,11 @@ test('business invitations', async (t) => {
         businessId: business.businessId,
         userId: bola.userId,
       });
-      const ownerOnly = await inviteToBusiness(
-        database.db,
-        sealing,
-        TOBI.userId,
-        business.businessId,
-        { kind: 'manager', role: 'owner', target: { kind: 'link' } },
-      );
+      const ownerOnly = await inviteOwner(database, sealing, {
+        userId: TOBI.userId,
+        businessId: business.businessId,
+        target: { kind: 'link' },
+      });
       const ikoyiStaff = await staffLink(business, ikoyi.id);
       const seen = (
         await listBusinessInvitations(

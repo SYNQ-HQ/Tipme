@@ -550,6 +550,7 @@ const CODE_TYPES = [
   'giving_withdrawal_code',
   'developer_live_key_code',
   'withdrawal_pin_code',
+  'business_owner_invite_code',
   'recovery_email_code',
   'recovery_change_code',
   'recovery_code',

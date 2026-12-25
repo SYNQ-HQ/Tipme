@@ -116,6 +116,11 @@ const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NAME_LOCKED:
     'Your name was checked by TipMe. To change it, contact TipMe.',
   OWNER_REQUIRED: 'Only an owner of this business can do that.',
+  // Read by an older web page too: it has no place for the code.
+  OWNER_INVITE_CODE_NEEDED:
+    'Inviting an owner now needs a code we email you. Refresh this page, then invite them again.',
+  OWNER_INVITE_HELD:
+    'Your sign-in email changed recently, so you can’t invite an owner yet.',
   // Shared by Business and Giving, so it names neither (each web screen shows its own words).
   INVITATION_INVALID:
     'That invitation isn’t valid any more. Ask whoever invited you for a new one.',
@@ -595,6 +600,8 @@ const operationErrors: Partial<
   PHONE_TAKEN: { status: 409, code: 'PHONE_TAKEN' },
   CODE_INVALID: { status: 400, code: 'CODE_INVALID' },
   CODE_EXPIRED: { status: 400, code: 'CODE_EXPIRED' },
+  OWNER_INVITE_CODE_NEEDED: { status: 409, code: 'OWNER_INVITE_CODE_NEEDED' },
+  OWNER_INVITE_HELD: { status: 409, code: 'OWNER_INVITE_HELD' },
   ENROLMENT_INVALID: { status: 400, code: 'ENROLMENT_INVALID' },
   PAGE_SUSPENDED: { status: 409, code: 'PAGE_SUSPENDED' },
   ISSUE_RESOLVED: { status: 409, code: 'ISSUE_RESOLVED' },
@@ -1087,7 +1094,9 @@ function refusalDetails(
       message: `${messages.WITHDRAWAL_PIN_WRONG} ${detail === '1' ? '1 try' : `${detail} tries`} left.`,
     };
   if (
-    (code === 'WITHDRAWAL_PIN_WAIT' || code === 'FREE_CHOICE_WAIT') &&
+    (code === 'WITHDRAWAL_PIN_WAIT' ||
+      code === 'FREE_CHOICE_WAIT' ||
+      code === 'OWNER_INVITE_HELD') &&
     /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)
   )
     return { availableFrom: detail };

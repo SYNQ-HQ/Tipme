@@ -110,6 +110,10 @@ export type OperationErrorCode =
   | 'INSUFFICIENT_BALANCE'
   | 'CODE_INVALID'
   | 'CODE_EXPIRED'
+  // Inviting an owner (25 Dec 2026): no emailed code sent with it; too soon after the inviting
+  // owner's sign-in email changed (`detail`: until when).
+  | 'OWNER_INVITE_CODE_NEEDED'
+  | 'OWNER_INVITE_HELD'
   | 'PHONE_TAKEN'
   | 'ENROLMENT_INVALID'
   | 'PAGE_SUSPENDED'

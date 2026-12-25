@@ -62,11 +62,21 @@ export type EmailCodePurpose =
   | 'payout_destination'
   | 'giving_withdrawal'
   | 'developer_live_key'
-  | 'withdrawal_pin';
+  | 'withdrawal_pin'
+  | 'business_owner_invite';
 
-const hmacOf = (secret: string, email: string, purpose: string, code: string) =>
+/** `approves`: the one thing a code is for, when its purpose alone doesn't say; it matches no other. */
+const hmacOf = (
+  secret: string,
+  email: string,
+  purpose: string,
+  code: string,
+  approves?: string,
+) =>
   createHmac('sha256', secret)
-    .update(`email:${email}:${purpose}:${code}`)
+    .update(
+      `email:${email}:${purpose}:${code}${approves === undefined ? '' : `:${approves}`}`,
+    )
     .digest('hex');
 
 const sameHex = (a: string, b: string) =>
@@ -115,6 +125,8 @@ export async function issueEmailCode(
     userId?: string | null;
     now: Date;
     codesPerHour?: number;
+    /** The one thing this code approves (see `hmacOf`). */
+    approves?: string;
   },
 ): Promise<IssuedEmailCode> {
   const locked = await lockedUntil(tx, input.email, input.purpose, input.now);
@@ -158,7 +170,13 @@ export async function issueEmailCode(
     id,
     email: input.email,
     inbox,
-    codeHmac: hmacOf(input.secret, input.email, input.purpose, code),
+    codeHmac: hmacOf(
+      input.secret,
+      input.email,
+      input.purpose,
+      code,
+      input.approves,
+    ),
     purpose: input.purpose,
     expiresAt,
     createdAt: input.now,
@@ -186,8 +204,11 @@ export type EmailCodeCheck = 'ok' | 'invalid' | 'expired' | EmailCodeLocked;
  * address and purpose for 15 minutes; a wrong code more than an hour after the last one starts the
  * count again. A right code clears its own purpose's count. Must run in the caller's transaction,
  * with whatever it unlocks.
+ *
+ * `again` is for a request that may be sent twice: the right code, already spent and not yet expired,
+ * answers `spent` rather than `invalid`. A wrong guess at a spent code then counts like any other.
  */
-export async function checkEmailCode(
+export async function checkEmailCode<Again extends boolean = false>(
   tx: Tx,
   input: {
     email: string;
@@ -197,8 +218,11 @@ export async function checkEmailCode(
     now: Date;
     /** Leave a right code unspent: for checking it alongside another code. */
     keep?: boolean;
+    /** What the code must have been sent to approve (see `hmacOf`). */
+    approves?: string;
+    again?: Again;
   },
-): Promise<EmailCodeCheck> {
+): Promise<EmailCodeCheck | (Again extends true ? 'spent' : never)> {
   if (!/^\d{6}$/.test(input.code)) return 'invalid';
   // One check at a time per address and purpose, before the lock is read: checks that arrive
   // together are judged in turn, so none that read "not locked" can be judged after the fifth
@@ -221,10 +245,17 @@ export async function checkEmailCode(
     .limit(1)
     .for('update');
   // With no code waiting there is nothing to guess: counting it would let anyone lock an address.
-  if (!latest || latest.consumedAt !== null) return 'invalid';
+  const spent = latest?.consumedAt != null;
+  if (!latest || (spent && !input.again)) return 'invalid';
   const matches = sameHex(
     latest.codeHmac,
-    hmacOf(input.secret, input.email, input.purpose, input.code),
+    hmacOf(
+      input.secret,
+      input.email,
+      input.purpose,
+      input.code,
+      input.approves,
+    ),
   );
   const thisLock = and(
     eq(emailCodeLockouts.email, input.email),
@@ -263,13 +294,14 @@ export async function checkEmailCode(
     return { status: 'locked', retryAt };
   }
   if (latest.expiresAt <= input.now) return 'expired';
-  if (!input.keep)
+  if (!input.keep && !spent)
     await tx
       .update(emailCodes)
       .set({ consumedAt: input.now })
       .where(eq(emailCodes.id, latest.id));
   await tx.delete(emailCodeLockouts).where(thisLock);
-  return 'ok';
+  return (spent ? 'spent' : 'ok') as
+    'ok' | (Again extends true ? 'spent' : never);
 }
 
 /**

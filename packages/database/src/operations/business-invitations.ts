@@ -12,15 +12,22 @@ import {
   type InviteeCard,
   type ManagerRole,
   type MyInvitations,
+  type OwnerInviteCodeSent,
 } from '@tipme/contracts';
 import { firstNameOf, INVITATION_DAYS } from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { managerOf } from './business-access.js';
 import { myMembership } from './business-members.js';
+import {
+  ownerCodeFor,
+  sendOwnerInviteCode,
+  spendOwnerInviteCodeIn,
+} from './business-owner-code.js';
 import { mailOwnerChange } from './business-owner-mail.js';
 import { assertCanAddStaff } from './business-limits.js';
 import { maskEmail } from './email-address.js';
+import type { IssuedEmailCode } from './email-sign-in.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
@@ -63,12 +70,152 @@ function stateOf(
     : 'open';
 }
 
+type Invitee = {
+  profileId: string | null;
+  userId: string;
+  email: string | null;
+};
+
+/**
+ * The business, locked, and who `input` would invite, refusing whatever can be refused before an
+ * invitation is made or a code is sent. The caller has checked that the person asking may invite them.
+ */
+async function invitable(tx: Tx, businessId: string, input: InvitationRequest) {
+  const locationId = 'locationId' in input ? input.locationId : undefined;
+  const place = await tx.execute<{
+    name: string;
+    status: string;
+    location_name: string | null;
+    location_closed: boolean | null;
+  }>(sql`
+    SELECT b.name, b.status, l.name AS location_name, l.closed_at IS NOT NULL AS location_closed
+      FROM businesses b
+      LEFT JOIN business_locations l ON l.id = ${locationId ?? null}::uuid
+     WHERE b.id = ${businessId}
+       FOR UPDATE OF b`);
+  const business = place.rows[0];
+  if (!business || business.location_closed)
+    throw new OperationError('NOT_A_MANAGER');
+  // A business TipMe paused invites nobody until it is restored.
+  if (business.status === 'suspended')
+    throw new OperationError('BUSINESS_NOT_VERIFIED');
+
+  const target = input.target;
+  let invitee: Invitee | null = null;
+  let emailLower: string | null = null;
+  let silent = false;
+  if (target.kind === 'user') {
+    const found = await tx.execute<{
+      profile_id: string;
+      user_id: string;
+      email: string | null;
+      email_verified_at: unknown;
+    }>(sql`
+      SELECT p.id AS profile_id, u.id AS user_id, u.email, u.email_verified_at
+        FROM profiles p JOIN users u ON u.id = p.user_id
+       WHERE p.handle_lower = ${target.handle} AND ${INVITABLE_PAGE}`);
+    const row = found.rows[0];
+    if (!row) throw new OperationError('INVITEE_UNAVAILABLE');
+    invitee = {
+      profileId: row.profile_id,
+      userId: row.user_id,
+      email: row.email_verified_at ? row.email : null,
+    };
+    if (await isBlocked(tx, businessId, row.user_id))
+      throw new OperationError('INVITATIONS_BLOCKED');
+    const already =
+      input.kind === 'staff'
+        ? await tx.execute(sql`
+            SELECT 1 FROM business_members
+             WHERE location_id = ${locationId ?? null}::uuid AND profile_id = ${row.profile_id}
+               AND left_at IS NULL`)
+        : await tx.execute(sql`
+            SELECT 1 FROM business_managers
+             WHERE business_id = ${businessId} AND user_id = ${row.user_id}
+               AND removed_at IS NULL`);
+    if (already.rows.length > 0) throw new OperationError('ALREADY_A_MEMBER');
+  } else if (target.kind === 'email') {
+    emailLower = target.email;
+    const found = await tx.execute<{
+      user_id: string;
+      profile_id: string | null;
+    }>(sql`
+      SELECT u.id AS user_id, p.id AS profile_id FROM users u
+        LEFT JOIN profiles p ON p.user_id = u.id
+       WHERE lower(u.email) = ${emailLower} AND u.email_verified_at IS NOT NULL
+         AND u.deleted_at IS NULL`);
+    const row = found.rows[0];
+    if (row) {
+      // Blocked: the invitation is made (and simply expires), but nobody is told.
+      if (await isBlocked(tx, businessId, row.user_id)) silent = true;
+      else
+        invitee = {
+          profileId: row.profile_id,
+          userId: row.user_id,
+          email: null,
+        };
+    }
+  }
+  return { business, invitee, emailLower, silent };
+}
+
+/** What a code for this owner's invitation approves: the page itself, not a username that can move. */
+const approvalOf = (
+  businessId: string,
+  target: InvitationRequest['target'],
+  invitee: Invitee | null,
+) =>
+  ownerCodeFor(
+    businessId,
+    target.kind === 'user'
+      ? { kind: 'user', profileId: invitee?.profileId ?? '' }
+      : target,
+  );
+
+/**
+ * Emails the inviting owner the code that inviting another owner needs. It names the address, partly
+ * hidden, so they know which inbox to look in.
+ */
+export function requestOwnerInviteCode(
+  db: Database,
+  sealing: MailSealing,
+  userId: string,
+  businessId: string,
+  input: { target: InvitationRequest['target']; secret: string; now?: Date },
+): Promise<OwnerInviteCodeSent | Exclude<IssuedEmailCode, { status: 'sent' }>> {
+  const now = input.now ?? new Date();
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      await managerOf(tx, userId, businessId, { owner: true });
+      const { target } = input;
+      const { invitee } = await invitable(tx, businessId, {
+        kind: 'manager',
+        role: 'owner',
+        target,
+      });
+      const { email, issued } = await sendOwnerInviteCode(tx, sealing, {
+        userId,
+        approves: approvalOf(businessId, target, invitee),
+        secret: input.secret,
+        now,
+      });
+      return issued.status === 'sent'
+        ? { sent: true as const, to: maskEmail(email) }
+        : issued;
+    }),
+  );
+}
+
 /**
  * A manager invites someone. Staff join one location (its manager or an owner may invite); only
  * owners invite managers. An email goes to an email invitation's address and, for a username, to
  * the account's confirmed address; an account that can answer also gets an in-app notification.
  * Someone who blocked the business gets neither: by username that is refused, by email it is
  * silent, so an address never tells the business whether it belongs to a TipMe account.
+ *
+ * Inviting an owner needs the code emailed to the owner who invites (`requestOwnerInviteCode`), spent
+ * in this transaction. The same request with the same code again makes nothing new: its answer may have
+ * been lost.
  */
 export function inviteToBusiness(
   db: Database,
@@ -77,11 +224,11 @@ export function inviteToBusiness(
   businessId: string,
   input: InvitationRequest,
   now: Date = new Date(),
-  /** Business Pro (plan Task A4): the API passes the business_pro switch. */
-  opts: { enforceLimits?: boolean } = {},
+  /** Business Pro (plan Task A4): the API passes the business_pro switch. `secret`: AUTH_CODE_SECRET. */
+  opts: { enforceLimits?: boolean; secret?: string } = {},
 ): Promise<InvitationCreated> {
-  return guarded(() =>
-    db.transaction(async (tx) => {
+  return guarded(async () => {
+    const made = await db.transaction(async (tx) => {
       const locationId = 'locationId' in input ? input.locationId : undefined;
       await managerOf(tx, userId, businessId, {
         ...(input.kind === 'manager' ? { owner: true as const } : {}),
@@ -89,85 +236,12 @@ export function inviteToBusiness(
       });
       const role: ManagerRole | null =
         input.kind === 'manager' ? input.role : null;
-      const place = await tx.execute<{
-        name: string;
-        status: string;
-        location_name: string | null;
-        location_closed: boolean | null;
-      }>(sql`
-        SELECT b.name, b.status, l.name AS location_name, l.closed_at IS NOT NULL AS location_closed
-          FROM businesses b
-          LEFT JOIN business_locations l ON l.id = ${locationId ?? null}::uuid
-         WHERE b.id = ${businessId}
-           FOR UPDATE OF b`);
-      const business = place.rows[0];
-      if (!business || business.location_closed)
-        throw new OperationError('NOT_A_MANAGER');
-      // A business TipMe paused invites nobody until it is restored.
-      if (business.status === 'suspended')
-        throw new OperationError('BUSINESS_NOT_VERIFIED');
-
+      const { business, invitee, emailLower, silent } = await invitable(
+        tx,
+        businessId,
+        input,
+      );
       const target = input.target;
-      let invitee: {
-        profileId: string | null;
-        userId: string;
-        email: string | null;
-      } | null = null;
-      let emailLower: string | null = null;
-      let silent = false;
-      if (target.kind === 'user') {
-        const found = await tx.execute<{
-          profile_id: string;
-          user_id: string;
-          email: string | null;
-          email_verified_at: unknown;
-        }>(sql`
-          SELECT p.id AS profile_id, u.id AS user_id, u.email, u.email_verified_at
-            FROM profiles p JOIN users u ON u.id = p.user_id
-           WHERE p.handle_lower = ${target.handle} AND ${INVITABLE_PAGE}`);
-        const row = found.rows[0];
-        if (!row) throw new OperationError('INVITEE_UNAVAILABLE');
-        invitee = {
-          profileId: row.profile_id,
-          userId: row.user_id,
-          email: row.email_verified_at ? row.email : null,
-        };
-        if (await isBlocked(tx, businessId, row.user_id))
-          throw new OperationError('INVITATIONS_BLOCKED');
-        const already =
-          input.kind === 'staff'
-            ? await tx.execute(sql`
-                SELECT 1 FROM business_members
-                 WHERE location_id = ${locationId ?? null}::uuid AND profile_id = ${row.profile_id}
-                   AND left_at IS NULL`)
-            : await tx.execute(sql`
-                SELECT 1 FROM business_managers
-                 WHERE business_id = ${businessId} AND user_id = ${row.user_id}
-                   AND removed_at IS NULL`);
-        if (already.rows.length > 0)
-          throw new OperationError('ALREADY_A_MEMBER');
-      } else if (target.kind === 'email') {
-        emailLower = target.email;
-        const found = await tx.execute<{
-          user_id: string;
-          profile_id: string | null;
-        }>(sql`
-          SELECT u.id AS user_id, p.id AS profile_id FROM users u
-            LEFT JOIN profiles p ON p.user_id = u.id
-           WHERE lower(u.email) = ${emailLower} AND u.email_verified_at IS NOT NULL
-             AND u.deleted_at IS NULL`);
-        const row = found.rows[0];
-        if (row) {
-          // Blocked: the invitation is made (and simply expires), but nobody is told.
-          if (await isBlocked(tx, businessId, row.user_id)) silent = true;
-          else
-            invitee = {
-              profileId: row.profile_id,
-              userId: row.user_id,
-              email: null,
-            };
-        }
-      }
 
       // The same open invitation again (same person, place and role) is not sent twice.
       if (target.kind !== 'link') {
@@ -188,6 +262,23 @@ export function inviteToBusiness(
         if (open.rows[0]) return { id: open.rows[0].id };
       }
 
+      let ownerCodeId: string | null = null;
+      if (input.kind === 'manager' && input.role === 'owner') {
+        if (!input.emailCode || !opts.secret)
+          throw new OperationError('OWNER_INVITE_CODE_NEEDED');
+        const spent = await spendOwnerInviteCodeIn(tx, {
+          userId,
+          approves: approvalOf(businessId, target, invitee),
+          code: input.emailCode,
+          secret: opts.secret,
+          now,
+        });
+        // Returned, so the wrong try is committed; thrown below.
+        if ('refused' in spent) return spent;
+        if (spent.again) return madeWithCode(tx, spent.codeId, now);
+        ownerCodeId = spent.codeId;
+      }
+
       // Business Pro: a new staff invitation takes a seat until it is answered or expires.
       if (input.kind === 'staff' && opts.enforceLimits)
         await assertCanAddStaff(tx, businessId, {
@@ -202,11 +293,11 @@ export function inviteToBusiness(
       await tx.execute(sql`
         INSERT INTO business_invitations
           (id, business_id, location_id, kind, manager_role, target, email_lower,
-           invited_profile_id, code_sha256, invited_by, created_at, expires_at)
+           invited_profile_id, code_sha256, invited_by, created_at, expires_at, owner_code_id)
         VALUES (${id}, ${businessId}, ${locationId ?? null}::uuid, ${input.kind}, ${role},
                 ${target.kind}, ${emailLower},
                 ${target.kind === 'user' ? (invitee?.profileId ?? null) : null}::uuid,
-                ${sha256(code)}, ${userId}, ${now}, ${expiresAt})`);
+                ${sha256(code)}, ${userId}, ${now}, ${expiresAt}, ${ownerCodeId}::uuid)`);
 
       const mailTo = silent
         ? null
@@ -262,8 +353,33 @@ export function inviteToBusiness(
       // The link is shown once: only its hash is kept. An email or username invitation's code
       // reaches only the person invited.
       return target.kind === 'link' ? { id, link: joinLink(code) } : { id };
-    }),
-  );
+    });
+    if ('refused' in made) throw made.refused;
+    return made;
+  });
+}
+
+/**
+ * The link a spent code made, for a request sent again after its answer was lost. The link was never
+ * kept, so it is replaced: the lost one stops working. Anything no longer open needs a new code. (An
+ * email's or username's open invitation was found before the code was looked at.)
+ */
+async function madeWithCode(
+  tx: Tx,
+  ownerCodeId: string,
+  now: Date,
+): Promise<InvitationCreated | { refused: OperationError }> {
+  const found = await tx.execute<{ id: string }>(sql`
+    SELECT id FROM business_invitations
+     WHERE owner_code_id = ${ownerCodeId} AND target = 'link' AND accepted_at IS NULL
+       AND declined_at IS NULL AND revoked_at IS NULL AND expires_at > ${now}
+       FOR UPDATE`);
+  const row = found.rows[0];
+  if (!row) return { refused: new OperationError('CODE_INVALID') };
+  const code = newCode();
+  await tx.execute(sql`
+    UPDATE business_invitations SET code_sha256 = ${sha256(code)} WHERE id = ${row.id}`);
+  return { id: row.id, link: joinLink(code) };
 }
 
 async function isBlocked(
@@ -306,9 +422,17 @@ export function listBusinessInvitations(
       declined_at: unknown;
       revoked_at: unknown;
       expires_at: Date | string;
+      needs_code: boolean;
     }>(sql`
       SELECT i.id, i.kind, i.manager_role, i.location_id, i.target, i.email_lower,
-             p.handle, i.accepted_at, i.declined_at, i.revoked_at, i.expires_at
+             p.handle, i.accepted_at, i.declined_at, i.revoked_at, i.expires_at,
+             i.revoked_for_code AND i.expires_at > ${now} AND NOT EXISTS (
+               SELECT 1 FROM business_invitations n
+                WHERE n.business_id = i.business_id AND n.manager_role = 'owner'
+                  AND n.owner_code_id IS NOT NULL AND n.target = i.target
+                  AND n.email_lower IS NOT DISTINCT FROM i.email_lower
+                  AND n.invited_profile_id IS NOT DISTINCT FROM i.invited_profile_id
+             ) AS needs_code
         FROM business_invitations i
         LEFT JOIN profiles p ON p.id = i.invited_profile_id AND p.page_state <> 'deleted'
        WHERE i.business_id = ${businessId} ${scope}
@@ -326,6 +450,7 @@ export function listBusinessInvitations(
       ...(row.email_lower ? { email: row.email_lower } : {}),
       ...(row.handle ? { handle: row.handle } : {}),
       state: stateOf(row, now),
+      ...(row.needs_code ? { needsCode: true as const } : {}),
       expiresAt: new Date(row.expires_at).toISOString(),
     }));
   });

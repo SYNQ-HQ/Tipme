@@ -64,6 +64,16 @@ export const payoutDestinationCode = codeMail({
     'You get this email because someone asked to change the bank account on your TipMe account. If it wasn’t you, don’t share this code, and contact support@usetipme.xyz straight away.',
 });
 
+export const businessOwnerInviteCode = codeMail({
+  id: 'business_owner_invite_code',
+  subject: 'Confirm a new owner for your business',
+  heading: 'Confirm a new owner',
+  intro:
+    'Enter this code to invite someone as an owner of your business. An owner can change its bank and withdraw its money.',
+  reason:
+    'You get this email because someone signed in to your TipMe account asked to invite an owner to your business. If it wasn’t you, don’t share this code. End your other sessions in Settings, and contact support@usetipme.xyz straight away.',
+});
+
 export const emailChangeCode = codeMail({
   id: 'email_change_code',
   subject: 'Confirm your new TipMe email',

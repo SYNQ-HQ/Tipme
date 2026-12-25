@@ -1,7 +1,12 @@
 // TipMe for businesses: test fixtures every lane seeds with (plan B0 Task 3). Tests only: they write
 // rows directly, never through another lane's routes, so the wave-1 PRs never depend on each other.
 import { randomUUID } from 'node:crypto';
-import { DEMO_PROFILES } from '../../dist/index.js';
+import {
+  DEMO_PROFILES,
+  inviteToBusiness,
+  requestOwnerInviteCode,
+} from '../../dist/index.js';
+import { queuedMail } from '../../dist/test-support.js';
 
 const ADA_USER = DEMO_PROFILES[0].userId;
 const poolOf = (db) => db.pool ?? db.$client;
@@ -79,6 +84,42 @@ export async function seedManager(db, { businessId, userId, locationId }) {
     ],
   );
   return { managerId };
+}
+
+export const OWNER_CODE_SECRET = 'test-auth-code-secret-at-least-32-chars!';
+
+/** Asks for the code that inviting an owner needs, and reads it from the queued email. */
+export async function ownerInviteCode(
+  database,
+  sealing,
+  { userId, businessId, target, now },
+) {
+  const answer = await requestOwnerInviteCode(
+    database.db,
+    sealing,
+    userId,
+    businessId,
+    { target, secret: OWNER_CODE_SECRET, ...(now ? { now } : {}) },
+  );
+  if (!answer.sent) return { answer };
+  const [mail] = (
+    await queuedMail(database.db, sealing, { limit: 100 })
+  ).filter((m) => m.type === 'business_owner_invite_code');
+  return { answer, code: mail.data.code, mail };
+}
+
+/** An owner invitation made as the screens make one: a code first, then the invitation. */
+export async function inviteOwner(database, sealing, input) {
+  const { code } = await ownerInviteCode(database, sealing, input);
+  return inviteToBusiness(
+    database.db,
+    sealing,
+    input.userId,
+    input.businessId,
+    { kind: 'manager', role: 'owner', target: input.target, emailCode: code },
+    input.now,
+    { secret: OWNER_CODE_SECRET },
+  );
 }
 
 /** A staff member: a TipMe page at a location, optionally on shift now. */
