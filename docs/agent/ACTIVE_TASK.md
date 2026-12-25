@@ -54,6 +54,9 @@
 - The screens that set and ask for the PIN are step 4 above; it removed the `notBuilt` mark.
 - Step 5, branch `feat/dashboard-redesign-home` (on top of step 4), puts Home on the rebuilt list. Withdraw and adding a bank open over it as the Withdraw page's own steps; no API or money change.
 - Step 6, branch `feat/dashboard-redesign-moment` (on top of step 5): a tip arriving, and the one line that says so when the person is busy. Then the admin's rule on the order of the two switches.
+# Current task: the OAuth test clean-up deadlock (24 December 2026)
+
+- Branch `fix/oauth-test-cleanup` from `origin/dev`; one draft PR, not merged. Test code only: `truncateOAuthApps` runs its transaction again when Postgres ends it as a deadlock (40P01), at most 5 times. It had failed CI's integration (4) on two pull requests that change no API code (#585, #589).
 
 # Current task: measuring paid tips and sharing (22 December 2026)
 
