@@ -6,6 +6,7 @@ import {
   resolveDashboardRedesign,
 } from '../src/lib/dashboard-redesign.ts';
 import {
+  trialCardNow,
   trialCookieAction,
   trialCookieSettings,
   trialGroups,
@@ -181,6 +182,38 @@ test('the page is drawn again only when it was drawn wrong for this person', () 
   assert.equal(trialRefreshNeeded(null, today), false);
   // On for everyone: nobody is sent back to the old one.
   assert.equal(trialRefreshNeeded('switch', today), false);
+});
+
+test('the question card waits until the person’s own dashboard is drawn', () => {
+  const answer = (over) => ({
+    canChoose: false,
+    useNew: false,
+    on: false,
+    ticket: null,
+    feedback: 'easier',
+    ...over,
+  });
+  const mine = { trial: { useNew: true, ticket: TICKET } };
+  const drawn = (poster, redesignBy) => ({ poster, redesignBy });
+  // A new browser's first load draws the old one, then draws again: a card there would be lost.
+  assert.equal(trialCardNow(answer(mine), drawn(false, null)), null);
+  assert.equal(trialCardNow(answer(mine), drawn(false, 'trial')), 'easier');
+  // The old group, and an older poster ticket still to be cleared.
+  assert.equal(trialCardNow(answer(), drawn(false, null)), 'easier');
+  assert.equal(trialCardNow(answer(), drawn(true, null)), null);
+  assert.equal(trialCardNow(null, drawn(false, null)), null);
+  assert.equal(
+    trialCardNow(answer({ feedback: undefined }), drawn(false, null)),
+    null,
+  );
+});
+
+test('no two parts of the redesigned dashboard share a class that would restyle the other', () => {
+  // Settings once turned Home's "Get ready for your first tip" card on its side.
+  const css = read(
+    'components/dashboard-redesign/dashboard-redesign-settings.css',
+  );
+  assert.doesNotMatch(css, /\.dr-setup\b/);
 });
 
 test('the toggle says what it does in plain words, whichever dashboard is showing', () => {

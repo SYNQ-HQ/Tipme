@@ -8,6 +8,8 @@ import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesign } from '@/lib/dashboard-redesign-api';
 import { DashboardShell } from './dashboard-shell';
 import './dashboard.css';
+// The trial's question card on Home (25 Dec 2026), in each dashboard's own look.
+import '@/components/dashboard/trial-question.css';
 // The poster Home's rules (all under .dp), linked here rather than by PosterHome: imported by the
 // page, /dashboard linked it with its route and the nav's Home link prefetch preloaded it, unused,
 // on every other dashboard page (preload-warnings e2e, route-css.test.mjs).

@@ -41,6 +41,8 @@ export function useDashboardPreview(
   preview: MyDashboardPreview | null;
   choose: (useNew: boolean) => Promise<boolean>;
   chooseTrial: (useNew: boolean) => Promise<boolean>;
+  /** The trial's question card was answered or put away: gone at once, wherever Home is drawn. */
+  putCardAway: () => void;
 } {
   const router = useRouter();
   const [preview, setPreview] = useState<MyDashboardPreview | null>(null);
@@ -113,7 +115,17 @@ export function useDashboardPreview(
     [router],
   );
 
-  return { preview, choose, chooseTrial };
+  const putCardAway = useCallback(
+    () =>
+      setPreview((answer) => {
+        if (!answer?.feedback) return answer;
+        const { feedback: _, ...rest } = answer;
+        return rest;
+      }),
+    [],
+  );
+
+  return { preview, choose, chooseTrial, putCardAway };
 }
 
 /**

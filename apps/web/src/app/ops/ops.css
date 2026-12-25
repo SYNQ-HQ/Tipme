@@ -3655,3 +3655,13 @@ a.ops-people__card:hover {
 .ops-collect-paused {
   margin-bottom: 1.25rem;
 }
+
+.ops-trial-answers h4 {
+  margin-top: 12px;
+  font-weight: 700;
+}
+/* A comment in someone's own words: their line breaks kept, a long word never wider than the row. */
+.ops-trial-said {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

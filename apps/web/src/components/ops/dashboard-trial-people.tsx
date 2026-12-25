@@ -6,6 +6,7 @@ import type {
   OpsFeatureSwitches,
 } from '@tipme/contracts';
 import { Button, InputField, Slip, TextareaField } from '@tipme/ui';
+import { DashboardTrialFeedback } from '@/components/ops/dashboard-trial-feedback';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { previewAddProblem } from '@/lib/dashboard-preview';
 import {
@@ -198,6 +199,7 @@ export function DashboardTrialPeople({
           Add to the trial
         </Button>
       </form>
+      <DashboardTrialFeedback people={items.length} />
     </div>
   );
 }
