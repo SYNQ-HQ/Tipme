@@ -83,7 +83,9 @@ import {
   businessProReceipt,
   businessProReminder,
   businessProRenewalFailed,
+  businessTipsNotPausing,
   businessTipsPaused,
+  businessTipsPausing,
   businessTipsResumed,
 } from './types/business-pro-notices.js';
 import { tipReceived } from './types/tip-received.js';
@@ -147,7 +149,9 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     businessProEnded,
     businessProPriceNotice,
     businessFreeLimitStarting,
+    businessTipsNotPausing,
     businessTipsPaused,
+    businessTipsPausing,
     businessTipsResumed,
     weeklyReport,
     monthlyRecap,
