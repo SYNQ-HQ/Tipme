@@ -178,6 +178,7 @@
 }
 
 .ops-announcement-marks dd {
+  font-weight: var(--weight-quiet);
   margin: 0;
   color: var(--text-secondary);
 }
