@@ -11,16 +11,18 @@ import type { NotSetUp } from './public-profile-answer.ts';
 import { studioFor } from './public-studio.ts';
 import { ON_SCREEN, lookFaces, type ReceiptLook } from './receipt-look.ts';
 
-// The redesigned payment page and receipt (behind dashboard_redesign) wear the Page Studio style of
+// The redesigned payment page, receipt and hosted checkout (behind dashboard_redesign) wear the Page Studio style of
 // the creator's page (owner, 25 Dec 2026). A creator on Classic has the redesign's own lilac, as
 // their redesigned tip page does. The style is read as the page reads it (studioFor), and only the
 // colours and faces of the sheets (components/pub/*.css) change: the layout stays.
 
 /**
- * The two pages, and no other: Next keeps the page just left in the document, with its styles.
+ * The three pages, and no other: Next keeps the page just left in the document, with its styles.
  * .pub twice, so a look wins over the sheets' own light and dark.
  */
-const PAGES = [".pub.pub[data-pub='pay']", ".pub.pub[data-pub='receipt']"];
+const PAGES = ['pay', 'receipt', 'checkout'].map(
+  (page) => `.pub.pub[data-pub='${page}']`,
+);
 
 /** What a style has no value for follows its mode, as pub.css and pub-lilac.css have it. */
 const MODE_FIXED = {

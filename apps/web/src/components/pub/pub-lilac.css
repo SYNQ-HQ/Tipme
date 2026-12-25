@@ -8,10 +8,14 @@
   overflow-wrap: anywhere;
 }
 /*
- * Paying and the receipt wear the creator's own page style (lib/pub-look.ts; owner, 25 Dec 2026).
+ * Paying, the receipt and the checkout another site opens wear the creator's own page style (lib/pub-look.ts; owner, 25 Dec 2026).
  * These names are set only then: without them everything is lilac.
  */
-.pub[data-tone='lilac']:is([data-pub='pay'], [data-pub='receipt']) {
+.pub[data-tone='lilac']:is(
+    [data-pub='pay'],
+    [data-pub='receipt'],
+    [data-pub='checkout']
+  ) {
   font-family: var(
     --pub-font,
     var(--font-manrope),

@@ -11,7 +11,7 @@ const form = readFileSync(formPath, 'utf8');
 const giveFormPath = join(src, 'components/giving/give-form.tsx');
 const giveForm = readFileSync(giveFormPath, 'utf8');
 // Public API step 3: a developer's hosted checkout opens the tip's checkout only from its Pay.
-const hostedPath = join(src, 'app/checkout/[id]/hosted-checkout-view.tsx');
+const hostedPath = join(src, 'app/checkout/[id]/use-hosted-checkout.ts');
 const hosted = readFileSync(hostedPath, 'utf8');
 // Own checkout (step 2): TipMe's payment page goes to the partner's own page only when our API says so.
 const payFlowPath = join(src, 'lib/pay/pay-flow.ts');
