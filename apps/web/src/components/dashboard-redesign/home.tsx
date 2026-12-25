@@ -173,6 +173,9 @@ export function RedesignHome() {
     pauseOn: collect?.pauseOn ?? null,
   });
   const notice = notices[0] ?? null;
+  // The trial's card goes under the bank notice: the box, or a row in "For your account" when something
+  // else leads.
+  const cardLast = notices.slice(1).some((one) => one.id === 'add_bank');
 
   const sheets = (
     <>
@@ -379,7 +382,7 @@ export function RedesignHome() {
             : 'Start with one person who already likes your work.'}
         </p>
         {box}
-        {question}
+        {!cardLast && question}
         {actions}
         {said}
         <div className="dr-grid">
@@ -389,6 +392,7 @@ export function RedesignHome() {
             {account}
           </div>
         </div>
+        {cardLast && question}
         <HomeFoot summary={summary} plan={profile.plan} />
         {sheets}
       </>
@@ -423,7 +427,7 @@ export function RedesignHome() {
       <HomeSub line={line} onCheck={() => quote.reload()} onMoney={openMoney} />
       {lastRead && <p className="dr-sub">{updatedLabel(lastRead)}</p>}
       {box}
-      {question}
+      {!cardLast && question}
       {actions}
       {said}
       {setupCard}
@@ -450,6 +454,7 @@ export function RedesignHome() {
         <SharingCard pro={profile.plan === 'pro'} now={openedAt} />
         {account}
       </div>
+      {cardLast && question}
       <HomeFoot summary={summary} plan={profile.plan} />
       {sheets}
     </>
