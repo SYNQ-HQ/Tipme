@@ -169,9 +169,19 @@ test('Notifications save as they are tapped, two quick taps both count, and a fa
     await news.getAttribute('aria-checked'),
   ];
   const other = (was: string | null) => (was === 'true' ? 'false' : 'true');
+  // "Saved" shows after the first of the two saves, so a reload then would cut off the second.
+  let saves = 0;
+  page.on('response', (response) => {
+    if (
+      response.request().method() === 'PUT' &&
+      response.url().endsWith('/v1/me/notification-preferences')
+    )
+      saves += 1;
+  });
   await tips.click();
   await news.click();
   await toast(page, 'Saved');
+  await expect.poll(() => saves).toBe(2);
   await expect(async () => {
     await page.reload();
     await expect(tips).toHaveAttribute('aria-checked', other(tipsOn), {
