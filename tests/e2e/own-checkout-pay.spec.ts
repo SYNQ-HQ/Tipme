@@ -3,6 +3,7 @@ import { startTip } from '../shared/tip-flow';
 import { signUpRecipient } from './helpers';
 import { sql, withDatabase } from './ops-helpers';
 import { posterOn } from './poster-preview';
+import { redesignOn } from './redesign-preview';
 import { API_ORIGIN } from './stack';
 
 // Paying on TipMe's own page, end to end on the pretend partner (spec 2026-12-22-own-checkout-design):
@@ -363,6 +364,47 @@ test('a tip button: the page it opens pays on our page too @alone', async ({
   await opened.waitForURL(`**/tip/${tipId}`);
   await receipt(opened);
   // The site's button still hears of it: our page keeps the link between the two windows.
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { heard: unknown[] }).heard),
+    )
+    .toContainEqual(
+      expect.objectContaining({ type: 'tipme:paid', amount: '200000' }),
+    );
+});
+
+test('redesigned (dashboard_redesign): the form, a decline, the same tip paid, and the site that opened it is told @alone', async ({
+  page,
+}) => {
+  await redesignOn(page.context());
+  await page.goto(`/embed/${handle}`);
+  await page.evaluate(() => {
+    const heard: unknown[] = [];
+    Object.assign(window, { heard });
+    window.addEventListener('message', (event) => heard.push(event.data));
+  });
+  const [opened] = await Promise.all([
+    page.context().waitForEvent('page'),
+    page.getByRole('link', { name: /tip/i }).first().click(),
+  ]);
+  const check = watched(opened);
+  await startTip(opened);
+  await opened.waitForURL(/\/pay\/[^/?#]+$/);
+  const tipId = tipIdOf(opened);
+  await expect(opened.locator('.pub[data-pub="pay"]')).toBeVisible();
+  await expect(pay(opened)).toBeEnabled({ timeout: 20_000 });
+  await opened.getByLabel('Email for this payment').fill(EMAIL);
+  await fillCard(opened, '4000 0000 0000 0002');
+  await pay(opened).click();
+  await expect(opened.getByText('This payment was declined')).toBeVisible();
+  await expect(pay(opened)).toBeEnabled({ timeout: 20_000 });
+  await fillCard(opened, '4242 4242 4242 4242');
+  await pay(opened).click();
+  await opened.waitForURL(`**/tip/${tipId}`);
+  await expect(
+    opened.getByRole('heading', { level: 1, name: /has your tip$/ }),
+  ).toBeVisible({ timeout: 30_000 });
+  await check();
   await expect
     .poll(() =>
       page.evaluate(() => (window as unknown as { heard: unknown[] }).heard),
