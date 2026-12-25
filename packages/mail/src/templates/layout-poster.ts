@@ -1,6 +1,6 @@
 import type { MailContext } from './define.js';
 import { escapeHtml as e } from './escape.js';
-import type { Block, Letter } from './layout.js';
+import { lines, type Block, type Letter, type Picture } from './layout.js';
 
 // The poster letter (boards M0–M6, owner approved 16 Dec 2026), sent only while the
 // dashboard_poster switch is on. Same words, blocks and plain text as today's letter; the heading
@@ -63,9 +63,38 @@ const slabCode = (code: string) =>
     )
     .join('')}</p><!--/code-->`;
 
+/** Phone sizes for the designed letters' own pieces, sent only with them. */
+const DESIGNED_STYLE = `<style>
+@media (max-width:480px){.tm-no-l{font-size:84px!important}.tm-no-m{font-size:62px!important}.tm-no-s{font-size:40px!important}.tm-h2{font-size:25px!important}}
+</style>`;
+
+/** A picture across the letter. Its words show, readable, where a mail app blocks pictures. */
+const picture = (it: Picture, ctx: MailContext, ink: string, radius: string) =>
+  `<img class="tm-pic" src="${e(new URL(it.path, ctx.webOrigin).toString())}" width="600" height="${Math.round((600 * it.height) / it.width)}" alt="${e(it.alt)}" border="0" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;border-radius:${radius};font-family:${SANS};font-size:15px;line-height:1.5;color:${ink};">`;
+
+/** The black card and the picture: rows of their own, between the white cards. Null for the rest. */
+function band(block: Block, ctx: MailContext): string | null {
+  if (block.kind === 'picture')
+    return `<tr><td style="padding-top:12px;">${table(`<tr><td class="tm-edge" bgcolor="${SLAB_INK}" style="background:${SLAB_INK};border:1px solid ${SLAB_INK};border-radius:28px;overflow:hidden;">${picture(block, ctx, WHITE, '27px')}</td></tr>`)}</td></tr>`;
+  if (block.kind !== 'card') return null;
+  // Smaller for a longer text, so it stays inside a phone.
+  const [size, px] =
+    block.value.length <= 6
+      ? ['l', 112]
+      : block.value.length <= 8
+        ? ['m', 88]
+        : ['s', 52];
+  return `<tr><td style="padding-top:12px;">${table(`<tr><td class="tm-edge" bgcolor="${SLAB_INK}" style="background:${SLAB_INK};border:1px solid ${SLAB_INK};border-radius:28px;padding:28px 30px;font-family:${SANS};font-size:16px;line-height:1.5;color:${WHITE};word-break:break-word;">${block.label ? `<div style="font-weight:600;">${e(block.label)}</div>` : ''}<div class="tm-no-${size}" style="font-family:${MONEY};font-size:${px}px;font-weight:700;letter-spacing:-0.06em;line-height:1;color:#B58CFF;">${e(block.value)}</div>${block.text ? `<div style="margin-top:8px;">${e(block.text)}</div>` : ''}</td></tr>`)}</td></tr>`;
+}
+
 /** The blocks whose look changes on the poster letter; null keeps today's block. */
 function posterBlock(block: Block): [string, number] | null {
   switch (block.kind) {
+    case 'heading':
+      return [
+        `<h2 class="tm-ink tm-h2" style="margin:0;font-family:${SANS};font-size:27px;font-weight:600;letter-spacing:-0.03em;line-height:1.12;color:${INK};">${e(block.text)}</h2>`,
+        24,
+      ];
     case 'button':
       return [
         table(
@@ -137,17 +166,40 @@ export function posterHtml(
       ? ''
       : `<p class="tm-tag" style="margin:0 0 16px;font-size:13px;font-weight:800;color:${tone.tag};">${input.tag === 'safety' ? tagText : e(tagText)}</p>`;
   const ink = input.tone === 'ink';
-  const slab = `<tr><td class="tm-slab${ink ? ' tm-edge' : ''}" bgcolor="${tone.bg}" style="background:${tone.bg};border-radius:28px;padding:34px 34px 32px;font-family:${SANS};color:${WHITE};${ink ? `border:1px solid ${SLAB_INK};` : ''}">${tag}<h1 class="tm-slab-h" style="margin:0;font-family:${SANS};font-size:38px;font-weight:500;letter-spacing:-0.035em;line-height:1.06;color:${WHITE};">${e(input.heading)}</h1>${amount === undefined ? '' : `<p class="tm-amount" style="margin:20px 0 0;font-family:${MONEY};font-size:88px;font-weight:600;letter-spacing:-0.06em;line-height:0.9;font-variant-numeric:tabular-nums;color:${WHITE};">${e(amount)}</p>`}${code === null ? '' : slabCode(code)}${line === undefined ? '' : `<p style="margin:14px 0 0;font-size:16px;line-height:1.5;font-weight:500;color:${tone.line};">${e(line)}</p>`}</td></tr>`;
-
-  const rows = blocks
-    .map((block, i) => {
-      const [html, gap] = posterBlock(block) ?? parts.classic(block);
-      return `<tr><td style="padding-top:${i === 0 ? 0 : gap}px;font-family:${SANS};">${html}</td></tr>`;
-    })
-    .join('');
-  const card = rows
-    ? `<tr><td style="padding-top:12px;">${table(`<tr><td class="tm-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:24px;padding:28px;font-family:${SANS};color:${INK};">${table(rows)}</td></tr>`)}</td></tr>`
+  // Under a picture the slab's top is square, and a long name wraps rather than widening the email.
+  const designed = input.look === 'poster';
+  const wrap = designed ? 'word-break:break-word;' : '';
+  const corners = input.picture ? '0 0 28px 28px' : '28px';
+  const top = input.picture
+    ? `<tr><td bgcolor="${tone.bg}" style="background:${tone.bg};border-radius:28px 28px 0 0;">${picture(input.picture, ctx, WHITE, '28px 28px 0 0')}</td></tr>`
     : '';
+  const slab = `${top}<tr><td class="tm-slab${ink ? ' tm-edge' : ''}" bgcolor="${tone.bg}" style="background:${tone.bg};border-radius:${corners};padding:34px 34px 32px;font-family:${SANS};color:${WHITE};${ink ? `border:1px solid ${SLAB_INK};` : ''}">${tag}<h1 class="tm-slab-h" style="margin:0;font-family:${SANS};font-size:38px;font-weight:500;letter-spacing:-0.035em;line-height:1.06;color:${WHITE};${wrap}">${lines(input.heading)}</h1>${amount === undefined ? '' : `<p class="tm-amount" style="margin:20px 0 0;font-family:${MONEY};font-size:88px;font-weight:600;letter-spacing:-0.06em;line-height:0.9;font-variant-numeric:tabular-nums;color:${WHITE};">${e(amount)}</p>`}${code === null ? '' : slabCode(code)}${line === undefined ? '' : `<p style="margin:14px 0 0;font-size:16px;line-height:1.5;font-weight:500;color:${tone.line};">${lines(line)}</p>`}</td></tr>`;
+
+  // One white card; a band closes it and the blocks after open another.
+  const whiteCard = (inside: Block[]) => {
+    const rows = inside
+      .map((block, i) => {
+        const [html, gap] = posterBlock(block) ?? parts.classic(block);
+        // A section's first words sit close under its heading.
+        const above = inside[i - 1]?.kind === 'heading' ? 10 : gap;
+        return `<tr><td style="padding-top:${i === 0 ? 0 : above}px;font-family:${SANS};">${html}</td></tr>`;
+      })
+      .join('');
+    return rows
+      ? `<tr><td style="padding-top:12px;">${table(`<tr><td class="tm-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:24px;padding:28px;font-family:${SANS};color:${INK};">${table(rows)}</td></tr>`)}</td></tr>`
+      : '';
+  };
+  let card = '';
+  let open: Block[] = [];
+  for (const block of blocks) {
+    const row = band(block, ctx);
+    if (row === null) open.push(block);
+    else {
+      card += whiteCard(open) + row;
+      open = [];
+    }
+  }
+  card += whiteCard(open);
 
   const settings = ctx.unsubscribeUrl
     ? ` <a href="${e(ctx.unsubscribeUrl)}" style="color:${MUTED};">Email settings</a>.`
@@ -155,5 +207,5 @@ export function posterHtml(
   const footer = `<tr><td style="padding:30px 4px 0;">${table(`<tr><td class="tm-muted tm-rule" style="padding-top:18px;border-top:1px solid ${LINE};font-family:${SANS};font-size:13px;line-height:1.6;color:${MUTED};">${e(input.reason)}${settings} Questions? <a href="mailto:${SUPPORT}" style="color:${MUTED};">${SUPPORT}</a></td></tr>`)}</td></tr>`;
 
   const filler = '&#847;&zwnj;&nbsp;'.repeat(40);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(input.subject)}</title>${STYLE}</head><body class="tm-paper" style="margin:0;padding:0;background:${PAPER};"><div data-preheader style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:${PAPER};">${e(parts.preheader)}${filler}</div>${table(`<tr><td class="tm-outer" align="center" style="padding:28px 12px 36px;">${table(`${parts.logo}${slab}${card}${footer}`, ' style="max-width:600px;"')}</td></tr>`, ` class="tm-paper" bgcolor="${PAPER}" style="background:${PAPER};"`)}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(input.subject)}</title>${STYLE}${designed ? DESIGNED_STYLE : ''}</head><body class="tm-paper" style="margin:0;padding:0;background:${PAPER};"><div data-preheader style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:${PAPER};">${e(parts.preheader)}${filler}</div>${table(`<tr><td class="tm-outer" align="center" style="padding:28px 12px 36px;">${table(`${parts.logo}${slab}${card}${footer}`, ' style="max-width:600px;"')}</td></tr>`, ` class="tm-paper" bgcolor="${PAPER}" style="background:${PAPER};"`)}</body></html>`;
 }

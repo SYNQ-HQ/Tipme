@@ -440,5 +440,9 @@
   "business_pro_reminder#previous@settings": "e9c7031a03eca130e1ea6934b9e79138e34a7f5cd43df9ba20ad91489f637883",
   "business_pro_reminder#previous@plain": "4d00e1b83b6c870fee738ef6060715a8c47f54e68f87b349d55d820d9dcdf4c2",
   "business_pro_renewal_failed#previous@settings": "b68f2505a773f7363de5c99d51f131d94485e4f3976c4290dab4c5c4f816fc67",
-  "business_pro_renewal_failed#previous@plain": "314e44491555958e8880c6dd8fb257b64ed1cd506b40c7b5757f6c742b83f228"
+  "business_pro_renewal_failed#previous@plain": "314e44491555958e8880c6dd8fb257b64ed1cd506b40c7b5757f6c742b83f228",
+  "member_update#sample@settings": "8f8dbc4915691a09d1a8e9988dd9167b42c1c5d698955563bf3e4cd89706ed3a",
+  "member_update#sample@plain": "1dac96ab4f6895913506c3d1e075a39900a7ede44be5831b8bcbd6e6d41db996",
+  "member_update#previous@settings": "8f8dbc4915691a09d1a8e9988dd9167b42c1c5d698955563bf3e4cd89706ed3a",
+  "member_update#previous@plain": "1dac96ab4f6895913506c3d1e075a39900a7ede44be5831b8bcbd6e6d41db996"
 }

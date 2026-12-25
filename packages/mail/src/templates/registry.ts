@@ -106,7 +106,11 @@ import {
 } from './types/referrals.js';
 import { weeklyReport } from './types/weekly-report.js';
 import { monthlyRecap } from './types/monthly-recap.js';
-import { announcement, serviceNotice } from './types/announcement.js';
+import {
+  announcement,
+  memberUpdate,
+  serviceNotice,
+} from './types/announcement.js';
 import { webhookEndpointDisabled } from './types/webhook-endpoint-disabled.js';
 import { developerLiveKeyCode } from './types/developer-live-key-code.js';
 import { apiKeyUsedInBrowser } from './types/api-key-used-in-browser.js';
@@ -202,6 +206,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     referralSummary,
     announcement,
     serviceNotice,
+    memberUpdate,
     givingWithdrawalCode,
     givingWithdrawalPaid,
     givingWithdrawalFailed,

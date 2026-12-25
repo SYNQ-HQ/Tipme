@@ -505,6 +505,7 @@ test('no sample value reaches a subject or preheader', () => {
     // Staff write an announcement's subject and preview line for everyone; they hold nobody's data.
     announcement: ['subject', 'preheader'],
     service_notice: ['subject', 'preheader'],
+    member_update: ['subject', 'preheader'],
     // Public API step 8: the developer's own app's name, so they know which app staff decided on.
     developer_app_review: ['appName'],
   };
