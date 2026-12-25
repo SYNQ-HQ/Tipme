@@ -23,6 +23,12 @@ import {
   feeLineNet,
   feeLineWhen,
 } from '@/lib/developers/app-earnings-words';
+import {
+  APP_WITHDRAW_UNSURE,
+  appWithdrawAmountChosen,
+  appWithdrawAnswered,
+  appWithdrawKey,
+} from '@/lib/developers/app-withdraw-try';
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { groupDigits, wrongPinWords } from '@/lib/redesign-withdraw';
@@ -297,16 +303,6 @@ function Every({ clientId }: { clientId: string }) {
   );
 }
 
-/**
- * The try under way for each app. It outlives the sheet: closed after no clear answer (`unsure`) and
- * opened again, the same key goes, so nothing is sent twice. `recorded`: the server has it under
- * another amount and the person was told, so only a new amount starts a new withdrawal.
- */
-const tries = new Map<
-  string,
-  { key: string; unsure?: boolean; recorded?: boolean }
->();
-
 /** The same steps as every other withdrawal: the PIN set or unlocked first, then the amount. */
 function Withdraw({
   clientId,
@@ -365,7 +361,7 @@ function Withdraw({
   const needsPin = pin.state?.required ?? false;
   const choose = (value: string) => {
     setProblem('');
-    if (tries.get(clientId)?.recorded) tries.delete(clientId);
+    appWithdrawAmountChosen(clientId);
     setTyped(value);
   };
   const submit = async (event: FormEvent) => {
@@ -382,44 +378,28 @@ function Withdraw({
     setBusy(true);
     setProblem('');
     setPinProblem('');
-    const attempt = tries.get(clientId) ?? { key: crypto.randomUUID() };
-    tries.set(clientId, attempt);
     const result = await developerAppsApi.withdrawEarnings(
       clientId,
       figures.amountMinor,
-      attempt.key,
+      appWithdrawKey(clientId),
       needsPin ? typedPin : undefined,
     );
     sending.current = false;
     setBusy(false);
+    const answer = appWithdrawAnswered(clientId, result);
     if (result.ok) {
-      tries.delete(clientId);
       setSent(result.data);
       void reload();
       return;
     }
     setTypedPin('');
-    // Refused for the PIN: nothing was recorded, and the key stays for the next try.
     if (isPinRefusal(result.code)) {
       if (result.code !== 'WITHDRAWAL_PIN_WRONG') return void pin.reload();
       setPinProblem(wrongPinWords(result.triesLeft));
       return pinInput.current?.focus();
     }
-    // No clear answer: it may have gone, so the same key goes again and can't send twice.
-    // Signed out or too many tries: refused before the server looked, so an unsure try still is.
-    const unanswered = result.status === 0 || result.status >= 500;
-    const unjudged = result.status === 401 || result.status === 429;
-    if (unanswered || (unjudged && attempt.unsure)) {
-      tries.set(clientId, { ...attempt, unsure: true });
-      void reload();
-      return setProblem(
-        'We couldn’t confirm your withdrawal. Check your balance before you try again.',
-      );
-    }
-    if (result.code === 'IDEMPOTENCY_CONFLICT')
-      tries.set(clientId, { ...attempt, recorded: true });
-    else tries.delete(clientId);
     void reload();
+    if (answer === 'unsure') return setProblem(APP_WITHDRAW_UNSURE);
     const words = appWithdrawRefusal(result.code);
     setProblem(
       words === 'below'
