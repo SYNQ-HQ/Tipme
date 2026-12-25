@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  announcementMarkProblems,
   announcementTextProblems,
   opsAnnouncementDraftSchema,
   opsAnnouncementEditSchema,
@@ -119,4 +120,92 @@ test('Settings has a News and announcements switch, optional for older clients',
     notificationPrefsSchema.safeParse({ ...base, newsEmails: true }).success,
     true,
   );
+});
+
+// The email maker, part 1 (owner-approved, 25 Dec 2026).
+const greeting = (extra = {}) =>
+  draft({
+    kind: 'update',
+    template: 'greeting',
+    picture: 'heart-present',
+    heading: 'Merry Christmas, {name}.\nSomeone wants to meet you.',
+    text: 'Hello.\n\n[card] You are TipMe member | No. {number} | Thank you.',
+    ...extra,
+  });
+const ok = (value) => opsAnnouncementDraftSchema.safeParse(value).success;
+
+test('a draft without the new fields is a plain letter', () => {
+  const { data } = opsAnnouncementDraftSchema.safeParse(draft());
+  assert.equal(data.template, 'plain');
+  assert.equal(data.picture, 'none');
+  assert.equal(data.heading, null);
+});
+
+test('a plain letter has no heading or picture; the others need a heading', () => {
+  assert.equal(ok(draft({ heading: 'Hi' })), false);
+  assert.equal(ok(draft({ picture: 'heart-present' })), false);
+  assert.equal(ok(greeting()), true);
+  assert.equal(ok(greeting({ heading: null })), false);
+  assert.equal(ok(greeting({ heading: ' ' })), false);
+  assert.equal(ok(greeting({ heading: 'a'.repeat(161) })), false);
+  assert.equal(ok(greeting({ template: 'poster' })), false);
+  assert.equal(ok(greeting({ heading: 'TipMe is now licensed' })), false);
+});
+
+test('“For everyone” takes any audience; a service notice only everyone', () => {
+  for (const audience of ['everyone', 'free', 'pro', 'business_owners'])
+    assert.equal(ok(greeting({ audience })), true, audience);
+  assert.equal(ok(draft({ kind: 'service', audience: 'pro' })), false);
+});
+
+test('a name or number belongs in the heading and text, spelled exactly', () => {
+  const problems = (extra) => announcementMarkProblems(greeting(extra));
+  assert.deepEqual(problems(), []);
+  assert.deepEqual(problems({ subject: 'Hi {name}' }), ['mark_outside_text']);
+  assert.deepEqual(problems({ preheader: 'No. {number}' }), [
+    'mark_outside_text',
+  ]);
+  assert.deepEqual(
+    problems({ buttonLabel: 'Go {name}', buttonUrl: '/dashboard' }),
+    ['mark_outside_text'],
+  );
+  for (const text of ['Hi {nmae}', 'Hi {Name}', 'Hi { name }'])
+    assert.deepEqual(problems({ text }), ['unknown_mark'], text);
+  assert.deepEqual(problems({ heading: 'Hi {nam}' }), ['unknown_mark']);
+  assert.equal(ok(greeting({ text: 'Hi {nmae}' })), false);
+  assert.equal(ok(draft({ subject: 'Hi {name}' })), false);
+});
+
+test('a card, number or picture line has all its pieces', () => {
+  for (const line of [
+    '[card] one',
+    '[card] a | b | c | d',
+    '[card] a | | c',
+    '[number] 199',
+    '[number] | features',
+    '[picture] cat',
+    '[picture] none',
+    '[crad] a | b',
+    '[number] 1 | a\n[number] 2 | b\n[number] 3 | c\n[number] 4 | d',
+  ]) {
+    assert.deepEqual(
+      announcementMarkProblems(greeting({ text: line })),
+      ['broken_piece'],
+      line,
+    );
+    // A plain letter has no such lines: the words stay words.
+    assert.deepEqual(announcementMarkProblems(draft({ text: line })), [], line);
+  }
+  for (const line of [
+    '[card] a | b',
+    '[number] 10% → 5% | our fee',
+    '[number] 1 | a\n[number] 2 | b\n[number] 3 | c\n\nThen\n\n[number] 4 | d',
+    '[picture] home-present',
+    'See [this] page',
+  ])
+    assert.deepEqual(
+      announcementMarkProblems(greeting({ text: line })),
+      [],
+      line,
+    );
 });
