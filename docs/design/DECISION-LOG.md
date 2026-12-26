@@ -772,6 +772,21 @@ same purple panel with its three feature chips; "See the price" at the foot lead
 now waits until the price has been scrolled past (it used to show whenever the price was off screen, which with the
 price below the fold would have been at once).
 
+## 2026-12-25 — The email maker, part 1, and the Christmas email
+
+The owner asked for a general way to design emails in Ops, not a fixed thank-you type, and approved the second Christmas
+email and the part 1 design (`docs/superpowers/specs/2026-12-25-email-maker-design.md`). Not a regulatory approval.
+
+1. **An email like Christmas goes to every account with a confirmed email.** This replaces, for the new kind "For
+   everyone", the ruling of 14 Nov that such mail is opt-in. News stays opt-in and is for offers and promotions.
+2. **It can still be turned off:** "Greetings, tips and updates from TipMe" in Settings, on until the person turns it off,
+   and one click in the email. Claude's proposal, in the approved design.
+3. **Designed templates** (Greeting, Tips and hacks) beside the plain letter, always in the poster look. The heart from the
+   redesign appears to users here first. The picture of the new Home says "Coming in 2027" and shows no amounts.
+4. **Everyone's sign-up number** counts every account ever made, deleted ones too, because the email says the number is
+   theirs to keep.
+5. **Promises the email makes:** the redesign comes in 2027, and someone reads the replies and picks the heart's name.
+
 ## 2026-12-24 — The redesigned dashboard: its own switch and frame
 
 The owner approved the first batch of the redesigned dashboard on a review board (Home, a tip arriving, Tips, One tip

@@ -1,5 +1,11 @@
 import { mkdirSync } from 'node:fs';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import type {
   AppEarningsView,
   AppFeeLine,
@@ -345,6 +351,79 @@ test.describe('developers → app fees', () => {
     await holdToWithdraw(page);
     await expect.poll(() => keys.length).toBe(2);
     expect(keys[0]).not.toBe(keys[1]);
+  });
+
+  test('F3: another amount after a lost answer is never "nothing left", and only a new amount after that is a new withdrawal', async ({
+    page,
+  }, testInfo) => {
+    const tries: { amount: string; key?: string }[] = [];
+    const answers: ((route: Route) => Promise<void>)[] = [
+      (route) => route.abort(),
+      (route) => refuse(route, 429, { code: 'RATE_LIMITED', message: 'No' }),
+      (route) => refuse(route, 401, { code: 'UNAUTHENTICATED', message: 'No' }),
+      (route) =>
+        refuse(route, 409, { code: 'IDEMPOTENCY_CONFLICT', message: 'No' }),
+    ];
+    let reads = 0;
+    await open(page, testInfo, {
+      on: {
+        [`GET /apps/${CLIENT}/earnings`]: (route) => {
+          reads += 1;
+          return ok(route, view());
+        },
+        [`POST /apps/${CLIENT}/earnings/withdrawals`]: (route, body) => {
+          tries.push({
+            amount: (body as { amountMinor: string }).amountMinor,
+            key: route.request().headers()['idempotency-key'],
+          });
+          const answer = answers[tries.length - 1];
+          if (answer) return answer(route);
+          return ok(route, {
+            payoutId: '0193f000-0000-7000-8000-00000000a1b2',
+            reference: 'X2D9Q4AB',
+            amountMinor: '600000',
+            feeMinor: '5000',
+            arrivesMinor: '595000',
+            bank: { name: 'Example Bank', last4: '4821' },
+          });
+        },
+      },
+    });
+    const s = sheet(page);
+    const unsure = 'We couldn’t confirm your withdrawal. Check your balance';
+    await page.getByRole('button', { name: 'Withdraw' }).click();
+    await s.getByLabel('Amount').fill('5000');
+    for (let n = 1; n <= 3; n++) {
+      await holdToWithdraw(page);
+      await expect.poll(() => tries.length).toBe(n);
+      await expect(s).toContainText(unsure);
+    }
+    // Closed and opened again: the figures are read again, and it is still the same withdrawal.
+    const before = reads;
+    await page.keyboard.press('Escape');
+    await expect(s).toBeHidden();
+    await expect.poll(() => reads).toBeGreaterThan(before);
+    await page.getByRole('button', { name: 'Withdraw' }).click();
+    await s.getByLabel('Amount').fill('6000');
+    await holdToWithdraw(page);
+    await expect(s).toContainText(
+      'This withdrawal may already be on its way. Check your balance before asking again.',
+    );
+    await expect(s).not.toContainText('Nothing left');
+    expect(new Set(tries.map((one) => one.key)).size).toBe(1);
+    // Told, they choose an amount again: that is a new withdrawal.
+    await s.getByLabel('Amount').fill('600');
+    await s.getByLabel('Amount').fill('6000');
+    await holdToWithdraw(page);
+    await expect(s.getByRole('heading', { name: 'On its way' })).toBeVisible();
+    expect(tries.map((one) => one.amount)).toEqual([
+      '500000',
+      '500000',
+      '500000',
+      '600000',
+      '600000',
+    ]);
+    expect(tries[4]!.key).not.toBe(tries[0]!.key);
   });
 
   test('F2/F3: below zero, Withdraw opens the refusal and sends nothing', async ({

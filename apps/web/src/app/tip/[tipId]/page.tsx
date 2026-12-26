@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 export const instant = false;
 
 /**
- * The redesign (approved 25 Dec 2026) while the dashboard_redesign switch is on (getPublicRedesignOn).
+ * The redesign (approved 25 Dec 2026) while the public_redesign switch is on (getPublicRedesignOn).
  * Else the poster receipt (the public board's R1, owner 16 Dec 2026) while the dashboard_poster switch is
  * on, or for a person on the preview list who chose it; today's page otherwise, and on a failed read
  * (getGivePosterOn). All three read the tip with useTipReceipt, so the token, the checks and every word

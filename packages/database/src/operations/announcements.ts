@@ -5,6 +5,8 @@ import {
   opsAnnouncementEditSchema,
   type AnnouncementAudience,
   type AnnouncementKind,
+  type AnnouncementPicture,
+  type AnnouncementTemplate,
   type OpsAnnouncement,
   type OpsAnnouncementDailyLimit,
   type OpsAnnouncementDraft,
@@ -16,6 +18,7 @@ import {
   announcementSchema,
   MAIL_TYPES,
   type AnnouncementData,
+  type AnnouncementPerson,
 } from '@tipme/mail';
 import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
@@ -46,6 +49,9 @@ import { checkedReason, withAuditChange } from './staff.js';
  * transaction with the progress, and each email's dedupe key is the announcement and the person, so
  * a repeat after a restart, or a second worker, queues nobody twice. Every step is audited with ids
  * and counts, never the words.
+ *
+ * The email maker, part 1 (owner-approved, 25 Dec 2026): an announcement may be for everyone, wear a
+ * designed template, and hold each person's name and sign-up number, looked up as they are queued.
  */
 
 export const ANNOUNCEMENT_SEND_ACTION = 'announcement.send';
@@ -57,18 +63,31 @@ type Row = typeof announcements.$inferSelect;
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
-/** The email each kind is sent as: news is marketing, a service notice is account mail. */
+/** The email each kind is sent as; which switch, if any, turns it off comes with it. */
 export const announcementMailType = (kind: string) =>
-  kind === 'service' ? 'service_notice' : 'announcement';
+  kind === 'service'
+    ? 'service_notice'
+    : kind === 'update'
+      ? 'member_update'
+      : 'announcement';
 
-/** What the email template takes: the stored words, and the button only when there is one. */
+/**
+ * What the email template takes: the stored words, and the button only when there is one. The design
+ * and the person go only with an email that uses them: while a deploy replaces the workers, the one
+ * from before the templates still delivers, and it refuses a field it doesn't know.
+ */
 export function announcementMailData(row: {
   subject: string;
   preheader: string;
   text: string;
   buttonLabel: string | null;
   buttonUrl: string | null;
+  template: string;
+  picture: string;
+  heading: string | null;
+  person?: AnnouncementPerson;
 }): AnnouncementData {
+  const words = `${row.heading ?? ''}\n${row.text}`;
   return announcementSchema.parse({
     subject: row.subject,
     preheader: row.preheader,
@@ -76,12 +95,48 @@ export function announcementMailData(row: {
     ...(row.buttonLabel && row.buttonUrl
       ? { button: { label: row.buttonLabel, url: row.buttonUrl } }
       : {}),
+    ...(row.template === 'plain'
+      ? {}
+      : {
+          template: row.template,
+          picture: row.picture,
+          heading: row.heading,
+        }),
+    ...(row.person && words.includes('{name}')
+      ? { name: row.person.name }
+      : {}),
+    ...(row.person && words.includes('{number}')
+      ? { number: row.person.number }
+      : {}),
   });
 }
 
 /**
- * Who an audience is. A confirmed email on a live account, whose marketing switch is on (opt-in:
- * no row is off) and whose guides and news switch isn't off. The same rules are checked again for
+ * The name on their page (null with no page) and their place in the order of sign-ups. Every account
+ * ever made counts, deleted ones too, so a number never moves: the email tells them it is theirs.
+ */
+const personColumns = sql`
+  (SELECT p.display_name FROM profiles p WHERE p.user_id = u.id) AS name,
+  (SELECT count(*)::int FROM users e
+    WHERE (e.created_at, e.id) <= (u.created_at, u.id)) AS number`;
+
+/** One person's name and number, for a staff member's own preview and test. */
+export function announcementPerson(
+  db: Database | Tx,
+  userId: string,
+): Promise<{ name: string | null; number: number }> {
+  return guarded(async () => {
+    const { rows } = await db.execute<{ name: string | null; number: number }>(
+      sql`SELECT ${personColumns} FROM users u WHERE u.id = ${userId}::uuid`,
+    );
+    if (!rows[0]) throw new OperationError('INVALID_INPUT');
+    return { name: rows[0].name, number: Number(rows[0].number) };
+  });
+}
+
+/**
+ * Who an audience is. A confirmed email on a live account and, for news, whose marketing switch is
+ * on (opt-in: no row is off) and whose guides and news switch isn't off. The same rules are checked again for
  * each email when it is sent (mailGate), and suppressed addresses are dropped there.
  */
 function audienceWhere(
@@ -91,7 +146,11 @@ function audienceWhere(
   const live = sql`u.email IS NOT NULL AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL`;
   // A service notice (fees, terms) goes to every confirmed, live account: the owner's ruling.
   if (kind === 'service') return live;
-  const base = sql`${live} AND mp.marketing IS TRUE AND mp.engagement IS NOT FALSE`;
+  const base =
+    kind === 'update'
+      ? // For everyone until they turn it off (owner, 25 Dec 2026): no row is on.
+        sql`${live} AND mp.updates IS NOT FALSE`
+      : sql`${live} AND mp.marketing IS TRUE AND mp.engagement IS NOT FALSE`;
   switch (audience) {
     case 'everyone':
       return base;
@@ -163,6 +222,9 @@ async function toView(
     buttonUrl: row.buttonUrl,
     audience,
     kind: row.kind as AnnouncementKind,
+    template: row.template as AnnouncementTemplate,
+    picture: row.picture as AnnouncementPicture,
+    heading: row.heading,
     state:
       row.status === 'draft' && waitingRequestId
         ? 'waiting'
@@ -300,14 +362,20 @@ export function editAnnouncement(
   return guarded(async () => {
     const parsed = opsAnnouncementEditSchema.safeParse(input.edit);
     if (!parsed.success) throw new OperationError('INVALID_INPUT');
-    const { revision, ...rest } = parsed.data;
-    const draft = checkedDraft(rest);
+    const { revision, ...edit } = parsed.data;
     return db.transaction(async (tx) => {
       const row = await rowOrThrow(tx, input.id, true);
       if (row.status !== 'draft')
         throw new OperationError('ANNOUNCEMENT_NOT_DRAFT');
       if (row.revision !== revision)
         throw new OperationError('ANNOUNCEMENT_EDITED_ELSEWHERE');
+      // A page opened before the templates existed sends no design: the draft keeps its own.
+      const draft = checkedDraft({
+        template: row.template,
+        picture: row.picture,
+        heading: row.heading,
+        ...edit,
+      });
       const fields = (Object.keys(draft) as (keyof typeof draft)[]).filter(
         (key) => draft[key] !== row[key],
       );
@@ -357,7 +425,10 @@ export function sendAnnouncementTest(
         type: announcementMailType(row.kind),
         to,
         userId: null,
-        data: announcementMailData(row),
+        data: announcementMailData({
+          ...row,
+          person: await announcementPerson(tx, input.staffUserId),
+        }),
         dedupeKey: `announcement_test:${row.id}:${newId()}`,
         now,
       });
@@ -496,7 +567,9 @@ export const announcementSendAction: SeriousActionDefinition<AnnouncementSendPay
       const kind =
         row.kind === 'service'
           ? 'Service notice: goes to everyone.'
-          : 'News: only people who turned on news and announcements.';
+          : row.kind === 'update'
+            ? 'For everyone: every account, except people who turned these emails off.'
+            : 'News: only people who turned on news and announcements.';
       return `${kind} Email “${row.subject}” to ${audience.toLowerCase()}: ${people(payload.countWhenAsked)} when asked, counted again when it starts`;
     },
     run: async (tx, payload, context) => {
@@ -719,8 +792,13 @@ export function queueAnnouncementBatch(
       const { remaining } = await announcementDailyUse(tx, input.now);
       const take = Math.min(Math.max(1, Math.floor(input.limit)), remaining);
       // One more than it may take, to know whether anyone is left after them.
-      const found = await tx.execute<{ id: string; email: string }>(
-        sql`SELECT u.id, u.email FROM users u
+      const found = await tx.execute<{
+        id: string;
+        email: string;
+        name: string | null;
+        number: number;
+      }>(
+        sql`SELECT u.id, u.email, ${personColumns} FROM users u
           LEFT JOIN mail_preferences mp ON mp.user_id = u.id
           WHERE ${audienceWhere(row.audience as AnnouncementAudience, row.kind as AnnouncementKind)}
             AND u.created_at <= ${(row.cutoff ?? input.now).toISOString()}::timestamptz
@@ -737,7 +815,6 @@ export function queueAnnouncementBatch(
           finished: false,
           paused: true,
         };
-      const data = announcementMailData(row);
       let queued = 0;
       for (const person of next) {
         // An address that can't be mailed is passed over; it never holds back the rest.
@@ -747,7 +824,10 @@ export function queueAnnouncementBatch(
           type: announcementMailType(row.kind),
           to,
           userId: person.id,
-          data,
+          data: announcementMailData({
+            ...row,
+            person: { name: person.name, number: Number(person.number) },
+          }),
           dedupeKey: `announcement:${row.id}:${person.id}`,
           now: input.now,
         });

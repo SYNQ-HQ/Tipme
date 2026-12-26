@@ -18,7 +18,9 @@ import { createTip, quoteTip, type ApiFailure } from '@/lib/api-client';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
 import {
   AMOUNT_MISMATCH,
+  CHECK_UNREACHED,
   QUOTE_STALE,
+  START_ENDED,
   START_UNKNOWN,
   amountsChanged,
 } from '@/lib/tip-form-words';
@@ -47,7 +49,7 @@ const PANEL_MARGIN_PX = 32;
 export const MESSAGE_LIMIT = 280;
 export const NAME_LIMIT = 60;
 
-const failureMessage = (
+export const failureMessage = (
   failure: ApiFailure,
   rangeText: string,
   recipient: string,
@@ -57,6 +59,9 @@ const failureMessage = (
   // cap is given, to protect the recipient's privacy.
   if (failure.code === 'PAGE_PAUSED')
     return COLLECT_COPY.pausedSupporter(recipient);
+  // Business Free's limits: their tips at this place are paused. Why is the business's own matter.
+  if (failure.code === 'TIPS_PAUSED_HERE')
+    return 'This person isn’t taking tips here right now. Nothing was charged.';
   if (failure.code === 'RATE_LIMITED')
     return 'That was a lot of tries. Please wait a minute, then try again.';
   if (failure.code === 'VALIDATION_FAILED')
@@ -220,6 +225,9 @@ export function useAppreciationForm({
   const [submitting, setSubmitting] = useState(false);
   // One key per draft (quote + message): retries and double taps reuse it, so one tip at most.
   const draftKey = useRef<string | null>(null);
+  // The draft whose payment may have started (PROVIDER_OUTCOME_UNKNOWN). Sent again it is the same
+  // tip, and only an answer about that tip clears it, so nothing in between may read as "not sent".
+  const uncertainKey = useRef<string | null>(null);
   // A tap made offline is sent when the connection comes back (states plan, Task 16), with the
   // same draft. Anything that starts a new draft cancels it.
   const armed = useRef<(() => void) | null>(null);
@@ -359,7 +367,9 @@ export function useAppreciationForm({
     }
     // Offline at the tap: send nothing now, say so, and send this same draft on reconnect.
     if (!navigator.onLine) {
-      waitForConnection();
+      if (uncertainKey.current && uncertainKey.current === draftKey.current)
+        setNotice(CHECK_UNREACHED);
+      else waitForConnection();
       return;
     }
     // Never pay without a current server quote for exactly this amount.
@@ -436,6 +446,7 @@ export function useAppreciationForm({
     )
       result = await createTip(key, body);
     if (result.ok) {
+      uncertainKey.current = null;
       try {
         // The receipt token stays in this tab: it never travels through the provider's pages.
         sessionStorage.setItem(
@@ -465,6 +476,18 @@ export function useAppreciationForm({
       return;
     }
     setSubmitting(false);
+    if (result.code === 'PROVIDER_OUTCOME_UNKNOWN') uncertainKey.current = key;
+    if (uncertainKey.current === key && result.code !== 'TIPPING_NOT_OPEN') {
+      setReachedUs(true);
+      if (result.code !== 'TIP_NOT_PAYABLE') {
+        setNotice(result.code === 'NETWORK' ? CHECK_UNREACHED : START_UNKNOWN);
+        return;
+      }
+      // That tip is over and never opened a payment: a fresh quote, and a new tip on the next tap.
+      uncertainKey.current = null;
+      if (await fetchQuote(amount)) setNotice(START_ENDED);
+      return;
+    }
     if (result.code === 'NETWORK' && !navigator.onLine) {
       // The retry found the connection gone: the same draft goes when it is back.
       waitForConnection();

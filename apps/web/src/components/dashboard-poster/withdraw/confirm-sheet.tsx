@@ -15,7 +15,7 @@ import {
   WITHDRAW_TIMING,
 } from '@/lib/poster-withdraw';
 import { OFFLINE_WITHDRAW } from '@/lib/poster-home';
-import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
+import { FEE_DIFFERENCE_NOTE, PIN_NOT_ASKED_HERE } from '@/lib/withdraw-state';
 import { bankLabel } from '@/lib/withdrawal-bank';
 import { buzz } from '../effects';
 import { Amount } from '../hidden-amount';
@@ -78,6 +78,8 @@ export function ConfirmSheet({
     }
     // Refused with words (useWithdraw set them as today's field error): said here, the bar reset.
     if (result.kind === 'refused' && result.message) return;
+    // Only the redesigned dashboard can ask for the withdrawal PIN.
+    if (result.kind === 'pin') return model.setError(PIN_NOT_ASKED_HERE);
     onClose();
     if (result.kind === 'blocked') onBlocked();
   };

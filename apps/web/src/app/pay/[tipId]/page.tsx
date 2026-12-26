@@ -14,14 +14,14 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
-// Rendered for each visit: the look waits for the dashboard_redesign switch, kept 15 seconds per web
+// Rendered for each visit: the look waits for the public_redesign switch, kept 15 seconds per web
 // instance (getPublicRedesignOn).
 export const instant = false;
 
 /**
  * TipMe's own payment page (spec 2026-12-22-own-checkout-design; boards PY1–PY4, owner 22 Dec 2026):
  * a supporter pays here instead of on the payment partner's page, in the Page Studio style of the page
- * being tipped, or the redesign (approved 25 Dec 2026) while the dashboard_redesign switch is on; a
+ * being tipped, or the redesign (approved 25 Dec 2026) while the public_redesign switch is on; a
  * switch that can't be read means today's. proxy.ts gives it its own policy, so it is always entered and left with a full load.
  */
 export default async function PayPage() {

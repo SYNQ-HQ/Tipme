@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   OPS_APPROVAL_STALE_REASONS,
+  FEATURE_SWITCHES,
+  FEATURE_SWITCH_CATALOGUE,
   SERIOUS_ACTION_WORDS,
   SERIOUS_ACTIONS,
 } from '../../../packages/contracts/dist/index.js';
@@ -138,6 +140,16 @@ test('refusals on money closes are specific; the server’s fixed words are the 
   assert.match(refusalWords(no(429, 'RATE_LIMITED')), /Nothing changed/);
   assert.match(refusalWords(no(409, 'ISSUE_RESOLVED')), /already resolved/);
   assert.match(refusalWords(no(409, 'PAYOUT_CHANGED')), /Nothing was done/);
+  // Every switch that needs another first is named, not only the PIN.
+  for (const code of ['SWITCH_NEEDS_ANOTHER_ON', 'SWITCH_NEEDED_BY_ANOTHER'])
+    for (const key of FEATURE_SWITCHES)
+      if (FEATURE_SWITCH_CATALOGUE[key].needs)
+        assert.ok(
+          refusalWords(no(409, code)).includes(
+            FEATURE_SWITCH_CATALOGUE[key].label,
+          ),
+          `${code} ${key}`,
+        );
   assert.match(refusalWords(no(403, 'FRESH_CODE_REQUIRED')), /code/);
   assert.equal(
     refusalWords(no(409, 'LAST_OWNER', { message: 'Server words.' })),

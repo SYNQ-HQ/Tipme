@@ -126,6 +126,9 @@ export function appWithdrawRefusal(code: string): string {
     return 'Your bank needs a check before money can go to it.';
   if (code === 'WITHDRAWALS_PAUSED')
     return 'Withdrawals are paused on your account.';
+  // The key already carried another amount: that withdrawal was recorded (as withdrawRefusal says it).
+  if (code === 'IDEMPOTENCY_CONFLICT')
+    return 'This withdrawal may already be on its way. Check your balance before asking again.';
   // The sheet can't ask for the withdrawal PIN yet (ADR-0017).
   if (isPinRefusal(code)) return PIN_NOT_ASKED_HERE;
   return 'That withdrawal didn’t go. Nothing left your App earnings.';

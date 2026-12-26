@@ -7,7 +7,7 @@ let asked: Promise<Switches> | null = null;
 interface Switches {
   /** dashboard_poster: the poster pages. */
   poster: boolean;
-  /** dashboard_redesign: the redesigned lost page. */
+  /** public_redesign: the redesigned lost page. */
   redesign: boolean;
 }
 const OFF: Switches = { poster: false, redesign: false };

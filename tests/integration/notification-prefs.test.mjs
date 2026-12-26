@@ -123,6 +123,7 @@ test('preferences default to on, and only true/false for the four known ones are
     newsEmails: false,
     // The daily referral summary email: on until the person turns it off.
     referralSummaryEmails: true,
+    updateEmails: true,
   });
   for (const body of [
     {
@@ -179,6 +180,7 @@ test('a PUT with both switches stores them', async () => {
     tipSound: false,
     newsEmails: false,
     referralSummaryEmails: true,
+    updateEmails: true,
   });
   assert.deepEqual(await readPrefs(cookie), {
     ...FOUR,
@@ -186,6 +188,7 @@ test('a PUT with both switches stores them', async () => {
     tipSound: false,
     newsEmails: false,
     referralSummaryEmails: true,
+    updateEmails: true,
   });
 });
 
@@ -208,6 +211,7 @@ test('a PUT without the new keys (an older client) leaves them unchanged', async
     tipSound: false,
     newsEmails: false,
     referralSummaryEmails: true,
+    updateEmails: true,
   });
 });
 
@@ -233,6 +237,7 @@ test("referralSummaryEmails reads true by default; a PUT turns it off; an older 
   const on = await call('PUT', '/v1/me/notification-preferences', cookie, {
     ...FOUR,
     referralSummaryEmails: true,
+    updateEmails: true,
   });
   assert.equal((await on.json()).data.referralSummaryEmails, true);
   assert.equal(
@@ -284,6 +289,24 @@ test('a login with no page (a business owner, a BRM) reads the referral summary 
   );
 });
 
+test('updateEmails reads true by default, turns off with or without a page, and an older client leaves it', async () => {
+  const withPage = (await recipient('+2348031290016', 'prefs_updates')).cookie;
+  const noPage = (await signIn(stack.api, '+2348031297717')).cookie;
+  for (const cookie of [withPage, noPage]) {
+    assert.equal((await readPrefs(cookie)).updateEmails, true);
+    const off = await call('PUT', '/v1/me/notification-preferences', cookie, {
+      ...FOUR,
+      updateEmails: false,
+    });
+    assert.equal(off.status, 200);
+    assert.equal((await off.json()).data.updateEmails, false);
+    await call('PUT', '/v1/me/notification-preferences', cookie, FOUR);
+    const after = await readPrefs(cookie);
+    assert.equal(after.updateEmails, false);
+    assert.equal(after.guideEmails, FOUR.guideEmails);
+  }
+});
+
 test('an unknown key is still refused 400', async () => {
   const { cookie } = await recipient('+2348031290014', 'prefs_unknown');
   for (const body of [
@@ -324,6 +347,7 @@ test('turned off: no tip email, no milestone notice, no weekly-report notice or 
     tipSound: true,
     newsEmails: false,
     referralSummaryEmails: true,
+    updateEmails: true,
   });
 
   await tip('prefs_quiet');

@@ -16,7 +16,7 @@ import { PubTipStyles } from './pub-tip-styles';
 import { pubButton } from './pub-parts';
 import { ReportCard, ReportLink, TipReporting } from './tip-report';
 
-// The redesigned tip page (approved on the review board, 25 Dec 2026), behind the dashboard_redesign
+// The redesigned tip page (approved on the review board, 25 Dec 2026), behind the public_redesign
 // switch: a person's page, a campaign's page and a staff member's page at a business. Each takes
 // exactly what today's page read; pages with a Page Studio design keep their own look.
 

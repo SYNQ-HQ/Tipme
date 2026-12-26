@@ -30,6 +30,7 @@ import {
   FEE_DIFFERENCE_NOTE,
   NOTHING_YET,
   partsView,
+  PIN_NOT_ASKED_HERE,
 } from '@/lib/withdraw-state';
 import { ExtraNotices, PartList } from '@/components/dashboard/withdraw-parts';
 import { Money } from '@/components/money';
@@ -213,6 +214,7 @@ export default function WithdrawPage({
     raw,
     amount,
     error,
+    setError,
     checked,
     unsure,
     done,
@@ -225,6 +227,11 @@ export default function WithdrawPage({
     derived,
     money,
   } = useWithdraw();
+  const submit = async () => {
+    const result = await send();
+    // Only the redesigned dashboard can ask for the withdrawal PIN.
+    if (result.kind === 'pin') setError(PIN_NOT_ASKED_HERE);
+  };
 
   const summary = balance.data;
   if (balance.error === 'load')
@@ -494,7 +501,7 @@ export default function WithdrawPage({
                 className="withdraw__form"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void send();
+                  void submit();
                 }}
                 noValidate
               >

@@ -49,7 +49,7 @@ No fee, ledger posting or payout amount changes. Someone with a stolen session c
 ## Rollout and rollback
 
 - Migration `0181_withdrawal_pin` only adds: a table and one allowed code purpose. The previous release runs on it unchanged.
-- Only the redesigned Withdraw asks for the PIN, so the switch goes on only while `dashboard_redesign` is on, and that one can't go off while this one is on (`needs` in the catalogue, checked under a lock). Today's Business and App earnings screens don't ask for it: with the switch on they say the PIN is needed and nothing was sent. An owner with no page also needs a screen to set one. Turn it on after those screens ship. Turn it on only when every API copy runs a release that checks the PIN: an older copy would not ask.
+- Only the redesigned screens ask for the PIN, so the switch goes on only while `dashboard_redesign` is on, and that one can't go off while this one is on (`needs` in the catalogue, checked under a lock). The redesigned Business and App earnings screens ask for it too, and an owner with no page can set one there. The old screens don't ask: with the switch on they say the PIN is needed and nothing was sent. Turn it on only when every API copy runs a release that checks the PIN: an older copy would not ask.
 - Turning it off is the rollback: withdrawals ask for nothing, and PINs, locks and waits are kept for when it is on again.
 - Changing `AUTH_CODE_SECRET` makes every PIN wrong. Turn the switch off first and clear the table as part of that change, or people will be locked out one by one.
 
