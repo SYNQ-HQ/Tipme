@@ -41,7 +41,11 @@ export const weeklyReport = defineMailType({
           {
             kind: 'button',
             label: 'See the whole week',
-            href: mailLink(ctx, '/dashboard/reports', 'open_report'),
+            href: mailLink(
+              ctx,
+              `/dashboard/reports/${data.isoWeek}`,
+              'open_report',
+            ),
           },
         ],
         reason:
