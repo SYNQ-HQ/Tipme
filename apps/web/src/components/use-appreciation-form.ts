@@ -742,6 +742,27 @@ export function useAppreciationForm({
     setNameError('');
     newDraft();
   };
+  // On a slow phone the form is on screen before this script runs, and it goes on showing what was
+  // typed or tapped in that time. Take it as theirs: otherwise the page shows one amount and Tip
+  // sends the preselected one, and a note is left out. After the link's amount above, which the
+  // person's own choice beats.
+  useEffect(() => {
+    const typed = customField.current?.value;
+    const tapped = form.current?.querySelector<HTMLInputElement>(
+      'fieldset input[type="radio"]:checked',
+    )?.value;
+    const preset = presets.find((p) => String(p.minor) === tapped);
+    if (typed) typeAmount(typed);
+    else if (tapped === 'other') {
+      setSelection('other');
+      choseAmount.current = true;
+      choiceMade.current = 'tapped';
+    } else if (preset && tapped !== selection) choosePreset(preset.minor);
+    if (messageField.current?.value) typeMessage(messageField.current.value);
+    if (nameField.current?.value) typeName(nameField.current.value);
+    // Once, on arrival: from here on the controls answer for themselves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /** A tick box whose answer goes with the tip, so ticking it starts a new draft. */
   const chooseNoteMayShow = (on: boolean) => {
     setNoteMayShow(on);
