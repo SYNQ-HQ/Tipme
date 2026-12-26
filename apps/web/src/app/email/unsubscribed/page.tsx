@@ -31,7 +31,7 @@ export const instant = false;
  * The poster page (the public pages board's U1, 16 Dec 2026: the account frame, purple poster
  * beside one calm card) while the dashboard_poster switch is on, or for a person on the preview list
  * who chose it; today's page otherwise, and on a failed read (getGivePosterOn, as /give). The
- * redesign (25 Dec 2026) comes first while its own dashboard_redesign switch is on. All run
+ * redesign (25 Dec 2026) comes first while its own public_redesign switch is on. All run
  * useUnsubscribe, so the token and the one request are the same.
  */
 export default async function UnsubscribedPage() {

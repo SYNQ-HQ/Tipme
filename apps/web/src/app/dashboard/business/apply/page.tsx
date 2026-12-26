@@ -4,6 +4,7 @@ import { RedesignBusinessApply } from '@/components/dashboard-redesign/business-
 import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import { ApplyForm } from './apply-form';
 
 export const metadata: Metadata = { title: 'Create your business' };
@@ -16,7 +17,7 @@ export const instant = false;
  * poster form with its live table card while dashboard_poster is on, else the first form. All call
  * useApplyForm(), so the fields, rules and request are the same. A failed switch read is off.
  */
-export default async function ApplyPage() {
+async function ApplyPage() {
   const [redesign, poster] = await Promise.all([
     getDashboardRedesignOn(),
     getDashboardPosterOn(),
@@ -29,3 +30,5 @@ export default async function ApplyPage() {
     </RedesignOr>
   );
 }
+
+export default drawnPage(ApplyPage);

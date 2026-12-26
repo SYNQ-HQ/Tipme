@@ -13,7 +13,7 @@ type Screen = {
 
 /**
  * Confirming an email from its link, redesigned (approved on the review board, 25 Dec 2026), behind
- * the dashboard_redesign switch. The token's handling is today's (useVerifyLink); a check that got no
+ * the public_redesign switch. The token's handling is today's (useVerifyLink); a check that got no
  * answer says so and can be sent again, instead of calling the link bad.
  */
 export function RedesignVerifyEmail() {

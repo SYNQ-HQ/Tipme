@@ -49,8 +49,8 @@ export type Block =
       kind: 'facts';
       rows: { label: string; value: string; before?: boolean }[];
     }
-  /** Numbered purple dots. */
-  | { kind: 'steps'; items: string[] }
+  /** Numbered purple dots: 1, 2, 3, or the `numbers` staff typed. */
+  | { kind: 'steps'; items: string[]; numbers?: number[] }
   /** Wells side by side, a large value over a small label. */
   | { kind: 'stats'; items: { value: string; label: string }[] }
   /** A purple panel; its title is a link when `href` is set. */
@@ -60,7 +60,24 @@ export type Block =
   /** A paragraph whose spans may be bold (staff announcements). */
   | { kind: 'rich'; spans: Span[] }
   /** A bulleted list; each item is spans (staff announcements). */
-  | { kind: 'bullets'; items: Span[][] };
+  | { kind: 'bullets'; items: Span[][] }
+  /** A heading between sections. The last three are for the designed letters (`look: 'poster'`). */
+  | { kind: 'heading'; text: string }
+  /** A black card of its own: a label, one very large text, a line. */
+  | { kind: 'card'; label: string; value: string; text: string }
+  /** A picture across the letter. */
+  | ({ kind: 'picture' } & Picture);
+
+/** A picture the website serves (`path`, from its root), at twice the size it is shown. */
+export interface Picture {
+  path: string;
+  /** For a moving picture: the still one, for people who asked for less motion. */
+  still?: string;
+  width: number;
+  height: number;
+  /** Says what the picture says: mail apps often block pictures. */
+  alt: string;
+}
 
 /** A run of plain text, bold or not. */
 export interface Span {
@@ -68,12 +85,15 @@ export interface Span {
   bold: boolean;
 }
 
+/** Escaped text whose line breaks show. */
+export const lines = (text: string) => e(text).replace(/\n/g, '<br>');
+
 const spansHtml = (spans: Span[]) =>
   spans
     .map((span) =>
       span.bold
-        ? `<strong style="font-weight:700;">${e(span.text)}</strong>`
-        : e(span.text),
+        ? `<strong style="font-weight:700;">${lines(span.text)}</strong>`
+        : lines(span.text),
     )
     .join('');
 const spansText = (spans: Span[]) => spans.map((span) => span.text).join('');
@@ -109,6 +129,10 @@ export interface Letter {
     /** Keep the opening sentence in the card instead of moving it onto the slab. */
     lead?: 'card';
   };
+  /** Always the poster letter, whatever the switch says (the designed announcements). */
+  look?: 'poster';
+  /** A picture on top of the poster letter's slab. */
+  picture?: Picture;
 }
 
 // The logo (apps/web/public/email, drawn from the owner's files by scripts/design/brand-assets.mjs):
@@ -242,7 +266,7 @@ function blockHtml(block: Block): [string, number] {
       const rows = block.items
         .map(
           (item, i) =>
-            `<tr><td width="40" style="width:40px;padding:0 0 10px;vertical-align:top;"><div style="width:28px;height:28px;line-height:28px;border-radius:50%;background:${BRAND};color:${WHITE};text-align:center;font-size:13px;font-weight:700;">${i + 1}</div></td><td class="tm-ink" style="padding:4px 0 10px;vertical-align:top;font-size:15px;line-height:1.45;color:${INK};">${e(item)}</td></tr>`,
+            `<tr><td width="40" style="width:40px;padding:0 0 10px;vertical-align:top;"><div style="width:28px;height:28px;line-height:28px;border-radius:50%;background:${BRAND};color:${WHITE};text-align:center;font-size:13px;font-weight:700;">${block.numbers?.[i] ?? i + 1}</div></td><td class="tm-ink" style="padding:4px 0 10px;vertical-align:top;font-size:15px;line-height:1.45;color:${INK};">${e(item)}</td></tr>`,
         )
         .join('');
       return [table(rows), 20];
@@ -296,6 +320,10 @@ function blockHtml(block: Block): [string, number] {
         ),
         18,
       ];
+    case 'heading':
+    case 'card':
+    case 'picture':
+      throw new Error(`${block.kind} is drawn only by the poster letter`);
   }
 }
 
@@ -319,7 +347,9 @@ function blockText(block: Block): string {
         )
         .join('\n');
     case 'steps':
-      return block.items.map((item, i) => `${i + 1}. ${item}`).join('\n');
+      return block.items
+        .map((item, i) => `${block.numbers?.[i] ?? i + 1}. ${item}`)
+        .join('\n');
     case 'stats':
       return block.items
         .map((item) => `${item.value} ${item.label}`)
@@ -336,6 +366,12 @@ function blockText(block: Block): string {
       return spansText(block.spans);
     case 'bullets':
       return block.items.map((item) => `- ${spansText(item)}`).join('\n');
+    case 'heading':
+      return block.text;
+    case 'card':
+      return [block.label, block.value, block.text].filter(Boolean).join('\n');
+    case 'picture':
+      return `[${block.alt}]`;
   }
 }
 
@@ -363,9 +399,11 @@ export function letter(input: Letter, ctx: MailContext): RenderedMail {
     ? `<p class="tm-tag" style="margin:0 0 14px;font-size:13px;font-weight:700;color:${BRAND_DEEP};">${SHIELD}${SAFETY}</p>`
     : '';
 
-  const body = input.slab
-    ? `<tr><td class="tm-slab" bgcolor="${BRAND}" style="background:${BRAND};border-radius:24px;padding:30px 30px 28px;font-family:${SANS};color:${WHITE};">${tag}<h1 class="tm-slab-h" style="margin:0;font-family:${SERIF};font-size:34px;font-weight:400;line-height:1.08;color:${WHITE};">${e(input.heading)}</h1><p class="tm-amount" style="font-size:64px;margin:18px 0 0;font-family:${MONEY};font-weight:700;font-variant-numeric:tabular-nums;line-height:1;color:${WHITE};">${e(input.slab.amount)}</p><p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:${SLAB_LINE};">${e(input.slab.line)}</p></td></tr>${input.blocks.length ? `<tr><td style="padding:0 4px;">${blocksTable(input.blocks, 26)}</td></tr>` : ''}`
-    : `<tr><td class="tm-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:24px;padding:28px;font-family:${SANS};color:${INK};">${tag}<h1 class="tm-ink" style="margin:0;font-family:${SERIF};font-size:31px;font-weight:400;line-height:1.1;color:${INK};">${e(input.heading)}</h1>${input.blocks.length ? blocksTable(input.blocks, null) : ''}</td></tr>`;
+  // Drawn only when it is the letter sent: the poster letter has pieces this one doesn't.
+  const body = () =>
+    input.slab
+      ? `<tr><td class="tm-slab" bgcolor="${BRAND}" style="background:${BRAND};border-radius:24px;padding:30px 30px 28px;font-family:${SANS};color:${WHITE};">${tag}<h1 class="tm-slab-h" style="margin:0;font-family:${SERIF};font-size:34px;font-weight:400;line-height:1.08;color:${WHITE};">${e(input.heading)}</h1><p class="tm-amount" style="font-size:64px;margin:18px 0 0;font-family:${MONEY};font-weight:700;font-variant-numeric:tabular-nums;line-height:1;color:${WHITE};">${e(input.slab.amount)}</p><p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:${SLAB_LINE};">${e(input.slab.line)}</p></td></tr>${input.blocks.length ? `<tr><td style="padding:0 4px;">${blocksTable(input.blocks, 26)}</td></tr>` : ''}`
+      : `<tr><td class="tm-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:24px;padding:28px;font-family:${SANS};color:${INK};">${tag}<h1 class="tm-ink" style="margin:0;font-family:${SERIF};font-size:31px;font-weight:400;line-height:1.1;color:${INK};">${e(input.heading)}</h1>${input.blocks.length ? blocksTable(input.blocks, null) : ''}</td></tr>`;
 
   const settings = ctx.unsubscribeUrl
     ? ` <a href="${e(ctx.unsubscribeUrl)}" style="color:${MUTED};">Email settings</a>.`
@@ -374,16 +412,18 @@ export function letter(input: Letter, ctx: MailContext): RenderedMail {
 
   // Hidden filler after the preheader keeps clients from running the body text into the preview.
   const filler = '&#847;&zwnj;&nbsp;'.repeat(40);
-  const html = ctx.poster
-    ? posterHtml(input, ctx, {
-        preheader,
-        logo: logoHtml(ctx),
-        classic: blockHtml,
-      })
-    : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(input.subject)}</title>${STYLE}</head><body class="tm-paper" style="margin:0;padding:0;background:${PAPER};"><div data-preheader style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:${PAPER};">${e(preheader)}${filler}</div>${table(`<tr><td class="tm-outer" align="center" style="padding:28px 12px 36px;">${table(`${logoHtml(ctx)}${body}${footer}`, ' style="max-width:600px;"')}</td></tr>`, ` class="tm-paper" bgcolor="${PAPER}" style="background:${PAPER};"`)}</body></html>`;
+  const html =
+    ctx.poster || input.look === 'poster'
+      ? posterHtml(input, ctx, {
+          preheader,
+          logo: logoHtml(ctx),
+          classic: blockHtml,
+        })
+      : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${e(input.subject)}</title>${STYLE}</head><body class="tm-paper" style="margin:0;padding:0;background:${PAPER};"><div data-preheader style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:${PAPER};">${e(preheader)}${filler}</div>${table(`<tr><td class="tm-outer" align="center" style="padding:28px 12px 36px;">${table(`${logoHtml(ctx)}${body()}${footer}`, ' style="max-width:600px;"')}</td></tr>`, ` class="tm-paper" bgcolor="${PAPER}" style="background:${PAPER};"`)}</body></html>`;
 
   const text = [
     ...(input.tag ? [SAFETY, ''] : []),
+    ...(input.picture ? [`[${input.picture.alt}]`, ''] : []),
     input.heading,
     '',
     ...(input.slab ? [input.slab.amount, input.slab.line, ''] : []),

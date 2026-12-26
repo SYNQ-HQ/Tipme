@@ -16,9 +16,8 @@ import {
 } from '@/components/ops/ops-poster-parts';
 import { ReasonAction } from '@/components/ops/reason-action';
 import {
-  announcementKind,
-  announcementTo,
   peopleCount,
+  reachWords,
   stateWords,
 } from '@/lib/ops-announcement-words';
 import { when } from '@/lib/ops-client';
@@ -113,7 +112,7 @@ export function PosterAnnouncements() {
         hi={HI}
         big={<GiantCount value={announcementsBig(list)} label={HI} />}
         say={{
-          text: 'Such as a change to fees. Sending needs a second person.',
+          text: 'Such as a greeting, or a change to fees. Sending needs a second person.',
           highlight: 'Sending needs a second person.',
         }}
         sticker={{ kind: 'bell', tilt: 12 }}
@@ -130,8 +129,8 @@ export function PosterAnnouncements() {
       {list && (
         <div className="ops-dps-page ops-today">
           <p>
-            It reaches only people whose email settings allow news and
-            announcements, and each email has the unsubscribe link.
+            The kind you choose decides who gets it: everyone, or only people
+            who turned on news.
           </p>
           {!setUp && (
             <StandingWarning dense title="Announcement email isn’t set up">
@@ -317,11 +316,8 @@ function Editor({
           <h3 id={`${id}-send`}>Send</h3>
           {outcome && <ActionOutcome outcome={outcome} />}
           <p data-testid="announcement-audience">
-            {announcementKind(open.kind)},{' '}
-            {open.kind === 'service'
-              ? 'everyone with a confirmed email'
-              : announcementTo(open).toLowerCase()}
-            : <strong>{peopleCount(open.audienceCount ?? 0)}</strong> now. It is
+            {reachWords(open)}:{' '}
+            <strong>{peopleCount(open.audienceCount ?? 0)}</strong> now. It is
             counted again when sending starts.
           </p>
           {open.audienceCount === 0 && open.kind === 'news' && (

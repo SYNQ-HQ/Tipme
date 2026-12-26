@@ -167,6 +167,24 @@ test('what counts as a change of the choice', () => {
   assert.equal(kind(null, { ...saved, memberIds: ['b', 'c', 'e'] }), 'change');
 });
 
+test('a choice whose people have all gone, at a place with no staff left, is filled anywhere', () => {
+  const saved = { locationId: 'new', memberIds: ['z'] };
+  const next = { locationId: 'old', memberIds: ['b', 'c', 'd'] };
+  const kind = (choice, team) =>
+    freeChoiceChange({ places, members: team, choice, next });
+  const zLeft = members.filter((m) => m.memberId !== 'z');
+  assert.equal(kind(saved, zLeft), 'fill');
+  // An owner on the team there takes no seat: still nobody the choice names.
+  const owner = member('o', 'new', 1, { owner: true });
+  assert.equal(kind(saved, [...zLeft, owner]), 'fill');
+  // Staff they could pick are still there: going elsewhere moves the choice.
+  assert.equal(kind(saved, [...zLeft, member('y', 'new', 2)]), 'change');
+  // A place chosen for its owners alone still stands while one is there.
+  const ownersOnly = { locationId: 'new', memberIds: [] };
+  assert.equal(kind(ownersOnly, [...zLeft, owner]), 'change');
+  assert.equal(kind(ownersOnly, zLeft), 'fill');
+});
+
 test('the choice opens again 30 days after the last change', () => {
   assert.equal(freeChoiceOpensAt(null, day(1)), null);
   assert.deepEqual(freeChoiceOpensAt(day(1), day(30)), day(31));

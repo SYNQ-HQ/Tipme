@@ -722,6 +722,23 @@ test('the right PIN pays once; a retry by its key is never judged', async (t) =>
   assert.equal(failures, 0);
 });
 
+test('a key refused for the PIN or an old price records nothing, so the same one still pays', async (t) => {
+  const { db, set } = await withPin(t);
+  await set('4826');
+  const fake = partner();
+  const idempotencyKey = randomUUID();
+  const by = (pin, over = {}) =>
+    buy(db, fake, { idempotencyKey, pin: entry(pin), ...over });
+  assert.equal(await codeOf(by('9999')), 'WITHDRAWAL_PIN_WRONG');
+  assert.equal(
+    await codeOf(by('4826', { expectedAmountMinor: 200000n })),
+    'PRO_PRICE_CHANGED',
+  );
+  assert.equal(fake.collects.length, 0);
+  assert.equal((await by('4826')).status, 'PAID');
+  assert.equal(fake.collects.length, 1);
+});
+
 test('wrong tries here and on withdrawals count together: the fifth locks both', async (t) => {
   const { db, set } = await withPin(t);
   await set('4826');

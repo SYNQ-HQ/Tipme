@@ -24,7 +24,7 @@ const ToDashboard = () => (
 
 /**
  * The person's own reset link, redesigned (approved on the review board, 25 Dec 2026), behind the
- * dashboard_redesign switch. Every read, request and answer is today's (useResetFlow and
+ * public_redesign switch. Every read, request and answer is today's (useResetFlow and
  * account-reset-flow.ts): nothing changes until they confirm. No heart on the question itself.
  */
 export function RedesignReset() {

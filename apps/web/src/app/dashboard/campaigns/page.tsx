@@ -2,6 +2,7 @@ import { PosterCampaigns } from '@/components/dashboard-poster/campaigns/poster-
 import { RedesignCampaigns } from '@/components/dashboard-redesign/campaigns';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import CampaignsPage from './campaigns-view';
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
@@ -13,7 +14,7 @@ export const instant = false;
  * Campaigns while the dashboard_poster switch is on, today's page otherwise. All call useCampaigns(), so the reads are the same. The switch is read on the server for each
  * request; a failed read is off.
  */
-export default async function Page() {
+async function Page() {
   if (await getDashboardRedesignOn()) return <RedesignCampaigns />;
   return (await getDashboardPosterOn()) ? (
     <PosterCampaigns />
@@ -21,3 +22,5 @@ export default async function Page() {
     <CampaignsPage />
   );
 }
+
+export default drawnPage(Page);
