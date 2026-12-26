@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Connect } from '@/components/pub/connect';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { ConsentView } from './consent-view';
 import './consent.css';
 
@@ -11,6 +13,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function AuthorizePage() {
-  return <ConsentView />;
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is
+// rendered for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
+/** The redesign (25 Dec 2026) while its switch is on; today's page otherwise, and on a failed read. */
+export default async function AuthorizePage() {
+  return (await getPublicRedesignOn()) ? <Connect /> : <ConsentView />;
 }

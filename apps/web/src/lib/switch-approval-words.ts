@@ -3,8 +3,8 @@ import type { OpsFeatureSwitch } from '@tipme/contracts';
 /**
  * Admin Switches page: the change button's words and the hint beside it. A money switch waits for a
  * second person; one that only closes (live payments, spec 2026-12-14) turns off at once and asks a
- * second person, when one is available, only to turn back on. So does one that everybody sees at once
- * (the redesigned public pages), in its own words: no money moves.
+ * second person, when one is available, only to turn back on. So does one that reaches many people at once
+ * (the redesigned public pages, the automatic emails), in its own words: no money moves.
  */
 export function switchApprovalWords(
   // `secondPerson` is absent from an API older than the field.
@@ -27,7 +27,7 @@ export function switchApprovalWords(
     return to
       ? {
           submit: 'Ask for approval',
-          hint: 'Everyone sees this at once, so another qualified person approves. A lone admin turns it on alone, with an alert.',
+          hint: 'This reaches many people at once, so another qualified person approves. A lone admin turns it on alone, with an alert.',
         }
       : {
           submit: 'Turn off now',

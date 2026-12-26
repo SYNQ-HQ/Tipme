@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAIL_TYPES, mailLink, renderMail } from '../dist/index.js';
+import {
+  GETTING_STARTED_TYPES,
+  MAIL_TYPES,
+  mailLink,
+  renderMail,
+} from '../dist/index.js';
 import { letter } from '../dist/templates/layout.js';
 import { naira, nairaWhole } from '../dist/templates/money.js';
 import { preheaderOf } from './preheader.mjs';
@@ -164,6 +169,8 @@ const loadsOnlyTheLogo = (html, origin, label) => {
 
 test('an email loads only the logo from the web origin', () => {
   for (const [id, type] of Object.entries(MAIL_TYPES)) {
+    // These wear a picture of their own (getting-started.test.mjs), from the same place.
+    if (GETTING_STARTED_TYPES.includes(id)) continue;
     const out = renderMail(id, type.sample, withSettings);
     for (const html of [out.html, out.snapshot?.html].filter(Boolean))
       loadsOnlyTheLogo(html, 'https://usetipme.xyz', id);

@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useContext, useState, type FormEvent } from 'react';
 import type { ConnectedAppView } from '@tipme/contracts';
 import { useConnectedApps } from '@/app/dashboard/settings/sections/use-connected-apps';
 import {
@@ -8,7 +8,7 @@ import {
   useRemoveRecovery,
   type useRecoveryEmail,
 } from '@/app/dashboard/settings/sections/use-security';
-import { useRecipient } from '@/components/account/recipient-context';
+import { RecipientContext } from '@/components/account/recipient-context';
 import { whenUsed } from '@/lib/developers/developer-words';
 import { APP_NEVER, SCOPE_WORDS, siteLabel } from '@/lib/oauth/scope-words';
 import type { SettingsSheet } from '@/lib/redesign-settings';
@@ -29,7 +29,10 @@ import { DigitsField, PinPanel } from './withdraw-pin';
 type Say = (words: string) => void;
 type Recovery = ReturnType<typeof useRecoveryEmail>;
 
-/** Every way in, the withdrawal PIN, and where the account is open. */
+/**
+ * Every way in, the withdrawal PIN, and where the account is open. A login with no page has its ways
+ * in and its devices only: the rest is about a page.
+ */
 export function SettingsSecurity({
   sheet,
   open,
@@ -41,7 +44,7 @@ export function SettingsSecurity({
   say: Say;
   recovery: Recovery;
 }) {
-  const { profile } = useRecipient();
+  const profile = useContext(RecipientContext)?.profile;
   const email = useEmailChange();
   const { status } = recovery;
   return (
@@ -70,7 +73,7 @@ export function SettingsSecurity({
             after={status?.confirmed === false && <i className="dr-need" />}
             onClick={() => open('recovery')}
           />
-          {profile.emailVerified && (
+          {profile?.emailVerified && (
             <Switch
               title="Show my email on my page"
               on={profile.emailPublic}
@@ -85,18 +88,23 @@ export function SettingsSecurity({
               }
             />
           )}
-          {profile.phone && (
+          {profile?.phone && (
             <p className="dr-fine">Phone number on file: {profile.phone}</p>
           )}
         </div>
-        <Pin say={say} />
+        {profile && <Pin say={say} />}
       </div>
       <div className="dr-setcol">
         <Devices say={say} />
-        <Apps say={say} />
+        {profile && <Apps say={say} />}
       </div>
       {sheet === 'email' && (
-        <EmailSheet email={email} say={say} onClose={() => open(null)} />
+        <EmailSheet
+          email={email}
+          hasPage={Boolean(profile)}
+          say={say}
+          onClose={() => open(null)}
+        />
       )}
       {sheet === 'recovery' && status && (
         <RecoverySheet
@@ -111,10 +119,12 @@ export function SettingsSecurity({
 
 function EmailSheet({
   email,
+  hasPage,
   say,
   onClose,
 }: {
   email: ReturnType<typeof useEmailChange>;
+  hasPage: boolean;
   say: Say;
   onClose: () => void;
 }) {
@@ -186,11 +196,13 @@ function EmailSheet({
           }}
           error={email.emailNote}
         />
-        <p className="dr-slip">
-          <b>For 72 hours after</b>
-          You can’t change your bank or your withdrawal PIN. Withdrawals to your
-          current bank carry on.
-        </p>
+        {hasPage && (
+          <p className="dr-slip">
+            <b>For 72 hours after</b>
+            You can’t change your bank or your withdrawal PIN. Withdrawals to
+            your current bank carry on.
+          </p>
+        )}
         <Main busy={busy} disabled={!email.email.trim()}>
           Send a code to it
         </Main>

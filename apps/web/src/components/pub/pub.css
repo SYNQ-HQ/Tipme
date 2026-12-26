@@ -58,6 +58,7 @@ html:has(
   --pub-line: #d4d0de;
   --pub-edge: #807a8c;
   --pub-go: #7a32f9;
+  --pub-go-ink: #ffffff;
   --pub-focus: #6a22ea;
   --pub-bad: #b3261e;
   --pub-bad-ground: #fdeceb;
@@ -219,7 +220,7 @@ html:has(
 }
 .pub-b--go {
   background: var(--pub-go);
-  color: #ffffff;
+  color: var(--pub-go-ink);
 }
 .pub-b--danger {
   background: #b3261e;
@@ -820,6 +821,36 @@ html:has(
   .pub-two {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- a referral link, passed through ---------- */
+.pub-hello {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+  padding: 20px 0 60px;
+  text-align: center;
+}
+.pub-hello h1 {
+  color: inherit;
+  font: inherit;
+  font-size: clamp(36px, 5.6vw, 56px);
+  font-weight: 700;
+  letter-spacing: -0.055em;
+  line-height: 1.03;
+  text-wrap: balance;
+}
+.pub-hello p {
+  margin-top: 12px;
+  font-size: 17px;
+}
+.pub-hello .pub-b {
+  max-width: 320px;
+  background: #ffffff;
+  color: #0b0b0b;
 }
 
 /* ---------- a page that isn't open ---------- */

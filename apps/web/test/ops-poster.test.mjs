@@ -350,6 +350,18 @@ test('a decided request reads as the reference History row: who decided, or what
   const row = (status, decidedByHint = null) => ({ status, decidedByHint });
   assert.equal(approvalDecision(row('approved', 'Ada')), 'Approved by Ada');
   assert.equal(approvalDecision(row('approved')), 'Approved and done');
+  // Staging only: your own request, approved by you.
+  const own = {
+    ...row('approved', 'k•••@tipme.example'),
+    mine: true,
+    requestedBy: 'u1',
+    decidedBy: 'u1',
+  };
+  assert.equal(approvalDecision(own), 'Approved by you');
+  assert.equal(
+    approvalDecision({ ...own, decidedBy: 'u2' }),
+    'Approved by k•••@tipme.example',
+  );
   // The reference's word: Decline (today's page says Reject; the same request either way).
   assert.equal(approvalDecision(row('rejected', 'Tunde')), 'Declined by Tunde');
   assert.equal(approvalDecision(row('rejected')), 'Declined');

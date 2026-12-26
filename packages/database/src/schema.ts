@@ -228,7 +228,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -264,7 +264,7 @@ export const emailCodeLockouts = pgTable(
     primaryKey({ columns: [table.email, table.purpose] }),
     check(
       'email_code_purpose_lockouts_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite')`,
     ),
   ],
 );
@@ -3627,8 +3627,18 @@ export const businessInvitations = pgTable(
     acceptedBy: uuid('accepted_by').references(() => users.id),
     declinedAt: timestamp('declined_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    // The emailed code that approved an owner's invitation; one code makes one. No foreign key: codes
+    // are purged long before invitations.
+    ownerCodeId: uuid('owner_code_id').unique(),
+    // Cancelled by the release that brought the codes in, not by a person: it can be sent again.
+    revokedForCode: boolean('revoked_for_code').notNull().default(false),
   },
   (table) => [
+    // Nobody can be waiting to become an owner without a code, whichever release made the invitation.
+    check(
+      'business_invitations_owner_code',
+      sql`manager_role IS DISTINCT FROM 'owner' OR owner_code_id IS NOT NULL OR accepted_at IS NOT NULL OR declined_at IS NOT NULL OR revoked_at IS NOT NULL`,
+    ),
     check('business_invitations_kind', sql`kind IN ('staff', 'manager')`),
     check(
       'business_invitations_target',

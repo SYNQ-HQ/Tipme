@@ -34,6 +34,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'developer_api',
     'developer_app_fees',
     'developer_test_mode',
+    'getting_started_emails',
     'giving',
     'giving_collect',
     'live_payments',
@@ -73,6 +74,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'own_checkout' ||
       key === 'dashboard_redesign' ||
       key === 'public_redesign' ||
+      key === 'getting_started_emails' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -496,11 +498,11 @@ test('live_payments is a money switch, seeded on, closed by default, with no var
   assert.doesNotMatch(entry.description, /bachs/i);
 });
 
-test('only live_payments and public_redesign close alone, and every switch but live_payments seeds at its default', async () => {
+test('only live_payments, public_redesign and getting_started_emails close alone, and every switch but live_payments seeds at its default', async () => {
   const { featureSwitchSeed } = await import('../dist/index.js');
   for (const key of FEATURE_SWITCHES) {
     if (key === 'live_payments') continue;
-    if (key !== 'public_redesign')
+    if (!['public_redesign', 'getting_started_emails'].includes(key))
       assert.equal(FEATURE_SWITCH_CATALOGUE[key].closesAlone, undefined, key);
     assert.equal(
       featureSwitchSeed(key),
@@ -584,19 +586,46 @@ test('public_redesign is its own switch, off by default, moves no money, and nee
   assert.match(entry.description, /Off,/);
 });
 
-test('a second person: money switches, and public_redesign to turn on only', async () => {
+test('a second person: money switches, and public_redesign and getting_started_emails to turn on only', async () => {
   const { featureSwitchNeedsSecondPerson: needs } =
     await import('../dist/index.js');
   assert.equal(needs('public_redesign', true), true);
   assert.equal(needs('public_redesign', false), false);
+  assert.equal(needs('getting_started_emails', true), true);
+  assert.equal(needs('getting_started_emails', false), false);
   assert.equal(needs('live_payments', true), true);
   assert.equal(needs('live_payments', false), false);
   for (const key of FEATURE_SWITCHES) {
-    if (key === 'public_redesign' || key === 'live_payments') continue;
+    if (
+      ['public_redesign', 'getting_started_emails', 'live_payments'].includes(
+        key,
+      )
+    )
+      continue;
     const { money } = FEATURE_SWITCH_CATALOGUE[key];
     assert.equal(needs(key, true), money, key);
     assert.equal(needs(key, false), money, key);
   }
+});
+
+// The four automatic emails (owner-approved, 26 Dec 2026): on, they mail people by themselves, so it
+// takes a second person as an announcement does; off is one person's, at once.
+test('getting_started_emails is off by default, moves no money, and says who it mails and how to stop', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.getting_started_emails;
+  assert.equal(entry.label, 'Getting started emails');
+  assert.equal(entry.money, false);
+  assert.equal(entry.secondPerson, true);
+  assert.equal(entry.closesAlone, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env, null);
+  assert.equal(entry.notBuilt, undefined);
+  for (const words of [
+    /once/,
+    /one a week/,
+    /last 10 days/,
+    /Off, none is sent/,
+  ])
+    assert.match(entry.description, words);
 });
 
 // The withdrawal PIN (owner, 24 Dec 2026; ADR-0017).

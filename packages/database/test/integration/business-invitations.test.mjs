@@ -16,7 +16,13 @@ import {
   searchInvitees,
   setInvitationBlock,
 } from '../../dist/index.js';
-import { seedBusiness, seedManager, seedMember } from './business-fixtures.mjs';
+import {
+  inviteOwner,
+  seedBusiness,
+  seedManager,
+  seedMember,
+} from './business-fixtures.mjs';
+import { queuedMail } from '../../dist/test-support.js';
 import { useDatabase } from './helpers.mjs';
 
 // TipMe for businesses, PR B3 Task 11: invitations by email, one-time link or TipMe username. A
@@ -126,9 +132,14 @@ test('business invitations', async (t) => {
           verified: true,
         },
       );
-      const accepted = await acceptBusinessInvitation(database.db, ADA.userId, {
-        code,
-      });
+      const accepted = await acceptBusinessInvitation(
+        database.db,
+        sealing,
+        ADA.userId,
+        {
+          code,
+        },
+      );
       assert.equal(accepted.kind, 'staff');
       assert.equal(accepted.membership.shownName, 'Ada');
       assert.equal(accepted.membership.location.name, 'Victoria Island');
@@ -137,11 +148,11 @@ test('business invitations', async (t) => {
         `/b/${business.slug}/vi/ada`,
       );
       await rejects(
-        acceptBusinessInvitation(database.db, ADA.userId, { code }),
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, { code }),
         'INVITATION_INVALID',
       );
       await rejects(
-        acceptBusinessInvitation(database.db, TOBI.userId, { code }),
+        acceptBusinessInvitation(database.db, sealing, TOBI.userId, { code }),
         'INVITATION_INVALID',
       );
       // Revoked.
@@ -165,14 +176,14 @@ test('business invitations', async (t) => {
         [expired.id],
       );
       await rejects(
-        acceptBusinessInvitation(database.db, ADA.userId, {
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, {
           code: codeOf(expired.link),
         }),
         'INVITATION_INVALID',
       );
       // Unknown.
       await rejects(
-        acceptBusinessInvitation(database.db, ADA.userId, {
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, {
           code: 'AAAAAAAAAAAAAAAA',
         }),
         'INVITATION_INVALID',
@@ -180,7 +191,7 @@ test('business invitations', async (t) => {
       // A link's id is not its secret: it can't be answered by id.
       const other = await staffLink(business, business.locations[1].id);
       await rejects(
-        acceptBusinessInvitation(database.db, ADA.userId, {
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, {
           invitationId: other.id,
         }),
         'INVITATION_INVALID',
@@ -195,9 +206,9 @@ test('business invitations', async (t) => {
       const created = await staffLink(business);
       const code = codeOf(created.link);
       const outcomes = await Promise.allSettled([
-        acceptBusinessInvitation(database.db, ADA.userId, { code }),
-        acceptBusinessInvitation(database.db, ADA.userId, { code }),
-        acceptBusinessInvitation(database.db, ADA.userId, { code }),
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, { code }),
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, { code }),
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, { code }),
       ]);
       assert.equal(outcomes.filter((o) => o.status === 'fulfilled').length, 1);
       for (const o of outcomes.filter((o) => o.status === 'rejected'))
@@ -259,7 +270,9 @@ test('business invitations', async (t) => {
       // Someone else, or the same address unproven, gets the one answer.
       for (const userId of [ADA.userId, unproven.userId])
         await rejects(
-          acceptBusinessInvitation(database.db, userId, { code: data.code }),
+          acceptBusinessInvitation(database.db, sealing, userId, {
+            code: data.code,
+          }),
           'INVITATION_INVALID',
         );
       // It shows on Kemi's Work page and is counted for the Work link.
@@ -273,6 +286,7 @@ test('business invitations', async (t) => {
       // Answered by id from the Work page.
       const accepted = await acceptBusinessInvitation(
         database.db,
+        sealing,
         kemi.userId,
         {
           invitationId: created.id,
@@ -503,20 +517,25 @@ test('business invitations', async (t) => {
         ADA.id,
       ]);
       await rejects(
-        acceptBusinessInvitation(database.db, ADA.userId, { code }),
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, { code }),
         'MEMBER_NOT_TIPPABLE',
       );
       await q(`UPDATE profiles SET page_state = 'live' WHERE id = $1`, [
         ADA.id,
       ]);
-      const accepted = await acceptBusinessInvitation(database.db, ADA.userId, {
-        code,
-      });
+      const accepted = await acceptBusinessInvitation(
+        database.db,
+        sealing,
+        ADA.userId,
+        {
+          code,
+        },
+      );
       assert.equal(accepted.kind, 'staff');
       // Already on that team: a second link says so, and stays open.
       const again = await staffLink(business);
       await rejects(
-        acceptBusinessInvitation(database.db, ADA.userId, {
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, {
           code: codeOf(again.link),
         }),
         'ALREADY_A_MEMBER',
@@ -598,13 +617,25 @@ test('business invitations', async (t) => {
         'NOT_A_MANAGER',
       );
       // A location manager sees only their location's staff invitations.
-      const ownerOnly = await inviteToBusiness(
-        database.db,
-        sealing,
-        TOBI.userId,
-        business.businessId,
-        { kind: 'manager', role: 'owner', target: { kind: 'link' } },
-      );
+      // Everyone has a proven address, so who isn't mailed is a choice. Bola owns it too.
+      for (const [name, { userId }] of Object.entries({ tobi: TOBI, ada: ADA }))
+        await q(
+          `UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1`,
+          [userId, `${name}@example.com`],
+        );
+      const bola = await person(database, {
+        handle: 'bola',
+        email: 'bola@example.com',
+      });
+      await seedManager(database, {
+        businessId: business.businessId,
+        userId: bola.userId,
+      });
+      const ownerOnly = await inviteOwner(database, sealing, {
+        userId: TOBI.userId,
+        businessId: business.businessId,
+        target: { kind: 'link' },
+      });
       const ikoyiStaff = await staffLink(business, ikoyi.id);
       const seen = (
         await listBusinessInvitations(
@@ -624,10 +655,18 @@ test('business invitations', async (t) => {
         'NOT_A_MANAGER',
       );
       // An owner invitation makes an owner.
-      const kemi = await person(database, { handle: 'kemi' });
-      const made = await acceptBusinessInvitation(database.db, kemi.userId, {
-        code: codeOf(ownerOnly.link),
+      const kemi = await person(database, {
+        handle: 'kemi',
+        email: 'kemi@example.com',
       });
+      const made = await acceptBusinessInvitation(
+        database.db,
+        sealing,
+        kemi.userId,
+        {
+          code: codeOf(ownerOnly.link),
+        },
+      );
       assert.deepEqual(made, {
         kind: 'manager',
         businessId: business.businessId,
@@ -641,6 +680,20 @@ test('business invitations', async (t) => {
         location_id: null,
         added_by: TOBI.userId,
       });
+      // Every owner hears that one was invited, then that they joined; Ada, a location manager, never.
+      const ownerMail = async () =>
+        (await queuedMail(database.db, sealing, { limit: 50 }))
+          .filter((mail) => mail.type === 'business_owner_change')
+          .map(({ userId, data }) => `${data.change} ${userId} ${data.you}`)
+          .sort();
+      const heard = [
+        `invited ${TOBI.userId} actor`,
+        `invited ${bola.userId} other`,
+        `joined ${TOBI.userId} other`,
+        `joined ${bola.userId} other`,
+        `joined ${kemi.userId} owner`,
+      ].sort();
+      assert.deepEqual(await ownerMail(), heard);
       // Referrals (owner, 18 Dec 2026): a new owner's stages move straight away, queued.
       const checks = () =>
         q(
@@ -663,12 +716,14 @@ test('business invitations', async (t) => {
         },
       );
       await rejects(
-        acceptBusinessInvitation(database.db, kemi.userId, {
+        acceptBusinessInvitation(database.db, sealing, kemi.userId, {
           code: codeOf(second.link),
         }),
         'ALREADY_A_MEMBER',
       );
       assert.equal((await checks()).length, 1);
+      // Inviting a location manager is no change of owners: nobody hears more.
+      assert.deepEqual(await ownerMail(), heard);
     },
   );
 
@@ -683,7 +738,7 @@ test('business invitations', async (t) => {
       );
       await rejects(staffLink(business), 'BUSINESS_NOT_VERIFIED');
       await rejects(
-        acceptBusinessInvitation(database.db, ADA.userId, {
+        acceptBusinessInvitation(database.db, sealing, ADA.userId, {
           code: codeOf(created.link),
         }),
         'INVITATION_INVALID',

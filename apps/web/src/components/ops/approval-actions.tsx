@@ -68,6 +68,34 @@ export async function cancelApproval(id: string): Promise<string | null> {
   return result.ok ? null : refusalWords(result);
 }
 
+/** Staging only: the person who asked approves it themselves. What to say, done or not. */
+export async function approveOwn(id: string): Promise<Said> {
+  const result = await opsFetch(`/v1/ops/approvals/${id}/approve-own`, {
+    method: 'POST',
+    body: {},
+  });
+  if (result.ok)
+    return {
+      tone: 'success',
+      title: 'Approved and done',
+      text: 'It ran, and the log says you approved it yourself.',
+    };
+  const { stillWaiting, unknown, text } = approveRefusal(result);
+  return {
+    tone: 'error',
+    title: unknown
+      ? 'We can’t say what happened'
+      : stillWaiting
+        ? 'Not approved yet'
+        : 'This request has closed',
+    text,
+  };
+}
+
+/** Beside that button, so nobody expects it on the live site. */
+export const OWN_APPROVAL_NOTE =
+  'This is staging, so you can approve it yourself. The live site won’t let you.';
+
 /**
  * The second person's approval: a code of its own every time, and an optional note. `startOpen`:
  * opened from elsewhere (the poster's held pill), so the code field shows at once.

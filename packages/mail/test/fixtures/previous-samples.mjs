@@ -5,6 +5,12 @@ import { MAIL_TYPES } from '../../dist/index.js';
  * before a deploy carries data like this and is rendered by the new templates.
  */
 export const PREVIOUS_SAMPLES = {
+  // The automatic emails (26 Dec 2026): new in this release, so their first samples.
+  start_finish_page: { username: null, bankLater: true },
+  start_go_online: { name: 'Ada' },
+  start_share_page: { name: 'Ada', handle: 'ada' },
+  start_first_tip_ideas: { name: 'Ada' },
+  start_next_tip: { name: 'Ada', bankSaved: false },
   // You collect (plan Task 11): new in this release, so its first sample.
   collect_reserve_alert: {
     alert:
@@ -179,4 +185,6 @@ export const PREVIOUS_SAMPLES = {
   withdrawal_pin_code: MAIL_TYPES.withdrawal_pin_code.sample,
   withdrawal_pin_changed: MAIL_TYPES.withdrawal_pin_changed.sample,
   withdrawal_pin_locked: MAIL_TYPES.withdrawal_pin_locked.sample,
+  // The code for inviting an owner (25 Dec 2026): a new type.
+  business_owner_invite_code: MAIL_TYPES.business_owner_invite_code.sample,
 };

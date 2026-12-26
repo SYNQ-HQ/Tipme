@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import {
+  expectAccessible,
+  fitsViewport,
+  signUpRecipient,
+  tipAsVisitor,
+} from './helpers';
 import { enrolOwner, sql } from './ops-helpers';
 import { posterOn } from './poster-preview';
 
@@ -360,6 +365,151 @@ for (const group of ['new', 'old'] as const)
     await expect(page.getByTestId('balance')).toBeVisible();
     await expect(card(page)).toHaveCount(0);
   });
+
+/** TipMe collects this page's tips, so its owner is asked for a bank account (written directly). */
+const putOnCollect = (handle: string) =>
+  sql(
+    `UPDATE profiles SET collection_mode = 'collect' WHERE handle_lower = $1`,
+    [handle.toLowerCase()],
+  );
+/** The bank notice as each Home words it: today's and the poster's to-do, the redesign's dated one. */
+const bankNotice = (page: Page) =>
+  page
+    .getByRole('main')
+    .locator('.tm-slip, .dp-banner, .dr-notice')
+    .filter({ hasText: /^Add your bank account/ });
+/** The bank notice comes first, on screen and for a screen reader. */
+async function expectBelowBankNotice(page: Page) {
+  await expect(bankNotice(page)).toHaveCount(1);
+  await expect(bankNotice(page)).toBeVisible();
+  await expect(card(page)).toBeVisible();
+  const notice = await bankNotice(page).elementHandle();
+  expect(
+    await card(page).evaluate(
+      (el, before) =>
+        Boolean(
+          (before as Node).compareDocumentPosition(el) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        ) &&
+        (before as Element).getBoundingClientRect().bottom <=
+          el.getBoundingClientRect().top,
+      notice,
+    ),
+  ).toBe(true);
+}
+/** The real answer to one of the person's own reads, changed by `patch`. */
+const answerWith = (page: Page, read: string, patch: object) =>
+  page.route(`**/v1/me/${read}`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: { data: { ...body.data, ...patch } },
+    });
+  });
+const KEPT = 'Kept for you until you add your bank account.';
+const HOMES = [
+  ['new', 'new', 'main.dr'],
+  ['old', 'old', '.dashboard-home'],
+  ['poster', 'old', 'main.dps'],
+] as const;
+
+for (const [look, group, frame] of HOMES) {
+  test(`no bank yet: the card is asked below the bank notice (${look})`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await quietLive(page);
+    if (look === 'poster') await posterOn(page);
+    const { email, handle } = await signUpRecipient(page, testInfo);
+    await putOnCollect(handle);
+    await joinTrial(email, group, 1);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await openHome(page);
+      await expect(page.locator(frame)).toBeVisible();
+      // Before a first tip the redesign asks for the bank in its setup list, with no notice.
+      if (look === 'new') await expect(card(page)).toBeVisible();
+      else await expectBelowBankNotice(page);
+    }
+    await tipAsVisitor(browser, handle);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await openHome(page);
+      await expect(page.getByTestId('balance')).not.toHaveText('₦0');
+      await expectBelowBankNotice(page);
+      expect(await fitsViewport(page)).toBe(true);
+      // The redesign's first-tip moment opens over Home once.
+      const later = page.getByRole('button', { name: 'Later' });
+      if (look === 'new' && width === 390) {
+        await later.click();
+        await expect(later).toHaveCount(0);
+      }
+      const shots = process.env.TRIAL_SHOTS;
+      if (shots)
+        await page.screenshot({
+          path: `${shots}/no-bank-${look}-${width}.png`,
+          fullPage: true,
+        });
+    }
+    await expectAccessible(page);
+    // Paused for want of a bank: that is about money, so the card waits. Both reads say it.
+    for (const read of ['collect', 'payment-account'])
+      await answerWith(page, read, { paused: true });
+    await openHome(page);
+    await expect(
+      page.getByText(/^Your page has paused tips/).first(),
+    ).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test(`no bank yet: a first tip arriving mid-answer keeps the sheet; with a bank the card keeps its place (${look})`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    // No live stream, so Home reads again every 20 seconds.
+    await page.route('**/v1/me/events', (route) =>
+      route.fulfill({ status: 503 }),
+    );
+    if (look === 'poster') await posterOn(page);
+    const { email, handle } = await signUpRecipient(page, testInfo);
+    await putOnCollect(handle);
+    await joinTrial(email, group, 1);
+    await openHome(page);
+    await card(page).getByRole('button', { name: 'Answer' }).click();
+    await sheet(page).getByRole('button', { name: 'Okay' }).click();
+    await sheet(page).getByRole('textbox').fill('Half a thought');
+    await tipAsVisitor(browser, handle);
+    await expect(page.getByText(KEPT).first()).toBeAttached({
+      timeout: 45_000,
+    });
+    await expect(sheet(page).getByRole('textbox')).toHaveValue(
+      'Half a thought',
+    );
+    await expect(
+      sheet(page).getByRole('button', { name: 'Okay' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // The bank is added: no notice, and the card where it has always been.
+    await answerWith(page, 'collect', {
+      bank: { bankName: 'Test Bank', last4: '1234' },
+      verified: true,
+      pauseOn: null,
+    });
+    await answerWith(page, 'payment-account', { bank: true });
+    await openHome(page);
+    await expect(card(page)).toBeVisible();
+    await expect(bankNotice(page)).toHaveCount(0);
+    const aboveBalance = await card(page).evaluate(
+      (el) =>
+        el.getBoundingClientRect().bottom <=
+        (
+          document.querySelector('[data-testid="balance"]') as Element
+        ).getBoundingClientRect().top,
+    );
+    expect(aboveBalance).toBe(look !== 'new');
+  });
+}
 
 test('light and dark: the card and its questions read well in both', async ({
   page,

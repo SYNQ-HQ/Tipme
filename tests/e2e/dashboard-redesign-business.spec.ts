@@ -1,8 +1,18 @@
 import type { BusinessDetail, BusinessPro } from '../../packages/contracts/src';
 import { expect, test, type Page } from '@playwright/test';
-import { accountOf, seedBusiness, seedMember } from './business-fixtures';
+import {
+  accountOf,
+  seedBusiness,
+  seedCancelledOwnerInvite,
+  seedMember,
+} from './business-fixtures';
 import { pagelessLogin } from './business-signup-fixtures';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import {
+  codeEmails,
+  expectAccessible,
+  fitsViewport,
+  signUpRecipient,
+} from './helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 
@@ -125,6 +135,94 @@ test('an invitation goes out and is cancelled, a link is made once, and someone 
     [memberId],
   );
   expect(row?.gone).toBe(true);
+});
+
+test('another owner needs the emailed code, and one cancelled by the release is sent again @mobile', async ({
+  page,
+}, testInfo) => {
+  const { email, businessId } = await running(page, testInfo);
+  await seedCancelledOwnerInvite(businessId, 'kemi@example.com');
+  await page.goto('/dashboard/business#team');
+  const at = main(page);
+  const cancelled = at.getByRole('region', { name: 'Owners to invite again' });
+  await expect(cancelled).toContainText('kemi@example.com');
+  await expectAccessible(page);
+  await cancelled
+    .getByRole('button', { name: 'Send again to kemi@example.com' })
+    .click();
+  const sheet = page.getByRole('dialog', { name: 'Invite someone' });
+  await expect(sheet.getByRole('button', { name: 'Owner' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(sheet.getByLabel('Their email')).toHaveValue('kemi@example.com');
+  await expect(sheet).toContainText(
+    'An owner can change the bank and withdraw.',
+  );
+  await sheet.getByRole('button', { name: 'Email me a code' }).click();
+  const check = page.getByRole('dialog', { name: 'Check your email' });
+  await expect(check).toContainText(
+    'Enter it to invite kemi@example.com as an owner.',
+  );
+  const code = check.getByLabel('6-digit code');
+  await expect(code).toBeFocused();
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+
+  let digits = '';
+  await expect(async () => {
+    const [mail] = await codeEmails(
+      page,
+      email,
+      'Confirm a new owner for your business',
+    );
+    digits = /\b(\d{6})\b/.exec(mail ?? '')?.[1] ?? '';
+    expect(digits).not.toBe('');
+  }).toPass({ timeout: 30_000 });
+  await code.fill(digits === '111111' ? '222222' : '111111');
+  await check.getByRole('button', { name: 'Invite as an owner' }).click();
+  await expect(check.getByText(/That code isn’t right/)).toBeVisible();
+  // Back keeps what was typed; asking again sends a new code.
+  await check.getByRole('button', { name: 'Back' }).click();
+  await expect(sheet.getByLabel('Their email')).toHaveValue('kemi@example.com');
+  await sheet.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(code).toHaveValue('');
+  const first = digits;
+  await expect(async () => {
+    const mails = await codeEmails(
+      page,
+      email,
+      'Confirm a new owner for your business',
+    );
+    expect(mails).toHaveLength(2);
+    digits = /\b(\d{6})\b/.exec(mails[0] ?? '')?.[1] ?? first;
+  }).toPass({ timeout: 30_000 });
+  await code.fill(digits);
+  await check.getByRole('button', { name: 'Invite as an owner' }).click();
+  const sent = page.getByRole('dialog', { name: 'Invitation sent' });
+  await expect(sent).toContainText('kemi@example.com has 7 days to answer.');
+  await sent.getByRole('button', { name: 'Done' }).click();
+  await expect(cancelled).toHaveCount(0);
+  await expect(
+    at.getByRole('region', { name: 'Waiting to join' }),
+  ).toContainText('kemi@example.com');
+
+  // Inviting the same person again says their invitation is open, and sends nothing.
+  await at.getByRole('button', { name: 'Invite someone' }).click();
+  await sheet.getByRole('button', { name: 'Owner' }).click();
+  await sheet.getByLabel('Their email').fill('kemi@example.com');
+  await sheet.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(
+    sheet.getByText(
+      /^They already have an open invitation to be an owner, until .* cancel that one first\.$/,
+    ),
+  ).toBeVisible();
+  await expect(check).toHaveCount(0);
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  expect(
+    await codeEmails(page, email, 'Confirm a new owner for your business'),
+  ).toHaveLength(2);
 });
 
 test('a switch puts someone on and off today, and goes back when it can’t', async ({

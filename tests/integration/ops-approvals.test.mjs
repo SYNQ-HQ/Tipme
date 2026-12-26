@@ -298,6 +298,127 @@ test('your second account on the same mailbox cannot approve either', async () =
   assert.equal(runs.length, 0);
 });
 
+// ---- Staging only: approving your own (owner, 26 Dec 2026) ----
+
+const TEST_COPY = { services: { testCopy: true } };
+const approveOwn = (requestId, actorId, overrides = {}) =>
+  ops.approveOwnRequest(database.db, {
+    requestId,
+    actorId,
+    grantId: people.get(actorId).grantId,
+    ...TEST_COPY,
+    ...overrides,
+  });
+
+test('on a test copy the person who asked can approve it themselves, and the log says so', async () => {
+  const [asker] = await twoPeople();
+  const id = await ask(asker);
+  assert.deepEqual(await approveOwn(id, asker), {
+    status: 'approved',
+    result: { applied: 'x' },
+  });
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].ctx.actorId, asker);
+  assert.equal(runs[0].ctx.approverId, null, 'nobody else approved it');
+  const row = await rowOf(id);
+  assert.equal(row.status, 'approved');
+  assert.equal(row.decided_by, asker);
+  const [entry] = await auditOf(id, 'serious_action.self_approved');
+  assert.equal(entry.staff_user_id, asker);
+  assert.match(entry.reason, /test_copy/);
+  assert.equal((await auditOf(id, 'serious_action.approved')).length, 0);
+  await assert.rejects(approveOwn(id, asker), refusedWith('APPROVAL_CLOSED'));
+  assert.equal(runs.length, 1);
+});
+
+test('anywhere but a test copy, approving your own is refused by the operation itself', async () => {
+  const [asker] = await twoPeople();
+  const id = await ask(asker);
+  for (const services of [
+    undefined,
+    {},
+    { production: true },
+    { testCopy: false },
+  ])
+    await assert.rejects(
+      approveOwn(id, asker, { services }),
+      refusedWith('APPROVAL_OWN_REQUEST'),
+    );
+  assert.equal(runs.length, 0);
+  assert.equal((await rowOf(id)).status, 'pending');
+});
+
+test('on a test copy every other rule stands: only yours, a recent code, the permission, not about you, and facts that hold', async () => {
+  const [asker, other] = await twoPeople();
+  const id = await ask(asker);
+  await assert.rejects(
+    approveOwn(id, other),
+    refusedWith('APPROVAL_NOT_YOURS'),
+  );
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '1 hour' WHERE user_id = $1`,
+    [asker],
+  );
+  await assert.rejects(
+    approveOwn(id, asker),
+    refusedWith('FRESH_CODE_REQUIRED'),
+  );
+  await q(`UPDATE ops_sessions SET last_totp_at = now() WHERE user_id = $1`, [
+    asker,
+  ]);
+  await q(`UPDATE staff SET role_id = $2 WHERE user_id = $1`, [
+    asker,
+    await roleWith(['issues.view']),
+  ]);
+  await assert.rejects(
+    approveOwn(id, asker),
+    refusedWith('PERMISSION_NOT_HELD'),
+  );
+  await q(`UPDATE staff SET role_id = 'owner' WHERE user_id = $1`, [asker]);
+  assert.equal(runs.length, 0);
+  facts.refuse = 'ROLE_NOT_FOUND';
+  assert.deepEqual(await approveOwn(id, asker), {
+    status: 'stale',
+    why: 'facts_changed',
+  });
+  assert.equal((await rowOf(id)).status, 'stale');
+  facts.refuse = null;
+  // About the person who asks: refused as it is for everyone, everywhere.
+  const about = await ask(asker, {
+    name: 'test.gated',
+    payload: { target: 't', subject: await person() },
+  });
+  await q(
+    `UPDATE approval_requests SET payload = jsonb_set(payload, '{subject}', to_jsonb($2::text)) WHERE id = $1`,
+    [about, asker],
+  );
+  await assert.rejects(
+    approveOwn(about, asker),
+    refusedWith('APPROVAL_SUBJECT'),
+  );
+  // Its day passed: closed, not run.
+  const late = await ask(asker, { payload: { value: 'late' } });
+  await q(
+    `UPDATE approval_requests SET expires_at = now() - interval '1 minute' WHERE id = $1`,
+    [late],
+  );
+  assert.deepEqual(await approveOwn(late, asker), { status: 'expired' });
+  assert.equal((await rowOf(late)).status, 'expired');
+  assert.equal(runs.length, 0);
+});
+
+test('the list offers it only on a test copy, only on your own waiting request', async () => {
+  const [asker, other] = await twoPeople();
+  await ask(asker);
+  const offered = async (actorId, testCopy) =>
+    (await ops.listApprovals(database.db, { actorId, testCopy }))[0]
+      .canApproveOwn;
+  assert.equal(await offered(asker, true), true);
+  assert.equal(await offered(asker, false), undefined);
+  assert.equal(await offered(asker, undefined), undefined);
+  assert.equal(await offered(other, true), undefined);
+});
+
 test('someone without the permission cannot approve', async () => {
   const [asker] = await twoPeople();
   const outsider = await person({ roleId: await roleWith(['issues.view']) });
@@ -1398,6 +1519,36 @@ test('the routes: list without the payload, approve with a code, reject, cancel'
     ).status,
     404,
   );
+});
+
+test('a copy that isn’t a test copy has no route to approve your own, and doesn’t offer it', async () => {
+  const signedIn = await opsSignIn(stack.api, database.db, '+2348037770902');
+  const [{ id: asker }] = await q(
+    `SELECT id FROM users WHERE phone_e164 = '+2348037770902'`,
+  );
+  const [{ id: grantId }] = await q(
+    `SELECT id FROM ops_sessions WHERE user_id = $1`,
+    [asker],
+  );
+  await person();
+  const { requestId: id } = await requestSeriousAction(database.db, {
+    name: ACTION,
+    payload: { value: 'x' },
+    actorId: asker,
+    grantId,
+    reason: REASON,
+  });
+  const refused = await call(
+    'POST',
+    `/v1/ops/approvals/${id}/approve-own`,
+    signedIn.cookie,
+    {},
+  );
+  assert.equal(refused.status, 404);
+  const listed = await call('GET', '/v1/ops/approvals', signedIn.cookie);
+  assert.equal('canApproveOwn' in (await listed.json()).data[0], false);
+  assert.equal(runs.length, 0);
+  assert.equal((await rowOf(id)).status, 'pending');
 });
 
 test('a person who lost a permission can still see and cancel their own request', async () => {

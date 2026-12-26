@@ -597,6 +597,12 @@ export const OPS_ANY_STAFF_ROUTES: Record<
     reason:
       'Checks the request’s permission, and takes a code in the body for this approval.',
   },
+  'OpsApprovalsController.approveOwn': {
+    verb: 'POST',
+    freshCode: true,
+    reason:
+      'Staging only (404 elsewhere): the person who asked, holding the permission the request names.',
+  },
   'OpsApprovalsController.reject': {
     verb: 'POST',
     freshCode: true,

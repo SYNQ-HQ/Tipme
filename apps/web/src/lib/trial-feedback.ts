@@ -10,7 +10,7 @@ import {
   type TrialHard,
 } from '@tipme/contracts';
 import type { AttentionItem } from './owner-attention.ts';
-import { bankMissing, homeNotices } from './redesign-home.ts';
+import { homeNotices } from './redesign-home.ts';
 
 // The dashboard trial's two cards (approved on the review board, 25 Dec 2026), as pure functions. The
 // words are the drawing's, on both dashboards. Relative imports only: node --test reads this file.
@@ -101,15 +101,18 @@ export function answerToSend(
     : null;
 }
 
-/** Neither is about money or a bank account, so the card can show beside them. */
-const NOT_MONEY: readonly AttentionItem['id'][] = [
-  'page_offline',
-  'add_recovery_email',
-];
+/**
+ * What the card can show beside: nothing here is wrong with their money. A bank still to add is one
+ * (owner, 25 Dec 2026), and the card goes under its notice; a page paused for want of one isn't.
+ */
+const holdsNothing = (item: AttentionItem): boolean =>
+  item.id === 'page_offline' ||
+  item.id === 'add_recovery_email' ||
+  (item.id === 'add_bank' && item.paused !== true);
 
 /**
- * Whether the card waits: something about money or the bank is on Home, or it isn't known yet. One rule
- * for every dashboard, so both groups are asked under the same conditions.
+ * Whether the card waits: something about money is on Home, or it isn't known yet. One rule for every
+ * dashboard, so both groups are asked under the same conditions.
  */
 export function trialCardWaits(input: {
   attention: readonly AttentionItem[] | null;
@@ -125,11 +128,11 @@ export function trialCardWaits(input: {
   if (attention === null || !input.collectKnown || withdrawals === null)
     return true;
   if (input.suspended || input.needsCheck) return true;
-  if (collect && (collect.paused || bankMissing(collect))) return true;
+  if (collect && (collect.paused || collect.readdBank)) return true;
   return (
     homeNotices({
       withdrawals,
-      attention: attention.filter((item) => !NOT_MONEY.includes(item.id)),
+      attention: attention.filter((item) => !holdsNothing(item)),
       first: false,
       now: input.now,
       disputeHeldMinor: collect?.disputeHeldMinor ?? '0',

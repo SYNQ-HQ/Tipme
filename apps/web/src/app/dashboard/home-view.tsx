@@ -350,7 +350,9 @@ export default function DashboardHome() {
       ))}
     </section>
   );
-  // The dashboard trial's question card: nothing for anyone outside it.
+  // The dashboard trial's question card: nothing for anyone outside it. A bank to-do comes first, so
+  // the card goes under the reminders when it is one of them.
+  const cardLast = reminders.some((item) => item.id === 'add_bank');
   const question = (
     <TrialQuestion
       look="today"
@@ -385,7 +387,7 @@ export default function DashboardHome() {
         {disputeNotice}
         {feeWaiverNotice}
         {bankTopSlip}
-        {question}
+        {!cardLast && question}
         {setup === 'reset' && (
           <section
             className="first-day recipient-setup"
@@ -539,7 +541,14 @@ export default function DashboardHome() {
                 </p>
               )}
             </section>
-            {reminderSlips}
+          </>
+        )}
+        {/* One place in the tree on a first day and after it, so a first tip never closes the card's
+            open sheet. */}
+        {reminderSlips}
+        {cardLast && question}
+        {!firstDay && (
+          <>
             <section
               aria-labelledby="performance-title"
               className="performance"
@@ -582,7 +591,6 @@ export default function DashboardHome() {
             </section>
           </>
         )}
-        {setup !== 'none' && reminderSlips}
       </div>
       <aside className="dashboard-home__side" aria-label="Your page">
         <PageCard profile={profile} />

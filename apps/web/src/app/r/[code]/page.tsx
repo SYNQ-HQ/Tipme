@@ -1,8 +1,12 @@
 import type { Metadata } from 'next';
 import { Suspense, type ReactNode } from 'react';
 import { safeNextPath } from '@tipme/contracts';
+import { HeartButton } from '@/components/dashboard-redesign/heart-button';
+import { PubFrame } from '@/components/pub/pub-frame';
+import { pubButton } from '@/components/pub/pub-parts';
 import { AccountPosterFrame } from '@/components/account-poster/account-poster';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { referralLinkThrough } from '@/lib/referral-flow';
 import { ReferralVisit } from './referral-visit';
 
@@ -59,25 +63,57 @@ function PosterStage({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * The same, redesigned (approved on the review board, 25 Dec 2026): a welcome, with the heart. The
+ * same for every code, so it never says whether one is real.
+ */
+function RedesignStage({ children }: { children?: ReactNode }) {
+  return (
+    <PubFrame tone="join" label="referral" bare>
+      <div className="pub-hello">
+        <HeartButton mood="glad" />
+        <div role="status">
+          <h1>Welcome to TipMe</h1>
+          <p>
+            Come on in{' '}
+            <span className="pub-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          </p>
+        </div>
+        {children}
+      </div>
+    </PubFrame>
+  );
+}
+
+const STAGES = { redesign: RedesignStage, poster: PosterStage, today: Stage };
+type Look = keyof typeof STAGES;
+
 /** The address is read inside Suspense, so the page's frame shows at once. */
 async function LinkBody({
   params,
   query,
-  poster,
+  look,
 }: {
   params: Params;
   query: Query;
-  poster: boolean;
+  look: Look;
 }) {
   const [{ code }, { next: asked }] = await Promise.all([params, query]);
   const next = safeNextPath(typeof asked === 'string' ? asked : null);
   const through = referralLinkThrough(API_ORIGIN, code, next);
-  const Frame = poster ? PosterStage : Stage;
+  const Frame = STAGES[look];
   return (
     <Frame>
       <noscript>
         <meta httpEquiv="refresh" content={`0;url=${through}`} />
-        <a className="referral-visit__link" href={through}>
+        <a
+          className={look === 'redesign' ? pubButton() : 'referral-visit__link'}
+          href={through}
+        >
           Continue to TipMe
         </a>
       </noscript>
@@ -92,8 +128,8 @@ export const instant = false;
 
 /**
  * The poster hand-off while the dashboard_poster switch is on, or for a person on the preview list
- * who chose it; today's otherwise, and on a failed read (getGivePosterOn, as /give). The visit, the
- * device script, the cookie link and the move on are the same in both (ReferralVisit).
+ * who chose it; today's otherwise, and on a failed read (getGivePosterOn, as /give). The redesign
+ * comes first while its own public_redesign switch is on. The visit, the device script, the cookie link and the move on are the same in all (ReferralVisit).
  */
 export default async function ReferralLinkPage({
   params,
@@ -102,10 +138,15 @@ export default async function ReferralLinkPage({
   params: Params;
   searchParams: Query;
 }) {
-  const poster = await getGivePosterOn();
+  const look: Look = (await getPublicRedesignOn())
+    ? 'redesign'
+    : (await getGivePosterOn())
+      ? 'poster'
+      : 'today';
+  const Frame = STAGES[look];
   return (
-    <Suspense fallback={poster ? <PosterStage /> : <Stage />}>
-      <LinkBody params={params} query={searchParams} poster={poster} />
+    <Suspense fallback={<Frame />}>
+      <LinkBody params={params} query={searchParams} look={look} />
     </Suspense>
   );
 }

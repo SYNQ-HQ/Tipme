@@ -116,6 +116,11 @@ function announcementLetter(
   const blocks = designed
     ? greetingBlocks(data.text, data)
     : plainBlocks(data.text, data);
+  // A text that starts with a picture has it at the top, unless one was chosen from the menu.
+  const chosen = designed ? pictureFile(data.picture) : null;
+  const starts = !chosen && blocks[0]?.kind === 'picture' ? blocks[0] : null;
+  if (starts) blocks.shift();
+  const picture = chosen ?? starts;
   const first = blocks[0];
   const opening =
     first?.kind === 'rich' ? first.spans.map((span) => span.text).join('') : '';
@@ -129,7 +134,6 @@ function announcementLetter(
         ? mailLink(ctx, data.button.url, 'announcement_button')
         : data.button.url,
     });
-  const picture = designed ? pictureFile(data.picture) : null;
   return letter(
     {
       tone: 'purple',

@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';
 import { test } from 'node:test';
-import { greetingBlocks, MAIL_TYPES, renderMail } from '../dist/index.js';
+import {
+  ANNOUNCEMENT_PICTURE_FILES,
+  greetingBlocks,
+  MAIL_TYPES,
+  renderMail,
+} from '../dist/index.js';
 import { CHRISTMAS } from './fixtures/christmas.mjs';
+import { NEW_YEAR } from './fixtures/new-year.mjs';
 import { preheaderOf } from './preheader.mjs';
 
 // The email maker, part 1 (owner-approved, 25 Dec 2026): the Greeting and Tips templates.
@@ -298,5 +304,69 @@ test('the snow falls, unless the person asked for less motion', () => {
     assert.ok(existsSync(at), file);
     // Light enough for a phone on mobile data.
     assert.ok(statSync(at).size < 600_000, file);
+  }
+});
+
+test('a text that starts with a picture has it at the top, and its first words on the slab', () => {
+  const pictures = (html) =>
+    [
+      ...html.matchAll(/<img class="tm-pic"[^>]*src="[^"]*\/email\/([^"]*)"/g),
+    ].map(([, file]) => file);
+  const top = send({ picture: 'none', text: '[picture] new-year\n\nHello.' });
+  assert.deepEqual(pictures(top.html), ['new-year-heart.gif']);
+  assert.ok(top.html.indexOf('new-year-heart.gif') < top.html.indexOf('<h1'));
+  // The same email as one with that picture chosen from the menu.
+  const chosen = send({ picture: 'new-year', text: 'Hello.' });
+  assert.equal(top.html, chosen.html);
+  assert.equal(top.text, chosen.text);
+  // One chosen from the menu stays at the top, and the text's own stays in the text.
+  assert.deepEqual(
+    pictures(send({ text: '[picture] new-year\n\nHello.' }).html),
+    ['heart-present-snow.gif', 'new-year-heart.gif'],
+  );
+});
+
+test('the New Year email has the approved pieces in the approved order', () => {
+  const out = send(NEW_YEAR);
+  assert.equal(out.subject, NEW_YEAR.subject);
+  assert.equal(preheaderOf(out.html), NEW_YEAR.preheader);
+  const order = [
+    '/email/new-year-heart.png',
+    '/email/new-year-heart.gif',
+    'Happy New Year, Ada.<br>Someone wants to meet you.',
+    'This is TipMe’s new heart.',
+    'You are TipMe member',
+    'No. 47',
+    'What we did with your trust in 2026',
+    '203',
+    '/email/home-soon.png',
+    'What’s coming this year',
+    'One small favour',
+    'tipped well.',
+    'With love,<br>',
+    'Email settings',
+  ];
+  let at = out.html.indexOf('<body');
+  for (const words of order) {
+    const next = out.html.indexOf(words, at);
+    assert.ok(next > at, `${words} in order`);
+    at = next;
+  }
+  // Someone with no page has no name to show.
+  assert.equal(
+    h1(send({ ...NEW_YEAR, name: null }).html),
+    'Happy New Year.<br>Someone wants to meet you.',
+  );
+  assert.doesNotMatch(out.html + out.text, /Christmas/);
+});
+
+test('every picture on offer is there, light enough for mobile data, with a still if it moves', () => {
+  for (const [key, file] of Object.entries(ANNOUNCEMENT_PICTURE_FILES)) {
+    assert.equal(file.path.endsWith('.gif'), 'still' in file, key);
+    for (const path of [file.path, file.still].filter(Boolean)) {
+      const at = new URL(`../../../apps/web/public${path}`, import.meta.url);
+      assert.ok(existsSync(at), path);
+      assert.ok(statSync(at).size < 600_000, path);
+    }
   }
 });

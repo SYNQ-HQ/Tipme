@@ -63,7 +63,10 @@ export const ANNOUNCEMENT_TEMPLATE_WORDS: Record<AnnouncementTemplate, string> =
     tips: 'Tips and hacks',
   };
 
-/** The pictures on offer: fixed files the website serves (the mail package has their addresses). */
+/**
+ * The pictures the top one is chosen from: fixed files the website serves (the mail package has their
+ * addresses). The database lists them too (announcements_picture).
+ */
 export const ANNOUNCEMENT_PICTURES = [
   'none',
   'heart-present',
@@ -76,6 +79,17 @@ export const ANNOUNCEMENT_PICTURE_WORDS: Record<AnnouncementPicture, string> = {
   'heart-present': 'Heart in a present',
   'home-present': 'New Home in a present',
 };
+
+/**
+ * The pictures a `[picture]` line may name. A line that starts the text puts its picture at the top,
+ * so a new picture needs no database change: add it here and to the mail package.
+ */
+export const ANNOUNCEMENT_TEXT_PICTURES = [
+  'heart-present',
+  'home-present',
+  'new-year',
+  'home-soon',
+] as const;
 
 /** What is stored. "Waiting for approval" is a draft with a pending request, never a column. */
 export const ANNOUNCEMENT_STATUSES = [
@@ -138,9 +152,8 @@ function pieceFits(tag: string, rest: string): boolean {
       );
     }
     case 'picture':
-      return (
-        rest.trim() !== 'none' &&
-        (ANNOUNCEMENT_PICTURES as readonly string[]).includes(rest.trim())
+      return (ANNOUNCEMENT_TEXT_PICTURES as readonly string[]).includes(
+        rest.trim(),
       );
     default:
       return false;

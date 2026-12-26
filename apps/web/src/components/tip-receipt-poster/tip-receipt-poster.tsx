@@ -12,7 +12,7 @@ import { hasAvatar } from '@/lib/avatar-source';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
 import { dateTimeOf } from '@/lib/lagos-time';
 import { paymentModeCopy } from '@/lib/payment-mode-copy';
-import { readPendingTip } from '@/lib/pending-tip';
+import { pendingBusinessOf } from '@/lib/pending-tip';
 import { receiptScene } from '@/lib/receipt-scene';
 import { awaitsReturnLink } from '@/lib/return-back';
 import {
@@ -33,15 +33,6 @@ import { useReceiptLook } from './use-receipt-look';
 // (useTipReceipt and the hooks beside it, moved out of today's view unchanged), and so is every
 // word. The frame around it (logo-only header, plain footer, Q1) is tip-receipt-frame.tsx; the
 // styles are tip-receipt-poster.css, under .tpr.
-
-/** The business the tip form noted on this device for this tip, if any (presentation only). */
-function pendingBusinessOf(tipId: string): string | null {
-  try {
-    return readPendingTip(sessionStorage, tipId).business;
-  } catch {
-    return null;
-  }
-}
 
 /** A screen with no tip to show (board quiet): the heading, the sentence and the way on. */
 function Quiet({

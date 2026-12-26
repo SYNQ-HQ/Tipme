@@ -244,6 +244,11 @@ export const invitationRequestSchema = z.union([
       kind: z.literal('manager'),
       role: z.literal('owner'),
       target: invitationTargetSchema,
+      /** The code emailed to the owner who invites; without it, OWNER_INVITE_CODE_NEEDED. */
+      emailCode: z
+        .string()
+        .regex(/^\d{6}$/)
+        .optional(),
     })
     .strict(),
   z
@@ -256,6 +261,19 @@ export const invitationRequestSchema = z.union([
     .strict(),
 ]);
 export type InvitationRequest = z.infer<typeof invitationRequestSchema>;
+
+/** Asking for the code that inviting an owner needs: it approves inviting this one person. */
+export const ownerInviteCodeRequestSchema = z
+  .object({ target: invitationTargetSchema })
+  .strict();
+export type OwnerInviteCodeRequest = z.infer<
+  typeof ownerInviteCodeRequestSchema
+>;
+export interface OwnerInviteCodeSent {
+  sent: true;
+  /** The inviting owner's own address, partly hidden. */
+  to: string;
+}
 
 /** 16 base32 characters; only its sha256 is stored. It travels in bodies, never in a URL path. */
 export const invitationCodeSchema = z
@@ -572,6 +590,11 @@ export interface InvitationRow {
   /** The username invited (user invitations only). */
   handle?: string;
   state: InvitationState;
+  /**
+   * An owner's invitation cancelled when owners began to need a code (25 Dec 2026), and not sent again
+   * yet. `state` is `revoked`.
+   */
+  needsCode?: true;
   expiresAt: string;
 }
 /** The link is shown once (owner's answer Q2): only its hash is kept. */

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { ErrorScreen } from './error-screen';
 
 export const metadata: Metadata = {
@@ -11,9 +12,10 @@ export const metadata: Metadata = {
 export const instant = false;
 
 /**
- * Test copies only, as /dev/crash: the poster error screens a test can't cause for real (a person's
+ * Test copies only, as /dev/crash: the error screens a test can't cause for real (a person's
  * page failing on the server, the whole frame failing), drawn alone for their checks and photos
- * (the public pages board's E2.3 and E2.4). `?kind=person` or `?kind=global`. A 404 in a production
+ * (the public pages board's E2.3 and E2.4). `?kind=person` or `?kind=global`, in the
+ * redesign for a browser that has it. A 404 in a production
  * build unless NEXT_PUBLIC_PRETEND_DELIVERY=on.
  */
 export default async function ErrorScreensPage({
@@ -28,5 +30,10 @@ export default async function ErrorScreensPage({
     notFound();
   await connection();
   const { kind } = await searchParams;
-  return <ErrorScreen kind={kind === 'global' ? 'global' : 'person'} />;
+  return (
+    <ErrorScreen
+      kind={kind === 'global' ? 'global' : 'person'}
+      redesign={await getPublicRedesignOn()}
+    />
+  );
 }

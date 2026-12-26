@@ -225,6 +225,41 @@ Tests draw it in one browser without the switch: `DASHBOARD_REDESIGN_PREVIEW=1` 
 `playwright.config.ts`, never in a deploy file) and the cookie `tm-redesign=1`. Without the setting the cookie does
 nothing.
 
+#### Getting started emails (26 Dec 2026)
+
+`getting_started_emails` (not money, off by default, no variable) lets TipMe send four emails by itself, on the hour from
+09:00 to 18:00 in Lagos. Turning it on takes a second person, since nobody presses send after that; turning it off takes
+one.
+
+| Email (its name in Ops, Email)                  | Who gets it                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| Finish your page (`start_finish_page`)          | Signed up 1 day ago, no page. Offers a username that is free at that moment    |
+| Put your page online (`start_go_online`)        | Made a page 1 day ago and never put it online                                  |
+| Share your page (`start_share_page`)            | Online for 2 days, no visit counted, no tip. Not sent while `analytics` is off |
+| Ideas for a first tip (`start_first_tip_ideas`) | Online for 7 days, no tip                                                      |
+| After a first tip (`start_next_tip`)            | A first tip 1 day ago, not sent back or disputed                               |
+
+- **Once each, ever**, and only if it is still to do when it is queued. At most one a week per person, counting
+  greetings, tips and news. A service notice doesn't count.
+- **The last three ask for tips**, so they go only while `live_payments` is on, and only for a page that could take a tip
+  at that moment, by checkout's own rule. Someone who still has payments to set up doesn't get them.
+- **Sent within the hour or dropped.** If the email service is down for that long, the email isn't sent late: it is worked
+  out again at the next hour, at most five times.
+- **Only recent moments.** An email goes within 10 days of its moment, so turning the switch on never mails every old
+  account.
+- **Not** to someone who had turned off "guides and suggestions" or "Greetings, tips and updates". "Finish your page" also
+  isn't sent to anyone who is or was a business owner or manager, on a Giving team or on staff, who has an API key or an
+  app, or whose address has an open invitation to a business or a Giving team. Someone who chose "for businesses" at
+  sign-up and stopped there does get it: that choice isn't recorded.
+- **Opening your own page counts as a visit**, so "share your page" reaches fewer people than you may expect.
+- **The announcements' email service must be set up** (`BREVO_API_KEY` and `ANNOUNCEMENT_FROM_ADDRESS`). Without it nothing
+  is queued, and the worker logs `getting_started.no_email_service` every hour.
+- They go through the announcements' email service, inside `announcement_daily_limit`, and wait while an announcement is
+  being sent. An announcement doesn't wait for them, so one sent soon after can be a person's second that week.
+- **Before turning it on:** send a test of each on staging to a real inbox, and be sure someone reads the replies:
+  "Ideas for a first tip" invites them.
+- **The username isn't held.** If someone takes it first, sign-up says so and they pick another.
+
 #### Withdrawal PIN (24 Dec 2026)
 
 `withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of
@@ -453,8 +488,9 @@ Home asks people on the list, in both groups, and nobody else. The card never op
 
 - There is never more than one card. Days are Lagos days, and moving someone starts their first day again. The 7 days run
   from when the person first opens the new dashboard, not from when staff added or moved them.
-- The card waits while Home has anything to say about money or a bank account: a payment or bank notice, a paused or
-  suspended account, a failed withdrawal that week, or no bank account added yet.
+- The card waits while Home has a money problem to show: a payment notice, a paused or suspended account, a bank account
+  to add again, or a failed withdrawal that week. Someone who hasn't added a bank account yet is asked too; the card sits
+  below the notice asking for one.
 - **Not now**, or sending an answer, puts that card away for good on every device. Each person answers each card once.
 
 **Read the answers.** Ops → Switches, under the list, "What people said" (`switches.manage`):
