@@ -50,6 +50,7 @@ export class ReleaseInfoController {
       pageStudio,
       dashboardPoster,
       dashboardRedesign,
+      publicRedesign,
       developerApi,
       signInCheck,
       display,
@@ -63,6 +64,7 @@ export class ReleaseInfoController {
       featureOn(this.database.db, 'page_studio'),
       featureOn(this.database.db, 'dashboard_poster'),
       featureOn(this.database.db, 'dashboard_redesign'),
+      featureOn(this.database.db, 'public_redesign'),
       featureOn(this.database.db, 'developer_api'),
       featureOn(this.database.db, 'sign_in_bot_check'),
       // The pilot notice and the launch time for the web (owner, 14 Nov 2026, #216). Never throws.
@@ -90,6 +92,7 @@ export class ReleaseInfoController {
         pageStudio,
         dashboardPoster,
         dashboardRedesign,
+        publicRedesign,
         // The tip button's /embed/<handle> frame answers only while it is on (public API step 7).
         developerApi,
         // Public by design, once Cloudflare has said it isn't a secret. Null until then and while the

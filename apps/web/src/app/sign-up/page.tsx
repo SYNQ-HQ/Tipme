@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 // The poster sign-up (account entry board A3–A5) while the dashboard_poster switch is on, read per
 // request as /give reads it; today's page otherwise, and on a failed read. The redesign (25 Dec
-// 2026), behind its own dashboard_redesign switch, comes before both.
+// 2026), behind its own public_redesign switch, comes before both.
 export const instant = false;
 
 export default async function SignUpPage() {

@@ -19,7 +19,7 @@ const BackToSignIn = () => (
 
 /**
  * Moving an account to a new email, redesigned (approved on the review board, 25 Dec 2026), behind
- * the dashboard_redesign switch. Every request and step is today's (useRecoverFlow); the first answer
+ * the public_redesign switch. Every request and step is today's (useRecoverFlow); the first answer
  * still never says whether the email has an account.
  */
 export function RedesignRecover() {

@@ -87,6 +87,7 @@ const PUBLIC_REVIEWED = [
   // The new dashboard's preview (owner, 13 Dec 2026): the web server asks with a signed ticket from
   // its own cookie (it can't read the API's session); answers one boolean, false for any bad ticket.
   'GET /v1/dashboard-preview',
+  'GET /v1/dashboard-trial',
   'GET /v1/profiles/{handle}',
   // Campaign pages (Pro): a campaign's headline, description and cover; read-only, no session.
   'GET /v1/profiles/{handle}/campaigns/{slug}',

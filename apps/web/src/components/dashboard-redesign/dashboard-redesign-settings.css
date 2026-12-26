@@ -212,7 +212,7 @@
   opacity: 0.35;
   cursor: not-allowed;
 }
-.dr .dr-setup {
+.dr .dr-setmove {
   display: grid;
   transform: rotate(-90deg);
 }

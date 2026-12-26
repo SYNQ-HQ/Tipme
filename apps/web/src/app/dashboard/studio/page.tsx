@@ -3,6 +3,7 @@ import { PosterStudio } from '@/components/dashboard-poster/studio/poster-studio
 import { StudioRedesign } from '@/components/dashboard-redesign/studio';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import { StudioEditorRoute } from './studio-editor';
 
 export const metadata: Metadata = { title: 'Page Studio' };
@@ -17,7 +18,7 @@ export const instant = false;
  * editor otherwise. All three call useStudioEditor, so the draft, Publish and the check are the same.
  * The switch is read on the server for each request; a failed read is off.
  */
-export default async function StudioPage() {
+async function StudioPage() {
   const [redesign, poster] = await Promise.all([
     getDashboardRedesignOn(),
     getDashboardPosterOn(),
@@ -25,3 +26,5 @@ export default async function StudioPage() {
   const today = poster ? <PosterStudio /> : <StudioEditorRoute />;
   return redesign ? <StudioRedesign today={today} /> : today;
 }
+
+export default drawnPage(StudioPage);

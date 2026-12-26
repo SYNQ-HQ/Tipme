@@ -25,7 +25,7 @@ export const instant = false;
  * The poster page (the account board's A11, 15 Dec 2026) while the dashboard_poster switch is on, or
  * for a person on the preview list who chose it; today's page otherwise, and on a failed read
  * (getGivePosterOn, as /give). The redesign (25 Dec 2026) comes first while its own
- * dashboard_redesign switch is on. All run useResetFlow, so the token and the confirm are the same.
+ * public_redesign switch is on. All run useResetFlow, so the token and the confirm are the same.
  */
 export default async function AccountResetPage() {
   if (await getPublicRedesignOn())

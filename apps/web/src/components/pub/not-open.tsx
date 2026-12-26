@@ -10,7 +10,7 @@ import { PubButton } from './pub-parts';
 
 /**
  * A person's page that isn't open (approved on the review board, 24 and 25 Dec 2026), behind the
- * dashboard_redesign switch. The same for an unknown, private, deleted or paused page, so it never
+ * public_redesign switch. The same for an unknown, private, deleted or paused page, so it never
  * says which, and never repeats the name in the link. "Let them know" only opens the phone's own
  * share list: TipMe sends nothing and tells nobody.
  */

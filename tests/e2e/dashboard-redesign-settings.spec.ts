@@ -160,14 +160,28 @@ test('Notifications save as they are tapped, two quick taps both count, and a fa
   const tips = main(page).getByRole('switch', { name: 'Each tip' });
   const news = main(page).getByRole('switch', { name: 'News from TipMe' });
   await expect(tips).toBeVisible();
+  // On for everyone until they turn it off (owner, 25 Dec 2026).
+  await expect(
+    main(page).getByRole('switch', { name: 'Greetings, tips and updates' }),
+  ).toHaveAttribute('aria-checked', 'true');
   const [tipsOn, newsOn] = [
     await tips.getAttribute('aria-checked'),
     await news.getAttribute('aria-checked'),
   ];
   const other = (was: string | null) => (was === 'true' ? 'false' : 'true');
+  // "Saved" shows after the first of the two saves, so a reload then would cut off the second.
+  let saves = 0;
+  page.on('response', (response) => {
+    if (
+      response.request().method() === 'PUT' &&
+      response.url().endsWith('/v1/me/notification-preferences')
+    )
+      saves += 1;
+  });
   await tips.click();
   await news.click();
   await toast(page, 'Saved');
+  await expect.poll(() => saves).toBe(2);
   await expect(async () => {
     await page.reload();
     await expect(tips).toHaveAttribute('aria-checked', other(tipsOn), {

@@ -7,8 +7,15 @@ import {
   ANNOUNCEMENT_AUDIENCES,
   ANNOUNCEMENT_AUDIENCE_WORDS,
   ANNOUNCEMENT_LIMITS,
+  ANNOUNCEMENT_PICTURES,
+  ANNOUNCEMENT_PICTURE_WORDS,
+  ANNOUNCEMENT_TEMPLATES,
+  ANNOUNCEMENT_TEMPLATE_WORDS,
+  announcementMarkProblems,
   announcementTextProblems,
   type AnnouncementAudience,
+  type AnnouncementPicture,
+  type AnnouncementTemplate,
   type LiveEventType,
   type OpsAnnouncement,
   type OpsAnnouncementDailyLimit,
@@ -26,10 +33,14 @@ import { refusalWords } from '@/lib/ops-answers';
 import {
   EMPTY_DRAFT,
   KINDS,
+  MARKS,
+  STARTERS,
   darkened,
   draftOf,
+  markProblemWords,
   peopleCount as count,
   sameDraft,
+  withTemplate,
 } from '@/lib/ops-announcement-words';
 import { when } from '@/lib/ops-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
@@ -83,17 +94,29 @@ function DailyLimitNotice({
 }
 
 export function Preview({ preview }: { preview: OpsAnnouncementPreview }) {
+  const shown = [
+    { label: 'Light', html: preview.html },
+    { label: 'Dark', html: darkened(preview.html) },
+    ...(preview.htmlWithoutName
+      ? [
+          {
+            label: 'To someone with no page, so no name',
+            html: preview.htmlWithoutName,
+          },
+        ]
+      : []),
+  ];
   return (
     <div className="ops-announcement-previews">
-      {(['Light', 'Dark'] as const).map((theme) => (
-        <figure key={theme}>
-          <figcaption>{theme}</figcaption>
+      {shown.map(({ label, html }) => (
+        <figure key={label}>
+          <figcaption>{label}</figcaption>
           {/* sandbox="": no scripts, no same-origin access, links can't navigate this page. */}
           <iframe
             className="ops-email-preview"
-            title={`Email preview, ${theme.toLowerCase()}: ${preview.subject}`}
+            title={`Email preview, ${label.toLowerCase()}: ${preview.subject}`}
             sandbox=""
-            srcDoc={theme === 'Dark' ? darkened(preview.html) : preview.html}
+            srcDoc={html}
           />
         </figure>
       ))}
@@ -114,6 +137,11 @@ export function useAnnouncements(
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<OpsAnnouncement | null>(null);
   const [draft, setDraft] = useState<OpsAnnouncementDraft>(EMPTY_DRAFT);
+  // The heading and picture as they were before Plain, so trying it loses nothing.
+  const [design, setDesign] = useState<Pick<
+    OpsAnnouncementDraft,
+    'heading' | 'picture'
+  > | null>(null);
   const [preview, setPreview] = useState<OpsAnnouncementPreview | null>(null);
   const [error, setError] = useState('');
   const [said, setSaid] = useState('');
@@ -159,6 +187,7 @@ export function useAnnouncements(
   const choose = (a: OpsAnnouncement | null) => {
     setOpen(a);
     setDraft(a ? draftOf(a) : EMPTY_DRAFT);
+    setDesign(null);
     setPreview(null);
     setError('');
     setSaid('');
@@ -172,11 +201,19 @@ export function useAnnouncements(
       [
         draft.subject,
         draft.preheader,
+        draft.heading ?? '',
         draft.text,
         draft.buttonLabel ?? '',
       ].join('\n'),
     ),
   ];
+  const markProblems = announcementMarkProblems(draft);
+  // A starter fills the whole form, so it is offered only over words nobody typed.
+  const untouched =
+    !open &&
+    [EMPTY_DRAFT, ...STARTERS.map((starter) => starter.draft)].some((d) =>
+      sameDraft(d, draft),
+    );
 
   const set = <K extends keyof OpsAnnouncementDraft>(
     key: K,
@@ -185,11 +222,24 @@ export function useAnnouncements(
     setDraft((d) => ({ ...d, [key]: value }));
     setSaid('');
   };
+  /** Several fields at once: a starter, or another template. */
+  const replace = (next: OpsAnnouncementDraft) => {
+    setDraft(next);
+    setDesign(null);
+    setPreview(null);
+    setError('');
+    setSaid('');
+  };
+  const wear = (template: AnnouncementTemplate) => {
+    replace(withTemplate(draft, template, design));
+    if (template === 'plain')
+      setDesign(draft.template === 'plain' ? design : draft);
+  };
 
   const fail = (answer: { status: number; code: string; message?: string }) =>
     setError(
       answer.code === 'VALIDATION_FAILED'
-        ? 'Check the words: a subject and some text, a button needs both a label and a link (a TipMe path like /pro, or an https link), and never the payment partner’s name.'
+        ? 'Check the words: a subject and some text, a heading for a designed email, a button needs both a label and a link (a TipMe path like /pro, or an https link), and never the payment partner’s name.'
         : refusalWords(answer),
     );
 
@@ -311,7 +361,11 @@ export function useAnnouncements(
     editable,
     unsaved,
     problems,
+    markProblems,
+    untouched,
     set,
+    replace,
+    wear,
     onSave,
     showPreview,
     sendTest,
@@ -327,8 +381,13 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
   const {
     draft,
     editable,
+    open,
     set,
+    replace,
+    wear,
+    untouched,
     problems,
+    markProblems,
     error,
     said,
     busy,
@@ -339,12 +398,39 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
     sendTest,
     preview,
   } = a;
+  const designed = draft.template !== 'plain';
   const textHint = `Plain paragraphs, with a blank line between them. **Two stars** around words make them bold; a line starting “- ” is a bullet. Up to ${ANNOUNCEMENT_LIMITS.text.toLocaleString('en-NG')} characters.`;
 
   return (
     <>
       <form className="ops-reason" onSubmit={(e) => void onSave(e)} noValidate>
         <fieldset disabled={!editable} className="ops-announcement-fields">
+          {!open && (
+            <div
+              role="group"
+              aria-labelledby={`${id}-start`}
+              className="ops-announcement-start"
+            >
+              <p id={`${id}-start`}>Start from</p>
+              <div className="ops-actions">
+                {STARTERS.map((starter) => (
+                  <Button
+                    key={starter.id}
+                    variant="secondary"
+                    disabled={!untouched}
+                    onClick={() => replace(starter.draft)}
+                  >
+                    {starter.label}
+                  </Button>
+                ))}
+              </div>
+              <p className="tm-hint">
+                {untouched
+                  ? 'Fills in an email you can change, or write your own below.'
+                  : 'You’ve started writing. To start from one of these, open a new announcement.'}
+              </p>
+            </div>
+          )}
           <fieldset className="ops-announcement-kinds">
             <legend>What kind of announcement?</legend>
             {KINDS.map((kind) => (
@@ -399,6 +485,51 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
             maxLength={ANNOUNCEMENT_LIMITS.preheader}
             onChange={(e) => set('preheader', e.target.value)}
           />
+          <div className="tm-field">
+            <label htmlFor={`${id}-template`}>Template</label>
+            <select
+              id={`${id}-template`}
+              className="tm-input"
+              value={draft.template}
+              onChange={(e) => wear(e.target.value as AnnouncementTemplate)}
+            >
+              {ANNOUNCEMENT_TEMPLATES.map((template) => (
+                <option key={template} value={template}>
+                  {ANNOUNCEMENT_TEMPLATE_WORDS[template]}
+                </option>
+              ))}
+            </select>
+          </div>
+          {designed && (
+            <>
+              <TextareaField
+                id={`${id}-heading`}
+                label="Heading"
+                hint="The large words at the top. {name} is the name on their page; without one, it’s left out."
+                rows={2}
+                value={draft.heading ?? ''}
+                maxLength={ANNOUNCEMENT_LIMITS.heading}
+                onChange={(e) => set('heading', e.target.value)}
+              />
+              <div className="tm-field">
+                <label htmlFor={`${id}-picture`}>Picture at the top</label>
+                <select
+                  id={`${id}-picture`}
+                  className="tm-input"
+                  value={draft.picture}
+                  onChange={(e) =>
+                    set('picture', e.target.value as AnnouncementPicture)
+                  }
+                >
+                  {ANNOUNCEMENT_PICTURES.map((picture) => (
+                    <option key={picture} value={picture}>
+                      {ANNOUNCEMENT_PICTURE_WORDS[picture]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
           <TextareaField
             id={`${id}-text`}
             label="Text"
@@ -408,6 +539,21 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
             maxLength={ANNOUNCEMENT_LIMITS.text}
             onChange={(e) => set('text', e.target.value)}
           />
+          {designed && (
+            <details className="ops-announcement-marks">
+              <summary>What you can type in the text</summary>
+              <dl>
+                {MARKS.map(({ example, means }) => (
+                  <div key={example}>
+                    <dt>
+                      <code>{example}</code>
+                    </dt>
+                    <dd>{means}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
           <InputField
             id={`${id}-button-label`}
             label="Button label (optional)"
@@ -444,7 +590,9 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
             <p id={`${id}-audience-hint`} className="tm-hint">
               {draft.kind === 'service'
                 ? 'A service notice goes to everyone.'
-                : 'Within it, only people who turned on news and announcements.'}
+                : draft.kind === 'update'
+                  ? 'Within it, everyone who hasn’t turned these emails off.'
+                  : 'Within it, only people who turned on news and announcements.'}
             </p>
           </div>
         </fieldset>
@@ -454,6 +602,11 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
               'Say “our payment partner”, never its name. '}
             {problems.includes('regulatory_claim') &&
               'Don’t say or imply that a regulator approved TipMe.'}
+          </Slip>
+        )}
+        {markProblems.length > 0 && (
+          <Slip dense tone="error" title="Something would show wrong">
+            {markProblems.map((problem) => markProblemWords[problem]).join(' ')}
           </Slip>
         )}
         {error && (

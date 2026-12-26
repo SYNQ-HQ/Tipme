@@ -3,8 +3,8 @@ import { REDESIGN_PREVIEW_COOKIE } from '../../apps/web/src/lib/dashboard-redesi
 import { WEB_ORIGIN } from './stack';
 
 /**
- * The redesigned dashboard in this browser only (owner, 24 Dec 2026), without the
- * dashboard_redesign switch every test on the lane shares. The web server honours the cookie only
+ * The redesign in this browser only (owner, 24 Dec 2026), the dashboard and the public pages, without
+ * the dashboard_redesign and public_redesign switches every test on the lane shares. The web server honours the cookie only
  * because playwright.config.ts sets DASHBOARD_REDESIGN_PREVIEW; nothing else does.
  */
 export async function redesignOn(target: Page | BrowserContext) {

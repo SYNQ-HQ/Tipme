@@ -62,14 +62,21 @@ export function applyUnsubscribe(
   if (!mail || !canUnsubscribe(input.type))
     return Promise.resolve('not_applicable');
   return guarded(async () => {
-    if (mail.preference === 'referral_summary') {
-      // Its switch lives with the guides and marketing ones, not on the profile.
+    if (
+      mail.preference === 'referral_summary' ||
+      mail.preference === 'updates'
+    ) {
+      // Their switches live with the guides and marketing ones, not on the profile.
+      const off = {
+        referral_summary: { referralSummary: false },
+        updates: { updates: false },
+      }[mail.preference];
       await db
         .insert(mailPreferences)
-        .values({ userId: input.userId, referralSummary: false })
+        .values({ userId: input.userId, ...off })
         .onConflictDoUpdate({
           target: mailPreferences.userId,
-          set: { referralSummary: false, updatedAt: new Date() },
+          set: { ...off, updatedAt: new Date() },
         });
       return 'done' as const;
     }

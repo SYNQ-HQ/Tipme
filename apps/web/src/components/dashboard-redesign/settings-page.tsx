@@ -515,7 +515,7 @@ function Links({ say, onClose }: Job) {
                       )
                     }
                   >
-                    <span className="dr-setup" aria-hidden="true">
+                    <span className="dr-setmove" aria-hidden="true">
                       <NavIcon name="chev" />
                     </span>
                   </button>

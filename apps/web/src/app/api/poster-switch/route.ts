@@ -6,7 +6,7 @@ import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
  * API still answers for), for the screens that have no server read of their own: the error screens
  * (error boundaries are client components, and global-error replaces the whole frame). Read as
  * /give reads it (getGivePosterOn: the switch kept 15 seconds per web instance); anything
- * unreadable is off, so today's screen stays. Never cached. `redesign` is the dashboard_redesign
+ * unreadable is off, so today's screen stays. Never cached. `redesign` is the public_redesign
  * switch, for the website's lost page (approved 24 Dec 2026).
  */
 export async function GET(): Promise<Response> {

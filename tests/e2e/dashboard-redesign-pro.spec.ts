@@ -228,6 +228,44 @@ test('From the balance with the PIN not in use: paid at once; a refusal is said 
   expect(sent[0]).not.toHaveProperty('pin');
 });
 
+test('From the balance, a lost answer: it may have gone through, and paying again is the same payment @mobile', async ({
+  page,
+}, testInfo) => {
+  const plan = await planSays(page, { methods: ['card', 'balance'] });
+  await pinSays(page, false);
+  const keys: (string | undefined)[] = [];
+  await page.route('**/v1/me/pro/purchases', (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    // The second one was paid: only its answer was lost.
+    if (keys.length === 2)
+      Object.assign(plan, {
+        plan: 'pro',
+        source: 'paid',
+        current: month(inDays(30)),
+      });
+    return route.abort();
+  });
+  await openPro(page, testInfo);
+  await screen(page).getByRole('button', { name: 'Get Pro' }).click();
+  await paySheet(page)
+    .getByRole('radio', { name: /My TipMe balance/ })
+    .check();
+  const pay = paySheet(page).getByRole('button', {
+    name: 'Pay ₦3,000 from my balance',
+  });
+  await pay.click();
+  await expect(paySheet(page).getByRole('alert')).toHaveText(
+    'We couldn’t confirm this payment. It may have gone through, so check your plan and your balance before you pay again.',
+  );
+  await pay.click();
+  await expect(paySheet(page)).toBeHidden();
+  await expect(
+    screen(page).getByRole('heading', { name: 'You’re on Pro', exact: true }),
+  ).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+});
+
 test('On Pro: renewing, a refused card, and the days after the month each say what to do', async ({
   page,
 }, testInfo) => {

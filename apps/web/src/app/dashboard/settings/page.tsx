@@ -3,6 +3,7 @@ import { PosterSettings } from '@/components/dashboard-poster/settings/poster-se
 import { SettingsRedesign } from '@/components/dashboard-redesign/settings';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import { SettingsView } from './settings-view';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -17,7 +18,7 @@ export const instant = false;
  * Settings otherwise. Both draw the same section components, so the reads and rules are the same.
  * The switch is read on the server for each request; a failed read is off.
  */
-export default async function SettingsPage() {
+async function SettingsPage() {
   const [redesign, poster] = await Promise.all([
     getDashboardRedesignOn(),
     getDashboardPosterOn(),
@@ -25,3 +26,5 @@ export default async function SettingsPage() {
   const today = poster ? <PosterSettings /> : <SettingsView />;
   return redesign ? <SettingsRedesign today={today} /> : today;
 }
+
+export default drawnPage(SettingsPage);

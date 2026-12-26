@@ -6,6 +6,12 @@ export const AMOUNT_MISMATCH =
 /** Our payment partner's answer never came: paying again now could pay twice. */
 export const START_UNKNOWN =
   'We couldn’t confirm whether your payment started. Please don’t tip again yet: wait a few minutes, and TipMe will check. Nothing is shown as paid until it is confirmed.';
+/** Checking on that payment got no answer: what became of it is still not known. */
+export const CHECK_UNREACHED =
+  'We couldn’t reach TipMe to check your payment. Please don’t tip again yet: check your connection, then try again.';
+/** That payment is over without having opened, so a new tip can't pay twice. */
+export const START_ENDED =
+  'That payment can’t go ahead any more. You can tip again.';
 /** Refused before any payment: usually the page's amounts changed since it loaded (PR-012). */
 export const amountsChanged = (rangeText: string) =>
   `That amount can’t be tipped here right now (this page allows ${rangeText}). Please refresh the page to see the current amounts.`;

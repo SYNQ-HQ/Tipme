@@ -24,9 +24,9 @@ import { AccountContext } from '@/components/account/account-context';
 import { HatSwitcher } from '@/components/dashboard/hat-switcher';
 import {
   DashboardPreviewToggle,
-  keepPreviewTicket,
   useDashboardPreview,
 } from '@/components/dashboard/dashboard-preview-toggle';
+import { TrialCardContext } from '@/components/dashboard/trial-card-context';
 import { forgetAllPendingInvites } from '@/lib/business/pending-invite';
 import { accountOnlyRoute } from '@/lib/account-only';
 import { loadAccountOnly } from '@/lib/account-only-api';
@@ -81,7 +81,9 @@ import { RedesignFrame } from '@/components/dashboard-redesign/frame';
 import { InRedesign } from '@/components/dashboard-redesign/redesign-or';
 import { TipArrivals } from '@/components/dashboard-redesign/tip-arrivals';
 import { useLook } from '@/components/dashboard-redesign/use-look';
-import { drawsRedesign } from '@/lib/dashboard-redesign';
+import { drawsRedesign, type RedesignDrawnBy } from '@/lib/dashboard-redesign';
+import { clearDashboardTickets } from '@/lib/dashboard-tickets';
+import { trialCardNow } from '@/lib/dashboard-trial';
 import { DarkReadyContext } from './dark-ready';
 import { PageSceneContext, type PageScene } from './page-scene';
 import { PosterFrame, usePosterTheme } from './poster-frame';
@@ -101,7 +103,8 @@ export function DashboardShell({
   children,
   pilotNotice,
   poster,
-  redesign,
+  redesignBy = null,
+  trialTicket = false,
 }: {
   children: React.ReactNode;
   /** The pilot notice, rendered on the server (null outside live mode). */
@@ -112,11 +115,15 @@ export function DashboardShell({
    */
   poster?: boolean;
   /**
-   * The dashboard_redesign switch, read on the server (owner, 24 Dec 2026). It wins over the poster,
-   * but only on the screens rebuilt so far (lib/dashboard-redesign.ts); the rest are as they are.
+   * Why the server draws the redesigned dashboard (owner, 24 Dec 2026): the dashboard_redesign switch,
+   * or this browser's trial ticket (25 Dec 2026). It wins over the poster, but only on the screens
+   * rebuilt so far (lib/dashboard-redesign.ts); the rest are as they are. Null: not drawn.
    */
-  redesign?: boolean;
+  redesignBy?: RedesignDrawnBy;
+  /** This browser holds a trial ticket, in use or not. */
+  trialTicket?: boolean;
 }) {
+  const redesign = redesignBy !== null;
   const router = useRouter();
   const pathname = usePathname();
   const params = useParams();
@@ -139,7 +146,7 @@ export function DashboardShell({
   const referrals = useReferralConfig() !== null;
   // Developers (public API step 6b): in More and the account menu only while the API is open.
   // Only the poster and redesigned dashboards have the link, so the old one never reads it.
-  const developers = useDeveloperOpen(poster === true || redesign === true);
+  const developers = useDeveloperOpen(poster === true || redesign);
 
   useEffect(() => {
     let live = true;
@@ -232,12 +239,22 @@ export function DashboardShell({
   const signedIn = Boolean(profile || accountOnly);
   // Preview emails (owner, 13 Dec 2026): a listed person flips between the two dashboards while the
   // switch is off. Only with a page (a login with only a business keeps today's shell either way).
-  const preview = useDashboardPreview(signedIn, poster === true);
+  const preview = useDashboardPreview(
+    signedIn,
+    poster === true,
+    redesignBy,
+    trialTicket,
+  );
+  const trialCard = trialCardNow(preview.preview, {
+    poster: poster === true,
+    redesignBy,
+  });
   const previewToggle = (className?: string) => (
     <DashboardPreviewToggle
       preview={preview.preview}
       hasProfile={Boolean(profile)}
       choose={preview.choose}
+      chooseTrial={preview.chooseTrial}
       className={className}
     />
   );
@@ -374,8 +391,8 @@ export function DashboardShell({
     // An invitation typed here is this person's, not the next one's.
     forgetAllPendingInvites();
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
-    // The new dashboard's preview ticket names this person: never left for the next one.
-    await keepPreviewTicket(null);
+    // The new dashboards' tickets name this person: never left for the next one.
+    await clearDashboardTickets();
     router.replace('/sign-in');
   };
 
@@ -383,7 +400,7 @@ export function DashboardShell({
   const signedOutElsewhere = useCallback(() => {
     if (signingOut.current) return;
     forgetAllPendingInvites();
-    void keepPreviewTicket(null);
+    void clearDashboardTickets();
     router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
   }, [router, pathname]);
 
@@ -536,7 +553,7 @@ export function DashboardShell({
     </>
   );
   const redesignOn = drawsRedesign({
-    on: redesign === true,
+    on: redesign,
     pathname,
     hasPage: !(accountOnly && !profile),
     // Only the catch-all for unknown addresses ([...missing]) names this.
@@ -568,7 +585,19 @@ export function DashboardShell({
                 payments === undefined ? null : Boolean(payments?.enabled),
             }}
           >
-            {redesignOn ? <TipArrivals>{children}</TipArrivals> : children}
+            <TrialCardContext.Provider
+              value={
+                trialCard
+                  ? {
+                      card: trialCard,
+                      dashboard: redesignOn ? 'new' : 'old',
+                      putAway: preview.putCardAway,
+                    }
+                  : null
+              }
+            >
+              {redesignOn ? <TipArrivals>{children}</TipArrivals> : children}
+            </TrialCardContext.Provider>
           </RecipientContext.Provider>
         ) : accountOnlyRoute(pathname, {
             manages: (roles?.manages.length ?? 1) > 0,
