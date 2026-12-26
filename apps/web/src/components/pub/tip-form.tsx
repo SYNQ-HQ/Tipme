@@ -1,5 +1,5 @@
 'use client';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { InputField } from '@tipme/ui';
 import { Money } from '@/components/money';
 import {
@@ -8,10 +8,14 @@ import {
   useAppreciationForm,
   type AppreciationFormOptions,
 } from '@/components/use-appreciation-form';
+import { START_UNKNOWN } from '@/lib/tip-form-words';
 import { purposeOptions } from '@/lib/tip-purpose';
 import { PubButton, PubNote } from './pub-parts';
 import { TipsOpenSoon } from './tips-open-soon';
 import { tipTrouble } from './tip-trouble';
+
+/** How long TipMe gets to find out what became of a payment before the person can ask again. */
+const CHECK_AFTER_MS = 3 * 60_000;
 
 /** A tick box with its words, and a quieter line under them. */
 function Tick({
@@ -100,6 +104,16 @@ export function TipForm({
     chooseJoining,
     disclosed,
   } = useAppreciationForm({ ...settings, surface: 'profile' });
+  const unknown = !submitting && notice === START_UNKNOWN;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!unknown) return;
+    const timer = window.setTimeout(() => setWaited(true), CHECK_AFTER_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setWaited(false);
+    };
+  }, [unknown]);
   if (closed || !copy.payable)
     return <TipsOpenSoon handle={handle} name={recipient} announce={closed} />;
   const trouble = submitting
@@ -108,7 +122,11 @@ export function TipForm({
         answer: notice || (shown.kind === 'failed' ? shown.message : ''),
         recipient,
         rangeText: options.rangeText,
+        waited,
       });
+  // A tip that may have started stays as it was sent: changed, it would be a second one.
+  const locked =
+    submitting || trouble?.next === 'wait' || trouble?.next === 'check';
   const typed = selection === 'other';
   const longest = Math.max(...presets.map((p) => p.label.length + 1), 5);
   return (
@@ -135,7 +153,7 @@ export function TipForm({
         maxLength={MESSAGE_LIMIT}
         placeholder={`What did ${recipient} do for you?`}
         value={message}
-        disabled={submitting}
+        disabled={locked}
         ref={messageField}
         aria-invalid={messageError ? true : undefined}
         aria-describedby={
@@ -163,7 +181,7 @@ export function TipForm({
             label={`${recipient} may show this on their page`}
             small="With your name, if you give one. Otherwise it stays private."
             checked={noteMayShow}
-            disabled={submitting}
+            disabled={locked}
             onChange={chooseNoteMayShow}
           />
         </div>
@@ -173,7 +191,7 @@ export function TipForm({
         <select
           id={`${id}-purpose`}
           value={purpose}
-          disabled={submitting}
+          disabled={locked}
           onChange={(event) => choosePurpose(event.currentTarget.value)}
         >
           <option value="">no reason needed</option>
@@ -192,7 +210,7 @@ export function TipForm({
           autoComplete="name"
           placeholder="your name, if you like"
           value={payerName}
-          disabled={submitting}
+          disabled={locked}
           ref={nameField}
           aria-invalid={nameError ? true : undefined}
           aria-describedby={nameError ? `${id}-name-error` : undefined}
@@ -210,14 +228,14 @@ export function TipForm({
             label={`Let ${recipient} recognise me next time`}
             small="They’ll see that you’ve tipped before, and how often. You can stop this from any receipt."
             checked={recognise}
-            disabled={submitting}
+            disabled={locked}
             onChange={chooseRecognise}
           />
         </div>
       )}
       <fieldset
         className="pub-amounts"
-        disabled={submitting}
+        disabled={locked}
         aria-describedby={error && !typed ? `${id}-error` : undefined}
       >
         <legend className="sr-only">Choose an amount</legend>
@@ -285,7 +303,7 @@ export function TipForm({
         <Tick
           label="Add to the celebration"
           checked={joining}
-          disabled={submitting}
+          disabled={locked}
           onChange={chooseJoining}
         />
       )}
@@ -293,7 +311,7 @@ export function TipForm({
         label="Remember my tips on this phone"
         small="Kept in this browser only. No amounts or messages."
         checked={remember}
-        disabled={submitting}
+        disabled={locked}
         onChange={setRemember}
       />
       {/* On a phone this whole block is fixed to the foot of the screen (pub-tip.css). The class
@@ -321,13 +339,17 @@ export function TipForm({
             kind="go"
             type="submit"
             busy={submitting}
-            // Paying again before TipMe has checked could pay twice.
+            // Asked again before TipMe has checked, the answer would be the same.
             disabled={trouble?.next === 'wait'}
           >
             {submitting ? (
               'Starting your tip'
-            ) : trouble?.next === 'again' ? (
-              'Try again'
+            ) : trouble?.next === 'check' ? (
+              'Check again'
+            ) : trouble?.next === 'again' && amount ? (
+              <span>
+                Try again · <Money minor={amount} />
+              </span>
             ) : amount ? (
               <span>
                 Tip <Money minor={amount} />

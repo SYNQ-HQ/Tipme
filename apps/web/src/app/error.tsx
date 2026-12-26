@@ -19,7 +19,7 @@ const Broke = lazy(() => import('@/components/pub/broke'));
  *
  * The poster screen (the public pages board's E2.1–E2.2) once the web server says the
  * dashboard_poster switch is on (an error boundary has no server read of its own:
- * usePublicSwitches), and the redesigned one (25 Dec 2026) before it once dashboard_redesign is;
+ * usePublicSwitches), and the redesigned one (25 Dec 2026) before it once public_redesign is;
  * today's screen until then, and whenever both are off or unreadable.
  */
 export default function AppError({

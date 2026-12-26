@@ -13,7 +13,7 @@ import { claimClosedWords, claimLinkDay, useClaimLink } from './use-claim-link';
 
 /**
  * Claiming a username someone at TipMe kept (approved on the review board, 25 Dec 2026), behind the
- * dashboard_redesign switch. Every read and request is today's (useClaimLink); the code never shows.
+ * public_redesign switch. Every read and request is today's (useClaimLink); the code never shows.
  */
 export function RedesignClaim() {
   const { view, busy, error, claim, signedIn, toDashboard } = useClaimLink();

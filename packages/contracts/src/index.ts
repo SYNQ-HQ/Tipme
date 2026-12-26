@@ -40,6 +40,8 @@ export * from './campaign-pages.js';
 export * from './support.js';
 export * from './switches.js';
 export * from './dashboard-preview.js';
+export * from './dashboard-trial.js';
+export * from './dashboard-trial-feedback.js';
 export * from './launch.js';
 export * from './announcements.js';
 export * from './studio-colour.js';

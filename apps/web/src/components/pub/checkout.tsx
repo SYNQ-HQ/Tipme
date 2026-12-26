@@ -29,7 +29,7 @@ import { PubButton, PubNote, pubButton } from './pub-parts';
 import { PubQuiet } from './pub-quiet';
 
 // The redesigned checkout another app or site opens (approved on the review board, 25 Dec 2026),
-// behind the dashboard_redesign switch: the payment page, one step earlier. Only the drawing is new:
+// behind the public_redesign switch: the payment page, one step earlier. Only the drawing is new:
 // the reads, the supporter's words and Pay are today's (useHostedCheckout), and so is every rule
 // about what may be said when (lib/hosted-checkout-notes.ts).
 
