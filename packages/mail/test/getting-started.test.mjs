@@ -76,7 +76,10 @@ test('each has its own moving picture, with a still one for less motion, light e
 });
 
 test('no page yet: a free username in the subject, the card and the button', () => {
-  const out = send('start_finish_page', { username: 'adaedits' });
+  const out = send('start_finish_page', {
+    username: 'adaedits',
+    bankLater: true,
+  });
   assert.equal(out.subject, '@adaedits is free. Want it?');
   assert.equal(h1(out.html), 'We found you a username.');
   for (const words of ['Free right now', '@adaedits', '1. Take your username.'])
@@ -89,14 +92,20 @@ test('no page yet: a free username in the subject, the card and the button', () 
   // A long one would not fit the button on a small phone.
   assert.equal(
     button(
-      send('start_finish_page', { username: 'oluwadamilola_cuts' }).html,
+      send('start_finish_page', {
+        username: 'oluwadamilola_cuts',
+        bankLater: true,
+      }).html,
     )[1],
     'Take this username',
   );
 });
 
 test('no page yet and no good username: nothing is offered', () => {
-  const out = send('start_finish_page', { username: null });
+  const out = send('start_finish_page', {
+    username: null,
+    bankLater: true,
+  });
   assert.equal(out.subject, 'Your TipMe page is three small steps away');
   assert.ok(out.text.includes('1. Pick your username.'));
   assert.doesNotMatch(out.subject + h1(out.html), /@/);
@@ -107,6 +116,15 @@ test('no page yet and no good username: nothing is offered', () => {
     new URL(href.replace(/&amp;/g, '&')).searchParams.has('handle'),
     false,
   );
+});
+
+test('no page yet: the bank account waits only where TipMe collects tips for a new page', () => {
+  const later = send('start_finish_page', { username: null, bankLater: true });
+  assert.match(later.text, /You can add your bank account later/);
+  assert.match(later.text, /3\. Share your link\./);
+  const first = send('start_finish_page', { username: null, bankLater: false });
+  assert.doesNotMatch(first.text, /later/);
+  assert.match(first.text, /3\. Add your bank account, then share your link\./);
 });
 
 test('a page not online, a page to share and ideas for a first tip, by name', () => {

@@ -52,8 +52,26 @@ test('a work address with a general name uses the business’s; a mail company�
     'hello@yahoo.co.uk',
     'support123@outlook.com',
     'jo@icloud.com',
+    // A school's or office's part of a longer address says nothing about the person.
+    'info@student.unilag.edu.ng',
+    'info@unilag.edu.ng',
+    '190401@students.example.com',
+    'info@lagos.gov.ng',
   ])
     assert.deepEqual(suggestedHandles(email), [], email);
+});
+
+test('a business address in Nigeria or abroad works too', () => {
+  assert.equal(suggestedHandles('info@mamaput.com.ng')[0], 'mamaput');
+  assert.equal(suggestedHandles('info@mamaput.co.uk')[0], 'mamaput');
+  assert.equal(suggestedHandles('info@mamaput.ng')[0], 'mamaput');
+});
+
+test('letters left over from a code are not a name', () => {
+  for (const email of ['x7k2m9@gmail.com', 'a1b2c3d4@icloud.com'])
+    assert.deepEqual(suggestedHandles(email), [], email);
+  // An initial beside a real name is fine.
+  assert.equal(suggestedHandles('j.okafor@gmail.com')[0], 'j_okafor');
 });
 
 test('nothing usable gives nothing, and never a name that can’t be a username', () => {

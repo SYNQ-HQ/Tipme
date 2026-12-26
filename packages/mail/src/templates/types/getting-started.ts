@@ -91,10 +91,16 @@ const BUTTON_USERNAME = 13;
 
 export const startFinishPage = start({
   id: 'start_finish_page',
-  // A username that was free when this was queued, or null when none was good enough.
-  schema: z.object({ username: z.string().min(3).max(30).nullable() }).strict(),
-  sample: { username: 'adaedits' },
-  write: ({ username }) => ({
+  schema: z
+    .object({
+      // A username that was free when this was queued, or null when none was good enough.
+      username: z.string().min(3).max(30).nullable(),
+      // Whether a new page can take tips before it has a bank account: only where TipMe collects.
+      bankLater: z.boolean(),
+    })
+    .strict(),
+  sample: { username: 'adaedits', bankLater: true },
+  write: ({ username, bankLater }) => ({
     subject: username
       ? `@${username} is free. Want it?`
       : 'Your TipMe page is three small steps away',
@@ -125,7 +131,9 @@ export const startFinishPage = start({
         items: [
           username ? 'Take your username.' : 'Pick your username.',
           'Add your picture and a line about what you do.',
-          'Share your link.',
+          bankLater
+            ? 'Share your link.'
+            : 'Add your bank account, then share your link.',
         ],
       },
     ],
@@ -138,7 +146,9 @@ export const startFinishPage = start({
           path: `/sign-up?handle=${username}`,
         }
       : { label: 'Finish my page', path: '/sign-up' },
-    after: 'You can add your bank account later, even after your first tip.',
+    after: bankLater
+      ? 'You can add your bank account later, even after your first tip.'
+      : undefined,
   }),
 });
 

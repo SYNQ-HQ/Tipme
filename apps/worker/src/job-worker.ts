@@ -964,6 +964,12 @@ export async function startJobWorker(
       'NX',
     )) === 'OK';
 
+  // Announcements go through their own provider (Brevo), never the ones that send sign-in codes
+  // (owner, 14 Nov 2026).
+  const announcementProvider = announcementMailProvider(
+    config,
+    pretendMailSink(database.db),
+  );
   const run = (job: Job) =>
     tracer.startActiveSpan(
       `job ${job.name}`,
@@ -1183,6 +1189,8 @@ export async function startJobWorker(
             const outcome = await handleGettingStarted({
               db: database.db,
               sealing,
+              paymentProvider: config.PAYMENT_PROVIDER,
+              canSend: announcementProvider !== null,
               now: () => new Date(),
               switchOn: (key) => featureOn(database.db, key),
               log: (entry) => logger.info({ ...entry, ...fields }),
@@ -1729,11 +1737,6 @@ export async function startJobWorker(
     publishLive,
   });
   // Configured providers; the pretend one "delivers" to the development-only pretend inbox.
-  // Announcements go through their own provider (Brevo), never the ones below (owner, 14 Nov 2026).
-  const announcementProvider = announcementMailProvider(
-    config,
-    pretendMailSink(database.db),
-  );
   const mailProviders = configuredMailProviders(
     config,
     pretendMailSink(database.db),

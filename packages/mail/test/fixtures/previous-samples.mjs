@@ -6,7 +6,7 @@ import { MAIL_TYPES } from '../../dist/index.js';
  */
 export const PREVIOUS_SAMPLES = {
   // The automatic emails (26 Dec 2026): new in this release, so their first samples.
-  start_finish_page: { username: null },
+  start_finish_page: { username: null, bankLater: true },
   start_go_online: { name: 'Ada' },
   start_share_page: { name: 'Ada', handle: 'ada' },
   start_first_tip_ideas: { name: 'Ada' },

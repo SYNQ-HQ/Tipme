@@ -538,7 +538,7 @@ export function expireStalePaymentAccountCreations(
 
 /** Provider references used by checkout stay server-side and are environment-scoped. */
 export function getReadyPaymentAccount(
-  db: Database,
+  db: Database | Tx,
   input: {
     profileId: string;
     provider: string;
@@ -593,7 +593,7 @@ export interface TipReadiness {
  * the quote (PAGE_PAUSED) on every provider, as it always has been.
  */
 export async function readyForNewTips(
-  db: Database,
+  db: Database | Tx,
   profileId: string,
   readiness: TipReadiness,
 ): Promise<boolean> {

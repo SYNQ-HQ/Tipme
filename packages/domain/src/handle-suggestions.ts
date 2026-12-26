@@ -15,6 +15,10 @@ const MAIL_COMPANIES = new Set(
     ' ',
   ),
 );
+/** Second parts of a business's own address, as in mamaput.com.ng or mamaput.co.uk. */
+const BUSINESS_ENDINGS = new Set(['com', 'co', 'org', 'net', 'biz', 'name']);
+/** Endings of schools and offices: the name before them is never the person's. */
+const PUBLIC_ENDINGS = new Set(['edu', 'ac', 'sch', 'gov', 'mil']);
 /** Short enough to say aloud and to fit the email; a username itself may be 30. */
 const SUGGESTION = /^[a-z_]{3,20}$/;
 
@@ -28,15 +32,28 @@ const wordsOf = (text: string) =>
     .filter((word) => word && !GENERAL.has(word));
 
 /**
+ * The business's name in its own address, or '' for a mail company, a school, an office or part of a
+ * longer address (students.example.com), which say nothing about the person.
+ */
+function businessName(domain: string): string {
+  const [name = '', ...ending] = domain.toLowerCase().split('.');
+  const own =
+    ending.length === 1 ||
+    (ending.length === 2 && BUSINESS_ENDINGS.has(ending[0]!));
+  if (!own || MAIL_COMPANIES.has(name)) return '';
+  return ending.some((part) => PUBLIC_ENDINGS.has(part)) ? '' : name;
+}
+
+/**
  * Usernames to try, best first; empty when the address holds no usable name. Reserved and taken
  * names are not left out: the caller checks each.
  */
 export function suggestedHandles(email: string): string[] {
   const [local = '', domain = ''] = email.split('@');
-  const site = domain.split('.')[0]!.toLowerCase();
-  const enough = (words: string[]) => words.join('').length >= 3;
+  // One real word: single letters are what is left of a code (x7k2m9).
+  const enough = (words: string[]) => words.some((word) => word.length >= 3);
   let words = wordsOf(local.split('+')[0]!);
-  if (!enough(words)) words = MAIL_COMPANIES.has(site) ? [] : wordsOf(site);
+  if (!enough(words)) words = wordsOf(businessName(domain));
   if (!enough(words)) return [];
   const first = words[0]!;
   const last = words.length > 1 ? words.at(-1)! : null;

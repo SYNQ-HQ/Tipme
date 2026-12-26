@@ -6,13 +6,18 @@ import { handleGettingStarted } from '../dist/handlers/getting-started.js';
 // The four automatic emails (owner-approved, 26 Dec 2026). Who gets which is in
 // packages/database/test/integration/getting-started-mail.test.mjs.
 const NOW = new Date('2027-01-20T09:00:00Z');
-const run = async (switches, result = { queued: 3, waiting: false }) => {
+const run = async (
+  switches,
+  { result = { queued: 3, waiting: false }, canSend = true } = {},
+) => {
   const calls = [];
   const logs = [];
   const outcome = await handleGettingStarted({
     db: {},
     sealing: { key: Buffer.alloc(32) },
     now: () => NOW,
+    paymentProvider: 'bachs-live',
+    canSend,
     switchOn: async (key) => switches[key] ?? false,
     log: (entry) => logs.push(entry),
     queue: async (_db, _sealing, input) => {
@@ -31,18 +36,44 @@ test('off, nothing is worked out and nobody is mailed', async () => {
   });
 });
 
-test('on, one run, told whether visits are counted; the log has a count only', async () => {
+test('with no announcement email service nothing is queued: it would be lost, and each goes once', async () => {
+  const { outcome, calls, logs } = await run(
+    { getting_started_emails: true, analytics: true },
+    { canSend: false },
+  );
+  assert.equal(outcome, 'skipped');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(logs, [{ event: 'getting_started.no_email_service' }]);
+});
+
+test('on, one run, told what it can’t see itself; the log has a count only', async () => {
   const { outcome, calls, logs } = await run({
     getting_started_emails: true,
     analytics: true,
+    live_payments: true,
+    you_collect: true,
   });
   assert.equal(outcome, 'getting_started_queued');
-  assert.deepEqual(calls, [{ now: NOW, visitsCounted: true }]);
+  assert.deepEqual(calls, [
+    {
+      now: NOW,
+      visitsCounted: true,
+      paymentProvider: 'bachs-live',
+      paymentsOpen: true,
+      youCollectOn: true,
+    },
+  ]);
   assert.deepEqual(logs, [
     { event: 'getting_started.queued', queued: 3, waiting: false },
   ]);
   const uncounted = await run({ getting_started_emails: true });
-  assert.equal(uncounted.calls[0].visitsCounted, false);
+  assert.deepEqual(uncounted.calls[0], {
+    now: NOW,
+    visitsCounted: false,
+    paymentProvider: 'bachs-live',
+    paymentsOpen: false,
+    youCollectOn: false,
+  });
 });
 
 test('the job runs on the hour from 9 to 18 in Lagos, by name, and stops with the worker', () => {
@@ -57,4 +88,6 @@ test('the job runs on the hour from 9 to 18 in Lagos, by name, and stops with th
   );
   assert.match(source, /job\.name === GETTING_STARTED_JOB/);
   assert.match(source, /gettingStartedSchedule\.stop\(\)/);
+  assert.match(source, /canSend: announcementProvider !== null/);
+  assert.match(source, /paymentProvider: config\.PAYMENT_PROVIDER/);
 });

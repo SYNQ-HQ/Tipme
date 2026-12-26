@@ -239,16 +239,25 @@ one.
 | Ideas for a first tip (`start_first_tip_ideas`) | Online for 7 days, no tip                                                      |
 | After a first tip (`start_next_tip`)            | A first tip 1 day ago, not sent back or disputed                               |
 
-- **Once each, ever**, and never if they have already done it. At most one a week per person, counting greetings, tips and
-  news. A service notice doesn't count.
+- **Once each, ever**, and only if it is still to do when it is queued. At most one a week per person, counting
+  greetings, tips and news. A service notice doesn't count.
+- **The last three ask for tips**, so they go only while `live_payments` is on, and only for a page that could take a tip
+  at that moment, by checkout's own rule. Someone who still has payments to set up doesn't get them.
+- **Sent within the hour or dropped.** If the email service is down for that long, the email isn't sent late: it is worked
+  out again at the next hour, at most five times.
 - **Only recent moments.** An email goes within 10 days of its moment, so turning the switch on never mails every old
   account.
-- **Never** to someone who turned off "guides and suggestions" or "Greetings, tips and updates", and "finish your page"
-  never to business owners and managers, Giving teams, staff or developers.
+- **Not** to someone who had turned off "guides and suggestions" or "Greetings, tips and updates". "Finish your page" also
+  isn't sent to anyone who is or was a business owner or manager, on a Giving team or on staff, who has an API key or an
+  app, or whose address has an open invitation to a business or a Giving team. Someone who chose "for businesses" at
+  sign-up and stopped there does get it: that choice isn't recorded.
+- **Opening your own page counts as a visit**, so "share your page" reaches fewer people than you may expect.
+- **The announcements' email service must be set up** (`BREVO_API_KEY` and `ANNOUNCEMENT_FROM_ADDRESS`). Without it nothing
+  is queued, and the worker logs `getting_started.no_email_service` every hour.
 - They go through the announcements' email service, inside `announcement_daily_limit`, and wait while an announcement is
   being sent. An announcement doesn't wait for them, so one sent soon after can be a person's second that week.
-- **Before turning it on:** send a test of each on staging to a real inbox, and be sure someone reads the replies: two of
-  the emails invite them.
+- **Before turning it on:** send a test of each on staging to a real inbox, and be sure someone reads the replies:
+  "Ideas for a first tip" invites them.
 - **The username isn't held.** If someone takes it first, sign-up says so and they pick another.
 
 #### Withdrawal PIN (24 Dec 2026)
