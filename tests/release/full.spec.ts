@@ -122,7 +122,9 @@ test('the whole story works together, and leaves nothing visible behind', async 
         // Without it, a new page cannot take tips until its owner completes Bachs' own identity
         // form, so the new page says so before a supporter starts, and its owner is told.
         await expect(
-          visitor.getByRole('heading', { name: /can’t (receive|take) tips just yet/ }),
+          visitor.getByRole('heading', {
+            name: /can’t (receive|take) tips just yet/,
+          }),
         ).toBeVisible();
         await expect(
           visitor.getByRole('button', { name: /^Tip ₦/ }),
