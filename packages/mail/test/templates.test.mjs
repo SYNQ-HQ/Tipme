@@ -506,6 +506,8 @@ test('no sample value reaches a subject or preheader', () => {
     announcement: ['subject', 'preheader'],
     service_notice: ['subject', 'preheader'],
     member_update: ['subject', 'preheader'],
+    // The username offered to them (owner-approved, 26 Dec 2026): nobody's yet, and public once taken.
+    start_finish_page: ['username'],
     // Public API step 8: the developer's own app's name, so they know which app staff decided on.
     developer_app_review: ['appName'],
   };

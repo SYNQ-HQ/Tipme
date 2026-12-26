@@ -46,6 +46,13 @@ import {
   givingWeeklySummary,
 } from './types/giving.js';
 import { givingRouteSwitched } from './types/giving-route.js';
+import {
+  startFinishPage,
+  startFirstTipIdeas,
+  startGoOnline,
+  startNextTip,
+  startSharePage,
+} from './types/getting-started.js';
 import { emailVerificationLink } from './types/email-verification-link.js';
 import { givingWithdrawalCode } from './types/giving-withdrawal-code.js';
 import {
@@ -224,6 +231,11 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     announcement,
     serviceNotice,
     memberUpdate,
+    startFinishPage,
+    startGoOnline,
+    startSharePage,
+    startFirstTipIdeas,
+    startNextTip,
     givingWithdrawalCode,
     givingWithdrawalPaid,
     givingWithdrawalFailed,

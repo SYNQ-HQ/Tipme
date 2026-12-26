@@ -56,6 +56,7 @@ export * from './operations/username-handovers.js';
 export * from './operations/changelog-admin.js';
 export * from './operations/changelog-developer-feed.js';
 export * from './operations/announcements.js';
+export * from './operations/getting-started-mail.js';
 export * from './operations/balance.js';
 export * from './operations/reversals.js';
 export * from './operations/share-transfers.js';

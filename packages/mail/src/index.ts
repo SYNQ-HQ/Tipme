@@ -24,6 +24,10 @@ export {
   type AnnouncementPerson,
   ANNOUNCEMENT_PICTURE_FILES,
 } from './templates/types/announcement-text.js';
+export {
+  GETTING_STARTED_TYPES,
+  type GettingStartedType,
+} from './templates/types/getting-started.js';
 export { MAIL_TYPES, renderMail } from './templates/registry.js';
 export { GIVING_ROLE_WORDS } from './templates/types/giving.js';
 export {

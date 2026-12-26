@@ -774,6 +774,28 @@ test('public_redesign: on waits for a second person, off runs at once, and dashb
   assert.match(audit.reason, /needs no second person/);
 });
 
+// The automatic emails (owner-approved, 26 Dec 2026) mail people with nobody pressing send.
+test('getting_started_emails: on waits for a second person, off runs at once', async () => {
+  const asker = await opsSignIn(stack.api, database.db, phone());
+  const set = (on) =>
+    opsCall(asker, 'POST', '/v1/ops/switches/getting_started_emails', {
+      on,
+      reason: REASON,
+    });
+  assert.equal((await set(true)).status, 202);
+  assert.equal(
+    await ops.featureOn(database.db, 'getting_started_emails'),
+    false,
+  );
+  await setSwitch(database.pool, 'getting_started_emails', true);
+  const off = await set(false);
+  assert.equal(off.status, 200, await off.clone().text());
+  assert.equal(
+    await ops.featureOn(database.db, 'getting_started_emails'),
+    false,
+  );
+});
+
 test('every other money switch still waits for a second person to turn off', async () => {
   const asker = await opsSignIn(stack.api, database.db, phone());
   await setSwitch(database.pool, 'pro_auto_renew', true);

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { MAIL_TYPES, renderMail } from '../dist/index.js';
+import {
+  GETTING_STARTED_TYPES,
+  MAIL_TYPES,
+  renderMail,
+} from '../dist/index.js';
 import { CASE_CONTEXTS, mailCases } from './fixtures/mail-cases.mjs';
 import { preheaderOf } from './preheader.mjs';
 
@@ -60,7 +64,9 @@ test('with the switch off, every email is today’s, byte for byte', () => {
 });
 
 test('with the switch on, subject, plain text and preview line are today’s; the html is the poster letter', () => {
-  for (const { key, id, data } of mailCases())
+  for (const { key, id, data } of mailCases()) {
+    // Designed emails are the poster letter either way, with a picture (getting-started.test.mjs).
+    if (GETTING_STARTED_TYPES.includes(id)) continue;
     for (const ctx of Object.values(CASE_CONTEXTS)) {
       const old = renderMail(id, data, ctx);
       const now = renderMail(id, data, on(ctx));
@@ -97,6 +103,7 @@ test('with the switch on, subject, plain text and preview line are today’s; th
       for (const run of runs(old.html))
         assert.ok(is.includes(run), `${key} lost: ${run}`);
     }
+  }
 });
 
 /** The slab's colour for a type's sample. */

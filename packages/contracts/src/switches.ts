@@ -86,6 +86,8 @@ export const FEATURE_SWITCHES = [
   'withdrawal_pin',
   // Business Free's limits once Business Pro has ended (owner, 24 Dec 2026): who can take tips there.
   'business_free_limits',
+  // The four automatic emails for people getting started (owner-approved, 26 Dec 2026). Off everywhere.
+  'getting_started_emails',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -97,7 +99,7 @@ export interface FeatureSwitchEntry {
   money: boolean;
   /**
    * Moves no money, but a change is that same serious action, because everyone sees it at once
-   * (public_redesign). Never set with `money`, which already asks. Turning off: see `closesAlone`.
+   * (public_redesign) or it mails people by itself (getting_started_emails). Never set with `money`, which already asks. Turning off: see `closesAlone`.
    */
   secondPerson?: true;
   /**
@@ -437,6 +439,18 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
     // It needs no other switch, nor any it: each page only draws what it already reads.
+  },
+  getting_started_emails: {
+    label: 'Getting started emails',
+    description:
+      'TipMe emails people by itself: finish your page, share it, ideas for a first tip, and what to do after it. Each goes to a person once, only if they haven’t done it, at most one a week, and only if the moment was in the last 10 days, so older accounts aren’t emailed. They use the announcements’ daily limit. Off, none is sent.',
+    // It mails people with nobody pressing send, so turning it on takes a second person, as an
+    // announcement does; off is one person's.
+    money: false,
+    secondPerson: true,
+    closesAlone: true,
+    default: false,
+    env: null,
   },
   withdrawal_pin: {
     label: 'Withdrawal PIN',
