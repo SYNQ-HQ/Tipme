@@ -3,6 +3,7 @@ import { PosterWithdraw } from '@/components/dashboard-poster/withdraw/poster-wi
 import { RedesignWithdraw } from '@/components/dashboard-redesign/withdraw';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import WithdrawPage from './withdraw-view';
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
@@ -14,7 +15,7 @@ export const instant = false;
  * 2026-12-12-dashboard-withdraw-fidelity), today's Withdraw otherwise. Both call useWithdraw(), so
  * the request is the same. The switch is read on the server for each request; a failed read is off.
  */
-export default async function Page() {
+async function Page() {
   if (await getDashboardRedesignOn())
     return <RedesignWithdraw pilotNotice={<PilotNotice />} />;
   return (await getDashboardPosterOn()) ? (
@@ -23,3 +24,5 @@ export default async function Page() {
     <WithdrawPage pilotNotice={<PilotNotice />} />
   );
 }
+
+export default drawnPage(Page);

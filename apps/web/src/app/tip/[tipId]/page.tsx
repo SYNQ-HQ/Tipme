@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import Link from 'next/link';
 import { Container, Skeleton } from '@tipme/ui';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
@@ -8,6 +9,7 @@ import {
   TipReceiptPoster,
   TipReceiptPosterLoading,
 } from '@/components/tip-receipt-poster/tip-receipt-poster';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { StatusView } from './status-view';
 
@@ -24,12 +26,48 @@ export const metadata: Metadata = {
 export const instant = false;
 
 /**
- * The poster receipt (the public board's R1, owner 16 Dec 2026) while the dashboard_poster switch is
+ * The redesign (approved 25 Dec 2026) while the public_redesign switch is on (getPublicRedesignOn).
+ * Else the poster receipt (the public board's R1, owner 16 Dec 2026) while the dashboard_poster switch is
  * on, or for a person on the preview list who chose it; today's page otherwise, and on a failed read
- * (getGivePosterOn). Both read the tip with useTipReceipt, so the token, the checks and every word
+ * (getGivePosterOn). All three read the tip with useTipReceipt, so the token, the checks and every word
  * are the same.
  */
 export default async function TipStatusPage() {
+  if (await getPublicRedesignOn()) {
+    const [
+      { PubFrame },
+      { PubReceiptStyles },
+      { TipReceipt, TipReceiptLoading },
+    ] = await Promise.all([
+      import('@/components/pub/pub-frame'),
+      import('@/components/pub/pub-receipt-styles'),
+      import('@/components/pub/tip-receipt'),
+    ]);
+    return (
+      <PubFrame
+        tone="lilac"
+        label="receipt"
+        foot={
+          <Link className="pub-foot__own" href="/sign-up">
+            Get your own page
+          </Link>
+        }
+      >
+        <PubReceiptStyles />
+        <noscript>
+          <p>
+            Your tip’s status needs JavaScript to load. Please turn it on and
+            reload this page.
+          </p>
+        </noscript>
+        <Suspense fallback={<TipReceiptLoading />}>
+          <PaymentModeScope>
+            <TipReceipt pilotNotice={<PilotNotice />} />
+          </PaymentModeScope>
+        </Suspense>
+      </PubFrame>
+    );
+  }
   if (await getGivePosterOn())
     return (
       <TipReceiptFrame>

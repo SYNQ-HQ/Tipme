@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { lastTippedLine } from '../src/lib/business/place-words.ts';
 
-// What a customer sees at a business, redesigned (24 Dec 2026), behind dashboard_redesign.
+// What a customer sees at a business, redesigned (24 Dec 2026), behind public_redesign.
 
 test('the last tip here is told by its Lagos day', () => {
   const now = new Date('2026-12-24T12:00:00Z');

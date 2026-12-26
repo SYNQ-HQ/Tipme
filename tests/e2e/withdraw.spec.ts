@@ -231,6 +231,30 @@ test('an idempotency conflict never says to simply try again', async ({
   await expect(page.getByText(/please try again/i)).toHaveCount(0);
 });
 
+test('a withdrawal refused for the PIN says so: this screen can’t ask for it', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { handle } = await signUpRecipient(page, testInfo);
+  await tipAsVisitor(browser, handle, { name: 'Ada M.', message: 'Thanks' });
+  await page.route('**/v1/me/withdrawals', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 409,
+          json: { error: { code: 'WITHDRAWAL_PIN_REQUIRED', message: 'x' } },
+        })
+      : route.continue(),
+  );
+  await page.goto('/dashboard/withdraw');
+  await page.getByLabel('Amount (NGN)').fill('1900');
+  await page.getByRole('button', { name: 'Withdraw ₦1,900' }).click();
+  await expect(
+    page.getByText(
+      'This withdrawal needs your withdrawal PIN, and this screen can’t ask for it yet. Nothing was sent. Your money is safe.',
+    ),
+  ).toBeVisible();
+});
+
 // The quote's partner figures are cached for a few seconds; the withdrawal is checked fresh. A
 // refusal over the amount must reload the figures, so the message never sits beside a stale amount.
 for (const [code, message] of [

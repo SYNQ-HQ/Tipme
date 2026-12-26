@@ -100,10 +100,19 @@ for (const [label, error] of [
   ['a 503', new UncertainProviderOutcomeError('a', 'Bachs returned HTTP 503')],
 ]) {
   test(`${label} leaves the start UNKNOWN for reconciliation`, async (t) => {
-    const { service, quoteId, statuses } = await serviceThatFailsWith(t, error);
-    await assert.rejects(service.createIntent({ quoteId }, randomUUID()), {
-      code: 'PROVIDER_OUTCOME_UNKNOWN',
-    });
+    const { service, quoteId, statuses, calls, database } =
+      await serviceThatFailsWith(t, error);
+    // The tip form's "Check again" sends the same draft: the same tip, and the provider isn't asked.
+    const key = randomUUID();
+    for (let n = 0; n < 2; n++)
+      await assert.rejects(service.createIntent({ quoteId }, key), {
+        code: 'PROVIDER_OUTCOME_UNKNOWN',
+      });
+    assert.equal(calls.length, 1);
+    const { rows } = await database.pool.query(
+      'SELECT count(*)::int AS n FROM tips',
+    );
+    assert.equal(rows[0].n, 1);
     assert.deepEqual(await statuses(), {
       attempt: 'UNKNOWN',
       tip: 'AWAITING_PAYMENT',

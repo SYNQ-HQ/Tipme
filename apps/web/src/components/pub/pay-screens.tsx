@@ -33,7 +33,7 @@ import { PubNote, pubButton } from './pub-parts';
 import { PubQuiet } from './pub-quiet';
 
 // The redesigned payment page (approved on the review board, 25 Dec 2026), behind the
-// dashboard_redesign switch. Only the drawing is new: the payment, the partner's frames, the email
+// public_redesign switch. Only the drawing is new: the payment, the partner's frames, the email
 // and the receipt's token are today's (use-pay.ts, lib/pay/pay-flow.ts).
 
 type Props = { flow: PayFlow; state: PayState };

@@ -295,6 +295,11 @@ export const notificationPrefsSchema = z
      * `referrals` switch is on. Optional, so an older client's PUT leaves it as it was.
      */
     referralSummaryEmails: z.boolean().optional(),
+    /**
+     * "Greetings, tips and updates from TipMe" (owner, 25 Dec 2026). On by default. Optional, so an
+     * older client's PUT leaves it as it was.
+     */
+    updateEmails: z.boolean().optional(),
   })
   .strict();
 export type NotificationPrefs = z.infer<typeof notificationPrefsSchema>;

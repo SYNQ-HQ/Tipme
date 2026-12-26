@@ -45,9 +45,14 @@ export interface ReleaseInfo {
   dashboardPoster: boolean;
   /**
    * The redesigned dashboard is switched on (the `dashboard_redesign` switch, owner, 24 Dec 2026). Only
-   * its rebuilt screens change. Older APIs send nothing: read as off.
+   * its rebuilt screens change, never a public page. Older APIs send nothing: read as off.
    */
   dashboardRedesign?: boolean;
+  /**
+   * The redesigned public pages are switched on (the `public_redesign` switch, 25 Dec 2026). Older
+   * APIs send nothing: read as off.
+   */
+  publicRedesign?: boolean;
   /**
    * The live developer API is open (the `developer_api` switch). The web's /embed/<handle> frame
    * (public API step 7) answers 404 while it is off. Older APIs send nothing: read as off.

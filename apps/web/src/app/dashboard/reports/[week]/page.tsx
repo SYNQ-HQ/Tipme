@@ -2,6 +2,7 @@ import { PosterWeek } from '@/components/dashboard-poster/reports/poster-week';
 import { RedesignWeek } from '@/components/dashboard-redesign/week';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import WeeklyReportPage from './report-view';
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
@@ -13,7 +14,9 @@ export const instant = false;
  * #/week), today's report otherwise. Both call useWeekReport(), so the reads are the same. The
  * switch is read on the server for each request; a failed read is off.
  */
-export default async function Page() {
+async function Page() {
   if (await getDashboardRedesignOn()) return <RedesignWeek />;
   return (await getDashboardPosterOn()) ? <PosterWeek /> : <WeeklyReportPage />;
 }
+
+export default drawnPage(Page);

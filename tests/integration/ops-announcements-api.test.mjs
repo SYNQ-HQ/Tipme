@@ -73,6 +73,8 @@ test('the preview is the real email, light and dark, with the settings link', as
   assert.match(data.html, /<strong[^>]*>Free: 7%<\/strong>/);
   assert.match(data.html, />Email settings</);
   assert.match(data.text, /See the fees: http/);
+  // No {name} in it: there is only one version.
+  assert.equal(data.htmlWithoutName, null);
 });
 
 test('with the dashboard_poster switch on, the preview is the poster letter with the same words', async () => {
@@ -97,6 +99,71 @@ test('with the dashboard_poster switch on, the preview is the poster letter with
   } finally {
     await setSwitch(database.pool, 'dashboard_poster', false);
   }
+});
+
+// The email maker, part 1 (owner, 25 Dec 2026).
+const greeting = {
+  ...draft,
+  kind: 'update',
+  template: 'greeting',
+  picture: 'heart-present',
+  heading: 'Merry Christmas, {name}.',
+  text: 'Hello.\n\n[card] You are TipMe member | No. {number}',
+};
+
+test('a greeting’s preview is the designed letter with the staff member’s own name and number', async () => {
+  const mine = phone();
+  const session = await opsSignIn(stack.api, database.db, mine);
+  const [{ id, number }] = await q(
+    `SELECT u.id, (SELECT count(*)::int FROM users e
+        WHERE (e.created_at, e.id) <= (u.created_at, u.id)) AS number
+      FROM users u WHERE u.phone_e164 = $1`,
+    [mine],
+  );
+  const preview = async () => {
+    const response = await call(session, '/preview', {
+      method: 'POST',
+      body: greeting,
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).data;
+  };
+  // No page yet: no name, and no stray comma.
+  assert.match((await preview()).html, /<h1[^>]*>Merry Christmas\.<\/h1>/);
+  await q(
+    `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name) VALUES (gen_random_uuid(), $1, 'efestaff', 'efestaff', 'Efe')`,
+    [id],
+  );
+  const { html, text, htmlWithoutName } = await preview();
+  // What someone with no page gets, beside it.
+  assert.match(htmlWithoutName, /<h1[^>]*>Merry Christmas\.<\/h1>/);
+  assert.match(html, /class="tm-slab" bgcolor="#7A32F9"/);
+  assert.match(html, /<h1[^>]*>Merry Christmas, Efe\.<\/h1>/);
+  assert.match(
+    html,
+    new RegExp(`${new URL(WEB).origin}/email/heart-present-snow\\.gif`),
+  );
+  assert.ok(text.includes(`No. ${number}`));
+});
+
+test('a misspelled mark is refused before it can reach anybody', async () => {
+  const session = await opsSignIn(stack.api, database.db, phone());
+  for (const change of [
+    { heading: 'Merry Christmas, {nmae}.' },
+    { subject: 'Hi {name}' },
+    { text: '[card] one' },
+  ])
+    for (const path of ['', '/preview'])
+      assert.equal(
+        (
+          await call(session, path, {
+            method: 'POST',
+            body: { ...greeting, ...change },
+          })
+        ).status,
+        400,
+        JSON.stringify(change),
+      );
 });
 
 test('a draft naming the payment partner is refused at the door', async () => {

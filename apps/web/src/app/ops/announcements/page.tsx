@@ -1,9 +1,6 @@
 'use client';
 import { useId } from 'react';
-import {
-  ANNOUNCEMENT_AUDIENCE_WORDS,
-  ANNOUNCEMENT_KIND_WORDS,
-} from '@tipme/contracts';
+import { ANNOUNCEMENT_KIND_WORDS } from '@tipme/contracts';
 import {
   Button,
   Card,
@@ -16,7 +13,11 @@ import { ActionOutcome } from '@/components/ops/action-outcome';
 import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
-import { peopleCount as count, stateWords } from '@/lib/ops-announcement-words';
+import {
+  peopleCount as count,
+  reachWords,
+  stateWords,
+} from '@/lib/ops-announcement-words';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 import {
   AnnouncementForm,
@@ -77,9 +78,8 @@ function TodaysAnnouncements() {
     <section className="dashboard-section ops-page-body">
       <h1>Announcements</h1>
       <p className="tm-hint">
-        One email to many people, such as a change to fees. Sending needs a
-        second person. It reaches only people whose email settings allow news
-        and announcements, and each email has the unsubscribe link.
+        One email to many people, such as a greeting or a change to fees.
+        Sending needs a second person. The kind you choose decides who gets it.
       </p>
 
       {!setUp && (
@@ -150,12 +150,9 @@ function TodaysAnnouncements() {
           <h2>Send</h2>
           {outcome && <ActionOutcome outcome={outcome} />}
           <p data-testid="announcement-audience">
-            {ANNOUNCEMENT_KIND_WORDS[open.kind]},{' '}
-            {open.kind === 'service'
-              ? 'everyone with a confirmed email'
-              : ANNOUNCEMENT_AUDIENCE_WORDS[open.audience].toLowerCase()}
-            : <strong>{count(open.audienceCount ?? 0)}</strong> now. It is
-            counted again when sending starts.
+            {reachWords(open)}:{' '}
+            <strong>{count(open.audienceCount ?? 0)}</strong> now. It is counted
+            again when sending starts.
           </p>
           {open.audienceCount === 0 && open.kind === 'news' && (
             <Slip dense tone="neutral" title="Nobody to send to yet">

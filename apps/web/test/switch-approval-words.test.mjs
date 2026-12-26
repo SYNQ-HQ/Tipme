@@ -32,6 +32,22 @@ test('any other switch turns on or off at once, with no hint', () => {
   });
 });
 
+test('public pages: on asks for approval, off is at once, and neither says money', () => {
+  const item = { money: false, secondPerson: true, closesAlone: true };
+  const on = switchApprovalWords(item, true);
+  const off = switchApprovalWords(item, false);
+  assert.equal(on.submit, 'Ask for approval');
+  assert.match(on.hint, /another qualified person approves/);
+  assert.equal(off.submit, 'Turn off now');
+  assert.match(off.hint, /at once/);
+  for (const { hint } of [on, off]) assert.doesNotMatch(hint, /money|checkout/);
+  // An API from before the field: as any other switch.
+  assert.equal(
+    switchApprovalWords({ money: false, closesAlone: false }, true).hint,
+    null,
+  );
+});
+
 test('live payments: off is at once, on asks for approval; the hint says both', () => {
   const item = { money: true, closesAlone: true };
   const hint =

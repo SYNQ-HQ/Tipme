@@ -16,6 +16,7 @@ test('the referral summary switch shows only while referrals are on', () => {
     'weeklyReports',
     'milestones',
     'guideEmails',
+    'updateEmails',
     'newsEmails',
   ]);
   assert.deepEqual(emailPrefKeys(true), [
@@ -24,6 +25,7 @@ test('the referral summary switch shows only while referrals are on', () => {
     'milestones',
     'referralSummaryEmails',
     'guideEmails',
+    'updateEmails',
     'newsEmails',
   ]);
 });
@@ -37,9 +39,24 @@ test("its label is the notice copy's", () => {
 
 // A login with no page (a business owner or manager) can be a referrer or a BRM too.
 
-test('with no page, Settings lists only the referral summary switch, and only while referrals are on', () => {
-  assert.deepEqual(accountOnlyEmailPrefKeys(false), []);
-  assert.deepEqual(accountOnlyEmailPrefKeys(true), ['referralSummaryEmails']);
+test('with no page, Settings lists TipMe’s updates, and the referral summary only while referrals are on', () => {
+  assert.deepEqual(accountOnlyEmailPrefKeys(false), ['updateEmails']);
+  assert.deepEqual(accountOnlyEmailPrefKeys(true), [
+    'referralSummaryEmails',
+    'updateEmails',
+  ]);
+});
+
+// The email maker, part 1 (owner, 25 Dec 2026).
+test('the switch for emails to everyone is named the same in Settings and on the unsubscribe page', () => {
+  assert.equal(
+    EMAIL_LABELS.updateEmails,
+    'Greetings, tips and updates from TipMe',
+  );
+  assert.match(
+    source('app/email/unsubscribed/use-unsubscribe.ts'),
+    /member_update: 'greetings, tips and updates'/,
+  );
 });
 
 const source = (path) =>

@@ -13,6 +13,47 @@ export function dashboardRedesignOn(release: unknown): boolean {
   );
 }
 
+/**
+ * Whether the redesigned public pages are switched on (the public_redesign switch, 25 Dec 2026), from
+ * the same answer. Anything unreadable, an older API's silence included, is off.
+ */
+export function publicRedesignOn(release: unknown): boolean {
+  return (
+    typeof release === 'object' &&
+    release !== null &&
+    (release as { publicRedesign?: unknown }).publicRedesign === true
+  );
+}
+
+/** Why this request draws the redesigned dashboard: on for everyone, or this person's trial. */
+export type RedesignDrawnBy = 'switch' | 'trial' | null;
+
+/**
+ * Who a dashboard page is drawn for. The switch on: everyone. Off: only the holder of a trial ticket
+ * the API still says yes to (25 Dec 2026), so a move, a removal or their own choice takes effect on
+ * the next load. The poster's switch has no say. Anything unreadable is today's dashboard. The two
+ * reads go together: a slow one never adds to the other.
+ */
+export async function resolveDashboardRedesign(input: {
+  /** The release data from /health/release. */
+  release: () => Promise<unknown>;
+  /** The trial cookie's value, if any. */
+  ticket: string | undefined;
+  /** The API's answer for the ticket. */
+  trial: (ticket: string) => Promise<unknown>;
+}): Promise<RedesignDrawnBy> {
+  const [everyone, trial] = await Promise.all([
+    input.release().then(dashboardRedesignOn, () => false),
+    input.ticket ? input.trial(input.ticket).catch(() => null) : null,
+  ]);
+  if (everyone) return 'switch';
+  return typeof trial === 'object' &&
+    trial !== null &&
+    (trial as { on?: unknown }).on === true
+    ? 'trial'
+    : null;
+}
+
 /** One browser's cookie for tests and local previews; it does nothing on its own. */
 export const REDESIGN_PREVIEW_COOKIE = 'tm-redesign';
 

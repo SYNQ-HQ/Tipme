@@ -123,7 +123,7 @@ test('someone says why, chooses their own amount and goes to pay exactly that @m
   await guest.context().close();
 });
 
-test('a start nobody can confirm turns Tip off; every other answer offers the right way on @mobile', async ({
+test('every answer that isn’t a payment offers the right way on @mobile', async ({
   page,
 }) => {
   await redesignOn(page);
@@ -133,20 +133,21 @@ test('a start nobody can confirm turns Tip off; every other answer offers the ri
   const said = pub(page).getByRole('alert');
   await expect(said).toContainText('Not sent yet');
   await expect(said).toContainText('Our payment partner is unavailable');
-  const again = page.getByRole('button', { name: 'Try again' });
+  // Trying again says what will be sent, the amount chosen since included.
+  const again = page.getByRole('button', { name: /^Try again/ });
+  await expect(again).toHaveText('Try again · ₦2,000');
   await expect(again).toBeEnabled();
+  await page.getByRole('radio', { name: '5,000 NGN' }).check({ force: true });
+  await expect(again).toHaveText('Try again · ₦5,000');
   await expectAccessible(page);
 
+  // Paused at the place this page is for: refused before paying, with no reason.
   await page.unroute('**/v1/tip-intents');
-  await refuse(page, 'tip-intents', 'PROVIDER_OUTCOME_UNKNOWN', 502);
+  await refuse(page, 'tip-intents', 'TIPS_PAUSED_HERE');
   await again.click();
-  await expect(pub(page).getByText('Don’t tip again yet')).toBeVisible();
-  await expect(tip(page)).toBeDisabled();
-  // Another amount doesn't bring it back: the first may still go through.
-  await page.getByRole('radio', { name: '5,000 NGN' }).check({ force: true });
-  await expect(tip(page)).toBeDisabled();
-  await expectAccessible(page);
-  await expect(page.locator('.dr-heart')).toHaveCount(0);
+  await expect(said).toContainText(
+    'This person isn’t taking tips here right now. Nothing was charged.',
+  );
 
   await page.unroute('**/v1/tip-intents');
   await open(page, '/@ada');
@@ -156,6 +157,82 @@ test('a start nobody can confirm turns Tip off; every other answer offers the ri
   await page.unroute('**/v1/tip-quotes');
   await page.getByRole('button', { name: 'Refresh the page' }).click();
   await expect(tip(page)).toHaveText('Tip ₦2,000');
+});
+
+test('a payment nobody can confirm: the tip can’t be changed, and after a few minutes the same one is asked about @mobile', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await redesignOn(page);
+  await open(page, '/@ada');
+  const keys: (string | undefined)[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/v1/tip-intents') && r.method() === 'POST')
+      keys.push(r.headers()['idempotency-key']);
+  });
+  await refuse(page, 'tip-intents', 'PROVIDER_OUTCOME_UNKNOWN', 503);
+  await tip(page).click();
+  await expect(pub(page).getByText('Don’t tip again yet')).toBeVisible();
+  await expect(tip(page)).toBeDisabled();
+  // Another amount, message or name would be a second payment.
+  await expect(page.getByRole('radio', { name: '5,000 NGN' })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: 'Other' })).toBeDisabled();
+  await expect(page.getByLabel('Your message, if you like')).toBeDisabled();
+  await expect(page.getByLabel('From', { exact: true })).toBeDisabled();
+  await expectAccessible(page);
+  await expect(page.locator('.dr-heart')).toHaveCount(0);
+
+  const check = page.getByRole('button', { name: 'Check again' });
+  await page.clock.fastForward('02:50');
+  await expect(check).toHaveCount(0);
+  await page.clock.fastForward('00:15');
+  await expect(check).toBeEnabled();
+  await expect(pub(page)).toContainText('it’s the same tip');
+  await expectAccessible(page);
+  // Still not known: another wait.
+  await check.click();
+  await expect(tip(page)).toBeDisabled();
+  await page.clock.fastForward('03:05');
+
+  // No answer to the question is not "you haven't paid": it is asked again, whenever they like.
+  await page.unroute('**/v1/tip-intents');
+  await page.route('**/v1/tip-intents', (route) => route.abort());
+  await check.click();
+  await expect(pub(page)).toContainText('We couldn’t reach TipMe to check');
+  await expect(pub(page)).not.toContainText('You haven’t paid anything');
+  await expect(page.getByRole('radio', { name: '5,000 NGN' })).toBeDisabled();
+  await page.unroute('**/v1/tip-intents');
+  await check.click();
+  await page.waitForURL(/\/mock-checkout\/mock_pay_/);
+  await expect(page.getByText('NGN 2,000.00').first()).toBeVisible();
+  expect(keys.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(keys).size).toBe(1);
+});
+
+test('a payment found to be over frees the form for a new tip', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await redesignOn(page);
+  await open(page, '/@ada');
+  await refuse(page, 'tip-intents', 'PROVIDER_OUTCOME_UNKNOWN', 503);
+  const first = page.waitForRequest('**/v1/tip-intents');
+  await tip(page).click();
+  const key = (await first).headers()['idempotency-key'];
+  await expect(tip(page)).toBeDisabled();
+  await page.clock.fastForward('03:05');
+  await page.unroute('**/v1/tip-intents');
+  await refuse(page, 'tip-intents', 'TIP_NOT_PAYABLE');
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(pub(page)).toContainText(
+    'That payment can’t go ahead any more. You can tip again.',
+  );
+  await page.unroute('**/v1/tip-intents');
+  await page.getByRole('radio', { name: '5,000 NGN' }).check({ force: true });
+  const next = page.waitForRequest('**/v1/tip-intents');
+  await page.getByRole('button', { name: 'Tip ₦5,000' }).click();
+  expect((await next).headers()['idempotency-key']).not.toBe(key);
+  await page.waitForURL(/\/mock-checkout\/mock_pay_/);
 });
 
 test('offline, the tip waits and is sent once the connection is back', async ({

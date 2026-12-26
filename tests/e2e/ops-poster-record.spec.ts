@@ -329,7 +329,7 @@ test.describe('with the switch on', () => {
     const top = head(page, 'Announcements');
     await expect(top.getByText('One email to', { exact: true })).toBeVisible();
     await expect(top).toContainText(
-      'Such as a change to fees. Sending needs a second person.',
+      'Such as a greeting, or a change to fees. Sending needs a second person.',
     );
     await expect(
       poster(page).getByTestId('announcement-daily-limit'),
