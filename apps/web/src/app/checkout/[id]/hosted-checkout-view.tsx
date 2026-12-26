@@ -1,26 +1,17 @@
 'use client';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
 import type { HostedCheckoutView as View } from '@tipme/contracts';
-import { hostedCheckoutPay, hostedCheckoutRead } from '@/lib/api-client';
-import { statusTokenKey } from '@/lib/pending-tip';
-import { handOverEmail, readOwnEmail } from '@/lib/pay/own-email';
-import { withToken } from '@/lib/receipt-token';
 import { AvatarImage } from '@/components/avatar';
 import { Money } from '@/components/money';
 import { hasAvatar } from '@/lib/avatar-source';
 import {
   nextWordsOf,
   paidHere,
-  payNoteOf,
-  payBodyOf,
-  payFeeOf,
   SHARE_LINK,
   shareLineOf,
   tipFromOf,
   wordsEditable,
-  type PayNote,
 } from '@/lib/hosted-checkout-notes';
 import {
   Icon,
@@ -29,6 +20,12 @@ import {
   WARN,
 } from '@/components/tip-receipt-poster/tip-receipt-parts';
 import { useReceiptLook } from '@/components/tip-receipt-poster/use-receipt-look';
+import {
+  MESSAGE_LIMIT,
+  NAME_LIMIT,
+  tabStorage,
+  useHostedCheckout,
+} from './use-hosted-checkout';
 
 // The hosted checkout (the public boards C1–C7, owner 17 Dec 2026, "go with defaults"): who the tip
 // is for and the amount, then Pay, in the Page Studio style of the page being tipped (as the receipt,
@@ -36,28 +33,11 @@ import { useReceiptLook } from '@/components/tip-receipt-poster/use-receipt-look
 // The checkout's metadata is never on the page. Board C1 (owner, 20 Dec 2026): until Pay, the name and
 // message the site sent are editable fields, and one line above Pay says who may see them.
 
-const NAME_LIMIT = 60;
-const MESSAGE_LIMIT = 280;
-
 /** The board's icons (P.ext, P.lock, info). Decoration. */
 const EXT =
   'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5';
 const LOCK = 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3';
 const INFO = 'M12 8h.01M11 12h1v5h1M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z';
-
-type Read =
-  | { kind: 'loading' }
-  | { kind: 'not-found' }
-  | { kind: 'unavailable' }
-  | { kind: 'view'; view: View };
-
-function session(): Storage | undefined {
-  try {
-    return sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
 
 const initialOf = (name: string) =>
   Array.from(name.trim())[0]?.toUpperCase() ?? '';
@@ -163,87 +143,13 @@ function Quiet({
 }
 
 export function HostedCheckoutView() {
-  const { id } = useParams<{ id: string }>();
-  const [read, setRead] = useState<Read>({ kind: 'loading' });
-  const [round, setRound] = useState(0);
-  const [note, setNote] = useState<PayNote | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Pay was pressed in this tab: the fields and sharing line are gone for good (review I-B), and
-  // "Tip from" shows what the supporter left (review I-A).
-  const [pressed, setPressed] = useState(false);
-  // C1's fields: pre-filled once from the checkout, then the supporter's.
-  const [words, setWords] = useState<{ name: string; message: string } | null>(
-    null,
-  );
+  const { read, view, note, busy, pressed, words, setWords, reload, pay } =
+    useHostedCheckout();
   const fieldId = useId();
-
-  useEffect(() => {
-    let active = true;
-    void hostedCheckoutRead(id).then((result) => {
-      if (!active) return;
-      if (!result.ok) {
-        setRead({
-          kind: result.status === 404 ? 'not-found' : 'unavailable',
-        });
-        return;
-      }
-      setRead({ kind: 'view', view: result.data });
-      // C1's fields start from the site's words once; after that they are the supporter's.
-      setWords(
-        (kept) =>
-          kept ?? {
-            name: result.data.supporterName ?? '',
-            message: result.data.message ?? '',
-          },
-      );
-    });
-    return () => {
-      active = false;
-    };
-  }, [id, round]);
-
-  const view = read.kind === 'view' ? read.view : null;
   const handle = view?.recipientHandle ?? null;
   // The page's look (the receipt's): asked once, Classic without a handle (older APIs).
   const asked = useReceiptLook(handle);
   const look = handle ? asked : null;
-
-  const pay = async () => {
-    setPressed(true);
-    setBusy(true);
-    setNote(null);
-    // Step 9 (review I-2): the app's fee goes with the words only when this page showed one.
-    const ownEmail = readOwnEmail();
-    const result = await hostedCheckoutPay(id, {
-      ...(view ? payBodyOf(view, words ?? { name: '', message: '' }) : {}),
-      ...payFeeOf(view),
-    });
-    if (result.ok) {
-      try {
-        // The receipt token stays in this tab: it never travels through the payment partner's pages.
-        sessionStorage.setItem(
-          statusTokenKey(result.data.tipId),
-          result.data.statusToken,
-        );
-      } catch {
-        // Without session storage the receipt asks for its full link; the payment still works.
-      }
-      await handOverEmail(result.data.tipId, ownEmail);
-      location.assign(
-        withToken(
-          result.data.checkoutUrl,
-          result.data.tipId,
-          result.data.statusToken,
-        ),
-      );
-      return;
-    }
-    setBusy(false);
-    setNote(payNoteOf(result.code, view?.returnHost ?? null));
-    // It may have expired, been paid or started meanwhile: show what it is now.
-    const fresh = await hostedCheckoutRead(id);
-    if (fresh.ok) setRead({ kind: 'view', view: fresh.data });
-  };
 
   if (read.kind === 'not-found')
     // Board C7: no checkout, so no creator: Classic, and nothing about the link is echoed.
@@ -271,10 +177,7 @@ export function HostedCheckoutView() {
           <button
             type="button"
             className="tpr-pill tpr-pill--pp"
-            onClick={() => {
-              setRead({ kind: 'loading' });
-              setRound((n) => n + 1);
-            }}
+            onClick={reload}
           >
             Try again
           </button>
@@ -320,7 +223,7 @@ export function HostedCheckoutView() {
     );
   else if (view.status === 'paid') {
     // Board C5: never on its own to the receipt; only the tab that paid holds its token.
-    const here = paidHere(session(), view.tipId);
+    const here = paidHere(tabStorage(), view.tipId);
     screen = (
       <Quiet
         state="paid"

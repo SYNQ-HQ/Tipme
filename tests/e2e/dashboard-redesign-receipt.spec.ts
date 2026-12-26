@@ -7,8 +7,11 @@ import {
   readClipboard,
   signUpRecipient,
 } from './helpers';
+import { sql } from './ops-helpers';
 import { answer, answerPost, receipt, view } from './receipt-fixtures';
+import { lookIn } from './pub-looks';
 import { redesignOn } from './redesign-preview';
+import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // The redesigned receipt (batch 5, approved 25 Dec 2026). One tip goes through the pretend checkout;
 // every other state answers the receipt's status read here. What is read, and when a tip counts as
@@ -163,6 +166,7 @@ test('declined, expired and refunded: the truth, the way on, and no face @mobile
     }),
   );
   await expect(h1(page, 'This tip was refunded')).toBeVisible();
+  await expect(slip(page)).toContainText('16 Dec 2026, 14:05');
   await expect(page.getByTestId('receipt-refund')).toHaveText(
     /Refunded\s*TipMe’s fee is kept\s*₦4,750/,
   );
@@ -375,6 +379,136 @@ test('a long name and a big amount fit, dark too', async ({ page }) => {
   );
   await expect(h1(page, 'Oluwadamilola has your tip')).toBeVisible();
   await sound(page, 'long, paid');
+});
+
+// Owner, 25 Dec 2026: the creator's page style, lilac for a creator on Classic, and the date again.
+const styled = async (page: Page, look: unknown) =>
+  page.route('**/api/receipt-look/**', (route) =>
+    route.fulfill({ status: 200, json: { data: look } }),
+  );
+const LILAC = 'rgb(231, 219, 255)';
+const LINEN = 'rgb(246, 241, 232)';
+const wears = (page: Page, look: string) =>
+  expect(page.locator('[data-receipt]')).toHaveAttribute('data-look', look);
+
+test('a paid receipt says when, in Lagos; one still being checked has no date', async ({
+  page,
+}) => {
+  await open(page, view('paid'));
+  await expect(slip(page).getByRole('definition').nth(2)).toHaveText(
+    '16 Dec 2026, 14:05',
+  );
+  await wears(page, 'lilac');
+  await open(page, view('waiting'));
+  await expect(h1(page, 'Checking your payment')).toBeVisible();
+  await expect(page.locator('.pub dt', { hasText: 'Date' })).toHaveCount(0);
+});
+
+test('in the creator’s style: waiting, paid with each thank-you, and dark @mobile', async ({
+  page,
+}) => {
+  const html = page.locator('html');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await answer(page, view('waiting'));
+  await styled(page, lookIn('linen'));
+  await page.goto(receipt(randomUUID()));
+  await expect(h1(page, 'Checking your payment')).toBeVisible();
+  await wears(page, 'linen');
+  await expect(html).toHaveCSS('background-color', LINEN);
+  await sound(page, 'linen, waiting');
+  for (const style of ['paper', 'violet', 'night']) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await styled(page, lookIn('linen'));
+    await answer(
+      page,
+      view('paid', {
+        thanks: { line: 'Thank you.', style, signature: 'Ada' },
+      }),
+    );
+    await page.goto(receipt(randomUUID()));
+    await expect(h1(page, 'Ada has your tip')).toHaveCSS(
+      'font-family',
+      /Studio (?!Inter)/,
+    );
+    await sound(page, `linen, ${style}`);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await sound(page, `linen, ${style}, dark`);
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+});
+
+test('a tip made at a business stays lilac', async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await styled(page, lookIn('linen'));
+  await answer(page, view('paid', atWork));
+  await page.goto(receipt(randomUUID()));
+  await expect(h1(page, 'Ada has your tip')).toBeVisible();
+  await wears(page, 'lilac');
+  await expect(page.locator('html')).toHaveCSS('background-color', LILAC);
+});
+
+test('the style a creator really published reaches their receipt, and leaves with it', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.context().clearCookies();
+  const { handle } = await signUpRecipient(page, testInfo);
+  await sql(
+    `UPDATE profiles SET staff_pro = true, plan = 'pro' WHERE handle_lower = $1`,
+    [handle],
+  );
+  const studio = `${API_ORIGIN}/v1/me/studio`;
+  const headers = { origin: WEB_ORIGIN, 'x-tipme-csrf': '1' };
+  const rev = async (response: { json(): Promise<unknown> }) =>
+    ((await response.json()) as { data: { rev: number } }).data.rev;
+  const saved = await page.request.put(`${studio}/draft`, {
+    headers,
+    data: {
+      rev: await rev(await page.request.get(studio)),
+      draft: {
+        v: 2,
+        style: 'linen',
+        accent: null,
+        mode: 'light',
+        cover: 'yours',
+        blocks: [
+          { id: 'e2eblk01', kind: 'text', variant: 'heading', text: 'Hello' },
+        ],
+      },
+    },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+  const published = await page.request.post(`${studio}/publish`, {
+    headers,
+    data: { rev: await rev(saved) },
+  });
+  expect(published.status(), await published.text()).toBe(200);
+
+  const context = await browser.newContext();
+  await redesignOn(context);
+  const guest = await context.newPage();
+  await expect(async () => {
+    await guest.unrouteAll({ behavior: 'ignoreErrors' });
+    await answer(
+      guest,
+      view('paid', { recipient: { handle, displayName: 'Ada Okafor' } }),
+    );
+    await guest.goto(receipt(randomUUID()));
+    await expect(guest.locator('[data-receipt]')).toHaveAttribute(
+      'data-look',
+      'linen',
+      { timeout: 3000 },
+    );
+  }).toPass({ timeout: 60_000 });
+  await expect(guest.locator('html')).toHaveCSS('background-color', LINEN);
+  // Next keeps the receipt behind the page it leads to: its style must not follow.
+  await guest.getByRole('link', { name: 'Get your own page' }).click();
+  await guest.waitForURL('**/sign-up**');
+  await expect(guest.locator('html')).toHaveCSS(
+    'background-color',
+    'rgb(122, 50, 249)',
+  );
+  await context.close();
 });
 
 test('with the switch off, the receipt is today’s', async ({

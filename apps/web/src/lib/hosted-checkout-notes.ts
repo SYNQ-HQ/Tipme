@@ -17,6 +17,8 @@ export interface PayNote {
   dead?: true;
   /** Pay continues the payment already started (409 PAYMENT_IN_PROGRESS, or status paying). */
   carryOn?: true;
+  /** What to pay is not what it was: the redesign's Pay says the new total. */
+  newTotal?: true;
 }
 
 /** The checkout is already paying (Pay was pressed earlier, and the person came back): C2. */
@@ -85,6 +87,7 @@ export function payNoteOf(code: string, host: string | null): PayNote {
         title: 'The app’s fee changed',
         body: 'You haven’t been charged. Check the new total, then pay.',
         carryOn: true,
+        newTotal: true,
       };
     case 'TIP_NOT_PAYABLE':
       return {

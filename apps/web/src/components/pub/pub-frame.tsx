@@ -13,6 +13,7 @@ export function PubFrame({
   tone,
   label,
   foot,
+  bare = false,
   children,
 }: {
   tone: 'join' | 'lilac';
@@ -20,6 +21,8 @@ export function PubFrame({
   label: string;
   /** Before the legal links. */
   foot?: ReactNode;
+  /** A page only passed through: the logo and the page, with no foot. */
+  bare?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -34,11 +37,13 @@ export function PubFrame({
         <main id="main" tabIndex={-1} className="pub-main">
           {children}
         </main>
-        <footer className="pub-foot">
-          {foot}
-          <Link href="/legal/privacy">Privacy</Link>
-          <Link href="/legal/terms">Terms</Link>
-        </footer>
+        {!bare && (
+          <footer className="pub-foot">
+            {foot}
+            <Link href="/legal/privacy">Privacy</Link>
+            <Link href="/legal/terms">Terms</Link>
+          </footer>
+        )}
       </div>
     </>
   );

@@ -30,7 +30,7 @@ export interface ReceiptLook {
 }
 
 /** The guard every document-level rule carries (test/shown-page.test.mjs). */
-const ON_SCREEN =
+export const ON_SCREEN =
   ":not([style*='display: none'], [style*='display:none'], [style*='display: none'] *, [style*='display:none'] *)";
 /** The receipt's root, doubled so the look wins over the sheet's Classic defaults. */
 const ROOT = '.tpr.tpr';
@@ -153,15 +153,21 @@ const displayStack = (face: StudioFont) =>
   }`;
 
 /** A style's faces (not Classic's, which are the site's own and already load). */
-function fontCss(style: StudioStyleId, name: string): string {
+export function lookFaces(style: StudioStyleId, name: string) {
   const face = displayFace(style);
   // A name the display face can't draw is set in Inter, whole (style-fonts.ts needsInter).
   const display = face && !needsInter(style, name) ? face : null;
-  const vars =
-    `--rdisp:${display ? displayStack(display) : UI_STACK};` +
-    `--rdispw:${display ? display.headingWeight : 700};` +
-    `--rui:${UI_STACK};`;
-  return `${styleFontFaces(style)}${ROOT}{${vars}}`;
+  return {
+    fontFace: styleFontFaces(style),
+    display: display ? displayStack(display) : UI_STACK,
+    weight: display ? display.headingWeight : 700,
+    ui: UI_STACK,
+  };
+}
+
+function fontCss(style: StudioStyleId, name: string): string {
+  const { fontFace, display, weight, ui } = lookFaces(style, name);
+  return `${fontFace}${ROOT}{--rdisp:${display};--rdispw:${weight};--rui:${ui};}`;
 }
 
 /**
