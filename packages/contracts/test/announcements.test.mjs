@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  ANNOUNCEMENT_PICTURES,
   announcementMarkProblems,
   announcementTextProblems,
   opsAnnouncementDraftSchema,
@@ -220,6 +221,8 @@ test('a card, number or picture line has all its pieces', () => {
     '[number] 10% → 5% | our fee',
     '[number] 1 | a\n[number] 2 | b\n[number] 3 | c\n\nThen\n\n[number] 4 | d',
     '[picture] home-present',
+    '[picture] new-year',
+    '[picture] home-soon',
     'See [this] page',
     'We are #1',
     '[number] ₦1,000,000 | tipped',
@@ -229,6 +232,17 @@ test('a card, number or picture line has all its pieces', () => {
       [],
       line,
     );
+});
+
+test('the pictures at the top are the ones the database takes; a text line may use any', () => {
+  // announcements_picture (migration 0187) lists these three. A new picture goes in a text line, so
+  // it needs no database change.
+  assert.deepEqual(
+    [...ANNOUNCEMENT_PICTURES],
+    ['none', 'heart-present', 'home-present'],
+  );
+  assert.equal(ok(greeting({ picture: 'new-year' })), false);
+  assert.equal(ok(greeting({ text: '[picture] new-year\n\nHello.' })), true);
 });
 
 test('a line that is only the name would be empty for someone with no page', () => {

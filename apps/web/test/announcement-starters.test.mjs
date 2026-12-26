@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  ANNOUNCEMENT_TEXT_PICTURES,
   announcementMarkProblems,
   opsAnnouncementDraftSchema,
 } from '@tipme/contracts';
@@ -20,7 +21,7 @@ const starter = (id) => STARTERS.find((s) => s.id === id).draft;
 test('every starter can be saved as it is', () => {
   assert.deepEqual(
     STARTERS.map((s) => s.id),
-    ['christmas-2026', 'greeting', 'tips'],
+    ['new-year-2027', 'christmas-2026', 'greeting', 'tips'],
   );
   for (const { id, draft } of STARTERS) {
     const parsed = opsAnnouncementDraftSchema.safeParse(draft);
@@ -56,6 +57,20 @@ test('the Christmas starter is the email the owner approved', () => {
     assert.ok(draft.text.includes(words), words);
 });
 
+test('the New Year starter is the email the owner approved', async () => {
+  const { NEW_YEAR } =
+    await import('../../../packages/mail/test/fixtures/new-year.mjs');
+  const { subject, preheader, template, picture, heading, text, ...rest } =
+    starter('new-year-2027');
+  assert.deepEqual(
+    { subject, preheader, template, picture, heading, text },
+    NEW_YEAR,
+  );
+  assert.equal(rest.kind, 'update');
+  assert.equal(rest.audience, 'everyone');
+  assert.equal(rest.buttonLabel, null);
+});
+
 test('changing the template keeps the words and never leaves a draft that can’t be saved', () => {
   const plain = withTemplate(starter('christmas-2026'), 'plain');
   assert.equal(plain.heading, null);
@@ -72,6 +87,18 @@ test('changing the template keeps the words and never leaves a draft that can’
   const tips = withTemplate(starter('christmas-2026'), 'tips');
   assert.equal(tips.heading, starter('christmas-2026').heading);
   assert.equal(tips.picture, 'heart-present');
+});
+
+test('every picture the text may name is one the email can draw, and the help lists it', async () => {
+  const { ANNOUNCEMENT_PICTURE_FILES } =
+    await import('../../../packages/mail/src/templates/types/announcement-text.ts');
+  assert.deepEqual(
+    [...ANNOUNCEMENT_TEXT_PICTURES].sort(),
+    Object.keys(ANNOUNCEMENT_PICTURE_FILES).sort(),
+  );
+  const help = MARKS.find((m) => m.example.startsWith('[picture]')).means;
+  for (const key of ANNOUNCEMENT_TEXT_PICTURES)
+    assert.ok(help.includes(key), key);
 });
 
 test('each mark in the help is one the email takes', () => {
