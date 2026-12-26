@@ -5,6 +5,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { announcementDailyUse, DAILY_LIMIT_LOCK } from './announcements.js';
 import {
+  collectionModeOf,
   previewCollectionMode,
   screenCollectionMode,
   signUpCollectionMode,
@@ -159,8 +160,7 @@ export function queueGettingStartedMail(
   const people = async (tx: Tx, type: GettingStartedType, rule: SQL) => {
     const { rows } = await tx.execute<Person>(sql`
       SELECT u.id AS user_id, p.id AS profile_id, u.email, p.display_name AS name, p.handle_lower AS handle,
-             -- A page that isn't collected for is paid straight to its own bank.
-             (p.collection_mode IS DISTINCT FROM 'collect' OR p.collect_verified_at IS NOT NULL
+             (p.collect_verified_at IS NOT NULL
                OR EXISTS (SELECT 1 FROM payout_destinations d
                            WHERE d.profile_id = p.id AND d.replaced_at IS NULL
                              AND d.status IN ('usable', 'pending_review'))) AS bank_saved,
@@ -230,7 +230,7 @@ export function queueGettingStartedMail(
                     ),
                     bankLater,
                   }
-                : dataFor(type, person),
+                : await dataFor(tx, type, person),
             dedupeKey: dedupeKeyOf(type, person),
             expiresAt: new Date(now.getTime() + EXPIRES_MS),
             now,
@@ -272,12 +272,18 @@ async function canTakeTips(
 }
 
 /** What the emails about someone's own page say. */
-function dataFor(
+async function dataFor(
+  tx: Tx,
   type: GettingStartedType,
-  { name, handle, bank_saved: bankSaved }: Person,
-): Record<string, unknown> {
+  { name, handle, ...person }: Person,
+): Promise<Record<string, unknown>> {
   if (type === 'start_share_page') return { name, handle };
-  if (type === 'start_next_tip') return { name, bankSaved };
+  if (type === 'start_next_tip') {
+    // A page that isn't collected for is paid straight to its own bank.
+    const direct =
+      (await collectionModeOf(tx, person.profile_id!)) === 'direct';
+    return { name, bankSaved: direct || person.bank_saved === true };
+  }
   return { name };
 }
 
