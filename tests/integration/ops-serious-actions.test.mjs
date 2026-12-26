@@ -410,7 +410,8 @@ test('exactly the pinned routes let any staff through, and none also names a per
   }
   assert.deepEqual([...found].sort(), Object.keys(pinned).sort());
   // The staff live stream (/v1/ops/events) is the sixth: signal types only, by grant permission.
-  assert.equal(found.size, 6);
+  // Approving your own request, on staging only, is the seventh (owner, 26 Dec 2026).
+  assert.equal(found.size, 7);
 });
 
 const staleCode = (phone) =>

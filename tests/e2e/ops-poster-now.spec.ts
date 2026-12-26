@@ -94,10 +94,22 @@ test.describe('with the switch on', () => {
     await page.route(/\/v1\/ops\/approvals(\?.*)?$/, async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as {
-        data: { mine: boolean; status: string; canApproveOwn?: true }[];
+        data: {
+          id: string;
+          mine: boolean;
+          status: string;
+          canApproveOwn?: true;
+        }[];
       };
-      for (const row of body.data)
-        if (row.mine && row.status === 'pending') row.canApproveOwn = true;
+      const mine = body.data.filter((r) => r.mine && r.status === 'pending');
+      for (const row of mine) row.canApproveOwn = true;
+      // Copies of it, so the rope always has four rows on a wide screen (the hold hint makes the
+      // first one taller, so its buttons were never the covered ones).
+      body.data.push(
+        ...Array.from({ length: 7 }).flatMap(() =>
+          mine.map((row) => ({ ...row, id: randomUUID() })),
+        ),
+      );
       await route.fulfill({ response, json: body });
     });
     await page.route('**/v1/ops/approvals/*/approve-own', (route) => {
@@ -111,6 +123,14 @@ test.describe('with the switch on', () => {
     await expect(own).toBeVisible();
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
+    // Each row of the rope tucks up under the one above: it never covers that row's buttons.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const cancels = page
+      .getByRole('region', { name: 'Waiting' })
+      .getByRole('button', { name: 'Cancel my request' });
+    expect(await cancels.count()).toBeGreaterThanOrEqual(8);
+    for (const button of await cancels.all())
+      await button.click({ trial: true, timeout: 5000 });
     await own.focus();
     await page.keyboard.press('Enter');
     await expect(
