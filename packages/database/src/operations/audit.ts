@@ -53,6 +53,7 @@ const STAFF_ACTIVITY_ACTIONS = [
   'role.deleted',
   'serious_action.ran',
   'serious_action.ran_alone',
+  'serious_action.self_approved',
   'serious_action.rejected',
   'serious_action.stale',
   'withdrawals.released',

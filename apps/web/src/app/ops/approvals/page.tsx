@@ -3,8 +3,10 @@ import { useId, useRef, useState } from 'react';
 import type { OpsApproval } from '@tipme/contracts';
 import { Badge, Button, Card, EmptyWell, Skeleton, Slip } from '@tipme/ui';
 import {
+  approveOwn,
   ApproveForm,
   cancelApproval,
+  OWN_APPROVAL_NOTE,
   rejectApproval,
   useApprovals,
   type Said,
@@ -14,6 +16,7 @@ import { PosterApprovals } from '@/components/ops/poster-approvals';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { APPROVAL_STATUS_WORDS, STALE_WORDS } from '@/lib/ops-answers';
+import { decidedByWords } from '@/lib/ops-poster';
 import { actionWords } from '@/lib/ops-staff-api';
 import { LoadFailed } from '@/components/dashboard/load-failed';
 
@@ -47,6 +50,13 @@ function Waiting({
     });
     onDecided();
   };
+  const own = async () => {
+    setBusy(true);
+    const said = await approveOwn(row.id);
+    setBusy(false);
+    onSaid(said);
+    onDecided();
+  };
   return (
     <article aria-labelledby={id} className="ops-row">
       <h3 id={id}>{actionWords(row.action)}</h3>
@@ -77,6 +87,7 @@ function Waiting({
           alone.
         </Slip>
       )}
+      {row.canApproveOwn && <p className="tm-hint">{OWN_APPROVAL_NOTE}</p>}
       {!row.mine && !row.canDecide && (
         <p className="tm-hint">
           You can’t decide this one: it concerns you, or it needs something you
@@ -104,6 +115,16 @@ function Waiting({
               }}
             />
           </>
+        )}
+        {row.canApproveOwn && (
+          <Button
+            variant="continue"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void own()}
+          >
+            Approve it myself
+          </Button>
         )}
         {row.mine && (
           <Button
@@ -139,7 +160,7 @@ function Closed({ row }: { row: OpsApproval }) {
       )}
       <span className="tm-hint">
         Asked by {row.mine ? 'you' : (row.requestedByHint ?? 'staff')}
-        {row.decidedByHint && `, decided by ${row.decidedByHint}`}
+        {decidedByWords(row) && `, decided by ${decidedByWords(row)}`}
         {row.decidedAt && ` · ${when(row.decidedAt)}`}
       </span>
     </li>

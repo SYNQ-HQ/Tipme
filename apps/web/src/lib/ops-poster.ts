@@ -442,18 +442,32 @@ export function approvalsHead(waiting: number | null): PosterSay | null {
       };
 }
 
+/** Who decided a request: "you" when it was your own and you closed it yourself, else who. */
+export function decidedByWords(
+  row: Pick<
+    OpsApproval,
+    'decidedBy' | 'decidedByHint' | 'mine' | 'requestedBy'
+  >,
+): string | null {
+  return row.mine && row.decidedBy === row.requestedBy
+    ? 'you'
+    : row.decidedByHint;
+}
+
 /**
  * A decided request's Decision cell (the reference's "Approved by Ada"): who approved or declined
  * it when the answer names them, else today's status words. The poster says "Decline" where today's
  * page says "Reject" (the reference's word); the request and its audit record are the same.
  */
 export function approvalDecision(
-  row: Pick<OpsApproval, 'status' | 'decidedByHint'>,
+  row: Pick<
+    OpsApproval,
+    'status' | 'decidedBy' | 'decidedByHint' | 'mine' | 'requestedBy'
+  >,
 ): string {
-  if (row.status === 'approved' && row.decidedByHint)
-    return `Approved by ${row.decidedByHint}`;
-  if (row.status === 'rejected')
-    return row.decidedByHint ? `Declined by ${row.decidedByHint}` : 'Declined';
+  const who = decidedByWords(row);
+  if (row.status === 'approved' && who) return `Approved by ${who}`;
+  if (row.status === 'rejected') return who ? `Declined by ${who}` : 'Declined';
   return APPROVAL_STATUS_WORDS[row.status] ?? row.status;
 }
 

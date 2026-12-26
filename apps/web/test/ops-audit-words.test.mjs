@@ -669,6 +669,12 @@ const SERIOUS = [
     step({ approvedBy: null, aloneReason: 'no_second_person', note: 'x' }),
     `Ran without a second person (none was available): ${SUMMARY}`,
   ],
+  // Staging only: the person who asked approved it.
+  [
+    'serious_action.self_approved',
+    step({ approvedBy: null, aloneReason: 'test_copy', note: 'x' }),
+    `Approved their own request, on staging: ${SUMMARY}`,
+  ],
   [
     'serious_action.approved',
     step({ approvedBy: B }),

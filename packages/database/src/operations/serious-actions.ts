@@ -88,6 +88,11 @@ export interface SeriousActionServices {
    * safe reading. Round 5 (N-1): the app fees sandbox record gates `developer_app_fees` only here.
    */
   production?: boolean;
+  /**
+   * This is a test copy (RELEASE_KIND=test, never production): whoever asked may approve it
+   * themselves (approveOwnRequest). Left out: it isn't.
+   */
+  testCopy?: boolean;
   authCodeSecret: string;
   /** Used only by `prepare`, outside the transaction. */
   payoutReader?: (name: string) => StaffPayoutReader;
@@ -1125,6 +1130,47 @@ export type ApprovalOutcome =
   /** The code didn't pass, and nothing else happened. */
   | { status: 'invalid' | 'locked' | 'reused' };
 
+/** The approval was given, but it can't run any more: closes it as stale and says why. */
+async function stopAtApproval(
+  tx: Tx,
+  request: ApprovalRow,
+  stop: {
+    actorId: string;
+    why: OpsApprovalStaleReason;
+    detail: string | undefined;
+    change: object;
+    now: Date;
+    services: SeriousActionServices | undefined;
+    facts: unknown;
+  },
+): Promise<{ status: 'stale'; why: OpsApprovalStaleReason }> {
+  const { actorId, why, detail, now, services, facts } = stop;
+  await closeRequest(tx, request, {
+    status: 'stale',
+    event: 'serious_action.stale',
+    staffUserId: actorId,
+    decidedBy: actorId,
+    decidedReason: why,
+    reason: 'Stopped at approval, and nothing ran',
+    change: { ...stop.change, why, ...(detail ? { detail } : {}) },
+    now,
+  });
+  // Tx is usable as a Database here: this commits with the close.
+  await registry.get(request.action)?.afterRefusal?.(
+    tx,
+    request.payload,
+    { detail },
+    {
+      actorId: request.requestedBy,
+      reason: request.reason,
+      now,
+      services,
+      facts,
+    },
+  );
+  return { status: 'stale', why };
+}
+
 /**
  * A second person approves, with a code entered for this approval: the 5-minute window doesn't count
  * (spec 6.9). That code is theirs, checked and consumed like any other, so it can't also open a grant,
@@ -1176,35 +1222,16 @@ export function approveRequest(
       if (check !== 'ok') return { status: check };
 
       const both = { approvedBy: actorId };
-      const stop = async (
-        why: OpsApprovalStaleReason,
-        detail?: string,
-      ): Promise<ApprovalOutcome> => {
-        await closeRequest(tx, request, {
-          status: 'stale',
-          event: 'serious_action.stale',
-          staffUserId: actorId,
-          decidedBy: actorId,
-          decidedReason: why,
-          reason: 'Stopped at approval, and nothing ran',
-          change: { ...both, why, ...(detail ? { detail } : {}) },
+      const stop = (why: OpsApprovalStaleReason, detail?: string) =>
+        stopAtApproval(tx, request, {
+          actorId,
+          why,
+          detail,
+          change: both,
           now,
+          services: input.services,
+          facts,
         });
-        // Tx is usable as a Database here: this commits with the close.
-        await registry.get(request.action)?.afterRefusal?.(
-          tx,
-          request.payload,
-          { detail },
-          {
-            actorId: request.requestedBy,
-            reason: request.reason,
-            now,
-            services: input.services,
-            facts,
-          },
-        );
-        return { status: 'stale', why };
-      };
       if (!(await requesterStillHolds(tx, request)))
         return stop('requester_lost_access');
       const outcome = await checkAndRun(tx, request, {
@@ -1250,6 +1277,120 @@ export function approveRequest(
       return { status: 'approved', result: outcome.result };
     });
   });
+}
+
+/**
+ * Test copies only (owner, 26 Dec 2026): the person who asked approves it themselves, so testing on
+ * staging doesn't wait for somebody. Refused here, not only by the route, unless `services.testCopy`
+ * says so, which production's configuration can't. Everything else stands: their permission, a
+ * recent code, never something about themselves, and the facts checked again before it runs. The log
+ * has its own words for it, and owners aren't alerted: on a test copy it is ordinary.
+ */
+export function approveOwnRequest(
+  db: Database,
+  input: {
+    requestId: string;
+    actorId: string;
+    grantId: string;
+    now?: Date;
+    services?: SeriousActionServices;
+  },
+): Promise<
+  Extract<ApprovalOutcome, { status: 'approved' | 'stale' | 'expired' }>
+> {
+  return guarded(async () => {
+    if (input.services?.testCopy !== true || input.services.production === true)
+      throw new OperationError('APPROVAL_OWN_REQUEST');
+    const requestId = requestIdOrThrow(input.requestId);
+    // The waiting on a provider, before any lock, as factsForApproval: all asked again under it.
+    const [row] = await db
+      .select()
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    const prepare = row && registry.get(row.action)?.prepare;
+    let facts: unknown;
+    if (row?.status === 'pending' && prepare) {
+      await db.transaction((tx) => ownRequesterOrThrow(tx, row, input.actorId));
+      facts = await prepare(db, row.payload, {
+        actorId: row.requestedBy,
+        services: input.services,
+      });
+    }
+    return db.transaction(async (tx) => {
+      await lockStaffAdmin(tx);
+      const now = input.now ?? new Date();
+      const request = await lockRequest(tx, requestId);
+      const actorId = await ownRequesterOrThrow(tx, request, input.actorId);
+      if (request.status !== 'pending')
+        throw new OperationError('APPROVAL_CLOSED');
+      await assertFreshCode(tx, {
+        grantId: input.grantId,
+        userId: actorId,
+        now,
+      });
+      if (now >= request.expiresAt) {
+        await expire(tx, request, now);
+        return { status: 'expired' as const };
+      }
+      const alone = { approvedBy: null, aloneReason: 'test_copy' };
+      const outcome = await checkAndRun(tx, request, {
+        actorId,
+        reason: request.reason,
+        now,
+        approverId: null,
+        requestId: request.id,
+        services: input.services,
+        facts,
+      });
+      if (!outcome.ran)
+        return stopAtApproval(tx, request, {
+          actorId,
+          why: outcome.why,
+          detail: outcome.detail,
+          change: alone,
+          now,
+          services: input.services,
+          facts,
+        });
+      await closeRequest(tx, request, {
+        status: 'approved',
+        event: 'serious_action.self_approved',
+        staffUserId: actorId,
+        decidedBy: actorId,
+        reason: request.reason,
+        change: {
+          ...alone,
+          note: 'Approved by the person who asked, on a test copy',
+        },
+        now,
+      });
+      return { status: 'approved' as const, result: outcome.result };
+    });
+  });
+}
+
+/** Whether this is the asker's own request, and one they could have run with nobody else to ask. */
+async function ownRequesterOrThrow(
+  tx: Tx,
+  request: ApprovalRow,
+  rawActorId: string,
+): Promise<string> {
+  const actorId = canonicalId(rawActorId);
+  if (!actorId || actorId !== request.requestedBy)
+    throw new OperationError('APPROVAL_NOT_YOURS');
+  const access = await readStaffAccess(tx, actorId);
+  if (
+    !access?.permissions.has(request.permission) ||
+    !(await canEnterCode(tx, actorId))
+  )
+    throw new OperationError('PERMISSION_NOT_HELD');
+  const action = registry.get(request.action);
+  if (
+    action &&
+    (await requesterIsSubject(tx, action, request.payload, actorId))
+  )
+    throw new OperationError('APPROVAL_SUBJECT');
+  return actorId;
 }
 
 /** A second person says no. Takes the usual fresh code (spec 6.5 step 3), and always a reason. */
@@ -1378,7 +1519,13 @@ export function expireRequests(
  */
 export function listApprovals(
   db: Database,
-  input: { actorId: string; status?: OpsApprovalStatus; now?: Date },
+  input: {
+    actorId: string;
+    status?: OpsApprovalStatus;
+    now?: Date;
+    /** A test copy (staging): the asker is offered approving their own (approveOwnRequest). */
+    testCopy?: boolean;
+  },
 ): Promise<OpsApproval[]> {
   return guarded(async () => {
     const actorId = canonicalId(input.actorId);
@@ -1494,6 +1641,13 @@ export function listApprovals(
         mine,
         canDecide,
         nobodyElseQualified: isOpen && (await nobodyElse(row)),
+        ...(input.testCopy === true &&
+        isOpen &&
+        mine &&
+        actorAble &&
+        access.permissions.has(row.permission)
+          ? { canApproveOwn: true as const }
+          : {}),
       };
       return view;
     });

@@ -120,6 +120,8 @@ export interface OpsApproval {
   canDecide: boolean;
   /** Waiting, with nobody left who could decide: the requester can cancel and act alone. */
   nobodyElseQualified: boolean;
+  /** On a test copy only (staging): the viewer asked for it and may approve it themselves. */
+  canApproveOwn?: true;
 }
 
 /** A serious action waiting for a second person: its route answers 202 with this. */

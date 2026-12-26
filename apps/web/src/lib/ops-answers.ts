@@ -144,6 +144,7 @@ export const STAFF_ACTIVITY_WORDS: Record<string, string> = {
   'role.deleted': 'Deleted a role',
   'serious_action.ran': 'A serious action ran, after a second person approved',
   'serious_action.ran_alone': 'Acted alone, with nobody else to approve',
+  'serious_action.self_approved': 'Approved their own request, on staging',
   'serious_action.rejected': 'Rejected a serious action',
   'serious_action.stale': 'A serious action stopped without running',
   'withdrawals.released': 'Withdrawals resumed for a recipient',

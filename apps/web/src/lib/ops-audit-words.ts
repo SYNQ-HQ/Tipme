@@ -468,6 +468,8 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
     ),
   'serious_action.ran_alone': (c) =>
     `Ran without a second person (none was available): ${summary(c)}`,
+  'serious_action.self_approved': (c) =>
+    `Approved their own request, on staging: ${summary(c)}`,
   'serious_action.approved': (c) =>
     parts(
       `Approved: ${summary(c)}`,
