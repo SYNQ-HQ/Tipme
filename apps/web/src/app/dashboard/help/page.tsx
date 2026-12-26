@@ -3,6 +3,7 @@ import { RedesignHelp } from '@/components/dashboard-redesign/help';
 import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import HelpPage from './help-view';
 
 export const instant = false;
@@ -11,7 +12,7 @@ export const instant = false;
  * The redesign while the dashboard_redesign switch is on; else the poster Get help while the
  * dashboard_poster switch is on, today's page otherwise.
  */
-export default async function Page() {
+async function Page() {
   const today = (await getDashboardPosterOn()) ? <PosterHelp /> : <HelpPage />;
   if (!(await getDashboardRedesignOn())) return today;
   return (
@@ -20,3 +21,5 @@ export default async function Page() {
     </RedesignOr>
   );
 }
+
+export default drawnPage(Page);

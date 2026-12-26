@@ -18,7 +18,7 @@ export function SignUpWait() {
 }
 
 /**
- * Sign up, redesigned (approved on the review board, 25 Dec 2026), behind the dashboard_redesign
+ * Sign up, redesigned (approved on the review board, 25 Dec 2026), behind the public_redesign
  * switch. The steps are today's (useSignUpFlow): the same session check, choice, email and code,
  * username, business steps and landings. The welcome is a person's last step.
  */

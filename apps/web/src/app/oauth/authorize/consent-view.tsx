@@ -16,6 +16,7 @@ import { Wordmark } from '@/components/brand';
 import { forgetAllPendingInvites } from '@/lib/business/pending-invite';
 import { refusal, type Refused } from '@/lib/developers/developer-words';
 import { consentFeeLine } from '@/lib/developers/app-fee-words';
+import { clearDashboardTickets } from '@/lib/dashboard-tickets';
 import { apiFetch } from '@/lib/session-client';
 import {
   APP_NEVER,
@@ -381,6 +382,8 @@ export function ConsentView() {
   const signOut = async () => {
     forgetAllPendingInvites();
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
+    // As the dashboard's own Sign out: no ticket of theirs left for the next person.
+    void clearDashboardTickets();
     read();
   };
 

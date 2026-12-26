@@ -8,7 +8,7 @@ import { squeezeWords } from '@/lib/redesign-extras';
 import '@/components/heart/heart.css';
 import './site-lost.css';
 
-// The website's lost page (approved on the review board, 24 Dec 2026), behind the dashboard_redesign
+// The website's lost page (approved on the review board, 24 Dec 2026), behind the public_redesign
 // switch. Only the root not-found loads this module, and only once the switch is known to be on, so
 // its sheets are never linked on a page that doesn't show it. The site's own header and footer stay.
 export default function SiteLost() {

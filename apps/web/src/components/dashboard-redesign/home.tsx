@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ActivityRow, DashboardSummary, MyTipRow } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
+import { TrialQuestion } from '@/components/dashboard/trial-question';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
 import { useWithdrawalQuote } from '@/components/dashboard/use-withdrawal-quote';
@@ -36,6 +37,7 @@ import {
   type BankState,
 } from '@/lib/redesign-home';
 import { homeSetup } from '@/lib/reset-setup';
+import { trialCardWaits } from '@/lib/trial-feedback';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
 import { EarlierTips, HomeActions, NoteCard, SetupCard } from './home-top';
@@ -319,6 +321,23 @@ export function RedesignHome() {
       onMoney={(from) => openMoney(null, from)}
     />
   );
+  // The trial's question card: nothing for anyone outside it.
+  const question = (
+    <TrialQuestion
+      // Kept through the change of layout when a first tip comes: an open sheet stays, with its answers.
+      key="trial-question"
+      look="redesign"
+      waits={trialCardWaits({
+        attention,
+        collect,
+        collectKnown,
+        suspended: profile.suspended,
+        withdrawals,
+        needsCheck,
+        now: openedAt,
+      })}
+    />
+  );
   // The older of the two reads on screen, when a refresh of either failed.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
@@ -360,6 +379,7 @@ export function RedesignHome() {
             : 'Start with one person who already likes your work.'}
         </p>
         {box}
+        {question}
         {actions}
         {said}
         <div className="dr-grid">
@@ -403,6 +423,7 @@ export function RedesignHome() {
       <HomeSub line={line} onCheck={() => quote.reload()} onMoney={openMoney} />
       {lastRead && <p className="dr-sub">{updatedLabel(lastRead)}</p>}
       {box}
+      {question}
       {actions}
       {said}
       {setupCard}

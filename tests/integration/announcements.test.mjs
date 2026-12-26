@@ -955,3 +955,188 @@ test('Brevo mail sent before the 24 hours counts for neither part, and the room 
     freesAt: new Date(recent.getTime() + 24 * HOUR).toISOString(),
   });
 });
+
+// The email maker, part 1 (owner, 25 Dec 2026): an email for every single user.
+const greeting = {
+  kind: 'update',
+  template: 'greeting',
+  picture: 'heart-present',
+  heading: 'Merry Christmas, {name}.',
+  text: 'Hello {name}.\n\n[card] You are TipMe member | No. {number}',
+};
+/** What each person's queued email holds, by user id. */
+async function letters(id) {
+  const rows = await q(
+    `SELECT user_id, type, category, priority, data_sealed FROM mail_messages WHERE dedupe_key LIKE $1`,
+    [`announcement:${id}:%`],
+  );
+  return new Map(
+    rows.map((row) => [
+      row.user_id,
+      {
+        ...row,
+        data: JSON.parse(ops.openSecret(sealing.key, row.data_sealed)),
+      },
+    ]),
+  );
+}
+const signUpOrder = async () =>
+  (await q(`SELECT id FROM users ORDER BY created_at, id`)).map((r) => r.id);
+
+test('“For everyone” reaches every confirmed, live account until they turn updates off', async () => {
+  const yes = [
+    await user(),
+    await user({ marketing: false }),
+    await user({ marketing: null }),
+    await user({ engagement: false }),
+  ];
+  const off = await user();
+  await q(`UPDATE mail_preferences SET updates = false WHERE user_id = $1`, [
+    off,
+  ]);
+  await user({ verified: false });
+  await user({ deleted: true });
+  const { asker, announcement } = await sending(greeting);
+  const [{ summary }] = await q(
+    `SELECT summary FROM approval_requests ORDER BY created_at DESC LIMIT 1`,
+  );
+  assert.match(
+    summary,
+    /^For everyone: every account, except people who turned these emails off\./,
+  );
+  for (let i = 0; i < 3; i += 1) await batch(10);
+  const sent = await letters(announcement.id);
+  const staff = 2;
+  assert.equal(sent.size, yes.length + staff);
+  assert.equal(
+    (await ops.readAnnouncement(database.db, announcement.id)).recipientCount,
+    yes.length + staff,
+  );
+  for (const id of yes) {
+    assert.equal(sent.get(id).type, 'member_update');
+    assert.equal(sent.get(id).category, 'engagement');
+    assert.equal(sent.get(id).priority, 9);
+  }
+  assert.equal(sent.has(off), false);
+  // A chosen audience still narrows it.
+  await user({ plan: 'pro', marketing: null });
+  const pro = await create(asker, { ...greeting, audience: 'pro' });
+  assert.equal(pro.audienceCount, 1);
+});
+
+test('each email carries its own name and number, and a deletion midway moves nobody', async () => {
+  const everyone = [];
+  for (let i = 0; i < 6; i += 1) everyone.push(await user());
+  await q(`UPDATE profiles SET display_name = 'DJ Kola' WHERE user_id = $1`, [
+    everyone[3],
+  ]);
+  // No page: no name.
+  await q(`DELETE FROM profiles WHERE user_id = $1`, [everyone[4]]);
+  // Two accounts made at the same instant still get two numbers.
+  await q(
+    `UPDATE users SET created_at = (SELECT created_at FROM users WHERE id = $1) WHERE id = $2`,
+    [everyone[4], everyone[5]],
+  );
+  const { announcement } = await sending(greeting);
+  const order = await signUpOrder();
+  await batch(4);
+  const first = new Set((await letters(announcement.id)).keys());
+  const gone = everyone.find((id) => first.has(id));
+  await q(
+    `UPDATE users SET deleted_at = now(), email = NULL, email_verified_at = NULL WHERE id = $1`,
+    [gone],
+  );
+  for (let i = 0; i < 3; i += 1) await batch(4);
+  const sent = await letters(announcement.id);
+  assert.equal(sent.size, order.length);
+  for (const [id, { data }] of sent)
+    assert.equal(data.number, order.indexOf(id) + 1);
+  assert.equal(sent.get(everyone[3]).data.name, 'DJ Kola');
+  assert.equal(sent.get(everyone[4]).data.name, null);
+});
+
+test('a designed draft keeps its template, picture and heading through an edit', async () => {
+  const asker = await staffMember();
+  const made = await create(asker, greeting);
+  assert.equal(made.template, 'greeting');
+  assert.equal(made.picture, 'heart-present');
+  assert.equal(made.heading, 'Merry Christmas, {name}.');
+  const edited = await ops.editAnnouncement(database.db, {
+    staffUserId: asker,
+    id: made.id,
+    edit: {
+      ...draft(greeting),
+      heading: 'Happy New Year, {name}.',
+      revision: made.revision,
+    },
+  });
+  assert.equal(edited.heading, 'Happy New Year, {name}.');
+  assert.equal(edited.revision, made.revision + 1);
+  // A page opened before the templates existed says nothing about them: they stay.
+  const { template, picture, heading, ...older } = draft(greeting);
+  assert.ok(template && picture && heading);
+  const kept = await ops.editAnnouncement(database.db, {
+    staffUserId: asker,
+    id: made.id,
+    edit: { ...older, subject: 'A new subject', revision: edited.revision },
+  });
+  assert.equal(kept.subject, 'A new subject');
+  assert.equal(kept.template, 'greeting');
+  assert.equal(kept.picture, 'heart-present');
+  assert.equal(kept.heading, 'Happy New Year, {name}.');
+  // Older drafts are plain letters.
+  const old = await create(asker);
+  assert.equal(old.template, 'plain');
+  assert.equal(old.heading, null);
+  // The database holds the same rules as the contract.
+  for (const change of [
+    `picture = 'cat'`,
+    `heading = NULL`,
+    `template = 'plain'`,
+    `kind = 'other'`,
+  ])
+    await assert.rejects(
+      q(`UPDATE announcements SET ${change} WHERE id = $1`, [made.id]),
+      /violates check constraint/,
+      change,
+    );
+});
+
+test('a test to staff carries their own name and number', async () => {
+  await user();
+  const asker = await staffMember();
+  await q(
+    `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name) VALUES (gen_random_uuid(), $1, 'staffpage', 'staffpage', 'Efe')`,
+    [asker],
+  );
+  const made = await create(asker, greeting);
+  await ops.sendAnnouncementTest(database.db, sealing, {
+    staffUserId: asker,
+    id: made.id,
+  });
+  const [row] = await q(
+    `SELECT type, data_sealed FROM mail_messages WHERE dedupe_key LIKE 'announcement_test:%'`,
+  );
+  const data = JSON.parse(ops.openSecret(sealing.key, row.data_sealed));
+  assert.equal(row.type, 'member_update');
+  assert.equal(data.name, 'Efe');
+  assert.equal(data.number, (await signUpOrder()).indexOf(asker) + 1);
+});
+
+test('a plain letter is queued as the worker before the templates reads it', async () => {
+  // During a deploy the old worker still delivers, and it refuses a field it doesn't know.
+  const reader = await user();
+  const { announcement } = await sending();
+  await batch(10);
+  const { data } = (await letters(announcement.id)).get(reader);
+  assert.deepEqual(Object.keys(data).sort(), ['preheader', 'subject', 'text']);
+  // One that greets by name has to carry it.
+  const named = ops.announcementMailData({
+    ...draft({ text: 'Hi {name}.' }),
+    template: 'plain',
+    picture: 'none',
+    heading: null,
+    person: { name: 'Ada', number: 3 },
+  });
+  assert.equal(named.name, 'Ada');
+});

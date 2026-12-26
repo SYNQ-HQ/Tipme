@@ -9,6 +9,7 @@ export const UNSUBSCRIBE_NAMES: Record<string, string> = {
   weekly_report: 'weekly report emails',
   milestone: 'milestone emails',
   announcement: 'news and announcements',
+  member_update: 'greetings, tips and updates',
 };
 
 /** What a kind of email is called, or the words for any other kind. */

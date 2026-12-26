@@ -29,7 +29,7 @@ const LEDE =
  * The poster page (the account board's A10, 15 Dec 2026: ink, calm) while the dashboard_poster switch
  * is on, or for a person on the preview list who chose it; today's page otherwise, and on a failed
  * read (getGivePosterOn, as /give). The redesign (25 Dec 2026) comes first while its own
- * dashboard_redesign switch is on. All run useRecoverFlow, so every request is the same.
+ * public_redesign switch is on. All run useRecoverFlow, so every request is the same.
  */
 export default async function RecoverPage() {
   if (await getPublicRedesignOn())

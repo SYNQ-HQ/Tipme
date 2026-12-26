@@ -1,3 +1,12 @@
+# Current handoff: the email maker, part 1 (25 December 2026)
+
+- Branch `feat/email-maker`; PR into `dev`, not merged, not deployed, nothing sent. Changed: `packages/contracts` (`announcements.ts`, `updateEmails`), `packages/mail` (`types/announcement-text.ts`, `types/announcement.ts`, both layouts), migration 0187, `operations/announcements.ts`, the preview route, the Announcements screen (`ops-announcement-words.ts`, `announcement-parts.tsx`), the Settings switch, two pictures in `apps/web/public/email/`, runbook `admin-roles.md`.
+- A separate review found nine problems, none in the approved Christmas text; all fixed with tests first (name left out cleanly for someone with no page, typed step numbers kept, near-miss marks refused, plain letters safe during a deploy, an older open page keeps a draft's design).
+- Every email that existed before is unchanged: 884 renders compared in both looks, none different.
+- NOT run here: the full integration and e2e suites (CI); a real inbox (Gmail recolours dark mode its own way, so look at the test on a phone).
+- Before sending, each needing the owner's yes: merge and release, all workers on the new version, Announcements set up in production with `news@usetipme.xyz`, the live Free fee is 5%, a test looked at on a phone, a second person's approval.
+- Known, already on `dev`: on the Announcements screen a live refresh moves the open draft's revision while keeping unsaved words, so a save can overwrite a colleague's edit.
+
 # Current handoff: the redesigned dashboard, batch 4 (24 December 2026)
 
 - Branches and order: `ACTIVE_TASK.md`. Not merged. Everything new is in `apps/web/src/components/dashboard-redesign/`, one stylesheet per screen (each rule under `.dr`, linked once in `app/dashboard/layout.tsx`), with the words and rules in `lib/redesign-*.ts`. Which screens are rebuilt is `REBUILT` in `lib/dashboard-redesign.ts`; with the switch off or unreadable, today's screens open unchanged.

@@ -5,7 +5,7 @@ import { PubStyles } from './pub-styles';
 
 /**
  * The page around every redesigned page a signed-out person meets (approved on the review board,
- * 25 Dec 2026), behind the dashboard_redesign switch: TipMe's logo alone at the top (19 Nov 2026),
+ * 25 Dec 2026), behind the public_redesign switch: TipMe's logo alone at the top (19 Nov 2026),
  * the page, the quiet links at the foot. `join` is the purple of signing up and in; `lilac`, which
  * follows the phone's light or dark, is a page about a tip.
  */

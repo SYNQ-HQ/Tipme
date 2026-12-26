@@ -13,6 +13,7 @@ import {
   type FreeLimitSeats,
   freeChoiceChange,
   freeChoiceOpensAt,
+  freeChoiceStands,
   freeLimitSeats,
   freeLimitStart,
   lagosDateWords,
@@ -265,8 +266,7 @@ function changeWindow(
 ): Date | null {
   if (!inForce(business, now) || !seats.overLimit) return null;
   const { choice } = business;
-  if (!choice || !business.places.some((p) => p.id === choice.locationId))
-    return null;
+  if (!choice || !freeChoiceStands({ ...business, choice })) return null;
   return freeChoiceOpensAt(choice.changedAt, now);
 }
 
@@ -335,16 +335,21 @@ async function lockedStanding(tx: Tx, businessId: string): Promise<Standing> {
   return business;
 }
 
+/**
+ * FOR NO KEY UPDATE: waits for every other change to the business (each takes this or FOR UPDATE), but
+ * not for a row that only refers to it. A shared tip or a report locks the membership and then, by its
+ * foreign key, the business; under FOR UPDATE here, someone leaving at that moment deadlocks with it.
+ */
 export async function lockBusinessRow(
   tx: Tx,
   businessId: string,
 ): Promise<void> {
   await tx.execute(
-    sql`SELECT 1 FROM businesses WHERE id = ${businessId} FOR UPDATE`,
+    sql`SELECT 1 FROM businesses WHERE id = ${businessId} FOR NO KEY UPDATE`,
   );
 }
 
-/** Locks the business a membership is at, before the membership itself. An unknown one locks nothing. */
+/** The same lock on the business a membership is at, before the membership itself. An unknown one locks nothing. */
 export async function lockBusinessOfMember(
   tx: Tx,
   memberId: string,
@@ -354,7 +359,7 @@ export async function lockBusinessOfMember(
      WHERE id = (SELECT l.business_id FROM business_members bm
                    JOIN business_locations l ON l.id = bm.location_id
                   WHERE bm.id = ${memberId})
-       FOR UPDATE`);
+       FOR NO KEY UPDATE`);
 }
 
 /** Ends the open shifts of people paused there: nobody is on shift where they can't be tipped. */
@@ -515,7 +520,8 @@ export async function promiseFreeLimit(
 
 /**
  * As Business Pro ends, under the business's lock: when the limit starts, for the mail that says so.
- * The start already told, or a week from now. Null: nobody is over, so nothing starts.
+ * The start already told, or a week from now. Null: nobody is over, so nothing starts, and a start
+ * told before is forgotten: over the limits again one day, its owners get their notice again.
  */
 export async function startFreeLimit(
   tx: Tx,
@@ -523,7 +529,13 @@ export async function startFreeLimit(
   now: Date,
 ): Promise<FreeLimitMailData | null> {
   const [business] = await standings(tx, [businessId]);
-  if (!business || !freeLimitSeats(business).overLimit) return null;
+  if (!business) return null;
+  if (!freeLimitSeats(business).overLimit) {
+    if (business.startsAt)
+      await tx.execute(sql`
+        UPDATE businesses SET free_limit_starts_at = NULL WHERE id = ${businessId}`);
+    return null;
+  }
   if (business.startsAt)
     return mailData(inForce(business, now) ? null : business.startsAt);
   const startsAt = new Date(now.getTime() + FREE_LIMIT_NOTICE_DAYS * DAY_MS);

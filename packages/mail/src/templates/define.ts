@@ -37,7 +37,9 @@ export type MailPreference =
   | 'notify_weekly_reports'
   | 'notify_milestones'
   /** Kept in mail_preferences, not on the profile. */
-  | 'referral_summary';
+  | 'referral_summary'
+  /** Greetings, tips and updates (announcements for everyone); kept there too. */
+  | 'updates';
 
 /**
  * Who an email comes from: a name on the mail domain (no inbox; replies go to support). New

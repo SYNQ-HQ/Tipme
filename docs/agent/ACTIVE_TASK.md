@@ -1,3 +1,9 @@
+# Current task: the email maker, part 1 (25 December 2026)
+
+- Branch `feat/email-maker` from `origin/dev`; one PR into `dev`, not merged or deployed. Plan `docs/superpowers/plans/2026-12-25-email-maker.md`; owner-approved design and Christmas email; rulings in DECISION-LOG 2026-12-25.
+- Migration 0187 (new columns, one widened check), renumbered from 0181 when the dashboard redesign (#619) landed on `dev` first. `feat/owner-invite-code` (#618) may bring its own next number: whichever merges second renumbers and gets a later journal time.
+- Nothing is sent. Sending needs the release (pictures load from the website), Announcements set up in production, the live fee checked, a test to the owner and a second person's approval.
+
 # Current task: the redesigned dashboard, batch 4 (24 December 2026)
 
 - The owner approved batch 4 on the review board and said to build it. One branch and draft PR per screen, stacked on `feat/business-free-limits`, behind `dashboard_redesign` (off). None merged, deployed or switched on without the owner. Batch 5 (supporters and sign-up) isn't approved to build.
