@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { fitsViewport, signUpRecipient } from './helpers';
+import { businessOnlyOwner } from './business-signup-fixtures';
+import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { redesignOn } from './redesign-preview';
 
 // The redesigned Settings behind dashboard_redesign (approved on the review board, 24 Dec 2026).
@@ -361,4 +362,111 @@ test('Closing the account: money first, then only the typed word @mobile', async
   await sheet(page).getByRole('button', { name: 'Keep my account' }).click();
   await expect(sheet(page)).toHaveCount(0);
   expect(closed).toBe(0);
+});
+
+// A login with a business and no page (the board's "Business only, no page", approved 25 Dec 2026).
+async function openPageless(page: Page, testInfo: TestInfo, hash = '') {
+  const owner = await businessOnlyOwner(page, testInfo);
+  await redesignOn(page);
+  // The daily referral summary is listed only while referrals are on.
+  await page.route('**/v1/referrals/config', (route) =>
+    route.fulfill({ json: { data: { deviceMatch: false } } }),
+  );
+  await page.goto('/dashboard/help');
+  await page.goto(`/dashboard/settings${hash}`);
+  await expect(
+    main(page).getByRole('heading', { name: 'Ways in' }),
+  ).toBeVisible({ timeout: 20_000 });
+  return owner;
+}
+
+test('With a business and no page: only what belongs to the login, and its own menu @mobile', async ({
+  page,
+}, testInfo) => {
+  const owner = await openPageless(page, testInfo);
+  await expect(main(page)).toContainText(owner.email);
+  await expect(
+    main(page).getByRole('heading', { name: 'Where you’re signed in' }),
+  ).toBeVisible();
+  // Nothing about a page, a plan or tips to take out.
+  for (const name of ['Show my email on my page', 'Each tip'])
+    await expect(main(page).getByRole('switch', { name })).toHaveCount(0);
+  await expect(
+    main(page).getByRole('navigation', { name: 'Settings', exact: true }),
+  ).toHaveCount(0);
+  const menu = main(page).getByRole('navigation', {
+    name: testInfo.project.name === 'mobile' ? 'Main, bottom' : 'Main',
+    exact: true,
+  });
+  await expect(menu.getByRole('link', { name: 'Business' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  for (const name of ['Home', 'Tips', 'Withdraw', 'My QR'])
+    await expect(menu.getByRole('link', { name })).toHaveCount(0);
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+});
+
+test('With no page: the referral summary is saved as it is tapped, and the others are kept', async ({
+  page,
+}, testInfo) => {
+  await openPageless(page, testInfo);
+  const summary = main(page).getByRole('switch', {
+    name: 'Daily referral summary',
+  });
+  const was = await summary.getAttribute('aria-checked');
+  const sent = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/v1/me/notification-preferences') &&
+      request.method() === 'PUT',
+  );
+  await summary.click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    referralSummaryEmails: was !== 'true',
+    tipEmails: expect.any(Boolean),
+  });
+  await toast(page, 'Saved');
+  await page.reload();
+  await expect(summary).toHaveAttribute(
+    'aria-checked',
+    was === 'true' ? 'false' : 'true',
+  );
+});
+
+test('With no page: old links open their sheet, with nothing about a bank', async ({
+  page,
+}, testInfo) => {
+  await openPageless(page, testInfo, '#recovery');
+  await expect(sheet(page)).toContainText('A second way in');
+  await page.goto('/dashboard/settings#contact');
+  await expect(sheet(page)).toContainText('Change your email');
+  await expect(sheet(page)).not.toContainText('bank');
+});
+
+test('With no page: “Start my page” makes one, and Settings becomes the full one @mobile', async ({
+  page,
+}, testInfo) => {
+  const owner = await openPageless(page, testInfo);
+  await main(page).getByRole('button', { name: 'Start my page' }).click();
+  const username = sheet(page).getByLabel('Username');
+  await username.fill('a b');
+  await expect(sheet(page).getByRole('alert')).not.toBeEmpty();
+  await expect(
+    sheet(page).getByRole('button', { name: 'Claim username' }),
+  ).toBeDisabled();
+  await username.fill(owner.handle);
+  await expect(
+    sheet(page).getByText(`@${owner.handle} is yours if you want it.`),
+  ).toBeVisible();
+  await sheet(page)
+    .getByRole('button', { name: `Claim @${owner.handle}` })
+    .click();
+  await page.waitForURL(/\/dashboard\/welcome$/);
+  await page.goto('/dashboard/settings');
+  await expect(main(page).locator('.dr-set')).toBeVisible({ timeout: 20_000 });
+  await expect(
+    main(page).getByRole('button', { name: 'Start my page' }),
+  ).toHaveCount(0);
 });
