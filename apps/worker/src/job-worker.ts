@@ -161,6 +161,7 @@ import {
   ANNOUNCEMENTS_TICK_MS,
   handleAnnouncements,
 } from './handlers/announcements.js';
+import { handleGettingStarted } from './handlers/getting-started.js';
 import {
   bothHalves,
   handleBusinessFreeLimits,
@@ -195,6 +196,8 @@ const APPROVALS_EXPIRE_JOB = 'approvals.expire';
 const USERNAME_TAKE_BACKS_JOB = 'usernames.take-backs';
 // Staff announcements (14 Nov 2026): the next batch, at the configured rate.
 const ANNOUNCEMENTS_JOB = 'announcements.send';
+// The automatic emails for people getting started (26 Dec 2026).
+const GETTING_STARTED_JOB = 'getting_started.send';
 // Paid Pro (ADR-0015): months move on every minute; reminders every 15 minutes.
 const PRO_EXPIRE_JOB = 'pro.expire';
 const PRO_REMINDERS_JOB = 'pro.reminders';
@@ -832,6 +835,14 @@ export async function startJobWorker(
     every: ANNOUNCEMENTS_TICK_MS,
     logger,
   });
+  // On the hour, 09:00 to 18:00 in Lagos, so nobody is mailed at night. Always scheduled: the switch
+  // can change while the worker runs, and the job checks it each time.
+  const gettingStartedSchedule = ensureSchedule({
+    queue,
+    id: GETTING_STARTED_JOB,
+    repeat: { pattern: '0 9-18 * * *', tz: 'Africa/Lagos' },
+    logger,
+  });
   const proExpireSchedule = ensureSchedule({
     queue,
     id: PRO_EXPIRE_JOB,
@@ -1166,6 +1177,17 @@ export async function startJobWorker(
             });
             processed.add(1, { outcome });
             void publishLive(announcementSignals(outcome));
+            return outcome;
+          }
+          if (job.name === GETTING_STARTED_JOB) {
+            const outcome = await handleGettingStarted({
+              db: database.db,
+              sealing,
+              now: () => new Date(),
+              switchOn: (key) => featureOn(database.db, key),
+              log: (entry) => logger.info({ ...entry, ...fields }),
+            });
+            processed.add(1, { outcome });
             return outcome;
           }
           if (job.name === PRO_EXPIRE_JOB) {
@@ -1855,6 +1877,7 @@ export async function startJobWorker(
       await approvalsSchedule.stop();
       await takeBacksSchedule.stop();
       await announcementsSchedule.stop();
+      await gettingStartedSchedule.stop();
       await proExpireSchedule.stop();
       await proRemindersSchedule.stop();
       await proRenewSchedule.stop();

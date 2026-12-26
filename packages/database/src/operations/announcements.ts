@@ -666,7 +666,7 @@ export function askToSendAnnouncement(
 const DAY_MS = 86_400_000;
 const DAILY_LIMIT_KEY = 'announcement_daily_limit';
 /** Advisory lock key (any fixed bigint): one batch at a time counts and queues against the limit. */
-const DAILY_LIMIT_LOCK = 7_316_100_215;
+export const DAILY_LIMIT_LOCK = 7_316_100_215;
 
 /** Every email type sent through the announcement provider (Brevo): announcements, notices, tests. */
 const BULK_TYPES = Object.entries(MAIL_TYPES)

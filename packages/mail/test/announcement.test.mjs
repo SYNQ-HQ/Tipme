@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { announcementBlocks, MAIL_TYPES, renderMail } from '../dist/index.js';
+import {
+  announcementBlocks,
+  GETTING_STARTED_TYPES,
+  MAIL_TYPES,
+  renderMail,
+} from '../dist/index.js';
 import { preheaderOf } from './preheader.mjs';
 
 // Staff announcements (owner-approved, 14 Nov 2026): staff write plain paragraphs, with optional
@@ -170,7 +175,15 @@ test('a service notice is account mail with no switch or settings link, and only
   assert.equal(notice.bulk, true);
   assert.equal(MAIL_TYPES.announcement.bulk, true);
   for (const [id, type] of Object.entries(MAIL_TYPES))
-    if (!['announcement', 'service_notice', 'member_update'].includes(id))
+    if (
+      ![
+        'announcement',
+        'service_notice',
+        'member_update',
+        // The automatic emails go the same way (26 Dec 2026).
+        ...GETTING_STARTED_TYPES,
+      ].includes(id)
+    )
       assert.notEqual(type.bulk, true, id);
   const out = renderMail('service_notice', data(), ctx);
   assert.match(out.html, /<strong[^>]*>TipMe Free: 7% per tip<\/strong>/);

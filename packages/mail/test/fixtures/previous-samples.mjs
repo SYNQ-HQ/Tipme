@@ -5,6 +5,12 @@ import { MAIL_TYPES } from '../../dist/index.js';
  * before a deploy carries data like this and is rendered by the new templates.
  */
 export const PREVIOUS_SAMPLES = {
+  // The automatic emails (26 Dec 2026): new in this release, so their first samples.
+  start_finish_page: { username: null },
+  start_go_online: { name: 'Ada' },
+  start_share_page: { name: 'Ada', handle: 'ada' },
+  start_first_tip_ideas: { name: 'Ada' },
+  start_next_tip: { name: 'Ada', bankSaved: false },
   // You collect (plan Task 11): new in this release, so its first sample.
   collect_reserve_alert: {
     alert:

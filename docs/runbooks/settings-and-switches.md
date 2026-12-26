@@ -225,6 +225,32 @@ Tests draw it in one browser without the switch: `DASHBOARD_REDESIGN_PREVIEW=1` 
 `playwright.config.ts`, never in a deploy file) and the cookie `tm-redesign=1`. Without the setting the cookie does
 nothing.
 
+#### Getting started emails (26 Dec 2026)
+
+`getting_started_emails` (not money, off by default, no variable) lets TipMe send four emails by itself, on the hour from
+09:00 to 18:00 in Lagos. Turning it on takes a second person, since nobody presses send after that; turning it off takes
+one.
+
+| Email (its name in Ops, Email)                  | Who gets it                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| Finish your page (`start_finish_page`)          | Signed up 1 day ago, no page. Offers a username that is free at that moment    |
+| Put your page online (`start_go_online`)        | Made a page 1 day ago and never put it online                                  |
+| Share your page (`start_share_page`)            | Online for 2 days, no visit counted, no tip. Not sent while `analytics` is off |
+| Ideas for a first tip (`start_first_tip_ideas`) | Online for 7 days, no tip                                                      |
+| After a first tip (`start_next_tip`)            | A first tip 1 day ago, not sent back or disputed                               |
+
+- **Once each, ever**, and never if they have already done it. At most one a week per person, counting greetings, tips and
+  news. A service notice doesn't count.
+- **Only recent moments.** An email goes within 10 days of its moment, so turning the switch on never mails every old
+  account.
+- **Never** to someone who turned off "guides and suggestions" or "Greetings, tips and updates", and "finish your page"
+  never to business owners and managers, Giving teams, staff or developers.
+- They go through the announcements' email service, inside `announcement_daily_limit`, and wait while an announcement is
+  being sent. An announcement doesn't wait for them, so one sent soon after can be a person's second that week.
+- **Before turning it on:** send a test of each on staging to a real inbox, and be sure someone reads the replies: two of
+  the emails invite them.
+- **The username isn't held.** If someone takes it first, sign-up says so and they pick another.
+
 #### Withdrawal PIN (24 Dec 2026)
 
 `withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of
