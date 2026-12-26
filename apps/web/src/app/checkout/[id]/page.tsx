@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
-// The page waits for the dashboard_redesign switch (kept 15 seconds per web instance), so it is
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is
 // rendered for each visit rather than from a shell that would pick a look before it knows.
 export const instant = false;
 
@@ -28,7 +28,7 @@ export const instant = false;
  * only, the one-line footer on the bottom of the screen), in the Page Studio style of the page being
  * tipped, as the receipt is. Pay makes the quote and the tip through the tip page's own flow, then
  * opens the payment partner's page; the receipt comes after, as for any tip.
- * The redesign (25 Dec 2026) while its dashboard_redesign switch is on; this page otherwise, and on a
+ * The redesign (25 Dec 2026) while its public_redesign switch is on; this page otherwise, and on a
  * failed read. Both run useHostedCheckout.
  */
 export default async function HostedCheckoutPage() {

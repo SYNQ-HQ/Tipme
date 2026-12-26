@@ -28,7 +28,7 @@ export function UnsubscribeQuestion({
 
 /**
  * Turning off one kind of email from the link in it, redesigned (approved on the review board, 25 Dec
- * 2026), behind the dashboard_redesign switch. It asks first, as today: mail scanners open every
+ * 2026), behind the public_redesign switch. It asks first, as today: mail scanners open every
  * link, and opening this one must change nothing. The one request is today's (useUnsubscribe).
  */
 export function RedesignUnsubscribe() {

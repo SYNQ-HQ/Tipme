@@ -19,13 +19,19 @@ import {
   publicLocation,
   publicStaffTipPage,
   removeMember,
+  reportBusiness,
   saveFreeLimitChoice,
   searchBusinessPeople,
   sendBusinessProReminders,
   startShift,
   sweepBusinessFreeLimits,
 } from '../../dist/index.js';
-import { seedBusiness, seedManager, seedMember } from './business-fixtures.mjs';
+import {
+  seedAgreement,
+  seedBusiness,
+  seedManager,
+  seedMember,
+} from './business-fixtures.mjs';
 import { proClockAfter, useDatabase } from './helpers.mjs';
 
 // Business Free's limits once Business Pro has ended (owner, 24 Dec 2026), behind the
@@ -140,6 +146,8 @@ async function setup(t) {
         tipMinor: 200000n,
         currency: 'NGN',
         now,
+        ...options,
+        ...(options.sharesOn ? { businessMemberId: team[name].memberId } : {}),
       }));
     return {
       quote,
@@ -369,6 +377,22 @@ test('a seat someone left, or a closed place, is filled at once without using th
   await s.choose(s.lekki, ['z']);
 });
 
+test('everyone chosen has left and the place has no staff: the owner chooses again at once', async (t) => {
+  const s = await setup(t);
+  await s.lapse(-1);
+  await s.choose(s.lekki, ['z']); // the change
+  const { z } = s.team;
+  await leaveBusiness(s.db.db, z.userId, z.memberId, s.NOW);
+  const limits = await s.read();
+  assert.equal(limits.overLimit, true);
+  assert.equal(limits.canChange, true);
+  assert.equal(limits.canChangeFrom, null);
+  await s.choose(s.vi, ['c', 'd', 'e']);
+  // It filled the seats, so the change already used still counts.
+  assert.equal((await s.read()).canChange, false);
+  await refused(s.choose(s.vi, ['a', 'b', 'c']), 'FREE_CHOICE_WAIT');
+});
+
 test('only an owner may choose, and only an open place, staff there, and no more than the limit', async (t) => {
   const s = await setup(t);
   await s.lapse(3);
@@ -418,6 +442,7 @@ test('two owners choosing at once after the start: one change lands, the other w
 test('choosing, leaving, removing, closing, sweeping and renewing at once never deadlock', async (t) => {
   const s = await setup(t);
   await s.lapse(-1);
+  await seedAgreement(s.db, { memberId: s.team.b.memberId });
   const at = { userId: s.team.a.userId, as: 'self' };
   const answers = await Promise.allSettled([
     s.choose(s.vi, ['a', 'b', 'd']),
@@ -427,14 +452,127 @@ test('choosing, leaving, removing, closing, sweeping and renewing at once never 
     closeLocation(s.db.db, ADA_USER, s.biz.businessId, s.lekki, s.NOW),
     s.sweep(),
     s.month(),
+    s.tip('b', s.NOW, { sharesOn: true }),
+    reportBusiness(s.db.db, s.team.d.userId, s.team.d.memberId, {
+      reason: 'pressure',
+    }),
   ]);
-  for (const answer of answers)
-    if (answer.status === 'rejected')
-      assert.equal(answer.reason.code, 'FREE_CHOICE_INVALID', answer.reason);
+  // Too late to choose, tip there with the share, or report: they had just left. 23514 is the
+  // database refusing a share whose agreement ended while the tip was being made.
+  const late = ['FREE_CHOICE_INVALID', 'QUOTE_EXPIRED', 'NO_MEMBERSHIP'];
+  for (const { reason } of answers.filter((a) => a.status === 'rejected'))
+    assert.ok(
+      late.includes(reason.code) || reason.sqlState === '23514',
+      reason,
+    );
   // Renewed: whoever is still there takes tips.
   assert.equal((await s.business()).plan, 'pro');
   assert.equal((await s.read()).applies, false);
   await s.tip('e');
+});
+
+/**
+ * Another transaction holding the business's row at `strength`: `waiting(n)` resolves once n backends
+ * wait on a lock (it fails after 5 s); `release` ends it.
+ */
+async function holding(s, strength) {
+  const client = await s.db.pool.connect();
+  await client.query('BEGIN');
+  await client.query(`SELECT 1 FROM businesses WHERE id = $1 ${strength}`, [
+    s.biz.businessId,
+  ]);
+  return {
+    async waiting(count) {
+      for (let tries = 0; tries < 250; tries++) {
+        const [{ n }] = await s.q(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (n >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      assert.fail(`expected ${count} lock waiter(s), never saw them`);
+    },
+    async release() {
+      await client.query('ROLLBACK');
+      client.release();
+    },
+  };
+}
+
+// Each locks the membership, then its foreign key asks for the business: the other way round from
+// someone leaving or being removed. Queued behind another change to the business, they meet.
+for (const [what, act] of [
+  ['a shared tip', (s) => s.tip('b', s.NOW, { sharesOn: true })],
+  [
+    'a report about the business',
+    (s) =>
+      reportBusiness(s.db.db, s.team.b.userId, s.team.b.memberId, {
+        reason: 'pressure',
+      }),
+  ],
+])
+  test(`${what} and the removal of that person at once never deadlock`, async (t) => {
+    const s = await setup(t);
+    await seedAgreement(s.db, { memberId: s.team.b.memberId });
+    const other = await holding(s, 'FOR UPDATE');
+    const removing = removeMember(
+      s.db.db,
+      ADA_USER,
+      s.biz.businessId,
+      s.team.b.memberId,
+      s.NOW,
+    );
+    removing.catch(() => {});
+    await other.waiting(1);
+    const acting = act(s);
+    acting.catch(() => {});
+    await other.waiting(2);
+    await other.release();
+    await Promise.all([removing, acting]);
+    const [gone] = await s.q(
+      `SELECT left_at FROM business_members WHERE id = $1`,
+      [s.team.b.memberId],
+    );
+    assert.ok(gone.left_at);
+  });
+
+test('a choice, a start of shift, a leaver and the sweep each wait for any other change to the business', async (t) => {
+  // FOR UPDATE is every other lockBusiness (a payment, a closing place); the weaker one is their own.
+  for (const strength of ['FOR UPDATE', 'FOR NO KEY UPDATE']) {
+    const s = await setup(t);
+    await s.lapse(-1);
+    const other = await holding(s, strength);
+    const waiting = [
+      () => s.choose(s.vi, ['a', 'b', 'd']),
+      () =>
+        startShift(
+          s.db.db,
+          { userId: s.team.a.userId, as: 'self' },
+          s.team.a.memberId,
+          s.NOW,
+          ON,
+        ),
+      () => leaveBusiness(s.db.db, s.team.e.userId, s.team.e.memberId, s.NOW),
+      () => s.sweep(),
+    ].map((run) => run());
+    for (const one of waiting) one.catch(() => {});
+    await other.waiting(waiting.length);
+    await other.release();
+    await Promise.all(waiting);
+  }
+});
+
+test('a payment waits for a choice being saved', async (t) => {
+  const s = await setup(t);
+  await s.lapse(-1);
+  const other = await holding(s, 'FOR NO KEY UPDATE');
+  const paying = s.month();
+  paying.catch(() => {});
+  await other.waiting(1);
+  await other.release();
+  await paying;
+  assert.equal((await s.business()).plan, 'pro');
 });
 
 // ---- Notice, start, end ----
@@ -716,6 +854,37 @@ test('paying for another month forgets the date told; a refund that ends Pro giv
   assert.equal(
     (await s.business()).free_limit_starts_at.getTime(),
     plus(at, 7 * DAY).getTime(),
+  );
+});
+
+test('Business Pro ends inside the limits: a date told before is forgotten', async (t) => {
+  const s = await setup(t);
+  const period = await s.month();
+  await sendBusinessProReminders(s.db.db, {
+    now: plus(period.ends_at, -6 * DAY),
+    sealing,
+    autoRenewOn: true,
+    ...ON,
+  });
+  assert.ok((await s.business()).free_limit_starts_at);
+  await s.q(`UPDATE business_locations SET closed_at = now() WHERE id = $1`, [
+    s.lekki,
+  ]);
+  for (const { userId, memberId } of [s.team.d, s.team.e])
+    await leaveBusiness(s.db.db, userId, memberId, s.NOW);
+  const ended = plus(period.grace_ends_at, HOUR);
+  await expireDuePeriods(s.db.db, { now: ended, sealing, ...ON });
+  assert.equal((await s.business()).plan, 'free');
+  assert.equal((await s.business()).free_limit_starts_at, null);
+  // Over them again later: 7 days' notice, never the old date.
+  await s.q(`UPDATE business_locations SET closed_at = NULL WHERE id = $1`, [
+    s.lekki,
+  ]);
+  await s.tip('z', ended);
+  await s.sweep(ended);
+  assert.equal(
+    (await s.business()).free_limit_starts_at.getTime(),
+    plus(ended, 7 * DAY).getTime(),
   );
 });
 

@@ -59,6 +59,7 @@ type RateLimitedRoute =
   | 'referral_me'
   | 'referral_marks'
   | 'dashboard_preview'
+  | 'dashboard_trial'
   | 'test_checkouts'
   | 'hosted_checkouts'
   | 'developer_keys'
@@ -374,6 +375,12 @@ export class RateLimitGuard implements CanActivate {
       // replayed ticket.
       dashboard_preview: {
         limit: this.config.RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN,
+        windowMs: 60_000,
+      },
+      // The redesigned dashboard's trial check (25 Dec 2026): asked the same way, counted apart. A ticket
+      // that isn't sealed by the API is refused before any database read.
+      dashboard_trial: {
+        limit: this.config.RATE_LIMIT_DASHBOARD_TRIAL_PER_MIN,
         windowMs: 60_000,
       },
       // The pretend pay page for public API test checkouts (RATE_LIMIT_TEST_CHECKOUTS_PER_MIN).

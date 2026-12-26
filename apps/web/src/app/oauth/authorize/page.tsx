@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// The page waits for the dashboard_redesign switch (kept 15 seconds per web instance), so it is
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is
 // rendered for each visit rather than from a shell that would pick a look before it knows.
 export const instant = false;
 

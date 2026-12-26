@@ -14,7 +14,7 @@ import { PubButton, PubNote, pubButton } from './pub-parts';
 import { PubQuiet } from './pub-quiet';
 
 // The redesigned error screens (approved on the review board, 25 Dec 2026), behind the
-// dashboard_redesign switch. Only the error screens load this module, and only once the switch is
+// public_redesign switch. Only the error screens load this module, and only once the switch is
 // known to be on, so its sheets are never linked on a page that doesn't show it.
 
 const WORDS: Record<BrokeKind, { title: string; say: string }> = {

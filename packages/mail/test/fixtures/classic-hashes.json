@@ -472,5 +472,9 @@
   "business_tips_not_pausing#previous@settings": "8f38610a14142b0a83ae915023719b43b61d8149b279d44f190ea50e7914aa3e",
   "business_tips_not_pausing#previous@plain": "6f2a99d6d861cba5440d08d658b956a206d6389aabe6773e572ccab4c03f6e5a",
   "business_tips_pausing#previous@settings": "8c0cf971395aa6d87f08d1a0978e5b450c46b4f4dce6a66a5ffabab66b8caeaf",
-  "business_tips_pausing#previous@plain": "671b7182724dc6faea79ed08037345947805acd4f0c33e892de645e79e079598"
+  "business_tips_pausing#previous@plain": "671b7182724dc6faea79ed08037345947805acd4f0c33e892de645e79e079598",
+  "member_update#sample@settings": "8f8dbc4915691a09d1a8e9988dd9167b42c1c5d698955563bf3e4cd89706ed3a",
+  "member_update#sample@plain": "1dac96ab4f6895913506c3d1e075a39900a7ede44be5831b8bcbd6e6d41db996",
+  "member_update#previous@settings": "8f8dbc4915691a09d1a8e9988dd9167b42c1c5d698955563bf3e4cd89706ed3a",
+  "member_update#previous@plain": "1dac96ab4f6895913506c3d1e075a39900a7ede44be5831b8bcbd6e6d41db996"
 }

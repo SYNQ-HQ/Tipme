@@ -129,7 +129,7 @@ export const instant = false;
 /**
  * The poster hand-off while the dashboard_poster switch is on, or for a person on the preview list
  * who chose it; today's otherwise, and on a failed read (getGivePosterOn, as /give). The redesign
- * comes first while its own dashboard_redesign switch is on. The visit, the device script, the cookie link and the move on are the same in all (ReferralVisit).
+ * comes first while its own public_redesign switch is on. The visit, the device script, the cookie link and the move on are the same in all (ReferralVisit).
  */
 export default async function ReferralLinkPage({
   params,

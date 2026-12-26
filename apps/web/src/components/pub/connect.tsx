@@ -23,7 +23,7 @@ import { PubButton, PubNote, pubButton } from './pub-parts';
 import { PubQuiet } from './pub-quiet';
 
 // Letting another app into a TipMe account, redesigned (approved on the review board, 25 Dec 2026),
-// behind the dashboard_redesign switch. Only the drawing is new: the API's check of the link, what is
+// behind the public_redesign switch. Only the drawing is new: the API's check of the link, what is
 // asked for, Allow, Cancel and the emailed code are today's (useConsent). The buttons come after the
 // whole list, so nobody allows before reading; the heart keeps away from the decision.
 

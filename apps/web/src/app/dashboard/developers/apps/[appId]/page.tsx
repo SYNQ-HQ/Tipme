@@ -5,6 +5,7 @@ import { AppScreen } from '@/components/dashboard-poster/developers/apps/app-pag
 import { DevApp } from '@/components/dashboard-redesign/dev-app';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 
 export const metadata: Metadata = { title: 'App · Developers' };
 
@@ -16,11 +17,7 @@ export const instant = false;
  * One app: Settings, Credentials, Review (boards A2–A4) (public API step 8). Drawn only in the poster design: with the dashboard_poster switch off for
  * this request, it is not found. While the oauth_apps switch is off the routes it reads answer 404.
  */
-export default async function Page({
-  params,
-}: {
-  params: Promise<{ appId: string }>;
-}) {
+async function Page({ params }: { params: Promise<{ appId: string }> }) {
   const redesign = await getDashboardRedesignOn();
   if (!redesign && !(await getDashboardPosterOn())) notFound();
   const { appId } = await params;
@@ -32,3 +29,5 @@ export default async function Page({
     </Suspense>
   );
 }
+
+export default drawnPage(Page);

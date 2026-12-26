@@ -213,6 +213,118 @@ test('staff write an announcement, preview and test it, and a second person appr
   }
 });
 
+// The email maker, part 1 (owner, 25 Dec 2026). Approving and sending are the same path as above;
+// who gets it is in tests/integration/announcements.test.mjs, so nobody else is mailed here.
+test('the Christmas starter: preview light and dark, save it, and send a test to yourself', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const staff: string[] = [];
+  try {
+    const owner = await enrolOwner(page, testInfo);
+    staff.push(owner.email);
+    await page.goto('/ops/announcements');
+    const main = page.getByRole('main');
+    const start = main.getByRole('group', { name: 'Start from' });
+    await start.getByRole('button', { name: 'Tips and hacks' }).click();
+    await expect(main.getByLabel('Template')).toHaveValue('tips');
+    // Nothing typed yet, so another one can still be picked.
+    await start.getByRole('button', { name: 'Christmas 2026' }).click();
+    await expect(
+      main.getByRole('radio', { name: /^For everyone/ }),
+    ).toBeChecked();
+    await expect(main.getByLabel('Subject')).toHaveValue(
+      'Merry Christmas. Someone wants to meet you.',
+    );
+    await main.getByText('What you can type in the text').click();
+    await expect(main.getByText('a numbered step')).toBeVisible();
+
+    // A slip shows while typing, before it can reach anybody.
+    const heading = main.getByLabel('Heading');
+    await heading.fill('Merry Christmas, {nmae}.');
+    await expect(main.getByText('Something would show wrong')).toBeVisible();
+    await expect(
+      start.getByRole('button', { name: 'Greeting' }),
+    ).toBeDisabled();
+    await heading.fill('Merry Christmas, {name}.\nSomeone wants to meet you.');
+    await expect(main.getByText('Something would show wrong')).toBeHidden();
+    // Trying Plain loses nothing.
+    await main.getByLabel('Template').selectOption('plain');
+    await expect(heading).toBeHidden();
+    await main.getByLabel('Template').selectOption('greeting');
+    await expect(heading).toHaveValue(/^Merry Christmas, \{name\}\./);
+    await expect(main.getByLabel('Picture at the top')).toHaveValue(
+      'heart-present',
+    );
+    await expectAccessible(page);
+
+    await main.getByRole('button', { name: 'Preview' }).click();
+    const light = page.frameLocator('iframe[title^="Email preview, light"]');
+    const dark = page.frameLocator('iframe[title^="Email preview, dark"]');
+    for (const frame of [light, dark]) {
+      await expect(
+        frame.getByRole('heading', { name: /^Merry Christmas/ }),
+      ).toBeVisible();
+      await expect(frame.getByText(/^No\. \d+$/)).toBeVisible();
+      await expect(
+        frame.getByRole('img', { name: /popping out of a present/ }),
+      ).toBeVisible();
+    }
+
+    await expect(
+      page
+        .frameLocator('iframe[title^="Email preview, to someone with no page"]')
+        .getByRole('heading', { name: /^Merry Christmas\./ }),
+    ).toBeVisible();
+
+    await main.getByRole('button', { name: 'Save draft' }).click();
+    await expect(main.getByText('Draft saved.')).toBeVisible();
+    await expect(start).toBeHidden();
+    await expect(main.getByTestId('announcement-audience')).toHaveText(
+      /^Everyone with a confirmed email, unless they turned these emails off: \d[\d,]* (person|people) now\./,
+    );
+    await main.getByRole('button', { name: 'Send a test to me' }).click();
+    await expect(main.getByText(/^Test sent to k•••@/)).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (
+            await sql<{ status: string }>(
+              `SELECT m.status FROM mail_messages m
+                WHERE m.type = 'member_update' AND m.user_id IS NULL AND m.to_hint = $1
+                ORDER BY m.created_at DESC LIMIT 1`,
+              [`k•••@${owner.email.split('@')[1]}`],
+            )
+          )[0]?.status,
+        { timeout: 20_000 },
+      )
+      .toBe('sent');
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(await fitsWidth(page)).toBe(true);
+  } finally {
+    await revoke(staff);
+  }
+});
+
+test('“Greetings, tips and updates” in Settings is on until the person turns it off', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo, { live: false });
+  await page.goto('/dashboard/settings#emails');
+  const section = page.locator('#emails');
+  const updates = section.getByLabel('Greetings, tips and updates from TipMe');
+  await expect(updates).toBeChecked();
+  await updates.uncheck();
+  await section.getByRole('button', { name: 'Save notifications' }).click();
+  await expect(section.getByText('Saved.')).toBeVisible();
+  await page.reload();
+  await expect(
+    page
+      .locator('#emails')
+      .getByLabel('Greetings, tips and updates from TipMe'),
+  ).not.toBeChecked();
+});
+
 test('“News and announcements” in Settings is off until the person turns it on', async ({
   page,
 }, testInfo) => {

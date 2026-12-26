@@ -4,6 +4,7 @@ import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { SiteNotFound } from '@/components/site-not-found';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 
 /**
  * An unknown /dashboard/... path, inside the dashboard (the catch-all [...missing] raises it): the
@@ -11,7 +12,7 @@ import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
  * poster 404 while the dashboard_poster switch is on, the site's own not-found content (same
  * heading, text and both links as the root not-found) otherwise.
  */
-export default async function DashboardNotFound() {
+async function DashboardNotFound() {
   const today = (await getDashboardPosterOn()) ? (
     <PosterLost />
   ) : (
@@ -24,3 +25,5 @@ export default async function DashboardNotFound() {
     </RedesignOr>
   );
 }
+
+export default drawnPage(DashboardNotFound);

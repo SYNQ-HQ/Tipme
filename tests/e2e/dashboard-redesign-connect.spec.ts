@@ -254,6 +254,27 @@ test('signed out: sign in, then back to this exact request @mobile', async ({
   await sound(page);
 });
 
+test('“Not you?” signs out and leaves no dashboard ticket for the next person', async ({
+  page,
+}) => {
+  await redesignOn(page);
+  await open(page, ASK);
+  await answer(page, '/v1/auth/sign-out', { data: {} });
+  const cleared: Record<string, unknown> = {};
+  await page.route(/\/api\/dashboard-(preview|trial)$/, (route) => {
+    const request = route.request();
+    cleared[new URL(request.url()).pathname] = request.postDataJSON();
+    return route.fulfill({ json: {} });
+  });
+  await page.getByRole('button', { name: 'Not you?' }).click();
+  await expect
+    .poll(() => cleared)
+    .toEqual({
+      '/api/dashboard-preview': { ticket: null },
+      '/api/dashboard-trial': { ticket: null },
+    });
+});
+
 test('links that can’t be used never lead to the app, but for one not open yet', async ({
   page,
 }) => {

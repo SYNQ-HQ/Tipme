@@ -9,6 +9,7 @@ import type {
 } from '@tipme/contracts';
 import { COLLECT_COPY, MONEY_WORDS } from '@tipme/contracts/copy';
 import { useRecipient } from '@/components/account/recipient-context';
+import { TrialQuestion } from '@/components/dashboard/trial-question';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useBankTodoPlace } from '@/components/dashboard/use-bank-todo-place';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
@@ -96,6 +97,7 @@ import {
 } from '@/components/dashboard-poster/hints';
 import { HINT_WORDS } from '@/lib/dashboard-hints';
 import { readDashboardLite } from '@/lib/dashboard-lite';
+import { trialCardWaits } from '@/lib/trial-feedback';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 
 const WITHDRAW = '/dashboard/withdraw';
@@ -591,6 +593,21 @@ export default function PosterHome() {
           <>
             <UsernameTakeBackBanner />
             <WhatsNewSlip />
+            {/* The dashboard trial's question card: nothing for anyone outside it. */}
+            <TrialQuestion
+              look="poster"
+              waits={trialCardWaits({
+                attention,
+                collect,
+                collectKnown,
+                suspended: profile.suspended,
+                withdrawals: activity.filter(
+                  (row) => row.kind === 'withdrawal',
+                ),
+                needsCheck: quote.needsCheck,
+                now: openedAt,
+              })}
+            />
           </>
         )}
         <section className="dp-loud" aria-labelledby="dp-greeting">

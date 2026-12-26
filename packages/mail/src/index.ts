@@ -15,10 +15,14 @@ export { escapeHtml } from './templates/escape.js';
 export type { Block, Letter, Span } from './templates/layout.js';
 export {
   ANNOUNCEMENT_LIMITS,
-  announcementBlocks,
   announcementSchema,
   type AnnouncementData,
 } from './templates/types/announcement.js';
+export {
+  announcementBlocks,
+  greetingBlocks,
+  type AnnouncementPerson,
+} from './templates/types/announcement-text.js';
 export { MAIL_TYPES, renderMail } from './templates/registry.js';
 export { GIVING_ROLE_WORDS } from './templates/types/giving.js';
 export {

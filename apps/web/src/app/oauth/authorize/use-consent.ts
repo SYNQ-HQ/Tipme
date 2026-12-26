@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthorizeCheck } from '@tipme/contracts';
 import { forgetAllPendingInvites } from '@/lib/business/pending-invite';
+import { clearDashboardTickets } from '@/lib/dashboard-tickets';
 import { refusal, type Refused } from '@/lib/developers/developer-words';
 import { apiFetch } from '@/lib/session-client';
 
@@ -144,6 +145,8 @@ export function useConsent() {
   const signOut = async () => {
     forgetAllPendingInvites();
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
+    // As the dashboard's own Sign out: no ticket of theirs left for the next person.
+    void clearDashboardTickets();
     read();
   };
 

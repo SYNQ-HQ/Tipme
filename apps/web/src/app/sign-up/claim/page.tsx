@@ -23,7 +23,7 @@ export const instant = false;
 /**
  * The poster page (the account board's A8, 15 Dec 2026) while the dashboard_poster switch is on, or
  * for a person on the preview list who chose it; today's page otherwise, and on a failed read
- * (getGivePosterOn, as /give). The redesign (25 Dec 2026) comes first while its own dashboard_redesign
+ * (getGivePosterOn, as /give). The redesign (25 Dec 2026) comes first while its own public_redesign
  * switch is on. All run useClaimLink, so the code and every request are the same.
  */
 export default async function ClaimPage() {

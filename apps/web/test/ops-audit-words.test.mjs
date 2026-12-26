@@ -34,6 +34,24 @@ const CASES = [
     'Switch live: not set → off',
   ],
   [
+    'dashboard_trial.added',
+    A,
+    { from: null, to: 'old' },
+    'Dashboard trial: old group',
+  ],
+  [
+    'dashboard_trial.moved',
+    A,
+    { from: 'old', to: 'new' },
+    'Dashboard trial: old group → new group',
+  ],
+  [
+    'dashboard_trial.removed',
+    A,
+    { from: 'new', to: null },
+    'Dashboard trial: new group → out of it',
+  ],
+  [
     'display_setting.set',
     'pro_badge',
     { from: 'unset', to: 'shown' },
@@ -935,6 +953,10 @@ for (const [action, expected] of [
     'dashboard_preview.email_removed',
     'Removed a preview email for the new dashboard',
   ],
+  // The redesigned dashboard's side-by-side trial (25 Dec 2026).
+  ['dashboard_trial.added', 'Added someone to the dashboard trial'],
+  ['dashboard_trial.moved', 'Moved someone in the dashboard trial'],
+  ['dashboard_trial.removed', 'Removed someone from the dashboard trial'],
 ])
   test(`${action} has words in the Action column`, async () => {
     const auditActionWords = await actionWordsOf();

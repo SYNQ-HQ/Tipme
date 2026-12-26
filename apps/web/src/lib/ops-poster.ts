@@ -1008,7 +1008,8 @@ export function switchHold(
   item: Pick<
     OpsFeatureSwitch,
     'label' | 'on' | 'money' | 'notBuilt' | 'closesAlone'
-  >,
+  > &
+    Partial<Pick<OpsFeatureSwitch, 'secondPerson'>>,
 ): {
   to: boolean;
   canHold: boolean;
