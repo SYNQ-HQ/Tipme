@@ -17,7 +17,7 @@ const Broke = lazy(() => import('@/components/pub/broke'));
  * When the site's own frame fails, this replaces it entirely: the brand, one sentence, a retry.
  * There is no server data here at all, so the poster screen (the public pages board's E2.4) shows
  * only once the web server says the dashboard_poster switch is on (usePublicSwitches), and
- * the redesigned one before it once dashboard_redesign is; today's card until then, and whenever
+ * the redesigned one before it once public_redesign is; today's card until then, and whenever
  * both are off or unreadable.
  */
 export default function GlobalError({

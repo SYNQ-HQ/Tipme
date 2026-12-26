@@ -14,7 +14,7 @@ const Broke = lazy(() => import('@/components/pub/broke'));
 /**
  * A person's page that failed. The poster screen (the public pages board's E2.3) once the web
  * server says the dashboard_poster switch is on (usePublicSwitches), and the redesigned
- * one before it once dashboard_redesign is; today's screen until then, and whenever both are off or
+ * one before it once public_redesign is; today's screen until then, and whenever both are off or
  * unreadable.
  */
 export default function ProfileError({
