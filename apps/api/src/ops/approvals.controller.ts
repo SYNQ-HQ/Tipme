@@ -22,6 +22,7 @@ import {
   type OpsReasonRequest,
 } from '@tipme/contracts';
 import {
+  approveOwnRequest,
   approveRequest,
   cancelRequest,
   listApprovals,
@@ -73,6 +74,7 @@ export class OpsApprovalsController {
     return {
       data: await listApprovals(this.database.db, {
         actorId: ops.userId,
+        testCopy: this.services.testCopy === true,
         ...(query.status ? { status: query.status } : {}),
       }),
     };
@@ -99,36 +101,7 @@ export class OpsApprovalsController {
     });
     switch (outcome.status) {
       case 'approved': {
-        // The request ran: the list moves on every staff screen (the worker's outbox signal is the backstop).
-        void this.publishLive(approvalsChanged);
-        // After the commit: a public page showing the old fee, as the route would refresh it.
-        const {
-          revalidateHandle,
-          revalidateHandles,
-          revalidateBusiness,
-          revalidateGiving,
-          featureSwitchChanged,
-        } = (outcome.result ?? {}) as {
-          revalidateHandle?: unknown;
-          revalidateHandles?: unknown;
-          revalidateBusiness?: unknown;
-          revalidateGiving?: unknown;
-          featureSwitchChanged?: unknown;
-        };
-        // A money switch turned on or off: this copy forgets its switches, the others hear it.
-        if (featureSwitchChanged === true) this.switches.changed();
-        if (typeof revalidateHandle === 'string')
-          this.revalidator.revalidate(revalidateHandle);
-        // A take-back that completes at once moves a page off one name onto another.
-        if (Array.isArray(revalidateHandles))
-          for (const handle of revalidateHandles)
-            if (typeof handle === 'string') this.revalidator.revalidate(handle);
-        // A business verified on approval: its `/b/` pages go live (PR B2).
-        if (typeof revalidateBusiness === 'string')
-          this.revalidator.revalidateBusiness(revalidateBusiness);
-        // An organisation verified on approval: its `/give/` pages go live (Giving, Task 8).
-        if (typeof revalidateGiving === 'string')
-          this.revalidator.revalidateGiving(revalidateGiving);
+        this.ran(outcome.result);
         return { data: { status: 'approved' } };
       }
       case 'stale':
@@ -142,6 +115,68 @@ export class OpsApprovalsController {
       case 'invalid':
         throw new CodedHttpException(400, 'CODE_INVALID');
     }
+  }
+
+  /**
+   * Staging only (owner, 26 Dec 2026): the person who asked approves it themselves. Anywhere else the
+   * route isn't there, and the operation refuses too. The usual recent code, not a second one.
+   */
+  @Post(':id/approve-own')
+  @HttpCode(200)
+  @FreshCode()
+  @OpsAnyStaff()
+  async approveOwn(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+  ): Promise<ApiDataResponse<OpsApprovalApproved>> {
+    if (this.services.testCopy !== true)
+      throw new CodedHttpException(404, 'NOT_FOUND');
+    const outcome = await approveOwnRequest(this.database.db, {
+      requestId: uuidParam(id),
+      actorId: ops.userId,
+      grantId: ops.grantId,
+      services: this.services,
+    });
+    if (outcome.status === 'stale')
+      throw new CodedHttpException(409, 'APPROVAL_STALE', outcome.why);
+    if (outcome.status === 'expired')
+      throw new CodedHttpException(409, 'APPROVAL_EXPIRED');
+    this.ran(outcome.result);
+    return { data: { status: 'approved' } };
+  }
+
+  /** After an approved action's commit: what every screen and public page has to hear. */
+  private ran(result: unknown): void {
+    // The request ran: the list moves on every staff screen (the worker's outbox signal is the backstop).
+    void this.publishLive(approvalsChanged);
+    // After the commit: a public page showing the old fee, as the route would refresh it.
+    const {
+      revalidateHandle,
+      revalidateHandles,
+      revalidateBusiness,
+      revalidateGiving,
+      featureSwitchChanged,
+    } = (result ?? {}) as {
+      revalidateHandle?: unknown;
+      revalidateHandles?: unknown;
+      revalidateBusiness?: unknown;
+      revalidateGiving?: unknown;
+      featureSwitchChanged?: unknown;
+    };
+    // A money switch turned on or off: this copy forgets its switches, the others hear it.
+    if (featureSwitchChanged === true) this.switches.changed();
+    if (typeof revalidateHandle === 'string')
+      this.revalidator.revalidate(revalidateHandle);
+    // A take-back that completes at once moves a page off one name onto another.
+    if (Array.isArray(revalidateHandles))
+      for (const handle of revalidateHandles)
+        if (typeof handle === 'string') this.revalidator.revalidate(handle);
+    // A business verified on approval: its `/b/` pages go live (PR B2).
+    if (typeof revalidateBusiness === 'string')
+      this.revalidator.revalidateBusiness(revalidateBusiness);
+    // An organisation verified on approval: its `/give/` pages go live (Giving, Task 8).
+    if (typeof revalidateGiving === 'string')
+      this.revalidator.revalidateGiving(revalidateGiving);
   }
 
   @Post(':id/reject')

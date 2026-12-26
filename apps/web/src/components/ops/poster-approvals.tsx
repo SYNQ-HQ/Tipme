@@ -4,8 +4,10 @@ import type { OpsApproval } from '@tipme/contracts';
 import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { Banner } from '@/components/dashboard-poster';
 import {
+  approveOwn,
   ApproveForm,
   cancelApproval,
+  OWN_APPROVAL_NOTE,
   rejectApproval,
   useApprovals,
   type Said,
@@ -22,7 +24,12 @@ import { OpsRope } from '@/components/ops/ops-rope';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { STALE_WORDS } from '@/lib/ops-answers';
-import { approvalDecision, approvalsHead, NOBODY_ELSE } from '@/lib/ops-poster';
+import {
+  approvalDecision,
+  approvalsHead,
+  decidedByWords,
+  NOBODY_ELSE,
+} from '@/lib/ops-poster';
 import { actionWords } from '@/lib/ops-staff-api';
 
 // The admin Approvals in the poster style (plan 2026-12-14-ops-poster-now; reference/admin.html
@@ -79,6 +86,14 @@ export function PosterApprovals() {
       title: 'Cancelled',
       text: 'Cancelled. Nothing changed.',
     });
+    void load();
+  };
+  const own = async (row: OpsApproval) => {
+    setCancelling(row.id);
+    const next = await approveOwn(row.id);
+    setCancelling(null);
+    say(next);
+    if (next.tone === 'success') fire('APPROVED');
     void load();
   };
 
@@ -141,6 +156,7 @@ export function PosterApprovals() {
                 }}
                 onDecline={() => setDeclining(row)}
                 onCancel={() => void cancel(row)}
+                onApproveOwn={() => void own(row)}
               />
             ),
           }))}
@@ -285,12 +301,14 @@ function WaitingNote({
   onApprove,
   onDecline,
   onCancel,
+  onApproveOwn,
 }: {
   row: OpsApproval;
   busy: boolean;
   onApprove: () => void;
   onDecline: () => void;
   onCancel: () => void;
+  onApproveOwn: () => void;
 }) {
   const what = actionWords(row.action);
   return (
@@ -308,6 +326,7 @@ function WaitingNote({
           <b>{NOBODY_ELSE.title}.</b> {NOBODY_ELSE.body}
         </p>
       )}
+      {row.canApproveOwn && <p className="ops-note-say">{OWN_APPROVAL_NOTE}</p>}
       {!row.mine && !row.canDecide && (
         <p className="ops-note-say">
           You can’t decide this one: it concerns you, or it needs something you
@@ -331,6 +350,13 @@ function WaitingNote({
                 Decline
               </button>
             </>
+          )}
+          {row.canApproveOwn && (
+            <HoldPill
+              label="Hold to approve it myself"
+              name={`Hold to approve it myself: ${what}`}
+              onDone={onApproveOwn}
+            />
           )}
           {row.mine && (
             <button
@@ -396,7 +422,7 @@ function Decided({ row }: { row: OpsApproval }) {
           <b>Who and when</b>
           <small>
             Asked by {row.mine ? 'you' : (row.requestedByHint ?? 'staff')}
-            {row.decidedByHint && `, decided by ${row.decidedByHint}`}
+            {decidedByWords(row) && `, decided by ${decidedByWords(row)}`}
             {row.decidedAt && ` · ${when(row.decidedAt)}`}
           </small>
         </div>

@@ -170,9 +170,19 @@ So an action can run alone even though someone holding the named permission exis
 
 ## One admin alone
 
-When nobody else qualifies, a serious action runs straight away, with one person. The reason and fresh code are still required. The screen says **Done, without a second person**, the audit log records it as `serious_action.ran_alone`, and every owner is emailed and alerted. Approval switches on by itself once a second qualified person exists; there is no setting. Someone invited but not yet set up doesn't count.
+When nobody else qualifies, a serious action runs straight away, with one person. The reason and fresh code are still required. The screen says **Done, without a second person**, the audit log records it as `serious_action.ran_alone`, and every owner is emailed and alerted. Approval switches on by itself once a second qualified person exists; production has no setting for it. Someone invited but not yet set up doesn't count.
 
 If the other qualified people leave while your request waits, Approvals tells you nobody else can decide it. Cancel it and do it again; it then runs alone, with the alert. Removing the last other qualified person is itself alerted.
+
+## Testing on staging without a second person
+
+On staging, a request you made yourself has **Approve it myself** in Approvals (hold it, on the poster screens). It runs the request at once, as a second person's approval would, so one person can test alone.
+
+- Only the person who asked sees it. They still need the permission, their authenticator, and a fresh code if the last one is old. The facts are checked again, and a request about yourself still needs someone else.
+- The audit log records `serious_action.self_approved`, never an ordinary approval, so it can't look like two people agreed. Owners are not emailed.
+- It exists only where `RELEASE_KIND=test`. Production refuses to start with that setting, and its server answers "not found" to the request, whatever a screen shows. The request itself is checked again before it runs.
+
+Two people are still the rule on production. Before a release, try the real two-person path once on staging too.
 
 ## Taking a username back
 

@@ -804,11 +804,16 @@
   flex-direction: column;
   padding: 14px 0 40px;
 }
+/* A row tucks up over the one above: only its cards take presses, never its empty top. */
 .dps .ops-rrow {
   position: relative;
   display: flex;
   align-items: flex-start;
   padding: 0 4px;
+  pointer-events: none;
+}
+.dps .ops-rrow > .ops-rcard {
+  pointer-events: auto;
 }
 .dps .ops-ropesvg {
   position: absolute;

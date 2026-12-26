@@ -57,6 +57,89 @@ test.describe('with the switch on', () => {
     await posterOn(context);
   });
 
+  // Owner, 26 Dec 2026: on staging, one person can test alone. This lane is not a test copy, so the
+  // API offers nothing here; the test adds the offer to what the screen reads and answers the press.
+  // The real thing, over HTTP: tests/integration/ops-approve-own-api.test.mjs.
+  test('Approvals: your own request can be approved by you where the server offers it, and not here', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { handle } = await signUpRecipient(
+      await (await browser.newContext()).newPage(),
+      testInfo,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enrolOwner(page, testInfo);
+    const other = await secondOwner(browser, testInfo);
+    await askForFee(page, handle, '4');
+    await page.route('**/v1/ops/events', (route) =>
+      route.fulfill({ status: 204 }),
+    );
+    const note = page
+      .getByRole('region', { name: 'Waiting' })
+      .getByRole('article')
+      .filter({ hasText: `@${handle}` })
+      .first();
+    const own = note.getByRole('button', {
+      name: /^Hold to approve it myself/,
+    });
+
+    await page.goto('/ops/approvals');
+    await expect(
+      note.getByRole('button', { name: 'Cancel my request' }),
+    ).toBeVisible();
+    await expect(own).toHaveCount(0);
+
+    let pressed = 0;
+    await page.route(/\/v1\/ops\/approvals(\?.*)?$/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        data: {
+          id: string;
+          mine: boolean;
+          status: string;
+          canApproveOwn?: true;
+        }[];
+      };
+      const mine = body.data.filter((r) => r.mine && r.status === 'pending');
+      for (const row of mine) row.canApproveOwn = true;
+      // Copies of it, so the rope always has four rows on a wide screen (the hold hint makes the
+      // first one taller, so its buttons were never the covered ones).
+      body.data.push(
+        ...Array.from({ length: 7 }).flatMap(() =>
+          mine.map((row) => ({ ...row, id: randomUUID() })),
+        ),
+      );
+      await route.fulfill({ response, json: body });
+    });
+    await page.route('**/v1/ops/approvals/*/approve-own', (route) => {
+      pressed += 1;
+      return route.fulfill({ json: { data: { status: 'approved' } } });
+    });
+    await page.reload();
+    await expect(
+      note.getByText('This is staging', { exact: false }),
+    ).toBeVisible();
+    await expect(own).toBeVisible();
+    await expectAccessible(page);
+    expect(await fitsViewport(page)).toBe(true);
+    // Each row of the rope tucks up under the one above: it never covers that row's buttons.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const cancels = page
+      .getByRole('region', { name: 'Waiting' })
+      .getByRole('button', { name: 'Cancel my request' });
+    expect(await cancels.count()).toBeGreaterThanOrEqual(8);
+    for (const button of await cancels.all())
+      await button.click({ trial: true, timeout: 5000 });
+    await own.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Approved and done' }),
+    ).toBeVisible();
+    expect(pressed).toBe(1);
+    await other.context.close();
+  });
+
   test('Approvals: notes on a rope, held to approve with a code, Decline asks why, History opens a sheet', async ({
     page,
     browser,

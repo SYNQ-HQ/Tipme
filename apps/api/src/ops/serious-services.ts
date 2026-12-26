@@ -56,6 +56,9 @@ export const seriousServicesProvider: Provider<SeriousActionServices> = {
       authCodeSecret: config.AUTH_CODE_SECRET,
       // Round 5 (N-1): staging and previews aren't production, so the app fees sandbox test can run.
       production: isProductionCopy(config),
+      // Staging: whoever asks may approve it themselves. Production's configuration refuses
+      // RELEASE_KIND=test at startup, and it is asked again here.
+      testCopy: config.RELEASE_KIND === 'test' && !isProductionCopy(config),
       announcementSender: announcements?.name ?? null,
       payoutReader: (name): StaffPayoutReader => {
         if (name === 'mock') return mock;
