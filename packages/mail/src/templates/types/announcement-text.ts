@@ -32,6 +32,20 @@ export const ANNOUNCEMENT_PICTURE_FILES = {
     height: 760,
     alt: 'The new TipMe Home screen, amounts hidden, half out of its box: coming in 2027',
   },
+  // The New Year email (owner-approved, 26 Dec 2026).
+  'new-year': {
+    path: '/email/new-year-heart.gif',
+    still: '/email/new-year-heart.png',
+    width: 900,
+    height: 600,
+    alt: 'TipMe’s furry purple heart, in a party hat, popping out of a gold present',
+  },
+  'home-soon': {
+    path: '/email/home-soon.png',
+    width: 1200,
+    height: 760,
+    alt: 'The new TipMe Home screen, amounts hidden, half out of its box: coming this year',
+  },
 } as const;
 export type AnnouncementPictureKey = keyof typeof ANNOUNCEMENT_PICTURE_FILES;
 

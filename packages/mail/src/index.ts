@@ -22,6 +22,7 @@ export {
   announcementBlocks,
   greetingBlocks,
   type AnnouncementPerson,
+  ANNOUNCEMENT_PICTURE_FILES,
 } from './templates/types/announcement-text.js';
 export {
   GETTING_STARTED_TYPES,
