@@ -11,7 +11,7 @@ import type { NotSetUp } from './public-profile-answer.ts';
 import { studioFor } from './public-studio.ts';
 import { ON_SCREEN, lookFaces, type ReceiptLook } from './receipt-look.ts';
 
-// The redesigned payment page and receipt (behind dashboard_redesign) wear the Page Studio style of
+// The redesigned payment page and receipt (behind public_redesign) wear the Page Studio style of
 // the creator's page (owner, 25 Dec 2026). A creator on Classic has the redesign's own lilac, as
 // their redesigned tip page does. The style is read as the page reads it (studioFor), and only the
 // colours and faces of the sheets (components/pub/*.css) change: the layout stays.
