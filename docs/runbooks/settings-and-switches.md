@@ -453,8 +453,9 @@ Home asks people on the list, in both groups, and nobody else. The card never op
 
 - There is never more than one card. Days are Lagos days, and moving someone starts their first day again. The 7 days run
   from when the person first opens the new dashboard, not from when staff added or moved them.
-- The card waits while Home has anything to say about money or a bank account: a payment or bank notice, a paused or
-  suspended account, a failed withdrawal that week, or no bank account added yet.
+- The card waits while Home has a money problem to show: a payment notice, a paused or suspended account, a bank account
+  to add again, or a failed withdrawal that week. Someone who hasn't added a bank account yet is asked too; the card sits
+  below the notice asking for one.
 - **Not now**, or sending an answer, puts that card away for good on every device. Each person answers each card once.
 
 **Read the answers.** Ops → Switches, under the list, "What people said" (`switches.manage`):

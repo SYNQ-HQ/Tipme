@@ -306,6 +306,64 @@ test('the Christmas starter: preview light and dark, save it, and send a test to
   }
 });
 
+// The New Year email (owner-approved, 26 Dec 2026). Its top picture is a line of the text.
+test('the New Year starter: its picture is at the top, light and dark, and it can be saved', async ({
+  page,
+}, testInfo) => {
+  const staff: string[] = [];
+  try {
+    const owner = await enrolOwner(page, testInfo);
+    staff.push(owner.email);
+    await page.goto('/ops/announcements');
+    const main = page.getByRole('main');
+    const start = main.getByRole('group', { name: 'Start from' });
+    await start.getByRole('button', { name: 'New Year 2027' }).click();
+    await expect(main.getByLabel('Subject')).toHaveValue(
+      'Happy New Year. Someone wants to meet you.',
+    );
+    await expect(
+      main.getByLabel('Picture at the top'),
+    ).toHaveAccessibleDescription(
+      'The text starts with a picture, so that one goes at the top.',
+    );
+    await expect(main.getByText('Something would show wrong')).toBeHidden();
+    await expectAccessible(page);
+
+    await main.getByRole('button', { name: 'Preview' }).click();
+    for (const theme of ['light', 'dark']) {
+      const frame = page.frameLocator(
+        `iframe[title^="Email preview, ${theme}"]`,
+      );
+      const heart = frame.getByRole('img', { name: /in a party hat/ });
+      const heading = frame.getByRole('heading', { name: /^Happy New Year/ });
+      await expect(heading).toBeVisible();
+      await expect(heart).toBeVisible();
+      expect((await heart.boundingBox())!.y).toBeLessThan(
+        (await heading.boundingBox())!.y,
+      );
+      for (const picture of [
+        heart,
+        frame.getByRole('img', { name: /coming this year/ }),
+      ])
+        await expect
+          .poll(() =>
+            picture.evaluate((img: HTMLImageElement) => img.naturalWidth),
+          )
+          .toBeGreaterThan(0);
+    }
+    await page.screenshot({
+      path: testInfo.outputPath('new-year.png'),
+      fullPage: true,
+    });
+    await main.getByRole('button', { name: 'Save draft' }).click();
+    await expect(main.getByText('Draft saved.')).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(await fitsWidth(page)).toBe(true);
+  } finally {
+    await revoke(staff);
+  }
+});
+
 test('“Greetings, tips and updates” in Settings is on until the person turns it off', async ({
   page,
 }, testInfo) => {

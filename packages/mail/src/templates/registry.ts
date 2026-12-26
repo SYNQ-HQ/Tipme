@@ -9,6 +9,7 @@ import {
   welcome,
 } from './types/account-notices.js';
 import {
+  businessOwnerInviteCode,
   emailChangeCode,
   payoutDestinationCode,
   recoveryChangeCode,
@@ -175,6 +176,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     signInCode,
     emailChangeCode,
     payoutDestinationCode,
+    businessOwnerInviteCode,
     payoutDestinationChanged,
     welcome,
     newSignInNotice,

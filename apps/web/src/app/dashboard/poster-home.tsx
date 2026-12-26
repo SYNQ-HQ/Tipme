@@ -585,6 +585,28 @@ export default function PosterHome() {
     Boolean(feeWaiverNotice) ||
     restReminders.length > 0;
 
+  // The dashboard trial's question card: nothing for anyone outside it. A bank notice comes first, so
+  // the card goes under it: beneath the greeting, or after the reminders.
+  const cardPlace = bankTop
+    ? 'top'
+    : collectNoBank || restReminders.some((item) => item.id === 'add_bank')
+      ? 'reminders'
+      : 'usual';
+  const question = summary && activity && (
+    <TrialQuestion
+      look="poster"
+      waits={trialCardWaits({
+        attention,
+        collect,
+        collectKnown,
+        suspended: profile.suspended,
+        withdrawals: activity.filter((row) => row.kind === 'withdrawal'),
+        needsCheck: quote.needsCheck,
+        now: openedAt,
+      })}
+    />
+  );
+
   return (
     <>
       <div className="dp">
@@ -593,21 +615,7 @@ export default function PosterHome() {
           <>
             <UsernameTakeBackBanner />
             <WhatsNewSlip />
-            {/* The dashboard trial's question card: nothing for anyone outside it. */}
-            <TrialQuestion
-              look="poster"
-              waits={trialCardWaits({
-                attention,
-                collect,
-                collectKnown,
-                suspended: profile.suspended,
-                withdrawals: activity.filter(
-                  (row) => row.kind === 'withdrawal',
-                ),
-                needsCheck: quote.needsCheck,
-                now: openedAt,
-              })}
-            />
+            {cardPlace === 'usual' && question}
           </>
         )}
         <section className="dp-loud" aria-labelledby="dp-greeting">
@@ -638,18 +646,18 @@ export default function PosterHome() {
           {bankTop && (
             // Appears with the sentence below it, so nothing is pushed down after the first paint
             // for want of this notice.
-            <section
-              className="dp-banners dp-banners--top"
-              aria-label="Bank account"
-            >
-              <Banner
-                icon={bannerIcon(bankTop.id)}
-                title={bankTop.title}
-                action={bankTop.action}
-              >
-                {bankTop.body}
-              </Banner>
-            </section>
+            <div className="dp-banners dp-banners--top">
+              <section aria-label="Bank account">
+                <Banner
+                  icon={bannerIcon(bankTop.id)}
+                  title={bankTop.title}
+                  action={bankTop.action}
+                >
+                  {bankTop.body}
+                </Banner>
+              </section>
+              {question}
+            </div>
           )}
           {/* First day (flow fixes #22): the setup list above the number, the tapes and the pit,
               under the bank to-do, while setup items remain. */}
@@ -885,6 +893,7 @@ export default function PosterHome() {
             ))}
           </section>
         )}
+        {cardPlace === 'reminders' && question}
         {/* The coin pit, full width, where the reference puts it (SCREENS §1 item 13): after the
             poster head, its tapes and the reminders (owner, 15 Dec 2026: "Coin can go back to its
             original full width position"). The hanging notes stay up in the head. */}

@@ -1,6 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, signInWithEmail, signUpRecipient } from './helpers';
-import { accountOf, seedBusiness } from './business-fixtures';
+import {
+  codeEmails,
+  expectAccessible,
+  signInWithEmail,
+  signUpRecipient,
+} from './helpers';
+import {
+  accountOf,
+  seedBusiness,
+  seedCancelledOwnerInvite,
+} from './business-fixtures';
 
 // TipMe for businesses, PR B3: inviting people (link, username, email), the Work page, and
 // leaving. The e2e stack runs with BUSINESS_ENABLED=true (playwright.config.ts).
@@ -210,4 +219,82 @@ test('the invited person can stop a business inviting them, and a page that isnâ
     }),
   ).toBeVisible();
   await context.close();
+});
+
+test('another owner needs the emailed code, and one cancelled by the release is sent again', async ({
+  page,
+}, testInfo) => {
+  const { owner, business } = await ownerWithBusiness(page, testInfo);
+  await seedCancelledOwnerInvite(business.businessId, 'kemi@example.com');
+  await reloadPeople(page);
+  const people = page.getByRole('region', { name: 'People' });
+  await expect(
+    people.getByRole('heading', { name: 'Owners to invite again' }),
+  ).toBeVisible();
+  await people
+    .getByRole('button', { name: 'Send again to kemi@example.com' })
+    .click();
+  await expect(people.getByLabel('Owner', { exact: true })).toBeChecked();
+  await expect(people.getByLabel('Their email address')).toHaveValue(
+    'kemi@example.com',
+  );
+  await expect(
+    people.getByText('An owner can change the bank and withdraw.'),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await people.getByRole('button', { name: 'Email me a code' }).click();
+  const code = people.getByLabel('6-digit code');
+  await expect(code).toBeFocused();
+  await expect(
+    people.getByText('Enter it to invite kemi@example.com as an owner.'),
+  ).toBeVisible();
+  await expectAccessible(page);
+
+  let digits = '';
+  await expect(async () => {
+    const [mail] = await codeEmails(
+      page,
+      owner.email,
+      'Confirm a new owner for your business',
+    );
+    digits = /\b(\d{6})\b/.exec(mail ?? '')?.[1] ?? '';
+    expect(digits).not.toBe('');
+  }).toPass({ timeout: 30_000 });
+  await code.fill(digits === '111111' ? '222222' : '111111');
+  await people.getByRole('button', { name: 'Invite as an owner' }).click();
+  await expect(people.getByText(/That code isnâ€™t right/)).toBeVisible();
+  await code.fill(digits);
+  await people.getByRole('button', { name: 'Invite as an owner' }).click();
+  await expect(
+    people.getByText('Invitation sent to kemi@example.com.'),
+  ).toBeVisible();
+  await expect(
+    people.getByRole('button', {
+      name: 'Withdraw invitation for kemi@example.com',
+    }),
+  ).toBeVisible();
+  await expect(
+    people.getByRole('heading', { name: 'Owners to invite again' }),
+  ).toHaveCount(0);
+
+  // Inviting the same person again says their invitation is open, and sends nothing.
+  await people.getByLabel('Their email address').fill('kemi@example.com');
+  await people.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(
+    people.getByText(
+      /^They already have an open invitation to be an owner, until .* cancel that one first\.$/,
+    ),
+  ).toBeVisible();
+  await expect(code).toHaveCount(0);
+  await expect(
+    people.getByText('Invitation sent to kemi@example.com.'),
+  ).toHaveCount(0);
+  await expectAccessible(page);
+  expect(
+    await codeEmails(
+      page,
+      owner.email,
+      'Confirm a new owner for your business',
+    ),
+  ).toHaveLength(1);
 });

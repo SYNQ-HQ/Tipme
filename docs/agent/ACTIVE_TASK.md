@@ -1,7 +1,7 @@
 # Current task: the email maker, part 1 (25 December 2026)
 
 - Branch `feat/email-maker` from `origin/dev`; one PR into `dev`, not merged or deployed. Plan `docs/superpowers/plans/2026-12-25-email-maker.md`; owner-approved design and Christmas email; rulings in DECISION-LOG 2026-12-25.
-- Migration 0187 (new columns, one widened check), renumbered from 0181 when the dashboard redesign (#619) landed on `dev` first. `feat/owner-invite-code` (#618) may bring its own next number: whichever merges second renumbers and gets a later journal time.
+- Migration 0187 (new columns, one widened check), renumbered from 0181 when the dashboard redesign (#619) landed on `dev` first. `feat/owner-invite-code` (#618) came second and is 0188.
 - Nothing is sent. Sending needs the release (pictures load from the website), Announcements set up in production, the live fee checked, a test to the owner and a second person's approval.
 
 # Current task: the redesigned dashboard, batch 4 (24 December 2026)
@@ -60,6 +60,10 @@
 - The screens that set and ask for the PIN are step 4 above; it removed the `notBuilt` mark.
 - Step 5, branch `feat/dashboard-redesign-home` (on top of step 4), puts Home on the rebuilt list. Withdraw and adding a bank open over it as the Withdraw page's own steps; no API or money change.
 - Step 6, branch `feat/dashboard-redesign-moment` (on top of step 5): a tip arriving, and the one line that says so when the person is busy. Then the admin's rule on the order of the two switches.
+
+# Current task: the OAuth test clean-up deadlock (24 December 2026)
+
+- Branch `fix/oauth-test-cleanup` from `origin/dev`; one draft PR, not merged. Test code only: `truncateOAuthApps` runs its transaction again when Postgres ends it as a deadlock (40P01), at most 5 times. It had failed CI's integration (4) on two pull requests that change no API code (#585, #589).
 
 # Current task: measuring paid tips and sharing (22 December 2026)
 

@@ -103,7 +103,55 @@ test('only the first question is needed; with it, the rest goes as it is', () =>
   );
 });
 
-test('the card waits while something about money or the bank is on Home, or isn’t known yet', () => {
+const noBank = { ...bank, bank: null, verified: false };
+const addBank = {
+  id: 'add_bank',
+  title: 'Add your bank account',
+  body: 'y',
+  navHref: '/',
+};
+
+test('a missing bank alone doesn’t keep the card back (owner, 25 Dec 2026)', () => {
+  const missing = { ...calm, collect: noBank, attention: [addBank] };
+  assert.equal(trialCardWaits(missing), false);
+  assert.equal(trialCardWaits({ ...missing, attention: [] }), false);
+  // A tip is held for them, so the notice has a date.
+  const dated = { ...noBank, pauseOn: '2027-01-02T09:00:00Z' };
+  assert.equal(trialCardWaits({ ...missing, collect: dated }), false);
+  // Everything else still does, bank or no bank.
+  for (const [why, change] of Object.entries({
+    'the page paused for want of a bank': {
+      collect: { ...noBank, paused: true },
+      attention: [{ ...addBank, paused: true }],
+    },
+    'the paused notice before the collect status says so': {
+      attention: [{ ...addBank, paused: true }],
+    },
+    'the bank to add again': { collect: { ...noBank, readdBank: true } },
+    'a payment questioned': {
+      collect: { ...noBank, disputeHeldMinor: '500' },
+    },
+    'tips not open yet': {
+      attention: [
+        { id: 'tips_start_soon', title: 'x', body: 'y', navHref: '/' },
+        addBank,
+      ],
+    },
+    'a withdrawal that failed this week': {
+      withdrawals: [
+        {
+          id: 'w',
+          at: '2026-12-28T09:00:00Z',
+          amountMinor: '100',
+          state: 'failed',
+        },
+      ],
+    },
+  }))
+    assert.equal(trialCardWaits({ ...missing, ...change }), true, why);
+});
+
+test('the card waits while something about money is on Home, or isn’t known yet', () => {
   assert.equal(trialCardWaits(calm), false);
   assert.equal(trialCardWaits({ ...calm, collect: bank }), false);
   for (const [why, change] of Object.entries({
@@ -112,7 +160,6 @@ test('the card waits while something about money or the bank is on Home, or isn�
     'activity not read yet': { withdrawals: null },
     'the page paused by TipMe': { suspended: true },
     'the balance has to be checked again': { needsCheck: true },
-    'no bank': { collect: { ...bank, bank: null, verified: false } },
     'the bank to add again': { collect: { ...bank, readdBank: true } },
     'tips paused': { collect: { ...bank, paused: true } },
     'a payment questioned': { collect: { ...bank, disputeHeldMinor: '500' } },

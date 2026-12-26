@@ -54,15 +54,17 @@ test('only a rebuilt screen is drawn new, and only with the switch on', () => {
   assert.equal(draws(true, '/dashboard/tips', false), false);
 });
 
-test('a login with no page gets the new Business and Work, and nothing else new', () => {
+test('a login with no page gets the new Business, Work and Settings, and nothing else new', () => {
   const draws = (pathname, on = true) =>
     drawsRedesign({ on, pathname, hasPage: false });
   assert.equal(draws('/dashboard/business'), true);
   assert.equal(draws('/dashboard/work'), true);
   assert.equal(draws('/dashboard/business/apply'), true);
   assert.equal(draws('/dashboard/business/codes/print'), true);
+  assert.equal(draws('/dashboard/settings'), true);
   assert.equal(draws('/dashboard/business', false), false);
-  for (const path of ['/dashboard', '/dashboard/settings', '/dashboard/tips'])
+  assert.equal(draws('/dashboard/settings', false), false);
+  for (const path of ['/dashboard', '/dashboard/studio', '/dashboard/tips'])
     assert.equal(draws(path), false, path);
 });
 

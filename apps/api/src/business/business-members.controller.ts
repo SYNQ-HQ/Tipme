@@ -14,18 +14,22 @@ import {
 import {
   invitationRequestSchema,
   inviteeQuerySchema,
+  ownerInviteCodeRequestSchema,
   type ApiDataResponse,
   type InvitationCreated,
   type InvitationRequest,
   type InvitationRow,
   type InviteeCard,
   type MemberRow,
+  type OwnerInviteCodeRequest,
+  type OwnerInviteCodeSent,
 } from '@tipme/contracts';
 import {
   inviteToBusiness,
   listBusinessInvitations,
   listMembers,
   removeMember,
+  requestOwnerInviteCode,
   revokeBusinessInvitation,
   searchInvitees,
   type MailSealing,
@@ -39,6 +43,9 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { API_CONFIG, type ApiConfig } from '../config.js';
+import { held } from '../developer-dashboard/api-keys.controller.js';
+import { codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
@@ -60,13 +67,43 @@ export class BusinessMembersController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
     // Optional: integration tests may build this controller without the live module.
     @Optional()
     @Inject(LIVE_PUBLISHER)
     private readonly publishLive: PublishLive = async () => undefined,
   ) {}
 
-  /** The link of a link invitation is in this answer only: just its hash is kept. */
+  /**
+   * The code that inviting an owner needs, sent to the inviting owner's own verified address. It approves
+   * one person at this business, and nothing else. None for 72 hours after that address changed.
+   * 409 OWNER_INVITE_OPEN, with `availableFrom`, when that person's invitation is still open: no code is sent.
+   */
+  @Post(':id/invitations/owner-code')
+  @HttpCode(202)
+  @RateLimit('auth_code')
+  @Header('Cache-Control', 'private, no-store')
+  async ownerCode(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') businessId: string,
+    @Body(new ZodValidationPipe(ownerInviteCodeRequestSchema))
+    body: OwnerInviteCodeRequest,
+  ): Promise<ApiDataResponse<OwnerInviteCodeSent>> {
+    const answer = await requestOwnerInviteCode(
+      this.database.db,
+      this.sealing,
+      auth.userId,
+      businessId,
+      { target: body.target, secret: this.config.AUTH_CODE_SECRET },
+    );
+    if ('status' in answer) throw codeRefused(answer)!;
+    return { data: answer };
+  }
+
+  /**
+   * The link of a link invitation is in this answer only: just its hash is kept. An owner's needs
+   * `emailCode`; without it, 409 OWNER_INVITE_CODE_NEEDED.
+   */
   @Post(':id/invitations')
   @HttpCode(201)
   @RateLimit('handles')
@@ -77,14 +114,18 @@ export class BusinessMembersController {
     @Body(new ZodValidationPipe(invitationRequestSchema))
     body: InvitationRequest,
   ): Promise<ApiDataResponse<InvitationCreated>> {
-    const data = await inviteToBusiness(
-      this.database.db,
-      this.sealing,
-      auth.userId,
-      businessId,
-      body,
-      new Date(),
-      { enforceLimits: await featureOn(this.database.db, 'business_pro') },
+    const enforceLimits = await featureOn(this.database.db, 'business_pro');
+    // Too many wrong codes: the 429 says when the lock ends.
+    const data = await held(() =>
+      inviteToBusiness(
+        this.database.db,
+        this.sealing,
+        auth.userId,
+        businessId,
+        body,
+        new Date(),
+        { enforceLimits, secret: this.config.AUTH_CODE_SECRET },
+      ),
     );
     signalBusiness(this.database.db, this.publishLive, { businessId });
     return { data };

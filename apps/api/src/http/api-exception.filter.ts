@@ -116,6 +116,14 @@ const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NAME_LOCKED:
     'Your name was checked by TipMe. To change it, contact TipMe.',
   OWNER_REQUIRED: 'Only an owner of this business can do that.',
+  // For whoever calls the API. A web page left open from before shows its own words instead:
+  // "We couldn't send that. Please try again."
+  OWNER_INVITE_CODE_NEEDED:
+    'Inviting an owner now needs a code we email you. Refresh this page, then invite them again.',
+  OWNER_INVITE_HELD:
+    'Your sign-in email changed recently, so you can’t invite an owner yet.',
+  OWNER_INVITE_OPEN:
+    'That person already has an open invitation to be an owner. Cancel it to send a new one.',
   // Shared by Business and Giving, so it names neither (each web screen shows its own words).
   INVITATION_INVALID:
     'That invitation isn’t valid any more. Ask whoever invited you for a new one.',
@@ -595,6 +603,9 @@ const operationErrors: Partial<
   PHONE_TAKEN: { status: 409, code: 'PHONE_TAKEN' },
   CODE_INVALID: { status: 400, code: 'CODE_INVALID' },
   CODE_EXPIRED: { status: 400, code: 'CODE_EXPIRED' },
+  OWNER_INVITE_CODE_NEEDED: { status: 409, code: 'OWNER_INVITE_CODE_NEEDED' },
+  OWNER_INVITE_HELD: { status: 409, code: 'OWNER_INVITE_HELD' },
+  OWNER_INVITE_OPEN: { status: 409, code: 'OWNER_INVITE_OPEN' },
   ENROLMENT_INVALID: { status: 400, code: 'ENROLMENT_INVALID' },
   PAGE_SUSPENDED: { status: 409, code: 'PAGE_SUSPENDED' },
   ISSUE_RESOLVED: { status: 409, code: 'ISSUE_RESOLVED' },
@@ -1073,7 +1084,8 @@ function withdrawalLimitMessage(exception: unknown): string | undefined {
 
 /**
  * What a withdrawal PIN refusal adds (ADR-0017): the tries left, in words too, or when withdrawals
- * open; and when an owner can next change who takes tips. Each comes as the OperationError's detail,
+ * open; when an owner can next change who takes tips or invite an owner; and when an open owner
+ * invitation ends. Each comes as the OperationError's detail,
  * re-checked here before it is sent.
  */
 function refusalDetails(
@@ -1087,7 +1099,10 @@ function refusalDetails(
       message: `${messages.WITHDRAWAL_PIN_WRONG} ${detail === '1' ? '1 try' : `${detail} tries`} left.`,
     };
   if (
-    (code === 'WITHDRAWAL_PIN_WAIT' || code === 'FREE_CHOICE_WAIT') &&
+    (code === 'WITHDRAWAL_PIN_WAIT' ||
+      code === 'FREE_CHOICE_WAIT' ||
+      code === 'OWNER_INVITE_HELD' ||
+      code === 'OWNER_INVITE_OPEN') &&
     /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)
   )
     return { availableFrom: detail };

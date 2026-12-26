@@ -399,6 +399,9 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
     preview,
   } = a;
   const designed = draft.template !== 'plain';
+  // The email puts it there (packages/mail, announcement.ts); a choice from the menu comes first.
+  const textPictureOnTop =
+    draft.picture === 'none' && /^\s*\[picture\]/i.test(draft.text);
   const textHint = `Plain paragraphs, with a blank line between them. **Two stars** around words make them bold; a line starting “- ” is a bullet. Up to ${ANNOUNCEMENT_LIMITS.text.toLocaleString('en-NG')} characters.`;
 
   return (
@@ -517,6 +520,9 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
                   id={`${id}-picture`}
                   className="tm-input"
                   value={draft.picture}
+                  aria-describedby={
+                    textPictureOnTop ? `${id}-picture-hint` : undefined
+                  }
                   onChange={(e) =>
                     set('picture', e.target.value as AnnouncementPicture)
                   }
@@ -527,6 +533,11 @@ export function AnnouncementForm({ id, a }: { id: string; a: Announcements }) {
                     </option>
                   ))}
                 </select>
+                {textPictureOnTop && (
+                  <p id={`${id}-picture-hint`} className="tm-hint">
+                    The text starts with a picture, so that one goes at the top.
+                  </p>
+                )}
               </div>
             </>
           )}

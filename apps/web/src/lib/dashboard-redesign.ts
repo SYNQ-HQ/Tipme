@@ -120,6 +120,8 @@ const REBUILT: readonly PathTest[] = [
 const PAGELESS: readonly PathTest[] = [
   (pathname) =>
     /^\/dashboard\/(work|business(\/(apply|codes\/print))?)$/.test(pathname),
+  // Its own Settings (the board's "Business only, no page", approved 25 Dec 2026).
+  (pathname) => pathname === '/dashboard/settings',
 ];
 
 export const isRebuilt = (
