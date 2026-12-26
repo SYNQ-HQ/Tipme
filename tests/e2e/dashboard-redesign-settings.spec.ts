@@ -388,6 +388,10 @@ test('With a business and no page: only what belongs to the login, and its own m
   await expect(
     main(page).getByRole('heading', { name: 'Where you’re signed in' }),
   ).toBeVisible();
+  // TipMe's updates reach every account, so the way to stop them is here too.
+  await expect(
+    main(page).getByRole('switch', { name: 'Greetings, tips and updates' }),
+  ).toBeVisible();
   // Nothing about a page, a plan or tips to take out.
   for (const name of ['Show my email on my page', 'Each tip'])
     await expect(main(page).getByRole('switch', { name })).toHaveCount(0);

@@ -96,8 +96,8 @@ function usePlace() {
 
 /**
  * A login with a business and no page (approved 25 Dec 2026): what belongs to the login, on one
- * screen, and the offer of a page. The referral summary is its only email choice, while referrals
- * are on.
+ * screen, and the offer of a page. Its email choices are TipMe's updates and, while referrals are on,
+ * the daily summary.
  */
 function PagelessSettings() {
   const { hash, sheet, setSheet } = usePlace();
