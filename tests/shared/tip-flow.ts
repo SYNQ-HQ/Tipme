@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 type TipChoices = { amount?: string; name?: string; message?: string };
 
@@ -13,12 +13,19 @@ export async function startTip(
   { amount = '2,000 NGN', name, message }: TipChoices = {},
 ) {
   await page.getByRole('radio', { name: amount }).click();
-  if (message || name)
-    // The optional details sit behind one disclosure.
-    await page.getByText('Add a message, reason or your name').click();
-  if (message)
-    await page.getByLabel('Personal message (optional)').fill(message);
-  if (name) await page.getByLabel('Your name (optional)').fill(name);
+  // The redesigned form (`public_redesign`) shows the message and the name from the start; the one
+  // before it keeps both behind one disclosure, and names them differently.
+  const note = page.getByLabel(
+    /^(Personal message \(optional\)|Your message, if you like)$/,
+  );
+  const from = page.getByLabel(/^(Your name \(optional\)|From)$/);
+  if (message || name) {
+    const more = page.getByText('Add a message, reason or your name');
+    await expect(more.or(note).first()).toBeVisible();
+    if (await more.isVisible()) await more.click();
+  }
+  if (message) await note.fill(message);
+  if (name) await from.fill(name);
   // On a phone the Tip bar is hidden while a field has focus, so leave the field first.
   await page.evaluate(() =>
     (document.activeElement as HTMLElement | null)?.blur(),
@@ -35,4 +42,15 @@ export async function tipFromProfile(
   await page.waitForURL(/\/mock-checkout\//);
   await page.getByRole('button', { name: outcome }).click();
   await page.waitForURL(/\/tip\//);
+}
+
+/** The receipt says the tip was paid, in the words of either design. */
+export async function expectTipPaid(page: Page) {
+  await expect(
+    page
+      .getByRole('heading', {
+        name: /paid|got your tip|has your tip|thank/i,
+      })
+      .first(),
+  ).toBeVisible({ timeout: 30_000 });
 }

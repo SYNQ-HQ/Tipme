@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { makePageLive } from '../shared/make-live';
-import { startTip, tipFromProfile } from '../shared/tip-flow';
+import { expectTipPaid, startTip, tipFromProfile } from '../shared/tip-flow';
 import { apiCall, env, newVisitor, signIn } from './client';
 
 // The full release check (PR-010): the whole story on a `test` copy, as a tagged rehearsal.
@@ -122,7 +122,7 @@ test('the whole story works together, and leaves nothing visible behind', async 
         // Without it, a new page cannot take tips until its owner completes Bachs' own identity
         // form, so the new page says so before a supporter starts, and its owner is told.
         await expect(
-          visitor.getByRole('heading', { name: /can’t receive tips just yet/ }),
+          visitor.getByRole('heading', { name: /can’t (receive|take) tips just yet/ }),
         ).toBeVisible();
         await expect(
           visitor.getByRole('button', { name: /^Tip ₦/ }),
@@ -147,11 +147,7 @@ test('the whole story works together, and leaves nothing visible behind', async 
     } else {
       // A supporter scans the QR code and tips; the payment is confirmed.
       await tip(visitor, handle, 'Pay', 'Release check: thank you');
-      await expect(
-        visitor
-          .getByRole('heading', { name: /paid|got your tip|thank/i })
-          .first(),
-      ).toBeVisible({ timeout: 30_000 });
+      await expectTipPaid(visitor);
 
       // The recipient sees it, with a notification, and withdraws everything.
       await recipient.goto('/dashboard');
