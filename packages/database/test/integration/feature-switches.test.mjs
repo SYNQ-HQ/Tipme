@@ -53,9 +53,12 @@ test('the first start writes every switch: from the old variable if set, else th
       await rows('SELECT key, enabled, source, reason FROM feature_switches')
     ).map((r) => [r.key, r]),
   );
-  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24, and the live payments hold's `live_payments` (spec 2026-12-14) makes 25, and the public API's `developer_api` (spec 2026-12-16) makes 26, and test mode's `developer_test_mode` (step 2) makes 27, and Connect with TipMe's `oauth_apps` (step 8) makes 28, and buying Business Pro's `business_pro_billing` (22 Dec 2026) makes 29, and app fees' `developer_app_fees` (step 9, a money switch) makes 30, and the bot check's `sign_in_bot_check` (22 Dec 2026) makes 31, and TipMe's own payment page's `own_checkout` (22 Dec 2026, a money switch) makes 32, and the redesigned dashboard's `dashboard_redesign` (24 Dec 2026) makes 33, and the withdrawal PIN's `withdrawal_pin` (24 Dec 2026, a money switch) makes 34, and Business Free's limits after Business Pro's `business_free_limits` (24 Dec 2026, a money switch) makes 35.
+  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24, and the live payments hold's `live_payments` (spec 2026-12-14) makes 25, and the public API's `developer_api` (spec 2026-12-16) makes 26, and test mode's `developer_test_mode` (step 2) makes 27, and Connect with TipMe's `oauth_apps` (step 8) makes 28, and buying Business Pro's `business_pro_billing` (22 Dec 2026) makes 29, and app fees' `developer_app_fees` (step 9, a money switch) makes 30, and the bot check's `sign_in_bot_check` (22 Dec 2026) makes 31, and TipMe's own payment page's `own_checkout` (22 Dec 2026, a money switch) makes 32, and the redesigned dashboard's `dashboard_redesign` (24 Dec 2026) makes 33, and the withdrawal PIN's `withdrawal_pin` (24 Dec 2026, a money switch) makes 34, and Business Free's limits after Business Pro's `business_free_limits` (24 Dec 2026, a money switch) makes 35, and the redesigned public pages' `public_redesign` (25 Dec 2026) makes 36.
   assert.equal(Object.keys(stored).length, FEATURE_SWITCHES.length);
-  assert.equal(FEATURE_SWITCHES.length, 35);
+  assert.equal(FEATURE_SWITCHES.length, 36);
+  // The redesigned public pages start off everywhere (25 Dec 2026).
+  assert.equal(stored.public_redesign.enabled, false);
+  assert.equal(stored.public_redesign.source, 'default');
   // Business Free's limits start off everywhere (owner, 24 Dec 2026).
   assert.equal(stored.business_free_limits.enabled, false);
   assert.equal(stored.business_free_limits.source, 'default');
@@ -537,10 +540,15 @@ test('live_payments reads on with no row, is listed as a money switch that close
   assert.equal(hold.envName, null);
   assert.equal(hold.closesAlone, true);
   assert.equal(hold.notBuilt, false);
+  // The redesigned public pages (25 Dec 2026): two people to turn on, though no money moves.
+  const pages = overview.find((s) => s.key === 'public_redesign');
+  assert.equal(pages.money, false);
+  assert.equal(pages.secondPerson, true);
+  assert.equal(pages.closesAlone, true);
   assert.ok(
     overview
-      .filter((s) => s.key !== 'live_payments')
-      .every((s) => !s.closesAlone),
+      .filter((s) => !['live_payments', 'public_redesign'].includes(s.key))
+      .every((s) => !s.closesAlone && !s.secondPerson),
   );
 });
 

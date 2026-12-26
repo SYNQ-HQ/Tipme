@@ -139,6 +139,8 @@ export interface WithdrawModel {
   raw: string;
   amount: number | null;
   error: string;
+  /** For a refusal the screen words itself (`pin`, on one with no PIN step). */
+  setError(message: string): void;
   checked: boolean;
   unsure: { title: string; body: string } | null;
   done: { amount: string; parts: PartView[] | null } | null;
@@ -435,6 +437,7 @@ export function useWithdraw(): WithdrawModel {
     raw,
     amount,
     error,
+    setError,
     checked,
     unsure,
     done,

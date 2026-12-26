@@ -194,7 +194,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
       </main>
     );
   }
-  // The redesign (approved 25 Dec 2026, behind dashboard_redesign) draws the standard page only: a
+  // The redesign (approved 25 Dec 2026, behind public_redesign) draws the standard page only: a
   // page with a Page Studio design has returned above, in its own look. Off or unreadable: today's.
   if (await getPublicRedesignOn()) {
     const [{ PersonTipPage, TipsNotReadyYet }, { TipForm }, { TipsOpenSoon }] =

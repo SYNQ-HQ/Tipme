@@ -9,6 +9,8 @@ export const EMAIL_LABELS = {
   milestones: 'Tell me about milestones and rewards',
   referralSummaryEmails: REFERRAL_NOTICE_COPY.summaryPref,
   guideEmails: 'Send me guides and suggestions for getting started',
+  // The owner, 25 Dec 2026: on until the person turns it off.
+  updateEmails: 'Greetings, tips and updates from TipMe',
   // The owner, 14 Nov 2026: off until the person turns it on (marketing is opt-in).
   newsEmails: 'News and announcements',
 } as const satisfies Partial<Record<keyof NotificationPrefsView, string>>;
@@ -27,13 +29,13 @@ export function emailPrefKeys(referralsOn: boolean): readonly EmailPrefKey[] {
 
 /**
  * The switches Settings lists for a login with no page (a business owner or manager, who can still
- * refer or be a BRM). Only the referral summary one, and only while the `referrals` switch is on:
- * the rest are about a page, or not asked for here.
+ * refer or be a BRM). TipMe's updates, which reach every account, and the referral summary while the
+ * `referrals` switch is on: the rest are about a page, or not asked for here.
  */
 export function accountOnlyEmailPrefKeys(
   referralsOn: boolean,
 ): readonly EmailPrefKey[] {
   return emailPrefKeys(referralsOn).filter(
-    (key) => key === 'referralSummaryEmails',
+    (key) => key === 'referralSummaryEmails' || key === 'updateEmails',
   );
 }

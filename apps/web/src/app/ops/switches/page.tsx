@@ -2,12 +2,14 @@
 import { useId } from 'react';
 import type {
   OpsDashboardPreviewEmail,
+  OpsDashboardTrialPerson,
   OpsFeatureSwitch,
   OpsFeatureSwitches,
 } from '@tipme/contracts';
 import { Badge, Lamp, Skeleton, Slip } from '@tipme/ui';
 import { ActionOutcome } from '@/components/ops/action-outcome';
 import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-emails';
+import { DashboardTrialPeople } from '@/components/ops/dashboard-trial-people';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { switchApprovalWords } from '@/lib/switch-approval-words';
@@ -25,12 +27,15 @@ import { PosterSwitches } from './poster-switches';
 function SwitchCard({
   item,
   previewEmails,
+  trialPeople,
   check,
   onChanged,
 }: {
   item: OpsFeatureSwitch;
   /** Only for dashboard_poster: its preview emails (owner, 13 Dec 2026). */
   previewEmails?: OpsDashboardPreviewEmail[];
+  /** Only for dashboard_redesign: its side-by-side trial (25 Dec 2026). */
+  trialPeople?: OpsDashboardTrialPerson[];
   check: OpsFeatureSwitches['signInCheck'];
   onChanged: () => Promise<void>;
 }) {
@@ -128,6 +133,13 @@ function SwitchCard({
           onChanged={onChanged}
         />
       )}
+      {trialPeople && (
+        <DashboardTrialPeople
+          items={trialPeople}
+          switchOn={item.on}
+          onChanged={onChanged}
+        />
+      )}
     </section>
   );
 }
@@ -135,7 +147,7 @@ function SwitchCard({
 /**
  * Feature switches (owner, 14 Nov 2026; docs/runbooks/settings-and-switches.md). Each turns a
  * feature on or off for everyone, with no deploy: a reason and a fresh code, and a second person for
- * one that moves money.
+ * one that moves money or that everybody sees at once.
  */
 export default function SwitchesPage() {
   // The dashboard_poster switch on: the poster Switches (plan 2026-12-14-ops-poster-platform),
@@ -178,6 +190,11 @@ function TodaysSwitches() {
             previewEmails={
               item.key === 'dashboard_poster'
                 ? (state.dashboardPreview ?? [])
+                : undefined
+            }
+            trialPeople={
+              item.key === 'dashboard_redesign'
+                ? (state.dashboardTrial ?? [])
                 : undefined
             }
             check={state.signInCheck}

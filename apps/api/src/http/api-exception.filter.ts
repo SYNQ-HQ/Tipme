@@ -223,9 +223,9 @@ const messages: Record<ApiErrorCode, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on.',
   SWITCH_NEEDS_ANOTHER_ON:
-    'The withdrawal PIN needs the redesigned dashboard. Turn that on first.',
+    '“Withdrawal PIN” and “Business Free limits after Business Pro” both need the redesigned dashboard on for everyone. Turn that on first.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'The withdrawal PIN needs the redesigned dashboard. Turn the PIN off first.',
+    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN” and “Business Free limits after Business Pro” first.',
   TIP_REFUNDS_OFF: 'Tip refunds aren’t switched on.',
   PRO_AUTO_RENEW_OFF: 'Auto-renew isn’t available.',
   PRO_AUTO_RENEW_NEEDS_EMAIL:

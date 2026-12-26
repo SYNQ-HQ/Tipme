@@ -129,7 +129,7 @@ export default defineConfig({
         // is on (tests/e2e/pilot-notice.spec.ts), so every e2e run sets it.
         PILOT_NOTICE: 'on',
         // Lets a test draw the redesigned dashboard in its own browser with the tm-redesign cookie
-        // (lib/dashboard-redesign.ts); the dashboard_redesign switch is shared by the whole lane.
+        // (lib/dashboard-redesign.ts); the redesign switches are shared by the whole lane.
         DASHBOARD_REDESIGN_PREVIEW: '1',
       },
       reuseExistingServer: false,
@@ -212,6 +212,7 @@ export default defineConfig({
         // Every poster page a test opens (tests/e2e/poster-preview.ts) checks its preview ticket
         // from the web server's one address; the limit is the API's own (300 a minute).
         RATE_LIMIT_DASHBOARD_PREVIEW_PER_MIN: '10000',
+        RATE_LIMIT_DASHBOARD_TRIAL_PER_MIN: '10000',
         // The test pay page's routes: every read and press comes from 127.0.0.1, and CI runs a
         // changed spec five times at once; the limiter is covered by test-checkout-page.test.mjs.
         RATE_LIMIT_TEST_CHECKOUTS_PER_MIN: '10000',

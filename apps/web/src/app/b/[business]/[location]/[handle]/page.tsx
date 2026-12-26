@@ -72,7 +72,7 @@ export default async function BusinessStaffPage({
   // The poster page (the public pages board's B3, 16 Dec 2026) while the dashboard_poster switch
   // is on, or for a person on the preview list who chose it; today's page otherwise. Presentation
   // only: the tip panel below is built once and is the same element either way.
-  // The redesign (24 and 25 Dec 2026, behind dashboard_redesign) comes before both.
+  // The redesign (24 and 25 Dec 2026, behind public_redesign) comes before both.
   const [page, poster, redesign] = await Promise.all([
     loadStaffTipPage(business, location, handle),
     getGivePosterOn(),

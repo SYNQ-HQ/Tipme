@@ -9,7 +9,7 @@ import {
 } from '../src/lib/email-code-words.ts';
 import { codeFace, isStop, usernameFace } from '../src/lib/join-face.ts';
 
-// The redesigned pages a signed-out person meets (25 Dec 2026), behind dashboard_redesign.
+// The redesigned pages a signed-out person meets (25 Dec 2026), behind public_redesign.
 
 const at = (over) =>
   codeFace({ step: 'email', busy: false, error: '', spent: false, ...over });
