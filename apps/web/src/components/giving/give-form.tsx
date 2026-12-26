@@ -86,6 +86,7 @@ export function GiveForm({
   const giftKey = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const emailField = useRef<HTMLInputElement>(null);
+  const customField = useRef<HTMLInputElement>(null);
   const moved = useRef(false);
 
   // A new step takes focus at its question, so a screen reader hears where it is (not on arrival).
@@ -101,6 +102,20 @@ export function GiveForm({
       return;
     }
     heading.current?.focus();
+  }, []);
+
+  // Typed or tapped before this script ran (a slow phone): the page still shows it, so the gift
+  // must hold it.
+  useEffect(() => {
+    const field = customField.current;
+    const typed = field?.value;
+    const tapped = field?.form?.querySelector<HTMLInputElement>(
+      'input[type="radio"]:checked',
+    )?.value;
+    if (!typed && !tapped) return;
+
+    setSelection(typed ? 'other' : tapped!);
+    if (typed) setCustom(typed);
   }, []);
 
   const go = (next: GiveStep) => {
@@ -382,6 +397,7 @@ export function GiveForm({
             autoComplete="off"
             maxLength={16}
             value={custom}
+            ref={customField}
             onChange={(event) => {
               setSelection(event.target.value ? 'other' : '');
               setCustom(event.target.value);
